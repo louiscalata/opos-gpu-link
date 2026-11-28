@@ -246,6 +246,7 @@ def parse_target(method: str, target: str) -> tuple:
         ("POST", "/v1/enrol", "enrol"),
         ("POST", "/v1/status", "status"),
         ("POST", "/v1/advertise", "advertise"),
+        ("GET", "/v1/app-control", "app_control"),
     ):
         if method == verb and target == path:
             return (kind,)

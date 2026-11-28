@@ -34,14 +34,25 @@ from gpu_link_worker import (
     PC,
     LanePC,
     RejectedError,
+    RetryError,
     ServerSource,
     StandIn,
     ToolError,
     endpoint,
     proto,
+    valid_app_control_key,
 )
 
 PHONE_PORT = 8767
+# Installs the launcher's pairing control key from stdin. adb joins its arguments with
+# spaces for the phone's shell, so the quotes stay inside the last argument and the
+# phone runs exactly: run-as os.opos.launcher sh -c '...'. The key is never in argv.
+APP_CONTROL_SCRIPT = (
+    "'umask 077 && mkdir -p files && cat > files/opos-control.tmp"
+    " && mv -f files/opos-control.tmp files/opos-control.key'"
+)
+APP_CONTROL_WARNING = ("Phone app could not get its pairing key; Allow and Forget on the phone "
+                       "will not work until it does.")
 FORBIDDEN_PC_PORTS = {
     1234, 1235, 1236, 8080, 8081, 11434, 11435, 4173, 8765, 8767,
 }
@@ -646,6 +657,14 @@ class AdbBridge:
         self.call("-s", self.serial, "shell", "am", "start", "-n",
                   "os.opos.launcher/.MainActivity", timeout=8)
 
+    def push_app_control(self, key: str) -> None:
+        """Give the launcher its pairing control key; the key travels only on stdin."""
+        if not valid_app_control_key(key):
+            raise CompanionError("invalid phone app pairing key")
+        self.call("-s", self.serial, "shell", "-T", "run-as", "os.opos.launcher",
+                  "sh", "-c", APP_CONTROL_SCRIPT,
+                  input_bytes=(key + "\n").encode("ascii"), timeout=8)
+
     def enrol(self, pc: PC) -> tuple[int, str]:
         # The key travels only as stdin to the phone's own loopback nc command.
         raw = self.call("-s", self.serial, "shell", "-T", "nc", "127.0.0.1",
@@ -1118,6 +1137,7 @@ class Companion:
         self.cleanup_ok = True
         self.session_pc: PC | None = None
         self.session_launch_failed = False
+        self.app_control_failed = False
         self.preflight_thread: threading.Thread | None = None
         self.preflight_done: threading.Event | None = None
         self.preflight_cancel: threading.Event | None = None
@@ -1566,6 +1586,7 @@ class Companion:
                 return
             self.keys.save_first_allow(key)
             self.pending_key = None
+            self._deliver_app_control(pc)
         else:
             pc = PC(f"127.0.0.1:{port}", key, self.args.label)
             if not self.running:
@@ -1573,6 +1594,7 @@ class Companion:
                 return
             if not authenticated_idle(pc):
                 raise CompanionError("Error: Saved pairing was rejected. Tap Forget on the phone, then restart GPU Link with pairing reset for this phone.")
+            self._deliver_app_control(pc)
             launch_failed = open_models_screen()
             self.ensure_permission()
         if not self.link_present():
@@ -1582,6 +1604,15 @@ class Companion:
         if not model_server_listening(self.args.server):
             raise RetryLater("Error: Model server unavailable. Start it; GPU Link will retry.")
         self._start_preflight()
+
+    def _deliver_app_control(self, pc: PC) -> None:
+        """Fetch the launcher key over the proven link and push it; failure never stops answers."""
+        try:
+            self.bridge.push_app_control(pc.app_control())
+        except (ToolError, RetryError, CompanionError, OSError, ValueError, http.client.HTTPException):
+            self.app_control_failed = True
+        else:
+            self.app_control_failed = False
 
     def _start_preflight(self) -> None:
         if self.preflight_thread is not None:
@@ -1650,7 +1681,8 @@ class Companion:
                 self.detached_at = None
                 self.retry_delay = 3
                 self.preflight_link_losses = 0
-                self.status.set("Ready for questions on the phone."
+                self.status.set(APP_CONTROL_WARNING if getattr(self, "app_control_failed", False) else
+                                "Ready for questions on the phone."
                                 if not self.session_launch_failed else
                                 "Ready. Open GPU Link from the phone notification.")
             return

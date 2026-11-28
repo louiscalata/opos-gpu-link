@@ -23,6 +23,8 @@ Use `--lm-url http://127.0.0.1:8000/v1` to choose a model server, or pass the fu
 
 On first pairing, compare the six-digit codes and tap **Allow** on the phone. The launcher keeps its running trust grant across replug. Press Ctrl-C to stop the launcher and let it remove its own forward.
 
+The companion also gives the phone app its pairing key over USB. After each connect it asks the phone service for the key over the signed link, then writes it into the OPOS app's private storage with `run-as`. The key goes only on adb's standard input; it is never shown, logged or saved on this computer. Allow, Not now, Reopen and Forget on the phone need that key. If it cannot be delivered, the status line says "Phone app could not get its pairing key; Allow and Forget on the phone will not work until it does." and answering continues. This happens with an older phone service, or when the app is not debuggable.
+
 ## Start at login (macOS)
 
 To have the companion running whenever you sign in to your Mac, install the per-user LaunchAgent from `companion/`:
