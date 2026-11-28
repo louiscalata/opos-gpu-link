@@ -87,6 +87,15 @@ When USB disconnects, every open computer lane changes to **paused** after the l
 - **Checking the model.** — compare the reported ID with `--model`. Check whether the model server can stream answers and has memory to load the model.
 - **Replug doesn't continue the answer** — confirm that the companion is still running and that the phone retained the paused turn. See [companion pairing and recovery](README.md#start-the-companion) for pairing rejection.
 
+## Old computers
+
+Before it loads a model, the companion runs `llama-server --version`. If that fails, it stops with **llama-server cannot run on this computer** and the reason, for example an illegal instruction or a missing library. On an older computer the usual cause is a CPU without AVX, which the official llama.cpp builds need.
+
+- **Intel Mac without AVX** — the official macOS x64 llama.cpp cannot start there. The Intel Mac bundle carries GPU Link's own no-AVX llama.cpp build and checks it against its pinned SHA-256 before use. If the Mac's graphics card is not one GPU Link has verified, the companion uses the CPU with a smaller model. When you run from this checkout instead of the bundle, that build is not included.
+- **Any other computer** — set `OPOS_LLAMA_SERVER` to the full path of a `llama-server` built for this computer, then start the companion again. When it is set, the companion uses that file instead of its bundled or downloaded runtime.
+
+To make an Intel Mac bundle, run `pack_noavx_vulkan.py` once on an Intel Mac that built llama.cpp, paste the printed pin into `gpu_link_pins.py`, and pass the archive to `build_bundle.py --noavx-vulkan`.
+
 ## Checks
 
 Host tests and the public unit suites are documented in this repository ([companion tests](README.md#tests) and `android/scripts/run-host-tests.sh`). The fake LM Studio HTTP test binds an ephemeral loopback port when the host permits it. The Windows test run, USB unplug/replug, real LM Studio loading, and device rendering remain operator checks.

@@ -10,7 +10,7 @@ It COPIES files (the source build, which a running server may be using, is never
 loader paths to be relative (@loader_path), adds MoltenVK and the Vulkan loader from the SDK, ad-hoc signs,
 and writes one deterministic .tar.gz plus its SHA-256 and a MANIFEST.json (sha256 of every file in it).
 Paste the printed pin into gpu_link_pins.NOAVX_VULKAN_MACOS_X64 and hand the .tar.gz to build_bundle.py
-(--noavx-vulkan). Why this layout: see PLUG-AND-PLAY.md, "Intel Mac without AVX".
+(--noavx-vulkan). Why this layout: see the note above NOAVX_VULKAN_MACOS_X64 in gpu_link_pins.py.
 """
 import argparse
 import gzip

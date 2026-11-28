@@ -1247,6 +1247,28 @@ class DataDirAndBundle(unittest.TestCase):
         ok, detail = a.probe_binary(Path("/x/llama-server"), {}, lambda c, **k: SimpleNamespace(returncode=-6, stdout=b""))
         self.assertEqual((ok, detail), (False, "crashed with code -6"))
 
+    def test_cannot_run_error_points_at_an_existing_setup_section(self):
+        args = SimpleNamespace(runtime_dir=Path("/unused/runtime"), no_download=True)
+        info = {"gpu": {"name": "CPU", "backend": "cpu"}, "runtime": {"type": "llama-server"}}
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(a, "ensure_llama_server", return_value=Path("/unused/llama-server")))
+            stack.enter_context(patch.object(a, "runtime_env", return_value={}))
+            stack.enter_context(patch.object(a, "hide_nvidia", return_value=False))
+            stack.enter_context(patch.object(a, "cpu_has_avx", return_value=False))
+            stack.enter_context(patch.object(a, "probe_binary", return_value=(False, "illegal instruction")))
+            with self.assertRaises(RuntimeError) as caught:
+                a.start_runtime(args, info)
+        message = str(caught.exception)
+        self.assertIn("llama-server cannot run on this computer: illegal instruction.", message)
+        self.assertIn("This CPU has no AVX.", message)
+        self.assertIn("OPOS_LLAMA_SERVER", message)
+        self.assertIn("(see companion/SETUP.md, 'Old computers')", message)
+        self.assertNotIn("PLUG-AND-PLAY", message)
+        setup_text = (Path(a.__file__).parent / "SETUP.md").read_text(encoding="utf-8")
+        self.assertIn("\n## Old computers\n", setup_text)
+        self.assertIn("**llama-server cannot run on this computer**", setup_text)
+        self.assertIn("`OPOS_LLAMA_SERVER`", setup_text)
+
     def test_avx_detection(self):
         with patch("platform.machine", return_value="x86_64"):
             run = runner_for({("sysctl", "-n"): "FPU SSE4.2 POPCNT"})
