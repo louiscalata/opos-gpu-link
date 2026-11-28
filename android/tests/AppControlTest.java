@@ -100,6 +100,20 @@ public final class AppControlTest {
             check(activity.contains(view + ".setFilterTouchesWhenObscured(true);"),
                     view + " ignores obscured taps");
         }
+        check(activity.contains("positive.setFilterTouchesWhenObscured(true);"),
+                "dialog positive button ignores obscured taps");
+        int confirm = activity.indexOf("private void showForgetConfirmation(");
+        int confirmEnd = activity.indexOf("private void postForget(", confirm);
+        check(confirm >= 0 && confirmEnd > confirm, "forget confirmation found");
+        String forgetFlow = activity.substring(confirm, confirmEnd);
+        int finalButton = forgetFlow.indexOf("setPositiveButton(pcWords(R.string.forget_pc_final)");
+        check(finalButton > 0
+                && forgetFlow.lastIndexOf("filterObscuredPositive(showAlert(", finalButton)
+                        > forgetFlow.indexOf("setPositiveButton(R.string.continue_label"),
+                "final Forget button ignores obscured taps");
+        check(forgetFlow.indexOf("filterObscuredPositive(showAlert(")
+                        < forgetFlow.indexOf("setPositiveButton(R.string.continue_label"),
+                "first Forget dialog ignores obscured taps");
         check(activity.contains("AppControl.readKey(getFilesDir())"), "key read from files dir");
         check(activity.contains("postControl(\"forget\""), "forget carries a proof");
         check(activity.contains("postControl(\"control_check\""), "Info uses control_check");

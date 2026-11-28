@@ -6184,7 +6184,7 @@ public final class MainActivity extends Activity {
                 ((TextView) info.findViewById(R.id.info_pc_id)).getText().toString());
         if (label.isEmpty() || acting || !info.isShowing()) return;
         setIfChanged(info.findViewById(R.id.info_forget_error), "");
-        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+        filterObscuredPositive(showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                 .setTitle(pcWords(R.string.forget_pc_title))
                 .setMessage(pcWords(R.string.forget_pc_first_message))
                 .setNegativeButton(R.string.cancel, null)
@@ -6194,7 +6194,7 @@ public final class MainActivity extends Activity {
                                 pcWords(R.string.forget_pc_changed));
                         return;
                     }
-                    showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                    filterObscuredPositive(showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                             .setTitle(pcWords(R.string.forget_pc_confirm_title))
                             .setMessage(pcWords(R.string.forget_pc_second_message, label))
                             .setNegativeButton(R.string.cancel, null)
@@ -6206,8 +6206,15 @@ public final class MainActivity extends Activity {
                                     return;
                                 }
                                 postForget(info, fingerprint);
-                            }));
-                }));
+                            })));
+                })));
+    }
+
+    /** The positive button is what authorizes Forget, so it ignores taps through overlays. */
+    private static AlertDialog filterObscuredPositive(AlertDialog dialog) {
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (positive != null) positive.setFilterTouchesWhenObscured(true);
+        return dialog;
     }
 
     private void postForget(Dialog info, String shownPcId) {
