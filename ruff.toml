@@ -1,0 +1,95 @@
+required-version = "==0.17.4"
+line-length = 120
+target-version = "py312"
+include = ["*.py", "*.pyi", "*.pyw"]
+extend-exclude = ["android", "vendor", "vendored", "third_party", "third-party", "generated"]
+force-exclude = true
+
+[per-file-target-version]
+# The companion launchers support Python 3.10.
+"companion/**" = "py310"
+# The phone service supports Python 3.11 on devices.
+"phone-service/**" = "py311"
+
+[lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP", "N", "C90", "RUF100"]
+
+[lint.mccabe]
+max-complexity = 15
+
+[lint.per-file-ignores]
+# Existing findings are scoped to exact files; new files receive all selected rules.
+# B: Review loop bindings and zip length handling before changing behavior.
+# C90: Review control flow separately before splitting complex functions.
+# E4, I: Preserve import order and module initialization in this change.
+# E7: Preserve existing statement structure, lambdas, and names for separate review.
+# F: Review unused bindings for side effects before removing them.
+# N: Review names and their callers before renaming functions, classes, or attributes.
+# UP: Review compatibility and evaluation before modernizing syntax or APIs.
+# RUF100: Leave existing inline suppressions for cleanup with the corresponding findings.
+"companion/build_bundle.py" = ["F401"]
+"companion/gpu_link_autosetup.py" = ["B905", "C901", "E741", "I001", "UP031"]
+"companion/gpu_link_e2e.py" = ["B905", "E741"]
+"companion/gpu_link_gen.py" = ["UP035"]
+"companion/gpu_link_guard.py" = ["C901", "I001"]
+"companion/gpu_link_health.py" = ["C901", "UP035"]
+"companion/gpu_link_salad.py" = ["E401", "E701", "I001"]
+"companion/gpu_link_validate.py" = ["C901"]
+"companion/gpu_link_worker.py" = ["C901", "N818"]
+"companion/opos_gpu_link.py" = ["B905", "C901", "I001", "N818"]
+"companion/pack_noavx_vulkan.py" = ["UP031"]
+"companion/test_gpu_link_answer_quality.py" = ["I001"]
+"companion/test_gpu_link_autosetup.py" = ["B007", "I001", "RUF100", "UP022", "UP031"]
+"companion/test_gpu_link_bundled_runtime.py" = ["F401", "I001"]
+"companion/test_gpu_link_choose_models.py" = ["F401"]
+"companion/test_gpu_link_dialogs.py" = ["B023", "N802"]
+"companion/test_gpu_link_discover.py" = ["I001"]
+"companion/test_gpu_link_gen.py" = ["I001", "RUF100"]
+"companion/test_gpu_link_guard.py" = ["B007", "I001"]
+"companion/test_gpu_link_guard_stream.py" = ["B905", "I001"]
+"companion/test_gpu_link_health.py" = ["I001"]
+"companion/test_gpu_link_health_cli.py" = ["B007", "F401"]
+"companion/test_gpu_link_health_fallback.py" = ["I001"]
+"companion/test_gpu_link_health_kill.py" = ["I001"]
+"companion/test_gpu_link_health_preflight.py" = ["B023", "E731", "F401", "I001"]
+"companion/test_gpu_link_intel_fixtures.py" = ["RUF100"]
+"companion/test_gpu_link_lead_label.py" = ["B023", "I001"]
+"companion/test_gpu_link_lead_label_backend.py" = ["I001"]
+"companion/test_gpu_link_login_agent.py" = ["I001"]
+"companion/test_gpu_link_main_window.py" = ["N802"]
+"companion/test_gpu_link_merged_flags.py" = ["I001"]
+"companion/test_gpu_link_model_copies.py" = ["B023", "F841", "N802"]
+"companion/test_gpu_link_noavx.py" = ["RUF100"]
+"companion/test_gpu_link_nonvidia.py" = ["B905", "I001"]
+"companion/test_gpu_link_runtime_integration.py" = ["F401", "I001"]
+"companion/test_gpu_link_salad_default.py" = ["E701", "I001"]
+"companion/test_gpu_link_server_stall.py" = ["B023", "B905", "F401"]
+"companion/test_gpu_link_watchdog_runtime.py" = ["I001"]
+"companion/test_gpu_link_winamd.py" = ["RUF100"]
+"companion/test_opos_gpu_link.py" = ["B007", "B905", "C901", "E731", "N811", "UP031"]
+"companion/test_readme_demo_models.py" = ["I001"]
+"phone-service/run_link.py" = ["RUF100"]
+"phone-service/src/opos/ai_answers.py" = ["C901"]
+"phone-service/src/opos/ai_page.py" = ["C901", "F841"]
+"phone-service/src/opos/gpu_link.py" = ["C901"]
+"phone-service/src/opos/link_api.py" = ["B007", "B905", "C901", "N815", "N818", "UP037", "UP041"]
+"phone-service/tests/test_ai_answers_sentences.py" = ["F841"]
+"phone-service/tests/test_ai_page_answered_model.py" = ["I001"]
+"phone-service/tests/test_ai_page_retry.py" = ["E402", "I001"]
+"phone-service/tests/test_ai_page_web_status.py" = ["I001"]
+"phone-service/tests/test_computer_words.py" = ["I001", "N815"]
+"phone-service/tests/test_gpu_link.py" = ["E402", "I001"]
+"phone-service/tests/test_gpu_link_fallback_name.py" = ["I001"]
+"phone-service/tests/test_gpu_link_label_reconfirm.py" = ["I001"]
+"phone-service/tests/test_gpu_link_label_rename.py" = ["I001"]
+"phone-service/tests/test_gpu_link_lane_retry.py" = ["E402", "I001"]
+"phone-service/tests/test_gpu_link_lead_label.py" = ["E402", "I001"]
+"phone-service/tests/test_gpu_link_server.py" = ["I001"]
+"phone-service/tests/test_link_api.py" = ["B023", "I001", "RUF100"]
+"phone-service/tests/test_run_link.py" = ["I001", "RUF100"]
+"tools/device-layout-preview.py" = ["I001", "UP037"]
+"tools/gpu-link-soak.py" = ["I001"]
+"tools/show_preflight.py" = ["I001", "UP035", "UP045"]
+"tools/test_device_layout_preview.py" = ["B905", "E402", "I001"]
+"tools/test_gpu_link_soak.py" = ["I001"]
+"tools/test_show_preflight.py" = ["I001"]
