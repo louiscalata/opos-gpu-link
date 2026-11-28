@@ -2058,11 +2058,27 @@ public final class MainActivity extends Activity {
         return view == null ? null : view.optJSONObject("answer");
     }
 
+    /** Send/Stop follows the lanes shown as cards, the same set the header reads. */
     private boolean anyBlockingOpen() {
-        for (String pane : paneNames(snapshot)) {
-            if (blockingOpen(pane, answerOf(snapshot, pane))) return true;
+        List<String> shown = shownPanes();
+        Map<String, Boolean> blocking = new HashMap<>();
+        for (String pane : shown) blocking.put(pane, blockingOpen(pane, answerOf(snapshot, pane)));
+        return ShownLanes.anyBlocking(shown, blocking);
+    }
+
+    /** Lanes on screen as cards that the current snapshot still lists. */
+    private List<String> shownPanes() {
+        return ShownLanes.of(paneOrder, paneNames(snapshot));
+    }
+
+    private static Map<String, String> answerField(JSONObject data, List<String> panes,
+                                                   String field) {
+        Map<String, String> values = new HashMap<>();
+        for (String pane : panes) {
+            JSONObject work = answerOf(data, pane);
+            if (work != null) values.put(pane, work.optString(field));
         }
-        return false;
+        return values;
     }
 
     private boolean anyReadyPane() {
@@ -3475,13 +3491,18 @@ public final class MainActivity extends Activity {
         JSONObject gpuWork = gpu == null ? null : gpu.optJSONObject("answer");
         boolean extraOpen = false;
         boolean pcOpen = false;
-        boolean streaming = false;
         for (String pane : paneNames(snapshot)) {
-            JSONObject work = answerOf(snapshot, pane);
-            if (PaneKeys.extra(pane) && open(work)) extraOpen = true;
-            if (PaneKeys.pc(pane) && open(work)) pcOpen = true;
-            if (work != null && "answering".equals(work.optString("state"))) streaming = true;
+            if (PaneKeys.pc(pane) && open(answerOf(snapshot, pane))) pcOpen = true;
         }
+        // "Streaming…" and "Thinking…" describe the cards on screen. A lane the service still
+        // lists but the page does not show must not hold the header after every card ended.
+        List<String> shown = shownPanes();
+        boolean streaming = ShownLanes.streaming(shown, answerField(snapshot, shown, "state"));
+        for (String pane : shown) {
+            if (PaneKeys.extra(pane) && open(answerOf(snapshot, pane))) extraOpen = true;
+        }
+        if (!shown.contains("phone")) phoneWork = null;
+        if (!shown.contains("gpu")) gpuWork = null;
         Connection connection = pcConnection(gpu);
         AnswerOutcome.Result outcome = AnswerOutcome.visible(
                 currentAnswerOutcome(), connection == Connection.CONNECTED);
@@ -3628,16 +3649,10 @@ public final class MainActivity extends Activity {
 
     private AnswerOutcome.Result currentAnswerOutcome() {
         if (snapshot == null || latestRequestedPanes.isEmpty()) return AnswerOutcome.Result.NONE;
-        List<String> states = new ArrayList<>();
-        for (String pane : latestRequestedPanes) {
-            JSONObject work = answerOf(snapshot, pane);
-            String id = work == null ? "" : work.optString("id");
-            if (id.isEmpty() || !id.equals(latestRequestIds.get(pane))) {
-                return AnswerOutcome.Result.NONE;
-            }
-            states.add(work.optString("state"));
-        }
-        return AnswerOutcome.terminal(states);
+        List<String> shown = shownPanes();
+        return ShownLanes.outcome(latestRequestedPanes, shown,
+                answerField(snapshot, shown, "id"), latestRequestIds,
+                answerField(snapshot, shown, "state"));
     }
 
     /** Cable-out banner sits under the masthead. The device band owns the link state. */
@@ -4648,7 +4663,10 @@ public final class MainActivity extends Activity {
         List<String> selected = laneSelection.selected(ordered, ready);
         Map<String, Boolean> eligible = new HashMap<>();
         for (String pane : ordered) {
+            // A lane off screen can still hold open work; it sits this question out rather
+            // than make the service refuse the whole Send.
             eligible.put(pane, selected.contains(pane) && Boolean.TRUE.equals(ready.get(pane))
+                    && !blockingOpen(pane, answerOf(snapshot, pane))
                     && (!failedOnly
                     || retryablePane(pane, answerOf(snapshot, pane))));
         }
