@@ -4339,19 +4339,20 @@ public final class MainActivity extends Activity {
     }
 
     private void setWorkingText(TextView view, WorkingSpans spans, String line) {
+        if (line == null) line = "";
         int green = parseHex(palette.ok());
         int ink = themeColor(R.color.newspaper_ink);
         if (line.equals(spans.line) && green == spans.green && ink == spans.ink) return;
         SpannableString styled = new SpannableString(line);
         spans.dot = new AlphaColorSpan(green);
-        if (!line.isEmpty()) styled.setSpan(spans.dot, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        int firstDot = WorkingIndicator.firstDot(line);
-        boolean dotsFit = firstDot >= 0 && firstDot + WorkingIndicator.DOT_COUNT <= line.length();
+        int bulletEnd = WorkingIndicator.bulletEnd(line);
+        if (bulletEnd > 0) styled.setSpan(spans.dot, 0, bulletEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int[] dotStarts = WorkingIndicator.dotStarts(line);
         for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
             // A label without three ASCII dots keeps unattached spans rather than crashing.
             spans.dots[dot] = new AlphaColorSpan(ink);
-            if (!dotsFit) continue;
-            styled.setSpan(spans.dots[dot], firstDot + dot, firstDot + dot + 1,
+            if (dot >= dotStarts.length) continue;
+            styled.setSpan(spans.dots[dot], dotStarts[dot], dotStarts[dot] + 1,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         view.setTextColor(ink);

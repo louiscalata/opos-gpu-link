@@ -6,7 +6,8 @@ import java.util.Map;
 
 public final class CompactHeaderStatusTest {
     public static void main(String[] args) {
-        String paused = "Paused — will continue when the MacBook is back";
+        // The real gpu_paused string from strings.xml.
+        String paused = "Paused. Resumes when the computer is back.";
         equal("This phone: Working... · MacBook: Paused",
                 CompactHeaderStatus.line("This phone", "Streaming…", "MacBook",
                         paused, paused));
