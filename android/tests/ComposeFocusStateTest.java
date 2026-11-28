@@ -125,6 +125,78 @@ public final class ComposeFocusStateTest {
         int sent = race.token();
         equal(ComposeFocusState.Phase.CARD, race.settle());
         check(!race.current(sent, ComposeFocusState.Phase.COLLAPSING)); // late collapse end
+
+        // A pairing request on screen: no open, no restore, and a close has no motion.
+        check(ComposeFocusState.mayOpen(false));
+        check(!ComposeFocusState.mayOpen(true));
+        check(ComposeFocusState.collapsesInstantly(false, true));
+        check(ComposeFocusState.collapsesInstantly(true, false));
+        check(!ComposeFocusState.collapsesInstantly(false, false));
+
+        // Codex #177: a pairing request during an in-flight Close / Send collapse ends that
+        // collapse at once (no 200 ms shrink over Allow / Deny); an open editor closes; the
+        // plain card has nothing to do.
+        ComposeFocusState pair = new ComposeFocusState();
+        equal(ComposeFocusState.PairingAction.NONE, pair.pairingAction());
+        check(pair.open());
+        equal(ComposeFocusState.PairingAction.CLOSE, pair.pairingAction());
+        check(pair.expanded());
+        equal(ComposeFocusState.PairingAction.CLOSE, pair.pairingAction());
+        check(pair.cancel()); // Close tapped: the shrink is running
+        check(!pair.cancel()); // so closeComposeFocus() alone would return early here
+        equal(ComposeFocusState.PairingAction.FINISH_COLLAPSE, pair.pairingAction());
+        check(pair.collapsed()); // finishCollapseNow() -> endCollapse() -> finishComposeFocus()
+        check(!pair.visible());
+        check(!pair.announcesAskField(true)); // the pairing prompt keeps TalkBack's focus
+        equal(ComposeFocusState.PairingAction.NONE, pair.pairingAction());
+        check(pair.open());
+        check(pair.send()); // Send collapsing
+        equal(ComposeFocusState.PairingAction.FINISH_COLLAPSE, pair.pairingAction());
+        check(pair.collapsed());
+
+        // Resize decisions, taken before settle(): open editors rest focused and ask for the
+        // keyboard again (the posted request went stale); a closing one ends through the
+        // collapse's own cleanup, never settle()'s silent jump to CARD.
+        ComposeFocusState resize = new ComposeFocusState();
+        equal(ComposeFocusState.Resize.NONE, resize.resizeAction());
+        check(!resize.reissuesImeAfterResize(false));
+        check(!resize.reissuesImeAfterResize(true));
+        check(resize.open());
+        int firstIme = resize.token();
+        equal(ComposeFocusState.Resize.REST_FOCUSED, resize.resizeAction());
+        // The opening request has not brought the keyboard up yet: it is pending, reissue.
+        check(resize.reissuesImeAfterResize(false));
+        equal(ComposeFocusState.Phase.FOCUSED, resize.settle());
+        check(!resize.current(firstIme, ComposeFocusState.Phase.FOCUSED)); // why it is reissued
+        equal(ComposeFocusState.Resize.REST_FOCUSED, resize.resizeAction());
+        check(resize.reissuesImeAfterResize(false)); // still never seen up
+        // The keyboard came up; while it is up a resize asks again (the system may drop it).
+        resize.imeVisibility(true);
+        check(resize.reissuesImeAfterResize(true));
+        // The reader put the keyboard away: a same-layout resize leaves it away.
+        resize.imeVisibility(false);
+        check(!resize.reissuesImeAfterResize(false));
+        check(!resize.reissuesImeAfterResize(false)); // and on every later resize
+        check(resize.reissuesImeAfterResize(true)); // they brought it back up themselves
+        check(resize.cancel());
+        equal(ComposeFocusState.Resize.FINISH_COLLAPSE, resize.resizeAction());
+        check(!resize.reissuesImeAfterResize(false));
+        check(!resize.reissuesImeAfterResize(true));
+        // The cleanup path (finishComposeFocus) still sees COLLAPSING, so collapsed() runs and
+        // TalkBack is sent back to the ask field.
+        check(resize.collapsed());
+        check(resize.announcesAskField(false));
+        equal(ComposeFocusState.Resize.NONE, resize.resizeAction());
+        // A new open starts a new opening request: pending again until the keyboard is seen.
+        check(resize.open());
+        check(resize.reissuesImeAfterResize(false));
+        resize.imeVisibility(true);
+        check(!resize.reissuesImeAfterResize(false));
+        check(resize.cancel());
+        check(resize.collapsed());
+        // So does a restore after a rebuild.
+        check(resize.restoreFocused());
+        check(resize.reissuesImeAfterResize(false));
         System.out.println("ComposeFocusStateTest: OK");
     }
 

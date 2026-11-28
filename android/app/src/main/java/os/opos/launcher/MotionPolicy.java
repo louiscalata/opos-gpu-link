@@ -10,9 +10,12 @@ final class MotionPolicy {
         EXPAND(220),
         /** The focused editor settling back into the ask card (sent or closed). */
         COLLAPSE(200),
-        /** A lane state line, Done line or paused chip taking its new words. */
+        /**
+         * A lane state line, Done line or paused chip taking its new words; also a row (Retry,
+         * chip) appearing or disappearing in a card, and the card reveal.
+         */
         STATE(180),
-        /** A card or row fading in as it appears; also card growth while text streams. */
+        /** A card's height change while text streams (LayoutTransition CHANGING only). */
         GROW(160);
 
         final long ms;

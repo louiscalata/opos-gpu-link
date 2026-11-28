@@ -14,6 +14,51 @@ final class ComposeFocusLayout {
 
     private ComposeFocusLayout() {}
 
+    /**
+     * The editor layer's Z. The Summary / Notes dock shares the root with the layer and is
+     * brought to front whenever it is pinned, so child order alone cannot keep the editor on
+     * top; Z orders both drawing and touch dispatch. Outline provider none: no shadow.
+     */
+    static final int LAYER_Z_DP = Space.XL;
+
+    /** Most lines the inline error line shows (ellipsized); TalkBack still reads all of it. */
+    static int errorMaxLines(boolean cover) {
+        return cover ? 2 : 3;
+    }
+
+    /**
+     * Error lines that fit beside the tight card, one text line and the Close / Send row, so a
+     * long error never pushes the row off a short window. The row comes first: when not even
+     * one error line fits, this is 0 and the line is hidden (TalkBack is told the text instead).
+     * At most the max.
+     *
+     * @param tightChromeNoErrorPx the tight card's chrome without the error line
+     * @param errorTopPx           the error line's top margin
+     * @param minEditorPx          one line of text area, tight padding included
+     */
+    static int errorLines(int spacePx, int tightChromeNoErrorPx, int errorTopPx, int minEditorPx,
+                          int errorLineHeightPx, int maxLines) {
+        if (errorLineHeightPx <= 0) return Math.max(1, maxLines);
+        int room = spacePx - tightChromeNoErrorPx - errorTopPx - minEditorPx;
+        return Math.max(0, Math.min(maxLines, room / errorLineHeightPx));
+    }
+
+    /** How a refused Send is explained to someone looking at the editor. */
+    enum ErrorNotice {
+        /** The inline error line under the text area (it has room for at least one line). */
+        INLINE,
+        /**
+         * No line fits beside Close / Send, so the inline line is hidden: a short Toast says it
+         * instead. It takes no room on the card, and TalkBack reads it.
+         */
+        TOAST
+    }
+
+    /** INLINE when the inline line has at least one line ({@link #errorLines}), else TOAST. */
+    static ErrorNotice errorNotice(int errorLines) {
+        return errorLines > 0 ? ErrorNotice.INLINE : ErrorNotice.TOAST;
+    }
+
     /** Side margin; on the cover screen the editor stays nearly full width. */
     static int sideMarginDp(int layerWidthDp, boolean cover, boolean compact) {
         int base = cover ? Space.S : compact ? 12 : Space.L;

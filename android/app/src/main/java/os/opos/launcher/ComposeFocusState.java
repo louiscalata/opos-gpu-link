@@ -14,6 +14,8 @@ final class ComposeFocusState {
     private Exit exit = Exit.NONE;
     /** Bumped by every open, Send, cancel, collapse, settle and restore (not by expanded()). */
     private int generation;
+    /** The keyboard has been seen up since this open; the opening request is no longer pending. */
+    private boolean imeShown;
 
     Phase phase() {
         return phase;
@@ -52,6 +54,7 @@ final class ComposeFocusState {
         if (phase != Phase.CARD) return false;
         phase = Phase.EXPANDING;
         exit = Exit.NONE;
+        imeShown = false;
         generation++;
         return true;
     }
@@ -129,11 +132,93 @@ final class ComposeFocusState {
         return phase;
     }
 
+    /**
+     * A pairing request needs its Allow / Deny on screen: the editor never opens, and is never
+     * restored after a rebuild, while one is showing.
+     */
+    static boolean mayOpen(boolean pairingShowing) {
+        return !pairingShowing;
+    }
+
+    /**
+     * A collapse with no motion: reduced motion, or a pairing request is showing (the editor
+     * layer sits above everything, so it must be gone at once, not after a 200 ms shrink).
+     */
+    static boolean collapsesInstantly(boolean reducedMotion, boolean pairingShowing) {
+        return reducedMotion || pairingShowing;
+    }
+
+    /** What a pairing request arriving now does with the editor. */
+    enum PairingAction {
+        /** The plain card: nothing to put away. */
+        NONE,
+        /** Open (expanding or focused): close it, with no motion (see collapsesInstantly). */
+        CLOSE,
+        /**
+         * A Close or Send is already shrinking the layer: end it now (cancel the motion, hide
+         * the layer, same cleanup as the animation's end), so it never covers Allow / Deny.
+         */
+        FINISH_COLLAPSE
+    }
+
+    PairingAction pairingAction() {
+        switch (phase) {
+            case EXPANDING:
+            case FOCUSED:
+                return PairingAction.CLOSE;
+            case COLLAPSING:
+                return PairingAction.FINISH_COLLAPSE;
+            default:
+                return PairingAction.NONE;
+        }
+    }
+
+    /** What a window resize does with the editor, decided before {@link #settle()} runs. */
+    enum Resize {
+        /** The plain card: nothing to do. */
+        NONE,
+        /** Expanding or focused: rest open, re-lay out, and ask for the keyboard again. */
+        REST_FOCUSED,
+        /** Collapsing: end through the same cleanup as the collapse animation's end. */
+        FINISH_COLLAPSE
+    }
+
+    Resize resizeAction() {
+        switch (phase) {
+            case EXPANDING:
+            case FOCUSED:
+                return Resize.REST_FOCUSED;
+            case COLLAPSING:
+                return Resize.FINISH_COLLAPSE;
+            default:
+                return Resize.NONE;
+        }
+    }
+
+    /** The keyboard's visibility, from the editor layer's insets. */
+    void imeVisibility(boolean visible) {
+        if (visible && editing()) imeShown = true;
+    }
+
+    /**
+     * After a resize, ask for the keyboard again only for an open editor where it is still
+     * wanted: the opening request has not brought it up yet (a resize while expanding makes the
+     * posted request stale), or it was up just before the resize (the system may drop it). A
+     * reader who put the keyboard away after it came up does not get it back on a resize.
+     *
+     * @param imeVisibleBefore the keyboard was up when the resize arrived
+     */
+    boolean reissuesImeAfterResize(boolean imeVisibleBefore) {
+        if (resizeAction() != Resize.REST_FOCUSED) return false;
+        return imeVisibleBefore || !imeShown;
+    }
+
     /** After the activity is rebuilt with the editor open, reopen it without motion. */
     boolean restoreFocused() {
         if (phase != Phase.CARD) return false;
         phase = Phase.FOCUSED;
         exit = Exit.NONE;
+        imeShown = false;
         generation++;
         return true;
     }

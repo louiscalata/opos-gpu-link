@@ -3,7 +3,12 @@ package os.opos.launcher;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Host audit of editor wiring; TalkBack and the keyboard still need an installed phone check. */
+/**
+ * Host audit of editor wiring. The decisions themselves (open over pairing, keyboard reissue,
+ * resize-mid-close cleanup, layer Z) are pure policy tested in ComposeFocusStateTest and
+ * ComposeFocusLayoutTest; these source checks only guard that MainActivity still calls them.
+ * TalkBack and the keyboard still need an installed phone check.
+ */
 public final class ComposeFocusWiringTest {
     public static void main(String[] args) throws Exception {
         String source = Files.readString(Path.of(
@@ -50,7 +55,10 @@ public final class ComposeFocusWiringTest {
         // Close / Send always fit: the text area's bounds come from measured chrome.
         String layout = between(source, "private void layoutFocusCard()",
                 "private void syncFocusButtons()");
-        require(layout, "focusChromePx(cardWidth, false), focusChromePx(cardWidth, true)");
+        require(layout, "focusChromePx(cardWidth, false, true), focusChromePx(cardWidth, true, true)");
+        // A long error is cut to the lines that fit before the fit is taken, so the row stays.
+        require(layout, "ComposeFocusLayout.errorLines(");
+        before(layout, "focusError.setMaxLines(lines)", "ComposeFocusLayout.fit(");
         require(layout, "applyFocusFit(fit.tight)");
         require(layout, "setMinHeight(editorMin)");
         // Tight card: the heading hides but its words stay on the card for TalkBack.
@@ -66,6 +74,115 @@ public final class ComposeFocusWiringTest {
         require(open, "composeFocus.current(token, ComposeFocusState.Phase.EXPANDING)");
         String motion = between(source, "private void runFocusMotion(", "private void applyFocusFraction(");
         require(motion, "!composeFocus.current(token, phase)");
+
+        // (0) Layer order: the editor layer has Z (no outline, so no shadow) and is the only
+        // view with Z, so the Summary / Notes dock brought to front later stays below it.
+        String views = between(source, "private void ensureFocusViews()", "private void styleFocusViews()");
+        before(views, "focusLayer.setOutlineProvider(null);",
+                "focusLayer.setTranslationZ(dp(ComposeFocusLayout.LAYER_Z_DP));");
+        if (count(source, "setTranslationZ(") != 1 || count(source, "setZ(") != 0) {
+            throw new AssertionError("Only the editor layer may set Z");
+        }
+        forbid(source, "setElevation(dp(");
+        // ... and the dock goes out of TalkBack's reach with the page.
+        require(apply, "bottomDock.setImportantForAccessibility(mode)");
+
+        // (1) Never opens or restores over a pairing request.
+        before(open, "ComposeFocusState.mayOpen(pairingShowing())", "composeFocus.open()");
+        before(open, "ComposeFocusState.mayOpen(pairingShowing())", "composeFocus.restoreFocused()");
+        String close = between(source, "private void closeComposeFocus(", "private void endCollapse()");
+        require(close, "ComposeFocusState.collapsesInstantly(readReducedMotion(), pairingShowing())");
+
+        // (2) and (4) Resize: decided by resizeAction(); the keyboard is asked for again, and a
+        // close in flight ends through endCollapse() -> finishComposeFocus(), as the animation does.
+        String settle = between(source, "private void settleComposeFocus()", "private boolean pairingShowing()");
+        before(settle, "composeFocus.resizeAction()", "composeFocus.settle()");
+        before(settle, "composeFocus.reissuesImeAfterResize(focusImeVisible)", "composeFocus.settle()");
+        require(settle, "if (reissueIme) showFocusKeyboard();");
+        require(settle, "finishCollapseNow();");
+        forbid(settle, "focusLayer.setVisibility(View.GONE)");
+        String end = between(source, "private void endCollapse()", "private void finishComposeFocus()");
+        require(end, "finishComposeFocus();");
+        require(motion, "endCollapse();");
+        forbid(motion, "else finishComposeFocus();");
+        require(close, "finishCollapseNow();");
+        String now = between(source, "private void finishCollapseNow()", "private void endCollapse()");
+        before(now, "focusMotion.cancel()", "endCollapse();");
+
+        // Codex #177 (1): a pairing request ends a collapse already in flight, not only an
+        // open editor (closeComposeFocus() returns early while COLLAPSING).
+        String away = between(source, "private void putFocusAwayForPairing()",
+                "private void finishCollapseNow()");
+        require(away, "composeFocus.pairingAction()");
+        require(away, "case FINISH_COLLAPSE:");
+        require(away, "finishCollapseNow();");
+        require(away, "closeComposeFocus(false);");
+        require(source, "if (showModal) putFocusAwayForPairing();");
+        forbid(source, "if (becamePending) closeComposeFocus(false);");
+
+        // Codex #177 (2): the error line may hide entirely; then a Toast says why (it takes
+        // no room from Close / Send, and TalkBack reads it), decided by errorNotice().
+        require(layout, "lines > 0 ? View.VISIBLE : View.GONE");
+        before(layout, "focusErrorLines = lines;", "lines > 0 ? View.VISIBLE : View.GONE");
+        require(send, "ComposeFocusLayout.errorNotice(focusErrorLines) == ComposeFocusLayout.ErrorNotice.TOAST");
+        require(send, "Toast.makeText(this, message, Toast.LENGTH_LONG).show();");
+        before(send, "layoutFocusCard();", "ComposeFocusLayout.errorNotice(focusErrorLines)");
+        before(send, "ComposeFocusLayout.errorNotice(", "Toast.makeText(");
+
+        // Review #177: a keyboard the reader put away is not brought back on a resize; the
+        // state hears the keyboard's visibility from the editor layer's insets.
+        require(source, "composeFocus.imeVisibility(imeVisible);");
+        forbid(source, "reissuesImeAfterResize()");
+
+        // Louis 2026-11-28 (Notes handle over typed words): one writer of the dock's
+        // visibility, deciding by NotesSheet.dockStepsAside; it is called when the editor
+        // opens and finishes, when the page keyboard changes, and when the ask field's focus
+        // changes. A stepped-aside dock keeps its reserve (INVISIBLE, not GONE).
+        String dock = between(source, "private void applyDockVisibility()", "\n    }\n");
+        require(dock, "NotesSheet.dockHidden(pairingShowing(), composeFocus.visible(),");
+        require(dock, "View.INVISIBLE");
+        forbid(dock, "coverMode"); // (b) one rule for the inner and cover screens
+        if (count(source, "bottomDock.setVisibility(") != 1) {
+            throw new AssertionError("The dock's visibility has one writer");
+        }
+        require(open, "applyDockVisibility();");
+        require(finish, "applyDockVisibility();");
+        require(source, "prompt.setOnFocusChangeListener((view, focused) -> applyDockVisibility());");
+        String insets = between(source, "private void applyInsets()", "private void applyScreenSize()");
+        before(insets, "pageImeVisible = imeVisible;", "applyDockVisibility();");
+        require(source, "bottomDock.getVisibility() == View.GONE) return 0;");
+
+        // Review #177: the dock (Notes handle and Summary strip) is in front of the pairing
+        // prompt in the same root, so it is hidden, not only TalkBack-hidden, while the prompt
+        // shows, and re-decided wherever the prompt's visibility changes.
+        forbid(dock, "dockStepsAside(");
+        if (count(source, "pairing.setVisibility(") != 2) {
+            throw new AssertionError("Pairing prompt visibility writers changed");
+        }
+        String render = between(source, "private void renderPairing(JSONObject link)",
+                "private void ");
+        before(render, "pairing.setVisibility(showModal ? View.VISIBLE : View.GONE);",
+                "applyDockVisibility();");
+        // Hidden before the editor is put away, so its finish restores nothing over the prompt.
+        before(render, "applyDockVisibility();", "if (showModal) putFocusAwayForPairing();");
+        String hidePairing = between(source, "private void hidePairingUi()", "\n    }\n");
+        before(hidePairing, "pairing.setVisibility(View.GONE);", "applyDockVisibility();");
+        require(finish, "applyDockVisibility();");
+        // The handle and the strip live only inside the dock, so the dock's rule covers them.
+        String pin = between(source, "private void pinSummaryBar()", "private void setupNotesDock()");
+        if (count(source, "addView(summaryCard") != 1) {
+            throw new AssertionError("Summary strip has one parent");
+        }
+        require(pin, "bottomDock.addView(summaryCard, params);");
+        if (count(source, "addView(notesDock") != 1) {
+            throw new AssertionError("Notes handle has one parent");
+        }
+        require(source, "bottomDock.addView(notesDock,");
+        if (count(source, ".addView(notesTab,") != 2) {
+            throw new AssertionError("Notes handle parents changed");
+        }
+        require(source, "notesTabRow.addView(notesTab,");
+        require(source, "summaryRow.addView(notesTab,");
         System.out.println("ComposeFocusWiringTest: OK");
     }
 
@@ -80,6 +197,11 @@ public final class ComposeFocusWiringTest {
         int to = source.indexOf(end, from + start.length());
         if (from < 0 || to < 0) throw new AssertionError("Method boundary missing: " + start);
         return source.substring(from, to);
+    }
+
+    private static void before(String text, String first, String second) {
+        int a = text.indexOf(first), b = text.indexOf(second);
+        if (a < 0 || b < 0 || a > b) throw new AssertionError("Expected " + first + " before " + second);
     }
 
     private static void require(String text, String needle) {

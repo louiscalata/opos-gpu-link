@@ -101,6 +101,78 @@ public final class ComposeFocusLayoutTest {
         check(!fit.tight);
         equal(94, fit.editorMaxPx);
 
+        // A long error line on the cover screen, keyboard up, largest font (body line 60 px):
+        // the error is cut to the lines that fit and the Close / Send ROW stays on screen.
+        // Card height is chrome + text area, and the row is its last child, so the row's
+        // bottom is the card's bottom (less padding); it must sit at or above the keyboard gap.
+        int bigLine = 60, errorTop = 16, longErrorLines = 6;
+        int bigHeading = 42;
+        int oneLine = ComposeFocusLayout.linesHeightPx(1, bigLine, tightPad);
+        // Without a cap the error alone pushes the row under the keyboard (the old behaviour).
+        check(tightChrome + errorTop + longErrorLines * bigLine > space);
+        int errorLines = ComposeFocusLayout.errorLines(space, tightChrome, errorTop, oneLine,
+                bigLine, ComposeFocusLayout.errorMaxLines(true));
+        // 224 px of space: the tight card (128) and one text line (76) leave 4 px, under one
+        // 60 px error line plus its 16 px margin, so the error hides (it was forced to 1 line,
+        // which squeezed the text area under one line). Hidden error: no chrome at all.
+        equal(0, errorLines);
+        int errorChrome = errorLines == 0 ? 0 : errorTop + errorLines * bigLine;
+        check(fit(space, topGap, fullChrome + (bigHeading - 32), tightChrome, bigLine, fullPad,
+                tightPad).editorMaxPx >= oneLine); // one line of the typed words still shows
+        fit = ComposeFocusLayout.fit(space, topGap, fullChrome + (bigHeading - 32) + errorChrome,
+                tightChrome + errorChrome, bigLine, fullPad, tightPad, 2, 4);
+        check(fit.tight);
+        int rowBottom = status + fit.topGapPx + tightChrome + errorChrome + fit.editorMaxPx;
+        check(rowBottom <= coverLayer - keyboard);
+        check(fit.editorMinPx <= fit.editorMaxPx);
+        // Default font, roomier keyboard-down cover: the error may use its two lines.
+        int downSpace = coverLayer - status - 48 - 8;
+        errorLines = ComposeFocusLayout.errorLines(downSpace, tightChrome, errorTop,
+                ComposeFocusLayout.linesHeightPx(1, coverLine, tightPad), coverLine,
+                ComposeFocusLayout.errorMaxLines(true));
+        equal(2, errorLines);
+        errorChrome = errorTop + errorLines * coverLine;
+        fit = ComposeFocusLayout.fit(downSpace, topGap, fullChrome + errorChrome,
+                tightChrome + errorChrome, coverLine, fullPad, tightPad, 2, 4);
+        int chromeUsed = (fit.tight ? tightChrome : fullChrome) + errorChrome;
+        check(status + fit.topGapPx + chromeUsed + fit.editorMaxPx <= coverLayer - 48 - 8);
+        // Inner screen: up to three lines, ellipsized beyond that.
+        equal(3, ComposeFocusLayout.errorLines(1200, 200, errorTop, 80, bigLine,
+                ComposeFocusLayout.errorMaxLines(false)));
+        check(ComposeFocusLayout.errorMaxLines(true) < ComposeFocusLayout.errorMaxLines(false));
+        // Codex #177: the row has priority. When the tight card, one text line and even one
+        // error line overflow (editor at its one-line floor), no error line shows: 0, never 1.
+        equal(0, ComposeFocusLayout.errorLines(0, 200, errorTop, 80, bigLine, 3));
+        // Cover screen, keyboard up, largest font, a taller keyboard (520 px + gap): the room
+        // left beside the tight card and one line is under one error line.
+        int tallSpace = coverLayer - status - (520 + 8);
+        check(tightChrome + errorTop + bigLine + oneLine > tallSpace);
+        equal(0, ComposeFocusLayout.errorLines(tallSpace, tightChrome, errorTop, oneLine,
+                bigLine, ComposeFocusLayout.errorMaxLines(true)));
+        // With the error hidden, the row's bottom still sits above the keyboard gap.
+        fit = ComposeFocusLayout.fit(tallSpace, topGap, fullChrome + (bigHeading - 32),
+                tightChrome, bigLine, fullPad, tightPad, 2, 4);
+        check(status + fit.topGapPx + tightChrome + fit.editorMaxPx <= coverLayer - 520 - 8);
+        // Exactly one line of room: one line, not zero.
+        equal(1, ComposeFocusLayout.errorLines(200 + errorTop + 80 + bigLine, 200, errorTop, 80,
+                bigLine, 3));
+        equal(0, ComposeFocusLayout.errorLines(200 + errorTop + 80 + bigLine - 1, 200, errorTop,
+                80, bigLine, 3));
+        equal(3, ComposeFocusLayout.errorLines(100, 200, errorTop, 80, 0, 3)); // unmeasured
+
+        // Layer order: the editor layer's Z puts it above the Summary / Notes dock and every
+        // other root child (Z 0), however often the dock is brought to front.
+        check(ComposeFocusLayout.LAYER_Z_DP > 0);
+
+        // A refused Send is always explained to a sighted reader: inline when one line fits,
+        // otherwise a Toast, which takes no room from Close / Send.
+        equal(ComposeFocusLayout.ErrorNotice.TOAST, ComposeFocusLayout.errorNotice(0));
+        equal(ComposeFocusLayout.ErrorNotice.INLINE, ComposeFocusLayout.errorNotice(1));
+        equal(ComposeFocusLayout.ErrorNotice.INLINE, ComposeFocusLayout.errorNotice(3));
+        // The short-window case above (no line fits) gets the Toast.
+        equal(ComposeFocusLayout.ErrorNotice.TOAST, ComposeFocusLayout.errorNotice(
+                ComposeFocusLayout.errorLines(0, 200, errorTop, 80, bigLine, 3)));
+
         near(0.5f, ComposeFocusLayout.sourceScale(100, 200));
         near(0.3f, ComposeFocusLayout.sourceScale(10, 200));
         near(1f, ComposeFocusLayout.sourceScale(300, 200));
@@ -113,8 +185,17 @@ public final class ComposeFocusLayoutTest {
         if (Math.abs(expected - actual) > 0.0001f) throw new AssertionError(expected + " != " + actual);
     }
 
+    private static ComposeFocusLayout.Fit fit(int space, int topGap, int full, int tight,
+                                              int line, int fullPad, int tightPad) {
+        return ComposeFocusLayout.fit(space, topGap, full, tight, line, fullPad, tightPad, 2, 4);
+    }
+
     private static void check(boolean value) {
         if (!value) throw new AssertionError();
+    }
+
+    private static void equal(Object expected, Object actual) {
+        if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
     }
 
     private static void equal(int expected, int actual) {

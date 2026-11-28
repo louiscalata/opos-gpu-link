@@ -68,6 +68,38 @@ public final class NotesSheetTest {
         equal(56, NotesSheet.summaryHeight(0, 56, 72));
         equal(72, NotesSheet.summaryHeight(200, 56, 72));
         equal(56, NotesSheet.summaryHeight(40, 56, 72));
+        // Louis 2026-11-28: the Notes handle and Summary were drawn over typed words. The dock
+        // steps aside whenever words are typed outside it (inner and cover screens alike).
+        // (c) The editor layer is showing (expanding, focused or closing): hidden and inert.
+        check(NotesSheet.dockStepsAside(true, false, true, false));
+        check(NotesSheet.dockStepsAside(true, false, false, false));
+        // (a) The ask field typed into directly, editor not used: on-screen keyboard up, or a
+        // hardware keyboard.
+        check(NotesSheet.dockStepsAside(false, true, true, false));
+        check(NotesSheet.dockStepsAside(false, true, false, true));
+        // Ask field focused but no keyboard at all: nothing is being typed, the dock stays.
+        check(!NotesSheet.dockStepsAside(false, true, false, false));
+        // Typing in Notes (keyboard up, ask field not focused) keeps the dock and its editor.
+        check(!NotesSheet.dockStepsAside(false, false, true, false));
+        check(!NotesSheet.dockStepsAside(false, false, false, true));
+        check(!NotesSheet.dockStepsAside(false, false, false, false));
+        // Review #177: a pairing request's prompt shares the dock's root and the dock is in
+        // front of it, so while the prompt shows the dock is hidden whatever else is true.
+        boolean[] bits = {false, true};
+        for (boolean editor : bits) for (boolean ask : bits) for (boolean ime : bits)
+            for (boolean hard : bits) {
+                check(NotesSheet.dockHidden(true, editor, ask, ime, hard));
+                // Without the prompt the typing rule alone decides (restored afterwards).
+                equal(NotesSheet.dockStepsAside(editor, ask, ime, hard),
+                        NotesSheet.dockHidden(false, editor, ask, ime, hard));
+            }
+        // The editor closing for the prompt (layer gone, nothing typed) leaves the dock hidden.
+        check(NotesSheet.dockHidden(true, false, false, false, false));
+        // The prompt dismissed with nothing typed: the dock is back.
+        check(!NotesSheet.dockHidden(false, false, false, false, false));
+        // (b) The cover screen has the same dock (so the same rule applies there too).
+        check(NotesSheet.available(true));
+        check(NotesSheet.available(false));
         System.out.println("NotesSheetTest: OK");
     }
 
