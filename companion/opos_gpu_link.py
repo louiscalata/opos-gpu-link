@@ -1385,20 +1385,34 @@ class Companion:
         up on a server that stays down would otherwise never be reported. With
         replace_status False the errors print as separate lines and the current
         status (an unplugged phone, a USB step) stays the instruction to follow.
+
+        The window's status holds one line, so a noted error reaches only the terminal.
+        The window keeps the last error and shows it as its status at the next
+        model-server status (e.g. after a replug while the server stays down), until
+        a session starts. The terminal already printed it, so nothing prints twice.
         """
         take = getattr(getattr(self.args, "runtime", None), "take_held_through_last", None)
         if not callable(take):
             return
+        window = not callable(getattr(self.status, "note", None))
         def is_error(event):
             return (runtime_event_line(event) or "").startswith("Error:")
+        shown = None
         for event in take(is_error):
             line = runtime_event_line(event)
             if not line:
                 continue
+            if window and line.startswith("Error:"):
+                self.window_held_error = line
             try:
                 (self.status.set if replace_status else self._note)(line)
             except (OSError, ValueError):
                 pass  # diagnostic only (e.g. a closed or broken stdout); recovery must still run
+            else:
+                shown = line
+        held = getattr(self, "window_held_error", None) if window else None
+        if replace_status and held is not None and shown != held:
+            self.status.set(held)
 
     def _refresh_advertisement(self) -> None:
         """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
@@ -1854,6 +1868,7 @@ class Companion:
             if self.running:
                 self.online = True
                 self.detached_at = None
+                self.window_held_error = None  # a session runs: the held cause no longer applies
                 self.retry_delay = 3
                 self.preflight_link_losses = 0
                 # The recovery instruction outranks the pairing-key warning: without it

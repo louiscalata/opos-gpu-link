@@ -400,6 +400,96 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
         self.assertEqual(app.status.lines, [])
 
 
+class HeldErrorAfterReplug(unittest.TestCase):
+    """Unplugged when the watchdog gives up, then replugged while the server stays down."""
+
+    PENDING = HeldErrorsWithoutSession.PENDING
+    GAVE_UP = HeldErrorsWithoutSession.GAVE_UP
+    PAUSED = HeldErrorsKeepTheCurrentStep.PAUSED
+    USB_LOST = HeldErrorsKeepTheCurrentStep.USB_LOST
+    DOWN = link.RetryLater(link.MODEL_SERVER_UNAVAILABLE, model_server=True)
+
+    def unplugged_then_replugged(self, app, rt):
+        app.bridge.authorized.return_value = False
+        app.tick()
+        gave_up_while_unlistened(rt)  # the watchdog gives up while the phone is away
+        app.tick()
+        app.tick()
+        app.bridge.authorized.return_value = True  # replugged; the server is still down
+
+    def retry(self, app, error=DOWN):
+        app.next_try = 0
+        with patch.object(app, "_connect", side_effect=error):
+            app.tick()
+
+    def printed(self, printed):
+        return [c.args[0] for c in printed.call_args_list]
+
+    def test_window_shows_the_held_error_as_status_after_replug(self):
+        rt = runtime()
+        app = offline_companion(rt)  # Recorder has no note(): the window's StringVar
+        with patch("builtins.print") as printed:
+            self.unplugged_then_replugged(app, rt)
+            self.assertEqual(app.status.lines[-1], self.PAUSED)  # the USB step stays current
+            self.assertNotIn(self.GAVE_UP, app.status.lines)
+            self.retry(app)
+            self.assertEqual(app.status.lines[-2:], [link.MODEL_SERVER_UNAVAILABLE, self.GAVE_UP])
+            self.retry(app)  # every later model-server retry still names the cause
+            self.assertEqual(app.status.lines[-2:], [link.MODEL_SERVER_UNAVAILABLE, self.GAVE_UP])
+        # The terminal got each line once, while the phone was away.
+        self.assertEqual(self.printed(printed), ["GPU Link: " + self.PENDING, "GPU Link: " + self.GAVE_UP])
+        self.assertEqual(rt.held_events, [])
+
+    def test_window_keeps_a_usb_step_and_shows_the_error_at_the_model_server_retry(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        with patch("builtins.print") as printed:
+            self.unplugged_then_replugged(app, rt)
+            self.retry(app, link.RetryLater(self.USB_LOST))
+            self.assertEqual(app.status.lines[-1], self.USB_LOST)  # not displaced
+            self.retry(app)
+            self.assertEqual(app.status.lines[-1], self.GAVE_UP)
+        self.assertEqual(len(printed.call_args_list), 2)  # no duplicate terminal print
+
+    def test_window_drops_the_held_error_once_a_session_starts(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        with patch("builtins.print"):
+            self.unplugged_then_replugged(app, rt)
+            self.retry(app)
+        app.preflight_thread = threading.Thread(target=lambda: None)
+        app.preflight_thread.start()
+        app.preflight_done, app.preflight_cancel = threading.Event(), threading.Event()
+        app.preflight_done.set()
+        app.preflight_result = True  # the model check passes: a session starts
+        app.session_pc = object()  # what the replug's _connect paired before the check
+        app.preflight_link_losses, app.app_control_failed = 0, False
+        with patch.object(app, "_start_worker"):
+            app._finish_preflight(True, True)
+        self.assertTrue(app.online)
+        self.assertIsNone(app.window_held_error)
+        app.online = False  # the server stops again later, without a new watchdog error
+        self.retry(app)
+        self.assertEqual(app.status.lines[-1], link.MODEL_SERVER_UNAVAILABLE)
+
+    def test_terminal_prints_the_error_once_and_keeps_its_own_status_after_replug(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        app.status = link.ConsoleStatus()
+        with patch("builtins.print") as printed:
+            self.unplugged_then_replugged(app, rt)
+            self.retry(app)
+            self.retry(app)
+        lines = self.printed(printed)
+        self.assertEqual(lines.count("GPU Link: " + self.GAVE_UP), 1)  # printed while away, not again
+        self.assertEqual(lines.count("GPU Link: " + self.PENDING), 1)
+        self.assertLess(lines.index("GPU Link: " + self.PAUSED), lines.index("GPU Link: " + self.GAVE_UP))
+        self.assertEqual(lines[-1], "GPU Link: " + link.MODEL_SERVER_UNAVAILABLE)
+        self.assertEqual(app.status.last, link.MODEL_SERVER_UNAVAILABLE)
+        self.assertIsNone(getattr(app, "window_held_error", None))
+        self.assertEqual(rt.held_events, [])
+
+
 class ReplayedFallbackAdvertisement(unittest.TestCase):
     EXTRA = [dict(id="g1", label="Granite 4.1 3B", maker="IBM", gpu=None)]
 
