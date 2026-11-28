@@ -6,7 +6,7 @@ Ask on your Android phone. A model on your computer and models on your phone can
 
 ## What you need
 
-- An Android phone, a computer with a GPU, and a USB-C data cable. The Dec 10, 2026 show uses a Galaxy Z Flip 6 and an M5 Pro MacBook Pro.
+- An Android phone, a computer with a GPU, and a USB-C data cable. The 10 Dec 2026 show uses a Galaxy Z Flip 6 and an M5 Pro MacBook Pro.
 - For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The [Releases](https://github.com/louiscalata/opos-gpu-link/releases) APK is an earlier demo build. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
 - [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on the computer, with USB debugging enabled on the phone.
 - A local model file and a local `llama-server` program on the computer before you start offline. See [computer setup](companion/SETUP.md). Offline startup cannot download missing files.
@@ -28,7 +28,7 @@ The companion starts its own local model server and skips other model apps. `--o
 
 ## What you will see
 
-The Dec 10 show is a newspaper-style front page: one card for each model answer, with text appearing live. The demo phone and MacBook use these models today. The stand-alone phone service in this repo can show one phone answer from a local model server; the `m1`–`m4` cards need the full OPOS phone app and its local model files.
+The 10 Dec 2026 show is a newspaper-style front page: one card for each model answer, with text appearing live. The demo phone and MacBook use these models today. The stand-alone phone service in this repo can show one phone answer from a local model server; the `m1`–`m4` cards need the full OPOS phone app and its local model files.
 
 | Card | Model | Maker | Role |
 | --- | --- | --- | --- |

@@ -85,7 +85,7 @@ When USB disconnects, every open computer lane changes to **paused** after the l
 - **Cannot verify a forward** — check that `lsof` is on `PATH` on macOS/Linux, or that Windows PowerShell can inspect local listener owners. Use the same adb executable that owns the listener.
 - **No model server found** — confirm the running server's address and port and add its URL with `--probe-url`. The search expects an unauthenticated OpenAI-compatible models response. Check the port restrictions above.
 - **Checking the model.** — compare the reported ID with `--model`. Check whether the model server can stream answers and has memory to load the model.
-- **Replug doesn't continue the answer** — confirm that the companion is still running and that the phone retained the paused turn. See [companion pairing and recovery](README.md#start-the-companion) for pairing rejection.
+- **Replug doesn't continue the answer** — confirm that the companion is still running and that the phone retained the paused turn. See [Start the companion](README.md#start-the-companion) for pairing rejection.
 
 ## Checks
 
@@ -97,11 +97,4 @@ LM Studio's just-in-time loading keeps only one auto-loaded model at a time. If 
 
 ## Demo guards
 
-These guards reduce garbage and hallucination risk; they do not eliminate either.
-`OPOS_GPU_LINK_GUARD=0` disables streamed-garbage checks and their one safer retry.
-`OPOS_GPU_LINK_WATCHDOG=0` disables recovery of servers launched by this autosetup process.
-`OPOS_GPU_LINK_SYSTEM_PROMPT=0` disables the default concise, grounded `demo_system_prompt.txt` instruction.
-Recovery uses only owned server slots; a smaller-model fallback is limited to one swap per lane per demo.
-Run these from `companion/` with your local paths; review answers and verify real phone/recovery behavior separately.
-`python3 -B gpu_link_health.py preflight --offline --backend metal --binary /path/to/llama-server --model-path /path/to/model.gguf --port 38400 --receipt /tmp/gpu-link-preflight.json`
-`python3 -B gpu_link_validate.py --own-server --strict-ports --llama-server /path/to/llama-server --model-file /path/to/model.gguf --model preshow-candidate --backend metal --report /tmp/gpu-link-validator.json`
+See [Demo guards](README.md#demo-guards) in the companion guide.
