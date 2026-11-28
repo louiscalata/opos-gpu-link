@@ -246,7 +246,7 @@ class HeldErrorsWithoutSession(unittest.TestCase):
         rt = runtime()
         gave_up_while_unlistened(rt)
         app = offline_companion(rt)
-        down = link.RetryLater("Error: Model server unavailable. Start it; GPU Link will retry.")
+        down = link.RetryLater(link.MODEL_SERVER_UNAVAILABLE, model_server=True)
         with patch.object(app, "_connect", side_effect=down):
             app.tick()
         self.assertEqual(app.status.lines[-3:], [str(down), self.PENDING, self.GAVE_UP])
@@ -340,10 +340,46 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
         rt = runtime()
         gave_up_while_unlistened(rt)
         app = self.noting_companion(rt)
-        with patch.object(app, "_connect", side_effect=link.RetryLater(link.MODEL_SERVER_UNAVAILABLE)):
+        with patch.object(app, "_connect", side_effect=link.RetryLater(link.MODEL_SERVER_UNAVAILABLE,
+                                                                       model_server=True)):
             app.tick()
         self.assertEqual(app.status.notes(), [])
         self.assertEqual(app.status.lines[-1], self.GAVE_UP)
+
+    def test_same_text_without_the_model_server_flag_keeps_its_own_status(self):
+        rt = runtime()
+        gave_up_while_unlistened(rt)
+        app = self.noting_companion(rt)
+        with patch.object(app, "_connect", side_effect=link.RetryLater(link.MODEL_SERVER_UNAVAILABLE)):
+            app.tick()
+        self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])
+        self.assertEqual(app.status.lines[-1], link.MODEL_SERVER_UNAVAILABLE)
+
+    def test_broken_stdout_during_the_diagnostic_still_schedules_the_usb_retry(self):
+        class RaisingStdout:
+            def __init__(self, error):
+                self.error = error
+
+            def write(self, _text):
+                raise self.error
+
+            def flush(self):
+                raise self.error
+
+        for broken in (BrokenPipeError(32, "Broken pipe"), ValueError("I/O operation on closed file")):
+            with self.subTest(error=type(broken).__name__):
+                rt = runtime()
+                gave_up_while_unlistened(rt)
+                app = offline_companion(rt)
+                app.status = Recorder()  # window status: the diagnostic goes to the terminal
+                stdout = RaisingStdout(broken)
+                with patch.object(app, "_connect", side_effect=link.RetryLater(self.USB_LOST)), \
+                        patch.object(app, "_schedule_retry", wraps=app._schedule_retry) as retry, \
+                        patch("sys.stdout", stdout):
+                    app.tick()  # must not raise
+                retry.assert_called_once_with()
+                self.assertEqual(app.status.lines[-1], self.USB_LOST)
+                self.assertEqual(rt.held_events, [])
 
     def test_console_note_prints_without_changing_the_status(self):
         status = link.ConsoleStatus()

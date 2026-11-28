@@ -355,7 +355,15 @@ class CompanionError(Exception):
 
 
 class RetryLater(CompanionError):
-    """A transport fault that should be retried while the phone is present."""
+    """A transport fault that should be retried while the phone is present.
+
+    model_server marks a retry caused by the model server, whose held runtime
+    errors then name the cause as the status; other retries keep their own step.
+    """
+
+    def __init__(self, message: str = "", *, model_server: bool = False):
+        super().__init__(message)
+        self.model_server = model_server
 
 
 class GrantDeclined(CompanionError):
@@ -1385,8 +1393,12 @@ class Companion:
             return (runtime_event_line(event) or "").startswith("Error:")
         for event in take(is_error):
             line = runtime_event_line(event)
-            if line:
+            if not line:
+                continue
+            try:
                 (self.status.set if replace_status else self._note)(line)
+            except (OSError, ValueError):
+                pass  # diagnostic only (e.g. a closed or broken stdout); recovery must still run
 
     def _refresh_advertisement(self) -> None:
         """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
@@ -1625,7 +1637,7 @@ class Companion:
         if self.session_pc is not None and (
                 forward_ok if forward_ok is not None else self.bridge.forward_present()):
             if not model_server_listening(self.args.server):
-                raise RetryLater(MODEL_SERVER_UNAVAILABLE)
+                raise RetryLater(MODEL_SERVER_UNAVAILABLE, model_server=True)
             self._start_preflight()
             return
         self.session_pc = None
@@ -1702,7 +1714,7 @@ class Companion:
         self.session_pc = pc
         self.session_launch_failed = launch_failed
         if not model_server_listening(self.args.server):
-            raise RetryLater(MODEL_SERVER_UNAVAILABLE)
+            raise RetryLater(MODEL_SERVER_UNAVAILABLE, model_server=True)
         self._start_preflight()
 
     def _push_app_control_once(self, pc) -> bool:
@@ -1988,7 +2000,7 @@ class Companion:
             self.status.set(str(error))
             # e.g. the lead server stays down after the watchdog gave up. Its error names the
             # cause of a model-server retry; any other retry (a USB loss) keeps its own step.
-            self._show_held_runtime_errors(replace_status=str(error) == MODEL_SERVER_UNAVAILABLE)
+            self._show_held_runtime_errors(replace_status=error.model_server)
             self._schedule_retry()
         except CompanionError as error:
             self._stop_worker()
