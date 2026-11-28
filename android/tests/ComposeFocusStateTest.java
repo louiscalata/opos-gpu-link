@@ -72,6 +72,29 @@ public final class ComposeFocusStateTest {
         check(!state.open());
         check(state.send());
         check(state.collapsed());
+
+        // TalkBack: one rule hides the page for a pairing request or an open editor.
+        ComposeFocusState page = new ComposeFocusState();
+        check(!page.hidesPage(false));
+        check(page.hidesPage(true));
+        check(page.open());
+        check(page.hidesPage(false));
+        check(page.expanded());
+        check(page.hidesPage(false));
+        check(page.cancel());
+        // Collapsing gives the page back, unless a pairing request is showing.
+        check(!page.hidesPage(false));
+        check(page.hidesPage(true));
+        check(page.collapsed());
+        check(!page.hidesPage(false));
+        check(page.hidesPage(true));
+        // Ask-field focus after Close, never over a pairing request, never after Send.
+        check(page.announcesAskField(false));
+        check(!page.announcesAskField(true));
+        check(page.open());
+        check(page.send());
+        check(page.collapsed());
+        check(!page.announcesAskField(false));
         System.out.println("ComposeFocusStateTest: OK");
     }
 

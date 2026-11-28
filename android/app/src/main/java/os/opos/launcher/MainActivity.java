@@ -2812,10 +2812,8 @@ public final class MainActivity extends Activity {
     private void hidePairingUi() {
         if (pairing != null) pairing.setVisibility(View.GONE);
         if (pairingClosed != null) pairingClosed.setVisibility(View.GONE);
-        if (screen != null) {
-            screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        }
         pairingPending = false;
+        applyPageAccessibility();
         pairingSeconds = -1;
         lastPairingSeconds = -1;
         lastPairingCode = "";
@@ -2925,9 +2923,6 @@ public final class MainActivity extends Activity {
         } else {
             pairingSeconds = -1;
         }
-        if (pending == null && screen != null) {
-            screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        }
         if (pending == null) {
             String finalProblem = pairingTimedOut ? getString(R.string.pairing_expired)
                     : !rejectedPairingCode.isEmpty() ? getString(R.string.pairing_code_mismatch)
@@ -2950,11 +2945,7 @@ public final class MainActivity extends Activity {
                         AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
             }
         }
-        if (screen != null) {
-            screen.setImportantForAccessibility(showModal
-                    ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                    : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        }
+        applyPageAccessibility();
         if (showClosed && wasClosedHidden && pairingClosed != null
                 && pairingClosed.getVisibility() == View.VISIBLE) {
             resultsScroll.post(() -> resultsScroll.smoothScrollTo(0, 0));
@@ -5684,7 +5675,8 @@ public final class MainActivity extends Activity {
             boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
                     && !event.isShiftPressed();
             if (!sendAction && !enter) return false;
-            if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) focusPrimaryAction();
+            // The keyboard key only sends; it never stops running answers (that is the Stop button).
+            if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) focusSendQuestion();
             return true;
         });
         focusEditor.addTextChangedListener(new TextWatcher() {
@@ -5824,16 +5816,24 @@ public final class MainActivity extends Activity {
         focusSend.setEnabled(stopMode ? stop.isEnabled() : send.isEnabled());
     }
 
+    /** The on-screen Send / Stop button: Stop while answers run, otherwise the send path. */
     private void focusPrimaryAction() {
         if (!composeFocus.editing()) return;
         if (stop.getVisibility() == View.VISIBLE) {
             if (stop.isEnabled()) stopAnswers();
             return;
         }
+        focusSendQuestion();
+    }
+
+    /** Send from the editor (button or keyboard). A refused send keeps the editor and words. */
+    private void focusSendQuestion() {
+        if (!composeFocus.editing()) return;
         copyFocusTextToPrompt();
+        boolean running = stop.getVisibility() == View.VISIBLE;
         // Send first, at once; the collapse runs alongside the request, never before it.
         if (!askModels()) {
-            CharSequence why = error.getText();
+            CharSequence why = running ? null : error.getText();
             focusError.setText(TextUtils.isEmpty(why) ? getString(R.string.compose_not_sent) : why);
             focusError.setVisibility(View.VISIBLE);
             return;
@@ -5866,7 +5866,7 @@ public final class MainActivity extends Activity {
         focusLayer.bringToFront();
         focusLayer.requestApplyInsets();
         layoutFocusCard();
-        screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        applyPageAccessibility();
         registerFocusBack();
         focusEditor.requestFocus();
         focusEditor.post(() -> {
@@ -5893,7 +5893,7 @@ public final class MainActivity extends Activity {
         if (keyboard != null) keyboard.hideSoftInputFromWindow(focusEditor.getWindowToken(), 0);
         focusEditor.clearFocus();
         unregisterFocusBack();
-        screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        applyPageAccessibility();
         if (readReducedMotion()) {
             if (focusMotion != null) focusMotion.cancel();
             applyFocusFraction(0f);
@@ -5915,9 +5915,10 @@ public final class MainActivity extends Activity {
         focusLayer.setVisibility(View.GONE);
         screen.setScaleX(1f);
         screen.setScaleY(1f);
-        screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        // TalkBack returns to the ask field after Close; after Send it follows the answers.
-        if (composeFocus.returnsText()) {
+        applyPageAccessibility();
+        // TalkBack returns to the ask field after Close; after Send it follows the answers,
+        // and a pairing request keeps its own prompt focused.
+        if (composeFocus.announcesAskField(pairingShowing())) {
             prompt.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
         }
     }
@@ -5996,8 +5997,20 @@ public final class MainActivity extends Activity {
             focusLayer.setVisibility(View.GONE);
             screen.setScaleX(1f);
             screen.setScaleY(1f);
-            screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            applyPageAccessibility();
         }
+    }
+
+    private boolean pairingShowing() {
+        return pairing != null && pairing.getVisibility() == View.VISIBLE;
+    }
+
+    /** The only writer of the page's TalkBack visibility (pairing prompt and editor share it). */
+    private void applyPageAccessibility() {
+        if (screen == null) return;
+        screen.setImportantForAccessibility(composeFocus.hidesPage(pairingShowing())
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
     private void registerFocusBack() {

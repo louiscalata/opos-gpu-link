@@ -84,6 +84,22 @@ final class ComposeFocusState {
     }
 
     /**
+     * The one rule for the page behind: TalkBack skips it while a pairing request shows or
+     * while the editor is open (expanding or focused); a collapsing editor gives it back.
+     */
+    boolean hidesPage(boolean pairingShowing) {
+        return pairingShowing || editing();
+    }
+
+    /**
+     * After a cancelled editor has collapsed, TalkBack goes back to the ask field, unless a
+     * pairing request is showing: its prompt keeps the focus.
+     */
+    boolean announcesAskField(boolean pairingShowing) {
+        return returnsText() && !pairingShowing;
+    }
+
+    /**
      * Rotation, fold, window resize or a cover-screen switch: any motion in flight jumps to
      * its end so the layout is rebuilt from a resting state. Returns the resting phase.
      */
