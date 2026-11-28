@@ -10,6 +10,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from tests.phone_host import require_phone_host
+
+require_phone_host()
+
 from opos import ai_answers, ai_page, apps, assist
 from opos.ai_answers import AnswerStore
 from opos.gpu_link import LINK_SECONDS, LinkService
