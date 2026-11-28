@@ -174,11 +174,26 @@ def run_preflight(adb: str, serial: Optional[str],
         level = int(match.group(1)) if match else None
         if level is not None and not 0 <= level <= 100:
             level = None
+        ac = flag(battery, ("AC powered",))
         usb = flag(battery, ("USB powered",))
-        grade = "WARN" if level is None or usb is None or level < 30 else "PASS"
+        dock = flag(battery, ("Dock powered",))
+        wireless = flag(battery, ("Wireless powered",))
+        powered = any(source is True for source in (ac, usb, dock, wireless))
+        if ac is True:
+            charge_text = "Power: from the cable (AC)"
+        elif usb is True:
+            charge_text = "Power: from USB"
+        elif dock is True:
+            charge_text = "Power: from a dock"
+        elif wireless is True:
+            charge_text = "Power: from a charging pad"
+        elif all(source is False for source in (ac, usb, dock, wireless)):
+            charge_text = "Power: none connected"
+        else:
+            charge_text = "Power: unknown"
+        grade = "WARN" if level is None or level < 30 or not powered else "PASS"
         level_text = f"{level}%" if level is not None else "unknown"
-        usb_text = "yes" if usb is True else "no" if usb is False else "unknown"
-        emit(f"{grade} battery: {level_text}; USB powered {usb_text}")
+        emit(f"{grade} battery: {level_text}; {charge_text}")
 
     displays = dump("SurfaceFlinger", "--display-id")
     ids = (list(dict.fromkeys(re.findall(
