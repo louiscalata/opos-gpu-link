@@ -144,8 +144,8 @@ final class NotesSheet {
      * Whether the dock is hidden (INVISIBLE: not drawn, takes no touches or focus, not read
      * by TalkBack). A pairing request's prompt shares the dock's root and the dock is brought
      * to the front of it, so while the prompt shows the dock is hidden whatever else is true;
-     * Allow and Not now must never sit under the Notes handle or the Summary strip. When the
-     * prompt goes, the dock returns by the typing rule (dockStepsAside).
+     * Allow / Not now must never sit under the Notes handle or the Summary strip. When the
+     * prompt goes, the dock returns by the typing rule (dockStepsAside, applied inside dockHidden).
      */
     static boolean dockHidden(boolean pairingShowing, boolean editorLayerShowing,
                               boolean askFocused, boolean imeVisible, boolean hardKeyboard) {

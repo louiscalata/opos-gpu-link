@@ -134,7 +134,7 @@ public final class ComposeFocusStateTest {
         check(!ComposeFocusState.collapsesInstantly(false, false));
 
         // Codex #177: a pairing request during an in-flight Close / Send collapse ends that
-        // collapse at once (no 200 ms shrink over Allow / Deny); an open editor closes; the
+        // collapse at once (no 200 ms shrink over Allow / Not now); an open editor closes; the
         // plain card has nothing to do.
         ComposeFocusState pair = new ComposeFocusState();
         equal(ComposeFocusState.PairingAction.NONE, pair.pairingAction());
@@ -197,6 +197,39 @@ public final class ComposeFocusStateTest {
         // So does a restore after a rebuild.
         check(resize.restoreFocused());
         check(resize.reissuesImeAfterResize(false));
+        check(resize.cancel());
+        check(resize.collapsed());
+
+        // Android 10 (minSdk 29): the insets never report the keyboard, so imeVisibility() is
+        // never called and imeVisibleBefore is always false. The request's own result
+        // (showSoftInput's ResultReceiver) records that the keyboard came up instead.
+        ComposeFocusState api29 = new ComposeFocusState();
+        check(api29.open());
+        int request = api29.token();
+        check(api29.reissuesImeAfterResize(false)); // the request has not answered yet
+        api29.imeRequestResult(request, false); // refused / hidden: still wanted
+        check(api29.reissuesImeAfterResize(false));
+        api29.imeRequestResult(request, true); // shown (or already up)
+        check(api29.expanded());
+        // The reader puts it away (no signal on API 29); a same-size resize leaves it away.
+        check(!api29.reissuesImeAfterResize(false));
+        equal(ComposeFocusState.Phase.FOCUSED, api29.settle());
+        check(!api29.reissuesImeAfterResize(false)); // and on every later resize
+        // A result for an earlier request (stale token) or after the editor closed is ignored.
+        check(api29.cancel());
+        check(api29.collapsed());
+        api29.imeRequestResult(request, true);
+        check(api29.open());
+        api29.imeRequestResult(request, true); // from the previous open
+        check(api29.reissuesImeAfterResize(false));
+        int second = api29.token();
+        check(api29.cancel());
+        api29.imeRequestResult(second, true); // arrives while collapsing
+        check(api29.collapsed());
+        check(api29.restoreFocused());
+        check(api29.reissuesImeAfterResize(false)); // the restore's own request is pending
+        api29.imeRequestResult(api29.token(), true);
+        check(!api29.reissuesImeAfterResize(false));
         System.out.println("ComposeFocusStateTest: OK");
     }
 

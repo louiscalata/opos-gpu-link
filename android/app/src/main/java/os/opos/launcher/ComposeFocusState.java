@@ -133,7 +133,7 @@ final class ComposeFocusState {
     }
 
     /**
-     * A pairing request needs its Allow / Deny on screen: the editor never opens, and is never
+     * A pairing request needs its Allow / Not now on screen: the editor never opens, and is never
      * restored after a rebuild, while one is showing.
      */
     static boolean mayOpen(boolean pairingShowing) {
@@ -156,7 +156,7 @@ final class ComposeFocusState {
         CLOSE,
         /**
          * A Close or Send is already shrinking the layer: end it now (cancel the motion, hide
-         * the layer, same cleanup as the animation's end), so it never covers Allow / Deny.
+         * the layer, same cleanup as the animation's end), so it never covers Allow / Not now.
          */
         FINISH_COLLAPSE
     }
@@ -195,9 +195,19 @@ final class ComposeFocusState {
         }
     }
 
-    /** The keyboard's visibility, from the editor layer's insets. */
+    /** The keyboard's visibility, from the editor layer's insets (API 30 and up only). */
     void imeVisibility(boolean visible) {
         if (visible && editing()) imeShown = true;
+    }
+
+    /**
+     * The answer to our own keyboard request (showSoftInput's result), on every API level:
+     * Android 10 has no IME visibility in the insets, so this is how it learns the opening
+     * request took effect. {@code shown}: the keyboard is up now (shown, or already up).
+     * Ignored when the editor changed course since {@code token} was taken for the request.
+     */
+    void imeRequestResult(int token, boolean shown) {
+        if (shown && token == generation && editing()) imeShown = true;
     }
 
     /**
@@ -205,6 +215,9 @@ final class ComposeFocusState {
      * wanted: the opening request has not brought it up yet (a resize while expanding makes the
      * posted request stale), or it was up just before the resize (the system may drop it). A
      * reader who put the keyboard away after it came up does not get it back on a resize.
+     * "Came up" is heard from the insets (API 30+) or from the request's own result (any API),
+     * so on Android 10, where {@code imeVisibleBefore} is never true, a dismissed keyboard
+     * still stays away.
      *
      * @param imeVisibleBefore the keyboard was up when the resize arrived
      */
