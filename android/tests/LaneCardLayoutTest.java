@@ -28,7 +28,7 @@ public final class LaneCardLayoutTest {
         equal(4, LaneCardLayout.retryInsertIndex(3, 7));
         equal(7, LaneCardLayout.retryInsertIndex(-1, 7));
         check(LaneCardLayout.GROW_MS > 0 && LaneCardLayout.GROW_MS <= 200);
-        equal(140, LaneCardLayout.GROW_MS);
+        equal(160, LaneCardLayout.GROW_MS);
         equal("#5C5C5C", UiPalette.STROKE);
         int stroke = Integer.parseInt(UiPalette.STROKE.substring(1), 16);
         // Darker than the #fff text and than the #BFBFBF label; still a visible boundary.

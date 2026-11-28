@@ -1,0 +1,85 @@
+package os.opos.launcher;
+
+public final class ComposeFocusStateTest {
+    public static void main(String[] args) {
+        ComposeFocusState state = new ComposeFocusState();
+        equal(ComposeFocusState.Phase.CARD, state.phase());
+        check(!state.visible() && !state.editing());
+        check(!state.send());
+        check(!state.cancel());
+        check(!state.expanded());
+        check(!state.collapsed());
+
+        // Tap, then a double tap while it lifts: one open only.
+        check(state.open());
+        equal(ComposeFocusState.Phase.EXPANDING, state.phase());
+        check(!state.open());
+        check(state.editing() && state.visible());
+        // The keyboard is not up yet while expanding; a hide report cannot close it.
+        check(!state.closesOnImeHidden(true));
+        check(state.expanded());
+        check(!state.expanded());
+        equal(ComposeFocusState.Phase.FOCUSED, state.phase());
+
+        // Keyboard hidden: words keep the editor open, an empty question closes it.
+        check(!state.closesOnImeHidden(false));
+        check(state.closesOnImeHidden(true));
+
+        // Send once; a second Send and a late cancel are ignored.
+        check(state.send());
+        check(!state.send());
+        check(!state.cancel());
+        check(!state.open());
+        equal(ComposeFocusState.Exit.SENT, state.exit());
+        check(!state.returnsText());
+        check(!state.editing() && state.visible());
+        check(!state.closesOnImeHidden(true));
+        check(state.collapsed());
+        check(!state.collapsed());
+        equal(ComposeFocusState.Phase.CARD, state.phase());
+
+        // Send during expand is allowed and wins.
+        check(state.open());
+        check(state.send());
+        check(!state.expanded());
+        equal(ComposeFocusState.Phase.COLLAPSING, state.phase());
+        check(state.collapsed());
+
+        // Back or scrim tap cancels and hands the words back.
+        check(state.open());
+        check(state.expanded());
+        check(state.cancel());
+        equal(ComposeFocusState.Exit.CANCELLED, state.exit());
+        check(state.returnsText());
+        check(state.collapsed());
+        // A new open clears the old exit.
+        check(state.open());
+        equal(ComposeFocusState.Exit.NONE, state.exit());
+
+        // Rotation or fold while expanding: jump to focused.
+        equal(ComposeFocusState.Phase.FOCUSED, state.settle());
+        equal(ComposeFocusState.Phase.FOCUSED, state.settle());
+        // ... while collapsing: jump to the card.
+        check(state.cancel());
+        equal(ComposeFocusState.Phase.CARD, state.settle());
+        check(!state.collapsed());
+        equal(ComposeFocusState.Phase.CARD, state.settle());
+
+        // Rebuilt activity (cover <-> inner screen) reopens without motion, once.
+        check(state.restoreFocused());
+        check(!state.restoreFocused());
+        equal(ComposeFocusState.Phase.FOCUSED, state.phase());
+        check(!state.open());
+        check(state.send());
+        check(state.collapsed());
+        System.out.println("ComposeFocusStateTest: OK");
+    }
+
+    private static void check(boolean value) {
+        if (!value) throw new AssertionError();
+    }
+
+    private static void equal(Object expected, Object actual) {
+        if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
+    }
+}

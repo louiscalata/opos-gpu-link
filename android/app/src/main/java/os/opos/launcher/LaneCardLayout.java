@@ -20,8 +20,8 @@ final class LaneCardLayout {
     static final int CARD_GAP_DP = 6;
     /** Minimum height so an empty or waiting lane still reads as a frame. */
     static final int MIN_LANE_DP = 96;
-    /** Subtle card height animation while an answer streams, clears, or retries. */
-    static final int GROW_MS = 140;
+    /** Subtle card height animation while an answer streams, clears, or retries (MotionPolicy GROW). */
+    static final int GROW_MS = (int) MotionPolicy.Kind.GROW.ms;
 
     private LaneCardLayout() {}
 
