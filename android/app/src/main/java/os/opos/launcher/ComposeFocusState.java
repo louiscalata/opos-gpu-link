@@ -14,8 +14,18 @@ final class ComposeFocusState {
     private Exit exit = Exit.NONE;
     /** Bumped by every open, Send, cancel, collapse, settle and restore (not by expanded()). */
     private int generation;
-    /** The keyboard has been seen up since this open; the opening request is no longer pending. */
-    private boolean imeShown;
+    /**
+     * A visibility report (insets on API 30+, the visible display frame on Android 10) has seen
+     * the keyboard up since this open. Only this decides whether a later "not up" was the
+     * reader putting it away.
+     */
+    private boolean imeSeenUp;
+    /**
+     * The opening request answered "shown" (showSoftInput's result) since this open. Kept apart
+     * from {@link #imeSeenUp}: the answer can arrive before the view's visibility catches up,
+     * so it never stands for "seen up" and never stops a reissue on its own.
+     */
+    private boolean imeRequestAcked;
 
     Phase phase() {
         return phase;
@@ -54,7 +64,8 @@ final class ComposeFocusState {
         if (phase != Phase.CARD) return false;
         phase = Phase.EXPANDING;
         exit = Exit.NONE;
-        imeShown = false;
+        imeSeenUp = false;
+        imeRequestAcked = false;
         generation++;
         return true;
     }
@@ -133,7 +144,7 @@ final class ComposeFocusState {
     }
 
     /**
-     * A pairing request needs its Allow / Deny on screen: the editor never opens, and is never
+     * A pairing request needs its Allow / Not now on screen: the editor never opens, and is never
      * restored after a rebuild, while one is showing.
      */
     static boolean mayOpen(boolean pairingShowing) {
@@ -156,7 +167,7 @@ final class ComposeFocusState {
         CLOSE,
         /**
          * A Close or Send is already shrinking the layer: end it now (cancel the motion, hide
-         * the layer, same cleanup as the animation's end), so it never covers Allow / Deny.
+         * the layer, same cleanup as the animation's end), so it never covers Allow / Not now.
          */
         FINISH_COLLAPSE
     }
@@ -195,22 +206,72 @@ final class ComposeFocusState {
         }
     }
 
-    /** The keyboard's visibility, from the editor layer's insets. */
+    /**
+     * The keyboard's visibility while the editor is open: from the editor layer's insets on
+     * API 30 and up, and from the visible display frame on Android 10
+     * ({@link #imeVisibleFromFrame}).
+     */
     void imeVisibility(boolean visible) {
-        if (visible && editing()) imeShown = true;
+        if (visible && editing()) imeSeenUp = true;
+    }
+
+    /**
+     * Android 10 has no IME visibility in the insets: the keyboard is up when it covers more
+     * than {@link #FRAME_IME_FRACTION} of the window's height, counting only what the visible
+     * display frame loses below the stable navigation bar (so a bar alone, even on a short
+     * cover screen, never reads as a keyboard). All values are screen pixels.
+     *
+     * @param rootBottomPx the window's bottom edge on screen
+     * @param rootHeightPx the window's height
+     * @param visibleBottomPx the visible display frame's bottom (getWindowVisibleDisplayFrame)
+     * @param stableBottomInsetPx the stable bottom inset (the navigation bar)
+     */
+    static boolean imeVisibleFromFrame(int rootBottomPx, int rootHeightPx, int visibleBottomPx,
+            int stableBottomInsetPx) {
+        if (rootHeightPx <= 0) return false;
+        int covered = rootBottomPx - visibleBottomPx - Math.max(0, stableBottomInsetPx);
+        return covered > rootHeightPx * FRAME_IME_FRACTION;
+    }
+
+    /** The share of the window a keyboard covers at least (every soft keyboard is far taller). */
+    static final float FRAME_IME_FRACTION = 0.15f;
+
+    /**
+     * The answer to our own keyboard request (showSoftInput's result), on every API level.
+     * {@code shown}: the system says the keyboard is up (shown, or already up). It is recorded
+     * as an acknowledgment only: it can arrive before the view's observed visibility updates,
+     * and a resize in that gap must still reissue, so it does not count as "seen up".
+     * Ignored when the editor changed course since {@code token} was taken for the request.
+     */
+    void imeRequestResult(int token, boolean shown) {
+        if (shown && token == generation && editing()) imeRequestAcked = true;
+    }
+
+    /**
+     * The editor is open and its opening request has answered "shown" since this open (see
+     * {@link #imeRequestResult}). False once the editor closes.
+     */
+    boolean imeRequestAcknowledged() {
+        return imeRequestAcked && editing();
     }
 
     /**
      * After a resize, ask for the keyboard again only for an open editor where it is still
-     * wanted: the opening request has not brought it up yet (a resize while expanding makes the
+     * wanted: no visibility report has seen it up yet (a resize while expanding makes the
      * posted request stale), or it was up just before the resize (the system may drop it). A
-     * reader who put the keyboard away after it came up does not get it back on a resize.
+     * reader who put the keyboard away after it was seen up does not get it back on a resize.
+     * "Seen up" comes only from the visibility reports (insets on API 30+, the visible display
+     * frame on Android 10). The request's own "shown" answer does not count: it can land
+     * before the observed visibility updates, and a resize in that gap would otherwise skip
+     * the reissue with the keyboard not visibly open. The four cases: not seen and hidden,
+     * reissue; not seen and up, reissue; seen and still up, reissue (the system may drop it);
+     * seen and put away, leave it away.
      *
-     * @param imeVisibleBefore the keyboard was up when the resize arrived
+     * @param imeVisibleBefore the keyboard was up when the resize arrived (every API level)
      */
     boolean reissuesImeAfterResize(boolean imeVisibleBefore) {
         if (resizeAction() != Resize.REST_FOCUSED) return false;
-        return imeVisibleBefore || !imeShown;
+        return imeVisibleBefore || !imeSeenUp;
     }
 
     /** After the activity is rebuilt with the editor open, reopen it without motion. */
@@ -218,7 +279,8 @@ final class ComposeFocusState {
         if (phase != Phase.CARD) return false;
         phase = Phase.FOCUSED;
         exit = Exit.NONE;
-        imeShown = false;
+        imeSeenUp = false;
+        imeRequestAcked = false;
         generation++;
         return true;
     }

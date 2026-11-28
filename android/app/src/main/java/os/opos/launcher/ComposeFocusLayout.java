@@ -26,21 +26,33 @@ final class ComposeFocusLayout {
         return cover ? 2 : 3;
     }
 
+    /** The inline error line's measured height (top margin excluded) when cut to {@code lines}. */
+    interface ErrorHeight {
+        int px(int lines);
+    }
+
     /**
      * Error lines that fit beside the tight card, one text line and the Close / Send row, so a
      * long error never pushes the row off a short window. The row comes first: when not even
-     * one error line fits, this is 0 and the line is hidden (TalkBack is told the text instead).
+     * one error line fits, this is 0 and the line is hidden (a Toast says the text instead).
      * At most the max.
+     *
+     * <p>Each candidate is checked with the error line's own measured height at that many lines
+     * (padding and font padding included), the same figure the fit then counts as chrome, so
+     * the budget can never promise a line the fit then takes from the text area's last line.
      *
      * @param tightChromeNoErrorPx the tight card's chrome without the error line
      * @param errorTopPx           the error line's top margin
      * @param minEditorPx          one line of text area, tight padding included
+     * @param errorHeight          the error line measured at the tight card's inner width
      */
     static int errorLines(int spacePx, int tightChromeNoErrorPx, int errorTopPx, int minEditorPx,
-                          int errorLineHeightPx, int maxLines) {
-        if (errorLineHeightPx <= 0) return Math.max(1, maxLines);
+                          int maxLines, ErrorHeight errorHeight) {
         int room = spacePx - tightChromeNoErrorPx - errorTopPx - minEditorPx;
-        return Math.max(0, Math.min(maxLines, room / errorLineHeightPx));
+        for (int lines = maxLines; lines > 0; lines--) {
+            if (errorHeight.px(lines) <= room) return lines;
+        }
+        return 0;
     }
 
     /** How a refused Send is explained to someone looking at the editor. */
@@ -49,7 +61,7 @@ final class ComposeFocusLayout {
         INLINE,
         /**
          * No line fits beside Close / Send, so the inline line is hidden: a short Toast says it
-         * instead. It takes no room on the card, and TalkBack reads it.
+         * instead. It takes no room on the card.
          */
         TOAST
     }

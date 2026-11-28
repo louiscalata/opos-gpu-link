@@ -15,6 +15,7 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -32,6 +33,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.ResultReceiver;
 import android.os.SystemClock;
 import android.text.Editable;
 import android.text.Layout;
@@ -83,6 +85,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -281,6 +284,9 @@ public final class MainActivity extends Activity {
     private ValueAnimator focusMotion;
     private float focusFraction;
     private final Rect focusSource = new Rect();
+    /** Android 10 keyboard reading: the visible display frame and the window's screen origin. */
+    private final Rect focusVisibleFrame = new Rect();
+    private final int[] focusRootOnScreen = new int[2];
     private final int[] focusLocation = new int[2];
     private boolean focusImeVisible;
     /** Lines the inline error line got at the last layout; 0 when it is hidden for lack of room. */
@@ -342,6 +348,8 @@ public final class MainActivity extends Activity {
     private boolean pausedAfterFreshSnapshot;
     private PendingAsk pendingAsk;
     private boolean pairingPending;
+    /** The configuration last handled, to tell a hardware-keyboard-only change apart. */
+    private Configuration shownConfig;
 
     private static final class PendingAsk {
         final JSONObject before;
@@ -373,6 +381,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        shownConfig = new Configuration(getResources().getConfiguration());
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         ComputerWords.restore(getPreferences(MODE_PRIVATE).getString("computer_noun", ComputerWords.COMPUTER));
         setContentView(R.layout.models);
@@ -651,11 +660,20 @@ public final class MainActivity extends Activity {
     /**
      * The manifest declares configChanges for screen size, so folding does not restart the activity.
      * Only rebuild when the layout family changes (inner page, compact page, cover page).
+     * It also declares the hardware keyboard (attached, detached, slid open or shut): that only
+     * re-runs the dock's rule, since a hardware keyboard on the ask field hides the dock.
      */
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        int changes = shownConfig == null ? ~0 : newConfig.diff(shownConfig);
+        shownConfig = new Configuration(newConfig);
         if (recreating) return;
+        int keyboardBits = ActivityInfo.CONFIG_KEYBOARD | ActivityInfo.CONFIG_KEYBOARD_HIDDEN;
+        if (changes != 0 && (changes & ~keyboardBits) == 0) {
+            applyDockVisibility();
+            return;
+        }
         if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(newConfig))) {
             if (focusMotion != null) focusMotion.cancel();
             foldSnapshot = pairingPending ? null : snapshot;
@@ -666,6 +684,7 @@ public final class MainActivity extends Activity {
             arrangeArticles();
             applyUi();
             settleComposeFocus();
+            applyDockVisibility();
         }
     }
 
@@ -2848,6 +2867,9 @@ public final class MainActivity extends Activity {
         boolean becamePending = pending != null && !pairingPending;
         boolean showModal = PairingPrompt.showModal(pending != null);
         boolean showClosed = PairingPrompt.showClosedBanner(pending != null, closed);
+        // pairingShowing() reads this flag, so set it first: the dock rule below (and the
+        // editor's close after it) sees the request on the very first render.
+        pairingPending = pending != null;
         pairing.setVisibility(showModal ? View.VISIBLE : View.GONE);
         // The dock is in front of the prompt in the same root: hide it before anything else
         // (closing the editor below restores it, and must find the prompt already showing).
@@ -2855,7 +2877,6 @@ public final class MainActivity extends Activity {
         if (pairingClosed != null) {
             pairingClosed.setVisibility(showClosed ? View.VISIBLE : View.GONE);
         }
-        pairingPending = pending != null;
         applyComposerState();
         // A pairing request needs the page: put the editor away, keeping the words in the card.
         if (showModal) putFocusAwayForPairing();
@@ -5785,6 +5806,10 @@ public final class MainActivity extends Activity {
                 }
                 return insets;
             });
+        } else {
+            // Android 10: the insets carry no IME visibility; read it from each layout instead,
+            // so a resize can tell an open keyboard from one the reader put away.
+            focusLayer.getViewTreeObserver().addOnGlobalLayoutListener(this::readFocusImeFromFrame);
         }
         focusLayer.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -5792,6 +5817,23 @@ public final class MainActivity extends Activity {
                 view.post(this::layoutFocusCard);
             }
         });
+    }
+
+    /** Android 10 only: the keyboard's visibility from the visible display frame. */
+    @SuppressWarnings("deprecation") // getStableInsetBottom: only read below API 30
+    private void readFocusImeFromFrame() {
+        if (focusLayer == null || !composeFocus.editing()) return;
+        View root = focusLayer.getRootView();
+        if (root == null || root.getHeight() <= 0) return;
+        root.getWindowVisibleDisplayFrame(focusVisibleFrame);
+        root.getLocationOnScreen(focusRootOnScreen);
+        WindowInsets rootInsets = root.getRootWindowInsets();
+        int stableBottom = rootInsets == null ? 0 : rootInsets.getStableInsetBottom();
+        boolean imeVisible = ComposeFocusState.imeVisibleFromFrame(
+                focusRootOnScreen[1] + root.getHeight(), root.getHeight(),
+                focusVisibleFrame.bottom, stableBottom);
+        focusImeVisible = imeVisible;
+        composeFocus.imeVisibility(imeVisible);
     }
 
     /** Black and white only: paper card, ink outline (the lift is outline and scrim, never a shadow). */
@@ -5836,16 +5878,21 @@ public final class MainActivity extends Activity {
         if (focusErrorWanted) {
             // The error line gives way before the Close / Send row: only the lines that fit
             // beside the tight card and one line of text, never more than its maximum, and
-            // none at all when not one fits (the row has priority; TalkBack hears the text).
+            // none at all when not one fits (the row has priority; a Toast says the text).
+            // Each candidate is measured by focusErrorPx at the tight card's inner width, the
+            // same figure focusChromePx counts below, so the error never takes the last line.
+            int tightInner = focusInnerPx(cardWidth, true);
             int lines = ComposeFocusLayout.errorLines(space, focusChromePx(cardWidth, true, false),
                     ((LinearLayout.LayoutParams) focusError.getLayoutParams()).topMargin,
                     ComposeFocusLayout.linesHeightPx(1, focusEditor.getLineHeight(),
                             2 * dp(ComposeFocusLayout.TIGHT_DP)),
-                    focusError.getLineHeight(), ComposeFocusLayout.errorMaxLines(coverMode));
+                    ComposeFocusLayout.errorMaxLines(coverMode),
+                    candidate -> focusErrorPx(tightInner, candidate));
             focusErrorLines = lines;
             int shown = lines > 0 ? View.VISIBLE : View.GONE;
             if (focusError.getVisibility() != shown) focusError.setVisibility(shown);
-            if (lines > 0 && focusError.getMaxLines() != lines) focusError.setMaxLines(lines);
+            int keep = lines > 0 ? lines : ComposeFocusLayout.errorMaxLines(coverMode);
+            if (focusError.getMaxLines() != keep) focusError.setMaxLines(keep);
         }
         // The text area shrinks (and scrolls inside itself) so Close and Send always fit; on a
         // very short window the heading and paddings give way first so one line stays.
@@ -5874,17 +5921,33 @@ public final class MainActivity extends Activity {
      */
     private int focusChromePx(int cardWidthPx, boolean tight, boolean withError) {
         int pad = dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.paddingDp(coverMode));
-        int inner = Math.max(0, cardWidthPx - 2 * pad);
+        int inner = focusInnerPx(cardWidthPx, tight);
         int chrome = 2 * pad;
         if (!tight) chrome += measuredHeight(focusLabel, inner);
         chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.EDITOR_GAP_DP);
         if (withError && focusError.getVisibility() != View.GONE) {
             chrome += ((LinearLayout.LayoutParams) focusError.getLayoutParams()).topMargin
-                    + measuredHeight(focusError, inner);
+                    + focusErrorPx(inner, focusErrorLines);
         }
         chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.actionGapDp(coverMode));
         chrome += dp(ComposeFocusLayout.actionRowDp(coverMode));
         return chrome;
+    }
+
+    /** The card's width inside its padding (usual, or tight on a very short window). */
+    private int focusInnerPx(int cardWidthPx, boolean tight) {
+        int pad = dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.paddingDp(coverMode));
+        return Math.max(0, cardWidthPx - 2 * pad);
+    }
+
+    /**
+     * The inline error line's measured height cut to {@code lines} at this width: the one
+     * figure both the error budget (errorLines) and the fit's chrome use.
+     */
+    private int focusErrorPx(int widthPx, int lines) {
+        if (lines <= 0) return 0;
+        if (focusError.getMaxLines() != lines) focusError.setMaxLines(lines);
+        return measuredHeight(focusError, widthPx);
     }
 
     private static int measuredHeight(View view, int widthPx) {
@@ -5975,7 +6038,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openComposeFocus(boolean animate) {
-        // Never over a pairing request's Allow / Deny (a tap, or a restore after a rebuild).
+        // Never over a pairing request's Allow / Not now (a tap, or a restore after a rebuild).
         if (!ComposeFocusState.mayOpen(pairingShowing())) return;
         boolean opened = animate ? composeFocus.open() : composeFocus.restoreFocused();
         if (!opened) return;
@@ -6014,7 +6077,12 @@ public final class MainActivity extends Activity {
         });
     }
 
-    /** Focus the editor and ask for the keyboard once, if the editor is still open by then. */
+    /**
+     * Focus the editor and ask for the keyboard once, if the editor is still open by then. The
+     * request's own result is passed to the state as an acknowledgment only; whether a resize
+     * asks again is decided from the observed visibility (insets on API 30+, the visible
+     * display frame on Android 10).
+     */
     private void showFocusKeyboard() {
         int token = composeFocus.token();
         focusEditor.requestFocus();
@@ -6022,8 +6090,35 @@ public final class MainActivity extends Activity {
             if (!composeFocus.editing() || composeFocus.token() != token) return;
             InputMethodManager keyboard =
                     (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (keyboard != null) keyboard.showSoftInput(focusEditor, InputMethodManager.SHOW_IMPLICIT);
+            if (keyboard == null) return;
+            keyboard.showSoftInput(focusEditor, InputMethodManager.SHOW_IMPLICIT,
+                    new FocusImeResult(composeFocus, token));
         });
+    }
+
+    /**
+     * showSoftInput's answer, delivered on the main thread. Static and holding the state only
+     * weakly: the input method service keeps the receiver past the request, and it must not
+     * keep a finished activity (or its editor state) alive.
+     */
+    private static final class FocusImeResult extends ResultReceiver {
+        private final WeakReference<ComposeFocusState> state;
+        private final int token;
+
+        FocusImeResult(ComposeFocusState state, int token) {
+            super(new Handler(Looper.getMainLooper()));
+            this.state = new WeakReference<>(state);
+            this.token = token;
+        }
+
+        @Override
+        protected void onReceiveResult(int resultCode, Bundle resultData) {
+            ComposeFocusState focus = state.get();
+            if (focus == null) return;
+            focus.imeRequestResult(token,
+                    resultCode == InputMethodManager.RESULT_SHOWN
+                            || resultCode == InputMethodManager.RESULT_UNCHANGED_SHOWN);
+        }
     }
 
     private void closeComposeFocus(boolean sent) {
@@ -6051,7 +6146,7 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * A pairing request is showing: its Allow / Deny must not wait under the editor layer.
+     * A pairing request is showing: its Allow / Not now must not wait under the editor layer.
      * Open: close at once (collapsesInstantly). Already closing: end that collapse now.
      */
     private void putFocusAwayForPairing() {
@@ -6188,8 +6283,13 @@ public final class MainActivity extends Activity {
         if (reissueIme) showFocusKeyboard();
     }
 
+    /**
+     * A pairing request's prompt is up (Allow / Not now on screen). Read from the request
+     * flag, which renderPairing sets before any rule that asks, not from the view's
+     * visibility, so the answer never lags the prompt being shown or hidden.
+     */
     private boolean pairingShowing() {
-        return pairing != null && pairing.getVisibility() == View.VISIBLE;
+        return pairing != null && PairingPrompt.showModal(pairingPending);
     }
 
     /** The only writer of the page's TalkBack visibility (pairing prompt and editor share it). */

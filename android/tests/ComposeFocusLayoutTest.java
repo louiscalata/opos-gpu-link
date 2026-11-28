@@ -111,7 +111,7 @@ public final class ComposeFocusLayoutTest {
         // Without a cap the error alone pushes the row under the keyboard (the old behaviour).
         check(tightChrome + errorTop + longErrorLines * bigLine > space);
         int errorLines = ComposeFocusLayout.errorLines(space, tightChrome, errorTop, oneLine,
-                bigLine, ComposeFocusLayout.errorMaxLines(true));
+                ComposeFocusLayout.errorMaxLines(true), plain(bigLine));
         // 224 px of space: the tight card (128) and one text line (76) leave 4 px, under one
         // 60 px error line plus its 16 px margin, so the error hides (it was forced to 1 line,
         // which squeezed the text area under one line). Hidden error: no chrome at all.
@@ -128,8 +128,8 @@ public final class ComposeFocusLayoutTest {
         // Default font, roomier keyboard-down cover: the error may use its two lines.
         int downSpace = coverLayer - status - 48 - 8;
         errorLines = ComposeFocusLayout.errorLines(downSpace, tightChrome, errorTop,
-                ComposeFocusLayout.linesHeightPx(1, coverLine, tightPad), coverLine,
-                ComposeFocusLayout.errorMaxLines(true));
+                ComposeFocusLayout.linesHeightPx(1, coverLine, tightPad),
+                ComposeFocusLayout.errorMaxLines(true), plain(coverLine));
         equal(2, errorLines);
         errorChrome = errorTop + errorLines * coverLine;
         fit = ComposeFocusLayout.fit(downSpace, topGap, fullChrome + errorChrome,
@@ -137,28 +137,60 @@ public final class ComposeFocusLayoutTest {
         int chromeUsed = (fit.tight ? tightChrome : fullChrome) + errorChrome;
         check(status + fit.topGapPx + chromeUsed + fit.editorMaxPx <= coverLayer - 48 - 8);
         // Inner screen: up to three lines, ellipsized beyond that.
-        equal(3, ComposeFocusLayout.errorLines(1200, 200, errorTop, 80, bigLine,
-                ComposeFocusLayout.errorMaxLines(false)));
+        equal(3, ComposeFocusLayout.errorLines(1200, 200, errorTop, 80,
+                ComposeFocusLayout.errorMaxLines(false), plain(bigLine)));
         check(ComposeFocusLayout.errorMaxLines(true) < ComposeFocusLayout.errorMaxLines(false));
         // Codex #177: the row has priority. When the tight card, one text line and even one
         // error line overflow (editor at its one-line floor), no error line shows: 0, never 1.
-        equal(0, ComposeFocusLayout.errorLines(0, 200, errorTop, 80, bigLine, 3));
+        equal(0, ComposeFocusLayout.errorLines(0, 200, errorTop, 80, 3, plain(bigLine)));
         // Cover screen, keyboard up, largest font, a taller keyboard (520 px + gap): the room
         // left beside the tight card and one line is under one error line.
         int tallSpace = coverLayer - status - (520 + 8);
         check(tightChrome + errorTop + bigLine + oneLine > tallSpace);
         equal(0, ComposeFocusLayout.errorLines(tallSpace, tightChrome, errorTop, oneLine,
-                bigLine, ComposeFocusLayout.errorMaxLines(true)));
+                ComposeFocusLayout.errorMaxLines(true), plain(bigLine)));
         // With the error hidden, the row's bottom still sits above the keyboard gap.
         fit = ComposeFocusLayout.fit(tallSpace, topGap, fullChrome + (bigHeading - 32),
                 tightChrome, bigLine, fullPad, tightPad, 2, 4);
         check(status + fit.topGapPx + tightChrome + fit.editorMaxPx <= coverLayer - 520 - 8);
         // Exactly one line of room: one line, not zero.
         equal(1, ComposeFocusLayout.errorLines(200 + errorTop + 80 + bigLine, 200, errorTop, 80,
-                bigLine, 3));
+                3, plain(bigLine)));
         equal(0, ComposeFocusLayout.errorLines(200 + errorTop + 80 + bigLine - 1, 200, errorTop,
-                80, bigLine, 3));
-        equal(3, ComposeFocusLayout.errorLines(100, 200, errorTop, 80, 0, 3)); // unmeasured
+                80, 3, plain(bigLine)));
+        // Review #177 follow-up: the budget and the fit use one measured height. A TextView's
+        // measured height is more than lines x line height (padding, font padding: here 14 px).
+        // 2 x 60 = 120 px "fits" by line height alone in 126 px of room, but the measured two
+        // lines are 134 px; counting those in the fit would take the text area's last line.
+        ComposeFocusLayout.ErrorHeight padded = n -> 14 + n * bigLine;
+        int roomFor = 200 + errorTop + 80; // tight chrome, error margin, one text line
+        int budgetSpace = roomFor + 2 * bigLine + 6; // two bare lines fit, two measured do not
+        check(roomFor + 2 * bigLine <= budgetSpace); // the old line-height-only budget: 2
+        int cut = ComposeFocusLayout.errorLines(budgetSpace, 200, errorTop, 80, 3, padded);
+        equal(1, cut);
+        // The fit, charged the same measured figure, keeps at least one text line.
+        int tightPadded = 200 + errorTop + padded.px(cut);
+        ComposeFocusLayout.Fit kept = ComposeFocusLayout.fit(budgetSpace, topGap,
+                tightPadded + 50, tightPadded, 64, 2 * 24, 16, 2, 4);
+        check(kept.editorMaxPx >= ComposeFocusLayout.linesHeightPx(1, 64, 16));
+        // ... whereas two lines (what the line-height budget allowed) would leave under one.
+        int tightTwo = 200 + errorTop + padded.px(2);
+        check(ComposeFocusLayout.fit(budgetSpace, topGap, tightTwo + 50, tightTwo, 64,
+                2 * 24, 16, 2, 4).editorMaxPx < ComposeFocusLayout.linesHeightPx(1, 64, 16));
+        // Every case: whatever the budget picks, the same measured height leaves one line.
+        for (int extra = 0; extra <= 30; extra += 5) {
+            int pad0 = extra;
+            ComposeFocusLayout.ErrorHeight h = n -> pad0 + n * bigLine;
+            for (int sp = 0; sp <= 800; sp += 7) {
+                int got = ComposeFocusLayout.errorLines(sp, 200, errorTop, 80, 3, h);
+                check(got >= 0 && got <= 3);
+                if (got > 0) check(sp - 200 - errorTop - h.px(got) >= 80);
+                if (got < 3) check(sp - 200 - errorTop - h.px(got + 1) < 80);
+            }
+        }
+        // Text shorter than the cap measures the same at every cut: the full cap is chosen.
+        equal(3, ComposeFocusLayout.errorLines(roomFor + bigLine, 200, errorTop, 80, 3,
+                n -> bigLine));
 
         // Layer order: the editor layer's Z puts it above the Summary / Notes dock and every
         // other root child (Z 0), however often the dock is brought to front.
@@ -171,7 +203,7 @@ public final class ComposeFocusLayoutTest {
         equal(ComposeFocusLayout.ErrorNotice.INLINE, ComposeFocusLayout.errorNotice(3));
         // The short-window case above (no line fits) gets the Toast.
         equal(ComposeFocusLayout.ErrorNotice.TOAST, ComposeFocusLayout.errorNotice(
-                ComposeFocusLayout.errorLines(0, 200, errorTop, 80, bigLine, 3)));
+                ComposeFocusLayout.errorLines(0, 200, errorTop, 80, 3, plain(bigLine))));
 
         near(0.5f, ComposeFocusLayout.sourceScale(100, 200));
         near(0.3f, ComposeFocusLayout.sourceScale(10, 200));
@@ -183,6 +215,11 @@ public final class ComposeFocusLayoutTest {
 
     private static void near(float expected, float actual) {
         if (Math.abs(expected - actual) > 0.0001f) throw new AssertionError(expected + " != " + actual);
+    }
+
+    /** An error line with no padding: exactly {@code line} px per line. */
+    private static ComposeFocusLayout.ErrorHeight plain(int line) {
+        return n -> n * line;
     }
 
     private static ComposeFocusLayout.Fit fit(int space, int topGap, int full, int tight,
