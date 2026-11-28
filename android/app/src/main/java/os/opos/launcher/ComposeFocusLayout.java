@@ -4,8 +4,6 @@ package os.opos.launcher;
 final class ComposeFocusLayout {
     /** On a wide inner screen the editor stops at a readable measure and is centred. */
     static final int MAX_WIDTH_DP = 600;
-    /** The text area never drops below one comfortable touch row. */
-    static final int MIN_EDITOR_DP = 48;
     /** The lifted card's ink outline; heavier than a lane card's 0.5 dp hairline. */
     static final int OUTLINE_DP = 1;
 
@@ -45,17 +43,27 @@ final class ComposeFocusLayout {
         return Math.max(Math.max(0, imeBottomPx), Math.max(0, barsBottomPx));
     }
 
-    /** Height left for the text area once the card's label, buttons and margins are placed. */
+    /**
+     * Height left for the text area once the card's label, error line, buttons and margins
+     * (measured, so a larger system font counts) are placed. Never more than that, so the
+     * Close / Send row always stays on screen; the text scrolls inside the area instead.
+     */
     static int editorMaxHeightPx(int layerHeightPx, int topMarginPx, int bottomMarginPx,
-                                 int chromePx, int minEditorPx) {
-        int available = layerHeightPx - topMarginPx - bottomMarginPx - chromePx;
-        return Math.max(minEditorPx, available);
+                                 int chromePx) {
+        return Math.max(0, layerHeightPx - topMarginPx - bottomMarginPx - chromePx);
     }
 
-    /** Card label, button row and padding, estimated before the first layout pass. */
-    static int chromeDp(boolean cover) {
-        return cover ? 2 * Space.S + 20 + Space.XS + actionRowDp(true) + Space.XS
-                : 2 * Space.L + 24 + Space.S + actionRowDp(false) + Space.M;
+    /** A text area tall enough for this many lines, padding included. */
+    static int linesHeightPx(int lines, int lineHeightPx, int paddingPx) {
+        return Math.max(0, lines) * Math.max(0, lineHeightPx) + Math.max(0, paddingPx);
+    }
+
+    /**
+     * The text area's resting height: its usual lines (4, or 2 on the cover screen), shrunk
+     * to whatever fits on a short window with the keyboard up, never above the maximum.
+     */
+    static int editorMinHeightPx(int editorMaxPx, int lines, int lineHeightPx, int paddingPx) {
+        return Math.min(Math.max(0, editorMaxPx), linesHeightPx(lines, lineHeightPx, paddingPx));
     }
 
     /** Start scale for growing out of the ask field; never a sliver, never larger than 1. */

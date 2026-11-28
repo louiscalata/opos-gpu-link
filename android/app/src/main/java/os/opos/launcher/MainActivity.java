@@ -444,7 +444,11 @@ public final class MainActivity extends Activity {
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
                 draftRevision++;
             }
-            @Override public void afterTextChanged(Editable text) {}
+            // One draft: a change made to the card field while the editor is open (a Send
+            // acknowledged, a failed question handed back) shows in the editor at once.
+            @Override public void afterTextChanged(Editable text) {
+                syncPromptToFocusEditor();
+            }
         });
         makePromptOpenFocus();
 
@@ -5562,10 +5566,11 @@ public final class MainActivity extends Activity {
         if (submittedRevision != draftRevision || !draft.equals(prompt.getText().toString())) {
             return;
         }
-        prompt.setText("");
+        prompt.setText(""); // an open editor mirrors the card field, so it clears too
         clearedDraft = draft;
         clearedDraftRevision = draftRevision;
-        hideKeyboard();
+        // The reader is typing the next question in the editor: leave its keyboard up.
+        if (!composeFocus.editing()) hideKeyboard();
     }
 
     private void rememberStarts(JSONObject updated, JSONArray requested,
@@ -5683,7 +5688,13 @@ public final class MainActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable text) {
-                if (focusError.getVisibility() != View.GONE) focusError.setVisibility(View.GONE);
+                // Every edit lands in the card field at once, so the draft revision sees it
+                // and an acknowledged Send never clears words typed after it.
+                if (composeFocus.editing()) copyFocusTextToPrompt();
+                if (focusError.getVisibility() != View.GONE) {
+                    focusError.setVisibility(View.GONE);
+                    layoutFocusCard();
+                }
             }
         });
         focusLabel.setLabelFor(focusEditor.getId());
@@ -5794,13 +5805,45 @@ public final class MainActivity extends Activity {
         int left = focusInsetLeft + side, right = focusInsetRight + side;
         int top = focusInsetTop + gap, bottom = focusInsetBottom + gap;
         int editorMax = ComposeFocusLayout.editorMaxHeightPx(heightPx, top, bottom,
-                dp(ComposeFocusLayout.chromeDp(coverMode)), dp(ComposeFocusLayout.MIN_EDITOR_DP));
+                focusChromePx(widthPx - left - right));
+        int lineHeight = focusEditor.getLineHeight();
+        int editorPadding = focusEditor.getPaddingTop() + focusEditor.getPaddingBottom();
+        // The text area shrinks (and scrolls inside itself) so Close and Send always fit.
+        editorMax = Math.min(editorMax, ComposeFocusLayout.linesHeightPx(
+                ComposeFocusLayout.maxLines(coverMode), lineHeight, editorPadding));
+        int editorMin = ComposeFocusLayout.editorMinHeightPx(editorMax,
+                ComposeFocusLayout.minLines(coverMode), lineHeight, editorPadding);
         if (focusEditor.getMaxHeight() != editorMax) focusEditor.setMaxHeight(editorMax);
+        if (focusEditor.getMinHeight() != editorMin) focusEditor.setMinHeight(editorMin);
         if (params.leftMargin != left || params.rightMargin != right
                 || params.topMargin != top || params.bottomMargin != bottom) {
             params.setMargins(left, top, right, bottom);
             focusCard.setLayoutParams(params);
         }
+    }
+
+    /**
+     * Everything on the card except the text area, measured at the card's width so a larger
+     * system font and the inline error line are counted.
+     */
+    private int focusChromePx(int cardWidthPx) {
+        int inner = Math.max(0, cardWidthPx - focusCard.getPaddingLeft() - focusCard.getPaddingRight());
+        int chrome = focusCard.getPaddingTop() + focusCard.getPaddingBottom();
+        for (int index = 0; index < focusCard.getChildCount(); index++) {
+            View child = focusCard.getChildAt(index);
+            if (child.getVisibility() == View.GONE) continue;
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) child.getLayoutParams();
+            chrome += params.topMargin + params.bottomMargin;
+            if (child == focusEditor) continue;
+            if (params.height >= 0) {
+                chrome += params.height;
+            } else {
+                child.measure(View.MeasureSpec.makeMeasureSpec(inner, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                chrome += child.getMeasuredHeight();
+            }
+        }
+        return chrome;
     }
 
     /** The editor's main button mirrors the card's Send / Stop toggle and its enabled state. */
@@ -5836,9 +5879,19 @@ public final class MainActivity extends Activity {
             CharSequence why = running ? null : error.getText();
             focusError.setText(TextUtils.isEmpty(why) ? getString(R.string.compose_not_sent) : why);
             focusError.setVisibility(View.VISIBLE);
+            layoutFocusCard(); // the error line takes room from the text area, never the buttons
             return;
         }
         closeComposeFocus(true);
+    }
+
+    /** The card field changed under an open editor: show the same words there. */
+    private void syncPromptToFocusEditor() {
+        if (focusEditor == null || !composeFocus.editing()) return;
+        String text = prompt.getText().toString();
+        if (text.equals(focusEditor.getText().toString())) return;
+        focusEditor.setText(text);
+        focusEditor.setSelection(focusEditor.length());
     }
 
     /** Only a real change touches the card field, so an untouched draft can still be cleared. */
@@ -5919,7 +5972,14 @@ public final class MainActivity extends Activity {
         // TalkBack returns to the ask field after Close; after Send it follows the answers,
         // and a pairing request keeps its own prompt focused.
         if (composeFocus.announcesAskField(pairingShowing())) {
-            prompt.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
+            // Move TalkBack's cursor itself, once the page is visible to it again.
+            prompt.post(() -> {
+                if (composeFocus.phase() == ComposeFocusState.Phase.CARD
+                        && composeFocus.announcesAskField(pairingShowing())) {
+                    prompt.performAccessibilityAction(
+                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+                }
+            });
         }
     }
 

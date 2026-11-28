@@ -28,10 +28,30 @@ public final class ComposeFocusWiringTest {
         require(apply, "screen.setImportantForAccessibility(");
         require(apply, "composeFocus.hidesPage(pairingShowing())");
 
-        // No ask-field focus event over a pairing request.
+        // After Close, TalkBack's cursor moves to the ask field; never over a pairing request.
         String finish = between(source, "private void finishComposeFocus()",
                 "private void runFocusMotion(");
         require(finish, "composeFocus.announcesAskField(pairingShowing())");
+        require(finish, "AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS");
+        forbid(finish, "TYPE_VIEW_FOCUSED");
+
+        // One draft: editor edits land in the card field at once, card-field changes show in
+        // the open editor, and an acknowledged Send keeps the editor's keyboard up.
+        String editorWatch = between(source, "focusEditor.addTextChangedListener(",
+                "focusLabel.setLabelFor(");
+        require(editorWatch, "copyFocusTextToPrompt()");
+        String promptWatch = between(source, "prompt.addTextChangedListener(",
+                "makePromptOpenFocus();");
+        require(promptWatch, "syncPromptToFocusEditor()");
+        String clear = between(source, "private void clearDraftIfUntouched(",
+                "private void rememberStarts(");
+        require(clear, "if (!composeFocus.editing()) hideKeyboard();");
+
+        // Close / Send always fit: the text area's bounds come from measured chrome.
+        String layout = between(source, "private void layoutFocusCard()",
+                "private void syncFocusButtons()");
+        require(layout, "focusChromePx(");
+        require(layout, "setMinHeight(editorMin)");
         System.out.println("ComposeFocusWiringTest: OK");
     }
 
