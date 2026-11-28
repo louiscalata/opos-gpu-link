@@ -68,6 +68,24 @@ public final class NotesSheetTest {
         equal(56, NotesSheet.summaryHeight(0, 56, 72));
         equal(72, NotesSheet.summaryHeight(200, 56, 72));
         equal(56, NotesSheet.summaryHeight(40, 56, 72));
+        // Louis 2026-11-28: the Notes handle and Summary were drawn over typed words. The dock
+        // steps aside whenever words are typed outside it (inner and cover screens alike).
+        // (c) The editor layer is showing (expanding, focused or closing): hidden and inert.
+        check(NotesSheet.dockStepsAside(true, false, true, false));
+        check(NotesSheet.dockStepsAside(true, false, false, false));
+        // (a) The ask field typed into directly, editor not used: on-screen keyboard up, or a
+        // hardware keyboard.
+        check(NotesSheet.dockStepsAside(false, true, true, false));
+        check(NotesSheet.dockStepsAside(false, true, false, true));
+        // Ask field focused but no keyboard at all: nothing is being typed, the dock stays.
+        check(!NotesSheet.dockStepsAside(false, true, false, false));
+        // Typing in Notes (keyboard up, ask field not focused) keeps the dock and its editor.
+        check(!NotesSheet.dockStepsAside(false, false, true, false));
+        check(!NotesSheet.dockStepsAside(false, false, false, true));
+        check(!NotesSheet.dockStepsAside(false, false, false, false));
+        // (b) The cover screen has the same dock (so the same rule applies there too).
+        check(NotesSheet.available(true));
+        check(NotesSheet.available(false));
         System.out.println("NotesSheetTest: OK");
     }
 

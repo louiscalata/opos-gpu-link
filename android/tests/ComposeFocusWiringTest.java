@@ -99,13 +99,49 @@ public final class ComposeFocusWiringTest {
         before(settle, "composeFocus.resizeAction()", "composeFocus.settle()");
         before(settle, "composeFocus.reissuesImeAfterResize()", "composeFocus.settle()");
         require(settle, "if (reissueIme) showFocusKeyboard();");
-        require(settle, "endCollapse();");
+        require(settle, "finishCollapseNow();");
         forbid(settle, "focusLayer.setVisibility(View.GONE)");
         String end = between(source, "private void endCollapse()", "private void finishComposeFocus()");
         require(end, "finishComposeFocus();");
         require(motion, "endCollapse();");
         forbid(motion, "else finishComposeFocus();");
-        require(close, "endCollapse();");
+        require(close, "finishCollapseNow();");
+        String now = between(source, "private void finishCollapseNow()", "private void endCollapse()");
+        before(now, "focusMotion.cancel()", "endCollapse();");
+
+        // Codex #177 (1): a pairing request ends a collapse already in flight, not only an
+        // open editor (closeComposeFocus() returns early while COLLAPSING).
+        String away = between(source, "private void putFocusAwayForPairing()",
+                "private void finishCollapseNow()");
+        require(away, "composeFocus.pairingAction()");
+        require(away, "case FINISH_COLLAPSE:");
+        require(away, "finishCollapseNow();");
+        require(away, "closeComposeFocus(false);");
+        require(source, "if (showModal) putFocusAwayForPairing();");
+        forbid(source, "if (becamePending) closeComposeFocus(false);");
+
+        // Codex #177 (2): the error line may hide entirely; then TalkBack is told the text.
+        require(layout, "lines > 0 ? View.VISIBLE : View.GONE");
+        require(send, "focusCard.announceForAccessibility(message)");
+        before(send, "layoutFocusCard();", "focusCard.announceForAccessibility(message)");
+
+        // Louis 2026-11-28 (Notes handle over typed words): one writer of the dock's
+        // visibility, deciding by NotesSheet.dockStepsAside; it is called when the editor
+        // opens and finishes, when the page keyboard changes, and when the ask field's focus
+        // changes. A stepped-aside dock keeps its reserve (INVISIBLE, not GONE).
+        String dock = between(source, "private void applyDockVisibility()", "\n    }\n");
+        require(dock, "NotesSheet.dockStepsAside(composeFocus.visible(),");
+        require(dock, "View.INVISIBLE");
+        forbid(dock, "coverMode"); // (b) one rule for the inner and cover screens
+        if (count(source, "bottomDock.setVisibility(") != 1) {
+            throw new AssertionError("The dock's visibility has one writer");
+        }
+        require(open, "applyDockVisibility();");
+        require(finish, "applyDockVisibility();");
+        require(source, "prompt.setOnFocusChangeListener((view, focused) -> applyDockVisibility());");
+        String insets = between(source, "private void applyInsets()", "private void applyScreenSize()");
+        before(insets, "pageImeVisible = imeVisible;", "applyDockVisibility();");
+        require(source, "bottomDock.getVisibility() == View.GONE) return 0;");
         System.out.println("ComposeFocusWiringTest: OK");
     }
 

@@ -112,8 +112,13 @@ public final class ComposeFocusLayoutTest {
         check(tightChrome + errorTop + longErrorLines * bigLine > space);
         int errorLines = ComposeFocusLayout.errorLines(space, tightChrome, errorTop, oneLine,
                 bigLine, ComposeFocusLayout.errorMaxLines(true));
-        equal(1, errorLines);
-        int errorChrome = errorTop + errorLines * bigLine;
+        // 224 px of space: the tight card (128) and one text line (76) leave 4 px, under one
+        // 60 px error line plus its 16 px margin, so the error hides (it was forced to 1 line,
+        // which squeezed the text area under one line). Hidden error: no chrome at all.
+        equal(0, errorLines);
+        int errorChrome = errorLines == 0 ? 0 : errorTop + errorLines * bigLine;
+        check(fit(space, topGap, fullChrome + (bigHeading - 32), tightChrome, bigLine, fullPad,
+                tightPad).editorMaxPx >= oneLine); // one line of the typed words still shows
         fit = ComposeFocusLayout.fit(space, topGap, fullChrome + (bigHeading - 32) + errorChrome,
                 tightChrome + errorChrome, bigLine, fullPad, tightPad, 2, 4);
         check(fit.tight);
@@ -135,7 +140,24 @@ public final class ComposeFocusLayoutTest {
         equal(3, ComposeFocusLayout.errorLines(1200, 200, errorTop, 80, bigLine,
                 ComposeFocusLayout.errorMaxLines(false)));
         check(ComposeFocusLayout.errorMaxLines(true) < ComposeFocusLayout.errorMaxLines(false));
-        equal(1, ComposeFocusLayout.errorLines(0, 200, errorTop, 80, bigLine, 3)); // never 0
+        // Codex #177: the row has priority. When the tight card, one text line and even one
+        // error line overflow (editor at its one-line floor), no error line shows: 0, never 1.
+        equal(0, ComposeFocusLayout.errorLines(0, 200, errorTop, 80, bigLine, 3));
+        // Cover screen, keyboard up, largest font, a taller keyboard (520 px + gap): the room
+        // left beside the tight card and one line is under one error line.
+        int tallSpace = coverLayer - status - (520 + 8);
+        check(tightChrome + errorTop + bigLine + oneLine > tallSpace);
+        equal(0, ComposeFocusLayout.errorLines(tallSpace, tightChrome, errorTop, oneLine,
+                bigLine, ComposeFocusLayout.errorMaxLines(true)));
+        // With the error hidden, the row's bottom still sits above the keyboard gap.
+        fit = ComposeFocusLayout.fit(tallSpace, topGap, fullChrome + (bigHeading - 32),
+                tightChrome, bigLine, fullPad, tightPad, 2, 4);
+        check(status + fit.topGapPx + tightChrome + fit.editorMaxPx <= coverLayer - 520 - 8);
+        // Exactly one line of room: one line, not zero.
+        equal(1, ComposeFocusLayout.errorLines(200 + errorTop + 80 + bigLine, 200, errorTop, 80,
+                bigLine, 3));
+        equal(0, ComposeFocusLayout.errorLines(200 + errorTop + 80 + bigLine - 1, 200, errorTop,
+                80, bigLine, 3));
         equal(3, ComposeFocusLayout.errorLines(100, 200, errorTop, 80, 0, 3)); // unmeasured
 
         // Layer order: the editor layer's Z puts it above the Summary / Notes dock and every
@@ -154,6 +176,11 @@ public final class ComposeFocusLayoutTest {
 
     private static void near(float expected, float actual) {
         if (Math.abs(expected - actual) > 0.0001f) throw new AssertionError(expected + " != " + actual);
+    }
+
+    private static ComposeFocusLayout.Fit fit(int space, int topGap, int full, int tight,
+                                              int line, int fullPad, int tightPad) {
+        return ComposeFocusLayout.fit(space, topGap, full, tight, line, fullPad, tightPad, 2, 4);
     }
 
     private static void check(boolean value) {

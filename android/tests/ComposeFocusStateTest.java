@@ -133,6 +133,27 @@ public final class ComposeFocusStateTest {
         check(ComposeFocusState.collapsesInstantly(true, false));
         check(!ComposeFocusState.collapsesInstantly(false, false));
 
+        // Codex #177: a pairing request during an in-flight Close / Send collapse ends that
+        // collapse at once (no 200 ms shrink over Allow / Deny); an open editor closes; the
+        // plain card has nothing to do.
+        ComposeFocusState pair = new ComposeFocusState();
+        equal(ComposeFocusState.PairingAction.NONE, pair.pairingAction());
+        check(pair.open());
+        equal(ComposeFocusState.PairingAction.CLOSE, pair.pairingAction());
+        check(pair.expanded());
+        equal(ComposeFocusState.PairingAction.CLOSE, pair.pairingAction());
+        check(pair.cancel()); // Close tapped: the shrink is running
+        check(!pair.cancel()); // so closeComposeFocus() alone would return early here
+        equal(ComposeFocusState.PairingAction.FINISH_COLLAPSE, pair.pairingAction());
+        check(pair.collapsed()); // finishCollapseNow() -> endCollapse() -> finishComposeFocus()
+        check(!pair.visible());
+        check(!pair.announcesAskField(true)); // the pairing prompt keeps TalkBack's focus
+        equal(ComposeFocusState.PairingAction.NONE, pair.pairingAction());
+        check(pair.open());
+        check(pair.send()); // Send collapsing
+        equal(ComposeFocusState.PairingAction.FINISH_COLLAPSE, pair.pairingAction());
+        check(pair.collapsed());
+
         // Resize decisions, taken before settle(): open editors rest focused and ask for the
         // keyboard again (the posted request went stale); a closing one ends through the
         // collapse's own cleanup, never settle()'s silent jump to CARD.

@@ -128,6 +128,18 @@ final class NotesSheet {
         return Math.max(collapsed, available);
     }
 
+    /**
+     * The Summary / Notes dock steps aside (INVISIBLE: not drawn, no touches, not read by
+     * TalkBack; its reserve stays, so the page does not jump) while words are being typed
+     * outside it: the editor layer is showing (open or closing), or the ask field has focus
+     * with a keyboard up (on screen or a hardware one). Same rule on the inner and cover
+     * screens. Typing in Notes itself keeps the dock: the ask field is not focused then.
+     */
+    static boolean dockStepsAside(boolean editorLayerShowing, boolean askFocused,
+                                  boolean imeVisible, boolean hardKeyboard) {
+        return editorLayerShowing || (askFocused && (imeVisible || hardKeyboard));
+    }
+
     /** Extra bottom inset so the tab stays above the system gesture area. */
     static int dockInset(int systemBarBottom, int gestureBottom, int imeBottom) {
         int bottom = Math.max(systemBarBottom, imeBottom);

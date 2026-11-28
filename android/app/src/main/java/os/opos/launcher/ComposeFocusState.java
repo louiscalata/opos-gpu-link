@@ -145,6 +145,31 @@ final class ComposeFocusState {
         return reducedMotion || pairingShowing;
     }
 
+    /** What a pairing request arriving now does with the editor. */
+    enum PairingAction {
+        /** The plain card: nothing to put away. */
+        NONE,
+        /** Open (expanding or focused): close it, with no motion (see collapsesInstantly). */
+        CLOSE,
+        /**
+         * A Close or Send is already shrinking the layer: end it now (cancel the motion, hide
+         * the layer, same cleanup as the animation's end), so it never covers Allow / Deny.
+         */
+        FINISH_COLLAPSE
+    }
+
+    PairingAction pairingAction() {
+        switch (phase) {
+            case EXPANDING:
+            case FOCUSED:
+                return PairingAction.CLOSE;
+            case COLLAPSING:
+                return PairingAction.FINISH_COLLAPSE;
+            default:
+                return PairingAction.NONE;
+        }
+    }
+
     /** What a window resize does with the editor, decided before {@link #settle()} runs. */
     enum Resize {
         /** The plain card: nothing to do. */

@@ -33,7 +33,9 @@ final class ComposeFocusLayout {
 
     /**
      * Error lines that fit beside the tight card, one text line and the Close / Send row, so a
-     * long error never pushes the row off a short window. At least one line, at most the max.
+     * long error never pushes the row off a short window. The row comes first: when not even
+     * one error line fits, this is 0 and the line is hidden (TalkBack is told the text instead).
+     * At most the max.
      *
      * @param tightChromeNoErrorPx the tight card's chrome without the error line
      * @param errorTopPx           the error line's top margin
@@ -43,7 +45,7 @@ final class ComposeFocusLayout {
                           int errorLineHeightPx, int maxLines) {
         if (errorLineHeightPx <= 0) return Math.max(1, maxLines);
         int room = spacePx - tightChromeNoErrorPx - errorTopPx - minEditorPx;
-        return Math.max(1, Math.min(maxLines, room / errorLineHeightPx));
+        return Math.max(0, Math.min(maxLines, room / errorLineHeightPx));
     }
 
     /** Side margin; on the cover screen the editor stays nearly full width. */
