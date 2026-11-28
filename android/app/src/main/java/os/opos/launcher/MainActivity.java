@@ -85,6 +85,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -6077,9 +6078,9 @@ public final class MainActivity extends Activity {
 
     /**
      * Focus the editor and ask for the keyboard once, if the editor is still open by then. The
-     * request's own result tells the state the keyboard came up: Android 10 has no IME
-     * visibility in the insets, and without it a keyboard the reader put away would be asked
-     * for again on the next resize.
+     * request's own result is passed to the state as an acknowledgment only; whether a resize
+     * asks again is decided from the observed visibility (insets on API 30+, the visible
+     * display frame on Android 10).
      */
     private void showFocusKeyboard() {
         int token = composeFocus.token();
@@ -6090,15 +6091,33 @@ public final class MainActivity extends Activity {
                     (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
             if (keyboard == null) return;
             keyboard.showSoftInput(focusEditor, InputMethodManager.SHOW_IMPLICIT,
-                    new ResultReceiver(new Handler(Looper.getMainLooper())) {
-                        @Override
-                        protected void onReceiveResult(int resultCode, Bundle resultData) {
-                            composeFocus.imeRequestResult(token,
-                                    resultCode == InputMethodManager.RESULT_SHOWN
-                                            || resultCode == InputMethodManager.RESULT_UNCHANGED_SHOWN);
-                        }
-                    });
+                    new FocusImeResult(composeFocus, token));
         });
+    }
+
+    /**
+     * showSoftInput's answer, delivered on the main thread. Static and holding the state only
+     * weakly: the input method service keeps the receiver past the request, and it must not
+     * keep a finished activity (or its editor state) alive.
+     */
+    private static final class FocusImeResult extends ResultReceiver {
+        private final WeakReference<ComposeFocusState> state;
+        private final int token;
+
+        FocusImeResult(ComposeFocusState state, int token) {
+            super(new Handler(Looper.getMainLooper()));
+            this.state = new WeakReference<>(state);
+            this.token = token;
+        }
+
+        @Override
+        protected void onReceiveResult(int resultCode, Bundle resultData) {
+            ComposeFocusState focus = state.get();
+            if (focus == null) return;
+            focus.imeRequestResult(token,
+                    resultCode == InputMethodManager.RESULT_SHOWN
+                            || resultCode == InputMethodManager.RESULT_UNCHANGED_SHOWN);
+        }
     }
 
     private void closeComposeFocus(boolean sent) {

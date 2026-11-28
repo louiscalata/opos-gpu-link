@@ -145,13 +145,21 @@ public final class ComposeFocusWiringTest {
         // Review #177: a keyboard the reader put away is not brought back on a resize; the
         // state hears the keyboard's visibility from the editor layer's insets (API 30+) ...
         require(source, "composeFocus.imeVisibility(imeVisible);");
-        // ... and, on every API level (Android 10 has no IME insets), from the keyboard
-        // request's own result, tied to the token the request was made under.
+        // ... and the keyboard request's own result is passed on (as an acknowledgment only),
+        // tied to the token the request was made under.
         String showIme = between(source, "private void showFocusKeyboard()", "private void closeComposeFocus(");
-        require(showIme, "new ResultReceiver(");
-        require(showIme, "composeFocus.imeRequestResult(token,");
-        require(showIme, "resultCode == InputMethodManager.RESULT_SHOWN");
-        require(showIme, "resultCode == InputMethodManager.RESULT_UNCHANGED_SHOWN");
+        require(showIme, "new FocusImeResult(composeFocus, token)");
+        forbid(showIme, "new ResultReceiver("); // no anonymous receiver capturing the activity
+        // Review #180 nit: the receiver is static and holds the state weakly, so the input
+        // method service cannot keep a finished activity alive through it.
+        String imeResult = between(source, "private static final class FocusImeResult extends ResultReceiver",
+                "private void closeComposeFocus(");
+        require(imeResult, "private final WeakReference<ComposeFocusState> state;");
+        require(imeResult, "ComposeFocusState focus = state.get();");
+        require(imeResult, "if (focus == null) return;");
+        require(imeResult, "focus.imeRequestResult(token,");
+        require(imeResult, "resultCode == InputMethodManager.RESULT_SHOWN");
+        require(imeResult, "resultCode == InputMethodManager.RESULT_UNCHANGED_SHOWN");
         forbid(showIme, "InputMethodManager.SHOW_IMPLICIT);"); // never the result-less overload
         // Review #180: Android 10 reports the keyboard's visibility too, from the visible
         // display frame on each layout, so a resize keeps an open keyboard there as well.

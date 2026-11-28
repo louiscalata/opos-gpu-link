@@ -14,8 +14,18 @@ final class ComposeFocusState {
     private Exit exit = Exit.NONE;
     /** Bumped by every open, Send, cancel, collapse, settle and restore (not by expanded()). */
     private int generation;
-    /** The keyboard has been seen up since this open; the opening request is no longer pending. */
-    private boolean imeShown;
+    /**
+     * A visibility report (insets on API 30+, the visible display frame on Android 10) has seen
+     * the keyboard up since this open. Only this decides whether a later "not up" was the
+     * reader putting it away.
+     */
+    private boolean imeSeenUp;
+    /**
+     * The opening request answered "shown" (showSoftInput's result) since this open. Kept apart
+     * from {@link #imeSeenUp}: the answer can arrive before the view's visibility catches up,
+     * so it never stands for "seen up" and never stops a reissue on its own.
+     */
+    private boolean imeRequestAcked;
 
     Phase phase() {
         return phase;
@@ -54,7 +64,8 @@ final class ComposeFocusState {
         if (phase != Phase.CARD) return false;
         phase = Phase.EXPANDING;
         exit = Exit.NONE;
-        imeShown = false;
+        imeSeenUp = false;
+        imeRequestAcked = false;
         generation++;
         return true;
     }
@@ -201,7 +212,7 @@ final class ComposeFocusState {
      * ({@link #imeVisibleFromFrame}).
      */
     void imeVisibility(boolean visible) {
-        if (visible && editing()) imeShown = true;
+        if (visible && editing()) imeSeenUp = true;
     }
 
     /**
@@ -226,30 +237,41 @@ final class ComposeFocusState {
     static final float FRAME_IME_FRACTION = 0.15f;
 
     /**
-     * The answer to our own keyboard request (showSoftInput's result), on every API level: the
-     * opening request took effect even if no visibility report has arrived yet.
-     * {@code shown}: the keyboard is up now (shown, or already up).
+     * The answer to our own keyboard request (showSoftInput's result), on every API level.
+     * {@code shown}: the system says the keyboard is up (shown, or already up). It is recorded
+     * as an acknowledgment only: it can arrive before the view's observed visibility updates,
+     * and a resize in that gap must still reissue, so it does not count as "seen up".
      * Ignored when the editor changed course since {@code token} was taken for the request.
      */
     void imeRequestResult(int token, boolean shown) {
-        if (shown && token == generation && editing()) imeShown = true;
+        if (shown && token == generation && editing()) imeRequestAcked = true;
+    }
+
+    /**
+     * The editor is open and its opening request has answered "shown" since this open (see
+     * {@link #imeRequestResult}). False once the editor closes.
+     */
+    boolean imeRequestAcknowledged() {
+        return imeRequestAcked && editing();
     }
 
     /**
      * After a resize, ask for the keyboard again only for an open editor where it is still
-     * wanted: the opening request has not brought it up yet (a resize while expanding makes the
+     * wanted: no visibility report has seen it up yet (a resize while expanding makes the
      * posted request stale), or it was up just before the resize (the system may drop it). A
-     * reader who put the keyboard away after it came up does not get it back on a resize.
-     * "Came up" is heard from the visibility reports (insets on API 30+, the visible display
-     * frame on Android 10) or from the request's own result (any API). The four cases:
-     * pending and hidden, reissue; pending and up, reissue; came up and still up, reissue
-     * (the system may drop it); came up and put away, leave it away.
+     * reader who put the keyboard away after it was seen up does not get it back on a resize.
+     * "Seen up" comes only from the visibility reports (insets on API 30+, the visible display
+     * frame on Android 10). The request's own "shown" answer does not count: it can land
+     * before the observed visibility updates, and a resize in that gap would otherwise skip
+     * the reissue with the keyboard not visibly open. The four cases: not seen and hidden,
+     * reissue; not seen and up, reissue; seen and still up, reissue (the system may drop it);
+     * seen and put away, leave it away.
      *
      * @param imeVisibleBefore the keyboard was up when the resize arrived (every API level)
      */
     boolean reissuesImeAfterResize(boolean imeVisibleBefore) {
         if (resizeAction() != Resize.REST_FOCUSED) return false;
-        return imeVisibleBefore || !imeShown;
+        return imeVisibleBefore || !imeSeenUp;
     }
 
     /** After the activity is rebuilt with the editor open, reopen it without motion. */
@@ -257,7 +279,8 @@ final class ComposeFocusState {
         if (phase != Phase.CARD) return false;
         phase = Phase.FOCUSED;
         exit = Exit.NONE;
-        imeShown = false;
+        imeSeenUp = false;
+        imeRequestAcked = false;
         generation++;
         return true;
     }
