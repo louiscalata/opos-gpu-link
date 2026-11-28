@@ -24,6 +24,10 @@ public final class ShownLanesTest {
         shownCancelledLaneStillStops();
         noShownRequestedLaneGivesNone();
         visibleWorkStillCounts();
+        coverReadsOnlyTheMountedCard();
+        coverKeepsMountedCardThroughScrollGrace();
+        onlySelectedLaneOpenOffScreenKeepsStop();
+        freeSelectedLaneBringsSendBack();
         System.out.println("ShownLanesTest: OK");
     }
 
@@ -131,6 +135,81 @@ public final class ShownLanesTest {
         Map<String, String> states = states("phone", "done", "m3", "answering");
         check(ShownLanes.streaming(shown, states), "shown answering lane must stream");
         check(ShownLanes.anyBlocking(shown, blocking(states)), "shown answering lane keeps Stop");
+    }
+
+    /** Flip 6 cover: paneOrder lists two lanes, only one card is mounted. */
+    private static void coverReadsOnlyTheMountedCard() {
+        List<String> paneOrder = Arrays.asList("gpu", "phone");
+        Map<String, String> cardWords = states("gpu", "done", "phone", "done");
+        List<String> coverShown = CoverScreenPolicy.visiblePanes(paneOrder, cardWords,
+                Collections.emptyList(), CoverScreenPolicy.MAX_PANES);
+        equal(Arrays.asList("gpu"), coverShown);
+        // The off-cover phone lane is still answering in the snapshot.
+        Map<String, String> states = states("gpu", "done", "phone", "answering");
+        List<String> shown = ShownLanes.of(coverShown, LISTED);
+        equal(Arrays.asList("gpu"), shown);
+        check(!ShownLanes.streaming(shown, states), "off-cover lane held Streaming");
+        // Reading the full paneOrder is what kept the cover header stuck.
+        check(ShownLanes.streaming(ShownLanes.of(paneOrder, LISTED), states),
+                "paneOrder rule should stream");
+    }
+
+    /** While a reader scrolls, the cover keeps its card; the header follows that card. */
+    private static void coverKeepsMountedCardThroughScrollGrace() {
+        List<String> paneOrder = Arrays.asList("gpu", "phone");
+        List<String> coverShown = Arrays.asList("gpu");
+        Map<String, String> cardWords = states("gpu", "done", "phone", "answering");
+        List<String> wanted = CoverScreenPolicy.visiblePanes(paneOrder, cardWords, coverShown,
+                CoverScreenPolicy.MAX_PANES);
+        equal(Arrays.asList("phone"), wanted);
+        long scrolledAt = 10_000;
+        boolean busy = CoverScreenPolicy.userBusy(false, false,
+                scrolledAt + CoverScreenPolicy.INTERACTION_GRACE_MS - 1, scrolledAt);
+        check(!CoverScreenPolicy.shouldRearrange(coverShown, wanted, busy), "grace rearranged");
+        Map<String, String> states = states("gpu", "done", "phone", "answering");
+        check(!ShownLanes.streaming(ShownLanes.of(coverShown, LISTED), states),
+                "unmounted lane streamed during grace");
+        boolean after = CoverScreenPolicy.userBusy(false, false,
+                scrolledAt + CoverScreenPolicy.INTERACTION_GRACE_MS, scrolledAt);
+        check(CoverScreenPolicy.shouldRearrange(coverShown, wanted, after), "no rearrange");
+        check(ShownLanes.streaming(ShownLanes.of(wanted, LISTED), states),
+                "mounted answering lane must stream");
+    }
+
+    /** The only selected, ready lane is busy off screen: Send would refuse, so keep Stop. */
+    private static void onlySelectedLaneOpenOffScreenKeepsStop() {
+        List<String> selected = Arrays.asList("m3");
+        Map<String, Boolean> ready = flags("m3", true, "phone", true, "gpu", true);
+        Map<String, String> states = states("gpu", "done", "phone", "done", "m3", "answering");
+        check(ShownLanes.composerStop(LISTED, selected, ready, blocking(states)),
+                "only selected lane open hid Stop");
+        // Not ready lanes cannot take the question either.
+        check(ShownLanes.composerStop(LISTED, Arrays.asList("m3", "m1"),
+                flags("m3", true, "m1", false), blocking(states)), "unready lane brought Send");
+    }
+
+    private static void freeSelectedLaneBringsSendBack() {
+        Map<String, Boolean> ready = flags("m3", true, "phone", true);
+        Map<String, String> states = states("phone", "done", "m3", "answering");
+        check(!ShownLanes.composerStop(LISTED, Arrays.asList("phone", "m3"), ready,
+                blocking(states)), "a free selected lane must bring Send back");
+        // Nothing open anywhere: Send, even with no ready lane (it is just disabled).
+        check(!ShownLanes.composerStop(LISTED, Arrays.asList("m3"), flags("m3", false),
+                blocking(states("phone", "done"))), "Stop with nothing open");
+        check(!ShownLanes.composerStop(LISTED, Collections.emptyList(), ready,
+                blocking(states("phone", "done"))), "Stop with nothing open");
+        // Open work but nothing selected: Stop, since Send has nowhere to go.
+        check(ShownLanes.composerStop(LISTED, Collections.emptyList(), ready, blocking(states)),
+                "open work with nothing selected must keep Stop");
+        // A lane the service no longer lists cannot bring Send back.
+        check(ShownLanes.composerStop(LISTED, Arrays.asList("x9"), flags("x9", true),
+                blocking(states)), "unlisted lane brought Send");
+    }
+
+    private static Map<String, Boolean> flags(Object... pairs) {
+        Map<String, Boolean> result = new HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) result.put((String) pairs[i], (Boolean) pairs[i + 1]);
+        return result;
     }
 
     private static Map<String, String> states(String... pairs) {

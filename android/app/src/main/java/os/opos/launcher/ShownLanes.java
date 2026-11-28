@@ -43,6 +43,29 @@ final class ShownLanes {
     }
 
     /**
+     * The composer keeps Stop while any listed lane, shown or not, holds open work and no
+     * selected, ready lane is free to take a new question. Send comes back as soon as one
+     * selected, ready lane has no open work; Stop always cancels every open answer.
+     */
+    static boolean composerStop(Collection<String> listed, Collection<String> selected,
+                                Map<String, Boolean> ready, Map<String, Boolean> blocking) {
+        if (listed == null || blocking == null) return false;
+        boolean anyOpen = false;
+        for (String pane : listed) {
+            if (Boolean.TRUE.equals(blocking.get(pane))) anyOpen = true;
+        }
+        if (!anyOpen) return false;
+        if (selected == null || ready == null) return true;
+        for (String pane : selected) {
+            if (listed.contains(pane) && Boolean.TRUE.equals(ready.get(pane))
+                    && !Boolean.TRUE.equals(blocking.get(pane))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * The end state of the latest question across the requested lanes that are shown.
      * Each shown requested lane must carry the answer ID this question was given; lanes the
      * user cannot see are left out. NONE when no requested lane is shown.

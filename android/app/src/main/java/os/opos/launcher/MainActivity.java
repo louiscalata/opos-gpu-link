@@ -307,6 +307,8 @@ public final class MainActivity extends Activity {
     private CoverScreenPolicy.Mode layoutMode = CoverScreenPolicy.Mode.FULL;
     private boolean coverMode;
     private List<String> coverShown = new ArrayList<>();
+    /** Lane cards mounted by the last arrangeArticles(): the cover's pick or the inner page. */
+    private final List<String> mountedPanes = new ArrayList<>();
     private TextView coverMore;
     private boolean recreating;
     private long coverInteractionMs;
@@ -822,6 +824,8 @@ public final class MainActivity extends Activity {
         addLabView();
         coverShown = CoverScreenPolicy.visiblePanes(
                 paneOrder, coverStates(), coverShown, CoverScreenPolicy.MAX_PANES);
+        mountedPanes.clear();
+        mountedPanes.addAll(coverShown);
         for (int i = 0; i < coverShown.size(); i++) {
             PaneViews pane = paneViews.get(coverShown.get(i));
             if (pane == null) continue;
@@ -1529,6 +1533,8 @@ public final class MainActivity extends Activity {
         } else if (columnCount == 1) {
             addLabView();
             List<String> ordered = orderedDevicePanes();
+            mountedPanes.clear();
+            mountedPanes.addAll(ordered);
             for (int i = 0; i < ordered.size(); i++) {
                 PaneViews pane = paneViews.get(ordered.get(i));
                 typography.body(pane.answer, typography.bodySp());
@@ -1543,6 +1549,8 @@ public final class MainActivity extends Activity {
             addLabView();
             if (!landscapeLayout) putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, 0);
             List<String> ordered = orderedDevicePanes();
+            mountedPanes.clear();
+            mountedPanes.addAll(ordered);
             for (String pane : paneOrder) {
                 typography.body(paneViews.get(pane).answer, typography.bodySp());
             }
@@ -2058,17 +2066,25 @@ public final class MainActivity extends Activity {
         return view == null ? null : view.optJSONObject("answer");
     }
 
-    /** Send/Stop follows the lanes shown as cards, the same set the header reads. */
-    private boolean anyBlockingOpen() {
-        List<String> shown = shownPanes();
+    /**
+     * Stop stays while open work (shown or not) leaves no selected, ready lane free for a new
+     * question; otherwise Send. Stop cancels every open answer, shown or not.
+     */
+    private boolean composerStop() {
+        List<String> listed = paneNames(snapshot);
+        Map<String, Boolean> ready = readyPanes(snapshot);
         Map<String, Boolean> blocking = new HashMap<>();
-        for (String pane : shown) blocking.put(pane, blockingOpen(pane, answerOf(snapshot, pane)));
-        return ShownLanes.anyBlocking(shown, blocking);
+        for (String pane : listed) blocking.put(pane, blockingOpen(pane, answerOf(snapshot, pane)));
+        return ShownLanes.composerStop(listed, laneSelection.selected(listed, ready), ready,
+                blocking);
     }
 
-    /** Lanes on screen as cards that the current snapshot still lists. */
+    /**
+     * Lane cards actually mounted that the current snapshot still lists. On the cover that is
+     * the one picked card (kept through the scroll grace period), not the full paneOrder.
+     */
     private List<String> shownPanes() {
-        return ShownLanes.of(paneOrder, paneNames(snapshot));
+        return ShownLanes.of(mountedPanes, paneNames(snapshot));
     }
 
     private static Map<String, String> answerField(JSONObject data, List<String> panes,
@@ -3507,7 +3523,7 @@ public final class MainActivity extends Activity {
         AnswerOutcome.Result outcome = AnswerOutcome.visible(
                 currentAnswerOutcome(), connection == Connection.CONNECTED);
         if (stopWaitingForId && !StopPolicy.noIdStillOpen(
-                anyBlockingOpen(), openAnswerIdsByPane(snapshot))) {
+                composerStop(), openAnswerIdsByPane(snapshot))) {
             stopWaitingForId = false;
         }
         String line;
@@ -4565,7 +4581,7 @@ public final class MainActivity extends Activity {
 
     private void updateButtons() {
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
-        boolean running = anyBlockingOpen();
+        boolean running = composerStop();
         boolean waitingForId = awaitingAnswerId();
         boolean canAsk = anyReadyPane();
         send.setVisibility(offline || running ? View.GONE : View.VISIBLE);
@@ -4657,7 +4673,7 @@ public final class MainActivity extends Activity {
             error.setText(R.string.question_too_long);
             return false;
         }
-        if (anyBlockingOpen()) return false;
+        if (composerStop()) return false;
         List<String> ordered = paneNames(snapshot);
         Map<String, Boolean> ready = readyPanes(snapshot);
         List<String> selected = laneSelection.selected(ordered, ready);
