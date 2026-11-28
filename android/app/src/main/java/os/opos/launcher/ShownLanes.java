@@ -26,8 +26,20 @@ final class ShownLanes {
 
     /** True when a shown lane is writing its answer now. */
     static boolean streaming(List<String> shown, Map<String, String> states) {
+        return streaming(shown, states, null);
+    }
+
+    /**
+     * True when a shown card displays an answer that is being written now. A card whose
+     * answer-visibility checks hide the answer (for example "Not asked this time") does not
+     * count, even if its lane is answering. A null {@code displayed} treats every card as
+     * displaying its answer.
+     */
+    static boolean streaming(List<String> shown, Map<String, String> states,
+                             Map<String, Boolean> displayed) {
         if (shown == null || states == null) return false;
         for (String pane : shown) {
+            if (displayed != null && !Boolean.TRUE.equals(displayed.get(pane))) continue;
             if ("answering".equals(states.get(pane))) return true;
         }
         return false;
@@ -43,13 +55,16 @@ final class ShownLanes {
     }
 
     /**
-     * The composer keeps Stop while any listed lane, shown or not, holds open work and no
-     * selected, ready lane is free to take a new question. Send comes back as soon as one
-     * selected, ready lane has no open work; Stop always cancels every open answer.
+     * Stop stays whenever a shown lane holds open work (answering, queued, loading, paused or
+     * waiting for its ID). Only when every open lane is off screen does Send come back, and
+     * then only if a selected, ready lane has no open work; otherwise Stop stays, since Send
+     * would have nowhere to go. Stop always cancels every open answer.
      */
-    static boolean composerStop(Collection<String> listed, Collection<String> selected,
-                                Map<String, Boolean> ready, Map<String, Boolean> blocking) {
+    static boolean composerStop(List<String> shown, Collection<String> listed,
+                                Collection<String> selected, Map<String, Boolean> ready,
+                                Map<String, Boolean> blocking) {
         if (listed == null || blocking == null) return false;
+        if (anyBlocking(shown, blocking)) return true;
         boolean anyOpen = false;
         for (String pane : listed) {
             if (Boolean.TRUE.equals(blocking.get(pane))) anyOpen = true;

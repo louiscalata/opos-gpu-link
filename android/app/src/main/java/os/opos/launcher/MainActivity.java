@@ -2067,16 +2067,17 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Stop stays while open work (shown or not) leaves no selected, ready lane free for a new
-     * question; otherwise Send. Stop cancels every open answer, shown or not.
+     * Stop stays while any shown lane holds open work. When every open lane is off screen,
+     * Send comes back only if a selected, ready lane is free. Stop cancels every open answer,
+     * shown or not.
      */
     private boolean composerStop() {
         List<String> listed = paneNames(snapshot);
         Map<String, Boolean> ready = readyPanes(snapshot);
         Map<String, Boolean> blocking = new HashMap<>();
         for (String pane : listed) blocking.put(pane, blockingOpen(pane, answerOf(snapshot, pane)));
-        return ShownLanes.composerStop(listed, laneSelection.selected(listed, ready), ready,
-                blocking);
+        return ShownLanes.composerStop(shownPanes(), listed,
+                laneSelection.selected(listed, ready), ready, blocking);
     }
 
     /**
@@ -3513,7 +3514,11 @@ public final class MainActivity extends Activity {
         // "Streaming…" and "Thinking…" describe the cards on screen. A lane the service still
         // lists but the page does not show must not hold the header after every card ended.
         List<String> shown = shownPanes();
-        boolean streaming = ShownLanes.streaming(shown, answerField(snapshot, shown, "state"));
+        // Count a card only if renderPane shows its answer (not "Not asked this time").
+        Map<String, Boolean> displayed = new HashMap<>();
+        for (String pane : shown) displayed.put(pane, answerShown(pane, answerOf(snapshot, pane)));
+        boolean streaming = ShownLanes.streaming(shown, answerField(snapshot, shown, "state"),
+                displayed);
         for (String pane : shown) {
             if (PaneKeys.extra(pane) && open(answerOf(snapshot, pane))) extraOpen = true;
         }
@@ -3522,6 +3527,8 @@ public final class MainActivity extends Activity {
         Connection connection = pcConnection(gpu);
         AnswerOutcome.Result outcome = AnswerOutcome.visible(
                 currentAnswerOutcome(), connection == Connection.CONNECTED);
+        // composerStop() is true while any shown lane is still open, so a shown lane that is
+        // open without an ID keeps the notice.
         if (stopWaitingForId && !StopPolicy.noIdStillOpen(
                 composerStop(), openAnswerIdsByPane(snapshot))) {
             stopWaitingForId = false;
