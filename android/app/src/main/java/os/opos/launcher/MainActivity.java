@@ -307,6 +307,8 @@ public final class MainActivity extends Activity {
     private CoverScreenPolicy.Mode layoutMode = CoverScreenPolicy.Mode.FULL;
     private boolean coverMode;
     private List<String> coverShown = new ArrayList<>();
+    /** Lane cards mounted by the last arrangeArticles(): the cover's pick or the inner page. */
+    private final List<String> mountedPanes = new ArrayList<>();
     private TextView coverMore;
     private boolean recreating;
     private long coverInteractionMs;
@@ -826,6 +828,8 @@ public final class MainActivity extends Activity {
         addLabView();
         coverShown = CoverScreenPolicy.visiblePanes(
                 paneOrder, coverStates(), coverShown, CoverScreenPolicy.MAX_PANES);
+        mountedPanes.clear();
+        mountedPanes.addAll(coverShown);
         for (int i = 0; i < coverShown.size(); i++) {
             PaneViews pane = paneViews.get(coverShown.get(i));
             if (pane == null) continue;
@@ -1533,6 +1537,8 @@ public final class MainActivity extends Activity {
         } else if (columnCount == 1) {
             addLabView();
             List<String> ordered = orderedDevicePanes();
+            mountedPanes.clear();
+            mountedPanes.addAll(ordered);
             for (int i = 0; i < ordered.size(); i++) {
                 PaneViews pane = paneViews.get(ordered.get(i));
                 typography.body(pane.answer, typography.bodySp());
@@ -1547,6 +1553,8 @@ public final class MainActivity extends Activity {
             addLabView();
             if (!landscapeLayout) putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, 0);
             List<String> ordered = orderedDevicePanes();
+            mountedPanes.clear();
+            mountedPanes.addAll(ordered);
             for (String pane : paneOrder) {
                 typography.body(paneViews.get(pane).answer, typography.bodySp());
             }
@@ -2062,11 +2070,36 @@ public final class MainActivity extends Activity {
         return view == null ? null : view.optJSONObject("answer");
     }
 
-    private boolean anyBlockingOpen() {
-        for (String pane : paneNames(snapshot)) {
-            if (blockingOpen(pane, answerOf(snapshot, pane))) return true;
+    /**
+     * Stop stays while any shown lane holds open work. When every open lane is off screen,
+     * Send comes back only if a selected, ready lane is free. Stop cancels every open answer,
+     * shown or not.
+     */
+    private boolean composerStop() {
+        List<String> listed = paneNames(snapshot);
+        Map<String, Boolean> ready = readyPanes(snapshot);
+        Map<String, Boolean> blocking = new HashMap<>();
+        for (String pane : listed) blocking.put(pane, blockingOpen(pane, answerOf(snapshot, pane)));
+        return ShownLanes.composerStop(shownPanes(), listed,
+                laneSelection.selected(listed, ready), ready, blocking);
+    }
+
+    /**
+     * Lane cards actually mounted that the current snapshot still lists. On the cover that is
+     * the one picked card (kept through the scroll grace period), not the full paneOrder.
+     */
+    private List<String> shownPanes() {
+        return ShownLanes.of(mountedPanes, paneNames(snapshot));
+    }
+
+    private static Map<String, String> answerField(JSONObject data, List<String> panes,
+                                                   String field) {
+        Map<String, String> values = new HashMap<>();
+        for (String pane : panes) {
+            JSONObject work = answerOf(data, pane);
+            if (work != null) values.put(pane, work.optString(field));
         }
-        return false;
+        return values;
     }
 
     private boolean anyReadyPane() {
@@ -3479,18 +3512,29 @@ public final class MainActivity extends Activity {
         JSONObject gpuWork = gpu == null ? null : gpu.optJSONObject("answer");
         boolean extraOpen = false;
         boolean pcOpen = false;
-        boolean streaming = false;
         for (String pane : paneNames(snapshot)) {
-            JSONObject work = answerOf(snapshot, pane);
-            if (PaneKeys.extra(pane) && open(work)) extraOpen = true;
-            if (PaneKeys.pc(pane) && open(work)) pcOpen = true;
-            if (work != null && "answering".equals(work.optString("state"))) streaming = true;
+            if (PaneKeys.pc(pane) && open(answerOf(snapshot, pane))) pcOpen = true;
         }
+        // "Streaming…" and "Thinking…" describe the cards on screen. A lane the service still
+        // lists but the page does not show must not hold the header after every card ended.
+        List<String> shown = shownPanes();
+        // Count a card only if renderPane shows its answer (not "Not asked this time").
+        Map<String, Boolean> displayed = new HashMap<>();
+        for (String pane : shown) displayed.put(pane, answerShown(pane, answerOf(snapshot, pane)));
+        boolean streaming = ShownLanes.streaming(shown, answerField(snapshot, shown, "state"),
+                displayed);
+        for (String pane : shown) {
+            if (PaneKeys.extra(pane) && open(answerOf(snapshot, pane))) extraOpen = true;
+        }
+        if (!shown.contains("phone")) phoneWork = null;
+        if (!shown.contains("gpu")) gpuWork = null;
         Connection connection = pcConnection(gpu);
         AnswerOutcome.Result outcome = AnswerOutcome.visible(
                 currentAnswerOutcome(), connection == Connection.CONNECTED);
+        // composerStop() is true while any shown lane is still open, so a shown lane that is
+        // open without an ID keeps the notice.
         if (stopWaitingForId && !StopPolicy.noIdStillOpen(
-                anyBlockingOpen(), openAnswerIdsByPane(snapshot))) {
+                composerStop(), openAnswerIdsByPane(snapshot))) {
             stopWaitingForId = false;
         }
         String line;
@@ -3632,16 +3676,10 @@ public final class MainActivity extends Activity {
 
     private AnswerOutcome.Result currentAnswerOutcome() {
         if (snapshot == null || latestRequestedPanes.isEmpty()) return AnswerOutcome.Result.NONE;
-        List<String> states = new ArrayList<>();
-        for (String pane : latestRequestedPanes) {
-            JSONObject work = answerOf(snapshot, pane);
-            String id = work == null ? "" : work.optString("id");
-            if (id.isEmpty() || !id.equals(latestRequestIds.get(pane))) {
-                return AnswerOutcome.Result.NONE;
-            }
-            states.add(work.optString("state"));
-        }
-        return AnswerOutcome.terminal(states);
+        List<String> shown = shownPanes();
+        return ShownLanes.outcome(latestRequestedPanes, shown,
+                answerField(snapshot, shown, "id"), latestRequestIds,
+                answerField(snapshot, shown, "state"));
     }
 
     /** Cable-out banner sits under the masthead. The device band owns the link state. */
@@ -4554,7 +4592,7 @@ public final class MainActivity extends Activity {
 
     private void updateButtons() {
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
-        boolean running = anyBlockingOpen();
+        boolean running = composerStop();
         boolean waitingForId = awaitingAnswerId();
         boolean canAsk = anyReadyPane();
         send.setVisibility(offline || running ? View.GONE : View.VISIBLE);
@@ -4646,13 +4684,16 @@ public final class MainActivity extends Activity {
             error.setText(R.string.question_too_long);
             return false;
         }
-        if (anyBlockingOpen()) return false;
+        if (composerStop()) return false;
         List<String> ordered = paneNames(snapshot);
         Map<String, Boolean> ready = readyPanes(snapshot);
         List<String> selected = laneSelection.selected(ordered, ready);
         Map<String, Boolean> eligible = new HashMap<>();
         for (String pane : ordered) {
+            // A lane off screen can still hold open work; it sits this question out rather
+            // than make the service refuse the whole Send.
             eligible.put(pane, selected.contains(pane) && Boolean.TRUE.equals(ready.get(pane))
+                    && !blockingOpen(pane, answerOf(snapshot, pane))
                     && (!failedOnly
                     || retryablePane(pane, answerOf(snapshot, pane))));
         }
