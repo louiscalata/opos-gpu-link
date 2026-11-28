@@ -33,6 +33,7 @@ The Dec 10 show is a newspaper-style front page: one card for each model answer,
 | Card | Model | Maker | Role |
 | --- | --- | --- | --- |
 | Computer | Nemotron 3.5 Bolt | NVIDIA | Primary; runs on the computer GPU |
+| Phone lead | AceInstruct 1.5B | NVIDIA | Lead phone model |
 | Phone `m1` | Nemotron Mini 4B | NVIDIA | Phone model |
 | Phone `m2` | Qwen3.5-2B | Qwen (Alibaba) | Phone model |
 | Phone `m3` | LFM2 1.2B (baseline) | Liquid AI | Baseline (comparison) |
@@ -65,16 +66,16 @@ These file details were recorded on the demo MacBook on 27 Nov 2026 (America/Los
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
 | MacBook (Metal) | [NVIDIA Nemotron 3.5 Bolt E4B 4GB, Q4_K_M](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB) | `Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf` | 6.18 GB (6,180,446,208 bytes) | `c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612` | OpenMDW-1.1 |
+| Phone lead | [NVIDIA AceInstruct 1.5B, Q4_K_M](https://huggingface.co/bartowski/nvidia_AceInstruct-1.5B-GGUF) (community quant) | `nvidia_AceInstruct-1.5B-Q4_K_M.gguf` | 1.12 GB (1,117,318,944 bytes) | `103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb` | CC-BY-NC-4.0 |
 | Phone `m1` | [NVIDIA Nemotron Mini 4B Instruct, Q4_K_M](https://huggingface.co/bartowski/Nemotron-Mini-4B-Instruct-GGUF) (community quant) | `Nemotron-Mini-4B-Instruct-Q4_K_M.gguf` | 2.70 GB (2,697,387,072 bytes) | `2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48` | NVIDIA Open Model License |
 | Phone `m3` (baseline) | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
 
 ### Earlier lineup
 
-These files were also recorded on 27 Nov 2026. They are not in the current demo lineup.
+This comparison file was also recorded on 27 Nov 2026. It is not in the current demo lineup.
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
-| Phone, former lead | [NVIDIA AceInstruct 1.5B, Q4_K_M](https://huggingface.co/bartowski/nvidia_AceInstruct-1.5B-GGUF) (community quant) | `nvidia_AceInstruct-1.5B-Q4_K_M.gguf` | 1.12 GB (1,117,318,944 bytes) | `103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb` | CC-BY-NC-4.0 |
 | MacBook, comparison only | [Gemma 4 26B (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | Not recorded | Apache-2.0 |
 
 Gemma was a measured baseline and rollback. Gemma's SHA-256 was not recorded while LM Studio was serving it.
@@ -95,6 +96,7 @@ Early demo build. USB is the only link today. Wireless: coming later.
 - The APK is a debug build signed with a throwaway key. It is not on Google Play.
 - The phone side runs on its own with `phone-service/run_link.py`, including the `/api/ai` endpoint the app reads. To give a phone answer, it needs a local model server on the phone, such as `llama-server`. Without one, questions go to the computer.
 - Hands-on checks for a live Galaxy Z Flip 6 and MacBook (screens, Stop, cable pull, copy, soak, rehearsals, screenshots) are in [HANDS-ON-RUNSHEET.md](HANDS-ON-RUNSHEET.md).
+- For the audience-facing sequence, use the [one-page demo guide](docs/DEMO-DAY.md).
 
 OPOS GPU Link is part of the early Old Phone OS project, coming soon.
 

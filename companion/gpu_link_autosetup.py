@@ -40,7 +40,7 @@ import threading
 import time
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(__file__).resolve().parent
@@ -1123,23 +1123,46 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+_SIDECAR_FORMAT = "v2"
+
+
+def _verified_token(sha256: str, st) -> str:
+    """What a sidecar records about a file that passed a full SHA-256 check.
+
+    Device, inode, size, mtime and ctime together. A process can set mtime back with
+    utime(), but it cannot set ctime back: any write, utime() or rename moves ctime
+    forward, so a swapped file no longer matches and is rehashed in full.
+    Limit: on Windows st_ctime is the creation time, which a rewrite in place does
+    not change, so there the sidecar is only as strong as size + mtime + file index.
+    """
+    return (f"{_SIDECAR_FORMAT} {sha256} {st.st_dev} {st.st_ino} {st.st_size} "
+            f"{st.st_mtime_ns} {st.st_ctime_ns}")
+
+
 def verified_file(path: Path, sha256: str) -> bool:
-    """True if the file matches the pin. A sidecar remembers a past full check."""
+    """True if the file matches the pin. A sidecar remembers a past full check.
+
+    The full hash is skipped only when the sidecar matches the file's current identity
+    exactly (see _verified_token). Any other sidecar, including one written by an older
+    version, causes one full rehash, and the sidecar is then rewritten.
+    """
     try:
         st = path.stat()
     except OSError:
         return False
     side = _sidecar(path)
-    token = f"{sha256} {st.st_size} {st.st_mtime_ns}"
+    token = _verified_token(sha256, st)
     try:
-        if side.read_text() == token:
+        if not side.is_symlink() and side.read_text() == token:
             return True
     except OSError:
         pass
     if sha256_file(path) != sha256:
         return False
     try:
-        side.write_text(token)
+        # Only remember the check if the file did not change while it was being read.
+        if _verified_token(sha256, path.stat()) == token and not side.is_symlink():
+            side.write_text(token)
     except OSError:
         pass
     return True
@@ -1571,10 +1594,61 @@ def extract(archive: Path, target: Path) -> None:
                     os.chmod(dest, mode)
     else:
         with tarfile.open(archive) as t:
+            def inside_root(path: Path) -> bool:
+                return path == root or root in path.parents
+
+            links = {}
+            link_targets = []
+
+            def checked_path(path: Path, *, follow_last=True) -> Path:
+                """Resolve on-disk and earlier archive links without leaving the target."""
+                try:
+                    pending = list(path.relative_to(root).parts)
+                except ValueError as error:
+                    raise RuntimeError("unsafe path in archive") from error
+                current = root
+                symlink_hops = 0
+                while pending:
+                    part = pending.pop(0)
+                    if part == "..":
+                        current = current.parent
+                    elif part != ".":
+                        next_path = current / part
+                        if not pending and not follow_last:
+                            # A new link can replace an existing one, but never follow it outside.
+                            if not inside_root(next_path.resolve()):
+                                raise RuntimeError("unsafe path in archive")
+                            current = next_path
+                        elif next_path in links:
+                            symlink_hops += 1
+                            if symlink_hops > 40:
+                                raise RuntimeError("unsafe link in archive")
+                            pending = list(Path(links[next_path]).parts) + pending
+                            current = next_path.parent
+                        else:
+                            current = next_path.resolve()
+                    if not inside_root(current):
+                        raise RuntimeError("unsafe path in archive")
+                return current
+
             for member in t.getmembers():
-                dest = (target / member.name).resolve()
-                if root not in dest.parents and dest != root:
+                name = Path(member.name)
+                if name.is_absolute() or PureWindowsPath(member.name).drive:
                     raise RuntimeError("unsafe path in archive")
+                dest = checked_path(root / name, follow_last=not member.issym())
+                if member.issym():
+                    link = Path(member.linkname)
+                    base = dest.parent
+                    if not member.linkname or link.is_absolute() or PureWindowsPath(member.linkname).drive:
+                        raise RuntimeError("unsafe link in archive")
+                    links[dest] = member.linkname
+                    link_targets.append(base / link)
+                    checked_path(base / link)
+                elif member.islnk() or not (member.isfile() or member.isdir()):
+                    raise RuntimeError("unsafe member in archive")
+            # A later link must not turn an earlier link's target into an escape.
+            for path in link_targets:
+                checked_path(path)
             try:
                 t.extractall(target, filter="tar")
             except TypeError:

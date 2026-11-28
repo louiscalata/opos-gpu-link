@@ -43,4 +43,4 @@ The demo phone's pool has `m1` Nemotron Mini 4B by NVIDIA, `m2` Qwen3.5-2B by Qw
 PYTHONPATH=src python3 -B -m unittest tests.test_run_link tests.test_link_api tests.test_gpu_link_proto tests.test_gpu_link_server
 ```
 
-Some other tests need the private host app and cannot run from this public checkout alone.
+The phone host test modules need the full OPOS phone host and are skipped in this public tree.

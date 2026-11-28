@@ -38,12 +38,12 @@ class DemoModelReadmeTest(unittest.TestCase):
         ]
         self.assertEqual(cards, [
             ("Computer", ["Nemotron 3.5 Bolt", "NVIDIA", "Primary; runs on the computer GPU"]),
+            ("Phone lead", ["AceInstruct 1.5B", "NVIDIA", "Lead phone model"]),
             ("Phone `m1`", ["Nemotron Mini 4B", "NVIDIA", "Phone model"]),
             ("Phone `m2`", ["Qwen3.5-2B", "Qwen (Alibaba)", "Phone model"]),
             ("Phone `m3`", ["LFM2 1.2B (baseline)", "Liquid AI", "Baseline (comparison)"]),
             ("Phone `m4`", ["Granite 4.1 3B", "IBM", "Phone model"]),
         ])
-        self.assertNotIn("AceInstruct", self.current)
         for line in lines[2:]:
             with self.subTest(card=line):
                 self.assertNotRegex(line, r"(?i)\.gguf|\b\d+(?:\.\d+)?\s*(?:GB|bytes)\b|\b[0-9a-f]{64}\b")
@@ -54,6 +54,8 @@ class DemoModelReadmeTest(unittest.TestCase):
         expected = (
             ("MacBook (Metal)", "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", 6180446208,
              "c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612", "OpenMDW-1.1"),
+            ("Phone lead", "nvidia_AceInstruct-1.5B-Q4_K_M.gguf", 1117318944,
+             "103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb", "CC-BY-NC-4.0"),
             ("Phone `m1`", "Nemotron-Mini-4B-Instruct-Q4_K_M.gguf", 2697387072,
              "2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48", "NVIDIA Open Model License"),
             ("Phone `m3` (baseline)", "LFM2-1.2B-Q4_K_M.gguf", 730893248,
@@ -67,15 +69,10 @@ class DemoModelReadmeTest(unittest.TestCase):
                 self.assertEqual(row[3], f"{size / 1_000_000_000:.2f} GB ({size:,} bytes)")
                 self.assertEqual(row[4], f"`{digest}`")
                 self.assertIn(license_name, row[5])
-        earlier = self.earlier_rows["Phone, former lead"]
-        self.assertEqual(earlier[2], "`nvidia_AceInstruct-1.5B-Q4_K_M.gguf`")
-        self.assertEqual(earlier[3], "1.12 GB (1,117,318,944 bytes)")
-        self.assertEqual(earlier[4], "`103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb`")
-        self.assertIn("CC-BY-NC-4.0", earlier[5])
         self.assertIn("on the demo MacBook on 27 Nov 2026 (America/Los_Angeles)", self.section)
 
     def test_gemma_comparison_has_size_but_no_invented_digest(self):
-        self.assertEqual(len(self.earlier_rows), 2)
+        self.assertEqual(len(self.earlier_rows), 1)
         row = self.earlier_rows["MacBook, comparison only"]
         self.assertEqual(row[2], "`gemma-4-26B_q4_0-it.gguf`")
         self.assertEqual(row[3], "14.44 GB (14,439,363,584 bytes)")
