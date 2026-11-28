@@ -716,6 +716,25 @@ def snapshot() -> dict:
     return _STATE.snapshot()
 
 
+CONTROL_REFUSED = "Allow or forget a computer in the OPOS app."
+CONTROL_STALE = "Try again."
+
+
+def _control_check(link: Any, action: str, data: dict) -> None:
+    """SEC-01: the pairing actions need the launcher's proof for the current challenge.
+
+    The argument is the code for allow and deny, the shown pc id (expect) for forget,
+    and "" for reopen and control_check. A refusal leaves every state unchanged.
+    """
+    arg = data.get("code") if action in ("allow", "deny") else data.get("expect") if action == "forget" else ""
+    check = getattr(link, "check_control", None)
+    verdict = check(action, arg, data.get("proof")) if check is not None else "refused"
+    if verdict == "stale":
+        raise ValueError(CONTROL_STALE)
+    if verdict not in ("ok", "first_pair"):
+        raise ValueError(CONTROL_REFUSED)
+
+
 def post(data: Any) -> tuple[int, dict]:
     """Apply one action and return a fresh snapshot, or a short refusal sentence."""
     if not isinstance(data, dict):
@@ -735,11 +754,14 @@ def post(data: Any) -> tuple[int, dict]:
                     raise ValueError("Choose which answers to stop.")
             elif action == "retry":
                 _STATE.retry(data)
-            elif action in ("allow", "deny", "reopen", "forget"):
+            elif action in ("allow", "deny", "reopen", "forget", "control_check"):
                 link = _service()
                 if link is None:
                     raise ValueError("GPU Link is off.")
-                if action in ("allow", "deny"):
+                _control_check(link, action, data)
+                if action == "control_check":
+                    pass
+                elif action in ("allow", "deny"):
                     if getattr(link, action)(data.get("code")) is False:
                         raise ValueError("That request is no longer waiting.")
                 elif action == "forget":
@@ -852,11 +874,8 @@ _THUMB = """
 <div id="gpu-answer" class="answer" tabindex="0" role="region" aria-label="Computer GPU answer"></div>
 <button id="gpu-stop" class="stop" type="button" hidden>Stop GPU answer</button>
 <div id="link-controls">
-<div id="enrol" hidden><p id="enrol-text"></p>
-<button id="deny" type="button" class="main">Not now</button>
-<button id="allow" type="button">Allow</button></div>
-<button id="reopen" type="button" hidden>Allow computer requests again</button>
-<button id="forget" type="button" hidden>Forget this computer</button>
+<div id="enrol" hidden><p id="enrol-text"></p></div>
+<p id="link-note" hidden>Allow or forget a computer in the OPOS app.</p>
 </div>
 </section>
 <div id="pc-extra" role="region" aria-label="Additional computer models"></div>
@@ -897,7 +916,7 @@ if(pane==='gpu'){
 if(pane==='phone')G('list').appendChild(G('home').parentNode);
 var token=document.querySelector('meta[name=opos-token]').content;
 var stale=false;
-var boot=null,rev=-1,current=null,timer=null,busy=false,askQueued=false,queue=[],last=-Infinity,open=false,pendingCode=null,presetKey=null;
+var boot=null,rev=-1,current=null,timer=null,busy=false,askQueued=false,queue=[],last=-Infinity,open=false,presetKey=null;
 var OPEN=['queued','waiting','loading','answering','paused'];
 var ERRORS={no_model:'No model is available on this phone.',stream_error:'The phone model could not finish the answer.',
  too_long:'The answer reached the storage limit.',restart:'The phone restarted before the answer finished.',
@@ -1077,27 +1096,23 @@ function draw(s){
   G('pc-extra').textContent='';G('pc-extra').hidden=true;
   document.documentElement.setAttribute('data-fanout','false');text('enrol-text','');line('gpu-cable','');
   announce('gpu-cable-announcement',JSON.stringify([boot,'locked']),'');
-  G('allow').hidden=true;G('forget').hidden=true;G('reopen').hidden=true;return;
+  G('link-note').hidden=true;return;
  }
  if(!s.phone||!s.gpu)return;
  if(s.boot===boot&&s.rev<rev)return;
- boot=s.boot;rev=s.rev;current=s;G('controls').hidden=false;G('allow').hidden=false;
+ boot=s.boot;rev=s.rev;current=s;G('controls').hidden=false;
  document.documentElement.setAttribute('data-fanout',String((s.models||[]).some(function(m){return m.kind==='pc'})));
  // Every field is drawn synchronously from s; the browser paints after this task.
  drawPane('phone',s.phone);drawPane('gpu',s.gpu);
  drawPCModels(s);
  open=[s.phone,s.gpu].concat(s.models||[]).some(function(p){return p.answer&&OPEN.indexOf(p.answer.state)>=0});
  var link=s.gpu.link,pc=link&&link.pc,pending=link&&link.pending;
- G('enrol').hidden=!pending;G('reopen').hidden=!(link&&link.enrol==='closed');G('forget').hidden=!pc;
+ // SEC-01: Allow, Not now, Reopen and Forget live only in the OPOS app, which can sign them.
+ G('enrol').hidden=!pending;G('link-note').hidden=!(pending||pc||(link&&link.enrol==='closed'));
  text('enrol-text',pending?'Use the GPU of '+pending.label+'? Code '+pending.code.slice(0,3)+' '+pending.code.slice(3)+
   '. This '+nounOf(pending.label)+' will see what you ask in AI mode and will keep a copy of the model file.':'');
  text('gpu-title',Noun()+' GPU');text('gpu-disclosure','This '+noun()+' can see what you ask here.');
  G('gpu-answer').setAttribute('aria-label',Noun()+' GPU answer');
- text('forget','Forget this '+noun());
- var nextCode=pending?pending.code:null,active=document.activeElement;
- if(nextCode&&nextCode!==pendingCode&&!G('thumb').hidden&&!(active&&/^(INPUT|TEXTAREA)$/.test(active.tagName)))
-  G('deny').focus({preventScroll:true});
- pendingCode=nextCode;
  var key=JSON.stringify(s.presets);if(key!==presetKey){presetKey=key;
   var presets=G('presets');presets.textContent='';
   s.presets.forEach(function(q){var b=document.createElement('button');b.type='button';b.textContent=q.label;
@@ -1143,8 +1158,6 @@ function ask(){
 }
 G('ask').onclick=ask;
 G('question').onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();ask()}};
-['allow','deny'].forEach(function(action){G(action).onclick=function(){send({action:action,code:pendingCode})}});
-['reopen','forget'].forEach(function(action){G(action).onclick=function(){send({action:action})}});
 document.addEventListener('visibilitychange',schedule);
 schedule();
 """

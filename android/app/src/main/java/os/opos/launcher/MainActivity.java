@@ -5121,35 +5121,50 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Info row: one control_check round trip. It only rotates the host's challenge. */
+    /**
+     * Info row: one control_check round trip. It only rotates the host's challenge. The row is
+     * hidden unless the reachable host advertises control.required (see AppControl.infoRowBefore).
+     */
     private void checkPairingControls(Dialog dialog) {
         TextView row = dialog.findViewById(R.id.info_pairing_controls);
-        setIfChanged(row, getString(R.string.info_pairing_controls_checking));
-        applyTone(row);
+        View label = dialog.findViewById(R.id.info_pairing_controls_label_text);
         JSONObject latest = snapshot;
-        boolean canCheck = reachable;
+        JSONObject control = controlOf(latest);
+        AppControl.InfoRow before = AppControl.infoRowBefore(reachable, control != null,
+                control != null && Boolean.TRUE.equals(control.opt("required")));
+        showPairingControls(label, row, before);
+        if (before == AppControl.InfoRow.HIDDEN) return;
         network.execute(() -> {
-            boolean ready = false;
-            if (canCheck) {
+            boolean keyPresent = AppControl.readKey(getFilesDir()) != null;
+            boolean accepted = false;
+            if (keyPresent && AppControl.validChallenge(controlChallenge(latest))) {
                 try {
-                    if (AppControl.readKey(getFilesDir()) != null
-                            && AppControl.validChallenge(controlChallenge(latest))) {
-                        postControl("control_check", "",
-                                proof -> withProof(action("control_check"), proof), latest);
-                        ready = true;
-                    }
-                } catch (IOException | JSONException | RuntimeException notReady) {
-                    ready = false;
+                    postControl("control_check", "",
+                            proof -> withProof(action("control_check"), proof), latest);
+                    accepted = true;
+                } catch (IOException | JSONException | RuntimeException notAccepted) {
+                    accepted = false;
                 }
             }
-            boolean finalReady = ready;
+            AppControl.InfoRow after = AppControl.infoRowAfter(before, keyPresent, accepted);
             handler.post(() -> {
                 if (infoDialog != dialog || !dialog.isShowing()) return;
-                setIfChanged(row, getString(finalReady ? R.string.info_pairing_controls_ready
-                        : R.string.info_pairing_controls_not_set_up));
-                applyTone(row);
+                showPairingControls(label, row, after);
             });
         });
+    }
+
+    private void showPairingControls(View label, TextView row, AppControl.InfoRow state) {
+        int visibility = state == AppControl.InfoRow.HIDDEN ? View.GONE : View.VISIBLE;
+        if (label.getVisibility() != visibility) label.setVisibility(visibility);
+        if (row.getVisibility() != visibility) row.setVisibility(visibility);
+        if (state == AppControl.InfoRow.HIDDEN) return;
+        setIfChanged(row, getString(state == AppControl.InfoRow.READY
+                ? R.string.info_pairing_controls_ready
+                : state == AppControl.InfoRow.NOT_SET_UP
+                ? R.string.info_pairing_controls_not_set_up
+                : R.string.info_pairing_controls_checking));
+        applyTone(row);
     }
 
     private static String controlChallenge(JSONObject snapshot) {

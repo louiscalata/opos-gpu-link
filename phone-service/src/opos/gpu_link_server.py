@@ -389,7 +389,7 @@ def start(answers: AnswerStore, env: Mapping[str, str] | None = None) -> LinkSer
             return _Running.listener.link
         root = env.get("XDG_STATE_HOME")
         store = Store(os.path.join(root, "opos")) if root else Store()
-        required = env.get("OPOS_GPU_LINK_APP_CONTROL") != "off"
+        required = env.get("OPOS_GPU_LINK_APP_CONTROL", "").strip().lower() != "off"
         if not required:
             print("GPU Link warning: OPOS_GPU_LINK_APP_CONTROL=off, so pairing actions need no proof from the OPOS app.",
                   file=sys.stderr)

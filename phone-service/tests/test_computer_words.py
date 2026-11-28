@@ -176,7 +176,7 @@ for(let i=0;i<snapshots.length;i++){
   stop:get(c.dataset.pane+'-stop').text,stopHidden:get(c.dataset.pane+'-stop').hidden,
   model:get(c.dataset.pane+'-model').text}));
  out.push({title:get('gpu-title').text,disclosure:get('gpu-disclosure').text,aria:get('gpu-answer').attrs['aria-label'],
-  reopen:get('reopen').text,forget:get('forget').text,speed:get('gpu-speed').text,model:get('gpu-model').text,
+  reopen:get('reopen').text,forget:get('forget').text,noteHidden:get('link-note').hidden,speed:get('gpu-speed').text,model:get('gpu-model').text,
   enrol:get('enrol-text').text,ask:get('ask').text,askDisabled:get('ask').disabled,err:get('err').text,
   askQueued:vm.runInContext('askQueued',ctx),
   targets:Array.from(vm.runInContext('targets()',ctx)),queued:vm.runInContext('queue.length',ctx),
@@ -226,7 +226,9 @@ class PageScriptTest(NoNetwork):
         self.assertEqual(shown["title"], "MacBook GPU")
         self.assertEqual(shown["disclosure"], "This MacBook can see what you ask here.")
         self.assertEqual(shown["aria"], "MacBook GPU answer")
-        self.assertEqual(shown["forget"], "Forget this MacBook")
+        # SEC-01: Forget lives only in the OPOS app; the page points there instead.
+        self.assertEqual(shown["forget"], "")
+        self.assertIs(shown["noteHidden"], False)
         self.assertEqual(shown["reopen"], "")  # the static "Allow computer requests again" is left alone
         self.assertIn("Waiting for the MacBook", shown["speed"])
         self.assertNotIn("PC", json.dumps(shown))
@@ -238,7 +240,8 @@ class PageScriptTest(NoNetwork):
     def test_nothing_paired_says_computer_and_placeholder_is_worded(self):
         shown = self.run_page([_snapshot()])[0]
         self.assertEqual(shown["title"], "Computer GPU")
-        self.assertEqual(shown["forget"], "Forget this computer")
+        self.assertEqual(shown["forget"], "")
+        self.assertIs(shown["noteHidden"], True)
         self.assertIn("Waiting for the computer", shown["speed"])
         self.assertIn("on the computer's GPU", shown["model"])
         self.assertNotIn("PC", json.dumps(shown))
@@ -250,11 +253,11 @@ class PageScriptTest(NoNetwork):
 
     def test_noun_follows_pairing_changes(self):
         shown = self.run_page([_snapshot(_pc("RTX 5080 PC")), _snapshot(_pc("M5 Pro MacBook Pro")), _snapshot()])
-        keys = ("title", "disclosure", "forget", "aria")
+        keys = ("title", "disclosure", "noteHidden", "aria")
         self.assertEqual([tuple(s[k] for k in keys) for s in shown], [
-            ("PC GPU", "This PC can see what you ask here.", "Forget this PC", "PC GPU answer"),
-            ("MacBook GPU", "This MacBook can see what you ask here.", "Forget this MacBook", "MacBook GPU answer"),
-            ("Computer GPU", "This computer can see what you ask here.", "Forget this computer", "Computer GPU answer"),
+            ("PC GPU", "This PC can see what you ask here.", False, "PC GPU answer"),
+            ("MacBook GPU", "This MacBook can see what you ask here.", False, "MacBook GPU answer"),
+            ("Computer GPU", "This computer can see what you ask here.", True, "Computer GPU answer"),
         ])
         self.assertIn("Waiting for the computer", shown[2]["speed"])
 

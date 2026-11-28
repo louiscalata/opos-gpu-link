@@ -31,14 +31,20 @@ The demo phone's pool has `m1` Nemotron Mini 4B by NVIDIA, `m2` Qwen3.5-2B by Qw
 
 Allow, Not now (deny), Reopen and Forget need a proof that the request came from the OPOS app after a tap. On first start the service creates a control key in `app-control.json` (mode 0600, next to the pairing file). It is separate from the computer's key and survives Forget and re-pairing. The paired computer fetches it over the signed `GET /v1/app-control` route (at most 6 a minute) and installs it in the app. The app then signs each pairing action with it over the challenge in the snapshot (`gpu.link.control`); the challenge changes after every accepted proof. `forget` must name the computer with `expect`. The `control_check` action tests a proof and changes nothing else.
 
+An existing pairing keeps working after the upgrade, with no re-pairing. The service creates the control key next to the saved pairing, and the companion delivers it on its next connect. Until the app has the key, Allow, Not now, Reopen and Forget on the phone are refused; questions and answers keep working. The app's Info page shows "Pairing controls": "Not set up" while the key is missing, and "Ready" once a `control_check` succeeds. The row is hidden when the phone service is not reachable, or when the service does not require a proof (an older service or the kill switch).
+
+The in-phone web page (`src/opos/ai_page.py`) no longer has Allow, Not now, Reopen or Forget buttons. It says "Allow or forget a computer in the OPOS app." instead.
+
 Without a valid proof these actions are refused with "Allow or forget a computer in the OPOS app." and nothing changes. A proof made for the previous challenge gets "Try again.". If `app-control.json` is unreadable it is left as is, one line is logged, and only these actions are refused.
 
 Two operator switches, read when the service starts:
 
-- `OPOS_GPU_LINK_APP_CONTROL=off`: emergency switch back to the old behaviour, with no proof needed. It logs a warning.
+- `OPOS_GPU_LINK_APP_CONTROL=off` (any case): emergency switch back to the old behaviour, with no proof needed. The snapshot then says `"required": false`. It logs a warning at start.
 - `OPOS_GPU_LINK_FIRST_PAIR=1`: for a fresh phone. It accepts one Allow without a proof, only while no computer is paired and the control key has never been handed out, then turns itself off. During that pairing minute any app on the phone could approve a request, as before this change.
 
-Still open: any app on the phone can fetch the page token from `GET /ai`, read questions and answers, ask, stop and retry. A separate app token is planned.
+What this protects: another app on the phone can no longer allow its own computer, deny or reopen pairing, or forget the paired computer. It can read the pairing code, but that is not enough.
+
+Still open: any app on the phone can fetch the page token from `GET /ai`. With it, the app can read questions and answers, ask, stop and retry. A separate app token derived from the control key is planned.
 
 ## What's inside
 
@@ -54,7 +60,7 @@ Still open: any app on the phone can fetch the page token from `GET /ai`, read q
 ## Tests
 
 ```sh
-PYTHONPATH=src python3 -B -m unittest tests.test_run_link tests.test_link_api tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_app_control
+PYTHONPATH=src python3 -B -m unittest tests.test_run_link tests.test_link_api tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_app_control tests.test_sec01_e2e
 ```
 
 The phone host test modules need the full OPOS phone host and are skipped in this public tree.

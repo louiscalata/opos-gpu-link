@@ -398,6 +398,10 @@ class SwitchTests(Base):
         self.assertEqual(err.getvalue(), "")
         self.assertIs(link.snapshot()["control"]["required"], True)
         self.assertTrue(link._control.first_pair_open(False))
+        gpu_link_server.stop()
+        with contextlib.redirect_stderr(io.StringIO()):
+            link = gpu_link_server.start(self.answers, {**base, "OPOS_GPU_LINK_APP_CONTROL": " OFF\n"})
+        self.assertIs(link.snapshot()["control"]["required"], False)  # same parse as the phone host
 
     def test_runner_passes_the_switches_through(self):
         args = run_link.arguments([])

@@ -12,6 +12,14 @@ In scope: the code in this repository, the pairing and signed-request path, the 
 
 Out of scope: third-party model servers and model files, `adb` itself, and the private host app that is not in this repository.
 
+## Known limits
+
+- Pairing actions (Allow, Not now, Reopen, Forget) need a proof from the OPOS app, made with a key the companion delivers over USB. Other apps on the phone can still fetch the local page token. With it they can read questions and answers, ask, stop and retry. A separate app token is planned.
+- `OPOS_GPU_LINK_APP_CONTROL=off` turns the proof check off. Use it only in an emergency.
+- `OPOS_GPU_LINK_FIRST_PAIR=1` accepts one Allow without a proof on a fresh phone. During that pairing minute any app on the phone could approve a request.
+
+Details: [pairing controls](phone-service/README.md#pairing-controls).
+
 ## Please include
 
 - The commit or release you tested

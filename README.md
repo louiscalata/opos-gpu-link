@@ -59,6 +59,8 @@ If you unplug the cable, the computer answer pauses and keeps the text already s
 
 Questions and answers are visible to your phone and your own computer. The computer model runs locally. With the offline quick start above, the companion does not download files or send your questions to a cloud service. The phone app talks to its own local service; the companion reaches the phone service through a USB-C `adb` forward. Requests after pairing are signed.
 
+Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The companion gives the app a pairing key over USB, and the app signs each of these taps with it. Other apps on the phone can still read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
+
 ## Recorded model files (27 Nov 2026)
 
 These file details were recorded on the demo MacBook on 27 Nov 2026 (America/Los_Angeles). Sizes and recorded SHA-256 values were computed with `shasum -a 256` from those files. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
