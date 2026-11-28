@@ -20,12 +20,6 @@ final class ComposeFocusState {
      * reader putting it away.
      */
     private boolean imeSeenUp;
-    /**
-     * The opening request answered "shown" (showSoftInput's result) since this open. Kept apart
-     * from {@link #imeSeenUp}: the answer can arrive before the view's visibility catches up,
-     * so it never stands for "seen up" and never stops a reissue on its own.
-     */
-    private boolean imeRequestAcked;
 
     Phase phase() {
         return phase;
@@ -65,7 +59,6 @@ final class ComposeFocusState {
         phase = Phase.EXPANDING;
         exit = Exit.NONE;
         imeSeenUp = false;
-        imeRequestAcked = false;
         generation++;
         return true;
     }
@@ -208,62 +201,50 @@ final class ComposeFocusState {
 
     /**
      * The keyboard's visibility while the editor is open: from the editor layer's insets on
-     * API 30 and up, and from the visible display frame on Android 10
-     * ({@link #imeVisibleFromFrame}).
+     * API 30 and up, and from a settled inset-and-frame reading on Android 10
+     * ({@link #imeVisibleOnApi29}).
      */
     void imeVisibility(boolean visible) {
         if (visible && editing()) imeSeenUp = true;
     }
 
     /**
-     * Android 10 has no IME visibility in the insets: the keyboard is up when it covers more
-     * than {@link #FRAME_IME_FRACTION} of the window's height, counting only what the visible
-     * display frame loses below the stable navigation bar (so a bar alone, even on a short
-     * cover screen, never reads as a keyboard). All values are screen pixels.
+     * Android 10 has no IME visibility in the insets, so the keyboard's height is read two ways
+     * and either is enough: what the system window inset adds below the stable navigation bar
+     * (adjustResize reports the keyboard there), and what the visible display frame loses
+     * below that bar. The keyboard is up when either reaches {@code minImePx}, an absolute
+     * floor rather than a share of the window, so a short keyboard on a tall window still
+     * counts while the navigation bar alone, even on a short cover screen, never does. All
+     * values are screen pixels.
      *
-     * @param rootBottomPx the window's bottom edge on screen
-     * @param rootHeightPx the window's height
-     * @param visibleBottomPx the visible display frame's bottom (getWindowVisibleDisplayFrame)
+     * @param systemBottomInsetPx the system window bottom inset (bar plus keyboard)
      * @param stableBottomInsetPx the stable bottom inset (the navigation bar)
+     * @param rootBottomPx the window's bottom edge on screen
+     * @param visibleBottomPx the visible display frame's bottom (getWindowVisibleDisplayFrame)
+     * @param minImePx the smallest height that counts as a keyboard ({@link #IME_MIN_DP})
      */
-    static boolean imeVisibleFromFrame(int rootBottomPx, int rootHeightPx, int visibleBottomPx,
-            int stableBottomInsetPx) {
-        if (rootHeightPx <= 0) return false;
-        int covered = rootBottomPx - visibleBottomPx - Math.max(0, stableBottomInsetPx);
-        return covered > rootHeightPx * FRAME_IME_FRACTION;
-    }
-
-    /** The share of the window a keyboard covers at least (every soft keyboard is far taller). */
-    static final float FRAME_IME_FRACTION = 0.15f;
-
-    /**
-     * The answer to our own keyboard request (showSoftInput's result), on every API level.
-     * {@code shown}: the system says the keyboard is up (shown, or already up). It is recorded
-     * as an acknowledgment only: it can arrive before the view's observed visibility updates,
-     * and a resize in that gap must still reissue, so it does not count as "seen up".
-     * Ignored when the editor changed course since {@code token} was taken for the request.
-     */
-    void imeRequestResult(int token, boolean shown) {
-        if (shown && token == generation && editing()) imeRequestAcked = true;
+    static boolean imeVisibleOnApi29(int systemBottomInsetPx, int stableBottomInsetPx,
+            int rootBottomPx, int visibleBottomPx, int minImePx) {
+        if (minImePx <= 0) return false;
+        int bar = Math.max(0, stableBottomInsetPx);
+        int fromInsets = systemBottomInsetPx - bar;
+        int fromFrame = rootBottomPx - visibleBottomPx - bar;
+        return Math.max(fromInsets, fromFrame) >= minImePx;
     }
 
     /**
-     * The editor is open and its opening request has answered "shown" since this open (see
-     * {@link #imeRequestResult}). False once the editor closes.
+     * The least a keyboard covers beyond the navigation bar: below even a one-row or
+     * suggestion-strip keyboard, above any rounding between the inset and the frame.
      */
-    boolean imeRequestAcknowledged() {
-        return imeRequestAcked && editing();
-    }
+    static final int IME_MIN_DP = 32;
 
     /**
      * After a resize, ask for the keyboard again only for an open editor where it is still
      * wanted: no visibility report has seen it up yet (a resize while expanding makes the
      * posted request stale), or it was up just before the resize (the system may drop it). A
      * reader who put the keyboard away after it was seen up does not get it back on a resize.
-     * "Seen up" comes only from the visibility reports (insets on API 30+, the visible display
-     * frame on Android 10). The request's own "shown" answer does not count: it can land
-     * before the observed visibility updates, and a resize in that gap would otherwise skip
-     * the reissue with the keyboard not visibly open. The four cases: not seen and hidden,
+     * "Seen up" comes only from the visibility reports (insets on API 30+, a settled
+     * inset-and-frame reading on Android 10), never from the request itself. The four cases: not seen and hidden,
      * reissue; not seen and up, reissue; seen and still up, reissue (the system may drop it);
      * seen and put away, leave it away.
      *
@@ -280,7 +261,6 @@ final class ComposeFocusState {
         phase = Phase.FOCUSED;
         exit = Exit.NONE;
         imeSeenUp = false;
-        imeRequestAcked = false;
         generation++;
         return true;
     }

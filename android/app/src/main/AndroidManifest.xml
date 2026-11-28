@@ -15,7 +15,7 @@
         android:theme="@style/OposTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:resizeableActivity="true"
             android:theme="@style/NewspaperTheme"
             android:windowSoftInputMode="adjustResize">

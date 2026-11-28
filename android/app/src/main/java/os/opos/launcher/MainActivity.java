@@ -33,7 +33,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.os.ResultReceiver;
 import android.os.SystemClock;
 import android.text.Editable;
 import android.text.Layout;
@@ -85,7 +84,6 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -289,8 +287,12 @@ public final class MainActivity extends Activity {
     private final int[] focusRootOnScreen = new int[2];
     private final int[] focusLocation = new int[2];
     private boolean focusImeVisible;
+    /** Android 10: a settled keyboard reading is already posted for this layout pass. */
+    private boolean focusImeReadPending;
     /** Lines the inline error line got at the last layout; 0 when it is hidden for lack of room. */
     private int focusErrorLines;
+    /** The error line's heights by line count, measured once per layout (focusErrorHeights). */
+    private int[] focusErrorHeightsPx;
     /** The page's own keyboard state (screen insets), for the dock rule while typing. */
     private boolean pageImeVisible;
     /** An inline error is set on the open editor (it may be hidden when no line fits). */
@@ -669,7 +671,10 @@ public final class MainActivity extends Activity {
         int changes = shownConfig == null ? ~0 : newConfig.diff(shownConfig);
         shownConfig = new Configuration(newConfig);
         if (recreating) return;
-        int keyboardBits = ActivityInfo.CONFIG_KEYBOARD | ActivityInfo.CONFIG_KEYBOARD_HIDDEN;
+        // A hardware keyboard with arrow keys also changes navigation; navigationHidden is
+        // reported under CONFIG_KEYBOARD_HIDDEN. All three are declared in configChanges.
+        int keyboardBits = ActivityInfo.CONFIG_KEYBOARD | ActivityInfo.CONFIG_KEYBOARD_HIDDEN
+                | ActivityInfo.CONFIG_NAVIGATION;
         if (changes != 0 && (changes & ~keyboardBits) == 0) {
             applyDockVisibility();
             return;
@@ -4383,7 +4388,7 @@ public final class MainActivity extends Activity {
         spans.ink = ink;
     }
 
-    /** Shows or hides one lane's working line; only its dot is green. */
+    /** Shows or hides one lane's working line; only its bullet is green. */
     private void updateWorking(PaneViews article) {
         if (article == null || article.working == null) return;
         TextView view = article.working;
@@ -4405,7 +4410,7 @@ public final class MainActivity extends Activity {
 
     private void drawWorkingFrame(TextView view, WorkingSpans spans, float frame, boolean still) {
         if (view == null || spans.bullet == null) return;
-        boolean changed = spans.bullet.setAlpha(WorkingIndicator.dotAlpha(frame, still));
+        boolean changed = spans.bullet.setAlpha(WorkingIndicator.bulletAlpha(frame, still));
         for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
             changed |= spans.dots[dot].setAlpha(
                     WorkingIndicator.trailingAlpha(frame, dot, still));
@@ -5807,9 +5812,10 @@ public final class MainActivity extends Activity {
                 return insets;
             });
         } else {
-            // Android 10: the insets carry no IME visibility; read it from each layout instead,
-            // so a resize can tell an open keyboard from one the reader put away.
-            focusLayer.getViewTreeObserver().addOnGlobalLayoutListener(this::readFocusImeFromFrame);
+            // Android 10: the insets carry no IME visibility. Each layout schedules one posted
+            // reading, taken once the pass (and any resize settle in it) is over, so a resize
+            // never decides from a frame caught halfway through.
+            focusLayer.getViewTreeObserver().addOnGlobalLayoutListener(this::scheduleFocusImeRead);
         }
         focusLayer.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -5819,19 +5825,31 @@ public final class MainActivity extends Activity {
         });
     }
 
-    /** Android 10 only: the keyboard's visibility from the visible display frame. */
-    @SuppressWarnings("deprecation") // getStableInsetBottom: only read below API 30
-    private void readFocusImeFromFrame() {
+    /** Android 10 only: at most one pending reading, run after the current layout pass. */
+    private void scheduleFocusImeRead() {
+        if (focusLayer == null || focusImeReadPending) return;
+        focusImeReadPending = true;
+        focusLayer.post(this::readFocusImeSettled);
+    }
+
+    /**
+     * Android 10 only: the keyboard's visibility from the root insets and the visible display
+     * frame, read after layout has settled (see scheduleFocusImeRead).
+     */
+    @SuppressWarnings("deprecation") // system and stable insets: only read below API 30
+    private void readFocusImeSettled() {
+        focusImeReadPending = false;
         if (focusLayer == null || !composeFocus.editing()) return;
         View root = focusLayer.getRootView();
         if (root == null || root.getHeight() <= 0) return;
         root.getWindowVisibleDisplayFrame(focusVisibleFrame);
         root.getLocationOnScreen(focusRootOnScreen);
         WindowInsets rootInsets = root.getRootWindowInsets();
+        int systemBottom = rootInsets == null ? 0 : rootInsets.getSystemWindowInsetBottom();
         int stableBottom = rootInsets == null ? 0 : rootInsets.getStableInsetBottom();
-        boolean imeVisible = ComposeFocusState.imeVisibleFromFrame(
-                focusRootOnScreen[1] + root.getHeight(), root.getHeight(),
-                focusVisibleFrame.bottom, stableBottom);
+        boolean imeVisible = ComposeFocusState.imeVisibleOnApi29(systemBottom, stableBottom,
+                focusRootOnScreen[1] + root.getHeight(), focusVisibleFrame.bottom,
+                dp(ComposeFocusState.IME_MIN_DP));
         focusImeVisible = imeVisible;
         composeFocus.imeVisibility(imeVisible);
     }
@@ -5879,19 +5897,21 @@ public final class MainActivity extends Activity {
             // The error line gives way before the Close / Send row: only the lines that fit
             // beside the tight card and one line of text, never more than its maximum, and
             // none at all when not one fits (the row has priority; a Toast says the text).
-            // Each candidate is measured by focusErrorPx at the tight card's inner width, the
-            // same figure focusChromePx counts below, so the error never takes the last line.
-            int tightInner = focusInnerPx(cardWidth, true);
+            // Its heights are measured once, at one width for both cards, and the budget
+            // here and focusChromePx's fit below read the same figures, so the error never
+            // takes the text area's last line. The view's line cap is then set once.
+            int maxLines = ComposeFocusLayout.errorMaxLines(coverMode);
+            int[] errorPx = focusErrorHeights(focusErrorWidthPx(cardWidth), maxLines);
+            focusErrorHeightsPx = errorPx;
             int lines = ComposeFocusLayout.errorLines(space, focusChromePx(cardWidth, true, false),
                     ((LinearLayout.LayoutParams) focusError.getLayoutParams()).topMargin,
                     ComposeFocusLayout.linesHeightPx(1, focusEditor.getLineHeight(),
                             2 * dp(ComposeFocusLayout.TIGHT_DP)),
-                    ComposeFocusLayout.errorMaxLines(coverMode),
-                    candidate -> focusErrorPx(tightInner, candidate));
+                    maxLines, candidate -> errorPx[candidate]);
             focusErrorLines = lines;
             int shown = lines > 0 ? View.VISIBLE : View.GONE;
             if (focusError.getVisibility() != shown) focusError.setVisibility(shown);
-            int keep = lines > 0 ? lines : ComposeFocusLayout.errorMaxLines(coverMode);
+            int keep = lines > 0 ? lines : maxLines;
             if (focusError.getMaxLines() != keep) focusError.setMaxLines(keep);
         }
         // The text area shrinks (and scrolls inside itself) so Close and Send always fit; on a
@@ -5927,7 +5947,7 @@ public final class MainActivity extends Activity {
         chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.EDITOR_GAP_DP);
         if (withError && focusError.getVisibility() != View.GONE) {
             chrome += ((LinearLayout.LayoutParams) focusError.getLayoutParams()).topMargin
-                    + focusErrorPx(inner, focusErrorLines);
+                    + focusErrorPx(focusErrorLines);
         }
         chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.actionGapDp(coverMode));
         chrome += dp(ComposeFocusLayout.actionRowDp(coverMode));
@@ -5941,13 +5961,47 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * The inline error line's measured height cut to {@code lines} at this width: the one
-     * figure both the error budget (errorLines) and the fit's chrome use.
+     * The one width the error line is measured at, for the usual and the tight card alike: the
+     * usual card's inner width, the narrower of the two, so neither card under-counts it.
      */
-    private int focusErrorPx(int widthPx, int lines) {
-        if (lines <= 0) return 0;
-        if (focusError.getMaxLines() != lines) focusError.setMaxLines(lines);
-        return measuredHeight(focusError, widthPx);
+    private int focusErrorWidthPx(int cardWidthPx) {
+        return Math.min(focusInnerPx(cardWidthPx, false), focusInnerPx(cardWidthPx, true));
+    }
+
+    /**
+     * The inline error line's height cut to 0..maxLines lines at {@code widthPx}, from one
+     * layout of its text with the view's own paint, spacing and padding. The view itself is
+     * not changed, so a layout callback never rewrites its line cap while measuring.
+     */
+    private int[] focusErrorHeights(int widthPx, int maxLines) {
+        int[] heights = new int[maxLines + 1];
+        CharSequence text = focusError.getText();
+        int pad = focusError.getCompoundPaddingTop() + focusError.getCompoundPaddingBottom();
+        int textWidth = Math.max(1, widthPx - focusError.getCompoundPaddingLeft()
+                - focusError.getCompoundPaddingRight());
+        StaticLayout layout = StaticLayout.Builder
+                .obtain(text, 0, text.length(), focusError.getPaint(), textWidth)
+                .setLineSpacing(focusError.getLineSpacingExtra(),
+                        focusError.getLineSpacingMultiplier())
+                .setIncludePad(focusError.getIncludeFontPadding())
+                .setUseLineSpacingFromFallbacks(focusError.isFallbackLineSpacing())
+                .setBreakStrategy(focusError.getBreakStrategy())
+                .setHyphenationFrequency(focusError.getHyphenationFrequency())
+                .build();
+        int count = layout.getLineCount();
+        for (int lines = 1; lines <= maxLines; lines++) {
+            int cut = Math.min(lines, count);
+            heights[lines] = pad + (cut > 0 ? layout.getLineBottom(cut - 1) : 0)
+                    + (cut < count ? layout.getBottomPadding() : 0);
+        }
+        return heights;
+    }
+
+    /** The error line's height at {@code lines}, from the last layout's one measurement. */
+    private int focusErrorPx(int lines) {
+        int[] heights = focusErrorHeightsPx;
+        if (lines <= 0 || heights == null) return 0;
+        return heights[Math.min(lines, heights.length - 1)];
     }
 
     private static int measuredHeight(View view, int widthPx) {
@@ -6078,10 +6132,9 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Focus the editor and ask for the keyboard once, if the editor is still open by then. The
-     * request's own result is passed to the state as an acknowledgment only; whether a resize
-     * asks again is decided from the observed visibility (insets on API 30+, the visible
-     * display frame on Android 10).
+     * Focus the editor and ask for the keyboard once, if the editor is still open by then.
+     * Whether a resize asks again is decided from the observed visibility alone (insets on
+     * API 30+, a settled inset-and-frame reading on Android 10).
      */
     private void showFocusKeyboard() {
         int token = composeFocus.token();
@@ -6091,34 +6144,8 @@ public final class MainActivity extends Activity {
             InputMethodManager keyboard =
                     (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
             if (keyboard == null) return;
-            keyboard.showSoftInput(focusEditor, InputMethodManager.SHOW_IMPLICIT,
-                    new FocusImeResult(composeFocus, token));
+            keyboard.showSoftInput(focusEditor, InputMethodManager.SHOW_IMPLICIT);
         });
-    }
-
-    /**
-     * showSoftInput's answer, delivered on the main thread. Static and holding the state only
-     * weakly: the input method service keeps the receiver past the request, and it must not
-     * keep a finished activity (or its editor state) alive.
-     */
-    private static final class FocusImeResult extends ResultReceiver {
-        private final WeakReference<ComposeFocusState> state;
-        private final int token;
-
-        FocusImeResult(ComposeFocusState state, int token) {
-            super(new Handler(Looper.getMainLooper()));
-            this.state = new WeakReference<>(state);
-            this.token = token;
-        }
-
-        @Override
-        protected void onReceiveResult(int resultCode, Bundle resultData) {
-            ComposeFocusState focus = state.get();
-            if (focus == null) return;
-            focus.imeRequestResult(token,
-                    resultCode == InputMethodManager.RESULT_SHOWN
-                            || resultCode == InputMethodManager.RESULT_UNCHANGED_SHOWN);
-        }
     }
 
     private void closeComposeFocus(boolean sent) {

@@ -200,116 +200,53 @@ public final class ComposeFocusStateTest {
         check(resize.cancel());
         check(resize.collapsed());
 
-        // The request's own result (showSoftInput's ResultReceiver) is an acknowledgment only:
-        // it is kept, but never stands for "seen up", so it never stops a reissue by itself.
-        ComposeFocusState api29 = new ComposeFocusState();
-        check(api29.open());
-        int request = api29.token();
-        check(!api29.imeRequestAcknowledged());
-        check(api29.reissuesImeAfterResize(false)); // the request has not answered yet
-        api29.imeRequestResult(request, false); // refused / hidden: still wanted
-        check(!api29.imeRequestAcknowledged());
-        check(api29.reissuesImeAfterResize(false));
-        api29.imeRequestResult(request, true); // shown (or already up)
-        check(api29.imeRequestAcknowledged());
-        check(api29.expanded());
-        // Review #180 follow-up: RESULT_SHOWN landed, but the observed visibility has not
-        // caught up (no report yet, or the last one still says hidden). A resize in that gap
-        // must reissue: the keyboard is not visibly open, and was never seen put away.
-        check(api29.reissuesImeAfterResize(false));
-        api29.imeVisibility(false); // a report from before the keyboard appeared
-        check(api29.reissuesImeAfterResize(false));
-        equal(ComposeFocusState.Phase.FOCUSED, api29.settle());
-        check(api29.reissuesImeAfterResize(false)); // and on a later resize, still unseen
-        // The observed state catches up: seen up, then the reader puts it away. Only now is a
-        // "not up" deliberate, and a resize leaves it away.
-        api29.imeVisibility(true);
-        check(api29.reissuesImeAfterResize(true));
-        api29.imeVisibility(false);
-        check(!api29.reissuesImeAfterResize(false));
-        check(!api29.reissuesImeAfterResize(false)); // and on every later resize
-        // A further "shown" answer does not undo the reader's dismissal either.
-        api29.imeRequestResult(api29.token(), true);
-        check(!api29.reissuesImeAfterResize(false));
-        // A result for an earlier request (stale token) or after the editor closed is ignored.
-        check(api29.cancel());
-        check(api29.collapsed());
-        api29.imeRequestResult(request, true);
-        check(!api29.imeRequestAcknowledged());
-        check(api29.open());
-        check(!api29.imeRequestAcknowledged()); // a new open starts unacknowledged
-        api29.imeRequestResult(request, true); // from the previous open
-        check(!api29.imeRequestAcknowledged());
-        check(api29.reissuesImeAfterResize(false));
-        int second = api29.token();
-        check(api29.cancel());
-        api29.imeRequestResult(second, true); // arrives while collapsing
-        check(!api29.imeRequestAcknowledged());
-        check(api29.collapsed());
-        check(api29.restoreFocused());
-        check(api29.reissuesImeAfterResize(false)); // the restore's own request is pending
-        api29.imeRequestResult(api29.token(), true);
-        check(api29.imeRequestAcknowledged());
-        check(api29.reissuesImeAfterResize(false)); // acknowledged, but not yet seen up
-        api29.imeVisibility(true);
-        api29.imeVisibility(false);
-        check(!api29.reissuesImeAfterResize(false)); // seen up, then put away
-        check(api29.cancel());
-        check(api29.collapsed());
+        // A visibility report from before the keyboard appeared is not a dismissal: until a
+        // report has seen it up, every resize asks again; once seen up and put away, it stays.
+        ComposeFocusState early = new ComposeFocusState();
+        check(early.open());
+        early.imeVisibility(false);
+        check(early.reissuesImeAfterResize(false));
+        check(early.expanded());
+        equal(ComposeFocusState.Phase.FOCUSED, early.settle());
+        check(early.reissuesImeAfterResize(false));
+        early.imeVisibility(true);
+        check(early.reissuesImeAfterResize(true));
+        early.imeVisibility(false);
+        check(!early.reissuesImeAfterResize(false));
+        check(early.reissuesImeAfterResize(true)); // brought back up by the reader
+        check(early.cancel());
+        early.imeVisibility(true); // a report while collapsing does not count for the next open
+        check(early.collapsed());
+        check(early.open());
+        check(early.reissuesImeAfterResize(false));
+        check(early.cancel());
+        check(early.collapsed());
 
-        // The same race when the observed report arrives first and says "up": the ack after
-        // it changes nothing, and a dismissal is still honoured.
-        ComposeFocusState order = new ComposeFocusState();
-        check(order.open());
-        order.imeVisibility(true);
-        order.imeRequestResult(order.token(), true);
-        check(order.reissuesImeAfterResize(true));
-        order.imeVisibility(false);
-        check(!order.reissuesImeAfterResize(false));
-        check(order.cancel());
-        check(order.collapsed());
-
-        // Review #180: on Android 10 the request's result alone used to stand for "came up",
-        // and imeVisibleBefore was always false there, so an open keyboard dropped by a resize
-        // was never asked for again. The frame reading now reports visibility on API 29 too;
-        // all four cases after a successful request, same as API 30+:
-        ComposeFocusState combos = new ComposeFocusState();
-        check(combos.open());
-        // 1. Request pending (no result, never seen), keyboard not up: reissue.
-        check(combos.reissuesImeAfterResize(false));
-        // 2. Request pending, keyboard already reported up: reissue (the system may drop it).
-        check(combos.reissuesImeAfterResize(true));
-        combos.imeRequestResult(combos.token(), true);
-        check(combos.expanded());
-        // Acknowledged but not yet seen up, not up at the resize: reissue (not a dismissal).
-        check(combos.reissuesImeAfterResize(false));
-        // 3. Came up and still up when the resize arrives: reissue.
-        combos.imeVisibility(true);
-        check(combos.reissuesImeAfterResize(true));
-        // 4. Came up, then the reader put it away: stay away.
-        combos.imeVisibility(false);
-        check(!combos.reissuesImeAfterResize(false));
-        // A successful request no longer hides an open keyboard: up again, reissue again.
-        combos.imeVisibility(true);
-        check(combos.reissuesImeAfterResize(true));
-        check(combos.cancel());
-        check(combos.collapsed());
-
-        // The Android 10 frame reading (screen px). A 2000 px window at the screen's top with
-        // a 126 px navigation bar: the bar alone is not a keyboard; an 800 px keyboard is.
-        check(!ComposeFocusState.imeVisibleFromFrame(2000, 2000, 2000 - 126, 126));
-        check(ComposeFocusState.imeVisibleFromFrame(2000, 2000, 2000 - 126 - 800, 126));
-        // Exactly at the 15% line is not enough; one pixel past it is.
-        check(!ComposeFocusState.imeVisibleFromFrame(2000, 2000, 2000 - 126 - 300, 126));
-        check(ComposeFocusState.imeVisibleFromFrame(2000, 2000, 2000 - 126 - 301, 126));
-        // A short cover screen whose bar is over 15% of its height: still not a keyboard.
-        check(!ComposeFocusState.imeVisibleFromFrame(600, 600, 600 - 120, 120));
-        check(ComposeFocusState.imeVisibleFromFrame(600, 600, 600 - 120 - 250, 120));
-        // A split-screen window lower on the screen: measured from its own bottom edge.
-        check(!ComposeFocusState.imeVisibleFromFrame(2000, 1000, 2000, 0));
-        check(ComposeFocusState.imeVisibleFromFrame(2000, 1000, 2000 - 400, 0));
-        // Not laid out yet: no reading.
-        check(!ComposeFocusState.imeVisibleFromFrame(0, 0, 0, 0));
+        // The Android 10 reading (screen px): system and stable bottom insets, the window's
+        // bottom edge, the visible frame's bottom, and the floor. A 2000 px window with a
+        // 126 px navigation bar and an 84 px floor (32 dp at 2.625x).
+        int floor = 84;
+        // The bar alone is not a keyboard, by either reading.
+        check(!ComposeFocusState.imeVisibleOnApi29(126, 126, 2000, 2000 - 126, floor));
+        // A full keyboard, by both readings.
+        check(ComposeFocusState.imeVisibleOnApi29(126 + 800, 126, 2000, 2000 - 126 - 800, floor));
+        // A short keyboard (well under 15% of a tall window) still counts.
+        check(ComposeFocusState.imeVisibleOnApi29(126 + 150, 126, 2000, 2000 - 126 - 150, floor));
+        // Either reading alone is enough: the insets ahead of the frame, or the other way.
+        check(ComposeFocusState.imeVisibleOnApi29(126 + 150, 126, 2000, 2000 - 126, floor));
+        check(ComposeFocusState.imeVisibleOnApi29(126, 126, 2000, 2000 - 126 - 150, floor));
+        // At the floor counts; one pixel under does not.
+        check(ComposeFocusState.imeVisibleOnApi29(126 + 84, 126, 2000, 2000 - 126, floor));
+        check(!ComposeFocusState.imeVisibleOnApi29(126 + 83, 126, 2000, 2000 - 126 - 83, floor));
+        // A short cover screen whose bar is a large share of it: still not a keyboard.
+        check(!ComposeFocusState.imeVisibleOnApi29(120, 120, 600, 600 - 120, floor));
+        check(ComposeFocusState.imeVisibleOnApi29(120 + 250, 120, 600, 600 - 120 - 250, floor));
+        // A split-screen window lower on the screen: the frame is measured from its own edge.
+        check(!ComposeFocusState.imeVisibleOnApi29(0, 0, 2000, 2000, floor));
+        check(ComposeFocusState.imeVisibleOnApi29(0, 0, 2000, 2000 - 400, floor));
+        // Nothing laid out yet, or no floor: no reading.
+        check(!ComposeFocusState.imeVisibleOnApi29(0, 0, 0, 0, floor));
+        check(!ComposeFocusState.imeVisibleOnApi29(900, 0, 2000, 1000, 0));
         System.out.println("ComposeFocusStateTest: OK");
     }
 

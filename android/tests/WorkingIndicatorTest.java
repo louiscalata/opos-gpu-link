@@ -59,7 +59,7 @@ public final class WorkingIndicatorTest {
         spanRanges("Working..", 0, new int[0][]);
         spanRanges("", 0, new int[0][]);
         spanRanges(null, 0, new int[0][]);
-        equal("Working" + WorkingIndicator.DOTS, WorkingIndicator.DISPLAY);
+        equal("Working...", WorkingIndicator.DISPLAY);
         // setWorkingText normalises its line with shownLine before styling it, so a null line
         // becomes empty text with no bullet or dot spans rather than a crash.
         equal("", WorkingIndicator.shownLine(null));
@@ -73,12 +73,12 @@ public final class WorkingIndicatorTest {
                 "Streaming… paused"}) {
             check(!WorkingIndicator.working(s), "qualified label is not live: " + s);
         }
-        near(1f, WorkingIndicator.dotAlpha(0f, false));
-        near(0.71f, WorkingIndicator.dotAlpha(0.25f, false));
-        near(0.42f, WorkingIndicator.dotAlpha(0.5f, false));
-        near(1f, WorkingIndicator.dotAlpha(1f, false));
-        check(WorkingIndicator.dotAlpha(0.1f, false)
-                > WorkingIndicator.dotAlpha(0.2f, false), "dot fades smoothly");
+        near(1f, WorkingIndicator.bulletAlpha(0f, false));
+        near(0.71f, WorkingIndicator.bulletAlpha(0.25f, false));
+        near(0.42f, WorkingIndicator.bulletAlpha(0.5f, false));
+        near(1f, WorkingIndicator.bulletAlpha(1f, false));
+        check(WorkingIndicator.bulletAlpha(0.1f, false)
+                > WorkingIndicator.bulletAlpha(0.2f, false), "bullet fades smoothly");
         for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
             near(1f, WorkingIndicator.trailingAlpha(dot / 3f, dot, false));
             near(1f, WorkingIndicator.trailingAlpha(0.37f, dot, true));
@@ -87,7 +87,7 @@ public final class WorkingIndicatorTest {
                 > WorkingIndicator.trailingAlpha(0f, 1, false), "first trailing dot leads");
         check(WorkingIndicator.trailingAlpha(1f / 3f, 1, false)
                 > WorkingIndicator.trailingAlpha(1f / 3f, 0, false), "second dot follows");
-        near(1f, WorkingIndicator.dotAlpha(0.37f, true));
+        near(1f, WorkingIndicator.bulletAlpha(0.37f, true));
         check(WorkingIndicator.animate(true, true, true, false, true), "live visible lane animates");
         check(!WorkingIndicator.animate(false, true, true, false, true), "stopped lane is static");
         check(!WorkingIndicator.animate(true, false, true, false, true), "off-screen lane is static");
