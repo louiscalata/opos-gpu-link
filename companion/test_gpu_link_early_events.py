@@ -768,6 +768,42 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
         self.assertFalse(app.preflight_answered)
 
+    def test_error_held_during_the_check_still_gets_the_identity_probe(self):
+        # Nothing is held when the check starts. While it runs the watchdog gives up on
+        # the lead server (queued, or already cached by Tk's thread) and the server then
+        # comes back. The probe is decided after the check, so the stale
+        # "Model server ... stopped." does not name the cause of this failure.
+        def queued(app, rt):
+            rt._notify({"lane": LEAD, "status": "gave_up", "revision": 0})
+            rt._notify({"lane": LEAD, "status": "restarted", "revision": 0})
+
+        def cached(app, rt):
+            app.window_held_error = (LEAD, self.GAVE_UP)
+
+        for name, hold in (("queued", queued), ("cached", cached)):
+            with self.subTest(held=name):
+                rt = runtime()
+                app = offline_companion(rt)
+                app.wake = threading.Event()
+                self.assertFalse(app._stale_errors_to_check())
+
+                def check(*_args, app=app, rt=rt, hold=hold, **_kwargs):
+                    hold(app, rt)
+                    return False
+
+                with patch("builtins.print"), \
+                        patch.object(link, "model_server_preflight", side_effect=check), \
+                        patch.object(link, "model_server_identified", return_value=True) as identified:
+                    app._start_preflight()
+                    app.preflight_thread.join(2)
+                    identified.assert_called_once_with(app.args.server, app.args.model)
+                    self.assertTrue(app.preflight_answered)
+                    app.preflight_link_losses = 0
+                    app._finish_preflight(True, True)
+                self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+                self.assertNotIn(self.GAVE_UP, app.status.lines)
+                self.assertIsNone(app.window_held_error)
+
     def test_passed_check_does_not_probe_health(self):
         app = offline_companion(runtime())
         app.wake = threading.Event()

@@ -316,6 +316,37 @@ class ServerIdentifiedTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertFalse(self.identified(replies)[0])
 
+    def test_unparsable_bodies_fail_identity_instead_of_raising(self):
+        # 32000 levels stay under the 64 KiB read cap but past Python's recursion limit.
+        deep = (200, b"[" * 32000 + b"]" * 32000)
+        cases = {
+            "deep health": {"/health": deep, "/v1/models": self.LISTED},
+            "deep models": {"/health": self.LLAMA_HEALTH, "/v1/models": deep},
+            "models not utf-8": {"/health": self.LLAMA_HEALTH, "/v1/models": (200, b"\xff\xfe{")},
+        }
+        for name, replies in cases.items():
+            with self.subTest(name):
+                self.assertFalse(self.identified(replies)[0])
+        # Whether a given depth overflows depends on the Python build (3.12+ bounds the C
+        # stack, older ones use the recursion limit), so also force each parser failure.
+        for error in (RecursionError("maximum recursion depth exceeded"), MemoryError(),
+                      ValueError("bad"), TypeError("bad")):
+            for path in ("/health", "/v1/models"):
+                with self.subTest(error=type(error).__name__, path=path):
+                    calls = []
+                    real_loads = link.json.loads
+
+                    def loads(body, path=path, error=error, calls=calls):
+                        calls.append(body)
+                        if len(calls) == (1 if path == "/health" else 2):
+                            raise error
+                        return real_loads(body)
+
+                    with patch.object(link.json, "loads", side_effect=loads):
+                        self.assertFalse(self.identified(
+                            {"/health": self.LLAMA_HEALTH, "/v1/models": self.LISTED})[0])
+                    self.assertEqual(len(calls), 1 if path == "/health" else 2)
+
     def test_unhealthy_server_is_not_asked_for_its_models(self):
         _, paths = self.identified({"/health": (503, b'{"status":"loading"}')})
         self.assertEqual(paths, ["/health"])

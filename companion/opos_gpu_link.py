@@ -789,7 +789,7 @@ def model_server_identified(url: str, model: str, timeout: float = 1.5) -> bool:
             return None
         try:
             return json.loads(body)
-        except (ValueError, UnicodeDecodeError):
+        except Exception:  # bad JSON or bytes, or nesting deep enough to raise RecursionError
             return None
 
     health = decoded(next(replies, (0, b"")))
@@ -2010,7 +2010,7 @@ class Companion:
         self.preflight_cancel, self.preflight_done = cancel, done
         self.preflight_result = False
         self.preflight_answered = False
-        probe = self._stale_errors_to_check()  # read on Tk's thread, before the check runs
+        held_at_start = self._stale_errors_to_check()
         self.status.set("Checking the model.")
 
         def run():
@@ -2022,9 +2022,15 @@ class Companion:
                     self.preflight_result = False
                 # An open port or any 2xx is no proof: a hung or foreign listener still
                 # accepts TCP and may answer HTTP. Only the expected server answering after
-                # a failed check shows the held cause went stale.
-                self.preflight_answered = (probe and not self.preflight_result and not cancel.is_set()
-                                           and model_server_identified(self.args.server, self.args.model))
+                # a failed check shows the held cause went stale. Whether anything is held
+                # is decided now, after the check: the watchdog may have queued a lead
+                # error while it ran (and the server recovered since). The start-time
+                # answer still counts, in case Tk's thread took that error from the
+                # queue and has not cached it yet.
+                self.preflight_answered = (
+                    not self.preflight_result and not cancel.is_set()
+                    and (held_at_start or self._stale_errors_to_check())
+                    and model_server_identified(self.args.server, self.args.model))
             finally:
                 done.set()
                 self.wake.set()
