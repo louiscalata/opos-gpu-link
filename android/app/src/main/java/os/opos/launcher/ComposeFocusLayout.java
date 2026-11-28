@@ -21,11 +21,6 @@ final class ComposeFocusLayout {
      */
     static final int LAYER_Z_DP = Space.XL;
 
-    /** True when a layer at {@code layerZ} draws and takes touches above a sibling at {@code siblingZ}. */
-    static boolean layerAbove(float layerZ, float siblingZ) {
-        return layerZ > siblingZ;
-    }
-
     /** Most lines the inline error line shows (ellipsized); TalkBack still reads all of it. */
     static int errorMaxLines(boolean cover) {
         return cover ? 2 : 3;
@@ -46,6 +41,22 @@ final class ComposeFocusLayout {
         if (errorLineHeightPx <= 0) return Math.max(1, maxLines);
         int room = spacePx - tightChromeNoErrorPx - errorTopPx - minEditorPx;
         return Math.max(0, Math.min(maxLines, room / errorLineHeightPx));
+    }
+
+    /** How a refused Send is explained to someone looking at the editor. */
+    enum ErrorNotice {
+        /** The inline error line under the text area (it has room for at least one line). */
+        INLINE,
+        /**
+         * No line fits beside Close / Send, so the inline line is hidden: a short Toast says it
+         * instead. It takes no room on the card, and TalkBack reads it.
+         */
+        TOAST
+    }
+
+    /** INLINE when the inline line has at least one line ({@link #errorLines}), else TOAST. */
+    static ErrorNotice errorNotice(int errorLines) {
+        return errorLines > 0 ? ErrorNotice.INLINE : ErrorNotice.TOAST;
     }
 
     /** Side margin; on the cover screen the editor stays nearly full width. */

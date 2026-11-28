@@ -163,8 +163,15 @@ public final class ComposeFocusLayoutTest {
         // Layer order: the editor layer's Z puts it above the Summary / Notes dock and every
         // other root child (Z 0), however often the dock is brought to front.
         check(ComposeFocusLayout.LAYER_Z_DP > 0);
-        check(ComposeFocusLayout.layerAbove(ComposeFocusLayout.LAYER_Z_DP, 0f));
-        check(!ComposeFocusLayout.layerAbove(0f, 0f)); // child order alone is not enough
+
+        // A refused Send is always explained to a sighted reader: inline when one line fits,
+        // otherwise a Toast, which takes no room from Close / Send.
+        equal(ComposeFocusLayout.ErrorNotice.TOAST, ComposeFocusLayout.errorNotice(0));
+        equal(ComposeFocusLayout.ErrorNotice.INLINE, ComposeFocusLayout.errorNotice(1));
+        equal(ComposeFocusLayout.ErrorNotice.INLINE, ComposeFocusLayout.errorNotice(3));
+        // The short-window case above (no line fits) gets the Toast.
+        equal(ComposeFocusLayout.ErrorNotice.TOAST, ComposeFocusLayout.errorNotice(
+                ComposeFocusLayout.errorLines(0, 200, errorTop, 80, bigLine, 3)));
 
         near(0.5f, ComposeFocusLayout.sourceScale(100, 200));
         near(0.3f, ComposeFocusLayout.sourceScale(10, 200));
@@ -185,6 +192,10 @@ public final class ComposeFocusLayoutTest {
 
     private static void check(boolean value) {
         if (!value) throw new AssertionError();
+    }
+
+    private static void equal(Object expected, Object actual) {
+        if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
     }
 
     private static void equal(int expected, int actual) {

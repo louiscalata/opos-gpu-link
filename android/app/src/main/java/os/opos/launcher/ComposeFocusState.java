@@ -14,6 +14,8 @@ final class ComposeFocusState {
     private Exit exit = Exit.NONE;
     /** Bumped by every open, Send, cancel, collapse, settle and restore (not by expanded()). */
     private int generation;
+    /** The keyboard has been seen up since this open; the opening request is no longer pending. */
+    private boolean imeShown;
 
     Phase phase() {
         return phase;
@@ -52,6 +54,7 @@ final class ComposeFocusState {
         if (phase != Phase.CARD) return false;
         phase = Phase.EXPANDING;
         exit = Exit.NONE;
+        imeShown = false;
         generation++;
         return true;
     }
@@ -192,12 +195,22 @@ final class ComposeFocusState {
         }
     }
 
+    /** The keyboard's visibility, from the editor layer's insets. */
+    void imeVisibility(boolean visible) {
+        if (visible && editing()) imeShown = true;
+    }
+
     /**
-     * After a resize the keyboard request is made once more for an open editor: a resize while
-     * expanding makes the first (posted) request stale, and the system may drop the keyboard.
+     * After a resize, ask for the keyboard again only for an open editor where it is still
+     * wanted: the opening request has not brought it up yet (a resize while expanding makes the
+     * posted request stale), or it was up just before the resize (the system may drop it). A
+     * reader who put the keyboard away after it came up does not get it back on a resize.
+     *
+     * @param imeVisibleBefore the keyboard was up when the resize arrived
      */
-    boolean reissuesImeAfterResize() {
-        return resizeAction() == Resize.REST_FOCUSED;
+    boolean reissuesImeAfterResize(boolean imeVisibleBefore) {
+        if (resizeAction() != Resize.REST_FOCUSED) return false;
+        return imeVisibleBefore || !imeShown;
     }
 
     /** After the activity is rebuilt with the editor open, reopen it without motion. */
@@ -205,6 +218,7 @@ final class ComposeFocusState {
         if (phase != Phase.CARD) return false;
         phase = Phase.FOCUSED;
         exit = Exit.NONE;
+        imeShown = false;
         generation++;
         return true;
     }

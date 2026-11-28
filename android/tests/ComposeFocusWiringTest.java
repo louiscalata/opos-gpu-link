@@ -97,7 +97,7 @@ public final class ComposeFocusWiringTest {
         // close in flight ends through endCollapse() -> finishComposeFocus(), as the animation does.
         String settle = between(source, "private void settleComposeFocus()", "private boolean pairingShowing()");
         before(settle, "composeFocus.resizeAction()", "composeFocus.settle()");
-        before(settle, "composeFocus.reissuesImeAfterResize()", "composeFocus.settle()");
+        before(settle, "composeFocus.reissuesImeAfterResize(focusImeVisible)", "composeFocus.settle()");
         require(settle, "if (reissueIme) showFocusKeyboard();");
         require(settle, "finishCollapseNow();");
         forbid(settle, "focusLayer.setVisibility(View.GONE)");
@@ -120,10 +120,19 @@ public final class ComposeFocusWiringTest {
         require(source, "if (showModal) putFocusAwayForPairing();");
         forbid(source, "if (becamePending) closeComposeFocus(false);");
 
-        // Codex #177 (2): the error line may hide entirely; then TalkBack is told the text.
+        // Codex #177 (2): the error line may hide entirely; then a Toast says why (it takes
+        // no room from Close / Send, and TalkBack reads it), decided by errorNotice().
         require(layout, "lines > 0 ? View.VISIBLE : View.GONE");
-        require(send, "focusCard.announceForAccessibility(message)");
-        before(send, "layoutFocusCard();", "focusCard.announceForAccessibility(message)");
+        before(layout, "focusErrorLines = lines;", "lines > 0 ? View.VISIBLE : View.GONE");
+        require(send, "ComposeFocusLayout.errorNotice(focusErrorLines) == ComposeFocusLayout.ErrorNotice.TOAST");
+        require(send, "Toast.makeText(this, message, Toast.LENGTH_LONG).show();");
+        before(send, "layoutFocusCard();", "ComposeFocusLayout.errorNotice(focusErrorLines)");
+        before(send, "ComposeFocusLayout.errorNotice(", "Toast.makeText(");
+
+        // Review #177: a keyboard the reader put away is not brought back on a resize; the
+        // state hears the keyboard's visibility from the editor layer's insets.
+        require(source, "composeFocus.imeVisibility(imeVisible);");
+        forbid(source, "reissuesImeAfterResize()");
 
         // Louis 2026-11-28 (Notes handle over typed words): one writer of the dock's
         // visibility, deciding by NotesSheet.dockStepsAside; it is called when the editor

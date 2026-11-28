@@ -76,6 +76,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -282,6 +283,8 @@ public final class MainActivity extends Activity {
     private final Rect focusSource = new Rect();
     private final int[] focusLocation = new int[2];
     private boolean focusImeVisible;
+    /** Lines the inline error line got at the last layout; 0 when it is hidden for lack of room. */
+    private int focusErrorLines;
     /** The page's own keyboard state (screen insets), for the dock rule while typing. */
     private boolean pageImeVisible;
     /** An inline error is set on the open editor (it may be hidden when no line fits). */
@@ -5768,6 +5771,7 @@ public final class MainActivity extends Activity {
                 layoutFocusCard();
                 boolean hidden = focusImeVisible && !imeVisible;
                 focusImeVisible = imeVisible;
+                composeFocus.imeVisibility(imeVisible);
                 if (hidden && composeFocus.closesOnImeHidden(focusEditor.length() == 0)) {
                     closeComposeFocus(false);
                 }
@@ -5830,6 +5834,7 @@ public final class MainActivity extends Activity {
                     ComposeFocusLayout.linesHeightPx(1, focusEditor.getLineHeight(),
                             2 * dp(ComposeFocusLayout.TIGHT_DP)),
                     focusError.getLineHeight(), ComposeFocusLayout.errorMaxLines(coverMode));
+            focusErrorLines = lines;
             int shown = lines > 0 ? View.VISIBLE : View.GONE;
             if (focusError.getVisibility() != shown) focusError.setVisibility(shown);
             if (lines > 0 && focusError.getMaxLines() != lines) focusError.setMaxLines(lines);
@@ -5933,8 +5938,11 @@ public final class MainActivity extends Activity {
             focusErrorWanted = true;
             focusError.setVisibility(View.VISIBLE);
             layoutFocusCard(); // the error line takes room from the text area, never the buttons
-            // No line fits beside Close / Send: the line stays hidden, so say it to TalkBack.
-            if (focusError.getVisibility() == View.GONE) focusCard.announceForAccessibility(message);
+            // No line fits beside Close / Send: the inline line stays hidden, so a short Toast
+            // says why (no room taken from the card; TalkBack reads Toasts itself).
+            if (ComposeFocusLayout.errorNotice(focusErrorLines) == ComposeFocusLayout.ErrorNotice.TOAST) {
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            }
             return;
         }
         closeComposeFocus(true);
@@ -6156,7 +6164,7 @@ public final class MainActivity extends Activity {
         if (focusLayer == null) return;
         ComposeFocusState.Resize action = composeFocus.resizeAction();
         if (action == ComposeFocusState.Resize.NONE) return;
-        boolean reissueIme = composeFocus.reissuesImeAfterResize();
+        boolean reissueIme = composeFocus.reissuesImeAfterResize(focusImeVisible);
         if (focusMotion != null) focusMotion.cancel();
         if (action == ComposeFocusState.Resize.FINISH_COLLAPSE) {
             // Same cleanup as the collapse animation's end, so TalkBack still returns to the field.
@@ -6167,7 +6175,8 @@ public final class MainActivity extends Activity {
         styleFocusViews();
         layoutFocusCard();
         applyFocusFraction(1f);
-        // The resize made the first keyboard request stale (or the system dropped the keyboard).
+        // The opening request went stale, or the keyboard was up and the system may drop it;
+        // a keyboard the reader put away stays away.
         if (reissueIme) showFocusKeyboard();
     }
 
