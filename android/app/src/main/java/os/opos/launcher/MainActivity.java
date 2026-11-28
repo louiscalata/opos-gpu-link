@@ -2828,6 +2828,7 @@ public final class MainActivity extends Activity {
         if (pairingClosed != null) pairingClosed.setVisibility(View.GONE);
         pairingPending = false;
         applyPageAccessibility();
+        applyDockVisibility(); // the prompt is gone: the dock returns
         pairingSeconds = -1;
         lastPairingSeconds = -1;
         lastPairingCode = "";
@@ -2848,6 +2849,9 @@ public final class MainActivity extends Activity {
         boolean showModal = PairingPrompt.showModal(pending != null);
         boolean showClosed = PairingPrompt.showClosedBanner(pending != null, closed);
         pairing.setVisibility(showModal ? View.VISIBLE : View.GONE);
+        // The dock is in front of the prompt in the same root: hide it before anything else
+        // (closing the editor below restores it, and must find the prompt already showing).
+        applyDockVisibility();
         if (pairingClosed != null) {
             pairingClosed.setVisibility(showClosed ? View.VISIBLE : View.GONE);
         }
@@ -6196,17 +6200,19 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * The only writer of the dock's visibility. It steps aside (INVISIBLE) while words are
-     * typed outside it, so the Notes handle and Summary never sit over them.
+     * The only writer of the dock's visibility. It is hidden (INVISIBLE: no drawing, touches,
+     * focus or TalkBack) while a pairing request shows, since it is in front of Allow / Not now
+     * in the same root, and steps aside while words are typed outside it, so the Notes handle
+     * and Summary never sit over them.
      */
     private void applyDockVisibility() {
         if (bottomDock == null) return;
         Configuration config = getResources().getConfiguration();
         boolean hardKeyboard = config.keyboard != Configuration.KEYBOARD_NOKEYS
                 && config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO;
-        boolean aside = NotesSheet.dockStepsAside(composeFocus.visible(),
+        boolean hidden = NotesSheet.dockHidden(pairingShowing(), composeFocus.visible(),
                 prompt != null && prompt.hasFocus(), pageImeVisible, hardKeyboard);
-        int visibility = aside ? View.INVISIBLE : View.VISIBLE;
+        int visibility = hidden ? View.INVISIBLE : View.VISIBLE;
         if (bottomDock.getVisibility() != visibility) bottomDock.setVisibility(visibility);
     }
 

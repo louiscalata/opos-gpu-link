@@ -140,6 +140,19 @@ final class NotesSheet {
         return editorLayerShowing || (askFocused && (imeVisible || hardKeyboard));
     }
 
+    /**
+     * Whether the dock is hidden (INVISIBLE: not drawn, takes no touches or focus, not read
+     * by TalkBack). A pairing request's prompt shares the dock's root and the dock is brought
+     * to the front of it, so while the prompt shows the dock is hidden whatever else is true;
+     * Allow and Not now must never sit under the Notes handle or the Summary strip. When the
+     * prompt goes, the dock returns by the typing rule (dockStepsAside).
+     */
+    static boolean dockHidden(boolean pairingShowing, boolean editorLayerShowing,
+                              boolean askFocused, boolean imeVisible, boolean hardKeyboard) {
+        return pairingShowing
+                || dockStepsAside(editorLayerShowing, askFocused, imeVisible, hardKeyboard);
+    }
+
     /** Extra bottom inset so the tab stays above the system gesture area. */
     static int dockInset(int systemBarBottom, int gestureBottom, int imeBottom) {
         int bottom = Math.max(systemBarBottom, imeBottom);

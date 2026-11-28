@@ -83,6 +83,20 @@ public final class NotesSheetTest {
         check(!NotesSheet.dockStepsAside(false, false, true, false));
         check(!NotesSheet.dockStepsAside(false, false, false, true));
         check(!NotesSheet.dockStepsAside(false, false, false, false));
+        // Review #177: a pairing request's prompt shares the dock's root and the dock is in
+        // front of it, so while the prompt shows the dock is hidden whatever else is true.
+        boolean[] bits = {false, true};
+        for (boolean editor : bits) for (boolean ask : bits) for (boolean ime : bits)
+            for (boolean hard : bits) {
+                check(NotesSheet.dockHidden(true, editor, ask, ime, hard));
+                // Without the prompt the typing rule alone decides (restored afterwards).
+                equal(NotesSheet.dockStepsAside(editor, ask, ime, hard),
+                        NotesSheet.dockHidden(false, editor, ask, ime, hard));
+            }
+        // The editor closing for the prompt (layer gone, nothing typed) leaves the dock hidden.
+        check(NotesSheet.dockHidden(true, false, false, false, false));
+        // The prompt dismissed with nothing typed: the dock is back.
+        check(!NotesSheet.dockHidden(false, false, false, false, false));
         // (b) The cover screen has the same dock (so the same rule applies there too).
         check(NotesSheet.available(true));
         check(NotesSheet.available(false));

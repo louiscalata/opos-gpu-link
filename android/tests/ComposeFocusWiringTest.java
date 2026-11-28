@@ -139,7 +139,7 @@ public final class ComposeFocusWiringTest {
         // opens and finishes, when the page keyboard changes, and when the ask field's focus
         // changes. A stepped-aside dock keeps its reserve (INVISIBLE, not GONE).
         String dock = between(source, "private void applyDockVisibility()", "\n    }\n");
-        require(dock, "NotesSheet.dockStepsAside(composeFocus.visible(),");
+        require(dock, "NotesSheet.dockHidden(pairingShowing(), composeFocus.visible(),");
         require(dock, "View.INVISIBLE");
         forbid(dock, "coverMode"); // (b) one rule for the inner and cover screens
         if (count(source, "bottomDock.setVisibility(") != 1) {
@@ -151,6 +151,38 @@ public final class ComposeFocusWiringTest {
         String insets = between(source, "private void applyInsets()", "private void applyScreenSize()");
         before(insets, "pageImeVisible = imeVisible;", "applyDockVisibility();");
         require(source, "bottomDock.getVisibility() == View.GONE) return 0;");
+
+        // Review #177: the dock (Notes handle and Summary strip) is in front of the pairing
+        // prompt in the same root, so it is hidden, not only TalkBack-hidden, while the prompt
+        // shows, and re-decided wherever the prompt's visibility changes.
+        forbid(dock, "dockStepsAside(");
+        if (count(source, "pairing.setVisibility(") != 2) {
+            throw new AssertionError("Pairing prompt visibility writers changed");
+        }
+        String render = between(source, "private void renderPairing(JSONObject link)",
+                "private void ");
+        before(render, "pairing.setVisibility(showModal ? View.VISIBLE : View.GONE);",
+                "applyDockVisibility();");
+        // Hidden before the editor is put away, so its finish restores nothing over the prompt.
+        before(render, "applyDockVisibility();", "if (showModal) putFocusAwayForPairing();");
+        String hidePairing = between(source, "private void hidePairingUi()", "\n    }\n");
+        before(hidePairing, "pairing.setVisibility(View.GONE);", "applyDockVisibility();");
+        require(finish, "applyDockVisibility();");
+        // The handle and the strip live only inside the dock, so the dock's rule covers them.
+        String pin = between(source, "private void pinSummaryBar()", "private void setupNotesDock()");
+        if (count(source, "addView(summaryCard") != 1) {
+            throw new AssertionError("Summary strip has one parent");
+        }
+        require(pin, "bottomDock.addView(summaryCard, params);");
+        if (count(source, "addView(notesDock") != 1) {
+            throw new AssertionError("Notes handle has one parent");
+        }
+        require(source, "bottomDock.addView(notesDock,");
+        if (count(source, ".addView(notesTab,") != 2) {
+            throw new AssertionError("Notes handle parents changed");
+        }
+        require(source, "notesTabRow.addView(notesTab,");
+        require(source, "summaryRow.addView(notesTab,");
         System.out.println("ComposeFocusWiringTest: OK");
     }
 
