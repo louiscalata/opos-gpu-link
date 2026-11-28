@@ -11,6 +11,7 @@ import argparse
 import ctypes
 import hashlib
 import http.client
+import ipaddress
 import json
 import os
 import platform
@@ -169,8 +170,15 @@ def _build_main_window(tk, root, status, computer_label, fonts, on_retry,
     status_label = tk.Label(status_frame, textvariable=status, font=fonts["body"],
                             fg=DIALOG_INK, bg=DIALOG_PAPER, justify="left", anchor="nw")
     status_label.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
-    status_frame.bind("<Configure>", lambda event: status_label.configure(
-        wraplength=max(100, event.width - 32)))
+    # A held model error gets its own red line, so a normal pause above it keeps its ink.
+    error_state = tk.StringVar(value="")
+    error_label = tk.Label(status_frame, textvariable=error_state, font=fonts["body"],
+                           fg=DIALOG_ERROR, bg=DIALOG_PAPER, justify="left", anchor="nw")
+
+    def wrap(event):
+        for label in (status_label, error_label):
+            label.configure(wraplength=max(100, event.width - 32))
+    status_frame.bind("<Configure>", wrap)
 
     controls = tk.Frame(root, bg=DIALOG_PAPER)
     controls.grid(row=2, column=0, sticky="ew", padx=18, pady=(0, 18))
@@ -189,6 +197,7 @@ def _build_main_window(tk, root, status, computer_label, fonts, on_retry,
     return {"phone_panel": phone_panel, "link_label": link_label,
             "link_state": link_state, "computer_panel": computer_panel,
             "status_frame": status_frame, "status_label": status_label,
+            "error_state": error_state, "error_label": error_label,
             "action_buttons": action_buttons}
 
 
@@ -707,19 +716,38 @@ def model_server_listening(url: str) -> bool:
         return False
 
 
+def loopback_host(host: str) -> bool:
+    """True only for a loopback literal (endpoint() maps localhost to 127.0.0.1)."""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def model_server_answers(url: str, timeout: float = 1.5) -> bool:
     """True when the model server replies to a small HTTP request in time.
 
     A stopped or hung server still accepts TCP connections, so listening alone does not
-    prove it can stream again. /health is llama.cpp's; any reply below 500 also counts.
+    prove it can stream again. /health is llama.cpp's and answers 200 when ready; only a
+    2xx counts, so an unrelated local service answering 404 on a busy port is no proof.
+    The connection keeps the configured scheme, and the bearer key never goes over
+    plain HTTP to a host that is not loopback.
     """
-    host, port, _ = endpoint(url)
-    connection = http.client.HTTPConnection(host, port, timeout=timeout)
     try:
-        connection.request("GET", "/health", headers=server_auth_headers())
+        host, port, parsed = endpoint(url)
+    except ToolError:
+        return False
+    if parsed.scheme == "https":
+        connection = http.client.HTTPSConnection(host, port, timeout=timeout)
+        headers = server_auth_headers()
+    else:
+        connection = http.client.HTTPConnection(host, port, timeout=timeout)
+        headers = server_auth_headers() if loopback_host(host) else {}
+    try:
+        connection.request("GET", "/health", headers=headers)
         response = connection.getresponse()
         response.read(1024)
-        return response.status < 500
+        return 200 <= response.status < 300
     except (OSError, http.client.HTTPException, ValueError):
         return False
     finally:
@@ -1039,10 +1067,15 @@ def join_within(threads, budget, skip=None, clock=time.monotonic):
 
 
 MODEL_SERVER_UNAVAILABLE = "Error: Model server unavailable. Start it; GPU Link will retry."
+PHONE_PAUSED = "Phone paused. Replug or allow USB access to resume."
 
 
 class ConsoleStatus:
-    """Print only deduplicated companion-owned status messages."""
+    """Print companion-owned status lines to the terminal.
+
+    set() prints a new current status and skips a repeat of it; note() always
+    prints its line and leaves the current status (and its dedup) unchanged.
+    """
 
     def __init__(self):
         self.last = None
@@ -1194,6 +1227,7 @@ class Companion:
         self.preflight_done: threading.Event | None = None
         self.preflight_cancel: threading.Event | None = None
         self.preflight_result = False
+        self.preflight_answered = False  # the server replied after a failed check (off Tk's thread)
         self.retry_delay = 3
         self.extra_checked: set[str] = set()
         self.extra_checked_lock = threading.Lock()
@@ -1203,6 +1237,10 @@ class Companion:
         self.window_stop_thread: threading.Thread | None = None
         self.window_stop_done: threading.Event | None = None
         self.window_stop_timed_out = False
+        # The window's last held model-server error as (lane, line); see _show_held_runtime_errors.
+        self.window_held_error: tuple[str | None, str] | None = None
+        # Unresolved extra-lane errors by lane, kept when the lead's error clears.
+        self.window_extra_errors: dict[str, str] = {}
 
     def permission(self) -> bool:
         if self.headless:
@@ -1375,44 +1413,115 @@ class Companion:
         note = getattr(self.status, "note", None)
         if callable(note):
             note(line)
-        else:  # the window's status variable holds one line; the terminal gets the extra one
+        else:  # the window's status shows only the current step; the terminal gets the extra one
             print("GPU Link: " + line, flush=True)
 
-    def _show_held_runtime_errors(self, replace_status: bool = True) -> None:
+    def _set_status(self, line: str) -> None:
+        """Set the status; a closed or broken stdout must not stop the recovery that follows."""
+        try:
+            self.status.set(line)
+        except (OSError, ValueError):
+            pass
+
+    def _lead_check_lane(self, lane) -> bool:
+        """True when an event's lane is the one the model check probes (the lead lane)."""
+        lanes = getattr(getattr(self.args, "runtime", None), "lanes", None)
+        if lane is None or not lanes:
+            return True  # an event without a lane names the model server as a whole
+        return lane == lanes[0].get("id")
+
+    def _window_error_line(self) -> str:
+        """The held model error the window shows on its own line beside "Phone paused"."""
+        held = getattr(self, "window_held_error", None)
+        if held is None or self._status_text() != PHONE_PAUSED:
+            return ""
+        return held[1]
+
+    def _show_held_runtime_errors(self, replace_status: bool = True, status: str | None = None) -> None:
         """Show model-server errors the runtime holds because no session is listening.
 
         Until the model check passes no session subscribes, so a watchdog that gave
-        up on a server that stays down would otherwise never be reported. With
-        replace_status False the errors print as separate lines and the current
-        status (an unplugged phone, a USB step) stays the instruction to follow.
+        up on a server that stays down would otherwise never be reported.
 
-        The window's status holds one line, so a noted error reaches only the terminal.
-        The window keeps the last error and shows it as its status at the next
-        model-server status (e.g. after a replug while the server stays down), until
-        a session starts. The terminal already printed it, so nothing prints twice.
+        status is the companion's own status line for this step, if any. With
+        replace_status True a held error that applies to the lead model check names
+        the cause and is set instead of status (set once, so the window does not
+        flash status first); other held lines print as separate lines. With
+        replace_status False status stays the step to follow (an unplugged phone, a
+        USB step) and every held line prints separately.
+
+        The window's status shows one message at a time (the current step), so a
+        separate line reaches only the terminal. The window keeps the last error with
+        its lane: while the phone is away it shows on its own error line below "Phone
+        paused" (the pause keeps its normal ink), and an error for the lead lane names
+        the cause at the next lead model check. It is kept until a session starts or
+        the lead server replies after a failed check (see _drop_stale_lead_errors); an
+        open port alone does not clear it. Each extra lane's newest unresolved error is
+        also kept on its own, so clearing the lead's error shows the next one instead of
+        dropping it. The terminal already printed it, so nothing prints twice.
         """
         take = getattr(getattr(self.args, "runtime", None), "take_held_through_last", None)
-        if not callable(take):
-            return
         window = not callable(getattr(self.status, "note", None))
-        def is_error(event):
-            return (runtime_event_line(event) or "").startswith("Error:")
-        shown = None
-        for event in take(is_error):
+        held = []
+        for event in take(lambda e: (runtime_event_line(e) or "").startswith("Error:")) if callable(take) else ():
             line = runtime_event_line(event)
-            if not line:
+            if line:
+                held.append((event.get("lane"), line))
+        cause = None
+        if replace_status:
+            cause = next((item for item in reversed(held)
+                          if item[1].startswith("Error:") and self._lead_check_lane(item[0])), None)
+        if window:
+            extras = self._window_extra_errors()
+            for item in held:
+                if not item[1].startswith("Error:"):
+                    continue
+                if not self._lead_check_lane(item[0]):
+                    extras.pop(item[0], None)  # newest last, one unresolved line per extra lane
+                    extras[item[0]] = item[1]
+                if (self._lead_check_lane(item[0]) or self.window_held_error is None
+                        or not self._lead_check_lane(self.window_held_error[0])):
+                    self.window_held_error = item  # a lead error outranks a later extra-lane one
+            if replace_status and cause is None and self.window_held_error is not None \
+                    and self._lead_check_lane(self.window_held_error[0]):
+                cause = self.window_held_error
+        if status is not None and not replace_status:
+            self._set_status(status)
+        for item in held:
+            if item is cause:
                 continue
-            if window and line.startswith("Error:"):
-                self.window_held_error = line
             try:
-                (self.status.set if replace_status else self._note)(line)
+                self._note(item[1])
             except (OSError, ValueError):
                 pass  # diagnostic only (e.g. a closed or broken stdout); recovery must still run
-            else:
-                shown = line
-        held = getattr(self, "window_held_error", None) if window else None
-        if replace_status and held is not None and shown != held:
-            self.status.set(held)
+        if cause is not None:
+            self._set_status(cause[1])
+        elif status is not None and replace_status:
+            self._set_status(status)
+
+    def _drop_stale_lead_errors(self) -> None:
+        """The lead server answered after a failed check: its held errors no longer apply.
+
+        Queued errors are read first (the terminal still prints each once) so a stale
+        "Model server ... stopped." cannot name the cause of this fresh failure. An
+        extra lane's error stays: the lead server answering says nothing about it.
+        """
+        self._show_held_runtime_errors(replace_status=False)
+        held = self.window_held_error
+        if held is not None and self._lead_check_lane(held[0]):
+            extras = self._window_extra_errors()
+            self.window_held_error = next(reversed(extras.items())) if extras else None
+
+    def _window_extra_errors(self) -> dict[str, str]:
+        """Each extra lane's newest unresolved window error, oldest first."""
+        extras = getattr(self, "window_extra_errors", None)
+        if extras is None:
+            extras = self.window_extra_errors = {}
+        return extras
+
+    def _clear_window_errors(self) -> None:
+        self.window_held_error = None
+        self._window_extra_errors().clear()
 
     def _refresh_advertisement(self) -> None:
         """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
@@ -1810,14 +1919,20 @@ class Companion:
         done = threading.Event()
         self.preflight_cancel, self.preflight_done = cancel, done
         self.preflight_result = False
+        self.preflight_answered = False
         self.status.set("Checking the model.")
 
         def run():
             try:
-                self.preflight_result = model_server_preflight(
-                    self.args.server, self.args.model, cancelled=cancel.is_set)
-            except (OSError, ValueError, TypeError, ToolError):
-                self.preflight_result = False
+                try:
+                    self.preflight_result = model_server_preflight(
+                        self.args.server, self.args.model, cancelled=cancel.is_set)
+                except (OSError, ValueError, TypeError, ToolError):
+                    self.preflight_result = False
+                # An open port is no proof: a hung or foreign listener still accepts TCP.
+                # Only a reply after a failed check shows the held cause went stale.
+                self.preflight_answered = (not self.preflight_result and not cancel.is_set()
+                                           and model_server_answers(self.args.server))
             finally:
                 done.set()
                 self.wake.set()
@@ -1868,7 +1983,7 @@ class Companion:
             if self.running:
                 self.online = True
                 self.detached_at = None
-                self.window_held_error = None  # a session runs: the held cause no longer applies
+                self._clear_window_errors()  # a session runs: the held causes no longer apply
                 self.retry_delay = 3
                 self.preflight_link_losses = 0
                 # The recovery instruction outranks the pairing-key warning: without it
@@ -1884,8 +1999,11 @@ class Companion:
             self._link_lost_while_warming()
             return
         self.preflight_link_losses = 0  # only consecutive link losses back off
-        self.status.set("Error: Model check failed. Check the model server and selected model; retrying.")
-        self._show_held_runtime_errors()  # name the cause when the watchdog already gave up
+        if getattr(self, "preflight_answered", False):
+            self._drop_stale_lead_errors()
+        # Name the cause instead when the watchdog already gave up on the lead server.
+        self._show_held_runtime_errors(
+            status="Error: Model check failed. Check the model server and selected model; retrying.")
         self._schedule_retry()
 
     def _window_liveness(self):
@@ -1954,7 +2072,7 @@ class Companion:
                 self.bridge.remove_own_forward()
                 # Also cover the warming window, when self.online is still False.
                 self.preflight_link_losses = 0  # a replug must feel instant again
-                self.status.set("Phone paused. Replug or allow USB access to resume.")
+                self.status.set(PHONE_PAUSED)
                 self.next_try = self.clock() + 1
                 self.retry_delay = 3
             if (present and not self.online and self.preflight_thread is not None
@@ -1977,7 +2095,7 @@ class Companion:
                 self.online = False
                 self.detached_at = self.clock() if not present else None
                 if not present:
-                    self.status.set("Phone paused. Replug or allow USB access to resume.")
+                    self.status.set(PHONE_PAUSED)
                 elif not forward_ok:
                     self.status.set("USB link lost. Reconnecting.")
                 elif not server_ok:
@@ -2012,11 +2130,13 @@ class Companion:
             self._stop_worker()
             if self.session_pc is None:
                 self.bridge.remove_own_forward()
-            self.status.set(str(error))
             # e.g. the lead server stays down after the watchdog gave up. Its error names the
             # cause of a model-server retry; any other retry (a USB loss) keeps its own step.
-            self._show_held_runtime_errors(replace_status=error.model_server)
-            self._schedule_retry()
+            # Each status write is guarded: a broken stdout must not skip the retry.
+            try:
+                self._show_held_runtime_errors(replace_status=error.model_server, status=str(error))
+            finally:
+                self._schedule_retry()
         except CompanionError as error:
             self._stop_worker()
             self._cancel_preflight()
@@ -2043,6 +2163,14 @@ class Companion:
         self.main_window["link_state"].set(link_words)
         self.main_window["link_label"].configure(fg=link_ink)
         self.main_window["status_label"].configure(fg=status_ink)
+        error_line = self._window_error_line()
+        error_state, error_label = self.main_window.get("error_state"), self.main_window.get("error_label")
+        if error_state is not None and error_label is not None:
+            error_state.set(error_line)
+            if error_line:
+                error_label.grid(row=2, column=0, sticky="nsew", padx=12, pady=(0, 12))
+            else:
+                error_label.grid_remove()
 
     def retry(self) -> None:
         """A deliberate retry after the owner clears the phone's lockout."""

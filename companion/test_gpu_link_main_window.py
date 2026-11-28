@@ -48,6 +48,9 @@ class FakeWidget:
     def grid(self, **options):
         self.grid_options = options
 
+    def grid_remove(self):
+        self.grid_options = None
+
     def columnconfigure(self, column, *, weight, **options):
         self.column_weights[column] = weight
         self.column_options[column] = options
@@ -222,6 +225,37 @@ class MainWindowTests(unittest.TestCase):
         app._refresh_main_window()
         self.assertEqual(window["link_state"].get(), "USB-C\nNeeds attention")
         self.assertEqual(window["status_label"].options["fg"], link.DIALOG_ERROR)
+
+    def test_paused_phone_keeps_its_normal_tone_beside_a_held_model_error(self):
+        root, tk = FakeWidget(), FakeTk()
+        status = FakeVar(link.PHONE_PAUSED)
+        window = link._build_main_window(
+            tk, root, status, "MacBook", {"title": "H5", "small": "S5", "body": "B5"},
+            lambda: None, lambda: None, lambda: None,
+        )
+        gave_up = "Error: Model server stopped. Check its log, then retry."
+        app = link.Companion.__new__(link.Companion)
+        app.online, app.status, app.main_window = False, status, window
+        app.window_held_error = (None, gave_up)
+        app._refresh_main_window()
+        # The pause and the USB-C indicator stay normal; only the error line is red.
+        self.assertEqual(status.get(), link.PHONE_PAUSED)
+        self.assertEqual(window["link_state"].get(), "USB-C\nWaiting")
+        self.assertEqual(window["link_label"].options["fg"], link.DIALOG_SECONDARY)
+        self.assertEqual(window["status_label"].options["fg"], link.DIALOG_INK)
+        self.assertEqual(window["error_state"].get(), gave_up)
+        self.assertEqual(window["error_label"].options["fg"], link.DIALOG_ERROR)
+        self.assertIsNotNone(window["error_label"].grid_options)
+        self.assertEqual(window["error_label"].grid_options["row"], 2)
+        status.set("Checking the model.")  # replugged: the error line leaves with the pause
+        app._refresh_main_window()
+        self.assertEqual(window["error_state"].get(), "")
+        self.assertIsNone(window["error_label"].grid_options)
+        status.set(link.PHONE_PAUSED)
+        app.window_held_error = None
+        app._refresh_main_window()
+        self.assertEqual(window["error_state"].get(), "")
+        self.assertIsNone(window["error_label"].grid_options)
 
     def test_status_change_refreshes_colors_without_waiting_for_tick(self):
         root, tk = FakeWidget(), FakeTk()

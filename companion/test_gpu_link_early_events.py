@@ -199,6 +199,9 @@ class Recorder:
     def set(self, message):
         self.lines.append(message)
 
+    def get(self):
+        return self.lines[-1] if self.lines else ""
+
 
 def offline_companion(rt):
     """A companion that has not passed the model check, so no session listens to rt."""
@@ -215,7 +218,11 @@ def offline_companion(rt):
     app.worker = app.worker_stop = None
     app.next_try, app.retry_delay, app.blocked_until_detach = 0, 3, False
     app.session_pc, app.session_launch_failed = object(), False
+    app.window_held_error = None
     return app
+
+
+MODEL_CHECK_FAILED = "Error: Model check failed. Check the model server and selected model; retrying."
 
 
 def gave_up_while_unlistened(rt):
@@ -236,20 +243,31 @@ class HeldErrorsWithoutSession(unittest.TestCase):
         app.preflight_done, app.preflight_cancel = threading.Event(), threading.Event()
         app.preflight_done.set()
         app.preflight_result = False
-        app._finish_preflight(True, True)
-        self.assertEqual(app.status.lines[0],
-                         "Error: Model check failed. Check the model server and selected model; retrying.")
-        self.assertEqual(app.status.lines[-1], self.GAVE_UP)  # the visible status names the cause
+        with patch("builtins.print") as printed:
+            app._finish_preflight(True, True)
+        # The visible status names the cause, set once: no "Model check failed" flash first.
+        self.assertEqual(app.status.lines, [self.GAVE_UP])
+        printed.assert_called_once_with("GPU Link: " + self.PENDING, flush=True)
         self.assertEqual(rt.held_events, [])  # shown once, never replayed as stale lines later
+
+    def test_failed_model_check_without_a_held_error_keeps_its_own_status(self):
+        app = offline_companion(runtime())
+        app.preflight_thread = threading.Thread(target=lambda: None)
+        app.preflight_thread.start()
+        app.preflight_done, app.preflight_cancel = threading.Event(), threading.Event()
+        app.preflight_done.set()
+        app.preflight_result = False
+        app._finish_preflight(True, True)
+        self.assertEqual(app.status.lines, [MODEL_CHECK_FAILED])
 
     def test_server_down_before_the_check_shows_the_held_gave_up_error(self):
         rt = runtime()
         gave_up_while_unlistened(rt)
         app = offline_companion(rt)
         down = link.RetryLater(link.MODEL_SERVER_UNAVAILABLE, model_server=True)
-        with patch.object(app, "_connect", side_effect=down):
+        with patch.object(app, "_connect", side_effect=down), patch("builtins.print"):
             app.tick()
-        self.assertEqual(app.status.lines[-3:], [str(down), self.PENDING, self.GAVE_UP])
+        self.assertEqual(app.status.lines, [self.GAVE_UP])  # no "Model server unavailable" flash
         self.assertEqual(rt.held_events, [])
 
     def test_held_non_errors_wait_for_the_next_session(self):
@@ -257,8 +275,10 @@ class HeldErrorsWithoutSession(unittest.TestCase):
         gave_up_while_unlistened(rt)
         rt._notify({"lane": "g1", "status": "restarted", "revision": 0})
         app = offline_companion(rt)
-        app._show_held_runtime_errors()
-        self.assertEqual(app.status.lines, [self.PENDING, self.GAVE_UP])  # in order, error last
+        with patch("builtins.print") as printed:
+            app._show_held_runtime_errors()
+        self.assertEqual(app.status.lines, [self.GAVE_UP])  # the error is the status
+        printed.assert_called_once_with("GPU Link: " + self.PENDING, flush=True)  # before it, separately
         self.assertEqual([e["status"] for e in rt.held_events], ["restarted"])
         no_errors = offline_companion(runtime())
         no_errors._show_held_runtime_errors()
@@ -343,17 +363,8 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
         with patch.object(app, "_connect", side_effect=link.RetryLater(link.MODEL_SERVER_UNAVAILABLE,
                                                                        model_server=True)):
             app.tick()
-        self.assertEqual(app.status.notes(), [])
-        self.assertEqual(app.status.lines[-1], self.GAVE_UP)
-
-    def test_same_text_without_the_model_server_flag_keeps_its_own_status(self):
-        rt = runtime()
-        gave_up_while_unlistened(rt)
-        app = self.noting_companion(rt)
-        with patch.object(app, "_connect", side_effect=link.RetryLater(link.MODEL_SERVER_UNAVAILABLE)):
-            app.tick()
-        self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])
-        self.assertEqual(app.status.lines[-1], link.MODEL_SERVER_UNAVAILABLE)
+        self.assertEqual(app.status.notes(), [self.PENDING])
+        self.assertEqual(app.status.lines, [self.GAVE_UP])  # set once: no flicker from the retry line
 
     def test_broken_stdout_during_the_diagnostic_still_schedules_the_usb_retry(self):
         class RaisingStdout:
@@ -380,6 +391,36 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
                 retry.assert_called_once_with()
                 self.assertEqual(app.status.lines[-1], self.USB_LOST)
                 self.assertEqual(rt.held_events, [])
+
+    def test_broken_terminal_stdout_still_schedules_the_retry(self):
+        class RaisingStdout:
+            def __init__(self, error):
+                self.error = error
+
+            def write(self, _text):
+                raise self.error
+
+            def flush(self):
+                raise self.error
+
+        down = link.RetryLater(link.MODEL_SERVER_UNAVAILABLE, model_server=True)
+        for broken in (BrokenPipeError(32, "Broken pipe"), OSError(5, "Input/output error"),
+                       ValueError("I/O operation on closed file")):
+            for error in (link.RetryLater(self.USB_LOST), down):
+                for held in (True, False):
+                    with self.subTest(error=type(broken).__name__, retry=str(error), held=held):
+                        rt = runtime()
+                        if held:
+                            gave_up_while_unlistened(rt)
+                        app = offline_companion(rt)
+                        app.status = link.ConsoleStatus()  # terminal mode: every status write prints
+                        with patch.object(app, "_connect", side_effect=error), \
+                                patch.object(app, "_schedule_retry", wraps=app._schedule_retry) as retry, \
+                                patch("sys.stdout", RaisingStdout(broken)):
+                            app.tick()  # must not raise
+                        retry.assert_called_once_with()
+                        self.assertEqual(app.next_try, 103.0)
+                        self.assertEqual(rt.held_events, [])
 
     def test_console_note_prints_without_changing_the_status(self):
         status = link.ConsoleStatus()
@@ -430,12 +471,15 @@ class HeldErrorAfterReplug(unittest.TestCase):
         app = offline_companion(rt)  # Recorder has no note(): the window's StringVar
         with patch("builtins.print") as printed:
             self.unplugged_then_replugged(app, rt)
-            self.assertEqual(app.status.lines[-1], self.PAUSED)  # the USB step stays current
-            self.assertNotIn(self.GAVE_UP, app.status.lines)
+            # The pause stays the status; the window names the error on its own line.
+            self.assertEqual(app.status.lines[-1], self.PAUSED)
+            self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))
+            self.assertEqual(app._window_error_line(), self.GAVE_UP)
             self.retry(app)
-            self.assertEqual(app.status.lines[-2:], [link.MODEL_SERVER_UNAVAILABLE, self.GAVE_UP])
+            self.assertEqual(app.status.lines[-1], self.GAVE_UP)
             self.retry(app)  # every later model-server retry still names the cause
-            self.assertEqual(app.status.lines[-2:], [link.MODEL_SERVER_UNAVAILABLE, self.GAVE_UP])
+            self.assertEqual(app.status.lines[-1], self.GAVE_UP)
+            self.assertNotIn(link.MODEL_SERVER_UNAVAILABLE, app.status.lines)  # no flicker
         # The terminal got each line once, while the phone was away.
         self.assertEqual(self.printed(printed), ["GPU Link: " + self.PENDING, "GPU Link: " + self.GAVE_UP])
         self.assertEqual(rt.held_events, [])
@@ -486,7 +530,208 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertLess(lines.index("GPU Link: " + self.PAUSED), lines.index("GPU Link: " + self.GAVE_UP))
         self.assertEqual(lines[-1], "GPU Link: " + link.MODEL_SERVER_UNAVAILABLE)
         self.assertEqual(app.status.last, link.MODEL_SERVER_UNAVAILABLE)
-        self.assertIsNone(getattr(app, "window_held_error", None))
+        self.assertNotIn("GPU Link: " + self.PAUSED + "\n" + self.GAVE_UP, lines)
+        self.assertIsNone(app.window_held_error)
+        self.assertEqual(rt.held_events, [])
+
+    def check_model(self, app, answers):
+        """Run the real model-check thread; the one-token check fails, /health answers or not."""
+        app.wake = threading.Event()
+        with patch.object(link, "model_server_preflight", return_value=False), \
+                patch.object(link, "model_server_answers", return_value=answers) as health:
+            app._start_preflight()
+            app.preflight_thread.join(2)
+        health.assert_called_once_with(app.args.server)
+        app.preflight_link_losses = 0
+        app._finish_preflight(True, True)
+
+    def connect_listening(self, app):
+        """The paired session reconnects while the model port accepts TCP."""
+        app.session_pc = object()
+        with patch.object(link, "model_server_listening", return_value=True), \
+                patch.object(app, "_start_preflight") as preflight:
+            app._connect(True)
+        preflight.assert_called_once_with()
+
+    def test_window_drops_the_held_error_when_the_model_server_answers_again(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        with patch("builtins.print"):
+            self.unplugged_then_replugged(app, rt)
+            self.retry(app)
+        self.assertEqual(app.status.lines[-1], self.GAVE_UP)
+        self.connect_listening(app)  # the owner restarted the server by hand
+        self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))  # an open port is no proof
+        self.check_model(app, answers=True)  # e.g. the wrong model is selected
+        self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)  # not the stale cause
+        self.assertIsNone(app.window_held_error)
+        app.bridge.authorized.return_value = False
+        app.tick()
+        self.assertEqual(app.status.lines[-1], self.PAUSED)
+        self.assertEqual(app._window_error_line(), "")
+
+    def test_open_port_without_an_answer_keeps_the_held_cause(self):
+        port_busy = "Error: Model port is busy. Free it, then retry."
+        cases = (("gave_up", lambda rt: gave_up_while_unlistened(rt), self.GAVE_UP),
+                 ("port_busy", lambda rt: rt._notify({"lane": LEAD, "status": "port_busy",
+                                                      "revision": 0}), port_busy))
+        for name, raise_error, line in cases:
+            with self.subTest(held=name):
+                # A hung server (process still up) or a foreign listener still accepts TCP.
+                rt = runtime()
+                app = offline_companion(rt)
+                with patch("builtins.print"):
+                    app.bridge.authorized.return_value = False
+                    app.tick()
+                    raise_error(rt)
+                    app.tick()
+                    app.bridge.authorized.return_value = True
+                    for _ in range(2):  # two failed retries both name the cause
+                        self.connect_listening(app)
+                        self.assertEqual(app.window_held_error, (LEAD, line))
+                        self.check_model(app, answers=False)
+                        self.assertEqual(app.status.lines[-1], line)
+                self.assertNotIn(MODEL_CHECK_FAILED, app.status.lines)
+                self.assertEqual(app.window_held_error, (LEAD, line))
+
+    def test_fresh_check_failure_wins_over_a_queued_error_the_answer_made_stale(self):
+        for terminal in (False, True):
+            with self.subTest(terminal=terminal):
+                rt = runtime()
+                app = offline_companion(rt)
+                if terminal:
+                    app.status = NotingRecorder()
+                app.window_held_error = None if terminal else (LEAD, self.GAVE_UP)
+                gave_up_while_unlistened(rt)  # queued, not yet read, when the server came back
+                with patch("builtins.print"):
+                    self.connect_listening(app)
+                    self.check_model(app, answers=True)
+                self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+                self.assertNotIn(self.GAVE_UP, app.status.lines)
+                self.assertIsNone(app.window_held_error)
+                self.assertEqual(rt.held_events, [])  # dropped, never replayed to a later session
+                if terminal:  # the terminal still printed what happened, once
+                    self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])
+
+    def test_answer_keeps_a_held_extra_lane_error(self):
+        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        rt = runtime()
+        app = offline_companion(rt)
+        app.window_held_error = ("g1", granite)
+        with patch("builtins.print"):
+            self.connect_listening(app)
+            self.check_model(app, answers=True)
+        self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+        self.assertEqual(app.window_held_error, ("g1", granite))
+
+    def test_clearing_the_lead_error_keeps_a_queued_extra_lane_error(self):
+        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        rt = runtime()
+        app = offline_companion(rt)
+        with patch("builtins.print"):
+            app.bridge.authorized.return_value = False
+            app.tick()
+            # Granite and then Nemotron (the lead) give up while the phone is away.
+            rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})
+            gave_up_while_unlistened(rt)
+            app.tick()
+            self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))  # the lead outranks
+            app.bridge.authorized.return_value = True
+            self.connect_listening(app)
+            self.check_model(app, answers=True)  # the lead server answers again
+        self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+        # Granite's failure is still unresolved, so the window still names it.
+        self.assertEqual(app.window_held_error, ("g1", granite))
+        app.bridge.authorized.return_value = False
+        app.tick()
+        self.assertEqual(app.status.lines[-1], self.PAUSED)
+        self.assertEqual(app._window_error_line(), granite)
+        app._clear_window_errors()  # a session starts: every held cause is gone
+        self.assertIsNone(app.window_held_error)
+        self.assertEqual(app.window_extra_errors, {})
+
+    def test_passed_check_does_not_probe_health(self):
+        app = offline_companion(runtime())
+        app.wake = threading.Event()
+        with patch.object(link, "model_server_preflight", return_value=True), \
+                patch.object(link, "model_server_answers") as health:
+            app._start_preflight()
+            app.preflight_thread.join(2)
+        health.assert_not_called()
+        self.assertTrue(app.preflight_result)
+        self.assertFalse(app.preflight_answered)
+
+    def test_extra_lane_error_does_not_replace_a_lead_failure(self):
+        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        rt = runtime()
+        app = offline_companion(rt)
+        with patch("builtins.print") as printed:
+            self.unplugged_then_replugged(app, rt)
+            rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})  # later, while away
+            app.bridge.authorized.return_value = False
+            app.tick()
+            self.assertEqual(app.status.lines[-1], self.PAUSED)
+            self.assertEqual(app._window_error_line(), self.GAVE_UP)  # the lead error stays shown
+            app.bridge.authorized.return_value = True
+            self.retry(app)
+            self.assertEqual(app.status.lines[-1], self.GAVE_UP)  # the lead cause stays
+        self.assertEqual(self.printed(printed), ["GPU Link: " + line for line in (
+            self.PENDING, self.GAVE_UP, granite)])
+        self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))
+
+    def test_extra_lane_error_alone_keeps_the_model_server_status(self):
+        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        for terminal in (False, True):
+            with self.subTest(terminal=terminal):
+                rt = runtime()
+                rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})
+                app = offline_companion(rt)
+                if terminal:
+                    app.status = NotingRecorder()
+                with patch("builtins.print") as printed:
+                    self.retry(app)
+                    self.retry(app)
+                self.assertEqual(app.status.lines, [link.MODEL_SERVER_UNAVAILABLE] * 2)
+                if terminal:
+                    self.assertEqual(app.status.notes(), [granite])
+                    self.assertIsNone(app.window_held_error)
+                else:
+                    self.assertEqual(self.printed(printed), ["GPU Link: " + granite])
+                    self.assertEqual(app.window_held_error, ("g1", granite))
+                self.assertEqual(rt.held_events, [])
+
+    def test_window_tick_with_probed_liveness_through_unplug_and_replug(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        app.headless = False  # the window's tick: liveness comes from the off-thread probe
+        app.root = MagicMock()
+        app.bridge.authorized.side_effect = AssertionError("the window probes off Tk's thread")
+        app.bridge.forward_present.side_effect = AssertionError("the window probes off Tk's thread")
+        away, back = (False, False, False, None), (True, True, False, None)
+        probes = []
+        with patch.object(app, "_window_liveness", side_effect=lambda: probes.pop(0)), \
+                patch.object(app, "_connect", side_effect=self.DOWN) as connect, \
+                patch("builtins.print") as printed:
+            probes[:] = [None, away]  # the first tick only starts the probe
+            app.tick()
+            app.tick()
+            self.assertEqual(app.status.lines[-1], self.PAUSED)
+            gave_up_while_unlistened(rt)  # the watchdog gives up while the phone is away
+            probes[:] = [away, away]
+            app.tick()
+            app.tick()
+            self.assertEqual(app.status.lines[-1], self.PAUSED)
+            self.assertEqual(app._window_error_line(), self.GAVE_UP)
+            connect.assert_not_called()
+            app.next_try = 0
+            probes[:] = [back]
+            app.tick()  # replugged; the server is still down
+            connect.assert_called_once_with(True)
+            self.assertEqual(app.status.lines[-1], self.GAVE_UP)
+        self.assertNotIn(link.MODEL_SERVER_UNAVAILABLE, app.status.lines)
+        self.assertEqual(self.printed(printed), ["GPU Link: " + self.PENDING, "GPU Link: " + self.GAVE_UP])
+        self.assertEqual(app.root.after.call_args_list[0].args[0], 100)  # probe pending: poll soon
+        self.assertTrue(all(c.args[0] == 1000 for c in app.root.after.call_args_list[1:]))
         self.assertEqual(rt.held_events, [])
 
 
