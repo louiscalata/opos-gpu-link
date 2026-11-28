@@ -1584,7 +1584,7 @@ def extract(archive: Path, target: Path) -> None:
                 except ValueError as error:
                     raise RuntimeError("unsafe path in archive") from error
                 current = root
-                seen = set()
+                symlink_hops = 0
                 while pending:
                     part = pending.pop(0)
                     if part == "..":
@@ -1597,9 +1597,9 @@ def extract(archive: Path, target: Path) -> None:
                                 raise RuntimeError("unsafe path in archive")
                             current = next_path
                         elif next_path in links:
-                            if next_path in seen:
+                            symlink_hops += 1
+                            if symlink_hops > 40:
                                 raise RuntimeError("unsafe link in archive")
-                            seen.add(next_path)
                             pending = list(Path(links[next_path]).parts) + pending
                             current = next_path.parent
                         else:

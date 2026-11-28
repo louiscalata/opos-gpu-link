@@ -358,6 +358,35 @@ class RuntimeAndGpuVerify(unittest.TestCase):
                 self.assertEqual((target / "alias").read_bytes(), b"safe")
                 self.assertEqual((target / "nested/alias").read_bytes(), b"safe")
 
+    def test_extract_allows_repeated_link_when_path_advances(self):
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                target = root / "out"
+                archive = root / "good.tar.gz"
+                _write_test_tar(archive, (("a", tarfile.SYMTYPE, "."),
+                                          ("a/a/file", tarfile.REGTYPE, "")))
+                calls = []
+                with _track_extractall(calls, fallback):
+                    a.extract(archive, target)
+                self.assertEqual(calls, ["filter", "fallback"] if fallback else ["filter"])
+                self.assertEqual((target / "a/a/file").read_bytes(), b"safe")
+
+    def test_extract_rejects_two_link_cycle_before_extraction(self):
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                target = root / "out"
+                archive = root / "bad.tar.gz"
+                _write_test_tar(archive, (("a", tarfile.SYMTYPE, "b"),
+                                          ("b", tarfile.SYMTYPE, "a")))
+                calls = []
+                with _track_extractall(calls, fallback), self.assertRaisesRegex(RuntimeError, "unsafe link in archive"):
+                    a.extract(archive, target)
+                self.assertEqual(calls, [])
+                self.assertFalse((target / "a").is_symlink())
+                self.assertFalse((target / "b").is_symlink())
+
     def test_extract_rejects_links_that_escape_after_archive_links_are_created(self):
         cases = (
             (("dir/link", tarfile.SYMTYPE, ".."),
