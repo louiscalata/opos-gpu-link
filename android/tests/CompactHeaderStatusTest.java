@@ -1,13 +1,21 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 public final class CompactHeaderStatusTest {
-    public static void main(String[] args) {
-        // The real gpu_paused string from strings.xml.
-        String paused = "Paused. Resumes when the computer is back.";
+    public static void main(String[] args) throws Exception {
+        // The real gpu_paused string, read from strings.xml as AnswerFailureLabelTest does.
+        Document strings = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+                Files.newInputStream(Path.of("app/src/main/res/values/strings.xml")));
+        String paused = string(strings, "gpu_paused");
         equal("This phone: Working... · MacBook: Paused",
                 CompactHeaderStatus.line("This phone", "Streaming…", "MacBook",
                         paused, paused));
@@ -29,6 +37,15 @@ public final class CompactHeaderStatusTest {
         equal("Checking…", CompactHeaderStatus.selectedState(
                 Arrays.asList("gpu"), states, true, "Not asked this time", "Checking…"));
         System.out.println("CompactHeaderStatusTest: OK");
+    }
+
+    private static String string(Document document, String name) {
+        NodeList nodes = document.getElementsByTagName("string");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Element element = (Element) nodes.item(i);
+            if (name.equals(element.getAttribute("name"))) return element.getTextContent();
+        }
+        throw new AssertionError("Missing string resource: " + name);
     }
 
     private static void equal(String expected, String actual) {
