@@ -2596,6 +2596,8 @@ class Runtime:
         self.failed_children = []
         self.pending = set()
         self.crashes, self.revision = {}, 0
+        self.event_lock = threading.RLock()  # orders delivery and replay of held events
+        self.held_events, self.recovered = [], set()
 
     def stop_supervision(self):
         self.stopping.set()
@@ -2606,21 +2608,44 @@ class Runtime:
                 thread.join()
 
     def listen(self, callback):
-        with self.state_lock:
+        # The watchdog starts before the phone link subscribes (USB authorization
+        # can take minutes), so events with no listener wait here and the next
+        # listener gets them once, in order, before any newer event.
+        with self.event_lock:
             self.callbacks.append(callback)
+            held, self.held_events = self.held_events, []
+            for event in held:
+                self._deliver(callback, event)
 
     def unlisten(self, callback):
-        with self.state_lock:
+        with self.event_lock:
             if callback in self.callbacks:
                 self.callbacks.remove(callback)
 
+    @staticmethod
+    def _deliver(callback, event):
+        try:
+            callback(dict(event))
+        except Exception:
+            pass
+
     def _notify(self, event):
         # Events contain only slot/status/revision, never argv, env, key or text.
-        for callback in tuple(self.callbacks):
-            try:
-                callback(dict(event))
-            except Exception:
-                pass
+        with self.event_lock:
+            if event.get("status") in {"restarted", "fallback"} and event.get("lane"):
+                self.recovered.add(event["lane"])
+            if not self.callbacks:
+                self.held_events.append(dict(event))
+                return
+            for callback in tuple(self.callbacks):
+                self._deliver(callback, event)
+
+    def lead_recovered(self):
+        """True once the lead lane was restarted or replaced: its GPU check no longer applies."""
+        with self.state_lock:
+            lead = self.lanes[0]["id"] if self.lanes else None
+        with self.event_lock:
+            return lead is not None and lead in self.recovered
 
     def lane(self, lane_id):
         with self.state_lock:
@@ -2631,6 +2656,13 @@ class Runtime:
             alias = self.launches[event["port"]]["alias"]
             if event["status"] == "restart_pending":
                 self.crashes[alias] = self.crashes.get(alias, 0) + 1
+            elif event["status"] == "restarted":
+                with self.state_lock:  # the replayed command was never GPU-checked
+                    for lane in self.lanes:
+                        if lane["id"] == alias:
+                            lane["on_gpu"] = None
+                    if self.lanes and self.lanes[0]["id"] == alias:
+                        self.on_gpu, self.evidence = None, ["restarted; GPU use not measured"]
             self._notify({"lane": alias, "status": event["status"], "revision": self.revision})
 
     def _restart_owned(self, argv, **_options):

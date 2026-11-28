@@ -1290,6 +1290,14 @@ class Companion:
         if not self.granted:
             raise GrantDeclined(f"Error: {computer_noun()} access was declined. Replug to try again.")
 
+    def _ready_words(self, line: str) -> str:
+        """A restarted or replaced lead server never repeated the GPU check; say so."""
+        runtime = getattr(self.args, "runtime", None)
+        recovered = getattr(runtime, "lead_recovered", None)
+        if callable(recovered) and recovered():
+            return line + " GPU not rechecked after recovery."
+        return line
+
     def _forget_extra_checks(self) -> None:
         """Drop the "model already verified" cache: LM Studio may have unloaded a model, or the
         phone restarted, since the last session."""
@@ -1360,7 +1368,7 @@ class Companion:
 
         def emit(message):
             if message == "Status ready":
-                line = "Ready for questions on the phone."
+                line = self._ready_words("Ready for questions on the phone.")
             elif message == "Status busy":
                 line = "Answer in progress."
             elif message == "Status warming":
@@ -1650,9 +1658,9 @@ class Companion:
                 self.detached_at = None
                 self.retry_delay = 3
                 self.preflight_link_losses = 0
-                self.status.set("Ready for questions on the phone."
-                                if not self.session_launch_failed else
-                                "Ready. Open GPU Link from the phone notification.")
+                self.status.set(self._ready_words("Ready for questions on the phone."
+                                                  if not self.session_launch_failed else
+                                                  "Ready. Open GPU Link from the phone notification."))
             return
         if not forward_ok:
             # The forward disappeared while the one-token check ran, whether it
