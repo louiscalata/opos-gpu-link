@@ -1262,7 +1262,7 @@ class DataDirAndBundle(unittest.TestCase):
         self.assertIn("llama-server cannot run on this computer: illegal instruction.", message)
         self.assertIn("This CPU has no AVX.", message)
         self.assertIn("OPOS_LLAMA_SERVER", message)
-        self.assertIn("(see companion/SETUP.md, 'Old computers')", message)
+        self.assertIn("(see https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#old-computers)", message)
         self.assertNotIn("PLUG-AND-PLAY", message)
         setup_text = (Path(a.__file__).parent / "SETUP.md").read_text(encoding="utf-8")
         self.assertIn("\n## Old computers\n", setup_text)

@@ -107,6 +107,8 @@ python pack_noavx_vulkan.py \
 
 Replace the paths with your own.
 
+Build llama.cpp for this first, with Vulkan on and every AVX option off: `cmake -B build-vulkan -DGGML_VULKAN=ON -DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF`. The packer copies these settings from `CMakeCache.txt` into `MANIFEST.json` under `cmake`, but it does not check them. Before you use the pin, open `MANIFEST.json` and confirm each AVX option reads `OFF`.
+
 The summary it prints leaves out that file list, so do not paste it by hand; if you need to copy the pin, use `pin.json` in the `--out` folder. Then pass the archive to `build_bundle.py --noavx-vulkan`.
 
 ## Checks
