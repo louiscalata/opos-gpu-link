@@ -14,12 +14,12 @@ Out of scope: third-party model servers and model files, `adb` itself, and the p
 
 ## Known limits
 
-In this repository's early demo build, the phone services listen on the phone's local address. Pairing checks a six-digit code before saving a computer, and the computer signs later requests.
+In this repository's early demo build, the phone services listen on the phone itself (loopback, 127.0.0.1), so only apps on that phone can reach them. Pairing checks a six-digit code before saving a computer, and the computer signs later requests.
 
 - The phone service's local page gives out a session token for its controls. Another app on the same phone can use it to read a waiting pairing code and send Allow without a tap. This issue concerns local apps on that phone.
 - The Mac companion checks newly downloaded files. For a cached model, it can trust a saved check if the size and modified time still match, without reading the model again. This matters if another process can change the companion's cache.
 
-Keep unknown apps off the demo phone. In the app, compare the six-digit code and tap Allow only for a computer you recognize.
+Keep unknown apps off the demo phone. Comparing the six-digit code and tapping Allow only for a computer you recognize protects a normal pairing, but it does not stop another app on the same phone from using the first limit above.
 
 ## Please include
 
