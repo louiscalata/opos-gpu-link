@@ -250,5 +250,119 @@ class ServerAnswersTests(unittest.TestCase):
             self.assertEqual(len(plain.made), 2)
 
 
+
+class ServerIdentifiedTests(unittest.TestCase):
+    URL = "http://127.0.0.1:38400/v1/chat/completions"
+    MODEL = "nemotron-bolt"
+    LLAMA_HEALTH = (200, b'{"status":"ok"}')
+    LISTED = (200, b'{"object":"list","data":[{"id":"nemotron-bolt","object":"model"}]}')
+
+    def fake(self, replies):
+        """A connection answering each path from replies: path -> (status, body) or "hang"."""
+        class Response:
+            def __init__(self, status, body):
+                self.status, self.body = status, body
+
+            def read(self, _n):
+                return self.body
+
+        class Connection:
+            paths = []
+
+            def __init__(self, *_args, **_kwargs):
+                self.path = None
+
+            def request(self, _method, path, headers=None):
+                Connection.paths.append(path)
+                self.path = path
+                if replies.get(path) == "hang":
+                    raise TimeoutError("timed out")
+
+            def getresponse(self):
+                status, body = replies.get(self.path, (404, b""))
+                return Response(status, body)
+
+            def close(self):
+                pass
+
+        return Connection
+
+    def identified(self, replies, url=URL):
+        fake = self.fake(replies)
+        with patch.object(link.http.client, "HTTPConnection", fake):
+            return link.model_server_identified(url, self.MODEL), fake.paths
+
+    def test_expected_llama_server_is_identified(self):
+        ok, paths = self.identified({"/health": self.LLAMA_HEALTH, "/v1/models": self.LISTED})
+        self.assertTrue(ok)
+        self.assertEqual(paths, ["/health", "/v1/models"])
+        native = (200, b'{"models":[{"name":"nemotron-bolt","model":"nemotron-bolt"}],"data":[]}')
+        self.assertTrue(self.identified({"/health": self.LLAMA_HEALTH, "/v1/models": native})[0])
+
+    def test_a_2xx_from_another_server_is_not_proof(self):
+        other_model = (200, b'{"data":[{"id":"some-other-model"}]}')
+        cases = {
+            "any 2xx health body": {"/health": (200, b"OK"), "/v1/models": self.LISTED},
+            "health not ok": {"/health": (200, b'{"status":"loading"}'), "/v1/models": self.LISTED},
+            "empty 204": {"/health": (204, b""), "/v1/models": self.LISTED},
+            "another llama.cpp model": {"/health": self.LLAMA_HEALTH, "/v1/models": other_model},
+            "no models route": {"/health": self.LLAMA_HEALTH},
+            "models not json": {"/health": self.LLAMA_HEALTH, "/v1/models": (200, b"<html>")},
+            "models hang": {"/health": self.LLAMA_HEALTH, "/v1/models": "hang"},
+            "health 404": {"/health": (404, b'{"status":"ok"}'), "/v1/models": self.LISTED},
+            "health hang": {"/health": "hang", "/v1/models": self.LISTED},
+        }
+        for name, replies in cases.items():
+            with self.subTest(name):
+                self.assertFalse(self.identified(replies)[0])
+
+    def test_unparsable_bodies_fail_identity_instead_of_raising(self):
+        # 32000 levels stay under the 64 KiB read cap but past Python's recursion limit.
+        deep = (200, b"[" * 32000 + b"]" * 32000)
+        cases = {
+            "deep health": {"/health": deep, "/v1/models": self.LISTED},
+            "deep models": {"/health": self.LLAMA_HEALTH, "/v1/models": deep},
+            "models not utf-8": {"/health": self.LLAMA_HEALTH, "/v1/models": (200, b"\xff\xfe{")},
+        }
+        for name, replies in cases.items():
+            with self.subTest(name):
+                self.assertFalse(self.identified(replies)[0])
+        # Whether a given depth overflows depends on the Python build (3.12+ bounds the C
+        # stack, older ones use the recursion limit), so also force each parser failure.
+        for error in (RecursionError("maximum recursion depth exceeded"), MemoryError(),
+                      ValueError("bad"), TypeError("bad")):
+            for path in ("/health", "/v1/models"):
+                with self.subTest(error=type(error).__name__, path=path):
+                    calls = []
+                    real_loads = link.json.loads
+
+                    def loads(body, path=path, error=error, calls=calls):
+                        calls.append(body)
+                        if len(calls) == (1 if path == "/health" else 2):
+                            raise error
+                        return real_loads(body)
+
+                    with patch.object(link.json, "loads", side_effect=loads):
+                        self.assertFalse(self.identified(
+                            {"/health": self.LLAMA_HEALTH, "/v1/models": self.LISTED})[0])
+                    self.assertEqual(len(calls), 1 if path == "/health" else 2)
+
+    def test_unhealthy_server_is_not_asked_for_its_models(self):
+        _, paths = self.identified({"/health": (503, b'{"status":"loading"}')})
+        self.assertEqual(paths, ["/health"])
+
+    def test_models_route_sits_beside_the_chat_route(self):
+        self.assertEqual(link.models_path("/v1/chat/completions"), "/v1/models")
+        self.assertEqual(link.models_path("/proxy/v1/chat/completions"), "/proxy/v1/models")
+        self.assertEqual(link.models_path("/completion"), "/v1/models")
+        _, paths = self.identified({"/health": self.LLAMA_HEALTH},
+                                   url="http://127.0.0.1:38400/proxy/v1/chat/completions")
+        self.assertEqual(paths, ["/health", "/proxy/v1/models"])
+
+    def test_rejected_endpoint_makes_no_request(self):
+        self.assertEqual(self.identified({}, url="http://192.0.2.7:8080/v1/chat/completions"),
+                         (False, []))
+
+
 if __name__ == "__main__":
     unittest.main()

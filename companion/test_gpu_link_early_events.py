@@ -219,6 +219,8 @@ def offline_companion(rt):
     app.next_try, app.retry_delay, app.blocked_until_detach = 0, 3, False
     app.session_pc, app.session_launch_failed = object(), False
     app.window_held_error = None
+    app.window_extra_errors = {}
+    app.preflight_answered = False
     return app
 
 
@@ -339,6 +341,18 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
         self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])
         self.assertEqual(app.status.lines[-1], self.PAUSED)
         self.assertEqual([e["status"] for e in rt.held_events], ["restarted"])  # for the next session
+
+    def test_same_text_without_the_model_server_flag_keeps_its_own_status(self):
+        # The typed flag alone decides: the model-server retry's own text without it is
+        # treated like any other retry, so the held error prints separately.
+        rt = runtime()
+        gave_up_while_unlistened(rt)
+        app = self.noting_companion(rt)
+        with patch.object(app, "_connect", side_effect=link.RetryLater(
+                link.MODEL_SERVER_UNAVAILABLE, model_server=False)):
+            app.tick()
+        self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])
+        self.assertEqual(app.status.lines, [link.MODEL_SERVER_UNAVAILABLE])
 
     def test_usb_loss_during_pairing_stays_the_status_and_error_prints_separately(self):
         rt = runtime()
@@ -534,14 +548,18 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertIsNone(app.window_held_error)
         self.assertEqual(rt.held_events, [])
 
-    def check_model(self, app, answers):
-        """Run the real model-check thread; the one-token check fails, /health answers or not."""
+    def check_model(self, app, answers, probed=True):
+        """Run the real model-check thread; the one-token check fails and the expected
+        server answers or not. probed says whether a held error made it look."""
         app.wake = threading.Event()
         with patch.object(link, "model_server_preflight", return_value=False), \
-                patch.object(link, "model_server_answers", return_value=answers) as health:
+                patch.object(link, "model_server_identified", return_value=answers) as identified:
             app._start_preflight()
             app.preflight_thread.join(2)
-        health.assert_called_once_with(app.args.server)
+        if probed:
+            identified.assert_called_once_with(app.args.server, app.args.model)
+        else:
+            identified.assert_not_called()
         app.preflight_link_losses = 0
         app._finish_preflight(True, True)
 
@@ -618,9 +636,11 @@ class HeldErrorAfterReplug(unittest.TestCase):
         rt = runtime()
         app = offline_companion(rt)
         app.window_held_error = ("g1", granite)
+        app.window_extra_errors = {"g1": granite}
         with patch("builtins.print"):
             self.connect_listening(app)
-            self.check_model(app, answers=True)
+            # Only a lead error can go stale on a lead answer, so there is nothing to probe.
+            self.check_model(app, answers=True, probed=False)
         self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
         self.assertEqual(app.window_held_error, ("g1", granite))
 
@@ -650,11 +670,146 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertIsNone(app.window_held_error)
         self.assertEqual(app.window_extra_errors, {})
 
+    GRANITE_DOWN = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+    GRANITE_BACK = "Model server for Granite 4.1 3B restarted."
+
+    def test_recovered_extra_lane_leaves_the_window_error_list(self):
+        for recovery in ("restarted", "fallback"):
+            with self.subTest(recovery=recovery):
+                rt = runtime()
+                app = offline_companion(rt)
+                with patch("builtins.print") as printed:
+                    app.bridge.authorized.return_value = False
+                    app.tick()
+                    rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})
+                    app.tick()
+                    self.assertEqual(app._window_error_line(), self.GRANITE_DOWN)
+                    rt._notify({"lane": "g1", "status": recovery, "revision": 1})
+                    app.tick()
+                self.assertEqual(app.status.lines[-1], self.PAUSED)
+                self.assertEqual(app._window_error_line(), "")  # no stale Granite line
+                self.assertIsNone(app.window_held_error)
+                self.assertEqual(app.window_extra_errors, {})
+                self.assertEqual(rt.held_events, [])  # taken with its error, not replayed later
+                lines = self.printed(printed)
+                self.assertEqual(lines[0], "GPU Link: " + self.GRANITE_DOWN)
+                self.assertEqual(len(lines), 2)  # the recovery printed once, after the error
+                if recovery == "restarted":
+                    self.assertEqual(lines[1], "GPU Link: " + self.GRANITE_BACK)
+
+    def test_recovery_in_the_same_batch_as_its_error_clears_it(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})
+        rt._notify({"lane": "g1", "status": "restarted", "revision": 1})
+        with patch("builtins.print"):
+            app.bridge.authorized.return_value = False
+            app.tick()
+            app.tick()
+        self.assertEqual(app._window_error_line(), "")
+        self.assertEqual(app.window_extra_errors, {})
+        self.assertEqual(rt.held_events, [])
+
+    def test_recovery_of_one_extra_lane_keeps_another_lanes_error(self):
+        rt = runtime()
+        rt.lanes.append(dict(id="q2", label="Qwen 3 4B", maker="Alibaba", on_gpu=True,
+                             url="http://127.0.0.1:18092/v1/chat/completions"))
+        qwen = "Error: Model server for Qwen 3 4B stopped. Check its log, then retry."
+        app = offline_companion(rt)
+        with patch("builtins.print"):
+            app.bridge.authorized.return_value = False
+            app.tick()
+            rt._notify({"lane": "q2", "status": "gave_up", "revision": 0})
+            rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})
+            app.tick()
+            self.assertEqual(app._window_error_line(), self.GRANITE_DOWN)  # newest shown
+            rt._notify({"lane": "g1", "status": "restarted", "revision": 1})
+            app.tick()
+        self.assertEqual(app._window_error_line(), qwen)  # Qwen is still down
+        self.assertEqual(app.window_extra_errors, {"q2": qwen})
+
+    def test_recovered_extra_lane_after_the_lead_error_cleared(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        with patch("builtins.print"):
+            app.bridge.authorized.return_value = False
+            app.tick()
+            rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})
+            gave_up_while_unlistened(rt)
+            app.tick()
+            app.bridge.authorized.return_value = True
+            self.connect_listening(app)
+            self.check_model(app, answers=True)  # the lead answers: Granite's error is shown next
+            self.assertEqual(app.window_held_error, ("g1", self.GRANITE_DOWN))
+            rt._notify({"lane": "g1", "status": "restarted", "revision": 1})
+            app.bridge.authorized.return_value = False
+            app.tick()
+        self.assertEqual(app.status.lines[-1], self.PAUSED)
+        self.assertEqual(app._window_error_line(), "")
+        self.assertIsNone(app.window_held_error)
+
+    def test_recovery_without_a_held_error_waits_for_the_session(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        rt._notify({"lane": "g1", "status": "restarted", "revision": 0})  # no Granite error held
+        with patch("builtins.print") as printed:
+            app.bridge.authorized.return_value = False
+            app.tick()
+            app.tick()
+        printed.assert_not_called()
+        self.assertEqual([e["status"] for e in rt.held_events], ["restarted"])
+
+    def test_no_held_error_skips_the_identity_probe(self):
+        # Nothing cached or queued: a server answer would clear nothing, so the failed
+        # check does not spend up to two more requests on it.
+        app = offline_companion(runtime())
+        with patch("builtins.print"):
+            self.check_model(app, answers=True, probed=False)
+        self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+        self.assertFalse(app.preflight_answered)
+
+    def test_error_held_during_the_check_still_gets_the_identity_probe(self):
+        # Nothing is held when the check starts. While it runs the watchdog gives up on
+        # the lead server (queued, or already cached by Tk's thread) and the server then
+        # comes back. The probe is decided after the check, so the stale
+        # "Model server ... stopped." does not name the cause of this failure.
+        def queued(app, rt):
+            rt._notify({"lane": LEAD, "status": "gave_up", "revision": 0})
+            rt._notify({"lane": LEAD, "status": "restarted", "revision": 0})
+
+        def cached(app, rt):
+            app.window_held_error = (LEAD, self.GAVE_UP)
+
+        for name, hold in (("queued", queued), ("cached", cached)):
+            with self.subTest(held=name):
+                rt = runtime()
+                app = offline_companion(rt)
+                app.wake = threading.Event()
+                self.assertFalse(app._stale_errors_to_check())
+
+                def check(*_args, app=app, rt=rt, hold=hold, **_kwargs):
+                    hold(app, rt)
+                    return False
+
+                with patch("builtins.print"), \
+                        patch.object(link, "model_server_preflight", side_effect=check), \
+                        patch.object(link, "model_server_identified", return_value=True) as identified:
+                    app._start_preflight()
+                    app.preflight_thread.join(2)
+                    identified.assert_called_once_with(app.args.server, app.args.model)
+                    self.assertTrue(app.preflight_answered)
+                    app.preflight_link_losses = 0
+                    app._finish_preflight(True, True)
+                self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+                self.assertNotIn(self.GAVE_UP, app.status.lines)
+                self.assertIsNone(app.window_held_error)
+
     def test_passed_check_does_not_probe_health(self):
         app = offline_companion(runtime())
         app.wake = threading.Event()
+        app.window_held_error = (LEAD, self.GAVE_UP)  # even with a cause to clear
         with patch.object(link, "model_server_preflight", return_value=True), \
-                patch.object(link, "model_server_answers") as health:
+                patch.object(link, "model_server_identified") as health:
             app._start_preflight()
             app.preflight_thread.join(2)
         health.assert_not_called()
