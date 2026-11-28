@@ -21,6 +21,15 @@ from unittest.mock import ANY, patch
 import opos_gpu_link as link
 from gpu_link_worker import ServerSource, StopRequested, ToolError, checked_reply, proto
 
+# Test-only control key (not a real secret) and the exact spec argv after "adb".
+TEST_CONTROL_KEY = "0123456789abcdef" * 4
+APP_CONTROL_REMOTE = ("run-as os.opos.launcher sh -c 'umask 077 && mkdir -p files && "
+                      "cat > files/opos-control.tmp && mv -f files/opos-control.tmp "
+                      "files/opos-control.key'")
+APP_CONTROL_ARGV = ["-s", "PHONE", "shell", "-T", "run-as", "os.opos.launcher", "sh", "-c",
+                    "'umask 077 && mkdir -p files && cat > files/opos-control.tmp && "
+                    "mv -f files/opos-control.tmp files/opos-control.key'"]
+
 
 class FakeAdb:
     def __init__(self):
@@ -31,6 +40,8 @@ class FakeAdb:
         self.phone_allowed = False
         self.enrol_sent = False
         self.fail_list_once = False
+        self.run_as_fails = False
+        self.pushed = []
 
     def __call__(self, command, **kwargs):
         args = command[1:]
@@ -60,6 +71,10 @@ class FakeAdb:
             body = b'{"state":"pending"}'
             out = (b"HTTP/1.1 202 Accepted\r\nContent-Length: 19\r\n"
                    b"Connection: close\r\n\r\n" + body)
+        elif args == APP_CONTROL_ARGV:
+            if self.run_as_fails:
+                return SimpleNamespace(returncode=1, stdout=b"", stderr=b"run-as: package not debuggable")
+            self.pushed.append(kwargs.get("input"))
         else:
             raise AssertionError(f"unexpected fake adb call: {args}")
         return SimpleNamespace(returncode=0, stdout=out, stderr=b"")
@@ -71,6 +86,9 @@ class FakePC:
 
     def hello(self):
         return None
+
+    def app_control(self):
+        return TEST_CONTROL_KEY
 
     def enrol_request(self):
         return b"fake enrolment request"
@@ -103,6 +121,7 @@ def app_fixture(directory, fake, now):
     app.pending_key = None
     app.session_pc = None
     app.session_launch_failed = False
+    app.app_control_failed = False
     app.preflight_thread = None
     app.preflight_done = None
     app.preflight_cancel = None
@@ -271,7 +290,22 @@ class CompanionTests(unittest.TestCase):
             app.keys.save_first_allow(bytes(range(32)))
             app.detached_at = 42
             app.permission = lambda: self.fail("saved trust must not prompt")
-            with patch.object(link, "authenticated_idle", return_value=True), \
+            order = []
+            real_call = app.bridge.call
+
+            def call(*args, **kwargs):
+                if "run-as" in args:
+                    order.append("push")
+                return real_call(*args, **kwargs)
+
+            def fetch(pc):
+                order.append("fetch")
+                return TEST_CONTROL_KEY
+
+            app.bridge.call = call
+            with patch.object(link, "authenticated_idle",
+                              side_effect=lambda pc: order.append("idle") or True), \
+                    patch.object(link.PC, "app_control", fetch), \
                     patch.object(link, "model_server_listening", return_value=True), \
                     patch.object(link, "model_server_preflight", return_value=True):
                 app._connect()
@@ -280,6 +314,9 @@ class CompanionTests(unittest.TestCase):
             self.assertIsNone(app.detached_at)
             self.assertEqual(app.starts, 1)
             self.assertFalse(any("nc" in args for args, _ in fake.calls))
+            self.assertEqual(order, ["idle", "fetch", "push"])
+            self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
+            self.assertEqual(app.lines[-1], "Ready for questions on the phone.")
 
     def test_headless_first_pair_prints_code_and_saves_only_after_phone_allow(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -312,6 +349,13 @@ class CompanionTests(unittest.TestCase):
             self.assertNotIn("Allow this PC", output.getvalue())
             self.assertNotIn("fake enrolment request", output.getvalue())
             self.assertEqual(sum("nc" in args for args, _ in fake.calls), 1)
+            # Right after the first allow is saved, the launcher gets its key on stdin.
+            run_as = [index for index, (args, _) in enumerate(fake.calls) if "run-as" in args]
+            nc = [index for index, (args, _) in enumerate(fake.calls) if "nc" in args]
+            self.assertEqual(len(run_as), 1)
+            self.assertGreater(run_as[0], nc[0])
+            self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
+            self.assertNotIn(TEST_CONTROL_KEY, output.getvalue())
 
     def test_headless_phone_allow_after_deadline_is_not_accepted(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1424,6 +1468,216 @@ class CompanionTests(unittest.TestCase):
             app.next_try = 1000.0
             app.tick()
             self.assertFalse(app.granted)
+
+
+class SignedWire:
+    """A fake HTTP connection that answers one signed GPU Link request; no socket is opened."""
+
+    def __init__(self, key, status, body, signed=True, mac=None):
+        self.key, self.status, self.body, self.signed, self.mac = key, status, body, signed, mac
+        self.requests = []
+
+    def __call__(self, host, port, timeout=None):
+        wire = self
+
+        class Response:
+            status = wire.status
+            length = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return None
+
+            def getheaders(self):
+                return self.headers
+
+            def getheader(self, name, default=None):
+                return dict(self.headers).get(name, default)
+
+            def read(self, limit):
+                return wire.body
+
+        class Connection:
+            response_class = None
+
+            def request(self, method, target, body=b"", headers=None):
+                wire.requests.append((method, target, dict(headers)))
+                nonce = bytes.fromhex(headers["X-Link-Nonce"])
+                Response.headers = [("Content-Length", str(len(wire.body)))]
+                if wire.signed:
+                    mac = wire.mac or proto.reply_mac(wire.key, nonce, wire.status, "", wire.body)
+                    Response.headers.append(("X-Link-Mac", mac))
+
+            def getresponse(self):
+                return Response()
+
+            def close(self):
+                pass
+
+        return Connection()
+
+
+class AppControlTests(unittest.TestCase):
+    KEY = bytes(range(32))
+
+    def _pc(self, wire):
+        pc = link.PC("127.0.0.1:18767", self.KEY, "OPOS GPU PC")
+        pc.epoch = bytes(16)
+        return pc, patch("gpu_link_worker.http.client.HTTPConnection", wire)
+
+    def test_push_uses_exact_argv_and_key_only_on_stdin(self):
+        fake = FakeAdb()
+        bridge = link.AdbBridge("fake-adb", "PHONE", runner=fake, owner_checker=lambda port, adb: True)
+        bridge.push_app_control(TEST_CONTROL_KEY)
+        self.assertEqual(fake.calls, [(APP_CONTROL_ARGV, (TEST_CONTROL_KEY + "\n").encode())])
+        argv = fake.calls[0][0]
+        # adb joins the arguments after "shell -T" with spaces: the phone runs the spec command.
+        self.assertEqual(" ".join(argv[4:]), APP_CONTROL_REMOTE)
+        self.assertFalse(any(TEST_CONTROL_KEY in part for part in argv))
+
+    def test_push_refuses_a_malformed_key_without_running_adb(self):
+        fake = FakeAdb()
+        bridge = link.AdbBridge("fake-adb", "PHONE", runner=fake, owner_checker=lambda port, adb: True)
+        for bad in (TEST_CONTROL_KEY.upper(), TEST_CONTROL_KEY[:-1], TEST_CONTROL_KEY + "0",
+                    TEST_CONTROL_KEY + "\n", "g" * 64, None, TEST_CONTROL_KEY.encode()):
+            with self.assertRaises(link.CompanionError):
+                bridge.push_app_control(bad)
+        self.assertEqual(fake.calls, [])
+
+    def test_run_as_failure_is_a_retryable_companion_error(self):
+        fake = FakeAdb()
+        fake.run_as_fails = True
+        bridge = link.AdbBridge("fake-adb", "PHONE", runner=fake, owner_checker=lambda port, adb: True)
+        with self.assertRaises(link.RetryLater) as caught:
+            bridge.push_app_control(TEST_CONTROL_KEY)
+        self.assertNotIn(TEST_CONTROL_KEY, str(caught.exception))
+
+    def test_signed_fetch_returns_the_key_after_checking_the_reply_mac(self):
+        wire = SignedWire(self.KEY, 200, proto.dumps({"key": TEST_CONTROL_KEY}))
+        pc, transport = self._pc(wire)
+        with transport:
+            self.assertEqual(pc.app_control(), TEST_CONTROL_KEY)
+        method, target, headers = wire.requests[0]
+        self.assertEqual((method, target), ("GET", "/v1/app-control"))
+        self.assertEqual(headers["X-Link-Pc"], proto.pc_id(self.KEY))
+        self.assertIn("X-Link-Mac", headers)
+
+    def test_fetch_refuses_a_wrong_reply_mac(self):
+        wire = SignedWire(self.KEY, 200, proto.dumps({"key": TEST_CONTROL_KEY}), mac="00" * 32)
+        pc, transport = self._pc(wire)
+        with transport, self.assertRaisesRegex(ToolError, "reply signature"):
+            pc.app_control()
+
+    def test_fetch_refuses_a_key_that_is_not_64_lowercase_hex(self):
+        for value in (TEST_CONTROL_KEY.upper(), TEST_CONTROL_KEY[:-2], TEST_CONTROL_KEY + "00", 7, None):
+            wire = SignedWire(self.KEY, 200, proto.dumps({"key": value}))
+            pc, transport = self._pc(wire)
+            with transport, self.assertRaises((ToolError, link.RetryError)):
+                pc.app_control()
+        extra = SignedWire(self.KEY, 200, proto.dumps({"key": TEST_CONTROL_KEY, "issued": True}))
+        pc, transport = self._pc(extra)
+        with transport, self.assertRaises((ToolError, link.RetryError)):
+            pc.app_control()
+
+    def test_old_host_401_404_and_400_are_refusals(self):
+        cases = (
+            SignedWire(self.KEY, 401, b"", signed=False),
+            SignedWire(self.KEY, 404, proto.dumps({"error": "request"})),
+            SignedWire(self.KEY, 400, proto.dumps({"error": "request"})),
+            SignedWire(self.KEY, 429, proto.dumps({"error": "rate"})),
+        )
+        for wire in cases:
+            pc, transport = self._pc(wire)
+            with transport, self.assertRaises((ToolError, link.RetryError)):
+                pc.app_control()
+
+    def test_route_is_in_the_companion_protocol_copy(self):
+        self.assertEqual(proto.parse_target("GET", "/v1/app-control"), ("app_control",))
+        with self.assertRaises(proto.ProtoError):
+            proto.parse_target("POST", "/v1/app-control")
+
+    def _saved_key_connect(self, directory, fake, fetch):
+        app = app_fixture(directory, fake, [100.0])
+        app.status = link.ConsoleStatus()
+        app.keys.save_first_allow(self.KEY)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output), \
+                patch.object(link, "authenticated_idle", return_value=True), \
+                patch.object(link.PC, "app_control", fetch), \
+                patch.object(link, "model_server_listening", return_value=True), \
+                patch.object(link, "model_server_preflight", return_value=True):
+            app._connect()
+            finish_preflight(app)
+        return app, output.getvalue()
+
+    def test_push_failure_shows_one_status_line_and_answering_continues(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.run_as_fails = True
+            app, printed = self._saved_key_connect(directory, fake, lambda pc: TEST_CONTROL_KEY)
+            self.assertTrue(app.online)
+            self.assertEqual(app.starts, 1)
+            self.assertEqual(printed.count(link.APP_CONTROL_WARNING), 1)
+            self.assertEqual(link.APP_CONTROL_WARNING,
+                             "Phone app could not get its pairing key; Allow and Forget on the "
+                             "phone will not work until it does.")
+            self.assertNotIn(TEST_CONTROL_KEY, printed)
+
+    def test_old_host_refusal_shows_the_status_line_and_skips_the_push(self):
+        def refused(pc):
+            raise link.RejectedError("signed request refused")
+
+        def old_route(pc):
+            raise ToolError("phone app pairing key unavailable")
+
+        for fetch in (refused, old_route):
+            with tempfile.TemporaryDirectory() as directory:
+                fake = FakeAdb()
+                fake.state = "device"
+                app, printed = self._saved_key_connect(directory, fake, fetch)
+                self.assertTrue(app.online)
+                self.assertEqual(app.starts, 1)
+                self.assertIn(link.APP_CONTROL_WARNING, printed)
+                self.assertFalse(any("run-as" in args for args, _ in fake.calls))
+
+    def _ready_status(self, launch_failed, control_failed):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            app = app_fixture(directory, fake, [100.0])
+            app.session_pc = SimpleNamespace()
+            app.session_launch_failed = launch_failed
+            app.app_control_failed = control_failed
+            app.preflight_result = True
+            app.preflight_done = threading.Event()
+            app.preflight_done.set()
+            app.preflight_cancel = threading.Event()
+            app.preflight_thread = SimpleNamespace(join=lambda timeout: None)
+            app._finish_preflight(True, forward_ok=True)
+            self.assertTrue(app.online)
+            return app.lines[-1]
+
+    def test_launch_recovery_instruction_outranks_the_pairing_key_warning(self):
+        recovery = "Ready. Open GPU Link from the phone notification."
+        self.assertEqual(self._ready_status(True, True), recovery)
+        self.assertEqual(self._ready_status(True, False), recovery)
+        self.assertEqual(self._ready_status(False, True), link.APP_CONTROL_WARNING)
+        self.assertEqual(self._ready_status(False, False), "Ready for questions on the phone.")
+
+    def test_reconnect_after_failure_clears_the_warning(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.run_as_fails = True
+            app, _ = self._saved_key_connect(directory, fake, lambda pc: TEST_CONTROL_KEY)
+            self.assertTrue(app.app_control_failed)
+            fake.run_as_fails = False
+            app._deliver_app_control(SimpleNamespace(app_control=lambda: TEST_CONTROL_KEY))
+            self.assertFalse(app.app_control_failed)
+            self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
 
 
 class FanoutTests(unittest.TestCase):
