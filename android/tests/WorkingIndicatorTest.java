@@ -59,6 +59,12 @@ public final class WorkingIndicatorTest {
         spanRanges("Working..", 0, new int[0][]);
         spanRanges("", 0, new int[0][]);
         spanRanges(null, 0, new int[0][]);
+        equal("Working" + WorkingIndicator.DOTS, WorkingIndicator.DISPLAY);
+        // setWorkingText normalises its line with shownLine before styling it, so a null line
+        // becomes empty text with no bullet or dot spans rather than a crash.
+        equal("", WorkingIndicator.shownLine(null));
+        equal("● Working...", WorkingIndicator.shownLine("● Working..."));
+        spanRanges(WorkingIndicator.shownLine(null), 0, new int[0][]);
         equal(0, WorkingIndicator.bulletEnd(" ● Working..."));
         equal(0, WorkingIndicator.bulletEnd("• Working..."));
         equal(-1, WorkingIndicator.firstDot("● Working…"));

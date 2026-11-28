@@ -1,5 +1,6 @@
 package os.opos.launcher;
 
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -13,9 +14,7 @@ import org.w3c.dom.NodeList;
 public final class CompactHeaderStatusTest {
     public static void main(String[] args) throws Exception {
         // The real gpu_paused string, read from strings.xml as AnswerFailureLabelTest does.
-        Document strings = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
-                Files.newInputStream(Path.of("app/src/main/res/values/strings.xml")));
-        String paused = string(strings, "gpu_paused");
+        String paused = string(Path.of("app/src/main/res/values/strings.xml"), "gpu_paused");
         equal("This phone: Working... · MacBook: Paused",
                 CompactHeaderStatus.line("This phone", "Streaming…", "MacBook",
                         paused, paused));
@@ -39,7 +38,11 @@ public final class CompactHeaderStatusTest {
         System.out.println("CompactHeaderStatusTest: OK");
     }
 
-    private static String string(Document document, String name) {
+    private static String string(Path file, String name) throws Exception {
+        Document document;
+        try (InputStream in = Files.newInputStream(file)) {
+            document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in);
+        }
         NodeList nodes = document.getElementsByTagName("string");
         for (int i = 0; i < nodes.getLength(); i++) {
             Element element = (Element) nodes.item(i);
