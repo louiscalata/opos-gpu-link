@@ -418,6 +418,13 @@ def hello_body(label: str, epoch: bytes, *, proto_version: int = 1) -> bytes:
     return dumps({"proto": proto_version, "label": label, "epoch": epoch.hex()})
 
 
+def app_control_body(key: str) -> bytes:
+    """Encode the launcher control key for the signed app-control reply."""
+    if not isinstance(key, str) or len(key) != 2 * KEY_BYTES or unhex(key, KEY_BYTES) is None:
+        raise ProtoError("request")
+    return dumps({"key": key})
+
+
 def status_reply(cancel: bytes | None, *, proto_version: int = 1) -> bytes:
     """Include signed capability confirmation only for an opted-in peer."""
     if type(proto_version) is not int or proto_version not in (1, PROTO):

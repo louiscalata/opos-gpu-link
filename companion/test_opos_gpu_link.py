@@ -1643,6 +1643,30 @@ class AppControlTests(unittest.TestCase):
                 self.assertIn(link.APP_CONTROL_WARNING, printed)
                 self.assertFalse(any("run-as" in args for args, _ in fake.calls))
 
+    def _ready_status(self, launch_failed, control_failed):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            app = app_fixture(directory, fake, [100.0])
+            app.session_pc = SimpleNamespace()
+            app.session_launch_failed = launch_failed
+            app.app_control_failed = control_failed
+            app.preflight_result = True
+            app.preflight_done = threading.Event()
+            app.preflight_done.set()
+            app.preflight_cancel = threading.Event()
+            app.preflight_thread = SimpleNamespace(join=lambda timeout: None)
+            app._finish_preflight(True, forward_ok=True)
+            self.assertTrue(app.online)
+            return app.lines[-1]
+
+    def test_launch_recovery_instruction_outranks_the_pairing_key_warning(self):
+        recovery = "Ready. Open GPU Link from the phone notification."
+        self.assertEqual(self._ready_status(True, True), recovery)
+        self.assertEqual(self._ready_status(True, False), recovery)
+        self.assertEqual(self._ready_status(False, True), link.APP_CONTROL_WARNING)
+        self.assertEqual(self._ready_status(False, False), "Ready for questions on the phone.")
+
     def test_reconnect_after_failure_clears_the_warning(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()

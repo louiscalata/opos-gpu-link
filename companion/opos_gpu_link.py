@@ -1681,10 +1681,12 @@ class Companion:
                 self.detached_at = None
                 self.retry_delay = 3
                 self.preflight_link_losses = 0
-                self.status.set(APP_CONTROL_WARNING if getattr(self, "app_control_failed", False) else
-                                "Ready for questions on the phone."
-                                if not self.session_launch_failed else
-                                "Ready. Open GPU Link from the phone notification.")
+                # The recovery instruction outranks the pairing-key warning: without it
+                # the user cannot reach the app at all.
+                self.status.set("Ready. Open GPU Link from the phone notification."
+                                if self.session_launch_failed else
+                                APP_CONTROL_WARNING if getattr(self, "app_control_failed", False) else
+                                "Ready for questions on the phone.")
             return
         if not forward_ok:
             # The forward disappeared while the one-token check ran, whether it
