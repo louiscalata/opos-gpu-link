@@ -1123,23 +1123,46 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+_SIDECAR_FORMAT = "v2"
+
+
+def _verified_token(sha256: str, st) -> str:
+    """What a sidecar records about a file that passed a full SHA-256 check.
+
+    Device, inode, size, mtime and ctime together. A process can set mtime back with
+    utime(), but it cannot set ctime back: any write, utime() or rename moves ctime
+    forward, so a swapped file no longer matches and is rehashed in full.
+    Limit: on Windows st_ctime is the creation time, which a rewrite in place does
+    not change, so there the sidecar is only as strong as size + mtime + file index.
+    """
+    return (f"{_SIDECAR_FORMAT} {sha256} {st.st_dev} {st.st_ino} {st.st_size} "
+            f"{st.st_mtime_ns} {st.st_ctime_ns}")
+
+
 def verified_file(path: Path, sha256: str) -> bool:
-    """True if the file matches the pin. A sidecar remembers a past full check."""
+    """True if the file matches the pin. A sidecar remembers a past full check.
+
+    The full hash is skipped only when the sidecar matches the file's current identity
+    exactly (see _verified_token). Any other sidecar, including one written by an older
+    version, causes one full rehash, and the sidecar is then rewritten.
+    """
     try:
         st = path.stat()
     except OSError:
         return False
     side = _sidecar(path)
-    token = f"{sha256} {st.st_size} {st.st_mtime_ns}"
+    token = _verified_token(sha256, st)
     try:
-        if side.read_text() == token:
+        if not side.is_symlink() and side.read_text() == token:
             return True
     except OSError:
         pass
     if sha256_file(path) != sha256:
         return False
     try:
-        side.write_text(token)
+        # Only remember the check if the file did not change while it was being read.
+        if _verified_token(sha256, path.stat()) == token and not side.is_symlink():
+            side.write_text(token)
     except OSError:
         pass
     return True
