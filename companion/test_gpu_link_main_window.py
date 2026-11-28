@@ -217,6 +217,7 @@ class MainWindowTests(unittest.TestCase):
         )
         app = link.Companion.__new__(link.Companion)
         app.online, app.status, app.main_window = True, status, window
+        app.window_held_error = None
         app._refresh_main_window()
         self.assertEqual(window["link_state"].get(), "USB-C\nConnected")
         self.assertEqual(window["link_label"].options["fg"], link.DIALOG_SUCCESS)
@@ -253,6 +254,8 @@ class MainWindowTests(unittest.TestCase):
         self.assertIsNone(window["error_label"].grid_options)
         status.set(link.PHONE_PAUSED)
         app.window_held_error = None
+        app.window_extra_errors = {}
+        app.preflight_answered = False
         app._refresh_main_window()
         self.assertEqual(window["error_state"].get(), "")
         self.assertIsNone(window["error_label"].grid_options)

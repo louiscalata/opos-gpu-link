@@ -122,6 +122,8 @@ def app_fixture(directory, fake, now):
     app.session_pc = None
     app.session_launch_failed = False
     app.window_held_error = None
+    app.window_extra_errors = {}
+    app.preflight_answered = False
     app.app_control_failed = False
     app.app_control_thread = None
     app.app_control_done = None
@@ -1453,6 +1455,8 @@ class CompanionTests(unittest.TestCase):
         app.preflight_cancel = None
         app.session_pc = None
         app.window_held_error = None
+        app.window_extra_errors = {}
+        app.preflight_answered = False
         app.retry_delay = 3
         app.granted = True
         app.detached_at = None
