@@ -265,6 +265,105 @@ class HeldErrorsWithoutSession(unittest.TestCase):
         self.assertEqual(no_errors.status.lines, [])
 
 
+class NotingRecorder(Recorder):
+    """Records the current status and separate printed lines in one ordered log."""
+
+    def __init__(self):
+        super().__init__()
+        self.log = []
+
+    def set(self, message):
+        super().set(message)
+        self.log.append(("status", message))
+
+    def note(self, message):
+        self.log.append(("note", message))
+
+    def notes(self):
+        return [message for kind, message in self.log if kind == "note"]
+
+
+class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
+    PENDING = HeldErrorsWithoutSession.PENDING
+    GAVE_UP = HeldErrorsWithoutSession.GAVE_UP
+    PAUSED = "Phone paused. Replug or allow USB access to resume."
+    USB_LOST = "USB link lost during pairing. Replug to retry."
+
+    def noting_companion(self, rt):
+        app = offline_companion(rt)
+        app.status = NotingRecorder()
+        return app
+
+    def test_unplugged_phone_prints_the_gave_up_error_once_after_phone_paused(self):
+        rt = runtime()
+        gave_up_while_unlistened(rt)
+        app = self.noting_companion(rt)
+        app.bridge.authorized.return_value = False  # unplugged or awaiting USB authorization
+        app.tick()
+        app.tick()
+        self.assertEqual(app.status.log[:3], [("status", self.PAUSED), ("note", self.PENDING),
+                                              ("note", self.GAVE_UP)])
+        self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])  # no duplicate
+        self.assertEqual(app.status.lines[-1], self.PAUSED)  # the step to follow stays current
+        self.assertEqual(rt.held_events, [])
+
+    def test_gave_up_while_unplugged_prints_on_the_next_tick(self):
+        rt = runtime()
+        app = self.noting_companion(rt)
+        app.bridge.authorized.return_value = False
+        app.tick()
+        self.assertEqual(app.status.notes(), [])
+        gave_up_while_unlistened(rt)  # the watchdog gives up while the phone is still away
+        rt._notify({"lane": "g1", "status": "restarted", "revision": 0})
+        app.tick()
+        self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])
+        self.assertEqual(app.status.lines[-1], self.PAUSED)
+        self.assertEqual([e["status"] for e in rt.held_events], ["restarted"])  # for the next session
+
+    def test_usb_loss_during_pairing_stays_the_status_and_error_prints_separately(self):
+        rt = runtime()
+        gave_up_while_unlistened(rt)
+        app = self.noting_companion(rt)
+        lost = link.RetryLater(self.USB_LOST)
+        with patch.object(app, "_connect", side_effect=lost):
+            app.tick()
+            app.next_try = 0
+            app.tick()
+        self.assertEqual(app.status.log[-1], ("status", self.USB_LOST))
+        first = app.status.log.index(("status", self.USB_LOST))
+        self.assertEqual(app.status.log[first + 1:first + 3],
+                         [("note", self.PENDING), ("note", self.GAVE_UP)])
+        self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])  # printed once
+        self.assertEqual(rt.held_events, [])
+
+    def test_model_server_retry_still_names_the_cause_as_status(self):
+        rt = runtime()
+        gave_up_while_unlistened(rt)
+        app = self.noting_companion(rt)
+        with patch.object(app, "_connect", side_effect=link.RetryLater(link.MODEL_SERVER_UNAVAILABLE)):
+            app.tick()
+        self.assertEqual(app.status.notes(), [])
+        self.assertEqual(app.status.lines[-1], self.GAVE_UP)
+
+    def test_console_note_prints_without_changing_the_status(self):
+        status = link.ConsoleStatus()
+        with patch("builtins.print") as printed:
+            status.set(self.USB_LOST)
+            status.note(self.GAVE_UP)
+            status.set(self.USB_LOST)  # still current: not printed again
+        self.assertEqual([c.args[0] for c in printed.call_args_list],
+                         ["GPU Link: " + self.USB_LOST, "GPU Link: " + self.GAVE_UP])
+        self.assertEqual(status.last, self.USB_LOST)
+
+    def test_window_status_without_note_prints_the_line_to_the_terminal(self):
+        app = link.Companion.__new__(link.Companion)
+        app.status = Recorder()
+        with patch("builtins.print") as printed:
+            app._note(self.GAVE_UP)
+        printed.assert_called_once_with("GPU Link: " + self.GAVE_UP, flush=True)
+        self.assertEqual(app.status.lines, [])
+
+
 class ReplayedFallbackAdvertisement(unittest.TestCase):
     EXTRA = [dict(id="g1", label="Granite 4.1 3B", maker="IBM", gpu=None)]
 

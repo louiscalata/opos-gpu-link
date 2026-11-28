@@ -1030,6 +1030,9 @@ def join_within(threads, budget, skip=None, clock=time.monotonic):
         thread.join(max(0.0, deadline - clock()))
 
 
+MODEL_SERVER_UNAVAILABLE = "Error: Model server unavailable. Start it; GPU Link will retry."
+
+
 class ConsoleStatus:
     """Print only deduplicated companion-owned status messages."""
 
@@ -1040,6 +1043,10 @@ class ConsoleStatus:
         if message != self.last:
             print("GPU Link: " + message, flush=True)
             self.last = message
+
+    def note(self, message: str) -> None:
+        """Print a separate line and keep the current status as it is."""
+        print("GPU Link: " + message, flush=True)
 
 
 def presenter_error(error: Exception) -> str:
@@ -1355,11 +1362,21 @@ class Companion:
             return line + " GPU not rechecked after recovery."
         return line
 
-    def _show_held_runtime_errors(self) -> None:
+    def _note(self, line: str) -> None:
+        """Print a line without replacing the current status (e.g. a USB recovery step)."""
+        note = getattr(self.status, "note", None)
+        if callable(note):
+            note(line)
+        else:  # the window's status variable holds one line; the terminal gets the extra one
+            print("GPU Link: " + line, flush=True)
+
+    def _show_held_runtime_errors(self, replace_status: bool = True) -> None:
         """Show model-server errors the runtime holds because no session is listening.
 
         Until the model check passes no session subscribes, so a watchdog that gave
-        up on a server that stays down would otherwise never be reported.
+        up on a server that stays down would otherwise never be reported. With
+        replace_status False the errors print as separate lines and the current
+        status (an unplugged phone, a USB step) stays the instruction to follow.
         """
         take = getattr(getattr(self.args, "runtime", None), "take_held_through_last", None)
         if not callable(take):
@@ -1369,7 +1386,7 @@ class Companion:
         for event in take(is_error):
             line = runtime_event_line(event)
             if line:
-                self.status.set(line)
+                (self.status.set if replace_status else self._note)(line)
 
     def _refresh_advertisement(self) -> None:
         """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
@@ -1608,7 +1625,7 @@ class Companion:
         if self.session_pc is not None and (
                 forward_ok if forward_ok is not None else self.bridge.forward_present()):
             if not model_server_listening(self.args.server):
-                raise RetryLater("Error: Model server unavailable. Start it; GPU Link will retry.")
+                raise RetryLater(MODEL_SERVER_UNAVAILABLE)
             self._start_preflight()
             return
         self.session_pc = None
@@ -1685,7 +1702,7 @@ class Companion:
         self.session_pc = pc
         self.session_launch_failed = launch_failed
         if not model_server_listening(self.args.server):
-            raise RetryLater("Error: Model server unavailable. Start it; GPU Link will retry.")
+            raise RetryLater(MODEL_SERVER_UNAVAILABLE)
         self._start_preflight()
 
     def _push_app_control_once(self, pc) -> bool:
@@ -1937,11 +1954,15 @@ class Companion:
                 elif not forward_ok:
                     self.status.set("USB link lost. Reconnecting.")
                 elif not server_ok:
-                    self.status.set("Error: Model server unavailable. Start it; GPU Link will retry.")
+                    self.status.set(MODEL_SERVER_UNAVAILABLE)
                 else:
                     self.status.set("Answer stopped. Retrying.")
                 self.next_try = self.clock() + 2
                 self.retry_delay = 3
+            if not present:
+                # No session listens while the phone is away, so a watchdog that gave up
+                # would stay hidden behind "Phone paused" until the next replug.
+                self._show_held_runtime_errors(replace_status=False)
             self._finish_preflight(present, probe[1] if probe is not None else None)
             self._retry_app_control()
             if not present:
@@ -1965,7 +1986,9 @@ class Companion:
             if self.session_pc is None:
                 self.bridge.remove_own_forward()
             self.status.set(str(error))
-            self._show_held_runtime_errors()  # e.g. the lead server stays down after the watchdog gave up
+            # e.g. the lead server stays down after the watchdog gave up. Its error names the
+            # cause of a model-server retry; any other retry (a USB loss) keeps its own step.
+            self._show_held_runtime_errors(replace_status=str(error) == MODEL_SERVER_UNAVAILABLE)
             self._schedule_retry()
         except CompanionError as error:
             self._stop_worker()
