@@ -4,7 +4,7 @@ package os.opos.launcher;
 final class WorkingIndicator {
     static final long CYCLE_MS = 1200L;
     static final int DOT_COUNT = 3;
-    static final String DISPLAY = "Working...";
+    static final String DISPLAY = "Working…";
     private static final float TAU = (float) (2.0 * Math.PI);
 
     private WorkingIndicator() {}

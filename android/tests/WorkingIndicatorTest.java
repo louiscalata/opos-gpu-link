@@ -10,15 +10,15 @@ public final class WorkingIndicatorTest {
                 "Ready to ask", "Not asked this time", "streaming"}) {
             check(!WorkingIndicator.working(s), "not working: " + s);
         }
-        equal("● Working...", WorkingIndicator.line("Streaming…"));
-        equal("● Working...", WorkingIndicator.line("Thinking…"));
+        equal("● Working…", WorkingIndicator.line("Streaming…"));
+        equal("● Working…", WorkingIndicator.line("Thinking…"));
         equal("", WorkingIndicator.line("Stopped"));
         equal("", WorkingIndicator.count(0));
         equal("", WorkingIndicator.count(-4));
         equal(" · 1 word", WorkingIndicator.count(1));
         equal(" · 312 words", WorkingIndicator.count(312));
-        equal("Working...", WorkingIndicator.display("Streaming…"));
-        equal("Working...", WorkingIndicator.display("Thinking…"));
+        equal("Working…", WorkingIndicator.display("Streaming…"));
+        equal("Working…", WorkingIndicator.display("Thinking…"));
         equal("Paused", WorkingIndicator.display("Paused"));
         equal("Working", WorkingIndicator.spoken("  Streaming…  ", 0));
         equal("Working, 1 word", WorkingIndicator.spoken("Streaming…", 1));

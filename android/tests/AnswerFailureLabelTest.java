@@ -29,11 +29,17 @@ public final class AnswerFailureLabelTest {
         equal("Stopped early. Here is what it wrote.", string(strings, "phone_failed_partial"));
         equal("Stopped early. Here is what it sent.", string(strings, "gpu_failed_partial"));
         equal("Could not finish on this phone. Try again.", string(strings, "phone_failed"));
-        equal("Could not finish on the computer. Try again.", string(strings, "gpu_failed"));
+        equal("Could not finish on the PC. Try again.", string(strings, "gpu_failed"));
         equal("Could not read answer · Retry", string(strings, "answer_garbled"));
-        // The fallback wording remains safe before the computer's name arrives.
+        // Before the computer's name arrives the wording stays neutral; a Mac is never a PC.
         equal("Could not finish on the computer. Try again.",
+                ComputerWords.apply(string(strings, "gpu_failed"), ComputerWords.COMPUTER));
+        equal("Could not finish on the MacBook. Try again.",
                 ComputerWords.apply(string(strings, "gpu_failed"), "MacBook"));
+        equal("Paused. Resumes when the computer is back.",
+                ComputerWords.apply(string(strings, "gpu_paused"), ComputerWords.COMPUTER));
+        equal("Paused. Resumes when the Mac is back.",
+                ComputerWords.apply(string(strings, "gpu_paused"), "Mac"));
         equal("Connect the MacBook by USB-C, compare its 6-digit code, then tap Allow on the phone.",
                 ComputerWords.apply(string(strings, "info_replace_pc_steps"), "MacBook"));
         if (string(strings, "info_replace_pc_steps").contains("NVIDIA"))
