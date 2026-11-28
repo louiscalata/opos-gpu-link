@@ -94,7 +94,20 @@ Before it loads a model, the companion runs `llama-server --version`. If that fa
 - **Intel Mac without AVX** — the official macOS x64 llama.cpp cannot start there. The Intel Mac bundle carries GPU Link's own no-AVX llama.cpp build and checks it against its pinned SHA-256 before use. If the Mac's graphics card is not one GPU Link has verified, the companion uses the CPU with a smaller model. When you run from this checkout instead of the bundle, that build is not included.
 - **Any other computer** — set `OPOS_LLAMA_SERVER` to the full path of a `llama-server` built for this computer, then start the companion again. When it is set, the companion uses that file instead of its bundled or downloaded runtime.
 
-To make an Intel Mac bundle, run `pack_noavx_vulkan.py --pins gpu_link_pins.py` once on an Intel Mac that built llama.cpp so it writes the complete pin, including the SHA-256 of every file, into `gpu_link_pins.py`. The summary it prints leaves out that file list, so do not paste it by hand; if you need to copy the pin, use `pin.json` in the `--out` folder. Then pass the archive to `build_bundle.py --noavx-vulkan`.
+To make an Intel Mac bundle, run `pack_noavx_vulkan.py` once on an Intel Mac that built `llama.cpp` so it writes the complete pin, including the SHA-256 of every file, into `gpu_link_pins.py`.
+
+```sh
+python pack_noavx_vulkan.py \
+  --build ~/src/llama.cpp/build-vulkan/bin \
+  --sdk ~/VulkanSDK/macOS \
+  --llama-src ~/src/llama.cpp \
+  --out ~/gpulink-macpro-zero-setup/artifact \
+  --pins gpu_link_pins.py
+```
+
+Replace the paths with your own.
+
+The summary it prints leaves out that file list, so do not paste it by hand; if you need to copy the pin, use `pin.json` in the `--out` folder. Then pass the archive to `build_bundle.py --noavx-vulkan`.
 
 ## Checks
 
