@@ -108,6 +108,14 @@ public final class UiPaletteTest {
         equal(UiPalette.Tone.OK, UiPalette.tone("PC and Phone finished together"));
         equal(UiPalette.Tone.OK, UiPalette.tone("PC finished first by 49.9 s · includes pause"));
         equal(UiPalette.Tone.NEUTRAL, UiPalette.tone("Getting the PC GPU ready…"));
+        // Waiting is never green, whatever the computer is called.
+        for (String noun : new String[] {"PC", "Mac", "MacBook", "computer"}) {
+            String line = ComputerWords.apply("Getting the PC GPU ready…", noun);
+            equal(UiPalette.Tone.NEUTRAL, UiPalette.tone(line));
+        }
+        equal(UiPalette.Tone.NEUTRAL, UiPalette.tone("Getting the Mac GPU ready…"));
+        equal(UiPalette.Tone.NEUTRAL, UiPalette.tone("Getting the MacBook GPU ready…"));
+        equal(UiPalette.Tone.NEUTRAL, UiPalette.tone("Getting ready"));
         equal(UiPalette.Tone.NEUTRAL, UiPalette.tone("Streaming…"));
         equal(UiPalette.Tone.NEUTRAL, UiPalette.tone("Retry"));
         equal(UiPalette.Tone.ERROR, UiPalette.toneFromStatus("FAILED", false));
