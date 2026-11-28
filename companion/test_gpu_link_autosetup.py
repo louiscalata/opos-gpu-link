@@ -313,17 +313,147 @@ class RuntimeAndGpuVerify(unittest.TestCase):
                 self.assertNotIn("Traceback", output.getvalue())
         self.assertEqual(a.arguments(["--port", "65526"]).port, 65526)
 
-    def test_extract_rejects_path_traversal(self):
-        with tempfile.TemporaryDirectory() as d:
-            archive = Path(d) / "bad.tar.gz"
-            with tarfile.open(archive, "w:gz") as t:
-                data = b"x"
-                info = tarfile.TarInfo("../escape")
+    def test_extract_rejects_unsafe_tar_members_before_either_extraction_path(self):
+        for fallback in (False, True):
+            cases = (
+                ("symlink escape", "lib/alias", tarfile.SYMTYPE, "../../escape"),
+                ("hardlink escape", "alias", tarfile.LNKTYPE, "../escape"),
+                ("absolute path", None, tarfile.REGTYPE, ""),
+                ("parent path", "../escape", tarfile.REGTYPE, ""),
+                ("absolute link", "alias", tarfile.SYMTYPE, None),
+                ("device", "device", tarfile.CHRTYPE, ""),
+                ("fifo", "fifo", tarfile.FIFOTYPE, ""),
+            )
+            for label, name, kind, link in cases:
+                with self.subTest(fallback=fallback, member=label), tempfile.TemporaryDirectory() as d:
+                    root = Path(d)
+                    target = root / "out"
+                    name = name or str(target / "absolute")
+                    link = str(target / "safe") if link is None else link
+                    archive = root / "bad.tar.gz"
+                    _write_test_tar(archive, (("safe", tarfile.REGTYPE, ""), (name, kind, link)))
+                    calls = []
+                    with _track_extractall(calls, fallback), self.assertRaisesRegex(RuntimeError, "unsafe"):
+                        a.extract(archive, target)
+                    self.assertEqual(calls, [])
+                    self.assertFalse((target / "safe").exists())
+                    self.assertFalse((root / "escape").exists())
+
+    def test_extract_keeps_safe_files_and_links_on_both_python_paths(self):
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                target = root / "out"
+                archive = root / "good.tar.gz"
+                _write_test_tar(archive, (("lib", tarfile.DIRTYPE, ""),
+                                          ("lib/file", tarfile.REGTYPE, ""),
+                                          ("alias", tarfile.SYMTYPE, "lib/file"),
+                                          ("nested", tarfile.DIRTYPE, ""),
+                                          ("nested/alias", tarfile.SYMTYPE, "../lib/file")))
+                calls = []
+                with _track_extractall(calls, fallback), patch.object(a.platform, "system", return_value="Linux"):
+                    a.extract(archive, target)
+                self.assertEqual(calls, ["filter", "fallback"] if fallback else ["filter"])
+                self.assertEqual((target / "lib/file").read_bytes(), b"safe")
+                self.assertEqual((target / "alias").read_bytes(), b"safe")
+                self.assertEqual((target / "nested/alias").read_bytes(), b"safe")
+
+    def test_extract_allows_repeated_link_when_path_advances(self):
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                target = root / "out"
+                archive = root / "good.tar.gz"
+                _write_test_tar(archive, (("a", tarfile.SYMTYPE, "."),
+                                          ("a/a/file", tarfile.REGTYPE, "")))
+                calls = []
+                with _track_extractall(calls, fallback):
+                    a.extract(archive, target)
+                self.assertEqual(calls, ["filter", "fallback"] if fallback else ["filter"])
+                self.assertEqual((target / "a/a/file").read_bytes(), b"safe")
+
+    def test_extract_rejects_two_link_cycle_before_extraction(self):
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                target = root / "out"
+                archive = root / "bad.tar.gz"
+                _write_test_tar(archive, (("a", tarfile.SYMTYPE, "b"),
+                                          ("b", tarfile.SYMTYPE, "a")))
+                calls = []
+                with _track_extractall(calls, fallback), self.assertRaisesRegex(RuntimeError, "unsafe link in archive"):
+                    a.extract(archive, target)
+                self.assertEqual(calls, [])
+                self.assertFalse((target / "a").is_symlink())
+                self.assertFalse((target / "b").is_symlink())
+
+    def test_extract_rejects_links_that_escape_after_archive_links_are_created(self):
+        cases = (
+            (("dir/link", tarfile.SYMTYPE, ".."),
+             ("dir/link/../escape", tarfile.REGTYPE, "")),
+            (("alias", tarfile.SYMTYPE, "dir/link/../escape"),
+             ("dir/link", tarfile.SYMTYPE, "..")),
+        )
+        for fallback in (False, True):
+            for members in cases:
+                with self.subTest(fallback=fallback, members=members), tempfile.TemporaryDirectory() as d:
+                    root = Path(d)
+                    archive = root / "bad.tar.gz"
+                    _write_test_tar(archive, members)
+                    calls = []
+                    with _track_extractall(calls, fallback), self.assertRaisesRegex(RuntimeError, "unsafe"):
+                        a.extract(archive, root / "out")
+                    self.assertEqual(calls, [])
+                    self.assertFalse((root / "escape").exists())
+
+    def test_extract_rejects_hardlinks_even_when_their_paths_look_safe(self):
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                archive = root / "bad.tar.gz"
+                _write_test_tar(archive, (("safe", tarfile.REGTYPE, ""),
+                                          ("dir/target", tarfile.SYMTYPE, "../safe"),
+                                          ("copy", tarfile.LNKTYPE, "dir/target")))
+                calls = []
+                with _track_extractall(calls, fallback), self.assertRaisesRegex(RuntimeError, "unsafe member"):
+                    a.extract(archive, root / "out")
+                self.assertEqual(calls, [])
+                self.assertFalse((root / "out/safe").exists())
+
+
+def _write_test_tar(archive, members):
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as t:
+        for name, kind, link in members:
+            info = tarfile.TarInfo(name)
+            info.type = kind
+            info.linkname = link
+            if kind == tarfile.DIRTYPE:
+                info.mode = 0o755
+            if kind == tarfile.REGTYPE:
+                data = b"safe"
                 info.size = len(data)
                 t.addfile(info, io.BytesIO(data))
-            with self.assertRaises(RuntimeError):
-                a.extract(archive, Path(d) / "out")
-            self.assertFalse((Path(d) / "escape").exists())
+            else:
+                t.addfile(info)
+    archive.write_bytes(buffer.getvalue())
+
+
+@contextlib.contextmanager
+def _track_extractall(calls, fallback):
+    original = tarfile.TarFile.extractall
+
+    def extractall(self, *args, **kwargs):
+        if "filter" in kwargs:
+            calls.append("filter")
+            if fallback:
+                raise TypeError("unexpected keyword argument 'filter'")
+        else:
+            calls.append("fallback")
+        return original(self, *args, **kwargs)
+
+    with patch.object(tarfile.TarFile, "extractall", extractall):
+        yield
 
 
 class PhoneDetection(unittest.TestCase):
