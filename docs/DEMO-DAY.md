@@ -32,7 +32,7 @@ Ask on a Galaxy Z Flip 6. Each ready model writes on its own newspaper-style car
 
 ## If something goes wrong
 
-- **Cable comes out:** The MacBook answer pauses with its text saved; phone answers can continue. Replug while the companion runs to continue. Later wording may differ.
+- **Cable comes out:** The MacBook answer pauses with its text saved; phone answers can continue. Replug while the companion runs to continue.
 - **Home screen after an update:** Open the app from its icon.
 - **A model will not start:** Check the MacBook's model file, the program that runs it, and the model name shown at startup. Offline setup cannot fetch missing files. For a missing phone pool card, check the full app and local phone model files. See [computer setup](../companion/SETUP.md).
 - **Need to stop an answer:** Tap **Stop** on the phone; wait for the cards to settle.
