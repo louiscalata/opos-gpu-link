@@ -2,6 +2,8 @@
 
 Galaxy Z Flip 6, USB-C data cable, Apple-silicon MacBook, desktop companion. Complete these checks in one sitting. Start the phone service and companion using the [quick start](README.md#quick-start). Keep the companion running through cable pulls.
 
+For the five-minute audience sequence, use the [one-page demo guide](docs/DEMO-DAY.md).
+
 In a second Mac terminal, set `ADB` to the exact adb executable the companion uses, for example `ADB=/absolute/path/to/adb`. Use `ADB=$(command -v adb)` only if it finds that same executable. Check with `"$ADB" version`. Run `"$ADB" devices -l` and confirm one authorized phone. A mismatched adb can restart the server. Repeat this setup on a second computer. Leave the ADB server and app data alone.
 
 Write local clock times. Mark each row **PASS**, **FAIL**, or **NOT_RUN** only after observing it. Add a short reason for a failure or an unavailable lane. The stand-alone phone service does not provide the `m1`–`m4` pool. Those checks need the full OPOS phone app with ready local models.
