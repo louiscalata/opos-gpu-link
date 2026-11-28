@@ -246,6 +246,7 @@ def parse_target(method: str, target: str) -> tuple:
         ("POST", "/v1/enrol", "enrol"),
         ("POST", "/v1/status", "status"),
         ("POST", "/v1/advertise", "advertise"),
+        ("GET", "/v1/app-control", "app_control"),
     ):
         if method == verb and target == path:
             return (kind,)
@@ -415,6 +416,13 @@ def hello_body(label: str, epoch: bytes, *, proto_version: int = 1) -> bytes:
     if not valid_label(label) or not isinstance(epoch, bytes) or len(epoch) != EPOCH_BYTES:
         raise ProtoError("request")
     return dumps({"proto": proto_version, "label": label, "epoch": epoch.hex()})
+
+
+def app_control_body(key: str) -> bytes:
+    """Encode the launcher control key for the signed app-control reply."""
+    if not isinstance(key, str) or len(key) != 2 * KEY_BYTES or unhex(key, KEY_BYTES) is None:
+        raise ProtoError("request")
+    return dumps({"key": key})
 
 
 def status_reply(cancel: bytes | None, *, proto_version: int = 1) -> bytes:

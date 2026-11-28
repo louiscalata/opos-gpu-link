@@ -156,6 +156,21 @@
                 android:textColor="@color/newspaper_ink" />
 
             <TextView
+                android:id="@+id/info_pairing_controls_label_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_xl"
+                android:labelFor="@id/info_pairing_controls"
+                android:text="@string/info_pairing_controls_label"
+                android:textColor="@color/newspaper_ink" />
+            <TextView
+                android:id="@+id/info_pairing_controls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/newspaper_ink" />
+
+            <TextView
                 android:id="@+id/info_replace_pc_steps"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

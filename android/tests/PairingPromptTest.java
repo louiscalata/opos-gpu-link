@@ -16,6 +16,10 @@ public final class PairingPromptTest {
         check(PairingPrompt.oldRequest("That request is no longer waiting."));
         check(!PairingPrompt.oldRequest("GPU Link is off."));
         check(!PairingPrompt.oldRequest(null));
+        // The SEC-01 refusal and the rotated-challenge reply are not an expired request.
+        check(!PairingPrompt.oldRequest(AppControl.REFUSAL));
+        check(!PairingPrompt.oldRequest("Allow or forget a computer in the OPOS app."));
+        check(!PairingPrompt.oldRequest(AppControl.STALE));
         check(PairingPrompt.newRequest(false, "738 414", "738 414", 60, 59));
         check(PairingPrompt.newRequest(true, "738 414", "111 222", 60, 59));
         check(PairingPrompt.newRequest(true, "738 414", "738 414", 20, 60));
