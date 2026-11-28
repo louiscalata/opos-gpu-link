@@ -44,7 +44,8 @@ import threading
 import time
 import urllib.request
 import zipfile
-from importlib import import_module as _import_module
+from importlib.util import module_from_spec as _module_from_spec
+from importlib.util import spec_from_file_location as _spec_from_file_location
 from pathlib import Path, PureWindowsPath
 
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -53,9 +54,7 @@ RESOURCES = Path(
     getattr(sys, "_MEIPASS", HERE)
 )  # where PyInstaller unpacks bundled files
 sys.path.insert(0, str(HERE))
-if __name__ == "__main__":
-    if __spec__ is not None:
-        raise SystemExit(_import_module(__spec__.name).main())
+if __name__ == "__main__" and (FROZEN or globals().get("__spec__") is None):
     from gpu_link_autosetup import main
 
     raise SystemExit(main())
@@ -353,7 +352,35 @@ def protected_flags(chat_url: str):
     return []
 
 
-if __package__:
+class _LauncherNamespace:
+    def __getattr__(self, name):
+        try:
+            return globals()[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def load(self, name):
+        spec = _spec_from_file_location(name, HERE / f"{name}.py")
+        module = _module_from_spec(spec)
+        module.setup = self
+        spec.loader.exec_module(module)
+        return module
+
+
+if (
+    __name__.rsplit(".", 1)[-1] != "gpu_link_autosetup"
+    or getattr(sys.modules.get(__name__), "__dict__", None) is not globals()
+):
+    import gpu_link_setup_defaults as _defaults
+
+    _launcher = _LauncherNamespace()
+    _cli = _launcher.load("gpu_link_setup_cli")
+    _gpu = _launcher.load("gpu_link_setup_gpu")
+    _models = _launcher.load("gpu_link_setup_models")
+    _phone = _launcher.load("gpu_link_setup_phone")
+    _runtime = _launcher.load("gpu_link_setup_runtime")
+    _server = _launcher.load("gpu_link_setup_server")
+elif __package__:
     from . import gpu_link_setup_cli as _cli
     from . import gpu_link_setup_defaults as _defaults
     from . import gpu_link_setup_gpu as _gpu
@@ -541,3 +568,6 @@ verify_gpu = _server.verify_gpu
 wait_healthy = _server.wait_healthy
 wants_noavx_vulkan = _server.wants_noavx_vulkan
 write_key_file = _server.write_key_file
+
+if __name__ == "__main__":
+    raise SystemExit(main())

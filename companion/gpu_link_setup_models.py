@@ -658,7 +658,8 @@ def plan(args, runner=subprocess.run):
     return result
 
 
-if __package__:
-    from . import gpu_link_autosetup as setup
-else:
-    import gpu_link_autosetup as setup
+if "setup" not in globals():
+    if __package__:
+        from . import gpu_link_autosetup as setup
+    else:
+        import gpu_link_autosetup as setup

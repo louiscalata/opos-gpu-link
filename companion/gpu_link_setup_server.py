@@ -1126,7 +1126,8 @@ def verify_gpu(
     return on_gpu, evidence
 
 
-if __package__:
-    from . import gpu_link_autosetup as setup
-else:
-    import gpu_link_autosetup as setup
+if "setup" not in globals():
+    if __package__:
+        from . import gpu_link_autosetup as setup
+    else:
+        import gpu_link_autosetup as setup

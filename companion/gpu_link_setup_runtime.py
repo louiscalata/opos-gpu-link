@@ -809,7 +809,8 @@ def start_runtime(args, info, runner=subprocess.run):
     return rt
 
 
-if __package__:
-    from . import gpu_link_autosetup as setup
-else:
-    import gpu_link_autosetup as setup
+if "setup" not in globals():
+    if __package__:
+        from . import gpu_link_autosetup as setup
+    else:
+        import gpu_link_autosetup as setup
