@@ -14,6 +14,7 @@ import os
 import re
 import socket
 import socketserver
+import sys
 import threading
 import time
 from collections.abc import Mapping
@@ -388,7 +389,12 @@ def start(answers: AnswerStore, env: Mapping[str, str] | None = None) -> LinkSer
             return _Running.listener.link
         root = env.get("XDG_STATE_HOME")
         store = Store(os.path.join(root, "opos")) if root else Store()
-        link = LinkService(answers, store, env.get("OPOS_GPU_LINK_MODEL"), env.get("OPOS_GPU_LINK_LABEL", "OPOS phone"))
+        required = env.get("OPOS_GPU_LINK_APP_CONTROL") != "off"
+        if not required:
+            print("GPU Link warning: OPOS_GPU_LINK_APP_CONTROL=off, so pairing actions need no proof from the OPOS app.",
+                  file=sys.stderr)
+        link = LinkService(answers, store, env.get("OPOS_GPU_LINK_MODEL"), env.get("OPOS_GPU_LINK_LABEL", "OPOS phone"),
+                           app_control_required=required, first_pair=env.get("OPOS_GPU_LINK_FIRST_PAIR") == "1")
         if "OPOS_GPU_LINK_MODEL_NAME" in env:
             link.set_model_name(env["OPOS_GPU_LINK_MODEL_NAME"])
         listener = None

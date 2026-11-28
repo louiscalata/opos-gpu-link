@@ -22,7 +22,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import run_link  # noqa: E402
-from opos import ai_answers, gpu_link_server, link_api  # noqa: E402
+from opos import ai_answers, app_control, gpu_link_server, link_api  # noqa: E402
 from opos.ai_answers import AnswerStore  # noqa: E402
 from opos.gpu_link import LinkService  # noqa: E402
 from opos.store import Store  # noqa: E402
@@ -115,6 +115,11 @@ class Base(unittest.TestCase):
                                link=lambda: self.link if self.use_link else None)
         self.addCleanup(api.close)
         return api
+
+    def proof(self, action, arg=""):
+        """What the launcher sends: an HMAC with the installed control key over the latest challenge."""
+        key = bytes.fromhex(json.loads((Path(self.store.root) / "app-control.json").read_text())["key"])
+        return app_control.proof(key, action, arg, self.link.snapshot()["control"]["challenge"])
 
     def enrolled(self, ready=True):
         self.assertEqual(self.pc.enrol().status, 202)
@@ -223,13 +228,19 @@ class ActionTests(Base):
             ({"action": "ask", "question": "Hi", "panes": ["g1"]}, "No selected model is available."),
             ({"action": "cancel", "id": "missing"}, "That answer was not found."),
             ({"action": "retry", "pane": "gpu"}, "There is no answer to retry."),
-            ({"action": "allow", "code": "000000"}, "That request is no longer waiting."),
-            ({"action": "deny", "code": "000000"}, "That request is no longer waiting."),
-            ({"action": "forget"}, "There is no computer request to change."),
         ]
         for body, error in cases:
             with self.subTest(body=body):
                 self.assertEqual(api.post(body), (400, {"error": error}))
+        proven = [
+            ("allow", {"code": "000000"}, "000000", "That request is no longer waiting."),
+            ("deny", {"code": "000000"}, "000000", "That request is no longer waiting."),
+            ("forget", {"expect": "0123456789abcdef"}, "0123456789abcdef", "There is no computer request to change."),
+        ]
+        for action, body, arg, error in proven:
+            with self.subTest(action=action):
+                self.assertEqual(api.post({"action": action, **body, "proof": self.proof(action, arg)}),
+                                 (400, {"error": error}))
         self.assertEqual(api.post([]), (400, {"error": "Choose an AI mode action."}))
         self.use_link = False
         self.assertEqual(api.post({"action": "ask", "question": "Hi", "panes": ["gpu"]}),
@@ -277,18 +288,21 @@ class ActionTests(Base):
     def test_allow_deny_forget_and_reopen(self):
         api = self.api()
         self.assertEqual(self.pc.enrol().status, 202)
-        status, data = api.post({"action": "allow", "code": self.pc.code})
+        status, data = api.post({"action": "allow", "code": self.pc.code, "proof": self.proof("allow", self.pc.code)})
         self.assertEqual((status, data["gpu"]["link"]["pc"]["label"]), (200, "Test PC"))
-        self.assertEqual(api.post({"action": "forget", "expect": "wrong"}),
+        other = "0" * 16
+        self.assertEqual(api.post({"action": "forget", "expect": other, "proof": self.proof("forget", other)}),
                          (400, {"error": "That is a different computer now."}))
-        status, data = api.post({"action": "forget", "expect": data["gpu"]["link"]["pc"]["id"]})
+        ident = data["gpu"]["link"]["pc"]["id"]
+        status, data = api.post({"action": "forget", "expect": ident, "proof": self.proof("forget", ident)})
         self.assertEqual((status, data["gpu"]["link"]["pc"]), (200, None))
         for _ in range(3):
             self.clock.advance(120)
             self.assertEqual(self.pc.enrol().status, 202)
-            self.assertEqual(api.post({"action": "deny", "code": self.pc.code})[0], 200)
+            self.assertEqual(api.post({"action": "deny", "code": self.pc.code,
+                                       "proof": self.proof("deny", self.pc.code)})[0], 200)
         self.assertEqual(api.snapshot()["gpu"]["link"]["enrol"], "closed")
-        status, data = api.post({"action": "reopen"})
+        status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
         self.assertEqual((status, data["gpu"]["link"]["enrol"]), (200, "open"))
 
     def test_storage_failure_is_a_500(self):
@@ -511,7 +525,7 @@ class HttpTests(Base):
 
     def test_http_1_0_post_is_answered_and_closed(self):
         token = self.token()
-        body = b'{"action":"reopen"}'
+        body = json.dumps({"action": "reopen", "proof": self.proof("reopen")}).encode()
         reply = self.raw((f"POST /api/ai HTTP/1.0\r\nHost: 127.0.0.1:{self.port}\r\nX-OPOS-Token: {token}\r\n"
                           f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n").encode() + body)
         self.assertTrue(reply.startswith(b"HTTP/1.0 200 ") or reply.startswith(b"HTTP/1.1 200 "), reply[:40])

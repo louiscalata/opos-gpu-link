@@ -69,6 +69,9 @@ def environment(args: argparse.Namespace) -> dict[str, str]:
         env["OPOS_GPU_LINK_MODEL"] = str(args.model)
     if args.state_dir is not None:
         env["XDG_STATE_HOME"] = str(args.state_dir)
+    for name in ("OPOS_GPU_LINK_APP_CONTROL", "OPOS_GPU_LINK_FIRST_PAIR"):  # operator switches pass through
+        if name in os.environ:
+            env[name] = os.environ[name]
     return env
 
 
