@@ -15,6 +15,6 @@ final class LiveSpeedLabel {
         String figure = reported.toString();
         if (!Double.isFinite(value) || value <= 0 || figure.length() > 10
                 || figure.indexOf('E') >= 0 || figure.indexOf('e') >= 0) return "";
-        return "Speed " + figure + " a second · this run";
+        return figure + (value == 1d ? " token" : " tokens") + " a second · this run";
     }
 }
