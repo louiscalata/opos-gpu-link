@@ -731,7 +731,7 @@ def _control_check(link: Any, action: str, data: dict) -> None:
     verdict = check(action, arg, data.get("proof")) if check is not None else "refused"
     if verdict == "stale":
         raise ValueError(CONTROL_STALE)
-    if verdict not in ("ok", "first_pair"):
+    if verdict != "ok":
         raise ValueError(CONTROL_REFUSED)
 
 

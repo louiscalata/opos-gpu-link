@@ -1679,6 +1679,32 @@ class AppControlTests(unittest.TestCase):
             self.assertFalse(app.app_control_failed)
             self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
 
+    def test_every_authenticated_connect_fetches_the_current_key(self):
+        """SEC-01 amendment 2: the host makes a new key on each pairing change, so the companion
+        never caches it; each proven connect fetches and pushes whatever the host holds now."""
+        rotated = "ab" * 32
+        keys = iter([TEST_CONTROL_KEY, rotated])
+        fetched = []
+
+        def fetch(pc):
+            fetched.append(next(keys))
+            return fetched[-1]
+
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            app, printed = self._saved_key_connect(directory, fake, fetch)
+            self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
+            # The host rotated its key (a new pairing); the next proven connect re-fetches it.
+            with tempfile.TemporaryDirectory() as later:  # a later companion run, same phone
+                app, again = self._saved_key_connect(later, fake, fetch)
+            printed += again
+            self.assertEqual(fetched, [TEST_CONTROL_KEY, rotated])
+            self.assertEqual(len(fake.pushed), 2)
+            self.assertEqual(fake.pushed[-1], (rotated + "\n").encode())
+            self.assertFalse(app.app_control_failed)
+            self.assertNotIn(rotated, printed)
+
 
 class FanoutTests(unittest.TestCase):
     def test_old_phone_rejection_falls_back_to_main_after_trust_proof(self):

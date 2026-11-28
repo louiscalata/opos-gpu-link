@@ -165,12 +165,32 @@ public final class AppControlTest {
                 "missing-key message");
         check(strings.contains("<string name=\"info_pairing_controls_label\">Pairing controls</string>"),
                 "Info row label");
+        // Amendment 2 item 5: with a computer paired, the key comes from that Mac.
+        check(strings.contains("<string name=\"pairing_key_missing_paired\">Plug the phone into the "
+                + "paired Mac with the companion running, then try again.</string>"),
+                "paired missing-key message");
+        int paired = strings.indexOf("name=\"pairing_key_missing_paired\"");
+        String pairedText = strings.substring(paired, strings.indexOf("</string>", paired));
+        check(!pairedText.contains("PC"), "the paired message says Mac, never PC");
+        equal(R.string.pairing_key_missing_paired, AppControl.keyMissingMessage(true));
+        equal(R.string.pairing_key_missing, AppControl.keyMissingMessage(false));
+        check(activity.contains("throw new ControlKeyMissing(pcPairedIn(current));"),
+                "the message follows the refusing snapshot's paired computer");
+        check(!activity.contains("? getString(R.string.pairing_key_missing)"),
+                "every missing-key message goes through keyMissingMessage");
+        check(!PairingPrompt.oldRequest(getStringFrom(strings, "pairing_key_missing_paired")),
+                "the paired message is not an old pairing request");
         check(UiPalette.tone("Ready") == UiPalette.Tone.OK, "ready is success green");
         check(UiPalette.tone("Not set up") == UiPalette.Tone.NEUTRAL, "not set up stays ink");
         String layout = Files.readString(Path.of("app/src/main/res/layout/gpu_link_info.xml"));
         check(layout.contains("android:labelFor=\"@id/info_pairing_controls\""),
                 "TalkBack reads the visible label with the value");
         System.out.println("AppControlTest: OK");
+    }
+
+    private static String getStringFrom(String strings, String name) {
+        int start = strings.indexOf(">", strings.indexOf("name=\"" + name + "\"")) + 1;
+        return strings.substring(start, strings.indexOf("</string>", start));
     }
 
     private static void check(boolean value, String message) {

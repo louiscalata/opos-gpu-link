@@ -2,7 +2,8 @@
 """SEC-01 end to end: phone service, companion client and an Android-formula proof.
 
 The real GPU Link listener and app API run on loopback. The companion's own ``PC`` client
-proves the saved pairing and fetches the control key over ``GET /v1/app-control``; its own
+proves the saved pairing and fetches the control key over ``GET /v1/app-control`` (again after
+every pairing change, since the host then makes a new key); its own
 ``AdbBridge.push_app_control`` hands the key to a stand-in ``adb`` that writes the launcher's
 ``files/opos-control.key``. The proof is then made the way ``AppControl.java`` makes it, from
 that file, and posted to ``/api/ai`` like the launcher does. No real adb, no real phone.
@@ -201,34 +202,66 @@ class Sec01EndToEnd(unittest.TestCase):
         # The same proof again is for the previous challenge: "Try again.", state unchanged.
         self.assertEqual(self.post(check), (400, {"error": STALE}))
 
-        # Forget (bound to expect), then a fresh enrol over the companion's nc path and Allow.
+        # Forget (bound to expect). C is bound to the pairing: the host makes a new, unissued C.
         ident = before[0]["id"]
         status, data = self.post(self.signed("forget", ident, expect=ident))
         self.assertEqual((status, data["gpu"]["link"]["pc"]), (200, None))
-        # Two challenges old now: plainly refused.
+        saved = json.loads((self.root / "state" / "opos" / "app-control.json").read_text())
+        self.assertNotEqual(saved["key"], key_hex)
+        self.assertIs(saved["issued"], False)
+        # The forgotten computer can no longer fetch any key.
+        with self.assertRaises(gpu_link_worker.RejectedError):
+            pc.app_control()
+        # The launcher still holds the old C: two challenges old and the wrong key, so refused.
         self.assertEqual(self.post(check), (400, {"error": REFUSAL}))
+        self.assertEqual(self.post(self.signed("control_check", "")), (400, {"error": REFUSAL}))
+
+        # First pairing of a new Mac over the companion's nc path: no computer is paired, so Allow
+        # needs no proof, and the launcher's stale proof is ignored rather than refused.
         new_key = os.urandom(32)
-        new_pc = gpu_link_worker.PC(f"127.0.0.1:{self.link_port}", new_key, PC_LABEL)
+        new_pc = gpu_link_worker.PC(f"127.0.0.1:{self.link_port}", new_key, "New Mac")
         status, _ = self.bridge.enrol(new_pc)
         self.assertEqual(status, 202)
         code = self.snapshot()["gpu"]["link"]["pending"]["code"]
-
-        before = self.state()
-        for body in ({"action": "allow", "code": code},
-                     {"action": "allow", "code": code, "proof": check["proof"]},
-                     {**self.signed("allow", "000000"), "code": code}):
-            with self.subTest(body=sorted(body)):
-                self.assertEqual(self.post(body)[1], {"error": REFUSAL})
-                self.assertEqual(self.state(), before)
-
         status, data = self.post(self.signed("allow", code, code=code))
         self.assertEqual(status, 200, data)
-        self.assertEqual(data["gpu"]["link"]["pc"]["label"], PC_LABEL)
+        self.assertEqual(data["gpu"]["link"]["pc"]["label"], "New Mac")
         self.assertIsNone(data["gpu"]["link"]["pending"])
-        # The new pairing works, and the key survived forget and re-pairing.
-        self.assertTrue(opos_gpu_link.authenticated_idle(new_pc))
-        self.assertEqual(new_pc.app_control(), key_hex)
+        new_ident = data["gpu"]["link"]["pc"]["id"]
 
+        # Paired again: the launcher's old key no longer works for anything.
+        before = self.state()
+        for body in ({"action": "forget", "expect": new_ident},
+                     self.signed("forget", new_ident, expect=new_ident),
+                     self.signed("reopen", "")):
+            with self.subTest(body=sorted(body)):
+                self.assertEqual(self.post(body), (400, {"error": REFUSAL}))
+                self.assertEqual(self.state(), before)
+
+        # The companion's next proven connect fetches the new C and pushes it to the launcher.
+        self.assertTrue(opos_gpu_link.authenticated_idle(new_pc))
+        rotated = new_pc.app_control()
+        self.assertNotIn(rotated, (key_hex, saved["key"]))
+        self.bridge.push_app_control(rotated)
+        self.assertEqual((self.files / "opos-control.key").read_bytes(), (rotated + "\n").encode())
+        status, data = self.post(self.signed("control_check", ""))
+        self.assertEqual(status, 200, data)
+        status, data = self.post(self.signed("forget", new_ident, expect=new_ident))
+        self.assertEqual((status, data["gpu"]["link"]["pc"]), (200, None))
+
+    def test_strict_first_pair_needs_the_key_even_for_the_first_computer(self):
+        gpu_link_server.stop()
+        state = self.root / "strict"
+        with contextlib.redirect_stderr(io.StringIO()):
+            gpu_link_server.start(self.answers, {"OPOS_GPU_LINK": "1", "OPOS_GPU_LINK_PORT": "0",
+                                                 "XDG_STATE_HOME": str(state), "OPOS_GPU_LINK_FIRST_PAIR": "0"})
+        self.adb.port = gpu_link_server.listening_port()
+        new_pc = gpu_link_worker.PC(f"127.0.0.1:{self.adb.port}", os.urandom(32), "New Mac")
+        status, _ = self.bridge.enrol(new_pc)
+        self.assertEqual(status, 202)
+        code = self.snapshot()["gpu"]["link"]["pending"]["code"]
+        self.assertEqual(self.post({"action": "allow", "code": code}), (400, {"error": REFUSAL}))
+        self.assertIsNone(self.snapshot()["gpu"]["link"]["pc"])
 
 if __name__ == "__main__":
     unittest.main()

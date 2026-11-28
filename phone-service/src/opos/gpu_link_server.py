@@ -394,7 +394,8 @@ def start(answers: AnswerStore, env: Mapping[str, str] | None = None) -> LinkSer
             print("GPU Link warning: OPOS_GPU_LINK_APP_CONTROL=off, so pairing actions need no proof from the OPOS app.",
                   file=sys.stderr)
         link = LinkService(answers, store, env.get("OPOS_GPU_LINK_MODEL"), env.get("OPOS_GPU_LINK_LABEL", "OPOS phone"),
-                           app_control_required=required, first_pair=env.get("OPOS_GPU_LINK_FIRST_PAIR") == "1")
+                           app_control_required=required,
+                           strict_first_pair=env.get("OPOS_GPU_LINK_FIRST_PAIR", "").strip() == "0")
         if "OPOS_GPU_LINK_MODEL_NAME" in env:
             link.set_model_name(env["OPOS_GPU_LINK_MODEL_NAME"])
         listener = None

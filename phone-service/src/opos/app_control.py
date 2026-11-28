@@ -2,9 +2,11 @@
 """Launcher control key C: proof that a pairing action came from the OPOS app after a tap.
 
 The host keeps one 32-byte key in ``app-control.json`` = ``{"key": hex, "issued": bool}``,
-mode 0600 and written durably. It is independent of the PC key, so it survives Forget and
-re-pairing. The paired computer fetches it over the signed ``GET /v1/app-control`` route and
-installs it in the launcher's private files. The launcher then sends
+mode 0600 and written durably. C is bound to the current pairing: whenever the paired computer
+changes or is cleared (Forget, or Allow saving a different computer) the host makes a new C with
+issued=false, so a former computer's copy is useless. The paired computer fetches C over the
+signed ``GET /v1/app-control`` route and installs it in the launcher's private files. The
+launcher then sends
 
     proof = hex(HMAC-SHA256(C, "opos-app-control-v1\\n" + action + "\\n" + arg + "\\n" + challenge))
 
@@ -12,8 +14,13 @@ where arg is the six-digit code for allow and deny, the 16-hex pc id for forget 
 reopen and control_check. The challenge is 16 random bytes, rotated at start and after every
 accepted proof, so a captured proof works once.
 
-A corrupt file is left in place and the pairing actions fail closed. The key never appears in a
-snapshot, page, log or error. Callers hold the link lock.
+First pairing: while no computer is paired (read from the saved pairing file, so it survives
+restarts), Allow and Not now need no proof; a valid one is accepted and an invalid one ignored.
+Strict mode (OPOS_GPU_LINK_FIRST_PAIR=0) requires a proof for those too. Once a computer is
+paired every pairing action needs a valid proof.
+
+A corrupt file is left in place and the pairing actions fail closed, first pairing included.
+The key never appears in a snapshot, page, log or error. Callers hold the link lock.
 """
 
 from __future__ import annotations
@@ -64,10 +71,10 @@ class AppControl:
     """Owns C, the current and previous challenge, and the two operator switches."""
 
     def __init__(self, store: Store, rand: Callable[[int], bytes] = os.urandom, *,
-                 required: bool = True, first_pair: bool = False) -> None:
+                 required: bool = True, strict_first_pair: bool = False) -> None:
         self._store, self._rand = store, rand
         self.required = required
-        self._first_pair = first_pair
+        self._strict_first_pair = strict_first_pair
         self._key: bytes | None = None
         self._issued = False
         self._previous: str | None = None
@@ -124,34 +131,41 @@ class AppControl:
         self._previous, self._challenge = self._challenge, self._rand(16).hex()
 
     def check(self, action: object, arg: object, given: object, *, paired: bool) -> str:
-        """Return "ok", "stale" (valid for the previous challenge) or "refused". Rotates on "ok"."""
+        """Return "ok", "stale" (valid for the previous challenge) or "refused". Rotates on a valid proof."""
         if action not in ACTIONS:
             return "refused"
         if not self.required:
             return "ok"
-        if action == "allow" and given is None and self.first_pair_open(paired):
-            return "ok"
-        if (
-            self._key is None
-            or not valid_arg(action, arg)
-            or not isinstance(given, str)
-            or _KEY.fullmatch(given) is None
-        ):
-            return "refused"
-        if hmac.compare_digest(given, proof(self._key, action, arg, self._challenge)):
+        if self._key is None:
+            return "refused"  # A corrupt or unwritable key file fails closed, first pairing included.
+        well_formed = valid_arg(action, arg) and isinstance(given, str) and _KEY.fullmatch(given) is not None
+        if well_formed and hmac.compare_digest(given, proof(self._key, action, arg, self._challenge)):
             self.rotate()
             return "ok"
-        if self._previous is not None and hmac.compare_digest(given, proof(self._key, action, arg, self._previous)):
+        if self.first_pair_open(action, paired):
+            return "ok"  # No computer to protect yet: a missing or wrong proof is ignored.
+        if (
+            well_formed
+            and self._previous is not None
+            and hmac.compare_digest(given, proof(self._key, action, arg, self._previous))
+        ):
             return "stale"
         return "refused"
 
-    def first_pair_open(self, paired: bool) -> bool:
-        """OPOS_GPU_LINK_FIRST_PAIR=1 allows one proofless allow while no PC is paired and C is unissued."""
-        return self._first_pair and not self._issued and not paired
+    def first_pair_open(self, action: object, paired: bool) -> bool:
+        """Allow and Not now need no proof while no computer is paired, unless strict mode is on."""
+        return action in ("allow", "deny") and not paired and not self._strict_first_pair
 
-    def first_pair_done(self) -> None:
-        """A PC was saved: the one-shot first-pair switch turns itself off."""
-        self._first_pair = False
+    def new_key(self) -> None:
+        """The paired computer changed or was cleared: replace C (0600, durable) with issued=false.
+
+        The file is written before memory changes; a failed write raises and keeps the old key.
+        """
+        key = self._rand(32)
+        self._store.write_json(FILE, {"key": key.hex(), "issued": False}, durable=True)
+        self._key, self._issued = key, False
+        self._previous = None
+        self._challenge = self._rand(16).hex()
 
     def key_for_pc(self) -> str:
         """Return C as hex for the signed route, recording that it was issued."""
