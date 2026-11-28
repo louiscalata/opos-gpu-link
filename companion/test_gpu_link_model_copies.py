@@ -29,6 +29,9 @@ class FakeWidget:
     def grid(self, **_options):
         pass
 
+    def grid_remove(self):
+        pass
+
     def configure(self, **_options):
         pass
 

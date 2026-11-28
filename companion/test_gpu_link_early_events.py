@@ -199,6 +199,9 @@ class Recorder:
     def set(self, message):
         self.lines.append(message)
 
+    def get(self):
+        return self.lines[-1] if self.lines else ""
+
 
 def offline_companion(rt):
     """A companion that has not passed the model check, so no session listens to rt."""
@@ -468,8 +471,10 @@ class HeldErrorAfterReplug(unittest.TestCase):
         app = offline_companion(rt)  # Recorder has no note(): the window's StringVar
         with patch("builtins.print") as printed:
             self.unplugged_then_replugged(app, rt)
-            # The USB step stays first; the window names the error beside it while away.
-            self.assertEqual(app.status.lines[-1], self.PAUSED + "\n" + self.GAVE_UP)
+            # The pause stays the status; the window names the error on its own line.
+            self.assertEqual(app.status.lines[-1], self.PAUSED)
+            self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))
+            self.assertEqual(app._window_error_line(), self.GAVE_UP)
             self.retry(app)
             self.assertEqual(app.status.lines[-1], self.GAVE_UP)
             self.retry(app)  # every later model-server retry still names the cause
@@ -529,6 +534,25 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertIsNone(app.window_held_error)
         self.assertEqual(rt.held_events, [])
 
+    def check_model(self, app, answers):
+        """Run the real model-check thread; the one-token check fails, /health answers or not."""
+        app.wake = threading.Event()
+        with patch.object(link, "model_server_preflight", return_value=False), \
+                patch.object(link, "model_server_answers", return_value=answers) as health:
+            app._start_preflight()
+            app.preflight_thread.join(2)
+        health.assert_called_once_with(app.args.server)
+        app.preflight_link_losses = 0
+        app._finish_preflight(True, True)
+
+    def connect_listening(self, app):
+        """The paired session reconnects while the model port accepts TCP."""
+        app.session_pc = object()
+        with patch.object(link, "model_server_listening", return_value=True), \
+                patch.object(app, "_start_preflight") as preflight:
+            app._connect(True)
+        preflight.assert_called_once_with()
+
     def test_window_drops_the_held_error_when_the_model_server_answers_again(self):
         rt = runtime()
         app = offline_companion(rt)
@@ -536,23 +560,80 @@ class HeldErrorAfterReplug(unittest.TestCase):
             self.unplugged_then_replugged(app, rt)
             self.retry(app)
         self.assertEqual(app.status.lines[-1], self.GAVE_UP)
-        app.session_pc = object()  # paired; the owner restarted the server by hand
-        with patch.object(link, "model_server_listening", return_value=True), \
-                patch.object(app, "_start_preflight") as preflight:
-            app._connect(True)
-        preflight.assert_called_once_with()
-        self.assertIsNone(app.window_held_error)
-        app.preflight_thread = threading.Thread(target=lambda: None)
-        app.preflight_thread.start()
-        app.preflight_done, app.preflight_cancel = threading.Event(), threading.Event()
-        app.preflight_done.set()
-        app.preflight_result = False  # e.g. the wrong model is selected
-        app.preflight_link_losses = 0
-        app._finish_preflight(True, True)
+        self.connect_listening(app)  # the owner restarted the server by hand
+        self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))  # an open port is no proof
+        self.check_model(app, answers=True)  # e.g. the wrong model is selected
         self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)  # not the stale cause
+        self.assertIsNone(app.window_held_error)
         app.bridge.authorized.return_value = False
         app.tick()
         self.assertEqual(app.status.lines[-1], self.PAUSED)
+        self.assertEqual(app._window_error_line(), "")
+
+    def test_open_port_without_an_answer_keeps_the_held_cause(self):
+        port_busy = "Error: Model port is busy. Free it, then retry."
+        cases = (("gave_up", lambda rt: gave_up_while_unlistened(rt), self.GAVE_UP),
+                 ("port_busy", lambda rt: rt._notify({"lane": LEAD, "status": "port_busy",
+                                                      "revision": 0}), port_busy))
+        for name, raise_error, line in cases:
+            with self.subTest(held=name):
+                # A hung server (process still up) or a foreign listener still accepts TCP.
+                rt = runtime()
+                app = offline_companion(rt)
+                with patch("builtins.print"):
+                    app.bridge.authorized.return_value = False
+                    app.tick()
+                    raise_error(rt)
+                    app.tick()
+                    app.bridge.authorized.return_value = True
+                    for _ in range(2):  # two failed retries both name the cause
+                        self.connect_listening(app)
+                        self.assertEqual(app.window_held_error, (LEAD, line))
+                        self.check_model(app, answers=False)
+                        self.assertEqual(app.status.lines[-1], line)
+                self.assertNotIn(MODEL_CHECK_FAILED, app.status.lines)
+                self.assertEqual(app.window_held_error, (LEAD, line))
+
+    def test_fresh_check_failure_wins_over_a_queued_error_the_answer_made_stale(self):
+        for terminal in (False, True):
+            with self.subTest(terminal=terminal):
+                rt = runtime()
+                app = offline_companion(rt)
+                if terminal:
+                    app.status = NotingRecorder()
+                app.window_held_error = None if terminal else (LEAD, self.GAVE_UP)
+                gave_up_while_unlistened(rt)  # queued, not yet read, when the server came back
+                with patch("builtins.print"):
+                    self.connect_listening(app)
+                    self.check_model(app, answers=True)
+                self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+                self.assertNotIn(self.GAVE_UP, app.status.lines)
+                self.assertIsNone(app.window_held_error)
+                self.assertEqual(rt.held_events, [])  # dropped, never replayed to a later session
+                if terminal:  # the terminal still printed what happened, once
+                    self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])
+
+    def test_answer_keeps_a_held_extra_lane_error(self):
+        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        rt = runtime()
+        app = offline_companion(rt)
+        app.window_held_error = ("g1", granite)
+        with patch("builtins.print"):
+            self.connect_listening(app)
+            self.check_model(app, answers=True)
+        self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+        self.assertEqual(app.window_held_error, ("g1", granite))
+
+    def test_passed_check_does_not_probe_health(self):
+        app = offline_companion(runtime())
+        app.wake = threading.Event()
+        with patch.object(link, "model_server_preflight", return_value=True), \
+                patch.object(link, "model_server_answers") as health:
+            app._start_preflight()
+            app.preflight_thread.join(2)
+        health.assert_not_called()
+        self.assertTrue(app.preflight_result)
+        self.assertFalse(app.preflight_answered)
 
     def test_extra_lane_error_does_not_replace_a_lead_failure(self):
         granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
@@ -563,7 +644,8 @@ class HeldErrorAfterReplug(unittest.TestCase):
             rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})  # later, while away
             app.bridge.authorized.return_value = False
             app.tick()
-            self.assertEqual(app.status.lines[-1], self.PAUSED + "\n" + self.GAVE_UP)
+            self.assertEqual(app.status.lines[-1], self.PAUSED)
+            self.assertEqual(app._window_error_line(), self.GAVE_UP)  # the lead error stays shown
             app.bridge.authorized.return_value = True
             self.retry(app)
             self.assertEqual(app.status.lines[-1], self.GAVE_UP)  # the lead cause stays
@@ -612,7 +694,8 @@ class HeldErrorAfterReplug(unittest.TestCase):
             probes[:] = [away, away]
             app.tick()
             app.tick()
-            self.assertEqual(app.status.lines[-1], self.PAUSED + "\n" + self.GAVE_UP)
+            self.assertEqual(app.status.lines[-1], self.PAUSED)
+            self.assertEqual(app._window_error_line(), self.GAVE_UP)
             connect.assert_not_called()
             app.next_try = 0
             probes[:] = [back]

@@ -169,8 +169,15 @@ def _build_main_window(tk, root, status, computer_label, fonts, on_retry,
     status_label = tk.Label(status_frame, textvariable=status, font=fonts["body"],
                             fg=DIALOG_INK, bg=DIALOG_PAPER, justify="left", anchor="nw")
     status_label.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
-    status_frame.bind("<Configure>", lambda event: status_label.configure(
-        wraplength=max(100, event.width - 32)))
+    # A held model error gets its own red line, so a normal pause above it keeps its ink.
+    error_state = tk.StringVar(value="")
+    error_label = tk.Label(status_frame, textvariable=error_state, font=fonts["body"],
+                           fg=DIALOG_ERROR, bg=DIALOG_PAPER, justify="left", anchor="nw")
+
+    def wrap(event):
+        for label in (status_label, error_label):
+            label.configure(wraplength=max(100, event.width - 32))
+    status_frame.bind("<Configure>", wrap)
 
     controls = tk.Frame(root, bg=DIALOG_PAPER)
     controls.grid(row=2, column=0, sticky="ew", padx=18, pady=(0, 18))
@@ -189,6 +196,7 @@ def _build_main_window(tk, root, status, computer_label, fonts, on_retry,
     return {"phone_panel": phone_panel, "link_label": link_label,
             "link_state": link_state, "computer_panel": computer_panel,
             "status_frame": status_frame, "status_label": status_label,
+            "error_state": error_state, "error_label": error_label,
             "action_buttons": action_buttons}
 
 
@@ -1199,6 +1207,7 @@ class Companion:
         self.preflight_done: threading.Event | None = None
         self.preflight_cancel: threading.Event | None = None
         self.preflight_result = False
+        self.preflight_answered = False  # the server replied after a failed check (off Tk's thread)
         self.retry_delay = 3
         self.extra_checked: set[str] = set()
         self.extra_checked_lock = threading.Lock()
@@ -1382,7 +1391,7 @@ class Companion:
         note = getattr(self.status, "note", None)
         if callable(note):
             note(line)
-        else:  # the window's status variable holds one line; the terminal gets the extra one
+        else:  # the window's status shows only the current step; the terminal gets the extra one
             print("GPU Link: " + line, flush=True)
 
     def _set_status(self, line: str) -> None:
@@ -1399,10 +1408,12 @@ class Companion:
             return True  # an event without a lane names the model server as a whole
         return lane == lanes[0].get("id")
 
-    def _paused_status(self) -> str:
-        """The unplugged status; the window adds the held model error to its one line."""
-        held = self.window_held_error
-        return PHONE_PAUSED if held is None else PHONE_PAUSED + "\n" + held[1]
+    def _window_error_line(self) -> str:
+        """The held model error the window shows on its own line beside "Phone paused"."""
+        held = getattr(self, "window_held_error", None)
+        if held is None or self._status_text() != PHONE_PAUSED:
+            return ""
+        return held[1]
 
     def _show_held_runtime_errors(self, replace_status: bool = True, status: str | None = None) -> None:
         """Show model-server errors the runtime holds because no session is listening.
@@ -1417,11 +1428,14 @@ class Companion:
         replace_status False status stays the step to follow (an unplugged phone, a
         USB step) and every held line prints separately.
 
-        The window's status holds one line, so a separate line reaches only the
-        terminal. The window keeps the last error with its lane: it joins "Phone
-        paused" while the phone is away, and an error for the lead lane names the
-        cause at the next lead model check, until a session starts or the model
-        server answers again. The terminal already printed it, so nothing prints twice.
+        The window's status shows one message at a time (the current step), so a
+        separate line reaches only the terminal. The window keeps the last error with
+        its lane: while the phone is away it shows on its own error line below "Phone
+        paused" (the pause keeps its normal ink), and an error for the lead lane names
+        the cause at the next lead model check. It is kept until a session starts or
+        the lead server replies after a failed check (see _drop_stale_lead_errors); an
+        open port alone does not clear it. The terminal already printed it, so nothing
+        prints twice.
         """
         take = getattr(getattr(self.args, "runtime", None), "take_held_through_last", None)
         window = not callable(getattr(self.status, "note", None))
@@ -1456,6 +1470,18 @@ class Companion:
             self._set_status(cause[1])
         elif status is not None and replace_status:
             self._set_status(status)
+
+    def _drop_stale_lead_errors(self) -> None:
+        """The lead server answered after a failed check: its held errors no longer apply.
+
+        Queued errors are read first (the terminal still prints each once) so a stale
+        "Model server ... stopped." cannot name the cause of this fresh failure. An
+        extra lane's error stays: the lead server answering says nothing about it.
+        """
+        self._show_held_runtime_errors(replace_status=False)
+        held = self.window_held_error
+        if held is not None and self._lead_check_lane(held[0]):
+            self.window_held_error = None
 
     def _refresh_advertisement(self) -> None:
         """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
@@ -1695,7 +1721,6 @@ class Companion:
                 forward_ok if forward_ok is not None else self.bridge.forward_present()):
             if not model_server_listening(self.args.server):
                 raise RetryLater(MODEL_SERVER_UNAVAILABLE, model_server=True)
-            self.window_held_error = None  # the server answers again: the held cause is stale
             self._start_preflight()
             return
         self.session_pc = None
@@ -1773,7 +1798,6 @@ class Companion:
         self.session_launch_failed = launch_failed
         if not model_server_listening(self.args.server):
             raise RetryLater(MODEL_SERVER_UNAVAILABLE, model_server=True)
-        self.window_held_error = None  # the server answers again: the held cause is stale
         self._start_preflight()
 
     def _push_app_control_once(self, pc) -> bool:
@@ -1855,14 +1879,20 @@ class Companion:
         done = threading.Event()
         self.preflight_cancel, self.preflight_done = cancel, done
         self.preflight_result = False
+        self.preflight_answered = False
         self.status.set("Checking the model.")
 
         def run():
             try:
-                self.preflight_result = model_server_preflight(
-                    self.args.server, self.args.model, cancelled=cancel.is_set)
-            except (OSError, ValueError, TypeError, ToolError):
-                self.preflight_result = False
+                try:
+                    self.preflight_result = model_server_preflight(
+                        self.args.server, self.args.model, cancelled=cancel.is_set)
+                except (OSError, ValueError, TypeError, ToolError):
+                    self.preflight_result = False
+                # An open port is no proof: a hung or foreign listener still accepts TCP.
+                # Only a reply after a failed check shows the held cause went stale.
+                self.preflight_answered = (not self.preflight_result and not cancel.is_set()
+                                           and model_server_answers(self.args.server))
             finally:
                 done.set()
                 self.wake.set()
@@ -1929,6 +1959,8 @@ class Companion:
             self._link_lost_while_warming()
             return
         self.preflight_link_losses = 0  # only consecutive link losses back off
+        if getattr(self, "preflight_answered", False):
+            self._drop_stale_lead_errors()
         # Name the cause instead when the watchdog already gave up on the lead server.
         self._show_held_runtime_errors(
             status="Error: Model check failed. Check the model server and selected model; retrying.")
@@ -2000,7 +2032,7 @@ class Companion:
                 self.bridge.remove_own_forward()
                 # Also cover the warming window, when self.online is still False.
                 self.preflight_link_losses = 0  # a replug must feel instant again
-                self.status.set(self._paused_status())
+                self.status.set(PHONE_PAUSED)
                 self.next_try = self.clock() + 1
                 self.retry_delay = 3
             if (present and not self.online and self.preflight_thread is not None
@@ -2023,7 +2055,7 @@ class Companion:
                 self.online = False
                 self.detached_at = self.clock() if not present else None
                 if not present:
-                    self.status.set(self._paused_status())
+                    self.status.set(PHONE_PAUSED)
                 elif not forward_ok:
                     self.status.set("USB link lost. Reconnecting.")
                 elif not server_ok:
@@ -2036,8 +2068,6 @@ class Companion:
                 # No session listens while the phone is away, so a watchdog that gave up
                 # would stay hidden behind "Phone paused" until the next replug.
                 self._show_held_runtime_errors(replace_status=False)
-                if self.window_held_error is not None:
-                    self.status.set(self._paused_status())  # the window names it beside the pause
             self._finish_preflight(present, probe[1] if probe is not None else None)
             self._retry_app_control()
             if not present:
@@ -2093,6 +2123,14 @@ class Companion:
         self.main_window["link_state"].set(link_words)
         self.main_window["link_label"].configure(fg=link_ink)
         self.main_window["status_label"].configure(fg=status_ink)
+        error_line = self._window_error_line()
+        error_state, error_label = self.main_window.get("error_state"), self.main_window.get("error_label")
+        if error_state is not None and error_label is not None:
+            error_state.set(error_line)
+            if error_line:
+                error_label.grid(row=2, column=0, sticky="nsew", padx=12, pady=(0, 12))
+            else:
+                error_label.grid_remove()
 
     def retry(self) -> None:
         """A deliberate retry after the owner clears the phone's lockout."""
