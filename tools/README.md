@@ -2,6 +2,8 @@
 
 Run `python3 tools/show_preflight.py [--adb PATH] [--serial SERIAL]` for a short, read-only adb demo checklist (device, thermal status, battery, display IDs, lock state). Point `--adb` (or `$ADB`) at the companion's own adb so the adb server is not restarted. See [HANDS-ON-RUNSHEET.md](../HANDS-ON-RUNSHEET.md).
 
+The `battery:` line names the charge source from the phone's battery report. If it says `AC powered: true` and `USB powered: false`, the line reads `Charging: from the cable (AC)`. A false USB flag alone does not say whether the phone is charging.
+
 Run from this checkout with Python 3.11+:
 
 ```sh
