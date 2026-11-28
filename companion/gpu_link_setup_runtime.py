@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import subprocess
 
-from gpu_link_setup_defaults import ALIAS
+if __package__:
+    from .gpu_link_setup_defaults import ALIAS
+else:
+    from gpu_link_setup_defaults import ALIAS
 
 
 class Runtime:
@@ -806,4 +809,7 @@ def start_runtime(args, info, runner=subprocess.run):
     return rt
 
 
-import gpu_link_autosetup as setup
+if __package__:
+    from . import gpu_link_autosetup as setup
+else:
+    import gpu_link_autosetup as setup

@@ -20,7 +20,12 @@ ALLOWED = {"Stand-in PC", "PC"}
 # safe_label builds "<GPU> PC" for non-Macs; only these two literals there are exempt.
 WIRE_LABEL_FUNCTION = "safe_label"
 WIRE_LABEL_PARTS = {" PC", "GPU PC"}
-SCANNED = ("opos_gpu_link.py", "gpu_link_autosetup.py", "gpu_link_worker.py")
+SCANNED = (
+    "opos_gpu_link.py",
+    "gpu_link_autosetup.py",
+    "gpu_link_worker.py",
+    *sorted(path.name for path in HERE.glob("gpu_link_setup_*.py")),
+)
 PC_WORD = re.compile(r"\bPCs?\b")
 
 

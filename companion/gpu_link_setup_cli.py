@@ -436,4 +436,7 @@ def run(args) -> int:
     return code
 
 
-import gpu_link_autosetup as setup
+if __package__:
+    from . import gpu_link_autosetup as setup
+else:
+    import gpu_link_autosetup as setup

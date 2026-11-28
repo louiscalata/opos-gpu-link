@@ -357,4 +357,7 @@ def wait_for_phone(adb: Path, runner=subprocess.run, sleep=time.sleep, timeout=N
         sleep(2)
 
 
-import gpu_link_autosetup as setup
+if __package__:
+    from . import gpu_link_autosetup as setup
+else:
+    import gpu_link_autosetup as setup

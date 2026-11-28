@@ -7,7 +7,10 @@ import re
 import subprocess
 from pathlib import Path
 
-from gpu_link_setup_defaults import CTX, MAX_EXTRAS
+if __package__:
+    from .gpu_link_setup_defaults import CTX, MAX_EXTRAS
+else:
+    from gpu_link_setup_defaults import CTX, MAX_EXTRAS
 
 # NVIDIA first: "Llama-3.1-Nemotron" and "Nemotron-3.5-Bolt" (post-trained from Gemma 4) are NVIDIA models.
 MAKERS = (
@@ -655,4 +658,7 @@ def plan(args, runner=subprocess.run):
     return result
 
 
-import gpu_link_autosetup as setup
+if __package__:
+    from . import gpu_link_autosetup as setup
+else:
+    import gpu_link_autosetup as setup

@@ -8,7 +8,10 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from gpu_link_setup_defaults import ALIAS, CTX
+if __package__:
+    from .gpu_link_setup_defaults import ALIAS, CTX
+else:
+    from gpu_link_setup_defaults import ALIAS, CTX
 
 DEFAULT_LAUNCH_PORT = 18090
 LAUNCH_PORT_SPAN = 10
@@ -1123,4 +1126,7 @@ def verify_gpu(
     return on_gpu, evidence
 
 
-import gpu_link_autosetup as setup
+if __package__:
+    from . import gpu_link_autosetup as setup
+else:
+    import gpu_link_autosetup as setup

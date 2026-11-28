@@ -44,6 +44,7 @@ import threading
 import time
 import urllib.request
 import zipfile
+from importlib import import_module as _import_module
 from pathlib import Path, PureWindowsPath
 
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -52,8 +53,12 @@ RESOURCES = Path(
     getattr(sys, "_MEIPASS", HERE)
 )  # where PyInstaller unpacks bundled files
 sys.path.insert(0, str(HERE))
-if __name__ != "gpu_link_autosetup" and __name__ in sys.modules:
-    sys.modules.setdefault("gpu_link_autosetup", sys.modules[__name__])
+if __name__ == "__main__":
+    if __spec__ is not None:
+        raise SystemExit(_import_module(__spec__.name).main())
+    from gpu_link_autosetup import main
+
+    raise SystemExit(main())
 
 import gpu_link_discover
 import gpu_link_pins as pins
@@ -348,185 +353,191 @@ def protected_flags(chat_url: str):
     return []
 
 
-from gpu_link_setup_cli import (
-    Terminated,
-    _raise_terminated,
-    arguments,
-    companion_args,
-    env_flag,
-    install_term_handler,
-    is_offline,
-    main,
-    pause_if_interactive,
-    print_detect,
-    run,
-    selftest,
-    setup_error_message,
-    should_default_offline,
-    start_script_argv,
-    user_opted_out_of_offline_default,
-)
-from gpu_link_setup_defaults import (
-    ALIAS,
-    CTX,
-    MAX_EXTRAS,
-)
-from gpu_link_setup_gpu import (
-    CUDA_12_4_MIN_DRIVER,
-    CUDA_DEVICE,
-    DISCRETE_NAMES,
-    DRM_ROOT,
-    LINUX_CUDA_12_8_MIN_DRIVER,
-    NVIDIA_ICD,
-    NVIDIA_NAME,
-    PCI_GPU,
-    PCI_SLOT,
-    SOFTWARE_GPU,
-    VENDOR_IDS,
-    VENDOR_NAMES,
-    VIRTUAL_GPU,
-    WINDOWS_GPU_MEMORY_SCRIPT,
-    _detect_mac,
-    _forced_unavailable,
-    _name_key,
-    _vulkan_gpu,
-    bytes_to_mb,
-    card_for_gpu,
-    cpu_has_avx,
-    cuda_variant,
-    describe_gpu,
-    detect_gpu,
-    detect_vulkan_gpu,
-    fake_driver_version,
-    hide_nvidia,
-    integrated_budget,
-    linux_amd_memory,
-    match_adapter,
-    moltenvk_env,
-    normalize_gpu_choice,
-    parse_lspci,
-    parse_rocm_cards,
-    parse_rocm_smi,
-    parse_vulkaninfo_summary,
-    pci_gpus,
-    read_drm_cards,
-    read_int,
-    vendor_memory,
-    vram_used_mb,
-    windows_gpu_memory,
-)
-from gpu_link_setup_models import (
-    _LFM2_DISPLAY,
-    CODER,
-    MAKERS,
-    PROFILE_RX580,
-    RX580_GPU,
-    RX580_LOCAL_OK,
-    SKIP_GGUF,
-    _model_copy_marker,
-    _model_copy_receipt,
-    _offline_choice,
-    catalog_entry,
-    choose_models,
-    choose_server_model,
-    display_maker,
-    display_model_label,
-    ensure_model,
-    estimate_params_b,
-    gpu_note,
-    gpu_profile,
-    is_coder,
-    label_of,
-    maker_of,
-    model_cache_is_inside_data_dir,
-    model_dirs,
-    need_mb,
-    pick_extras,
-    pick_model,
-    plan,
-    profile_catalog,
-    profile_local_ok,
-    remove_model_copies,
-    scan_local_ggufs,
-    scan_roots,
-    served_model_label,
-)
-from gpu_link_setup_phone import (
-    PHONE_TEXT,
-    _adb_missing_error,
-    _decode_stdout,
-    _running_adb_server_from_lsof,
-    _running_adb_server_from_netstat,
-    _same_adb,
-    _usable_adb_binary,
-    adb_candidates,
-    ensure_adb,
-    is_bare_command,
-    phone_state,
-    prefer_running_adb_server,
-    resolve_adb_path,
-    running_adb_server_executable,
-    wait_for_phone,
-)
-from gpu_link_setup_runtime import (
-    Runtime,
-    check_lane_output,
-    fetch_plan,
-    looks_like_text,
-    start_runtime,
-)
-from gpu_link_setup_server import (
-    _RUNTIME_DIR,
-    DEFAULT_LAUNCH_PORT,
-    GPU_BUFFER,
-    JOB_GROUP_ENV,
-    LAUNCH_PORT_SPAN,
-    MAX_LAUNCH_START_PORT,
-    OFFLOAD,
-    LaunchedServer,
-    _exe,
-    _llama_server_names,
-    _runtime_variant,
-    bundled_llama_archive,
-    bundled_llama_archive_facts,
-    bundled_noavx_archive,
-    choose_port,
-    classify_devices,
-    ensure_bundled_llama_archives,
-    ensure_exec,
-    ensure_llama_server,
-    ensure_noavx_vulkan,
-    extract,
-    find_existing_servers,
-    find_llama_server,
-    gpu_memory_used_mb,
-    hide_nvidia_env,
-    launch_llama_server,
-    library_dirs,
-    list_devices,
-    llama_archive_names,
-    llama_asset,
-    looks_like_lmstudio,
-    new_key,
-    no_avx_mac_without_profile,
-    noavx_tree_ok,
-    nvidia_pid_memory,
-    nvidia_total_used_mb,
-    official_bundle_llama_archives,
-    official_bundle_llama_gpus,
-    parse_offload_log,
-    pick_vulkan_device,
-    port_free,
-    port_owner_name,
-    probe_binary,
-    runtime_env,
-    server_command,
-    server_session_options,
-    verify_gpu,
-    wait_healthy,
-    wants_noavx_vulkan,
-    write_key_file,
-)
+if __package__:
+    from . import gpu_link_setup_cli as _cli
+    from . import gpu_link_setup_defaults as _defaults
+    from . import gpu_link_setup_gpu as _gpu
+    from . import gpu_link_setup_models as _models
+    from . import gpu_link_setup_phone as _phone
+    from . import gpu_link_setup_runtime as _runtime
+    from . import gpu_link_setup_server as _server
+else:
+    import gpu_link_setup_cli as _cli
+    import gpu_link_setup_defaults as _defaults
+    import gpu_link_setup_gpu as _gpu
+    import gpu_link_setup_models as _models
+    import gpu_link_setup_phone as _phone
+    import gpu_link_setup_runtime as _runtime
+    import gpu_link_setup_server as _server
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+Terminated = _cli.Terminated
+_raise_terminated = _cli._raise_terminated
+arguments = _cli.arguments
+companion_args = _cli.companion_args
+env_flag = _cli.env_flag
+install_term_handler = _cli.install_term_handler
+is_offline = _cli.is_offline
+main = _cli.main
+pause_if_interactive = _cli.pause_if_interactive
+print_detect = _cli.print_detect
+run = _cli.run
+selftest = _cli.selftest
+setup_error_message = _cli.setup_error_message
+should_default_offline = _cli.should_default_offline
+start_script_argv = _cli.start_script_argv
+user_opted_out_of_offline_default = _cli.user_opted_out_of_offline_default
+
+ALIAS = _defaults.ALIAS
+CTX = _defaults.CTX
+MAX_EXTRAS = _defaults.MAX_EXTRAS
+
+CUDA_12_4_MIN_DRIVER = _gpu.CUDA_12_4_MIN_DRIVER
+CUDA_DEVICE = _gpu.CUDA_DEVICE
+DISCRETE_NAMES = _gpu.DISCRETE_NAMES
+DRM_ROOT = _gpu.DRM_ROOT
+LINUX_CUDA_12_8_MIN_DRIVER = _gpu.LINUX_CUDA_12_8_MIN_DRIVER
+NVIDIA_ICD = _gpu.NVIDIA_ICD
+NVIDIA_NAME = _gpu.NVIDIA_NAME
+PCI_GPU = _gpu.PCI_GPU
+PCI_SLOT = _gpu.PCI_SLOT
+SOFTWARE_GPU = _gpu.SOFTWARE_GPU
+VENDOR_IDS = _gpu.VENDOR_IDS
+VENDOR_NAMES = _gpu.VENDOR_NAMES
+VIRTUAL_GPU = _gpu.VIRTUAL_GPU
+WINDOWS_GPU_MEMORY_SCRIPT = _gpu.WINDOWS_GPU_MEMORY_SCRIPT
+_detect_mac = _gpu._detect_mac
+_forced_unavailable = _gpu._forced_unavailable
+_name_key = _gpu._name_key
+_vulkan_gpu = _gpu._vulkan_gpu
+bytes_to_mb = _gpu.bytes_to_mb
+card_for_gpu = _gpu.card_for_gpu
+cpu_has_avx = _gpu.cpu_has_avx
+cuda_variant = _gpu.cuda_variant
+describe_gpu = _gpu.describe_gpu
+detect_gpu = _gpu.detect_gpu
+detect_vulkan_gpu = _gpu.detect_vulkan_gpu
+fake_driver_version = _gpu.fake_driver_version
+hide_nvidia = _gpu.hide_nvidia
+integrated_budget = _gpu.integrated_budget
+linux_amd_memory = _gpu.linux_amd_memory
+match_adapter = _gpu.match_adapter
+moltenvk_env = _gpu.moltenvk_env
+normalize_gpu_choice = _gpu.normalize_gpu_choice
+parse_lspci = _gpu.parse_lspci
+parse_rocm_cards = _gpu.parse_rocm_cards
+parse_rocm_smi = _gpu.parse_rocm_smi
+parse_vulkaninfo_summary = _gpu.parse_vulkaninfo_summary
+pci_gpus = _gpu.pci_gpus
+read_drm_cards = _gpu.read_drm_cards
+read_int = _gpu.read_int
+vendor_memory = _gpu.vendor_memory
+vram_used_mb = _gpu.vram_used_mb
+windows_gpu_memory = _gpu.windows_gpu_memory
+
+_LFM2_DISPLAY = _models._LFM2_DISPLAY
+CODER = _models.CODER
+MAKERS = _models.MAKERS
+PROFILE_RX580 = _models.PROFILE_RX580
+RX580_GPU = _models.RX580_GPU
+RX580_LOCAL_OK = _models.RX580_LOCAL_OK
+SKIP_GGUF = _models.SKIP_GGUF
+_model_copy_marker = _models._model_copy_marker
+_model_copy_receipt = _models._model_copy_receipt
+_offline_choice = _models._offline_choice
+catalog_entry = _models.catalog_entry
+choose_models = _models.choose_models
+choose_server_model = _models.choose_server_model
+display_maker = _models.display_maker
+display_model_label = _models.display_model_label
+ensure_model = _models.ensure_model
+estimate_params_b = _models.estimate_params_b
+gpu_note = _models.gpu_note
+gpu_profile = _models.gpu_profile
+is_coder = _models.is_coder
+label_of = _models.label_of
+maker_of = _models.maker_of
+model_cache_is_inside_data_dir = _models.model_cache_is_inside_data_dir
+model_dirs = _models.model_dirs
+need_mb = _models.need_mb
+pick_extras = _models.pick_extras
+pick_model = _models.pick_model
+plan = _models.plan
+profile_catalog = _models.profile_catalog
+profile_local_ok = _models.profile_local_ok
+remove_model_copies = _models.remove_model_copies
+scan_local_ggufs = _models.scan_local_ggufs
+scan_roots = _models.scan_roots
+served_model_label = _models.served_model_label
+
+PHONE_TEXT = _phone.PHONE_TEXT
+_adb_missing_error = _phone._adb_missing_error
+_decode_stdout = _phone._decode_stdout
+_running_adb_server_from_lsof = _phone._running_adb_server_from_lsof
+_running_adb_server_from_netstat = _phone._running_adb_server_from_netstat
+_same_adb = _phone._same_adb
+_usable_adb_binary = _phone._usable_adb_binary
+adb_candidates = _phone.adb_candidates
+ensure_adb = _phone.ensure_adb
+is_bare_command = _phone.is_bare_command
+phone_state = _phone.phone_state
+prefer_running_adb_server = _phone.prefer_running_adb_server
+resolve_adb_path = _phone.resolve_adb_path
+running_adb_server_executable = _phone.running_adb_server_executable
+wait_for_phone = _phone.wait_for_phone
+
+Runtime = _runtime.Runtime
+check_lane_output = _runtime.check_lane_output
+fetch_plan = _runtime.fetch_plan
+looks_like_text = _runtime.looks_like_text
+start_runtime = _runtime.start_runtime
+
+_RUNTIME_DIR = _server._RUNTIME_DIR
+DEFAULT_LAUNCH_PORT = _server.DEFAULT_LAUNCH_PORT
+GPU_BUFFER = _server.GPU_BUFFER
+JOB_GROUP_ENV = _server.JOB_GROUP_ENV
+LAUNCH_PORT_SPAN = _server.LAUNCH_PORT_SPAN
+MAX_LAUNCH_START_PORT = _server.MAX_LAUNCH_START_PORT
+OFFLOAD = _server.OFFLOAD
+LaunchedServer = _server.LaunchedServer
+_exe = _server._exe
+_llama_server_names = _server._llama_server_names
+_runtime_variant = _server._runtime_variant
+bundled_llama_archive = _server.bundled_llama_archive
+bundled_llama_archive_facts = _server.bundled_llama_archive_facts
+bundled_noavx_archive = _server.bundled_noavx_archive
+choose_port = _server.choose_port
+classify_devices = _server.classify_devices
+ensure_bundled_llama_archives = _server.ensure_bundled_llama_archives
+ensure_exec = _server.ensure_exec
+ensure_llama_server = _server.ensure_llama_server
+ensure_noavx_vulkan = _server.ensure_noavx_vulkan
+extract = _server.extract
+find_existing_servers = _server.find_existing_servers
+find_llama_server = _server.find_llama_server
+gpu_memory_used_mb = _server.gpu_memory_used_mb
+hide_nvidia_env = _server.hide_nvidia_env
+launch_llama_server = _server.launch_llama_server
+library_dirs = _server.library_dirs
+list_devices = _server.list_devices
+llama_archive_names = _server.llama_archive_names
+llama_asset = _server.llama_asset
+looks_like_lmstudio = _server.looks_like_lmstudio
+new_key = _server.new_key
+no_avx_mac_without_profile = _server.no_avx_mac_without_profile
+noavx_tree_ok = _server.noavx_tree_ok
+nvidia_pid_memory = _server.nvidia_pid_memory
+nvidia_total_used_mb = _server.nvidia_total_used_mb
+official_bundle_llama_archives = _server.official_bundle_llama_archives
+official_bundle_llama_gpus = _server.official_bundle_llama_gpus
+parse_offload_log = _server.parse_offload_log
+pick_vulkan_device = _server.pick_vulkan_device
+port_free = _server.port_free
+port_owner_name = _server.port_owner_name
+probe_binary = _server.probe_binary
+runtime_env = _server.runtime_env
+server_command = _server.server_command
+server_session_options = _server.server_session_options
+verify_gpu = _server.verify_gpu
+wait_healthy = _server.wait_healthy
+wants_noavx_vulkan = _server.wants_noavx_vulkan
+write_key_file = _server.write_key_file
