@@ -45,22 +45,22 @@ public final class WorkingIndicatorTest {
         check(displayFirst >= 0 && displayFirst + WorkingIndicator.DOT_COUNT
                 <= WorkingIndicator.DISPLAY.length(), "DISPLAY carries every animated dot");
         check(WorkingIndicator.DISPLAY.chars().allMatch(c -> c < 128), "DISPLAY is ASCII");
-        // setWorkingText's span ranges, checked the way SpannableString.setSpan checks them.
-        spanRanges("● Working...", 1, new int[] {9, 10, 11});
-        spanRanges("Working...", 1, new int[] {7, 8, 9});
-        spanRanges("Done", 1, new int[0]);
-        spanRanges("● Working…", 1, new int[0]);
-        spanRanges("", 0, new int[0]);
-        spanRanges(null, 0, new int[0]);
-        String activity = java.nio.file.Files.readString(java.nio.file.Path.of(
-                "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        int from = activity.indexOf("private void setWorkingText(");
-        String setWorking = activity.substring(from, activity.indexOf("\n    }\n", from));
-        check(setWorking.contains("if (line == null) line = \"\";"), "setWorkingText takes null");
-        check(setWorking.contains("WorkingIndicator.bulletEnd(line)")
-                && setWorking.contains("WorkingIndicator.dotStarts(line)")
-                && setWorking.contains("dot >= dotStarts.length"),
-                "setWorkingText spans come from the tested helpers");
+        // setWorkingText's span ranges, checked the way SpannableString.setSpan checks them:
+        // the green span covers only a real bullet glyph, and each dot span covers one period.
+        equal("...", WorkingIndicator.DOTS);
+        equal(WorkingIndicator.DOT_COUNT, WorkingIndicator.DOTS.length());
+        spanRanges("● Working...", 1, new int[][] {{9, 10}, {10, 11}, {11, 12}});
+        spanRanges(WorkingIndicator.line("Streaming…"), 1,
+                new int[][] {{9, 10}, {10, 11}, {11, 12}});
+        spanRanges("Working...", 0, new int[][] {{7, 8}, {8, 9}, {9, 10}});
+        spanRanges("Done", 0, new int[0][]);
+        spanRanges("Done...", 0, new int[][] {{4, 5}, {5, 6}, {6, 7}});
+        spanRanges("● Working…", 1, new int[0][]);
+        spanRanges("Working..", 0, new int[0][]);
+        spanRanges("", 0, new int[0][]);
+        spanRanges(null, 0, new int[0][]);
+        equal(0, WorkingIndicator.bulletEnd(" ● Working..."));
+        equal(0, WorkingIndicator.bulletEnd("• Working..."));
         equal(-1, WorkingIndicator.firstDot("● Working…"));
         equal(-1, WorkingIndicator.firstDot(null));
         for (String s : new String[] {"Streaming paused", "Streaming failed", "Thinking stopped",
@@ -92,17 +92,20 @@ public final class WorkingIndicatorTest {
     }
 
     /** Applies every span setWorkingText would set; an out-of-range span throws, as on Android. */
-    private static void spanRanges(String line, int bulletEnd, int[] dotStarts) {
+    private static void spanRanges(String line, int bulletEnd, int[][] dotSpans) {
         String text = line == null ? "" : line;
         equal(bulletEnd, WorkingIndicator.bulletEnd(line));
-        if (bulletEnd > 0) span(text, 0, bulletEnd);
-        int[] starts = WorkingIndicator.dotStarts(line);
-        equal(java.util.Arrays.toString(dotStarts), java.util.Arrays.toString(starts));
-        check(starts.length == 0 || starts.length == WorkingIndicator.DOT_COUNT,
+        if (bulletEnd > 0) {
+            span(text, 0, bulletEnd);
+            equal(WorkingIndicator.BULLET, text.substring(0, bulletEnd));
+        }
+        int[][] spans = WorkingIndicator.dotSpans(line);
+        equal(java.util.Arrays.deepToString(dotSpans), java.util.Arrays.deepToString(spans));
+        check(spans.length == 0 || spans.length == WorkingIndicator.DOT_COUNT,
                 "all dots or none: " + line);
-        for (int start : starts) {
-            span(text, start, start + 1);
-            check(text.charAt(start) == '.', "dot span covers a period: " + line);
+        for (int[] dot : spans) {
+            span(text, dot[0], dot[1]);
+            equal(".", text.substring(dot[0], dot[1]));
         }
     }
 

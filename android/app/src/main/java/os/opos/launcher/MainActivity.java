@@ -4347,12 +4347,12 @@ public final class MainActivity extends Activity {
         spans.dot = new AlphaColorSpan(green);
         int bulletEnd = WorkingIndicator.bulletEnd(line);
         if (bulletEnd > 0) styled.setSpan(spans.dot, 0, bulletEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        int[] dotStarts = WorkingIndicator.dotStarts(line);
+        int[][] dotSpans = WorkingIndicator.dotSpans(line);
         for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
-            // A label without three ASCII dots keeps unattached spans rather than crashing.
+            // A label without the ASCII dot run keeps unattached spans rather than crashing.
             spans.dots[dot] = new AlphaColorSpan(ink);
-            if (dot >= dotStarts.length) continue;
-            styled.setSpan(spans.dots[dot], dotStarts[dot], dotStarts[dot] + 1,
+            if (dot >= dotSpans.length) continue;
+            styled.setSpan(spans.dots[dot], dotSpans[dot][0], dotSpans[dot][1],
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         view.setTextColor(ink);

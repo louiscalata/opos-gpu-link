@@ -6,20 +6,30 @@ final class WorkingIndicator {
     static final int DOT_COUNT = 3;
     /** Three ASCII periods: MainActivity animates each one as its own span. */
     static final String DISPLAY = "Working...";
+    /** The green glyph that starts the working line; only this glyph is coloured. */
+    static final String BULLET = "●";
+    /** DOT_COUNT ASCII periods, the run firstDot looks for. */
+    static final String DOTS = dots(DOT_COUNT);
 
-    /** Index of the first animated dot in a line, or -1 when the line has no dots. */
-    static int firstDot(String line) {
-        return line == null ? -1 : line.indexOf("...");
+    private static String dots(int count) {
+        StringBuilder run = new StringBuilder(count);
+        for (int i = 0; i < count; i++) run.append('.');
+        return run.toString();
     }
 
-    /** End of the green bullet span: 1 when the line has a first character, else 0 (no span). */
+    /** Index of the first animated dot in a line, or -1 when the line has no DOTS run. */
+    static int firstDot(String line) {
+        return line == null ? -1 : line.indexOf(DOTS);
+    }
+
+    /** End of the green bullet span: BULLET's length when the line starts with it, else 0. */
     static int bulletEnd(String line) {
-        return line == null || line.isEmpty() ? 0 : 1;
+        return line != null && line.startsWith(BULLET) ? BULLET.length() : 0;
     }
 
     /**
      * Start of each animated dot's one-character span, or an empty array when the line has no
-     * three ASCII dots. A match from firstDot always has DOT_COUNT characters after it, so every
+     * DOTS run. A match from firstDot always has DOT_COUNT characters from its start, so every
      * span fits inside the line.
      */
     static int[] dotStarts(String line) {
@@ -28,6 +38,16 @@ final class WorkingIndicator {
         int[] starts = new int[DOT_COUNT];
         for (int dot = 0; dot < DOT_COUNT; dot++) starts[dot] = first + dot;
         return starts;
+    }
+
+    /** The [start, end) range of each animated dot span setWorkingText sets, in dot order. */
+    static int[][] dotSpans(String line) {
+        int[] starts = dotStarts(line);
+        int[][] spans = new int[starts.length][];
+        for (int dot = 0; dot < starts.length; dot++) {
+            spans[dot] = new int[] {starts[dot], starts[dot] + 1};
+        }
+        return spans;
     }
     private static final float TAU = (float) (2.0 * Math.PI);
 
@@ -49,7 +69,7 @@ final class WorkingIndicator {
 
     /** A steady live label lets TalkBack announce the transition without repeating every word. */
     static String line(CharSequence stateWords) {
-        return working(stateWords) ? "● " + DISPLAY : "";
+        return working(stateWords) ? BULLET + " " + DISPLAY : "";
     }
 
     /** The visible count is separate from the live region, so it never repeats a spoken state. */
