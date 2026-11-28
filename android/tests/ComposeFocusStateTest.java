@@ -95,6 +95,36 @@ public final class ComposeFocusStateTest {
         check(page.send());
         check(page.collapsed());
         check(!page.announcesAskField(false));
+        // Posted expand vs. a pairing request: open, then the collapse starts before the
+        // posted expand callback runs. The stale callback must not start the expand (which
+        // would cancel the collapse and leave the editor stuck in COLLAPSING, Close dead).
+        ComposeFocusState race = new ComposeFocusState();
+        check(race.open());
+        int expand = race.token();
+        check(race.current(expand, ComposeFocusState.Phase.EXPANDING));
+        check(race.cancel()); // pairing request arrives
+        check(!race.current(expand, ComposeFocusState.Phase.EXPANDING)); // posted expand: skip
+        int collapse = race.token();
+        check(race.current(collapse, ComposeFocusState.Phase.COLLAPSING)); // collapse end runs
+        check(race.collapsed());
+        equal(ComposeFocusState.Phase.CARD, race.phase());
+        check(!race.visible());
+        check(!race.current(collapse, ComposeFocusState.Phase.COLLAPSING));
+        // A stale callback stays stale after a reopen, even though the phase matches again.
+        check(race.open());
+        check(!race.current(expand, ComposeFocusState.Phase.EXPANDING));
+        int again = race.token();
+        check(race.current(again, ComposeFocusState.Phase.EXPANDING));
+        // Reaching FOCUSED keeps the token (the keyboard post may still run), settle bumps it.
+        check(race.expanded());
+        equal(again, race.token());
+        check(race.current(again, ComposeFocusState.Phase.FOCUSED));
+        equal(ComposeFocusState.Phase.FOCUSED, race.settle());
+        equal(again, race.token()); // already at rest: nothing in flight changed course
+        check(race.send());
+        int sent = race.token();
+        equal(ComposeFocusState.Phase.CARD, race.settle());
+        check(!race.current(sent, ComposeFocusState.Phase.COLLAPSING)); // late collapse end
         System.out.println("ComposeFocusStateTest: OK");
     }
 

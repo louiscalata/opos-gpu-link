@@ -12,6 +12,8 @@ final class ComposeFocusState {
 
     private Phase phase = Phase.CARD;
     private Exit exit = Exit.NONE;
+    /** Bumped by every open, Send, cancel, collapse, settle and restore (not by expanded()). */
+    private int generation;
 
     Phase phase() {
         return phase;
@@ -20,6 +22,19 @@ final class ComposeFocusState {
     /** Why the last collapse started; NONE until the first one. */
     Exit exit() {
         return exit;
+    }
+
+    /**
+     * A token for posted or animated callbacks. Take it when the callback is scheduled and
+     * pass it to {@link #current} when it runs: a later open, Send, cancel or settle makes it stale.
+     */
+    int token() {
+        return generation;
+    }
+
+    /** True only if nothing has changed course since {@code token} and the phase still matches. */
+    boolean current(int token, Phase expected) {
+        return token == generation && phase == expected;
     }
 
     /** The editor is on screen and takes typing (expanding counts: typing may start early). */
@@ -37,6 +52,7 @@ final class ComposeFocusState {
         if (phase != Phase.CARD) return false;
         phase = Phase.EXPANDING;
         exit = Exit.NONE;
+        generation++;
         return true;
     }
 
@@ -52,6 +68,7 @@ final class ComposeFocusState {
         if (!editing()) return false;
         phase = Phase.COLLAPSING;
         exit = Exit.SENT;
+        generation++;
         return true;
     }
 
@@ -60,6 +77,7 @@ final class ComposeFocusState {
         if (!editing()) return false;
         phase = Phase.COLLAPSING;
         exit = Exit.CANCELLED;
+        generation++;
         return true;
     }
 
@@ -75,6 +93,7 @@ final class ComposeFocusState {
     boolean collapsed() {
         if (phase != Phase.COLLAPSING) return false;
         phase = Phase.CARD;
+        generation++;
         return true;
     }
 
@@ -104,6 +123,7 @@ final class ComposeFocusState {
      * its end so the layout is rebuilt from a resting state. Returns the resting phase.
      */
     Phase settle() {
+        if (phase == Phase.EXPANDING || phase == Phase.COLLAPSING) generation++;
         if (phase == Phase.EXPANDING) phase = Phase.FOCUSED;
         else if (phase == Phase.COLLAPSING) phase = Phase.CARD;
         return phase;
@@ -114,6 +134,7 @@ final class ComposeFocusState {
         if (phase != Phase.CARD) return false;
         phase = Phase.FOCUSED;
         exit = Exit.NONE;
+        generation++;
         return true;
     }
 }

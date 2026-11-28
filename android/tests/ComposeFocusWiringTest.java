@@ -50,8 +50,22 @@ public final class ComposeFocusWiringTest {
         // Close / Send always fit: the text area's bounds come from measured chrome.
         String layout = between(source, "private void layoutFocusCard()",
                 "private void syncFocusButtons()");
-        require(layout, "focusChromePx(");
+        require(layout, "focusChromePx(cardWidth, false), focusChromePx(cardWidth, true)");
+        require(layout, "applyFocusFit(fit.tight)");
         require(layout, "setMinHeight(editorMin)");
+        // Tight card: the heading hides but its words stay on the card for TalkBack.
+        String fit = between(source, "private void applyFocusFit(", "\n    }\n");
+        require(fit, "focusLabel.setVisibility(tight ? View.GONE : View.VISIBLE)");
+        require(fit, "focusCard.setContentDescription(tight ? getString(R.string.compose_focus_title)");
+        forbid(fit, "focusRow.setVisibility(");
+
+        // Posted and animated callbacks are tied to the phase and token they were made for,
+        // so a stale expand cannot cancel a collapse a pairing request started.
+        String open = between(source, "private void openComposeFocus(", "private void closeComposeFocus(");
+        require(open, "int token = composeFocus.token();");
+        require(open, "composeFocus.current(token, ComposeFocusState.Phase.EXPANDING)");
+        String motion = between(source, "private void runFocusMotion(", "private void applyFocusFraction(");
+        require(motion, "!composeFocus.current(token, phase)");
         System.out.println("ComposeFocusWiringTest: OK");
     }
 

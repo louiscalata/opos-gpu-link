@@ -51,6 +51,56 @@ public final class ComposeFocusLayoutTest {
         equal(0, ComposeFocusLayout.editorMinHeightPx(0, 2, line, pad));
         equal(648, ComposeFocusLayout.linesHeightPx(10, line, pad));
 
+        // fit(): Flip cover screen, 720 px tall at density 2 (CoverScreenPolicy), keyboard up.
+        // Status bar 48 px; keyboard 440 px + 8 px gap; 8 px top gap. Cover chrome in px:
+        // padding 2*16, heading 32, editor gap 16, row gap 8, row 96 = 184. Tight chrome:
+        // padding 2*8, editor gap 8, row gap 8, row 96 = 128. Body line 46 px.
+        int coverLayer = 720, status = 48, keyboard = 440 + 8, topGap = 8;
+        int fullChrome = 32 + 32 + 16 + 8 + 96, tightChrome = 16 + 8 + 8 + 96;
+        int coverLine = 46, fullPad = 48, tightPad = 16;
+        int space = coverLayer - status - keyboard;
+        // Before: the usual chrome left no line, so the text area was set to 0 px.
+        check(ComposeFocusLayout.editorMaxHeightPx(coverLayer, status + topGap, keyboard,
+                fullChrome) < ComposeFocusLayout.linesHeightPx(1, coverLine, fullPad));
+        ComposeFocusLayout.Fit fit = ComposeFocusLayout.fit(space, topGap, fullChrome,
+                tightChrome, coverLine, fullPad, tightPad, 2, 4);
+        check(fit.tight); // heading hidden, paddings reduced
+        equal(topGap, fit.topGapPx);
+        equal(88, fit.editorMaxPx);
+        equal(88, fit.editorMinPx);
+        check(fit.editorMinPx >= ComposeFocusLayout.linesHeightPx(1, coverLine, tightPad));
+        equal(coverLayer, status + fit.topGapPx + tightChrome + fit.editorMaxPx + keyboard);
+        // Same cover screen, keyboard down (48 px bar): roomy, usual card, two-line rest.
+        fit = ComposeFocusLayout.fit(coverLayer - status - 48 - 8, topGap, fullChrome,
+                tightChrome, coverLine, fullPad, tightPad, 2, 4);
+        check(!fit.tight);
+        equal(ComposeFocusLayout.linesHeightPx(2, coverLine, fullPad), fit.editorMinPx);
+        equal(ComposeFocusLayout.linesHeightPx(4, coverLine, fullPad), fit.editorMaxPx);
+        // Taller keyboard: the top gap goes too, so one line still shows above the row.
+        fit = ComposeFocusLayout.fit(space - 30, topGap, fullChrome, tightChrome,
+                coverLine, fullPad, tightPad, 2, 4);
+        check(fit.tight);
+        equal(0, fit.topGapPx);
+        equal(66, fit.editorMinPx);
+        check(fit.editorMinPx >= ComposeFocusLayout.linesHeightPx(1, coverLine, tightPad));
+        check(status + tightChrome + fit.editorMaxPx + keyboard + 30 <= coverLayer);
+        // Not even one line fits once everything gave way: the row still fits, never < 0.
+        fit = ComposeFocusLayout.fit(140, topGap, fullChrome, tightChrome,
+                coverLine, fullPad, tightPad, 2, 4);
+        check(fit.tight);
+        equal(0, fit.topGapPx);
+        equal(12, fit.editorMaxPx);
+        check(tightChrome + fit.editorMaxPx <= 140);
+        fit = ComposeFocusLayout.fit(50, topGap, fullChrome, tightChrome,
+                coverLine, fullPad, tightPad, 2, 4);
+        equal(0, fit.editorMaxPx);
+        equal(0, fit.editorMinPx);
+        // Exactly one usual line of room: the usual card is kept.
+        fit = ComposeFocusLayout.fit(topGap + fullChrome + 94, topGap, fullChrome,
+                tightChrome, coverLine, fullPad, tightPad, 2, 4);
+        check(!fit.tight);
+        equal(94, fit.editorMaxPx);
+
         near(0.5f, ComposeFocusLayout.sourceScale(100, 200));
         near(0.3f, ComposeFocusLayout.sourceScale(10, 200));
         near(1f, ComposeFocusLayout.sourceScale(300, 200));

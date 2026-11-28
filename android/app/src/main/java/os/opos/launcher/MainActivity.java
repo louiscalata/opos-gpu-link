@@ -273,6 +273,7 @@ public final class MainActivity extends Activity {
     private View focusScrim;
     private LinearLayout focusCard;
     private TextView focusLabel, focusError;
+    private LinearLayout focusRow;
     private SendEditText focusEditor;
     private Button focusClose, focusSend;
     private Boolean focusStopMode;
@@ -5700,7 +5701,7 @@ public final class MainActivity extends Activity {
         focusLabel.setLabelFor(focusEditor.getId());
         LinearLayout.LayoutParams editorParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        editorParams.topMargin = dp(Space.S);
+        editorParams.topMargin = dp(ComposeFocusLayout.EDITOR_GAP_DP);
         focusCard.addView(focusEditor, editorParams);
 
         focusError = new TextView(this);
@@ -5727,8 +5728,9 @@ public final class MainActivity extends Activity {
         row.addView(focusSend, sendParams);
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(ComposeFocusLayout.actionRowDp(coverMode)));
-        rowParams.topMargin = dp(coverMode ? Space.XS : Space.M);
+        rowParams.topMargin = dp(ComposeFocusLayout.actionGapDp(coverMode));
         focusCard.addView(row, rowParams);
+        focusRow = row;
 
         FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -5767,17 +5769,14 @@ public final class MainActivity extends Activity {
     /** Black and white only: paper card, ink outline (the lift is outline and scrim, never a shadow). */
     private void styleFocusViews() {
         boolean cover = coverMode;
-        int pad = dp(ComposeFocusLayout.paddingDp(cover));
         GradientDrawable card = new GradientDrawable();
         card.setColor(parseHex(palette.paper()));
         card.setStroke(Math.max(1, dp(ComposeFocusLayout.OUTLINE_DP)), parseHex(palette.ink()));
         focusCard.setBackground(card);
-        focusCard.setPadding(pad, pad, pad, pad);
         typography.kicker(focusLabel);
         focusLabel.setTextColor(themeColor(R.color.newspaper_ink));
         typography.body(focusEditor, typography.bodySp());
         focusEditor.setBackground(panelDrawable(palette.stroke()));
-        focusEditor.setPadding(dp(Space.M), dp(Space.M), dp(Space.M), dp(Space.M));
         focusEditor.setTextColor(themeColor(R.color.newspaper_ink));
         focusEditor.setHintTextColor(themeColor(R.color.you_asked_label));
         focusEditor.setMinLines(ComposeFocusLayout.minLines(cover));
@@ -5803,16 +5802,18 @@ public final class MainActivity extends Activity {
         int gap = dp(ComposeFocusLayout.gapDp(coverMode));
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) focusCard.getLayoutParams();
         int left = focusInsetLeft + side, right = focusInsetRight + side;
-        int top = focusInsetTop + gap, bottom = focusInsetBottom + gap;
-        int editorMax = ComposeFocusLayout.editorMaxHeightPx(heightPx, top, bottom,
-                focusChromePx(widthPx - left - right));
-        int lineHeight = focusEditor.getLineHeight();
-        int editorPadding = focusEditor.getPaddingTop() + focusEditor.getPaddingBottom();
-        // The text area shrinks (and scrolls inside itself) so Close and Send always fit.
-        editorMax = Math.min(editorMax, ComposeFocusLayout.linesHeightPx(
-                ComposeFocusLayout.maxLines(coverMode), lineHeight, editorPadding));
-        int editorMin = ComposeFocusLayout.editorMinHeightPx(editorMax,
-                ComposeFocusLayout.minLines(coverMode), lineHeight, editorPadding);
+        int bottom = focusInsetBottom + gap;
+        int cardWidth = widthPx - left - right;
+        // The text area shrinks (and scrolls inside itself) so Close and Send always fit; on a
+        // very short window the heading and paddings give way first so one line stays.
+        ComposeFocusLayout.Fit fit = ComposeFocusLayout.fit(heightPx - focusInsetTop - bottom, gap,
+                focusChromePx(cardWidth, false), focusChromePx(cardWidth, true),
+                focusEditor.getLineHeight(), 2 * dp(ComposeFocusLayout.EDITOR_PADDING_DP),
+                2 * dp(ComposeFocusLayout.TIGHT_DP), ComposeFocusLayout.minLines(coverMode),
+                ComposeFocusLayout.maxLines(coverMode));
+        applyFocusFit(fit.tight);
+        int top = focusInsetTop + fit.topGapPx;
+        int editorMax = fit.editorMaxPx, editorMin = fit.editorMinPx;
         if (focusEditor.getMaxHeight() != editorMax) focusEditor.setMaxHeight(editorMax);
         if (focusEditor.getMinHeight() != editorMin) focusEditor.setMinHeight(editorMin);
         if (params.leftMargin != left || params.rightMargin != right
@@ -5824,26 +5825,45 @@ public final class MainActivity extends Activity {
 
     /**
      * Everything on the card except the text area, measured at the card's width so a larger
-     * system font and the inline error line are counted.
+     * system font and the inline error line are counted. {@code tight}: without the heading
+     * and with the small paddings {@link #applyFocusFit} uses on a very short window.
      */
-    private int focusChromePx(int cardWidthPx) {
-        int inner = Math.max(0, cardWidthPx - focusCard.getPaddingLeft() - focusCard.getPaddingRight());
-        int chrome = focusCard.getPaddingTop() + focusCard.getPaddingBottom();
-        for (int index = 0; index < focusCard.getChildCount(); index++) {
-            View child = focusCard.getChildAt(index);
-            if (child.getVisibility() == View.GONE) continue;
-            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) child.getLayoutParams();
-            chrome += params.topMargin + params.bottomMargin;
-            if (child == focusEditor) continue;
-            if (params.height >= 0) {
-                chrome += params.height;
-            } else {
-                child.measure(View.MeasureSpec.makeMeasureSpec(inner, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-                chrome += child.getMeasuredHeight();
-            }
+    private int focusChromePx(int cardWidthPx, boolean tight) {
+        int pad = dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.paddingDp(coverMode));
+        int inner = Math.max(0, cardWidthPx - 2 * pad);
+        int chrome = 2 * pad;
+        if (!tight) chrome += measuredHeight(focusLabel, inner);
+        chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.EDITOR_GAP_DP);
+        if (focusError.getVisibility() != View.GONE) {
+            chrome += ((LinearLayout.LayoutParams) focusError.getLayoutParams()).topMargin
+                    + measuredHeight(focusError, inner);
         }
+        chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.actionGapDp(coverMode));
+        chrome += dp(ComposeFocusLayout.actionRowDp(coverMode));
         return chrome;
+    }
+
+    private static int measuredHeight(View view, int widthPx) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return view.getMeasuredHeight();
+    }
+
+    /**
+     * Usual card, or the tight one for a very short window: heading hidden (its words stay
+     * on the card for TalkBack) and paddings small. The Close / Send row always shows.
+     */
+    private void applyFocusFit(boolean tight) {
+        int pad = dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.paddingDp(coverMode));
+        focusCard.setPadding(pad, pad, pad, pad);
+        int editorPad = dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.EDITOR_PADDING_DP);
+        focusEditor.setPadding(editorPad, editorPad, editorPad, editorPad);
+        focusLabel.setVisibility(tight ? View.GONE : View.VISIBLE);
+        focusCard.setContentDescription(tight ? getString(R.string.compose_focus_title) : null);
+        setTopMargin(focusEditor,
+                dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.EDITOR_GAP_DP));
+        setTopMargin(focusRow,
+                dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.actionGapDp(coverMode)));
     }
 
     /** The editor's main button mirrors the card's Send / Stop toggle and its enabled state. */
@@ -5906,6 +5926,8 @@ public final class MainActivity extends Activity {
     private void openComposeFocus(boolean animate) {
         boolean opened = animate ? composeFocus.open() : composeFocus.restoreFocused();
         if (!opened) return;
+        // Posted work below runs only if nothing (pairing, Back, a fold) changed course since.
+        int token = composeFocus.token();
         ensureFocusViews();
         styleFocusViews();
         if (focusMotion != null) focusMotion.cancel();
@@ -5923,7 +5945,7 @@ public final class MainActivity extends Activity {
         registerFocusBack();
         focusEditor.requestFocus();
         focusEditor.post(() -> {
-            if (!composeFocus.editing()) return;
+            if (!composeFocus.editing() || composeFocus.token() != token) return;
             InputMethodManager keyboard =
                     (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
             if (keyboard != null) keyboard.showSoftInput(focusEditor, InputMethodManager.SHOW_IMPLICIT);
@@ -5935,7 +5957,12 @@ public final class MainActivity extends Activity {
             return;
         }
         applyFocusFraction(0f);
-        focusCard.post(() -> runFocusMotion(1f, MotionPolicy.Kind.EXPAND));
+        focusCard.post(() -> {
+            // A collapse that started first must not be cancelled by this stale expand.
+            if (composeFocus.current(token, ComposeFocusState.Phase.EXPANDING)) {
+                runFocusMotion(1f, MotionPolicy.Kind.EXPAND);
+            }
+        });
     }
 
     private void closeComposeFocus(boolean sent) {
@@ -5972,9 +5999,10 @@ public final class MainActivity extends Activity {
         // TalkBack returns to the ask field after Close; after Send it follows the answers,
         // and a pairing request keeps its own prompt focused.
         if (composeFocus.announcesAskField(pairingShowing())) {
+            int token = composeFocus.token();
             // Move TalkBack's cursor itself, once the page is visible to it again.
             prompt.post(() -> {
-                if (composeFocus.phase() == ComposeFocusState.Phase.CARD
+                if (composeFocus.current(token, ComposeFocusState.Phase.CARD)
                         && composeFocus.announcesAskField(pairingShowing())) {
                     prompt.performAccessibilityAction(
                             AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
@@ -5986,6 +6014,9 @@ public final class MainActivity extends Activity {
     /** One progress value (0 card, 1 focused) drives scrim, page and editor together. */
     private void runFocusMotion(float target, MotionPolicy.Kind kind) {
         if (focusMotion != null) focusMotion.cancel();
+        // The end callback applies only to the phase this motion was started for.
+        int token = composeFocus.token();
+        ComposeFocusState.Phase phase = composeFocus.phase();
         float start = focusFraction;
         ValueAnimator motion = ValueAnimator.ofFloat(start, target);
         motion.setDuration(MotionPolicy.durationMs(kind, false));
@@ -5998,7 +6029,7 @@ public final class MainActivity extends Activity {
             }
             @Override public void onAnimationEnd(android.animation.Animator animation) {
                 if (focusMotion == animation) focusMotion = null;
-                if (cancelled) return;
+                if (cancelled || !composeFocus.current(token, phase)) return;
                 applyFocusFraction(target);
                 if (target >= 1f) composeFocus.expanded();
                 else finishComposeFocus();

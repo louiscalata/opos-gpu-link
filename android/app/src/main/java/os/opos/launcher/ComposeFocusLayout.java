@@ -30,6 +30,68 @@ final class ComposeFocusLayout {
         return cover ? Space.S : Space.L;
     }
 
+    /** Gap between the text area and the Close / Send row. */
+    static int actionGapDp(boolean cover) {
+        return cover ? Space.XS : Space.M;
+    }
+
+    /** Gap above the text area (under the heading). */
+    static final int EDITOR_GAP_DP = Space.S;
+    /** The text area's own inner padding. */
+    static final int EDITOR_PADDING_DP = Space.M;
+    /**
+     * On a window too short for the heading, the usual paddings and one line of text, the
+     * heading is hidden and the card padding, both gaps and the text area's padding drop to this.
+     */
+    static final int TIGHT_DP = Space.XS;
+
+    /** How the card fits: tight (heading hidden, small paddings), top gap, text area bounds. */
+    static final class Fit {
+        final boolean tight;
+        final int topGapPx;
+        final int editorMinPx;
+        final int editorMaxPx;
+
+        Fit(boolean tight, int topGapPx, int editorMinPx, int editorMaxPx) {
+            this.tight = tight;
+            this.topGapPx = topGapPx;
+            this.editorMinPx = editorMinPx;
+            this.editorMaxPx = editorMaxPx;
+        }
+    }
+
+    /**
+     * Fit the card into {@code spacePx} (the layer less the top inset, the keyboard or bar,
+     * and the gap above it). Order of giving way: the text area shrinks toward one line; then
+     * the heading hides and the paddings drop to {@link #TIGHT_DP}; then the gap under the
+     * status bar goes. The Close / Send row is never given up: if even one line cannot fit
+     * after all that, the text area takes only what is left (it scrolls inside itself).
+     *
+     * @param fullChromePx  everything but the text area with heading and usual paddings
+     * @param tightChromePx the same without the heading and with tight paddings
+     */
+    static Fit fit(int spacePx, int topGapPx, int fullChromePx, int tightChromePx,
+                   int lineHeightPx, int fullEditorPaddingPx, int tightEditorPaddingPx,
+                   int minLines, int maxLines) {
+        int room = spacePx - topGapPx - fullChromePx;
+        if (room >= linesHeightPx(1, lineHeightPx, fullEditorPaddingPx)) {
+            return sized(false, topGapPx, room, lineHeightPx, fullEditorPaddingPx, minLines, maxLines);
+        }
+        int gap = Math.max(0, topGapPx);
+        room = spacePx - gap - tightChromePx;
+        if (room < linesHeightPx(1, lineHeightPx, tightEditorPaddingPx)) {
+            room += gap;
+            gap = 0;
+        }
+        return sized(true, gap, room, lineHeightPx, tightEditorPaddingPx, minLines, maxLines);
+    }
+
+    private static Fit sized(boolean tight, int gap, int room, int lineHeightPx, int paddingPx,
+                             int minLines, int maxLines) {
+        int max = Math.min(Math.max(0, room), linesHeightPx(maxLines, lineHeightPx, paddingPx));
+        return new Fit(tight, gap, editorMinHeightPx(max, minLines, lineHeightPx, paddingPx), max);
+    }
+
     static int minLines(boolean cover) {
         return cover ? 2 : 4;
     }
