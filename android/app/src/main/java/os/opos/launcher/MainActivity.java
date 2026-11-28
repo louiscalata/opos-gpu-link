@@ -64,6 +64,7 @@ import android.view.WindowInsets;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -266,6 +267,24 @@ public final class MainActivity extends Activity {
     private long overallElapsedMs = -1;
     private boolean initialRevealDone;
     private boolean reduceMotionEnabled;
+    /** Focused editor: the ask field lifted above a dimmed page, keyboard-aware. */
+    private final ComposeFocusState composeFocus = new ComposeFocusState();
+    private FrameLayout focusLayer;
+    private View focusScrim;
+    private LinearLayout focusCard;
+    private TextView focusLabel, focusError;
+    private LinearLayout focusRow;
+    private SendEditText focusEditor;
+    private Button focusClose, focusSend;
+    private Boolean focusStopMode;
+    private ValueAnimator focusMotion;
+    private float focusFraction;
+    private final Rect focusSource = new Rect();
+    private final int[] focusLocation = new int[2];
+    private boolean focusImeVisible;
+    private int focusInsetTop, focusInsetBottom, focusInsetLeft, focusInsetRight;
+    /** android.window.OnBackInvokedCallback on API 33+, kept untyped for API 29 class loading. */
+    private Object focusBackCallback;
     private float lastCollapseFraction = -1f;
     private JSONObject snapshot;
     private Dialog infoDialog;
@@ -426,16 +445,17 @@ public final class MainActivity extends Activity {
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
                 draftRevision++;
             }
-            @Override public void afterTextChanged(Editable text) {}
+            // One draft: a change made to the card field while the editor is open (a Send
+            // acknowledged, a failed question handed back) shows in the editor at once.
+            @Override public void afterTextChanged(Editable text) {
+                syncPromptToFocusEditor();
+            }
         });
+        makePromptOpenFocus();
 
         setupNewspaper();
         reduceMotionEnabled = readReducedMotion();
-        enableSmoothGrowth(answers);
-        for (PaneViews pane : paneViews.values()) enableSmoothGrowth(pane.card);
-        if (timingCard != null) enableSmoothGrowth(timingCard);
-        if (notesCard != null) enableSmoothGrowth(notesCard);
-        if (summaryCard != null) enableSmoothGrowth(summaryCard);
+        applySmoothGrowth();
         applyScreenSize();
         applyInsets();
         applyUi();
@@ -482,6 +502,10 @@ public final class MainActivity extends Activity {
         } else {
             showWaiting();
         }
+        if (state != null && state.getBoolean("compose_focus", false)) {
+            // Rebuilt for a new screen (fold, cover) with the editor open: reopen it, no motion.
+            screen.post(() -> openComposeFocus(false));
+        }
     }
 
     private void applyInsets() {
@@ -509,7 +533,8 @@ public final class MainActivity extends Activity {
                         && (collapseSummary || insetBottom != previousInsetBottom)) {
                     setNotesSheetState(notesSheetState, false);
                 }
-                if (compactLayout) setCompactKeyboardMode(imeVisible);
+                // The focused editor floats above the page; the page keeps its resting layout.
+                if (compactLayout) setCompactKeyboardMode(imeVisible && !composeFocus.visible());
                 return windowInsets;
             });
             screen.requestApplyInsets();
@@ -623,6 +648,7 @@ public final class MainActivity extends Activity {
         super.onConfigurationChanged(newConfig);
         if (recreating) return;
         if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(newConfig))) {
+            if (focusMotion != null) focusMotion.cancel();
             foldSnapshot = pairingPending ? null : snapshot;
             recreating = true;
             recreate();
@@ -630,6 +656,7 @@ public final class MainActivity extends Activity {
             // Same layout family but a new window size (split-screen, pop-up, Flex Window resize).
             arrangeArticles();
             applyUi();
+            settleComposeFocus();
         }
     }
 
@@ -890,6 +917,14 @@ public final class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private void applySmoothGrowth() {
+        enableSmoothGrowth(answers);
+        for (PaneViews pane : paneViews.values()) enableSmoothGrowth(pane.card);
+        if (timingCard != null) enableSmoothGrowth(timingCard);
+        if (notesCard != null) enableSmoothGrowth(notesCard);
+        if (summaryCard != null) enableSmoothGrowth(summaryCard);
+    }
+
     private void enableSmoothGrowth(ViewGroup group) {
         if (group == null) return;
         if (reduceMotionEnabled) {
@@ -899,7 +934,20 @@ public final class MainActivity extends Activity {
         LayoutTransition transition = new LayoutTransition();
         transition.enableTransitionType(LayoutTransition.CHANGING);
         transition.setAnimateParentHierarchy(false);
+        // One calm tempo for every change: no 300 ms platform default, no staggered start
+        // delays (a paused chip or Retry row appears with its card, not after it).
+        transition.setDuration(MotionPolicy.durationMs(MotionPolicy.Kind.STATE, false));
         transition.setDuration(LayoutTransition.CHANGING, LaneCardLayout.GROW_MS);
+        DecelerateInterpolator decelerate = new DecelerateInterpolator();
+        for (int type : new int[]{LayoutTransition.APPEARING, LayoutTransition.DISAPPEARING,
+                LayoutTransition.CHANGE_APPEARING, LayoutTransition.CHANGE_DISAPPEARING,
+                LayoutTransition.CHANGING}) {
+            transition.setStartDelay(type, 0);
+            transition.setInterpolator(type, decelerate);
+        }
+        transition.setStagger(LayoutTransition.CHANGE_APPEARING, 0);
+        transition.setStagger(LayoutTransition.CHANGE_DISAPPEARING, 0);
+        transition.setStagger(LayoutTransition.CHANGING, 0);
         group.setLayoutTransition(transition);
     }
 
@@ -1618,11 +1666,18 @@ public final class MainActivity extends Activity {
     }
 
     private boolean readReducedMotion() {
-        float scale = Settings.Global.getFloat(getContentResolver(),
-                Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        float scale = animatorScale();
+        float transition = Settings.Global.getFloat(getContentResolver(),
+                Settings.Global.TRANSITION_ANIMATION_SCALE, 1f);
         boolean remove = Settings.Secure.getInt(getContentResolver(),
                 "accessibility_remove_animations", 0) != 0;
-        return NewspaperLayoutDecision.reducedMotion(scale, remove);
+        // Animator scale 0, transition scale 0, "Remove animations", or animators disabled.
+        return MotionPolicy.motionOff(scale, transition, remove, ValueAnimator.areAnimatorsEnabled());
+    }
+
+    private float animatorScale() {
+        return Settings.Global.getFloat(getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
     }
 
     private void setHeaderCollapse(int scrollY) {
@@ -1677,7 +1732,9 @@ public final class MainActivity extends Activity {
             }
             if (NewspaperLayoutDecision.animateReveal(firstLayout, skip)) {
                 card.setTranslationY(dp(12));
-                card.animate().alpha(1f).translationY(0f).setDuration(180).start();
+                card.animate().alpha(1f).translationY(0f)
+                        .setDuration(MotionPolicy.durationMs(MotionPolicy.Kind.STATE, false))
+                        .setInterpolator(new DecelerateInterpolator()).start();
             } else {
                 card.setAlpha(1f);
                 card.setTranslationY(0f);
@@ -1904,7 +1961,9 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        boolean motionWasOff = reduceMotionEnabled;
         reduceMotionEnabled = readReducedMotion();
+        if (motionWasOff != reduceMotionEnabled) applySmoothGrowth();
         lastCollapseFraction = -1f;
         if (resultsScroll != null) setHeaderCollapse(resultsScroll.getScrollY());
         getSystemService(NotificationManager.class).cancel(LinkWatcherService.LINK_ID);
@@ -1961,12 +2020,16 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
+        if (composeFocus.editing() && focusEditor != null) copyFocusTextToPrompt();
         state.putString("prompt", prompt.getText().toString());
+        state.putBoolean("compose_focus", composeFocus.editing());
         super.onSaveInstanceState(state);
     }
 
     @Override
     protected void onDestroy() {
+        if (focusMotion != null) focusMotion.cancel();
+        unregisterFocusBack();
         handler.removeCallbacks(poll);
         if (isFinishing()) foldSnapshot = null;
         if (quitting) network.shutdown();
@@ -2754,10 +2817,8 @@ public final class MainActivity extends Activity {
     private void hidePairingUi() {
         if (pairing != null) pairing.setVisibility(View.GONE);
         if (pairingClosed != null) pairingClosed.setVisibility(View.GONE);
-        if (screen != null) {
-            screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        }
         pairingPending = false;
+        applyPageAccessibility();
         pairingSeconds = -1;
         lastPairingSeconds = -1;
         lastPairingCode = "";
@@ -2783,6 +2844,8 @@ public final class MainActivity extends Activity {
         }
         pairingPending = pending != null;
         applyComposerState();
+        // A pairing request needs the page: put the editor away, keeping the words in the card.
+        if (becamePending) closeComposeFocus(false);
         if (pending != null) {
             String named = computerLabel(pending);
             // The pending computer may not be the one already paired: name it by its own label.
@@ -2865,9 +2928,6 @@ public final class MainActivity extends Activity {
         } else {
             pairingSeconds = -1;
         }
-        if (pending == null && screen != null) {
-            screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        }
         if (pending == null) {
             String finalProblem = pairingTimedOut ? getString(R.string.pairing_expired)
                     : !rejectedPairingCode.isEmpty() ? getString(R.string.pairing_code_mismatch)
@@ -2890,11 +2950,7 @@ public final class MainActivity extends Activity {
                         AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
             }
         }
-        if (screen != null) {
-            screen.setImportantForAccessibility(showModal
-                    ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                    : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        }
+        applyPageAccessibility();
         if (showClosed && wasClosedHidden && pairingClosed != null
                 && pairingClosed.getVisibility() == View.VISIBLE) {
             resultsScroll.post(() -> resultsScroll.smoothScrollTo(0, 0));
@@ -3092,7 +3148,8 @@ public final class MainActivity extends Activity {
         };
         resultsScroll.post(apply);
         if (!reduceMotionEnabled) {
-            resultsScroll.postDelayed(apply, LaneCardLayout.GROW_MS);
+            resultsScroll.postDelayed(apply,
+                    MotionPolicy.wallClockMs(LaneCardLayout.GROW_MS, animatorScale()));
         }
     }
 
@@ -4176,12 +4233,36 @@ public final class MainActivity extends Activity {
                 && stateView.getVisibility() != View.GONE) {
             stateView.setVisibility(View.GONE);
         }
+        String kindBefore = MotionPolicy.stateKind(UiPalette.tone(stateView.getText()),
+                WorkingIndicator.working(stateView.getText()));
         // For a stopped lane, set the new words while hidden; updateWorking reveals them.
         setIfChanged(stateView, text);
         applyTone(stateView);
         if (card != null) applyCardStroke(card, UiPalette.tone(text));
         if (matchingArticle != null) updateWorking(matchingArticle);
+        // Waiting -> answering -> Done / Stopped / Paused: the new line fades in once. Words
+        // and seconds inside one kind change silently, so streaming never flickers.
+        String kindAfter = MotionPolicy.stateKind(UiPalette.tone(text), WorkingIndicator.working(text));
+        if (initialRevealDone && MotionPolicy.fadeOnStateChange(kindBefore, kindAfter, reduceMotionEnabled)) {
+            View shown = matchingArticle != null && matchingArticle.workingRow != null
+                    && matchingArticle.workingRow.getVisibility() == View.VISIBLE
+                    ? matchingArticle.workingRow : stateView;
+            fadeIn(shown, MotionPolicy.Kind.STATE);
+        }
         syncWorkingAnimation();
+    }
+
+    /** Opacity only: no colour, size or position change, so nothing flashes or reflows. */
+    private void fadeIn(View view, MotionPolicy.Kind kind) {
+        if (view == null) return;
+        view.animate().cancel();
+        if (reduceMotionEnabled || !view.isShown()) {
+            view.setAlpha(1f);
+            return;
+        }
+        view.setAlpha(0f);
+        view.animate().alpha(1f).setDuration(MotionPolicy.durationMs(kind, false))
+                .setInterpolator(new DecelerateInterpolator()).start();
     }
 
     private TextView workingLine(TextView stateView, PaneViews article) {
@@ -4638,6 +4719,7 @@ public final class MainActivity extends Activity {
         }
         applyComposerState();
         applyErrorView();
+        syncFocusButtons();
     }
 
     private boolean failedForQuestion(String pane, JSONObject answer) {
@@ -4652,9 +4734,10 @@ public final class MainActivity extends Activity {
         return failedForQuestion(pane, answer) || missingIdExpired(pane);
     }
 
-    private void askModels() {
+    private boolean askModels() {
         // A bare "again" or "retry" would reach the models with no history; send the real question.
-        sendQuestion(FollowUpPolicy.resolve(prompt.getText().toString(), lastSubmittedQuestion), false);
+        return sendQuestion(FollowUpPolicy.resolve(prompt.getText().toString(),
+                lastSubmittedQuestion), false);
     }
 
     private void retryFailed() {
@@ -5484,10 +5567,11 @@ public final class MainActivity extends Activity {
         if (submittedRevision != draftRevision || !draft.equals(prompt.getText().toString())) {
             return;
         }
-        prompt.setText("");
+        prompt.setText(""); // an open editor mirrors the card field, so it clears too
         clearedDraft = draft;
         clearedDraftRevision = draftRevision;
-        hideKeyboard();
+        // The reader is typing the next question in the editor: leave its keyboard up.
+        if (!composeFocus.editing()) hideKeyboard();
     }
 
     private void rememberStarts(JSONObject updated, JSONArray requested,
@@ -5538,6 +5622,512 @@ public final class MainActivity extends Activity {
                 (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         if (keyboard != null) keyboard.hideSoftInputFromWindow(prompt.getWindowToken(), 0);
         prompt.clearFocus();
+    }
+
+    // ---- Focused editor -------------------------------------------------------------------
+
+    /** The card field opens the focused editor instead of taking the keyboard itself. */
+    private void makePromptOpenFocus() {
+        // Touch never focuses the card field (a tap opens the editor); a hardware keyboard
+        // can still move focus to it and type, as before.
+        prompt.setFocusableInTouchMode(false);
+        prompt.setLongClickable(false);
+        prompt.setOnClickListener(view -> openComposeFocus(true));
+        prompt.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host,
+                    AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                        AccessibilityNodeInfo.ACTION_CLICK, getString(R.string.compose_open_action)));
+            }
+        });
+    }
+
+    private void ensureFocusViews() {
+        if (focusLayer != null) return;
+        FrameLayout root = findViewById(R.id.root);
+        focusLayer = new FrameLayout(this);
+        focusLayer.setVisibility(View.GONE);
+        // Last child of the root, so it draws above the page; no elevation (no shadows here).
+        focusScrim = new View(this);
+        focusScrim.setBackgroundColor(Color.BLACK);
+        focusScrim.setAlpha(0f);
+        focusScrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        focusScrim.setOnClickListener(view -> closeComposeFocus(false));
+        focusLayer.addView(focusScrim, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        focusCard = new LinearLayout(this);
+        focusCard.setOrientation(LinearLayout.VERTICAL);
+        focusCard.setClickable(true); // taps on the card never reach the scrim
+        focusCard.setAccessibilityPaneTitle(getString(R.string.compose_focus_title));
+        focusLabel = new TextView(this);
+        focusLabel.setText(R.string.compose_focus_title);
+        focusLabel.setAccessibilityHeading(true);
+        focusLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        focusCard.addView(focusLabel, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        focusEditor = new SendEditText(this, null);
+        focusEditor.setId(View.generateViewId());
+        focusEditor.setInputType(EditorInfo.TYPE_CLASS_TEXT
+                | EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES | EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE);
+        focusEditor.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        focusEditor.setGravity(Gravity.TOP | Gravity.START);
+        focusEditor.setHint(R.string.question_hint);
+        focusEditor.setVerticalScrollBarEnabled(true);
+        focusEditor.setOnEditorActionListener((view, actionId, event) -> {
+            boolean sendAction = actionId == EditorInfo.IME_ACTION_SEND;
+            boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && !event.isShiftPressed();
+            if (!sendAction && !enter) return false;
+            // The keyboard key only sends; it never stops running answers (that is the Stop button).
+            if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) focusSendQuestion();
+            return true;
+        });
+        focusEditor.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable text) {
+                // Every edit lands in the card field at once, so the draft revision sees it
+                // and an acknowledged Send never clears words typed after it.
+                if (composeFocus.editing()) copyFocusTextToPrompt();
+                if (focusError.getVisibility() != View.GONE) {
+                    focusError.setVisibility(View.GONE);
+                    layoutFocusCard();
+                }
+            }
+        });
+        focusLabel.setLabelFor(focusEditor.getId());
+        LinearLayout.LayoutParams editorParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        editorParams.topMargin = dp(ComposeFocusLayout.EDITOR_GAP_DP);
+        focusCard.addView(focusEditor, editorParams);
+
+        focusError = new TextView(this);
+        focusError.setVisibility(View.GONE);
+        focusError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout.LayoutParams errorParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        errorParams.topMargin = dp(Space.S);
+        focusCard.addView(focusError, errorParams);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        focusClose = outlineButton(getString(R.string.close));
+        focusClose.setContentDescription(getString(R.string.compose_close_description));
+        focusClose.setOnClickListener(view -> closeComposeFocus(false));
+        row.addView(focusClose, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        focusSend = new Button(this);
+        focusSend.setAllCaps(false);
+        focusSend.setOnClickListener(view -> focusPrimaryAction());
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        sendParams.leftMargin = dp(Space.S);
+        row.addView(focusSend, sendParams);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(ComposeFocusLayout.actionRowDp(coverMode)));
+        rowParams.topMargin = dp(ComposeFocusLayout.actionGapDp(coverMode));
+        focusCard.addView(row, rowParams);
+        focusRow = row;
+
+        FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM);
+        focusLayer.addView(focusCard, cardParams);
+        root.addView(focusLayer, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            focusLayer.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                Insets keyboard = insets.getInsets(WindowInsets.Type.ime());
+                boolean imeVisible = insets.isVisible(WindowInsets.Type.ime());
+                focusInsetTop = bars.top;
+                focusInsetLeft = bars.left;
+                focusInsetRight = bars.right;
+                focusInsetBottom = ComposeFocusLayout.bottomInsetPx(keyboard.bottom, bars.bottom);
+                layoutFocusCard();
+                boolean hidden = focusImeVisible && !imeVisible;
+                focusImeVisible = imeVisible;
+                if (hidden && composeFocus.closesOnImeHidden(focusEditor.length() == 0)) {
+                    closeComposeFocus(false);
+                }
+                return insets;
+            });
+        }
+        focusLayer.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) {
+                view.post(this::layoutFocusCard);
+            }
+        });
+    }
+
+    /** Black and white only: paper card, ink outline (the lift is outline and scrim, never a shadow). */
+    private void styleFocusViews() {
+        boolean cover = coverMode;
+        GradientDrawable card = new GradientDrawable();
+        card.setColor(parseHex(palette.paper()));
+        card.setStroke(Math.max(1, dp(ComposeFocusLayout.OUTLINE_DP)), parseHex(palette.ink()));
+        focusCard.setBackground(card);
+        typography.kicker(focusLabel);
+        focusLabel.setTextColor(themeColor(R.color.newspaper_ink));
+        typography.body(focusEditor, typography.bodySp());
+        focusEditor.setBackground(panelDrawable(palette.stroke()));
+        focusEditor.setTextColor(themeColor(R.color.newspaper_ink));
+        focusEditor.setHintTextColor(themeColor(R.color.you_asked_label));
+        focusEditor.setMinLines(ComposeFocusLayout.minLines(cover));
+        focusEditor.setMaxLines(ComposeFocusLayout.maxLines(cover));
+        typography.body(focusError, typography.bodySp());
+        focusError.setTextColor(parseHex(palette.error()));
+        typography.body(focusSend, typography.bodySp());
+        styleChromeOutline(focusClose);
+        focusStopMode = null;
+        syncFocusButtons();
+    }
+
+    /** Above the keyboard (or the navigation bar), inside the cutouts, never under either. */
+    private void layoutFocusCard() {
+        if (focusLayer == null || focusCard == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        int widthPx = focusLayer.getWidth() > 0 ? focusLayer.getWidth()
+                : Math.round(getResources().getConfiguration().screenWidthDp * density);
+        int heightPx = focusLayer.getHeight() > 0 ? focusLayer.getHeight()
+                : Math.round(getResources().getConfiguration().screenHeightDp * density);
+        int side = dp(ComposeFocusLayout.sideMarginDp(Math.round(widthPx / density),
+                coverMode, compactLayout));
+        int gap = dp(ComposeFocusLayout.gapDp(coverMode));
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) focusCard.getLayoutParams();
+        int left = focusInsetLeft + side, right = focusInsetRight + side;
+        int bottom = focusInsetBottom + gap;
+        int cardWidth = widthPx - left - right;
+        // The text area shrinks (and scrolls inside itself) so Close and Send always fit; on a
+        // very short window the heading and paddings give way first so one line stays.
+        ComposeFocusLayout.Fit fit = ComposeFocusLayout.fit(heightPx - focusInsetTop - bottom, gap,
+                focusChromePx(cardWidth, false), focusChromePx(cardWidth, true),
+                focusEditor.getLineHeight(), 2 * dp(ComposeFocusLayout.EDITOR_PADDING_DP),
+                2 * dp(ComposeFocusLayout.TIGHT_DP), ComposeFocusLayout.minLines(coverMode),
+                ComposeFocusLayout.maxLines(coverMode));
+        applyFocusFit(fit.tight);
+        int top = focusInsetTop + fit.topGapPx;
+        int editorMax = fit.editorMaxPx, editorMin = fit.editorMinPx;
+        if (focusEditor.getMaxHeight() != editorMax) focusEditor.setMaxHeight(editorMax);
+        if (focusEditor.getMinHeight() != editorMin) focusEditor.setMinHeight(editorMin);
+        if (params.leftMargin != left || params.rightMargin != right
+                || params.topMargin != top || params.bottomMargin != bottom) {
+            params.setMargins(left, top, right, bottom);
+            focusCard.setLayoutParams(params);
+        }
+    }
+
+    /**
+     * Everything on the card except the text area, measured at the card's width so a larger
+     * system font and the inline error line are counted. {@code tight}: without the heading
+     * and with the small paddings {@link #applyFocusFit} uses on a very short window.
+     */
+    private int focusChromePx(int cardWidthPx, boolean tight) {
+        int pad = dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.paddingDp(coverMode));
+        int inner = Math.max(0, cardWidthPx - 2 * pad);
+        int chrome = 2 * pad;
+        if (!tight) chrome += measuredHeight(focusLabel, inner);
+        chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.EDITOR_GAP_DP);
+        if (focusError.getVisibility() != View.GONE) {
+            chrome += ((LinearLayout.LayoutParams) focusError.getLayoutParams()).topMargin
+                    + measuredHeight(focusError, inner);
+        }
+        chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.actionGapDp(coverMode));
+        chrome += dp(ComposeFocusLayout.actionRowDp(coverMode));
+        return chrome;
+    }
+
+    private static int measuredHeight(View view, int widthPx) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return view.getMeasuredHeight();
+    }
+
+    /**
+     * Usual card, or the tight one for a very short window: heading hidden (its words stay
+     * on the card for TalkBack) and paddings small. The Close / Send row always shows.
+     */
+    private void applyFocusFit(boolean tight) {
+        int pad = dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.paddingDp(coverMode));
+        focusCard.setPadding(pad, pad, pad, pad);
+        int editorPad = dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.EDITOR_PADDING_DP);
+        focusEditor.setPadding(editorPad, editorPad, editorPad, editorPad);
+        focusLabel.setVisibility(tight ? View.GONE : View.VISIBLE);
+        focusCard.setContentDescription(tight ? getString(R.string.compose_focus_title) : null);
+        setTopMargin(focusEditor,
+                dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.EDITOR_GAP_DP));
+        setTopMargin(focusRow,
+                dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.actionGapDp(coverMode)));
+    }
+
+    /** The editor's main button mirrors the card's Send / Stop toggle and its enabled state. */
+    private void syncFocusButtons() {
+        if (focusSend == null || !composeFocus.visible()) return;
+        boolean stopMode = stop.getVisibility() == View.VISIBLE;
+        if (focusStopMode == null || focusStopMode != stopMode) {
+            focusStopMode = stopMode;
+            focusSend.setText(stopMode ? R.string.stop : R.string.send);
+            if (stopMode) styleChromeOutline(focusSend);
+            else stylePrimaryButton(focusSend);
+        }
+        focusSend.setEnabled(stopMode ? stop.isEnabled() : send.isEnabled());
+    }
+
+    /** The on-screen Send / Stop button: Stop while answers run, otherwise the send path. */
+    private void focusPrimaryAction() {
+        if (!composeFocus.editing()) return;
+        if (stop.getVisibility() == View.VISIBLE) {
+            if (stop.isEnabled()) stopAnswers();
+            return;
+        }
+        focusSendQuestion();
+    }
+
+    /** Send from the editor (button or keyboard). A refused send keeps the editor and words. */
+    private void focusSendQuestion() {
+        if (!composeFocus.editing()) return;
+        copyFocusTextToPrompt();
+        boolean running = stop.getVisibility() == View.VISIBLE;
+        // Send first, at once; the collapse runs alongside the request, never before it.
+        if (!askModels()) {
+            CharSequence why = running ? null : error.getText();
+            focusError.setText(TextUtils.isEmpty(why) ? getString(R.string.compose_not_sent) : why);
+            focusError.setVisibility(View.VISIBLE);
+            layoutFocusCard(); // the error line takes room from the text area, never the buttons
+            return;
+        }
+        closeComposeFocus(true);
+    }
+
+    /** The card field changed under an open editor: show the same words there. */
+    private void syncPromptToFocusEditor() {
+        if (focusEditor == null || !composeFocus.editing()) return;
+        String text = prompt.getText().toString();
+        if (text.equals(focusEditor.getText().toString())) return;
+        focusEditor.setText(text);
+        focusEditor.setSelection(focusEditor.length());
+    }
+
+    /** Only a real change touches the card field, so an untouched draft can still be cleared. */
+    private void copyFocusTextToPrompt() {
+        String text = focusEditor.getText().toString();
+        if (!text.equals(prompt.getText().toString())) {
+            prompt.setText(text);
+            prompt.setSelection(prompt.length());
+        }
+    }
+
+    private void openComposeFocus(boolean animate) {
+        boolean opened = animate ? composeFocus.open() : composeFocus.restoreFocused();
+        if (!opened) return;
+        // Posted work below runs only if nothing (pairing, Back, a fold) changed course since.
+        int token = composeFocus.token();
+        ensureFocusViews();
+        styleFocusViews();
+        if (focusMotion != null) focusMotion.cancel();
+        // Where the card field sits now, before the page sinks; the editor grows from there.
+        prompt.getGlobalVisibleRect(focusSource);
+        focusEditor.setText(prompt.getText());
+        focusEditor.setSelection(focusEditor.length());
+        focusError.setVisibility(View.GONE);
+        focusImeVisible = false;
+        focusLayer.setVisibility(View.VISIBLE);
+        focusLayer.bringToFront();
+        focusLayer.requestApplyInsets();
+        layoutFocusCard();
+        applyPageAccessibility();
+        registerFocusBack();
+        focusEditor.requestFocus();
+        focusEditor.post(() -> {
+            if (!composeFocus.editing() || composeFocus.token() != token) return;
+            InputMethodManager keyboard =
+                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (keyboard != null) keyboard.showSoftInput(focusEditor, InputMethodManager.SHOW_IMPLICIT);
+        });
+        boolean motionOff = !animate || readReducedMotion();
+        if (motionOff) {
+            applyFocusFraction(1f);
+            composeFocus.expanded();
+            return;
+        }
+        applyFocusFraction(0f);
+        focusCard.post(() -> {
+            // A collapse that started first must not be cancelled by this stale expand.
+            if (composeFocus.current(token, ComposeFocusState.Phase.EXPANDING)) {
+                runFocusMotion(1f, MotionPolicy.Kind.EXPAND);
+            }
+        });
+    }
+
+    private void closeComposeFocus(boolean sent) {
+        if (!(sent ? composeFocus.send() : composeFocus.cancel())) return;
+        if (composeFocus.returnsText()) copyFocusTextToPrompt();
+        InputMethodManager keyboard =
+                (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(focusEditor.getWindowToken(), 0);
+        focusEditor.clearFocus();
+        unregisterFocusBack();
+        applyPageAccessibility();
+        if (readReducedMotion()) {
+            if (focusMotion != null) focusMotion.cancel();
+            applyFocusFraction(0f);
+            finishComposeFocus();
+            return;
+        }
+        // Collapse toward the card field as it is now (the page may have scrolled or changed).
+        if (prompt.isShown()) {
+            screen.setScaleX(1f);
+            screen.setScaleY(1f);
+            prompt.getGlobalVisibleRect(focusSource);
+            applyFocusFraction(focusFraction);
+        }
+        runFocusMotion(0f, MotionPolicy.Kind.COLLAPSE);
+    }
+
+    private void finishComposeFocus() {
+        if (!composeFocus.collapsed()) return;
+        focusLayer.setVisibility(View.GONE);
+        screen.setScaleX(1f);
+        screen.setScaleY(1f);
+        applyPageAccessibility();
+        // TalkBack returns to the ask field after Close; after Send it follows the answers,
+        // and a pairing request keeps its own prompt focused.
+        if (composeFocus.announcesAskField(pairingShowing())) {
+            int token = composeFocus.token();
+            // Move TalkBack's cursor itself, once the page is visible to it again.
+            prompt.post(() -> {
+                if (composeFocus.current(token, ComposeFocusState.Phase.CARD)
+                        && composeFocus.announcesAskField(pairingShowing())) {
+                    prompt.performAccessibilityAction(
+                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+                }
+            });
+        }
+    }
+
+    /** One progress value (0 card, 1 focused) drives scrim, page and editor together. */
+    private void runFocusMotion(float target, MotionPolicy.Kind kind) {
+        if (focusMotion != null) focusMotion.cancel();
+        // The end callback applies only to the phase this motion was started for.
+        int token = composeFocus.token();
+        ComposeFocusState.Phase phase = composeFocus.phase();
+        float start = focusFraction;
+        ValueAnimator motion = ValueAnimator.ofFloat(start, target);
+        motion.setDuration(MotionPolicy.durationMs(kind, false));
+        motion.setInterpolator(new DecelerateInterpolator(kind == MotionPolicy.Kind.EXPAND ? 1.5f : 1f));
+        motion.addUpdateListener(animation -> applyFocusFraction((float) animation.getAnimatedValue()));
+        motion.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator animation) {
+                cancelled = true;
+            }
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (focusMotion == animation) focusMotion = null;
+                if (cancelled || !composeFocus.current(token, phase)) return;
+                applyFocusFraction(target);
+                if (target >= 1f) composeFocus.expanded();
+                else finishComposeFocus();
+            }
+        });
+        focusMotion = motion;
+        motion.start();
+    }
+
+    private void applyFocusFraction(float fraction) {
+        focusFraction = fraction;
+        if (focusLayer == null) return;
+        focusScrim.setAlpha(MotionPolicy.scrimAlpha(fraction));
+        float page = MotionPolicy.pageScale(fraction);
+        screen.setScaleX(page);
+        screen.setScaleY(page);
+        focusCard.setAlpha(MotionPolicy.cardAlpha(fraction));
+        int width = focusCard.getWidth(), height = focusCard.getHeight();
+        if (fraction >= 1f || width == 0 || height == 0 || focusSource.isEmpty()) {
+            focusCard.setTranslationX(0f);
+            focusCard.setTranslationY(0f);
+            focusCard.setScaleX(1f);
+            focusCard.setScaleY(1f);
+            return;
+        }
+        // Grow out of (and shrink back into) the ask field; read the card's live position so
+        // the keyboard arriving mid-motion does not make it jump.
+        focusCard.getLocationOnScreen(focusLocation);
+        float baseX = focusLocation[0] - focusCard.getTranslationX();
+        float baseY = focusLocation[1] - focusCard.getTranslationY();
+        int[] rootOnScreen = new int[2];
+        screen.getRootView().getLocationOnScreen(rootOnScreen);
+        float sourceX = focusSource.left + rootOnScreen[0];
+        float sourceY = focusSource.top + rootOnScreen[1];
+        float scaleX = ComposeFocusLayout.sourceScale(focusSource.width(), width);
+        float scaleY = ComposeFocusLayout.sourceScale(focusSource.height(), height);
+        focusCard.setPivotX(0f);
+        focusCard.setPivotY(0f);
+        focusCard.setScaleX(MotionPolicy.lerp(scaleX, 1f, fraction));
+        focusCard.setScaleY(MotionPolicy.lerp(scaleY, 1f, fraction));
+        focusCard.setTranslationX(MotionPolicy.lerp(sourceX - baseX, 0f, fraction));
+        focusCard.setTranslationY(MotionPolicy.lerp(sourceY - baseY, 0f, fraction));
+    }
+
+    /** Rotation, fold or resize: drop any motion in flight and rest where it was heading. */
+    private void settleComposeFocus() {
+        if (focusLayer == null || !composeFocus.visible()) return;
+        if (focusMotion != null) focusMotion.cancel();
+        ComposeFocusState.Phase rest = composeFocus.settle();
+        if (rest == ComposeFocusState.Phase.FOCUSED) {
+            styleFocusViews();
+            layoutFocusCard();
+            applyFocusFraction(1f);
+        } else {
+            applyFocusFraction(0f);
+            focusLayer.setVisibility(View.GONE);
+            screen.setScaleX(1f);
+            screen.setScaleY(1f);
+            applyPageAccessibility();
+        }
+    }
+
+    private boolean pairingShowing() {
+        return pairing != null && pairing.getVisibility() == View.VISIBLE;
+    }
+
+    /** The only writer of the page's TalkBack visibility (pairing prompt and editor share it). */
+    private void applyPageAccessibility() {
+        if (screen == null) return;
+        screen.setImportantForAccessibility(composeFocus.hidesPage(pairingShowing())
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+    }
+
+    private void registerFocusBack() {
+        if (Build.VERSION.SDK_INT < 33 || focusBackCallback != null) return;
+        android.window.OnBackInvokedCallback callback = () -> closeComposeFocus(false);
+        focusBackCallback = callback;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback);
+    }
+
+    private void unregisterFocusBack() {
+        if (Build.VERSION.SDK_INT < 33 || focusBackCallback == null) return;
+        getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                (android.window.OnBackInvokedCallback) focusBackCallback);
+        focusBackCallback = null;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        // API 29-32 path; API 33+ uses the OnBackInvokedCallback registered while focused.
+        if (composeFocus.editing()) {
+            closeComposeFocus(false);
+            return;
+        }
+        super.onBackPressed();
     }
 
     private LinearLayout pageRoot() {

@@ -231,6 +231,10 @@
     <string name="model_off">OFF</string>
     <string name="model_size_whole_mb">%1$.0f MB</string>
     <string name="model_size_decimal_mb">%1$.1f MB</string>
+    <string name="compose_focus_title">Ask the models</string>
+    <string name="compose_open_action">Open the editor</string>
+    <string name="compose_close_description">Close the editor and keep your question</string>
+    <string name="compose_not_sent">Not sent yet. Your question is kept.</string>
 </resources>
 
 
