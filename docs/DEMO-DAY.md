@@ -25,7 +25,7 @@ Ask on a Galaxy Z Flip 6. Each ready model writes on its own newspaper-style car
 ## Five-minute flow
 
 1. Start a five-minute timer at the first audience action. Ask your prepared question on **Main**.
-2. Show the live MacBook and phone cards. Scroll; point out that `m3` is the baseline comparison.
+2. Show the live MacBook and phone cards. Scroll. If the phone's pool cards (`m1`–`m4`) are ready, point out that `m3` is the baseline comparison.
 3. Tap **Stop** while text arrives; wait for the cards to settle.
 4. Show the connected MacBook in **Info**. Show **Settings**, then return to Main.
 5. Fold the phone and show the cover screen. Stop the timer after the last action.
