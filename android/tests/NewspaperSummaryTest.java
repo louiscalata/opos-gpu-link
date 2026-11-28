@@ -10,10 +10,10 @@ public final class NewspaperSummaryTest {
         equal(2, NewspaperSummary.wordCount("Hello,\nworld!"));
         equal("4.8 s", NewspaperSummary.seconds(4800));
         List<NewspaperSummary.Lane> lanes = Arrays.asList(
-                new NewspaperSummary.Lane("PC", "one two three", "Done · 4.8 s", 4800L),
+                new NewspaperSummary.Lane("MacBook", "one two three", "Done · 4.8 s", 4800L),
                 new NewspaperSummary.Lane("Phone", "one", "Done · 1.6 s", 1600L),
                 new NewspaperSummary.Lane("Qwen", "one two", "Done · 7.0 s", 7000L));
-        equal("PC\u00a04.8\u00a0s\nPhone\u00a01.6\u00a0s\nQwen\u00a07.0\u00a0s",
+        equal("MacBook\u00a04.8\u00a0s\nPhone\u00a01.6\u00a0s\nQwen\u00a07.0\u00a0s",
                 NewspaperSummary.timing(lanes));
         equal("PC\u00a0paused\nQwen2.5 1.5B\u00a0—\nGranite\u00a07.0\u00a0s",
                 NewspaperSummary.timing(Arrays.asList(
@@ -23,14 +23,14 @@ public final class NewspaperSummaryTest {
                                 null, false),
                         new NewspaperSummary.Lane("Granite", "answer", "Done", 7000L))));
         String report = NewspaperSummary.report(lanes);
-        contains(report, "PC · 3 words · Done · 4.8 s");
+        contains(report, "MacBook · 3 words · Done · 4.8 s");
         contains(report, "Fastest: Phone (1.6 s) · Slowest: Qwen (7.0 s)");
-        contains(report, "Longest answer: PC (3 words)");
+        contains(report, "Longest answer: MacBook (3 words)");
         contains(report, "Phone finished first by 3.2 s");
         String partial = NewspaperSummary.report(Arrays.asList(
                 lanes.get(0), new NewspaperSummary.Lane("Phone", "one", "Streaming…", null)));
         contains(partial, "Phone · 1 word · Working...");
-        contains(partial, "Fastest so far: PC");
+        contains(partial, "Fastest so far: MacBook");
         check(!partial.contains("finished first by"));
         String othersWaiting = NewspaperSummary.report(Arrays.asList(
                 lanes.get(0), lanes.get(1),

@@ -11,6 +11,24 @@ final class WorkingIndicator {
     static int firstDot(String line) {
         return line == null ? -1 : line.indexOf("...");
     }
+
+    /** End of the green bullet span: 1 when the line has a first character, else 0 (no span). */
+    static int bulletEnd(String line) {
+        return line == null || line.isEmpty() ? 0 : 1;
+    }
+
+    /**
+     * Start of each animated dot's one-character span, or an empty array when the line has no
+     * three ASCII dots. A match from firstDot always has DOT_COUNT characters after it, so every
+     * span fits inside the line.
+     */
+    static int[] dotStarts(String line) {
+        int first = firstDot(line);
+        if (first < 0) return new int[0];
+        int[] starts = new int[DOT_COUNT];
+        for (int dot = 0; dot < DOT_COUNT; dot++) starts[dot] = first + dot;
+        return starts;
+    }
     private static final float TAU = (float) (2.0 * Math.PI);
 
     private WorkingIndicator() {}

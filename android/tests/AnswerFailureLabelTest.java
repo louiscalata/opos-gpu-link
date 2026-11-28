@@ -34,14 +34,19 @@ public final class AnswerFailureLabelTest {
         equal("Could not read answer · Retry", string(strings, "answer_garbled"));
         // These two stay neutral for every computer: a legacy Mac label such as "M5 Pro PC"
         // classifies as PC, so the template must never be able to put "PC" on a Mac's card.
+        String legacyNoun = ComputerWords.noun("M5 Pro PC");
+        equal(ComputerWords.PC, legacyNoun);
+        String computerWord = "(?s).*\\b(PC|Mac|MacBook)\\b.*";
+        // The check catches the bug it guards against: a "PC" template shown for the legacy label.
+        if (!ComputerWords.apply("Resumes when the PC is back.", legacyNoun).matches(computerWord))
+            throw new AssertionError("computer-word check must flag a PC template");
         for (String name : new String[] {"gpu_failed", "gpu_paused"}) {
             String raw = string(strings, name);
             for (String noun : new String[] {
-                    ComputerWords.COMPUTER, "MacBook", "Mac", ComputerWords.PC,
-                    ComputerWords.noun("M5 Pro PC")}) {
+                    ComputerWords.COMPUTER, "MacBook", "Mac", ComputerWords.PC, legacyNoun}) {
                 String shown = ComputerWords.apply(raw, noun);
                 equal(raw, shown);
-                if (shown.matches("(?s).*\\b(PC|Mac|MacBook)\\b.*"))
+                if (shown.matches(computerWord))
                     throw new AssertionError(name + " must stay neutral but read: " + shown);
             }
         }
