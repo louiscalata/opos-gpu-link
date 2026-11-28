@@ -153,6 +153,14 @@ public final class ComposeFocusWiringTest {
         require(showIme, "resultCode == InputMethodManager.RESULT_SHOWN");
         require(showIme, "resultCode == InputMethodManager.RESULT_UNCHANGED_SHOWN");
         forbid(showIme, "InputMethodManager.SHOW_IMPLICIT);"); // never the result-less overload
+        // Review #180: Android 10 reports the keyboard's visibility too, from the visible
+        // display frame on each layout, so a resize keeps an open keyboard there as well.
+        require(source, "addOnGlobalLayoutListener(this::readFocusImeFromFrame)");
+        String frameIme = between(source, "private void readFocusImeFromFrame()", "private void styleFocusViews()");
+        require(frameIme, "getWindowVisibleDisplayFrame(focusVisibleFrame)");
+        require(frameIme, "ComposeFocusState.imeVisibleFromFrame(");
+        require(frameIme, "focusImeVisible = imeVisible;");
+        require(frameIme, "composeFocus.imeVisibility(imeVisible);");
         // The reissue is decided in one place, from the policy, never re-derived here.
         if (count(source, "reissuesImeAfterResize(") != 1) {
             throw new AssertionError("Keyboard reissue has one caller (settleComposeFocus)");

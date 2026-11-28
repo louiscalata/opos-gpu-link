@@ -195,15 +195,40 @@ final class ComposeFocusState {
         }
     }
 
-    /** The keyboard's visibility, from the editor layer's insets (API 30 and up only). */
+    /**
+     * The keyboard's visibility while the editor is open: from the editor layer's insets on
+     * API 30 and up, and from the visible display frame on Android 10
+     * ({@link #imeVisibleFromFrame}).
+     */
     void imeVisibility(boolean visible) {
         if (visible && editing()) imeShown = true;
     }
 
     /**
-     * The answer to our own keyboard request (showSoftInput's result), on every API level:
-     * Android 10 has no IME visibility in the insets, so this is how it learns the opening
-     * request took effect. {@code shown}: the keyboard is up now (shown, or already up).
+     * Android 10 has no IME visibility in the insets: the keyboard is up when it covers more
+     * than {@link #FRAME_IME_FRACTION} of the window's height, counting only what the visible
+     * display frame loses below the stable navigation bar (so a bar alone, even on a short
+     * cover screen, never reads as a keyboard). All values are screen pixels.
+     *
+     * @param rootBottomPx the window's bottom edge on screen
+     * @param rootHeightPx the window's height
+     * @param visibleBottomPx the visible display frame's bottom (getWindowVisibleDisplayFrame)
+     * @param stableBottomInsetPx the stable bottom inset (the navigation bar)
+     */
+    static boolean imeVisibleFromFrame(int rootBottomPx, int rootHeightPx, int visibleBottomPx,
+            int stableBottomInsetPx) {
+        if (rootHeightPx <= 0) return false;
+        int covered = rootBottomPx - visibleBottomPx - Math.max(0, stableBottomInsetPx);
+        return covered > rootHeightPx * FRAME_IME_FRACTION;
+    }
+
+    /** The share of the window a keyboard covers at least (every soft keyboard is far taller). */
+    static final float FRAME_IME_FRACTION = 0.15f;
+
+    /**
+     * The answer to our own keyboard request (showSoftInput's result), on every API level: the
+     * opening request took effect even if no visibility report has arrived yet.
+     * {@code shown}: the keyboard is up now (shown, or already up).
      * Ignored when the editor changed course since {@code token} was taken for the request.
      */
     void imeRequestResult(int token, boolean shown) {
@@ -215,11 +240,12 @@ final class ComposeFocusState {
      * wanted: the opening request has not brought it up yet (a resize while expanding makes the
      * posted request stale), or it was up just before the resize (the system may drop it). A
      * reader who put the keyboard away after it came up does not get it back on a resize.
-     * "Came up" is heard from the insets (API 30+) or from the request's own result (any API),
-     * so on Android 10, where {@code imeVisibleBefore} is never true, a dismissed keyboard
-     * still stays away.
+     * "Came up" is heard from the visibility reports (insets on API 30+, the visible display
+     * frame on Android 10) or from the request's own result (any API). The four cases:
+     * pending and hidden, reissue; pending and up, reissue; came up and still up, reissue
+     * (the system may drop it); came up and put away, leave it away.
      *
-     * @param imeVisibleBefore the keyboard was up when the resize arrived
+     * @param imeVisibleBefore the keyboard was up when the resize arrived (every API level)
      */
     boolean reissuesImeAfterResize(boolean imeVisibleBefore) {
         if (resizeAction() != Resize.REST_FOCUSED) return false;

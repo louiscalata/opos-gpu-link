@@ -200,9 +200,8 @@ public final class ComposeFocusStateTest {
         check(resize.cancel());
         check(resize.collapsed());
 
-        // Android 10 (minSdk 29): the insets never report the keyboard, so imeVisibility() is
-        // never called and imeVisibleBefore is always false. The request's own result
-        // (showSoftInput's ResultReceiver) records that the keyboard came up instead.
+        // The request's own result (showSoftInput's ResultReceiver) also records that the
+        // keyboard came up, before any visibility report arrives.
         ComposeFocusState api29 = new ComposeFocusState();
         check(api29.open());
         int request = api29.token();
@@ -211,7 +210,7 @@ public final class ComposeFocusStateTest {
         check(api29.reissuesImeAfterResize(false));
         api29.imeRequestResult(request, true); // shown (or already up)
         check(api29.expanded());
-        // The reader puts it away (no signal on API 29); a same-size resize leaves it away.
+        // The reader puts it away; a same-size resize leaves it away.
         check(!api29.reissuesImeAfterResize(false));
         equal(ComposeFocusState.Phase.FOCUSED, api29.settle());
         check(!api29.reissuesImeAfterResize(false)); // and on every later resize
@@ -230,6 +229,46 @@ public final class ComposeFocusStateTest {
         check(api29.reissuesImeAfterResize(false)); // the restore's own request is pending
         api29.imeRequestResult(api29.token(), true);
         check(!api29.reissuesImeAfterResize(false));
+
+        // Review #180: on Android 10 the request's result alone used to stand for "came up",
+        // and imeVisibleBefore was always false there, so an open keyboard dropped by a resize
+        // was never asked for again. The frame reading now reports visibility on API 29 too;
+        // all four cases after a successful request, same as API 30+:
+        ComposeFocusState combos = new ComposeFocusState();
+        check(combos.open());
+        // 1. Request pending (no result, never seen), keyboard not up: reissue.
+        check(combos.reissuesImeAfterResize(false));
+        // 2. Request pending, keyboard already reported up: reissue (the system may drop it).
+        check(combos.reissuesImeAfterResize(true));
+        combos.imeRequestResult(combos.token(), true);
+        check(combos.expanded());
+        // 3. Came up and still up when the resize arrives: reissue.
+        combos.imeVisibility(true);
+        check(combos.reissuesImeAfterResize(true));
+        // 4. Came up, then the reader put it away: stay away.
+        combos.imeVisibility(false);
+        check(!combos.reissuesImeAfterResize(false));
+        // A successful request no longer hides an open keyboard: up again, reissue again.
+        combos.imeVisibility(true);
+        check(combos.reissuesImeAfterResize(true));
+        check(combos.cancel());
+        check(combos.collapsed());
+
+        // The Android 10 frame reading (screen px). A 2000 px window at the screen's top with
+        // a 126 px navigation bar: the bar alone is not a keyboard; an 800 px keyboard is.
+        check(!ComposeFocusState.imeVisibleFromFrame(2000, 2000, 2000 - 126, 126));
+        check(ComposeFocusState.imeVisibleFromFrame(2000, 2000, 2000 - 126 - 800, 126));
+        // Exactly at the 15% line is not enough; one pixel past it is.
+        check(!ComposeFocusState.imeVisibleFromFrame(2000, 2000, 2000 - 126 - 300, 126));
+        check(ComposeFocusState.imeVisibleFromFrame(2000, 2000, 2000 - 126 - 301, 126));
+        // A short cover screen whose bar is over 15% of its height: still not a keyboard.
+        check(!ComposeFocusState.imeVisibleFromFrame(600, 600, 600 - 120, 120));
+        check(ComposeFocusState.imeVisibleFromFrame(600, 600, 600 - 120 - 250, 120));
+        // A split-screen window lower on the screen: measured from its own bottom edge.
+        check(!ComposeFocusState.imeVisibleFromFrame(2000, 1000, 2000, 0));
+        check(ComposeFocusState.imeVisibleFromFrame(2000, 1000, 2000 - 400, 0));
+        // Not laid out yet: no reading.
+        check(!ComposeFocusState.imeVisibleFromFrame(0, 0, 0, 0));
         System.out.println("ComposeFocusStateTest: OK");
     }
 

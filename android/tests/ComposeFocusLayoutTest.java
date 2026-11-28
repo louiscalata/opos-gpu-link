@@ -160,7 +160,7 @@ public final class ComposeFocusLayoutTest {
                 80, 3, plain(bigLine)));
         // Review #177 follow-up: the budget and the fit use one measured height. A TextView's
         // measured height is more than lines x line height (padding, font padding: here 14 px).
-        // 2 x 60 = 120 px "fits" by line height alone in 216 px of room, but the measured two
+        // 2 x 60 = 120 px "fits" by line height alone in 126 px of room, but the measured two
         // lines are 134 px; counting those in the fit would take the text area's last line.
         ComposeFocusLayout.ErrorHeight padded = n -> 14 + n * bigLine;
         int roomFor = 200 + errorTop + 80; // tight chrome, error margin, one text line

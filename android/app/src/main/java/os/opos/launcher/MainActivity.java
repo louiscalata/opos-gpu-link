@@ -283,6 +283,9 @@ public final class MainActivity extends Activity {
     private ValueAnimator focusMotion;
     private float focusFraction;
     private final Rect focusSource = new Rect();
+    /** Android 10 keyboard reading: the visible display frame and the window's screen origin. */
+    private final Rect focusVisibleFrame = new Rect();
+    private final int[] focusRootOnScreen = new int[2];
     private final int[] focusLocation = new int[2];
     private boolean focusImeVisible;
     /** Lines the inline error line got at the last layout; 0 when it is hidden for lack of room. */
@@ -5801,6 +5804,10 @@ public final class MainActivity extends Activity {
                 }
                 return insets;
             });
+        } else {
+            // Android 10: the insets carry no IME visibility; read it from each layout instead,
+            // so a resize can tell an open keyboard from one the reader put away.
+            focusLayer.getViewTreeObserver().addOnGlobalLayoutListener(this::readFocusImeFromFrame);
         }
         focusLayer.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -5808,6 +5815,23 @@ public final class MainActivity extends Activity {
                 view.post(this::layoutFocusCard);
             }
         });
+    }
+
+    /** Android 10 only: the keyboard's visibility from the visible display frame. */
+    @SuppressWarnings("deprecation") // getStableInsetBottom: only read below API 30
+    private void readFocusImeFromFrame() {
+        if (focusLayer == null || !composeFocus.editing()) return;
+        View root = focusLayer.getRootView();
+        if (root == null || root.getHeight() <= 0) return;
+        root.getWindowVisibleDisplayFrame(focusVisibleFrame);
+        root.getLocationOnScreen(focusRootOnScreen);
+        WindowInsets rootInsets = root.getRootWindowInsets();
+        int stableBottom = rootInsets == null ? 0 : rootInsets.getStableInsetBottom();
+        boolean imeVisible = ComposeFocusState.imeVisibleFromFrame(
+                focusRootOnScreen[1] + root.getHeight(), root.getHeight(),
+                focusVisibleFrame.bottom, stableBottom);
+        focusImeVisible = imeVisible;
+        composeFocus.imeVisibility(imeVisible);
     }
 
     /** Black and white only: paper card, ink outline (the lift is outline and scrim, never a shadow). */
