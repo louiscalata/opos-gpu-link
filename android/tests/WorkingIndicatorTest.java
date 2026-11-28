@@ -65,6 +65,23 @@ public final class WorkingIndicatorTest {
         equal("", WorkingIndicator.shownLine(null));
         equal("● Working...", WorkingIndicator.shownLine("● Working..."));
         spanRanges(WorkingIndicator.shownLine(null), 0, new int[0][]);
+        // styling() is what setWorkingText calls: it normalises first, so its text and its span
+        // ranges always agree, and every range fits the text it is set on.
+        WorkingIndicator.Styling none = WorkingIndicator.styling(null);
+        equal("", none.text);
+        equal(0, none.bulletEnd);
+        equal(0, none.dotSpans.length);
+        WorkingIndicator.Styling live = WorkingIndicator.styling(WorkingIndicator.line("Streaming…"));
+        equal("● Working...", live.text);
+        equal(1, live.bulletEnd);
+        equal("[[9, 10], [10, 11], [11, 12]]", java.util.Arrays.deepToString(live.dotSpans));
+        for (String s : new String[] {null, "", "● Working...", "Working...", "● Working…",
+                "Done...", "Working..", " ● Working..."}) {
+            WorkingIndicator.Styling plan = WorkingIndicator.styling(s);
+            equal(WorkingIndicator.shownLine(s), plan.text);
+            if (plan.bulletEnd > 0) span(plan.text, 0, plan.bulletEnd);
+            for (int[] dot : plan.dotSpans) span(plan.text, dot[0], dot[1]);
+        }
         equal(0, WorkingIndicator.bulletEnd(" ● Working..."));
         equal(0, WorkingIndicator.bulletEnd("• Working..."));
         equal(-1, WorkingIndicator.firstDot("● Working…"));

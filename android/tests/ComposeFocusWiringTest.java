@@ -157,25 +157,39 @@ public final class ComposeFocusWiringTest {
         String showIme = between(source, "private void showFocusKeyboard()", "private void closeComposeFocus(");
         forbid(source, "ResultReceiver");
         forbid(source, "imeRequestResult(");
-        // Android 10 records a dismissal in the layout callback itself, so a resize queued
-        // ahead of the posted reading never reissues a keyboard the reader put away ...
+        // Android 10 records nothing in the layout callback (a mid-resize reading can say
+        // "hidden" for a keyboard that is up); it only posts one reading per pass ...
         require(source, "addOnGlobalLayoutListener(this::onFocusLayoutApi29)");
         String layoutIme = between(source, "private void onFocusLayoutApi29()", "private void scheduleFocusImeRead()");
-        require(layoutIme, "ComposeFocusState.recordsImeReadingNow(focusImeVisible, readFocusImeApi29())");
-        require(layoutIme, "focusImeVisible = false;");
-        require(layoutIme, "composeFocus.imeVisibility(false);");
-        before(layoutIme, "composeFocus.imeVisibility(false);", "scheduleFocusImeRead();");
-        // ... and reads the rest after each layout settles (one posted reading per pass), from
-        // the root insets and the visible display frame.
+        require(layoutIme, "scheduleFocusImeRead();");
+        forbid(layoutIme, "focusImeVisible =");
+        forbid(layoutIme, "imeVisibility(");
+        forbid(layoutIme, "readFocusImeApi29()");
         String schedule = between(source, "private void scheduleFocusImeRead()", "\n    }\n");
+        require(schedule, "!focusImeSettle.schedule()");
         require(schedule, "focusLayer.post(this::readFocusImeSettled)");
+        // ... and the posted reading, from the root insets and the visible display frame, is
+        // decided by Api29ImeSettle (ordering tested in Api29ImeSettleTest).
         String frameIme = between(source, "private void readFocusImeSettled()", "private void styleFocusViews()");
         require(frameIme, "getWindowVisibleDisplayFrame(focusVisibleFrame)");
         require(frameIme, "getSystemWindowInsetBottom()");
         require(frameIme, "ComposeFocusState.imeVisibleOnApi29(");
         require(frameIme, "dp(ComposeFocusState.IME_MIN_DP)");
-        require(frameIme, "focusImeVisible = imeVisible;");
-        require(frameIme, "composeFocus.imeVisibility(imeVisible);");
+        require(frameIme, "focusImeSettle.settled(focusImeVisible, readFocusImeApi29())");
+        require(frameIme, "focusImeSettle.dropped();");
+        String settledUp = between(frameIme, "case UP:", "break;");
+        require(settledUp, "focusImeVisible = true;");
+        require(settledUp, "composeFocus.imeVisibility(true);");
+        require(between(frameIme, "case HIDDEN:", "break;"), "focusImeVisible = false;");
+        require(between(frameIme, "case RECHECK:", "break;"), "scheduleFocusImeRead();");
+        // imeVisibility(false) changes nothing, so nothing calls it.
+        forbid(source, "composeFocus.imeVisibility(false)");
+        // A resize marks the next Android 10 reading unsettled, after the reissue is decided
+        // and only on the path that rests the editor open.
+        String resize = between(source, "private void settleComposeFocus()", "private boolean pairingShowing()");
+        require(resize, "if (Build.VERSION.SDK_INT < 30) focusImeSettle.resized();");
+        before(resize, "composeFocus.reissuesImeAfterResize(focusImeVisible)", "focusImeSettle.resized();");
+        before(resize, "finishCollapseNow();", "focusImeSettle.resized();");
         // The reissue is decided in one place, from the policy, never re-derived here.
         if (count(source, "reissuesImeAfterResize(") != 1) {
             throw new AssertionError("Keyboard reissue has one caller (settleComposeFocus)");

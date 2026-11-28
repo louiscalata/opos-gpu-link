@@ -201,8 +201,9 @@ final class ComposeFocusState {
 
     /**
      * The keyboard's visibility while the editor is open: from the editor layer's insets on
-     * API 30 and up, and from a settled inset-and-frame reading on Android 10
-     * ({@link #imeVisibleOnApi29}).
+     * API 30 and up, and on Android 10 from a reading posted after each layout
+     * ({@link #imeVisibleOnApi29}, sequenced by {@link Api29ImeSettle}). Only "up" changes
+     * anything here: it marks the keyboard seen up since this open.
      */
     void imeVisibility(boolean visible) {
         if (visible && editing()) imeSeenUp = true;
@@ -214,8 +215,9 @@ final class ComposeFocusState {
      * (adjustResize reports the keyboard there), and what the visible display frame loses
      * below that bar. The keyboard is up when either reaches {@code minImePx}, an absolute
      * floor rather than a share of the window, so a short keyboard on a tall window still
-     * counts while the navigation bar alone, even on a short cover screen, never does. All
-     * values are screen pixels.
+     * counts while the navigation bar alone, even on a short cover screen, never does. So it
+     * reads as hidden only when both signals agree it is below the floor. All values are
+     * screen pixels.
      *
      * @param systemBottomInsetPx the system window bottom inset (bar plus keyboard)
      * @param stableBottomInsetPx the stable bottom inset (the navigation bar)
@@ -241,28 +243,16 @@ final class ComposeFocusState {
     static final int IME_MIN_DP = 32;
 
     /**
-     * Android 10: whether a reading taken in the global-layout callback is recorded at once,
-     * ahead of the settled reading posted after it. Only a dismissal is: the keyboard was up
-     * and this reading says it is not. A resize already queued ahead of the posted reading then
-     * sees it away and does not bring it back. A keyboard coming up waits for the settled
-     * reading.
-     *
-     * @param visibleBefore the last recorded visibility
-     * @param reading this layout's reading ({@link #imeVisibleOnApi29})
-     */
-    static boolean recordsImeReadingNow(boolean visibleBefore, boolean reading) {
-        return visibleBefore && !reading;
-    }
-
-    /**
      * After a resize, ask for the keyboard again only for an open editor where it is still
      * wanted: no visibility report has seen it up yet (a resize while expanding makes the
      * posted request stale), or it was up just before the resize (the system may drop it). A
      * reader who put the keyboard away after it was seen up does not get it back on a resize.
-     * "Seen up" comes only from the visibility reports (insets on API 30+, a settled
-     * inset-and-frame reading on Android 10), never from the request itself. The four cases: not seen and hidden,
-     * reissue; not seen and up, reissue; seen and still up, reissue (the system may drop it);
-     * seen and put away, leave it away.
+     * "Seen up" comes only from the visibility reports (insets on API 30+, a posted reading of
+     * the root insets and visible frame on Android 10), never from the request itself. On
+     * Android 10 "put away" is recorded only from a settled reading, so a resize that arrives
+     * before it still sees "up" and reissues. The four cases: not seen and hidden, reissue; not
+     * seen and up, reissue; seen and still up, reissue (the system may drop it); seen and put
+     * away, leave it away.
      *
      * @param imeVisibleBefore the keyboard was up when the resize arrived (every API level)
      */

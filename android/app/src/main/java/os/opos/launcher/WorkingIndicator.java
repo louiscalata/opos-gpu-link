@@ -35,6 +35,27 @@ final class WorkingIndicator {
         return line == null ? "" : line;
     }
 
+    /** Everything setWorkingText styles: the shown text and every span range, all from that text. */
+    static final class Styling {
+        final String text;
+        final int bulletEnd;
+        final int[][] dotSpans;
+
+        private Styling(String text) {
+            this.text = text;
+            this.bulletEnd = bulletEnd(text);
+            this.dotSpans = dotSpans(text);
+        }
+    }
+
+    /**
+     * The one entry setWorkingText uses: normalises the line with shownLine first, so the span
+     * ranges are always computed from the text actually shown (null becomes "", no spans).
+     */
+    static Styling styling(String line) {
+        return new Styling(shownLine(line));
+    }
+
     /**
      * The [start, end) range of each animated dot span setWorkingText sets, in dot order, or an
      * empty array when the line has no DOTS run. A match from firstDot always has DOT_COUNT
