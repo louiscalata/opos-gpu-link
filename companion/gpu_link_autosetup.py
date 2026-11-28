@@ -2611,11 +2611,12 @@ class Runtime:
         # The watchdog starts before the phone link subscribes (USB authorization
         # can take minutes), so events with no listener wait here and the next
         # listener gets them once, in order, before any newer event.
+        # A listener returns False to decline an event (its session is ending); a
+        # declined event stays held for the next listener.
         with self.event_lock:
             self.callbacks.append(callback)
             held, self.held_events = self.held_events, []
-            for event in held:
-                self._deliver(callback, event)
+            self.held_events = [event for event in held if not self._deliver(callback, event)]
 
     def unlisten(self, callback):
         with self.event_lock:
@@ -2624,21 +2625,27 @@ class Runtime:
 
     @staticmethod
     def _deliver(callback, event):
+        """True unless the callback declined the event by returning False."""
         try:
-            callback(dict(event))
+            return callback(dict(event)) is not False
         except Exception:
-            pass
+            return True
 
     def _notify(self, event):
-        # Events contain only slot/status/revision, never argv, env, key or text.
+        # Events contain only slot/status/revision and the lane's shown model label,
+        # never argv, env, key or text.
+        if event.get("lane") and "model" not in event:
+            lane = self.lane(event["lane"])
+            if lane is not None and lane.get("label"):
+                event = dict(event, model=lane["label"])
         with self.event_lock:
             if event.get("status") in {"restarted", "fallback"} and event.get("lane"):
                 self.recovered.add(event["lane"])
-            if not self.callbacks:
-                self.held_events.append(dict(event))
-                return
+            accepted = False
             for callback in tuple(self.callbacks):
-                self._deliver(callback, event)
+                accepted = self._deliver(callback, event) or accepted
+            if not accepted:
+                self.held_events.append(dict(event))
 
     def lead_recovered(self):
         """True once the lead lane was restarted or replaced: its GPU check no longer applies."""
@@ -2837,6 +2844,7 @@ class Runtime:
             with self.state_lock:
                 self.models[lane_id] = candidate
                 lane = next(lane for lane in self.lanes if lane["id"] == lane_id)
+                replaced = lane.get("label")
                 shown = display_model_label(candidate.name)
                 fallback_label = (shown if shown != candidate.name else
                                   f"{candidate.name[:23]} (fallback for {display_model_label(original.name)[:23]})")
@@ -2847,7 +2855,10 @@ class Runtime:
                     lane["lead_label"] = lane["label"]
                     self.on_gpu, self.evidence = None, ["fallback GPU use not measured"]
                 self.revision += 1
-            self._notify({"lane": lane_id, "status": "fallback", "revision": self.revision})
+            event = {"lane": lane_id, "status": "fallback", "revision": self.revision}
+            if replaced:
+                event["model"] = replaced  # name the model that failed, not its replacement
+            self._notify(event)
         except (OSError, ValueError, RuntimeError, KeyError, StopIteration, subprocess.SubprocessError):
             if new_server is not None:
                 self._cleanup_child(new_server, new_pid)

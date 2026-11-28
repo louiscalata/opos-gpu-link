@@ -1082,6 +1082,33 @@ class InstanceGuard:
             self.fd = None
 
 
+def runtime_event_line(event: dict) -> str | None:
+    """The status line for a model-server event, naming the model when the runtime gave one."""
+    model = event.get("model")
+    if not (isinstance(model, str) and proto.valid_model_label(model)):
+        model = None
+    named = {
+        "restart_pending": "Model server for {} stopped. Restarting it.",
+        "restarted": "Model server for {} restarted.",
+        "fallback": "A replacement for {} is ready after recovery.",
+        "gave_up": "Error: Model server for {} stopped. Check its log, then retry.",
+        "fallback_failed": "Error: The replacement for {} did not start. Check its log.",
+    }
+    if model is not None and event.get("status") in named:
+        return named[event["status"]].format(model)
+    return {
+        "restart_pending": "Model server stopped. Restarting it.",
+        "restarted": "Model server restarted.",
+        "fallback": "A model is ready after recovery.",
+        "gave_up": "Error: Model server stopped. Check its log, then retry.",
+        "port_busy": "Error: Model port is busy. Free it, then retry.",
+        "ownership_refused": "Error: Model server changed. Check the running server.",
+        "cleanup_failed": "Error: Model server did not stop. Check the running server.",
+        "fallback_failed": "Error: The replacement model did not start. Check its log.",
+        "supervisor_error": "Error: Model server check failed. Check its log.",
+    }.get(event.get("status"))
+
+
 class Companion:
     def __init__(self, args, root=None, tk=None, headless=False):
         self.args, self.root, self.tk, self.headless = args, root, tk, headless
@@ -1402,23 +1429,19 @@ class Companion:
         self.guard_advertise = advertise
 
         def runtime_event(event):
+            if stop.is_set() or self.generation != generation:
+                # _stop_worker invalidated this session before run() could unlisten:
+                # decline, so the runtime holds the event for the next session.
+                return False
             self._forget_extra_checks()
             if event["status"] == "fallback" and extra_models:
                 self.guard_refresh.set()
-            words = {
-                "restart_pending": "Model server stopped. Restarting it.",
-                "restarted": "Model server restarted.",
-                "fallback": "A model is ready after recovery.",
-                "gave_up": "Error: Model server stopped. Check its log, then retry.",
-                "port_busy": "Error: Model port is busy. Free it, then retry.",
-                "ownership_refused": "Error: Model server changed. Check the running server.",
-                "cleanup_failed": "Error: Model server did not stop. Check the running server.",
-                "fallback_failed": "Error: The replacement model did not start. Check its log.",
-                "supervisor_error": "Error: Model server check failed. Check its log.",
-            }
-            line = words.get(event["status"])
+            line = runtime_event_line(event)
             if line:
-                self.events.put((generation, line))
+                # Not tied to this session: an accepted model-server line must not be
+                # dropped by tick() if the session ends before the line is shown.
+                self.events.put(line)
+            return True
 
         advertised = threading.Event()
 
