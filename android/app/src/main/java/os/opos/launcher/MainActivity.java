@@ -401,6 +401,10 @@ public final class MainActivity extends Activity {
         allow = findViewById(R.id.allow_pc);
         deny = findViewById(R.id.deny_pc);
         reopen = findViewById(R.id.reopen_pc);
+        // Pairing actions carry an app-control proof; ignore taps through another app's overlay.
+        allow.setFilterTouchesWhenObscured(true);
+        deny.setFilterTouchesWhenObscured(true);
+        reopen.setFilterTouchesWhenObscured(true);
         pairing = findViewById(R.id.pairing);
         pairingClosed = findViewById(R.id.pairing_closed);
         status = findViewById(R.id.connection);
@@ -5065,6 +5069,95 @@ public final class MainActivity extends Activity {
         updateButtons();
     }
 
+    /** The host refused a proofless action and this app has no valid control key file. */
+    private static final class ControlKeyMissing extends IOException {
+        ControlKeyMissing() {
+            super("Pairing key not set up");
+        }
+    }
+
+    private interface ControlBody {
+        JSONObject build(String proof) throws JSONException;
+    }
+
+    private static JSONObject withProof(JSONObject body, String proof) throws JSONException {
+        if (proof == null) body.remove("proof");
+        else body.put("proof", proof);
+        return body;
+    }
+
+    private static JSONObject controlOf(JSONObject snapshot) {
+        JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
+        JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
+        return link == null ? null : link.optJSONObject("control");
+    }
+
+    /**
+     * Network thread only, from a tap. Reads the control key file, binds the proof to the
+     * latest snapshot challenge and posts. If the challenge had just rotated ("Try again."),
+     * it fetches the snapshot and resends once. Without a key the action is still sent without a
+     * proof (an older host, the kill switch, or the host's one-time first-pair allow); if the host
+     * refuses it, the app shows the missing-key message.
+     */
+    private JSONObject postControl(String action, String arg, ControlBody body, JSONObject latest)
+            throws IOException, JSONException {
+        byte[] key = AppControl.readKey(getFilesDir());
+        JSONObject current = latest == null ? client.getSnapshot() : latest;
+        for (int attempt = 0; ; attempt++) {
+            String challenge = controlChallenge(current);
+            String proof = key != null && AppControl.validChallenge(challenge)
+                    ? AppControl.proof(key, action, arg, challenge) : null;
+            try {
+                return client.post(body.build(proof));
+            } catch (AiClient.ApiException refused) {
+                if (key == null && AppControl.REFUSAL.equals(refused.getMessage())) {
+                    throw new ControlKeyMissing();
+                }
+                if (attempt > 0 || proof == null || !AppControl.stale(refused.getMessage())) {
+                    throw refused;
+                }
+                current = client.getSnapshot();
+            }
+        }
+    }
+
+    /** Info row: one control_check round trip. It only rotates the host's challenge. */
+    private void checkPairingControls(Dialog dialog) {
+        TextView row = dialog.findViewById(R.id.info_pairing_controls);
+        setIfChanged(row, getString(R.string.info_pairing_controls_checking));
+        applyTone(row);
+        JSONObject latest = snapshot;
+        boolean canCheck = reachable;
+        network.execute(() -> {
+            boolean ready = false;
+            if (canCheck) {
+                try {
+                    if (AppControl.readKey(getFilesDir()) != null
+                            && AppControl.validChallenge(controlChallenge(latest))) {
+                        postControl("control_check", "",
+                                proof -> withProof(action("control_check"), proof), latest);
+                        ready = true;
+                    }
+                } catch (IOException | JSONException | RuntimeException notReady) {
+                    ready = false;
+                }
+            }
+            boolean finalReady = ready;
+            handler.post(() -> {
+                if (infoDialog != dialog || !dialog.isShowing()) return;
+                setIfChanged(row, getString(finalReady ? R.string.info_pairing_controls_ready
+                        : R.string.info_pairing_controls_not_set_up));
+                applyTone(row);
+            });
+        });
+    }
+
+    private static String controlChallenge(JSONObject snapshot) {
+        JSONObject control = controlOf(snapshot);
+        return control == null || control.isNull("challenge")
+                ? "" : control.optString("challenge", "");
+    }
+
     private static JSONObject action(String name) {
         JSONObject body = new JSONObject();
         try {
@@ -5189,7 +5282,11 @@ public final class MainActivity extends Activity {
                         .putBoolean(PREF_UNRESOLVED_ASK, true).commit()) {
                     throw new IOException("Could not save Send state");
                 }
-                JSONObject updated = client.post(body);
+                String name = body.optString("action");
+                JSONObject updated = AppControl.controlled(name)
+                        ? postControl(name, AppControl.argument(name, body.optString("code"), ""),
+                                proof -> withProof(body, proof), prePost)
+                        : client.post(body);
                 handler.post(() -> {
                     acting = false;
                     if (submitted != null) {
@@ -5258,7 +5355,9 @@ public final class MainActivity extends Activity {
                                         true, R.string.pairing_code_mismatch);
                             }
                         } else {
-                            String message = failure instanceof AiClient.ApiException
+                            String message = failure instanceof ControlKeyMissing
+                                    ? getString(R.string.pairing_key_missing)
+                                    : failure instanceof AiClient.ApiException
                                     ? failure.getMessage() : null;
                             if (message == null || message.trim().isEmpty()) {
                                 message = getString(R.string.pairing_confirm_failed);
@@ -5272,7 +5371,9 @@ public final class MainActivity extends Activity {
                         schedule(0);
                         return;
                     }
-                    error.setText(failure instanceof AiClient.ApiException
+                    error.setText(failure instanceof ControlKeyMissing
+                            ? getString(R.string.pairing_key_missing)
+                            : failure instanceof AiClient.ApiException
                             ? failure.getMessage() : getString(R.string.action_failed));
                     renderStatus();
                     updateButtons();
@@ -5994,6 +6095,7 @@ public final class MainActivity extends Activity {
                 R.id.info_about_label_text, R.id.info_phone_model_label_text,
                 R.id.info_pc_label_text, R.id.info_pc_id_label_text,
                 R.id.info_pc_status_label_text, R.id.info_pairing_label_text,
+                R.id.info_pairing_controls_label_text,
                 R.id.info_app_version_label_text, R.id.info_local_service_label_text,
                 R.id.info_keep_screen_on_label_text, R.id.info_screen_timeout_label_text,
                 R.id.info_cover_layout_label_text
@@ -6002,7 +6104,7 @@ public final class MainActivity extends Activity {
         int[] values = {
                 R.id.info_about, R.id.info_wireless_note, R.id.info_phone_model,
                 R.id.info_pc, R.id.info_pc_id, R.id.info_pc_status,
-                R.id.info_pairing, R.id.info_replace_pc_steps,
+                R.id.info_pairing, R.id.info_pairing_controls, R.id.info_replace_pc_steps,
                 R.id.info_app_version, R.id.info_local_service,
                 R.id.info_keep_screen_on, R.id.info_screen_timeout,
                 R.id.info_cover_layout, R.id.info_forget_error,
@@ -6035,7 +6137,9 @@ public final class MainActivity extends Activity {
                         ? getString(R.string.info_screen_timeout_short, timeout.duration)
                         : getString(R.string.info_screen_timeout_value, timeout.duration));
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
+        forgetPc.setFilterTouchesWhenObscured(true);
         forgetPc.setOnClickListener(view -> showForgetConfirmation(dialog));
+        checkPairingControls(dialog);
         dialog.findViewById(R.id.info_close).setOnClickListener(view -> dialog.dismiss());
         Window window = dialog.getWindow();
         if (window != null) window.setWindowAnimations(0);
@@ -6080,7 +6184,7 @@ public final class MainActivity extends Activity {
                 ((TextView) info.findViewById(R.id.info_pc_id)).getText().toString());
         if (label.isEmpty() || acting || !info.isShowing()) return;
         setIfChanged(info.findViewById(R.id.info_forget_error), "");
-        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+        filterObscuredPositive(showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                 .setTitle(pcWords(R.string.forget_pc_title))
                 .setMessage(pcWords(R.string.forget_pc_first_message))
                 .setNegativeButton(R.string.cancel, null)
@@ -6090,7 +6194,7 @@ public final class MainActivity extends Activity {
                                 pcWords(R.string.forget_pc_changed));
                         return;
                     }
-                    showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                    filterObscuredPositive(showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                             .setTitle(pcWords(R.string.forget_pc_confirm_title))
                             .setMessage(pcWords(R.string.forget_pc_second_message, label))
                             .setNegativeButton(R.string.cancel, null)
@@ -6102,13 +6206,26 @@ public final class MainActivity extends Activity {
                                     return;
                                 }
                                 postForget(info, fingerprint);
-                            }));
-                }));
+                            })));
+                })));
+    }
+
+    /** The positive button is what authorizes Forget, so it ignores taps through overlays. */
+    private static AlertDialog filterObscuredPositive(AlertDialog dialog) {
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (positive != null) positive.setFilterTouchesWhenObscured(true);
+        return dialog;
     }
 
     private void postForget(Dialog info, String shownPcId) {
         if (!visible || !reachable || acting || !info.isShowing()) return;
-        JSONObject body = new JSONObject(ForgetAction.body(shownPcId));
+        if (ForgetAction.body(shownPcId, null) == null) {
+            setIfChanged(info.findViewById(R.id.info_forget_error),
+                    pcWords(R.string.forget_pc_changed));
+            styleInfoError(info);
+            return;
+        }
+        JSONObject latest = snapshot;
         acting = true;
         handler.removeCallbacks(poll);
         info.findViewById(R.id.info_forget_pc).setEnabled(false);
@@ -6117,7 +6234,8 @@ public final class MainActivity extends Activity {
         updateButtons();
         network.execute(() -> {
             try {
-                JSONObject updated = client.post(body);
+                JSONObject updated = postControl("forget", shownPcId,
+                        proof -> new JSONObject(ForgetAction.body(shownPcId, proof)), latest);
                 handler.post(() -> {
                     acting = false;
                     if (!visible) return;
@@ -6129,7 +6247,9 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     acting = false;
                     if (!visible) return;
-                    String message = failure instanceof AiClient.ApiException
+                    String message = failure instanceof ControlKeyMissing
+                            ? getString(R.string.pairing_key_missing)
+                            : failure instanceof AiClient.ApiException
                             ? failure.getMessage() : getString(R.string.action_failed);
                     if (info.isShowing()) {
                         setIfChanged(info.findViewById(R.id.info_forget_error), message);
@@ -6476,6 +6596,7 @@ public final class MainActivity extends Activity {
         if (dialog == infoDialog) {
             setInfoPcStatus(dialog, infoPcConnection);
             applyTone(dialog.findViewById(R.id.info_pairing));
+            applyTone(dialog.findViewById(R.id.info_pairing_controls));
             styleInfoError(dialog);
         }
     }
