@@ -21,7 +21,9 @@ The launchers pass `--headless --always-allow`. Linux runs directly in the termi
 
 Use `--lm-url http://127.0.0.1:8000/v1` to choose a model server, or pass the full chat-completions route with `--server`. If neither is set, the companion uses a model server it finds only when there is exactly one on an allowed port. Otherwise it keeps the existing 1235 default. Continue to pass `--model` or set `OPOS_GPU_LINK_MODEL`.
 
-On first pairing, compare the six-digit codes and tap **Allow** on the phone. The launcher keeps its running trust grant across replug. Press Ctrl-C to stop the launcher and let it remove its own forward.
+On first pairing, compare the six-digit codes and tap **Allow** on the phone. While no computer is paired, Allow needs no pairing key, so a fresh phone or a phone after Forget can pair. The launcher keeps its running trust grant across replug. Press Ctrl-C to stop the launcher and let it remove its own forward.
+
+The companion also gives the phone app its pairing key over USB. After each connect it asks the phone service for the key over the signed link (the phone service makes a new key whenever the paired computer changes, so the companion never reuses an old one), then writes it into the OPOS app's private storage with `run-as`. The key goes only on adb's standard input; it is never shown, logged or saved on this computer. Once a computer is paired, Allow, Not now, Reopen and Forget on the phone need that key; without it the app says "Plug the phone into the paired Mac with the companion running, then try again." If it cannot be delivered, the status line says "Phone app could not get its pairing key; Allow and Forget on the phone will not work until it does." and answering continues. This happens with an older phone service, or when the app is not debuggable. While the phone stays connected the companion tries again after 5 s, 15 s and 60 s, then every 5 minutes, without interrupting answers; it stops when the phone disconnects, and the next connect delivers afresh. When a retry succeeds the status line returns to "Ready for questions on the phone."
 
 ## Start at login (macOS)
 
@@ -85,7 +87,40 @@ When USB disconnects, every open computer lane changes to **paused** after the l
 - **Cannot verify a forward** — check that `lsof` is on `PATH` on macOS/Linux, or that Windows PowerShell can inspect local listener owners. Use the same adb executable that owns the listener.
 - **No model server found** — confirm the running server's address and port and add its URL with `--probe-url`. The search expects an unauthenticated OpenAI-compatible models response. Check the port restrictions above.
 - **Checking the model.** — compare the reported ID with `--model`. Check whether the model server can stream answers and has memory to load the model.
-- **Replug doesn't continue the answer** — confirm that the companion is still running and that the phone retained the paused turn. See [companion pairing and recovery](README.md#start-the-companion) for pairing rejection.
+- **Replug doesn't continue the answer** — confirm that the companion is still running and that the phone retained the paused turn. See [Start the companion](README.md#start-the-companion) for pairing rejection.
+
+## Old computers
+
+Before it loads a model, the companion runs `llama-server --version`. If that fails, it stops with **llama-server cannot run on this computer** and the reason, for example an illegal instruction or a missing library. On an older computer the usual cause is a CPU without AVX, which the official llama.cpp builds need.
+
+- **Intel Mac without AVX** — the official macOS x64 llama.cpp cannot start there. The Intel Mac bundle carries GPU Link's own no-AVX llama.cpp build and checks it against its pinned SHA-256 before use. If the Mac's graphics card is not one GPU Link has verified, the companion uses the CPU with a smaller model. When you run from this checkout instead of the bundle, that build is not included.
+- **Any other computer** — set `OPOS_LLAMA_SERVER` to the full path of a `llama-server` built for this computer, then start the companion again. When it is set, the companion uses that file instead of its bundled or downloaded runtime.
+
+To make an Intel Mac bundle, run `pack_noavx_vulkan.py` once on an Intel Mac that built `llama.cpp` so it writes the complete pin, including the SHA-256 of every file, into `gpu_link_pins.py`.
+
+First build llama.cpp in its checkout with Vulkan on and every AVX option off:
+
+```sh
+cmake -B build-vulkan -DGGML_VULKAN=ON -DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF
+cmake --build build-vulkan --config Release --target llama-server
+```
+
+The packer copies these settings from `CMakeCache.txt` into `MANIFEST.json` under `cmake`, but it does not check them. Before you use the pin, open `MANIFEST.json` and confirm each AVX option reads `OFF`.
+
+Then package it:
+
+```sh
+python pack_noavx_vulkan.py \
+  --build ~/src/llama.cpp/build-vulkan/bin \
+  --sdk ~/VulkanSDK/macOS \
+  --llama-src ~/src/llama.cpp \
+  --out ~/gpulink-macpro-zero-setup/artifact \
+  --pins gpu_link_pins.py
+```
+
+Replace the paths with your own.
+
+The summary it prints leaves out that file list, so do not paste it by hand; if you need to copy the pin, use `pin.json` in the `--out` folder. Then pass the archive to `build_bundle.py --noavx-vulkan`.
 
 ## Checks
 
@@ -97,11 +132,4 @@ LM Studio's just-in-time loading keeps only one auto-loaded model at a time. If 
 
 ## Demo guards
 
-These guards reduce garbage and hallucination risk; they do not eliminate either.
-`OPOS_GPU_LINK_GUARD=0` disables streamed-garbage checks and their one safer retry.
-`OPOS_GPU_LINK_WATCHDOG=0` disables recovery of servers launched by this autosetup process.
-`OPOS_GPU_LINK_SYSTEM_PROMPT=0` disables the default concise, grounded `demo_system_prompt.txt` instruction.
-Recovery uses only owned server slots; a smaller-model fallback is limited to one swap per lane per demo.
-Run these from `companion/` with your local paths; review answers and verify real phone/recovery behavior separately.
-`python3 -B gpu_link_health.py preflight --offline --backend metal --binary /path/to/llama-server --model-path /path/to/model.gguf --port 38400 --receipt /tmp/gpu-link-preflight.json`
-`python3 -B gpu_link_validate.py --own-server --strict-ports --llama-server /path/to/llama-server --model-file /path/to/model.gguf --model preshow-candidate --backend metal --report /tmp/gpu-link-validator.json`
+See [Demo guards](README.md#demo-guards) in the companion guide.

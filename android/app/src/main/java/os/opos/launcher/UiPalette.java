@@ -81,6 +81,8 @@ final class UiPalette {
         return stroke();
     }
 
+    private static final Pattern GETTING_READY = Pattern.compile("\\bgetting\\b.*\\bready\\b");
+
     static Tone tone(CharSequence text) {
         if (text == null) return Tone.NEUTRAL;
         String lower = text.toString().trim().toLowerCase(Locale.US);
@@ -103,9 +105,8 @@ final class UiPalette {
         // These are ordinary waiting states, even with a model name or cable prefix.
         if (lower.contains("not connected") || lower.contains("not ready")) return Tone.NEUTRAL;
         if (hasWord(lower, "paused")) return Tone.PAUSED;
-        if (lower.contains("getting ready") || lower.contains("getting the pc")) {
-            return Tone.NEUTRAL;
-        }
+        // "Getting … ready" is a wait, whatever the computer is called (PC, Mac, MacBook).
+        if (GETTING_READY.matcher(lower).find()) return Tone.NEUTRAL;
         if (lower.startsWith("done") || "done".equals(lower) || lower.contains("· done")
                 || lower.endsWith(" done")) {
             return Tone.OK;

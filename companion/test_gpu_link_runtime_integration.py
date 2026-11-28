@@ -218,6 +218,7 @@ class RuntimeFixture(unittest.TestCase):
         self.rt.watchdog.release.assert_called_once_with(self.server)
         self.rt.watchdog.adopt.assert_called_once()
         self.assertEqual(events[-1]["status"], "fallback")
+        self.assertEqual(events[-1]["model"], "Original")  # names the replaced model, not "Small"
         self.assertNotIn(self.key, repr(events))
 
     def test_offline_missing_candidate_never_downloads_or_launches(self):

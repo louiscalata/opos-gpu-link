@@ -6,7 +6,7 @@ Ask on your Android phone. A model on your computer and models on your phone can
 
 ## What you need
 
-- An Android phone, a computer with a GPU, and a USB-C data cable. The Dec 10, 2026 show uses a Galaxy Z Flip 6 and an M5 Pro MacBook Pro.
+- An Android phone, a computer with a GPU, and a USB-C data cable. The 10 Dec 2026 show uses a Galaxy Z Flip 6 and an M5 Pro MacBook Pro.
 - For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The [Releases](https://github.com/louiscalata/opos-gpu-link/releases) APK is an earlier demo build. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
 - [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on the computer, with USB debugging enabled on the phone.
 - A local model file and a local `llama-server` program on the computer before you start offline. See [computer setup](companion/SETUP.md). Offline startup cannot download missing files.
@@ -21,14 +21,14 @@ Ask on your Android phone. A model on your computer and models on your phone can
    python3 companion/gpu_link_autosetup.py --offline --strict-ports --own-server --no-extras --port 38400 --model-path /path/to/model.gguf
    ```
 
-4. Compare the six-digit code on the phone and computer. If the codes match, tap **Allow** on the phone. The phone remembers that computer for later plugs.
+4. Compare the six-digit code on the phone and computer. If the codes match, tap **Allow** on the phone. While no computer is paired, Allow works right away. The companion then gives the phone app its pairing key over USB. The phone remembers that computer for later plugs.
 5. Ask a question on the phone. Watch each ready model's answer appear on its own card.
 
 The companion starts its own local model server and skips other model apps. `--offline` prevents downloads, and `--no-extras` shows one computer answer card. The number 38400 is the first local connection number it tries for its server. `--model-path` names the file to prefer; if that file is missing, the companion may choose another local file. Check the model name it shows at startup. The [computer companion guide](companion/README.md) covers other systems and setups.
 
 ## What you will see
 
-The Dec 10 show is a newspaper-style front page: one card for each model answer, with text appearing live. The demo phone and MacBook use these models today. The stand-alone phone service in this repo can show one phone answer from a local model server; the `m1`–`m4` cards need the full OPOS phone app and its local model files.
+The 10 Dec 2026 show is a newspaper-style front page: one card for each model answer, with text appearing live. The demo phone and MacBook use these models today. The stand-alone phone service in this repo can show one phone answer from a local model server; the `m1`–`m4` cards need the full OPOS phone app and its local model files.
 
 | Card | Model | Maker | Role |
 | --- | --- | --- | --- |
@@ -58,6 +58,8 @@ If you unplug the cable, the computer answer pauses and keeps the text already s
 ## Privacy
 
 Questions and answers are visible to your phone and your own computer. The computer model runs locally. With the offline quick start above, the companion does not download files or send your questions to a cloud service. The phone app talks to its own local service; the companion reaches the phone service through a USB-C `adb` forward. Requests after pairing are signed.
+
+Once a computer is paired, Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The paired computer's companion gives the app a pairing key over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works. While no computer is paired, any app on the phone could approve a pairing request, as before. Other apps on the phone can still read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
 
 ## Recorded model files (27 Nov 2026)
 

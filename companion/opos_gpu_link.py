@@ -34,14 +34,28 @@ from gpu_link_worker import (
     PC,
     LanePC,
     RejectedError,
+    RetryError,
     ServerSource,
     StandIn,
     ToolError,
     endpoint,
     proto,
+    valid_app_control_key,
 )
 
 PHONE_PORT = 8767
+# Installs the launcher's pairing control key from stdin. adb joins its arguments with
+# spaces for the phone's shell, so the quotes stay inside the last argument and the
+# phone runs exactly: run-as os.opos.launcher sh -c '...'. The key is never in argv.
+APP_CONTROL_SCRIPT = (
+    "'umask 077 && mkdir -p files && cat > files/opos-control.tmp"
+    " && mv -f files/opos-control.tmp files/opos-control.key'"
+)
+APP_CONTROL_WARNING = ("Phone app could not get its pairing key; Allow and Forget on the phone "
+                       "will not work until it does.")
+# A failed key delivery is retried on the same connection: 5 s, 15 s, 60 s, then every 5 min.
+APP_CONTROL_RETRY_DELAYS = (5, 15, 60)
+APP_CONTROL_RETRY_EVERY = 300
 FORBIDDEN_PC_PORTS = {
     1234, 1235, 1236, 8080, 8081, 11434, 11435, 4173, 8765, 8767,
 }
@@ -646,6 +660,14 @@ class AdbBridge:
         self.call("-s", self.serial, "shell", "am", "start", "-n",
                   "os.opos.launcher/.MainActivity", timeout=8)
 
+    def push_app_control(self, key: str) -> None:
+        """Give the launcher its pairing control key; the key travels only on stdin."""
+        if not valid_app_control_key(key):
+            raise CompanionError("invalid phone app pairing key")
+        self.call("-s", self.serial, "shell", "-T", "run-as", "os.opos.launcher",
+                  "sh", "-c", APP_CONTROL_SCRIPT,
+                  input_bytes=(key + "\n").encode("ascii"), timeout=8)
+
     def enrol(self, pc: PC) -> tuple[int, str]:
         # The key travels only as stdin to the phone's own loopback nc command.
         raw = self.call("-s", self.serial, "shell", "-T", "nc", "127.0.0.1",
@@ -1082,6 +1104,33 @@ class InstanceGuard:
             self.fd = None
 
 
+def runtime_event_line(event: dict) -> str | None:
+    """The status line for a model-server event, naming the model when the runtime gave one."""
+    model = event.get("model")
+    if not (isinstance(model, str) and proto.valid_model_label(model)):
+        model = None
+    named = {
+        "restart_pending": "Model server for {} stopped. Restarting it.",
+        "restarted": "Model server for {} restarted.",
+        "fallback": "A replacement for {} is ready after recovery.",
+        "gave_up": "Error: Model server for {} stopped. Check its log, then retry.",
+        "fallback_failed": "Error: The replacement for {} did not start. Check its log.",
+    }
+    if model is not None and event.get("status") in named:
+        return named[event["status"]].format(model)
+    return {
+        "restart_pending": "Model server stopped. Restarting it.",
+        "restarted": "Model server restarted.",
+        "fallback": "A model is ready after recovery.",
+        "gave_up": "Error: Model server stopped. Check its log, then retry.",
+        "port_busy": "Error: Model port is busy. Free it, then retry.",
+        "ownership_refused": "Error: Model server changed. Check the running server.",
+        "cleanup_failed": "Error: Model server did not stop. Check the running server.",
+        "fallback_failed": "Error: The replacement model did not start. Check its log.",
+        "supervisor_error": "Error: Model server check failed. Check its log.",
+    }.get(event.get("status"))
+
+
 class Companion:
     def __init__(self, args, root=None, tk=None, headless=False):
         self.args, self.root, self.tk, self.headless = args, root, tk, headless
@@ -1118,6 +1167,14 @@ class Companion:
         self.cleanup_ok = True
         self.session_pc: PC | None = None
         self.session_launch_failed = False
+        self.app_control_failed = False
+        self.app_control_session = 0
+        self.app_control_attempts = 0
+        self.app_control_next = 0.0
+        self.app_control_thread: threading.Thread | None = None
+        self.app_control_done: threading.Event | None = None
+        self.app_control_result: tuple[int, bool] | None = None
+        self.session_endpoint: str | None = None
         self.preflight_thread: threading.Thread | None = None
         self.preflight_done: threading.Event | None = None
         self.preflight_cancel: threading.Event | None = None
@@ -1290,6 +1347,48 @@ class Companion:
         if not self.granted:
             raise GrantDeclined(f"Error: {computer_noun()} access was declined. Replug to try again.")
 
+    def _ready_words(self, line: str) -> str:
+        """A restarted or replaced lead server never repeated the GPU check; say so."""
+        runtime = getattr(self.args, "runtime", None)
+        recovered = getattr(runtime, "lead_recovered", None)
+        if callable(recovered) and recovered():
+            return line + " GPU not rechecked after recovery."
+        return line
+
+    def _show_held_runtime_errors(self) -> None:
+        """Show model-server errors the runtime holds because no session is listening.
+
+        Until the model check passes no session subscribes, so a watchdog that gave
+        up on a server that stays down would otherwise never be reported.
+        """
+        take = getattr(getattr(self.args, "runtime", None), "take_held_through_last", None)
+        if not callable(take):
+            return
+        def is_error(event):
+            return (runtime_event_line(event) or "").startswith("Error:")
+        for event in take(is_error):
+            line = runtime_event_line(event)
+            if line:
+                self.status.set(line)
+
+    def _refresh_advertisement(self) -> None:
+        """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
+        refresh = getattr(self, "guard_refresh", None)
+        if refresh is None or not refresh.is_set():
+            return
+        sent = getattr(self, "guard_sent_revision", None)
+        if sent is None:
+            return  # the session's first advertisement is still due; it reads the newest revision
+        refresh.clear()
+        if getattr(self, "guard_wanted_revision", float("inf")) <= sent:
+            return  # e.g. a replayed fallback the first advertisement already included
+        try:
+            if not self.guard_advertise():
+                raise ToolError("extra model advertisement refused")
+        except (OSError, ToolError, ValueError):
+            if self.worker_stop is not None:
+                self.worker_stop.set()
+
     def _forget_extra_checks(self) -> None:
         """Drop the "model already verified" cache: LM Studio may have unloaded a model, or the
         phone restarted, since the last session."""
@@ -1360,7 +1459,7 @@ class Companion:
 
         def emit(message):
             if message == "Status ready":
-                line = "Ready for questions on the phone."
+                line = self._ready_words("Ready for questions on the phone.")
             elif message == "Status busy":
                 line = "Answer in progress."
             elif message == "Status warming":
@@ -1385,32 +1484,35 @@ class Companion:
             """Tell the phone which extra computer models exist. True when it accepted them."""
             with advertise_lock:
                 enabled, revision = advertise_runtime_models(pc, extra_models, runtime)
+                if self.generation == generation:
+                    self.guard_sent_revision = revision  # the phone saw this revision, accepted or not
                 if enabled and runtime is not None:
                     self.guard_advertised_revision = revision
                 return enabled
 
         self.guard_refresh = threading.Event()
         self.guard_advertised_revision = -1
+        self.guard_sent_revision = None  # None until the session's first advertisement
+        self.guard_wanted_revision = -1
         self.guard_advertise = advertise
 
         def runtime_event(event):
+            if stop.is_set() or self.generation != generation:
+                # _stop_worker invalidated this session before run() could unlisten:
+                # decline, so the runtime holds the event for the next session.
+                return False
             self._forget_extra_checks()
             if event["status"] == "fallback" and extra_models:
+                revision = event.get("revision")
+                wanted = revision if isinstance(revision, int) else float("inf")
+                self.guard_wanted_revision = max(self.guard_wanted_revision, wanted)
                 self.guard_refresh.set()
-            words = {
-                "restart_pending": "Model server stopped. Restarting it.",
-                "restarted": "Model server restarted.",
-                "fallback": "A model is ready after recovery.",
-                "gave_up": "Error: Model server stopped. Check its log, then retry.",
-                "port_busy": "Error: Model port is busy. Free it, then retry.",
-                "ownership_refused": "Error: Model server changed. Check the running server.",
-                "cleanup_failed": "Error: Model server did not stop. Check the running server.",
-                "fallback_failed": "Error: The replacement model did not start. Check its log.",
-                "supervisor_error": "Error: Model server check failed. Check its log.",
-            }
-            line = words.get(event["status"])
+            line = runtime_event_line(event)
             if line:
-                self.events.put((generation, line))
+                # Not tied to this session: an accepted model-server line must not be
+                # dropped by tick() if the session ends before the line is shown.
+                self.events.put(line)
+            return True
 
         advertised = threading.Event()
 
@@ -1514,6 +1616,7 @@ class Companion:
         if not self.running:
             self.bridge.remove_own_forward()
             return
+        self.session_endpoint = f"127.0.0.1:{port}"
         launch_failed = False
 
         def open_models_screen() -> bool:
@@ -1566,6 +1669,7 @@ class Companion:
                 return
             self.keys.save_first_allow(key)
             self.pending_key = None
+            self._deliver_app_control(pc)
         else:
             pc = PC(f"127.0.0.1:{port}", key, self.args.label)
             if not self.running:
@@ -1573,6 +1677,7 @@ class Companion:
                 return
             if not authenticated_idle(pc):
                 raise CompanionError("Error: Saved pairing was rejected. Tap Forget on the phone, then restart GPU Link with pairing reset for this phone.")
+            self._deliver_app_control(pc)
             launch_failed = open_models_screen()
             self.ensure_permission()
         if not self.link_present():
@@ -1582,6 +1687,78 @@ class Companion:
         if not model_server_listening(self.args.server):
             raise RetryLater("Error: Model server unavailable. Start it; GPU Link will retry.")
         self._start_preflight()
+
+    def _push_app_control_once(self, pc) -> bool:
+        """Fetch the launcher key over a proven link and push it; the key is never logged."""
+        try:
+            self.bridge.push_app_control(pc.app_control())
+        except (ToolError, RetryError, CompanionError, OSError, ValueError, http.client.HTTPException):
+            return False
+        return True
+
+    def _deliver_app_control(self, pc: PC) -> None:
+        """Deliver once per connect; a failure never stops answers and is retried later."""
+        self.app_control_failed = not self._push_app_control_once(pc)
+        # A new session: any retry still running for the old one is ignored when it ends.
+        self.app_control_session = getattr(self, "app_control_session", 0) + 1
+        self.app_control_attempts = 0
+        self.app_control_next = self.clock() + APP_CONTROL_RETRY_DELAYS[0]
+
+    def _retry_app_control(self) -> None:
+        """Retry a failed key delivery off the UI thread while this connection stays online.
+
+        Each attempt uses its own PC so it never shares signing state with the answer
+        worker. Attempts stop when the session ends; a reconnect delivers afresh.
+        """
+        thread = getattr(self, "app_control_thread", None)
+        if thread is not None:
+            if not self.app_control_done.is_set():
+                return
+            thread.join(0)
+            session, ok = self.app_control_result or (None, False)
+            self.app_control_thread = self.app_control_done = self.app_control_result = None
+            if session == getattr(self, "app_control_session", 0) and ok and self.app_control_failed:
+                self.app_control_failed = False
+                if self.online and self._status_text() == APP_CONTROL_WARNING:
+                    self.status.set("Ready for questions on the phone.")
+        if not (self.running and self.online and getattr(self, "app_control_failed", False)
+                and self.session_pc is not None
+                and getattr(self, "session_endpoint", None) is not None):
+            return
+        now = self.clock()
+        if now < getattr(self, "app_control_next", 0.0):
+            return
+        attempts = getattr(self, "app_control_attempts", 0)
+        self.app_control_attempts = attempts + 1
+        delays = APP_CONTROL_RETRY_DELAYS
+        self.app_control_next = now + (delays[attempts + 1] if attempts + 1 < len(delays)
+                                       else APP_CONTROL_RETRY_EVERY)
+        session, endpoint = getattr(self, "app_control_session", 0), self.session_endpoint
+        key, label = self.session_pc.key, self.session_pc.label
+        done = threading.Event()
+        self.app_control_done = done
+        self.app_control_result = None
+
+        def run():
+            ok = False
+            try:
+                pc = PC(endpoint, key, label)
+                pc.hello()
+                ok = self._push_app_control_once(pc)
+            except (ToolError, RetryError, CompanionError, OSError, ValueError,
+                    http.client.HTTPException):
+                ok = False
+            finally:
+                self.app_control_result = (session, ok)
+                done.set()
+                self.wake.set()
+
+        self.app_control_thread = threading.Thread(target=run, name="opos-app-control", daemon=True)
+        self.app_control_thread.start()
+
+    def _status_text(self):
+        getter = getattr(self.status, "get", None)
+        return getter() if callable(getter) else getattr(self.status, "last", None)
 
     def _start_preflight(self) -> None:
         if self.preflight_thread is not None:
@@ -1650,9 +1827,12 @@ class Companion:
                 self.detached_at = None
                 self.retry_delay = 3
                 self.preflight_link_losses = 0
-                self.status.set("Ready for questions on the phone."
-                                if not self.session_launch_failed else
-                                "Ready. Open GPU Link from the phone notification.")
+                # The recovery instruction outranks the pairing-key warning: without it
+                # the user cannot reach the app at all.
+                self.status.set(self._ready_words("Ready. Open GPU Link from the phone notification.")
+                                if self.session_launch_failed else
+                                APP_CONTROL_WARNING if getattr(self, "app_control_failed", False) else
+                                self._ready_words("Ready for questions on the phone."))
             return
         if not forward_ok:
             # The forward disappeared while the one-token check ran, whether it
@@ -1661,6 +1841,7 @@ class Companion:
             return
         self.preflight_link_losses = 0  # only consecutive link losses back off
         self.status.set("Error: Model check failed. Check the model server and selected model; retrying.")
+        self._show_held_runtime_errors()  # name the cause when the watchdog already gave up
         self._schedule_retry()
 
     def _window_liveness(self):
@@ -1698,15 +1879,7 @@ class Companion:
     def tick(self) -> None:
         if not self.running:
             return
-        refresh = getattr(self, "guard_refresh", None)
-        if refresh is not None and refresh.is_set():
-            refresh.clear()
-            try:
-                if not self.guard_advertise():
-                    raise ToolError("extra model advertisement refused")
-            except (OSError, ToolError, ValueError):
-                if self.worker_stop is not None:
-                    self.worker_stop.set()
+        self._refresh_advertisement()
         while not self.events.empty():
             event = self.events.get_nowait()
             if isinstance(event, tuple):
@@ -1770,6 +1943,7 @@ class Companion:
                 self.next_try = self.clock() + 2
                 self.retry_delay = 3
             self._finish_preflight(present, probe[1] if probe is not None else None)
+            self._retry_app_control()
             if not present:
                 if self.granted and self.detached_at is None:
                     self.detached_at = self.clock()
@@ -1791,6 +1965,7 @@ class Companion:
             if self.session_pc is None:
                 self.bridge.remove_own_forward()
             self.status.set(str(error))
+            self._show_held_runtime_errors()  # e.g. the lead server stays down after the watchdog gave up
             self._schedule_retry()
         except CompanionError as error:
             self._stop_worker()

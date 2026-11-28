@@ -42,7 +42,7 @@ From the checkout root:
 python3 -B -m unittest discover -s companion -p 'test_*.py' -v
 ```
 
-The tests use fake adb and do not access the phone. The wire code in `src/opos/gpu_link_proto.py` and `gpu_link_worker.py` is shared with the phone-side link service. Native adb, Windows DPAPI, phone-side pause/resume, and model continuation still need separate checks.
+The tests use fake adb and do not access the phone. The wire code in `src/opos/gpu_link_proto.py` is shared with the phone-side link service. Native adb, Windows DPAPI, phone-side pause/resume, and model continuation still need separate checks.
 
 ## Runtime answer guard
 

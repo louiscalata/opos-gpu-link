@@ -10,7 +10,7 @@ Thank you for looking. OPOS GPU Link is an early public demo. Issues are welcome
 
 ## Tests
 
-GitHub Actions on `ubuntu-latest` runs the public suites (no secrets, no self-hosted runners). Tests that need the private host app stay excluded, as [phone-service/README.md](phone-service/README.md) says.
+GitHub Actions on `ubuntu-latest` runs the public suites and a Ruff lint job (no secrets, no self-hosted runners). CI uses Python 3.12; the companion needs Python 3.10 or later, and the phone service and tools need 3.11 or later. Tests that need the private host app stay excluded, as [phone-service/README.md](phone-service/README.md) says.
 
 From the checkout root:
 
@@ -20,7 +20,13 @@ python3 -B -m unittest discover -s companion -p 'test_*.py' -v
 
 ```sh
 cd phone-service
-PYTHONPATH=src python3 -B -m unittest tests.test_run_link tests.test_link_api tests.test_gpu_link_proto tests.test_gpu_link_server -v
+PYTHONPATH=src python3 -B -m unittest tests.test_run_link tests.test_link_api tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_ai_page_web_status tests.test_computer_words -v
+```
+
+```sh
+# Ruff lint, as CI runs it (ruff 0.17.4)
+python3 -m pip install ruff==0.17.4
+ruff check .
 ```
 
 ```sh

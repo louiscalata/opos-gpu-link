@@ -10,24 +10,24 @@ Write local clock times. Mark each row **PASS**, **FAIL**, or **NOT_RUN** only a
 
 ## 1. Flip screens and new-computer prompt
 
-**Goal:** Check inner Main, Info, and Settings; closed cover Main; and a new-computer pairing prompt on the cover.
+**Goal:** Check the inner front page, Info, and Settings; the closed cover front page; and a new-computer pairing prompt on the cover.
 
 **Preconditions:** Phone unfolded, unlocked, cool; cable connected; app and companion running. A new-computer prompt needs a computer this phone has not paired with. If none is available, mark that row NOT_RUN. Do not remove a saved pairing to create a prompt.
 
 **Steps:**
 
-1. On the inner screen, inspect Main and scroll through the cards. Tap **Info**, inspect its rows, then close it. Tap **Settings**, inspect its rows, then close it.
-2. Fold closed and wake the cover. Inspect Main, its cards, and controls. Unfold.
+1. On the inner screen, inspect the front page and scroll through the cards. Tap **Info**, inspect its rows, then close it. Tap **Settings**, inspect its rows, then close it.
+2. Fold closed and wake the cover. Inspect the front page, its cards, and controls. Unfold.
 3. If available, connect a genuinely unpaired computer with authorized ADB while the phone is unfolded. Start its companion from the quick start. USB debugging approval is separate from GPU Link pairing. Trigger the GPU Link pairing request while unfolded. Take the section 8 inner shot from this computer. Fold closed while the prompt is live. Check that the title, computer name, code, **Allow**, and **Not now** fit. Take the section 8 cover shot. Compare codes before any **Allow** tap. If this was a second computer, tap **Not now** and return to the demo MacBook. If this was the first pairing for the demo MacBook, tap **Allow** only after the codes match.
 
 **PASS:** Text and controls are readable, reachable, and not clipped. Info and Settings open and close. The new-computer prompt fits on the cover and matches the companion's code.
 
 | Check | Time | Result | Note |
 | --- | --- | --- | --- |
-| Inner Main | ____ | ____ | ____ |
+| Inner front page | ____ | ____ | ____ |
 | Info | ____ | ____ | ____ |
 | Settings | ____ | ____ | ____ |
-| Closed cover Main | ____ | ____ | ____ |
+| Closed cover front page | ____ | ____ | ____ |
 | New-computer cover prompt | ____ | ____ | ____ |
 
 ## 2. Live Stop re-check
@@ -141,7 +141,7 @@ rmdir "$COPY_DIR"
 
 **Steps:**
 
-1. Start a five-minute timer at the first audience-facing action. On Main, ask the prepared demo prompt, show live cards, tap **Stop**, show Info and Settings, then fold to show the cover. End the timer at the last action. Record elapsed time and any stall.
+1. Start a five-minute timer at the first audience-facing action. On the front page, ask the prepared demo prompt, show live cards, tap **Stop**, show Info and Settings, then fold to show the cover. End the timer at the last action. Record elapsed time and any stall.
 2. Return to idle and repeat the same sequence and timing once more.
 3. Run a backup pass while recording the inner sequence. `screenrecord` records one display. Each file is limited to three minutes. Start the second clip as soon as the first command ends. Pull both files to the MacBook and play them. Finish the inner recording before folding. Record a separate cover clip with `--display-id <cover_id>`, or film the fold externally.
 

@@ -5,8 +5,15 @@ This is the GPU Link part of the phone service on its own. It serves:
 
 - ``GET /ai``: a tiny page whose ``<meta name="opos-token">`` carries the session token.
 - ``GET /api/ai``: the snapshot of the phone, GPU and extra computer lanes (``X-OPOS-Token`` required).
-- ``POST /api/ai``: ``ask``, ``cancel``, ``retry``, ``allow``, ``deny``, ``reopen`` and ``forget``
-  (JSON body, loopback ``Origin``, ``X-OPOS-Token``).
+- ``POST /api/ai``: ``ask``, ``cancel``, ``retry``, ``allow``, ``deny``, ``reopen``, ``forget`` and
+  ``control_check`` (JSON body, loopback ``Origin``, ``X-OPOS-Token``).
+
+The pairing actions (``allow``, ``deny``, ``reopen``, ``forget``) and ``control_check`` also need a
+``proof`` from the OPOS app: an HMAC with the launcher control key over the action, its argument and
+the snapshot's ``gpu.link.control.challenge`` (see ``app_control``). ``forget`` then needs ``expect``.
+Without a valid proof they are refused with "Allow or forget a computer in the OPOS app." and nothing
+changes. The page token alone still reads the snapshot and can ask, stop and retry; any local app can
+fetch it from ``GET /ai``.
 
 Computer lanes are answered by the GPU Link listener in ``gpu_link_server``. The phone lane is optional: pass
 an OpenAI-compatible chat-completions server on this phone's loopback (for example llama.cpp's
@@ -28,7 +35,7 @@ from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from opos import ai_answers, gpu_link_server, secure
+from opos import ai_answers, app_control, gpu_link_server, secure
 from opos.gpu_link import answer_noun, computer_title, display_label, display_model_maker, display_model_name
 
 APPEND_INTERVAL = 0.25
@@ -50,7 +57,7 @@ PRESETS = tuple(
     for label, question in zip(("Why the sky is blue", "A welcoming garden", "A long guide (20 sections)"), QUESTIONS)
 )
 POOL_PANES = tuple(pane for pane in ai_answers.PANES if pane != "phone" and pane not in ai_answers.PC_PANES)
-LINK_ACTIONS = ("allow", "deny", "reopen", "forget")
+LINK_ACTIONS = ("allow", "deny", "reopen", "forget", "control_check")
 
 
 def _shown_answer(answer: dict | None) -> dict | None:
@@ -503,6 +510,14 @@ class LinkApi:
         link = self._link()
         if link is None:
             raise ValueError("GPU Link is off.")
+        arg = data.get("code") if action in ("allow", "deny") else data.get("expect") if action == "forget" else ""
+        verdict = link.check_control(action, arg, data.get("proof"))
+        if verdict == "stale":
+            raise ValueError(app_control.STALE)
+        if verdict != "ok":
+            raise ValueError(app_control.REFUSAL)
+        if action == "control_check":
+            return
         if action in ("allow", "deny"):
             if getattr(link, action)(data.get("code")) is False:
                 raise ValueError("That request is no longer waiting.")
