@@ -3,7 +3,7 @@ import queue
 import threading
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import gpu_link_autosetup as setup
 import gpu_link_worker as worker
@@ -190,6 +190,147 @@ class EarlyRuntimeEvents(unittest.TestCase):
             if not isinstance(event, tuple) or event[0] == app.generation:
                 shown.append(event[1] if isinstance(event, tuple) else event)
         self.assertIn("Model server for Nemotron 3.5 Bolt restarted.", shown)
+
+
+class Recorder:
+    def __init__(self):
+        self.lines = []
+
+    def set(self, message):
+        self.lines.append(message)
+
+
+def offline_companion(rt):
+    """A companion that has not passed the model check, so no session listens to rt."""
+    app = link.Companion.__new__(link.Companion)
+    app.running, app.headless, app.events = True, True, queue.SimpleQueue()
+    app.args = SimpleNamespace(model=LEAD, runtime=rt, extra_models=[], always_allow=True,
+                               server="http://127.0.0.1:18090/v1/chat/completions")
+    app.status, app.clock = Recorder(), lambda: 100.0
+    app.bridge = MagicMock()
+    app.bridge.authorized.return_value = True
+    app.bridge.forward_present.return_value = True
+    app.granted, app.online, app.detached_at = True, False, None
+    app.preflight_thread = app.preflight_done = app.preflight_cancel = None
+    app.worker = app.worker_stop = None
+    app.next_try, app.retry_delay, app.blocked_until_detach = 0, 3, False
+    app.session_pc, app.session_launch_failed = object(), False
+    return app
+
+
+def gave_up_while_unlistened(rt):
+    rt._watch_event({"port": 18090, "status": "restart_pending"})
+    rt._notify({"lane": LEAD, "status": "gave_up", "revision": 0})
+
+
+class HeldErrorsWithoutSession(unittest.TestCase):
+    PENDING = "Model server for Nemotron 3.5 Bolt stopped. Restarting it."
+    GAVE_UP = "Error: Model server for Nemotron 3.5 Bolt stopped. Check its log, then retry."
+
+    def test_failed_model_check_shows_the_held_gave_up_error(self):
+        rt = runtime()
+        gave_up_while_unlistened(rt)
+        app = offline_companion(rt)
+        app.preflight_thread = threading.Thread(target=lambda: None)
+        app.preflight_thread.start()
+        app.preflight_done, app.preflight_cancel = threading.Event(), threading.Event()
+        app.preflight_done.set()
+        app.preflight_result = False
+        app._finish_preflight(True, True)
+        self.assertEqual(app.status.lines[0],
+                         "Error: Model check failed. Check the model server and selected model; retrying.")
+        self.assertEqual(app.status.lines[-1], self.GAVE_UP)  # the visible status names the cause
+        self.assertEqual(rt.held_events, [])  # shown once, never replayed as stale lines later
+
+    def test_server_down_before_the_check_shows_the_held_gave_up_error(self):
+        rt = runtime()
+        gave_up_while_unlistened(rt)
+        app = offline_companion(rt)
+        down = link.RetryLater("Error: Model server unavailable. Start it; GPU Link will retry.")
+        with patch.object(app, "_connect", side_effect=down):
+            app.tick()
+        self.assertEqual(app.status.lines[-3:], [str(down), self.PENDING, self.GAVE_UP])
+        self.assertEqual(rt.held_events, [])
+
+    def test_held_non_errors_wait_for_the_next_session(self):
+        rt = runtime()
+        gave_up_while_unlistened(rt)
+        rt._notify({"lane": "g1", "status": "restarted", "revision": 0})
+        app = offline_companion(rt)
+        app._show_held_runtime_errors()
+        self.assertEqual(app.status.lines, [self.PENDING, self.GAVE_UP])  # in order, error last
+        self.assertEqual([e["status"] for e in rt.held_events], ["restarted"])
+        no_errors = offline_companion(runtime())
+        no_errors._show_held_runtime_errors()
+        self.assertEqual(no_errors.status.lines, [])
+
+
+class ReplayedFallbackAdvertisement(unittest.TestCase):
+    EXTRA = [dict(id="g1", label="Granite 4.1 3B", maker="IBM", gpu=None)]
+
+    def session(self, rt, accepted):
+        app = link.Companion.__new__(link.Companion)
+        app.running, app.events = True, queue.SimpleQueue()
+        app.args = SimpleNamespace(model=LEAD, runtime=rt, extra_models=self.EXTRA)
+        sent = []
+        listening, release = threading.Event(), threading.Event()
+
+        def advertise(_pc, _models, current):
+            sent.append(current.revision)
+            return accepted, current.revision
+
+        class Blocking:
+            def __init__(self, *_args, **_kwargs):
+                pass
+
+            def run(self, _stop):
+                listening.set()
+                release.wait(5)
+
+        return app, sent, listening, release, advertise, Blocking
+
+    def run_session(self, rt, accepted, during=lambda app: None):
+        app, sent, listening, release, advertise, blocking = self.session(rt, accepted)
+        with patch.object(link, "advertise_runtime_models", advertise), \
+                patch.object(link, "StandIn", blocking), patch.object(link, "LanePC"):
+            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32))))
+            self.assertTrue(listening.wait(2))
+            app._refresh_advertisement()  # what tick() does once the session runs
+            during(app)
+            stopped = app.worker_stop.is_set()
+            release.set()
+            app.worker_stop.set()
+            app.worker.join(2)
+        return app, sent, stopped
+
+    def test_replayed_fallback_does_not_repeat_a_declined_advertisement(self):
+        rt = runtime()
+        rt.revision = 1
+        rt._notify({"lane": LEAD, "status": "fallback", "revision": 1})
+        _, sent, stopped = self.run_session(rt, accepted=False)
+        self.assertEqual(sent, [1])  # only the first advertisement, which already had revision 1
+        self.assertFalse(stopped)  # the lead worker keeps answering on the phone's refusal
+
+    def test_live_fallback_after_the_first_advertisement_still_refreshes(self):
+        rt = runtime()
+
+        def fallback(app):
+            rt.revision = 1
+            rt._notify({"lane": "g1", "status": "fallback", "revision": 1})
+            app._refresh_advertisement()
+
+        _, sent, stopped = self.run_session(rt, accepted=True, during=fallback)
+        self.assertEqual(sent, [0, 1])
+        self.assertFalse(stopped)
+
+    def test_refresh_waits_for_the_first_advertisement(self):
+        app = link.Companion.__new__(link.Companion)
+        app.guard_refresh, app.guard_sent_revision = threading.Event(), None
+        app.guard_refresh.set()
+        app.guard_advertise = MagicMock()
+        app._refresh_advertisement()
+        app.guard_advertise.assert_not_called()
+        self.assertTrue(app.guard_refresh.is_set())  # still due once the first one is sent
 
 
 if __name__ == "__main__":

@@ -1325,6 +1325,40 @@ class Companion:
             return line + " GPU not rechecked after recovery."
         return line
 
+    def _show_held_runtime_errors(self) -> None:
+        """Show model-server errors the runtime holds because no session is listening.
+
+        Until the model check passes no session subscribes, so a watchdog that gave
+        up on a server that stays down would otherwise never be reported.
+        """
+        take = getattr(getattr(self.args, "runtime", None), "take_held_through_last", None)
+        if not callable(take):
+            return
+        def is_error(event):
+            return (runtime_event_line(event) or "").startswith("Error:")
+        for event in take(is_error):
+            line = runtime_event_line(event)
+            if line:
+                self.status.set(line)
+
+    def _refresh_advertisement(self) -> None:
+        """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
+        refresh = getattr(self, "guard_refresh", None)
+        if refresh is None or not refresh.is_set():
+            return
+        sent = getattr(self, "guard_sent_revision", None)
+        if sent is None:
+            return  # the session's first advertisement is still due; it reads the newest revision
+        refresh.clear()
+        if getattr(self, "guard_wanted_revision", float("inf")) <= sent:
+            return  # e.g. a replayed fallback the first advertisement already included
+        try:
+            if not self.guard_advertise():
+                raise ToolError("extra model advertisement refused")
+        except (OSError, ToolError, ValueError):
+            if self.worker_stop is not None:
+                self.worker_stop.set()
+
     def _forget_extra_checks(self) -> None:
         """Drop the "model already verified" cache: LM Studio may have unloaded a model, or the
         phone restarted, since the last session."""
@@ -1420,12 +1454,16 @@ class Companion:
             """Tell the phone which extra computer models exist. True when it accepted them."""
             with advertise_lock:
                 enabled, revision = advertise_runtime_models(pc, extra_models, runtime)
+                if self.generation == generation:
+                    self.guard_sent_revision = revision  # the phone saw this revision, accepted or not
                 if enabled and runtime is not None:
                     self.guard_advertised_revision = revision
                 return enabled
 
         self.guard_refresh = threading.Event()
         self.guard_advertised_revision = -1
+        self.guard_sent_revision = None  # None until the session's first advertisement
+        self.guard_wanted_revision = -1
         self.guard_advertise = advertise
 
         def runtime_event(event):
@@ -1435,6 +1473,9 @@ class Companion:
                 return False
             self._forget_extra_checks()
             if event["status"] == "fallback" and extra_models:
+                revision = event.get("revision")
+                wanted = revision if isinstance(revision, int) else float("inf")
+                self.guard_wanted_revision = max(self.guard_wanted_revision, wanted)
                 self.guard_refresh.set()
             line = runtime_event_line(event)
             if line:
@@ -1692,6 +1733,7 @@ class Companion:
             return
         self.preflight_link_losses = 0  # only consecutive link losses back off
         self.status.set("Error: Model check failed. Check the model server and selected model; retrying.")
+        self._show_held_runtime_errors()  # name the cause when the watchdog already gave up
         self._schedule_retry()
 
     def _window_liveness(self):
@@ -1729,15 +1771,7 @@ class Companion:
     def tick(self) -> None:
         if not self.running:
             return
-        refresh = getattr(self, "guard_refresh", None)
-        if refresh is not None and refresh.is_set():
-            refresh.clear()
-            try:
-                if not self.guard_advertise():
-                    raise ToolError("extra model advertisement refused")
-            except (OSError, ToolError, ValueError):
-                if self.worker_stop is not None:
-                    self.worker_stop.set()
+        self._refresh_advertisement()
         while not self.events.empty():
             event = self.events.get_nowait()
             if isinstance(event, tuple):
@@ -1822,6 +1856,7 @@ class Companion:
             if self.session_pc is None:
                 self.bridge.remove_own_forward()
             self.status.set(str(error))
+            self._show_held_runtime_errors()  # e.g. the lead server stays down after the watchdog gave up
             self._schedule_retry()
         except CompanionError as error:
             self._stop_worker()

@@ -2647,6 +2647,18 @@ class Runtime:
             if not accepted:
                 self.held_events.append(dict(event))
 
+    def take_held_through_last(self, wanted):
+        """Remove and return held events up to the last one wanted(event) accepts.
+
+        Lets the companion show a held error while no session listens (the model
+        check keeps failing after the watchdog gave up). Earlier events go with it
+        so a later replay never shows stale recovery lines after the error.
+        """
+        with self.event_lock:
+            last = max((i for i, event in enumerate(self.held_events) if wanted(event)), default=-1)
+            taken, self.held_events = self.held_events[:last + 1], self.held_events[last + 1:]
+        return [dict(event) for event in taken]
+
     def lead_recovered(self):
         """True once the lead lane was restarted or replaced: its GPU check no longer applies."""
         with self.state_lock:
