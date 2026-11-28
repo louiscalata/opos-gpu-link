@@ -11,6 +11,7 @@ import argparse
 import ctypes
 import hashlib
 import http.client
+import ipaddress
 import json
 import os
 import platform
@@ -715,19 +716,38 @@ def model_server_listening(url: str) -> bool:
         return False
 
 
+def loopback_host(host: str) -> bool:
+    """True only for a loopback literal (endpoint() maps localhost to 127.0.0.1)."""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def model_server_answers(url: str, timeout: float = 1.5) -> bool:
     """True when the model server replies to a small HTTP request in time.
 
     A stopped or hung server still accepts TCP connections, so listening alone does not
-    prove it can stream again. /health is llama.cpp's; any reply below 500 also counts.
+    prove it can stream again. /health is llama.cpp's and answers 200 when ready; only a
+    2xx counts, so an unrelated local service answering 404 on a busy port is no proof.
+    The connection keeps the configured scheme, and the bearer key never goes over
+    plain HTTP to a host that is not loopback.
     """
-    host, port, _ = endpoint(url)
-    connection = http.client.HTTPConnection(host, port, timeout=timeout)
     try:
-        connection.request("GET", "/health", headers=server_auth_headers())
+        host, port, parsed = endpoint(url)
+    except ToolError:
+        return False
+    if parsed.scheme == "https":
+        connection = http.client.HTTPSConnection(host, port, timeout=timeout)
+        headers = server_auth_headers()
+    else:
+        connection = http.client.HTTPConnection(host, port, timeout=timeout)
+        headers = server_auth_headers() if loopback_host(host) else {}
+    try:
+        connection.request("GET", "/health", headers=headers)
         response = connection.getresponse()
         response.read(1024)
-        return response.status < 500
+        return 200 <= response.status < 300
     except (OSError, http.client.HTTPException, ValueError):
         return False
     finally:
@@ -1219,6 +1239,8 @@ class Companion:
         self.window_stop_timed_out = False
         # The window's last held model-server error as (lane, line); see _show_held_runtime_errors.
         self.window_held_error: tuple[str | None, str] | None = None
+        # Unresolved extra-lane errors by lane, kept when the lead's error clears.
+        self.window_extra_errors: dict[str, str] = {}
 
     def permission(self) -> bool:
         if self.headless:
@@ -1434,8 +1456,9 @@ class Companion:
         paused" (the pause keeps its normal ink), and an error for the lead lane names
         the cause at the next lead model check. It is kept until a session starts or
         the lead server replies after a failed check (see _drop_stale_lead_errors); an
-        open port alone does not clear it. The terminal already printed it, so nothing
-        prints twice.
+        open port alone does not clear it. Each extra lane's newest unresolved error is
+        also kept on its own, so clearing the lead's error shows the next one instead of
+        dropping it. The terminal already printed it, so nothing prints twice.
         """
         take = getattr(getattr(self.args, "runtime", None), "take_held_through_last", None)
         window = not callable(getattr(self.status, "note", None))
@@ -1449,9 +1472,14 @@ class Companion:
             cause = next((item for item in reversed(held)
                           if item[1].startswith("Error:") and self._lead_check_lane(item[0])), None)
         if window:
+            extras = self._window_extra_errors()
             for item in held:
-                if item[1].startswith("Error:") and (
-                        self._lead_check_lane(item[0]) or self.window_held_error is None
+                if not item[1].startswith("Error:"):
+                    continue
+                if not self._lead_check_lane(item[0]):
+                    extras.pop(item[0], None)  # newest last, one unresolved line per extra lane
+                    extras[item[0]] = item[1]
+                if (self._lead_check_lane(item[0]) or self.window_held_error is None
                         or not self._lead_check_lane(self.window_held_error[0])):
                     self.window_held_error = item  # a lead error outranks a later extra-lane one
             if replace_status and cause is None and self.window_held_error is not None \
@@ -1481,7 +1509,19 @@ class Companion:
         self._show_held_runtime_errors(replace_status=False)
         held = self.window_held_error
         if held is not None and self._lead_check_lane(held[0]):
-            self.window_held_error = None
+            extras = self._window_extra_errors()
+            self.window_held_error = next(reversed(extras.items())) if extras else None
+
+    def _window_extra_errors(self) -> dict[str, str]:
+        """Each extra lane's newest unresolved window error, oldest first."""
+        extras = getattr(self, "window_extra_errors", None)
+        if extras is None:
+            extras = self.window_extra_errors = {}
+        return extras
+
+    def _clear_window_errors(self) -> None:
+        self.window_held_error = None
+        self._window_extra_errors().clear()
 
     def _refresh_advertisement(self) -> None:
         """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
@@ -1943,7 +1983,7 @@ class Companion:
             if self.running:
                 self.online = True
                 self.detached_at = None
-                self.window_held_error = None  # a session runs: the held cause no longer applies
+                self._clear_window_errors()  # a session runs: the held causes no longer apply
                 self.retry_delay = 3
                 self.preflight_link_losses = 0
                 # The recovery instruction outranks the pairing-key warning: without it

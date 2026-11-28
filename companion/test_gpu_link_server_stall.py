@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import gpu_link_worker as worker
 import opos_gpu_link as link
@@ -196,10 +197,15 @@ class ServerAnswersTests(unittest.TestCase):
                 return b""
 
         class Connection:
-            def __init__(self, *_args, **_kwargs):
-                pass
+            made = []
 
-            def request(self, *_args, **_kwargs):
+            def __init__(self, *args, **_kwargs):
+                self.args = args
+                self.headers = None
+                Connection.made.append(self)
+
+            def request(self, *_args, headers=None, **_kwargs):
+                self.headers = headers
                 if behaviour == "hang":
                     raise TimeoutError("timed out")
 
@@ -212,10 +218,36 @@ class ServerAnswersTests(unittest.TestCase):
         return Connection
 
     def test_health_probe(self):
-        for behaviour, expected in ((200, True), (404, True), (503, False), ("hang", False)):
+        # Only a 2xx proves the model server: a 404 from an unrelated service on a busy
+        # port must not hide the "Model port is busy" error.
+        for behaviour, expected in ((200, True), (204, True), (404, False), (301, False),
+                                    (503, False), ("hang", False)):
             with patch.object(link.http.client, "HTTPConnection", self.fake(behaviour)):
                 self.assertEqual(link.model_server_answers("http://127.0.0.1:38400/v1/chat/completions"),
                                  expected, behaviour)
+
+    def test_health_probe_keeps_https_and_sends_key_only_over_tls_or_loopback(self):
+        plain, tls = self.fake(200), self.fake(200)
+        with patch.dict(link.os.environ, {"OPOS_GPU_LINK_SERVER_KEY": "k" * 40}), \
+                patch.object(link.http.client, "HTTPConnection", plain), \
+                patch.object(link.http.client, "HTTPSConnection", tls):
+            self.assertTrue(link.model_server_answers("https://127.0.0.1:38443/v1/chat/completions"))
+            self.assertEqual(plain.made, [])
+            self.assertEqual(len(tls.made), 1)
+            self.assertEqual(tls.made[0].args[:2], ("127.0.0.1", 38443))
+            self.assertEqual(tls.made[0].headers, {"Authorization": "Bearer " + "k" * 40})
+            self.assertTrue(link.model_server_answers("https://localhost/v1/chat/completions"))
+            self.assertEqual(tls.made[1].args[:2], ("127.0.0.1", 443))
+            self.assertTrue(link.model_server_answers("http://127.0.0.1:38400/v1/chat/completions"))
+            self.assertEqual(plain.made[0].headers, {"Authorization": "Bearer " + "k" * 40})
+            # Plain HTTP to a host that is not loopback never carries the key, even if
+            # endpoint() ever let one through; today endpoint() refuses it before any socket.
+            with patch.object(link, "endpoint", return_value=("192.0.2.7", 8080, urlsplit(
+                    "http://192.0.2.7:8080/v1/chat/completions"))):
+                self.assertTrue(link.model_server_answers("http://192.0.2.7:8080/v1/chat/completions"))
+            self.assertEqual(plain.made[1].headers, {})
+            self.assertFalse(link.model_server_answers("http://192.0.2.7:8080/v1/chat/completions"))
+            self.assertEqual(len(plain.made), 2)
 
 
 if __name__ == "__main__":

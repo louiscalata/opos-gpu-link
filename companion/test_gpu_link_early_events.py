@@ -624,6 +624,32 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
         self.assertEqual(app.window_held_error, ("g1", granite))
 
+    def test_clearing_the_lead_error_keeps_a_queued_extra_lane_error(self):
+        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        rt = runtime()
+        app = offline_companion(rt)
+        with patch("builtins.print"):
+            app.bridge.authorized.return_value = False
+            app.tick()
+            # Granite and then Nemotron (the lead) give up while the phone is away.
+            rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})
+            gave_up_while_unlistened(rt)
+            app.tick()
+            self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))  # the lead outranks
+            app.bridge.authorized.return_value = True
+            self.connect_listening(app)
+            self.check_model(app, answers=True)  # the lead server answers again
+        self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+        # Granite's failure is still unresolved, so the window still names it.
+        self.assertEqual(app.window_held_error, ("g1", granite))
+        app.bridge.authorized.return_value = False
+        app.tick()
+        self.assertEqual(app.status.lines[-1], self.PAUSED)
+        self.assertEqual(app._window_error_line(), granite)
+        app._clear_window_errors()  # a session starts: every held cause is gone
+        self.assertIsNone(app.window_held_error)
+        self.assertEqual(app.window_extra_errors, {})
+
     def test_passed_check_does_not_probe_health(self):
         app = offline_companion(runtime())
         app.wake = threading.Event()
