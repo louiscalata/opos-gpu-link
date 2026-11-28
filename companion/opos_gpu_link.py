@@ -53,6 +53,9 @@ APP_CONTROL_SCRIPT = (
 )
 APP_CONTROL_WARNING = ("Phone app could not get its pairing key; Allow and Forget on the phone "
                        "will not work until it does.")
+# A failed key delivery is retried on the same connection: 5 s, 15 s, 60 s, then every 5 min.
+APP_CONTROL_RETRY_DELAYS = (5, 15, 60)
+APP_CONTROL_RETRY_EVERY = 300
 FORBIDDEN_PC_PORTS = {
     1234, 1235, 1236, 8080, 8081, 11434, 11435, 4173, 8765, 8767,
 }
@@ -1138,6 +1141,13 @@ class Companion:
         self.session_pc: PC | None = None
         self.session_launch_failed = False
         self.app_control_failed = False
+        self.app_control_session = 0
+        self.app_control_attempts = 0
+        self.app_control_next = 0.0
+        self.app_control_thread: threading.Thread | None = None
+        self.app_control_done: threading.Event | None = None
+        self.app_control_result: tuple[int, bool] | None = None
+        self.session_endpoint: str | None = None
         self.preflight_thread: threading.Thread | None = None
         self.preflight_done: threading.Event | None = None
         self.preflight_cancel: threading.Event | None = None
@@ -1534,6 +1544,7 @@ class Companion:
         if not self.running:
             self.bridge.remove_own_forward()
             return
+        self.session_endpoint = f"127.0.0.1:{port}"
         launch_failed = False
 
         def open_models_screen() -> bool:
@@ -1605,14 +1616,77 @@ class Companion:
             raise RetryLater("Error: Model server unavailable. Start it; GPU Link will retry.")
         self._start_preflight()
 
-    def _deliver_app_control(self, pc: PC) -> None:
-        """Fetch the launcher key over the proven link and push it; failure never stops answers."""
+    def _push_app_control_once(self, pc) -> bool:
+        """Fetch the launcher key over a proven link and push it; the key is never logged."""
         try:
             self.bridge.push_app_control(pc.app_control())
         except (ToolError, RetryError, CompanionError, OSError, ValueError, http.client.HTTPException):
-            self.app_control_failed = True
-        else:
-            self.app_control_failed = False
+            return False
+        return True
+
+    def _deliver_app_control(self, pc: PC) -> None:
+        """Deliver once per connect; a failure never stops answers and is retried later."""
+        self.app_control_failed = not self._push_app_control_once(pc)
+        # A new session: any retry still running for the old one is ignored when it ends.
+        self.app_control_session = getattr(self, "app_control_session", 0) + 1
+        self.app_control_attempts = 0
+        self.app_control_next = self.clock() + APP_CONTROL_RETRY_DELAYS[0]
+
+    def _retry_app_control(self) -> None:
+        """Retry a failed key delivery off the UI thread while this connection stays online.
+
+        Each attempt uses its own PC so it never shares signing state with the answer
+        worker. Attempts stop when the session ends; a reconnect delivers afresh.
+        """
+        thread = getattr(self, "app_control_thread", None)
+        if thread is not None:
+            if not self.app_control_done.is_set():
+                return
+            thread.join(0)
+            session, ok = self.app_control_result or (None, False)
+            self.app_control_thread = self.app_control_done = self.app_control_result = None
+            if session == getattr(self, "app_control_session", 0) and ok and self.app_control_failed:
+                self.app_control_failed = False
+                if self.online and self._status_text() == APP_CONTROL_WARNING:
+                    self.status.set("Ready for questions on the phone.")
+        if not (self.running and self.online and getattr(self, "app_control_failed", False)
+                and self.session_pc is not None
+                and getattr(self, "session_endpoint", None) is not None):
+            return
+        now = self.clock()
+        if now < getattr(self, "app_control_next", 0.0):
+            return
+        attempts = getattr(self, "app_control_attempts", 0)
+        self.app_control_attempts = attempts + 1
+        delays = APP_CONTROL_RETRY_DELAYS
+        self.app_control_next = now + (delays[attempts + 1] if attempts + 1 < len(delays)
+                                       else APP_CONTROL_RETRY_EVERY)
+        session, endpoint = getattr(self, "app_control_session", 0), self.session_endpoint
+        key, label = self.session_pc.key, self.session_pc.label
+        done = threading.Event()
+        self.app_control_done = done
+        self.app_control_result = None
+
+        def run():
+            ok = False
+            try:
+                pc = PC(endpoint, key, label)
+                pc.hello()
+                ok = self._push_app_control_once(pc)
+            except (ToolError, RetryError, CompanionError, OSError, ValueError,
+                    http.client.HTTPException):
+                ok = False
+            finally:
+                self.app_control_result = (session, ok)
+                done.set()
+                self.wake.set()
+
+        self.app_control_thread = threading.Thread(target=run, name="opos-app-control", daemon=True)
+        self.app_control_thread.start()
+
+    def _status_text(self):
+        getter = getattr(self.status, "get", None)
+        return getter() if callable(getter) else getattr(self.status, "last", None)
 
     def _start_preflight(self) -> None:
         if self.preflight_thread is not None:
@@ -1804,6 +1878,7 @@ class Companion:
                 self.next_try = self.clock() + 2
                 self.retry_delay = 3
             self._finish_preflight(present, probe[1] if probe is not None else None)
+            self._retry_app_control()
             if not present:
                 if self.granted and self.detached_at is None:
                     self.detached_at = self.clock()

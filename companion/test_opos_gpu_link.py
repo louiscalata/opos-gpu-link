@@ -122,6 +122,9 @@ def app_fixture(directory, fake, now):
     app.session_pc = None
     app.session_launch_failed = False
     app.app_control_failed = False
+    app.app_control_thread = None
+    app.app_control_done = None
+    app.app_control_result = None
     app.preflight_thread = None
     app.preflight_done = None
     app.preflight_cancel = None
@@ -1678,6 +1681,114 @@ class AppControlTests(unittest.TestCase):
             app._deliver_app_control(SimpleNamespace(app_control=lambda: TEST_CONTROL_KEY))
             self.assertFalse(app.app_control_failed)
             self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
+
+    def _retry_round(self, app, fetches, now, at):
+        """Run one retry check at time `at`; wait for an attempt it starts, then collect it."""
+        now[0] = at
+        before = len(fetches)
+        app._retry_app_control()
+        if getattr(app, "app_control_done", None) is not None:
+            self.assertTrue(app.app_control_done.wait(5))
+            app._retry_app_control()
+        return len(fetches) - before
+
+    def _retrying_app(self, directory, fake, now):
+        app, printed = self._saved_key_connect(directory, fake, lambda pc: TEST_CONTROL_KEY)
+        app.clock = lambda: now[0]
+        self.assertTrue(app.online)
+        self.assertTrue(app.app_control_failed)
+        return app, printed
+
+    def test_failed_delivery_retries_with_backoff_until_it_succeeds(self):
+        fetches = []
+
+        class RetryPC(FakePC):
+            def app_control(self):
+                fetches.append(self.phone)
+                return TEST_CONTROL_KEY
+
+        now = [100.0]
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.run_as_fails = True
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), patch.object(link, "PC", RetryPC):
+                app, printed = self._retrying_app(directory, fake, now)
+                endpoint = app.session_endpoint
+                schedule = [(104.9, 0), (105, 1), (119.9, 0), (120, 1), (179.9, 0), (180, 1),
+                            (479.9, 0), (480, 1), (779.9, 0)]
+                for at, expected in schedule:
+                    self.assertEqual(self._retry_round(app, fetches, now, at), expected, at)
+                    self.assertTrue(app.app_control_failed)
+                fake.run_as_fails = False
+                self.assertEqual(self._retry_round(app, fetches, now, 780), 1)
+                self.assertFalse(app.app_control_failed)
+                # Delivered: no more attempts on this connection.
+                self.assertEqual(self._retry_round(app, fetches, now, 5000), 0)
+            printed += output.getvalue()
+            self.assertEqual(fetches, [endpoint] * 5)
+            self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
+            self.assertIn("GPU Link: Ready for questions on the phone.", printed)
+            self.assertNotIn(TEST_CONTROL_KEY, printed)
+            self.assertTrue(app.online)
+            self.assertEqual(app.starts, 1)  # answers were never interrupted
+
+    def test_retry_stops_when_the_connection_ends(self):
+        fetches = []
+
+        class RetryPC(FakePC):
+            def app_control(self):
+                fetches.append(1)
+                return TEST_CONTROL_KEY
+
+        now = [100.0]
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.run_as_fails = True
+            with contextlib.redirect_stdout(io.StringIO()), patch.object(link, "PC", RetryPC):
+                app, _ = self._retrying_app(directory, fake, now)
+                app.online = False
+                app.session_pc = None
+                for at in (105, 120, 180, 480, 5000):
+                    self.assertEqual(self._retry_round(app, fetches, now, at), 0)
+            self.assertEqual(fetches, [])
+
+    def test_in_flight_retry_never_blocks_and_a_stale_result_is_ignored(self):
+        release, started = threading.Event(), threading.Event()
+
+        class SlowPC(FakePC):
+            def app_control(self):
+                started.set()
+                release.wait(5)
+                return TEST_CONTROL_KEY
+
+        now = [100.0]
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.run_as_fails = True
+            with contextlib.redirect_stdout(io.StringIO()), patch.object(link, "PC", SlowPC):
+                app, _ = self._retrying_app(directory, fake, now)
+                now[0] = 105
+                begun = time.monotonic()
+                app._retry_app_control()
+                self.assertTrue(started.wait(5))
+                now[0] = 5000
+                app._retry_app_control()  # still running: returns at once, starts nothing new
+                self.assertLess(time.monotonic() - begun, 1)
+                self.assertEqual(app.app_control_attempts, 1)
+                # The session changes (a reconnect) before the old attempt finishes.
+                app._deliver_app_control(SimpleNamespace(app_control=lambda: "zz"))
+                self.assertTrue(app.app_control_failed)
+                fake.run_as_fails = False
+                release.set()
+                self.assertTrue(app.app_control_done.wait(5))
+                now[0] = 5001
+                app._retry_app_control()
+                self.assertTrue(app.app_control_failed)  # the old session's success does not count
+                self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
 
     def test_every_authenticated_connect_fetches_the_current_key(self):
         """SEC-01 amendment 2: the host makes a new key on each pairing change, so the companion

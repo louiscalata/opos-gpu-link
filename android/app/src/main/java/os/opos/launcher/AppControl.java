@@ -110,17 +110,29 @@ final class AppControl {
 
     /**
      * After the key file was read (and, with a key, after one control_check). "Not set up"
-     * only means a required host and no key file; "Ready" only follows an accepted
-     * control_check. A failed check says nothing rather than guess why.
+     * means a required host and either no key file or a key the host refused with
+     * {@link #REFUSAL} (a stale key from an earlier pairing: the Mac has not delivered the new
+     * one yet). "Ready" only follows an accepted control_check. Any other failed check (the
+     * service unreachable, a bad reply) says nothing rather than guess why.
      */
-    static InfoRow infoRowAfter(InfoRow before, boolean keyPresent, boolean checkAccepted) {
+    static InfoRow infoRowAfter(InfoRow before, boolean keyPresent, boolean checkAccepted,
+            boolean keyRefused) {
         if (before != InfoRow.CHECKING) return InfoRow.HIDDEN;
-        if (!keyPresent) return InfoRow.NOT_SET_UP;
+        if (!keyPresent || keyRefused) return InfoRow.NOT_SET_UP;
         return checkAccepted ? InfoRow.READY : InfoRow.HIDDEN;
     }
 
     /**
-     * The host refused a proofless action and the key file is missing. With a computer paired the
+     * The host refused the action for want of a valid proof: no key file, or a stale one. Both
+     * get the same recovery (plug into the Mac with the companion running, which delivers the
+     * current key). A rotated challenge ({@link #STALE}) is not this; it is resent once.
+     */
+    static boolean keyRefused(String message) {
+        return REFUSAL.equals(message);
+    }
+
+    /**
+     * The host refused for want of a valid proof (no key file, or a stale one). With a computer paired the
      * key comes from that Mac, so the message says to plug into it; otherwise (strict first-pair
      * mode) it is the general "not set up yet" message.
      */

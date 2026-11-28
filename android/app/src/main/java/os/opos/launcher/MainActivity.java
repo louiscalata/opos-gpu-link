@@ -5069,7 +5069,7 @@ public final class MainActivity extends Activity {
         updateButtons();
     }
 
-    /** The host refused a proofless action and this app has no valid control key file. */
+    /** The host refused for want of a valid proof: no control key file, or a stale one. */
     private static final class ControlKeyMissing extends IOException {
         /** The refusing snapshot showed a paired computer (the usual case after SEC-01 amendment 2). */
         final boolean pcPaired;
@@ -5105,8 +5105,9 @@ public final class MainActivity extends Activity {
      * Network thread only, from a tap. Reads the control key file, binds the proof to the
      * latest snapshot challenge and posts. If the challenge had just rotated ("Try again."),
      * it fetches the snapshot and resends once. Without a key the action is still sent without a
-     * proof (an older host, the kill switch, or a first pairing while no computer is paired); if
-     * the host refuses it, the app shows the missing-key message.
+     * proof (an older host, the kill switch, or a first pairing while no computer is paired). If
+     * the host refuses for want of a valid proof (no key, or a stale key) the app shows the
+     * missing-key message.
      */
     private JSONObject postControl(String action, String arg, ControlBody body, JSONObject latest)
             throws IOException, JSONException {
@@ -5119,7 +5120,8 @@ public final class MainActivity extends Activity {
             try {
                 return client.post(body.build(proof));
             } catch (AiClient.ApiException refused) {
-                if (key == null && AppControl.REFUSAL.equals(refused.getMessage())) {
+                // No key, or a stale key from an earlier pairing: the same recovery either way.
+                if (AppControl.keyRefused(refused.getMessage())) {
                     throw new ControlKeyMissing(pcPairedIn(current));
                 }
                 if (attempt > 0 || proof == null || !AppControl.stale(refused.getMessage())) {
@@ -5146,16 +5148,20 @@ public final class MainActivity extends Activity {
         network.execute(() -> {
             boolean keyPresent = AppControl.readKey(getFilesDir()) != null;
             boolean accepted = false;
+            boolean keyRefused = false;
             if (keyPresent && AppControl.validChallenge(controlChallenge(latest))) {
                 try {
                     postControl("control_check", "",
                             proof -> withProof(action("control_check"), proof), latest);
                     accepted = true;
+                } catch (ControlKeyMissing stale) {
+                    keyRefused = true;  // the key file is from an earlier pairing
                 } catch (IOException | JSONException | RuntimeException notAccepted) {
                     accepted = false;
                 }
             }
-            AppControl.InfoRow after = AppControl.infoRowAfter(before, keyPresent, accepted);
+            AppControl.InfoRow after = AppControl.infoRowAfter(before, keyPresent, accepted,
+                    keyRefused);
             handler.post(() -> {
                 if (infoDialog != dialog || !dialog.isShowing()) return;
                 showPairingControls(label, row, after);
