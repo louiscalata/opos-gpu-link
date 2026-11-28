@@ -30,10 +30,21 @@ public final class AnswerFailureLabelTest {
         equal("Stopped early. Here is what it sent.", string(strings, "gpu_failed_partial"));
         equal("Could not finish on this phone. Try again.", string(strings, "phone_failed"));
         equal("Could not finish on the computer. Try again.", string(strings, "gpu_failed"));
+        equal("Paused. Resumes when the computer is back.", string(strings, "gpu_paused"));
         equal("Could not read answer · Retry", string(strings, "answer_garbled"));
-        // The fallback wording remains safe before the computer's name arrives.
-        equal("Could not finish on the computer. Try again.",
-                ComputerWords.apply(string(strings, "gpu_failed"), "MacBook"));
+        // These two stay neutral for every computer: a legacy Mac label such as "M5 Pro PC"
+        // classifies as PC, so the template must never be able to put "PC" on a Mac's card.
+        for (String name : new String[] {"gpu_failed", "gpu_paused"}) {
+            String raw = string(strings, name);
+            for (String noun : new String[] {
+                    ComputerWords.COMPUTER, "MacBook", "Mac", ComputerWords.PC,
+                    ComputerWords.noun("M5 Pro PC")}) {
+                String shown = ComputerWords.apply(raw, noun);
+                equal(raw, shown);
+                if (shown.matches("(?s).*\\b(PC|Mac|MacBook)\\b.*"))
+                    throw new AssertionError(name + " must stay neutral but read: " + shown);
+            }
+        }
         equal("Connect the MacBook by USB-C, compare its 6-digit code, then tap Allow on the phone.",
                 ComputerWords.apply(string(strings, "info_replace_pc_steps"), "MacBook"));
         if (string(strings, "info_replace_pc_steps").contains("NVIDIA"))

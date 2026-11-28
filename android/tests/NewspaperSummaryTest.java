@@ -9,22 +9,6 @@ public final class NewspaperSummaryTest {
         equal(3, NewspaperSummary.wordCount("First **bold** word"));
         equal(2, NewspaperSummary.wordCount("Hello,\nworld!"));
         equal("4.8 s", NewspaperSummary.seconds(4800));
-        equal("PC 4.8 s · Phone 1.6 s", NewspaperSummary.timing(4800L, 1600L));
-        equal("PC … · Phone 1.6 s", NewspaperSummary.timing(null, 1600L));
-        equal("PC · 2 words · Working...",
-                NewspaperSummary.line("PC", "hello world", "Streaming…"));
-        equal("Phone · 1 word · Done · 1.6 s",
-                NewspaperSummary.line("Phone", "hello", "Done · 1.6 s"));
-        equal("Phone finished first by 3.2 s",
-                NewspaperSummary.finishedFirst("Done · 4.8 s", 4800L,
-                        "Done · 1.6 s", 1600L));
-        equal("PC finished first by 3.2 s",
-                NewspaperSummary.finishedFirst("Done · 1.6 s", 1600L,
-                        "Done · 4.8 s", 4800L));
-        equal("", NewspaperSummary.finishedFirst("Streaming…", null,
-                "Done · 1.6 s", 1600L));
-        equal("Finish order unavailable", NewspaperSummary.finishedFirst("Done", null,
-                "Done · 1.6 s", 1600L));
         List<NewspaperSummary.Lane> lanes = Arrays.asList(
                 new NewspaperSummary.Lane("PC", "one two three", "Done · 4.8 s", 4800L),
                 new NewspaperSummary.Lane("Phone", "one", "Done · 1.6 s", 1600L),

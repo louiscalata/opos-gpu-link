@@ -27,28 +27,6 @@ final class NewspaperSummary {
         return String.format(Locale.US, "%.1f s", Math.max(0, millis) / 1000.0);
     }
 
-    static String timing(Long pcMillis, Long phoneMillis) {
-        String pc = pcMillis == null ? "PC …" : "PC " + seconds(pcMillis);
-        String phone = phoneMillis == null ? "Phone …" : "Phone " + seconds(phoneMillis);
-        return pc + " · " + phone;
-    }
-
-    static String line(String label, String answer, String state) {
-        int count = wordCount(answer);
-        return label + " · " + count + (count == 1 ? " word" : " words")
-                + " · " + WorkingIndicator.display(state);
-    }
-
-    static String finishedFirst(String pcState, Long pcMillis,
-                                String phoneState, Long phoneMillis) {
-        if (!pcState.startsWith("Done") || !phoneState.startsWith("Done")) return "";
-        if (pcMillis == null || phoneMillis == null) return "Finish order unavailable";
-        long difference = Math.abs(pcMillis - phoneMillis);
-        if (difference < 50) return "Both finished together";
-        return (pcMillis < phoneMillis ? "PC" : "Phone")
-                + " finished first by " + seconds(difference);
-    }
-
     static final class Lane {
         final String label;
         final String answer;
@@ -241,7 +219,7 @@ final class NewspaperSummary {
         if (first != null && second != null) {
             long margin = Math.max(0, second.finishedAtMs - first.finishedAtMs);
             result.append('\n');
-            // Same 50 ms tie rule as finishedFirst(): never "finished first by 0.0 s".
+            // Under 50 ms counts as a tie: never "finished first by 0.0 s".
             if (margin < 50) {
                 result.append(first.label).append(" and ").append(second.label)
                         .append(" finished together");

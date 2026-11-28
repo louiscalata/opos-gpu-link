@@ -60,7 +60,6 @@
     <string name="answer_queued">Queued behind an earlier answer</string>
     <string name="phone_waiting">Waiting for the phone model</string>
     <string name="answer_loading">Loading model</string>
-    <string name="answering">Answering…</string>
     <string name="answer_waiting">Waiting…</string>
     <string name="waiting_turn">Waiting for its turn…</string>
     <string name="model_low_memory">Not enough free memory for this model right now.</string>

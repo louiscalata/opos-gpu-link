@@ -35,12 +35,12 @@ from opos import ai_answers, gpu_link_proto, gpu_link_server, link_api  # noqa: 
 def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Run the OPOS GPU Link phone listener on loopback.")
     p.add_argument("--port", type=int, default=8767, help="loopback port (default 8767)")
-    p.add_argument("--label", default="OPOS phone", help="name the PC shows for this phone")
-    p.add_argument("--model", type=Path, help="optional model file the PC may copy")
+    p.add_argument("--label", default="OPOS phone", help="name the computer shows for this phone")
+    p.add_argument("--model", type=Path, help="optional model file the computer may copy")
     p.add_argument("--state-dir", type=Path,
                    help="where pairing and answers are kept (default $XDG_STATE_HOME or ~/.local/state)")
     p.add_argument("--app-port", type=int, default=8765, help="app API loopback port (default 8765)")
-    p.add_argument("--no-app-api", action="store_true", help="run only the PC-facing listener")
+    p.add_argument("--no-app-api", action="store_true", help="run only the computer-facing listener")
     p.add_argument("--phone-url", help="OpenAI-compatible server on this phone, e.g. http://127.0.0.1:8080/v1")
     p.add_argument("--phone-model", help="model name to ask on --phone-url")
     args = p.parse_args(argv)

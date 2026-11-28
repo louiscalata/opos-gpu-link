@@ -4,7 +4,13 @@ package os.opos.launcher;
 final class WorkingIndicator {
     static final long CYCLE_MS = 1200L;
     static final int DOT_COUNT = 3;
+    /** Three ASCII periods: MainActivity animates each one as its own span. */
     static final String DISPLAY = "Working...";
+
+    /** Index of the first animated dot in a line, or -1 when the line has no dots. */
+    static int firstDot(String line) {
+        return line == null ? -1 : line.indexOf("...");
+    }
     private static final float TAU = (float) (2.0 * Math.PI);
 
     private WorkingIndicator() {}
