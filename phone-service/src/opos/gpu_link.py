@@ -556,19 +556,27 @@ class LinkService:
             if self._pairing_sweep_pending:
                 self._store.sweep_temps("gpu-link-pc.json")
                 self._pairing_sweep_pending = False
-            if self._ending_answer is not None or self._ending_extra or self._pc is None or self._pc[1] != key:
+            new_pc = self._pc is None or self._pc[1] != key
+            if self._ending_answer is not None or self._ending_extra or new_pc:
                 self._end_pc_answer()
-            if self._pc is None or self._pc[1] != key:
-                # SEC-01: C is bound to the pairing; a new computer gets a new, unissued C.
-                self._control.new_key()
-            self._store.write_json("gpu-link-pc.json", {"label": label, "key": key.hex()}, durable=True)
-            if self._pc is not None and self._pc[1] != key:
+            if new_pc and self._pc is not None:
+                # SEC-01: clear the old computer first, so a failure below leaves the phone unpaired
+                # (first-pairing rules) and never the old computer paired under a rotated key.
+                self._store.write_json("gpu-link-pc.json", {}, durable=True)
+                self._pc = None
                 self._poll += 1
-            if self._pc is None or self._pc[1] != key:
+                self._epoch = self._rand(16)
+                self._nonces.clear()
+                self._changed.notify_all()
+            if new_pc:
                 self._status = self._last_status = self._lead_label = None
                 self._advertised.clear()
                 self._extra_status.clear()
                 self._extra_last_status.clear()
+                # SEC-01: C is bound to the pairing; a new computer gets a new, unissued C. A failed
+                # write raises with no computer paired and the old key kept.
+                self._control.new_key()
+            self._store.write_json("gpu-link-pc.json", {"label": label, "key": key.hex()}, durable=True)
             self._epoch = self._rand(16)
             self._nonces.clear()
             self._pc = label, key
@@ -638,8 +646,6 @@ class LinkService:
                     lease = self._get_lease(pane)
                     if lease is not None:
                         lease["failed"] = True
-            # SEC-01: the former computer's copy of C is useless once it is forgotten.
-            self._control.new_key()
             self._store.write_json("gpu-link-pc.json", {}, durable=True)
             self._pc = self._status = self._last_status = None
             self._lead_label = None
@@ -651,6 +657,9 @@ class LinkService:
             self._nonces.clear()
             self._buckets.pop("text", None)
             self._poll += 1
+            # SEC-01: only now, with the pairing cleared, make the forgotten computer's copy of C
+            # useless. A failure is logged; the phone is unpaired and the next Allow retries.
+            self._control.new_key_after_unpair()
             self._changed.notify_all()
             return True
 

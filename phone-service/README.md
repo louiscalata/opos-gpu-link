@@ -35,14 +35,16 @@ An existing pairing keeps working after the upgrade, with no re-pairing. The ser
 
 The in-phone web page (`src/opos/ai_page.py`) no longer has Allow, Not now, Reopen or Forget buttons. It says "Allow or forget a computer in the OPOS app." instead.
 
-First pairing: while no computer is paired, Allow and Not now are accepted without a proof. A valid proof is also fine, and a wrong one is ignored in this state rather than refused. "No computer is paired" comes from the saved pairing file, so it survives restarts and only returns when the pairing is actually cleared (Forget, or the recovery below). Reopen and Forget still need a proof in this state.
+First pairing: while no computer is paired, Allow, Not now and Reopen are accepted without a proof. Reopen is included because the app has no key to sign with yet, so otherwise three Not nows would close pairing until a restart. A valid proof is also fine, and a wrong one is ignored in this state rather than refused. "No computer is paired" comes from the saved pairing file, so it survives restarts and only returns when the pairing is actually cleared (Forget, or the recovery below). Forget and `control_check` still need a proof in this state. Strict mode (below) requires a proof for Allow, Not now and Reopen too.
+
+Order of writes: Forget clears the pairing file first and makes the new control key only after that succeeds. If clearing fails, the computer stays paired with its current key and Forget can be tried again. If only the new key cannot be written, the phone is already unpaired (so the first-pairing rules apply), one line is logged without the key, and the next Allow makes the new key. Allow for a different computer does the same: it clears the old pairing, then makes the new key, then saves the new computer. A failure at any step leaves either the old computer with its old key, or no computer paired; never a computer paired under a key it was not given.
 
 Without a valid proof the other cases are refused with "Allow or forget a computer in the OPOS app." and nothing changes. A proof made for the previous challenge gets "Try again.". If `app-control.json` is unreadable it is left as is, one line is logged, and these actions are refused, first pairing included; questions and answers keep working.
 
 Two operator switches, read when the service starts:
 
 - `OPOS_GPU_LINK_APP_CONTROL=off` (any case): emergency switch back to the old behaviour, with no proof needed. The snapshot then says `"required": false`. It logs a warning at start.
-- `OPOS_GPU_LINK_FIRST_PAIR=0`: strict mode. Even the first pairing needs a proof, so a fresh phone cannot pair until the app has a key (use the kill switch for that one pairing, or keep the default). Any other value, or no value, keeps the default.
+- `OPOS_GPU_LINK_FIRST_PAIR=0`: strict mode. Even the first pairing (Allow, Not now and Reopen) needs a proof, so a fresh phone cannot pair until the app has a key (use the kill switch for that one pairing, or keep the default). Any other value, or no value, keeps the default.
 
 Recovery when the paired computer is gone and the app never got the key (Forget on the phone is then refused):
 
