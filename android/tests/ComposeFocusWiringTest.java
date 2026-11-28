@@ -157,9 +157,16 @@ public final class ComposeFocusWiringTest {
         String showIme = between(source, "private void showFocusKeyboard()", "private void closeComposeFocus(");
         forbid(source, "ResultReceiver");
         forbid(source, "imeRequestResult(");
-        // Android 10 reads it after each layout settles (one posted reading per pass), from
+        // Android 10 records a dismissal in the layout callback itself, so a resize queued
+        // ahead of the posted reading never reissues a keyboard the reader put away ...
+        require(source, "addOnGlobalLayoutListener(this::onFocusLayoutApi29)");
+        String layoutIme = between(source, "private void onFocusLayoutApi29()", "private void scheduleFocusImeRead()");
+        require(layoutIme, "ComposeFocusState.recordsImeReadingNow(focusImeVisible, readFocusImeApi29())");
+        require(layoutIme, "focusImeVisible = false;");
+        require(layoutIme, "composeFocus.imeVisibility(false);");
+        before(layoutIme, "composeFocus.imeVisibility(false);", "scheduleFocusImeRead();");
+        // ... and reads the rest after each layout settles (one posted reading per pass), from
         // the root insets and the visible display frame.
-        require(source, "addOnGlobalLayoutListener(this::scheduleFocusImeRead)");
         String schedule = between(source, "private void scheduleFocusImeRead()", "\n    }\n");
         require(schedule, "focusLayer.post(this::readFocusImeSettled)");
         String frameIme = between(source, "private void readFocusImeSettled()", "private void styleFocusViews()");

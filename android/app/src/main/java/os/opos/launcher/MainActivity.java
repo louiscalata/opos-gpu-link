@@ -5812,10 +5812,10 @@ public final class MainActivity extends Activity {
                 return insets;
             });
         } else {
-            // Android 10: the insets carry no IME visibility. Each layout schedules one posted
-            // reading, taken once the pass (and any resize settle in it) is over, so a resize
-            // never decides from a frame caught halfway through.
-            focusLayer.getViewTreeObserver().addOnGlobalLayoutListener(this::scheduleFocusImeRead);
+            // Android 10: the insets carry no IME visibility. A keyboard that has gone away is
+            // recorded during the layout callback itself; everything else waits for one posted
+            // reading, taken once the pass (and any resize settle in it) is over.
+            focusLayer.getViewTreeObserver().addOnGlobalLayoutListener(this::onFocusLayoutApi29);
         }
         focusLayer.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -5825,6 +5825,22 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /**
+     * Android 10 only, on every global layout. A dismissal is recorded now: a same-layout
+     * resize already queued ahead of the posted reading would otherwise act on the stale
+     * "up" and bring back a keyboard the reader just put away. Then one settled reading is
+     * posted for anything else.
+     */
+    private void onFocusLayoutApi29() {
+        if (focusLayer == null) return;
+        if (composeFocus.editing()
+                && ComposeFocusState.recordsImeReadingNow(focusImeVisible, readFocusImeApi29())) {
+            focusImeVisible = false;
+            composeFocus.imeVisibility(false);
+        }
+        scheduleFocusImeRead();
+    }
+
     /** Android 10 only: at most one pending reading, run after the current layout pass. */
     private void scheduleFocusImeRead() {
         if (focusLayer == null || focusImeReadPending) return;
@@ -5832,26 +5848,31 @@ public final class MainActivity extends Activity {
         focusLayer.post(this::readFocusImeSettled);
     }
 
-    /**
-     * Android 10 only: the keyboard's visibility from the root insets and the visible display
-     * frame, read after layout has settled (see scheduleFocusImeRead).
-     */
-    @SuppressWarnings("deprecation") // system and stable insets: only read below API 30
+    /** Android 10 only: the settled reading posted by scheduleFocusImeRead. */
     private void readFocusImeSettled() {
         focusImeReadPending = false;
         if (focusLayer == null || !composeFocus.editing()) return;
+        boolean imeVisible = readFocusImeApi29();
+        focusImeVisible = imeVisible;
+        composeFocus.imeVisibility(imeVisible);
+    }
+
+    /**
+     * Android 10 only: the keyboard's visibility from the root insets and the visible display
+     * frame. With no laid-out root there is no reading, and the last one stands.
+     */
+    @SuppressWarnings("deprecation") // system and stable insets: only read below API 30
+    private boolean readFocusImeApi29() {
         View root = focusLayer.getRootView();
-        if (root == null || root.getHeight() <= 0) return;
+        if (root == null || root.getHeight() <= 0) return focusImeVisible;
         root.getWindowVisibleDisplayFrame(focusVisibleFrame);
         root.getLocationOnScreen(focusRootOnScreen);
         WindowInsets rootInsets = root.getRootWindowInsets();
         int systemBottom = rootInsets == null ? 0 : rootInsets.getSystemWindowInsetBottom();
         int stableBottom = rootInsets == null ? 0 : rootInsets.getStableInsetBottom();
-        boolean imeVisible = ComposeFocusState.imeVisibleOnApi29(systemBottom, stableBottom,
+        return ComposeFocusState.imeVisibleOnApi29(systemBottom, stableBottom,
                 focusRootOnScreen[1] + root.getHeight(), focusVisibleFrame.bottom,
                 dp(ComposeFocusState.IME_MIN_DP));
-        focusImeVisible = imeVisible;
-        composeFocus.imeVisibility(imeVisible);
     }
 
     /** Black and white only: paper card, ink outline (the lift is outline and scrim, never a shadow). */

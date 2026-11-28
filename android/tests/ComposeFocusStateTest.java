@@ -222,6 +222,33 @@ public final class ComposeFocusStateTest {
         check(early.cancel());
         check(early.collapsed());
 
+        // Android 10: the reader puts the keyboard away, and a same-layout resize already
+        // queued runs before the posted reading. The layout callback records the dismissal at
+        // once, so the resize sees it away and leaves it away.
+        ComposeFocusState api29 = new ComposeFocusState();
+        check(api29.open());
+        check(api29.expanded());
+        boolean lastVisible = false;
+        // Keyboard up: the layout callback leaves it to the posted reading, which records it.
+        check(!ComposeFocusState.recordsImeReadingNow(lastVisible, true));
+        lastVisible = true;
+        api29.imeVisibility(true);
+        check(api29.reissuesImeAfterResize(lastVisible));
+        // Dismissed: recorded in the layout callback, before the posted reading.
+        check(ComposeFocusState.recordsImeReadingNow(lastVisible, false));
+        lastVisible = false;
+        api29.imeVisibility(false);
+        // The queued resize, ahead of the posted reading: no reissue.
+        check(!api29.reissuesImeAfterResize(lastVisible));
+        equal(ComposeFocusState.Phase.FOCUSED, api29.settle());
+        // Without the early record the resize would have read the stale "up" and reissued.
+        check(api29.reissuesImeAfterResize(true));
+        // Nothing else is recorded early: still hidden, or still up.
+        check(!ComposeFocusState.recordsImeReadingNow(false, false));
+        check(!ComposeFocusState.recordsImeReadingNow(true, true));
+        check(api29.cancel());
+        check(api29.collapsed());
+
         // The Android 10 reading (screen px): system and stable bottom insets, the window's
         // bottom edge, the visible frame's bottom, and the floor. A 2000 px window with a
         // 126 px navigation bar and an 84 px floor (32 dp at 2.625x).

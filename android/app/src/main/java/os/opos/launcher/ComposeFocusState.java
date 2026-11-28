@@ -233,10 +233,26 @@ final class ComposeFocusState {
     }
 
     /**
-     * The least a keyboard covers beyond the navigation bar: below even a one-row or
-     * suggestion-strip keyboard, above any rounding between the inset and the frame.
+     * The least a keyboard covers beyond the navigation bar. A heuristic, not a measured
+     * bound: chosen to sit above any rounding between the inset and the frame and, on the
+     * keyboards we know of, below the shortest one. A keyboard shorter than this (some
+     * floating or suggestion-strip-only modes may be) reads as hidden.
      */
     static final int IME_MIN_DP = 32;
+
+    /**
+     * Android 10: whether a reading taken in the global-layout callback is recorded at once,
+     * ahead of the settled reading posted after it. Only a dismissal is: the keyboard was up
+     * and this reading says it is not. A resize already queued ahead of the posted reading then
+     * sees it away and does not bring it back. A keyboard coming up waits for the settled
+     * reading.
+     *
+     * @param visibleBefore the last recorded visibility
+     * @param reading this layout's reading ({@link #imeVisibleOnApi29})
+     */
+    static boolean recordsImeReadingNow(boolean visibleBefore, boolean reading) {
+        return visibleBefore && !reading;
+    }
 
     /**
      * After a resize, ask for the keyboard again only for an open editor where it is still
