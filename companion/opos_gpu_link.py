@@ -1082,6 +1082,33 @@ class InstanceGuard:
             self.fd = None
 
 
+def runtime_event_line(event: dict) -> str | None:
+    """The status line for a model-server event, naming the model when the runtime gave one."""
+    model = event.get("model")
+    if not (isinstance(model, str) and proto.valid_model_label(model)):
+        model = None
+    named = {
+        "restart_pending": "Model server for {} stopped. Restarting it.",
+        "restarted": "Model server for {} restarted.",
+        "fallback": "A replacement for {} is ready after recovery.",
+        "gave_up": "Error: Model server for {} stopped. Check its log, then retry.",
+        "fallback_failed": "Error: The replacement for {} did not start. Check its log.",
+    }
+    if model is not None and event.get("status") in named:
+        return named[event["status"]].format(model)
+    return {
+        "restart_pending": "Model server stopped. Restarting it.",
+        "restarted": "Model server restarted.",
+        "fallback": "A model is ready after recovery.",
+        "gave_up": "Error: Model server stopped. Check its log, then retry.",
+        "port_busy": "Error: Model port is busy. Free it, then retry.",
+        "ownership_refused": "Error: Model server changed. Check the running server.",
+        "cleanup_failed": "Error: Model server did not stop. Check the running server.",
+        "fallback_failed": "Error: The replacement model did not start. Check its log.",
+        "supervisor_error": "Error: Model server check failed. Check its log.",
+    }.get(event.get("status"))
+
+
 class Companion:
     def __init__(self, args, root=None, tk=None, headless=False):
         self.args, self.root, self.tk, self.headless = args, root, tk, headless
@@ -1290,6 +1317,48 @@ class Companion:
         if not self.granted:
             raise GrantDeclined(f"Error: {computer_noun()} access was declined. Replug to try again.")
 
+    def _ready_words(self, line: str) -> str:
+        """A restarted or replaced lead server never repeated the GPU check; say so."""
+        runtime = getattr(self.args, "runtime", None)
+        recovered = getattr(runtime, "lead_recovered", None)
+        if callable(recovered) and recovered():
+            return line + " GPU not rechecked after recovery."
+        return line
+
+    def _show_held_runtime_errors(self) -> None:
+        """Show model-server errors the runtime holds because no session is listening.
+
+        Until the model check passes no session subscribes, so a watchdog that gave
+        up on a server that stays down would otherwise never be reported.
+        """
+        take = getattr(getattr(self.args, "runtime", None), "take_held_through_last", None)
+        if not callable(take):
+            return
+        def is_error(event):
+            return (runtime_event_line(event) or "").startswith("Error:")
+        for event in take(is_error):
+            line = runtime_event_line(event)
+            if line:
+                self.status.set(line)
+
+    def _refresh_advertisement(self) -> None:
+        """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
+        refresh = getattr(self, "guard_refresh", None)
+        if refresh is None or not refresh.is_set():
+            return
+        sent = getattr(self, "guard_sent_revision", None)
+        if sent is None:
+            return  # the session's first advertisement is still due; it reads the newest revision
+        refresh.clear()
+        if getattr(self, "guard_wanted_revision", float("inf")) <= sent:
+            return  # e.g. a replayed fallback the first advertisement already included
+        try:
+            if not self.guard_advertise():
+                raise ToolError("extra model advertisement refused")
+        except (OSError, ToolError, ValueError):
+            if self.worker_stop is not None:
+                self.worker_stop.set()
+
     def _forget_extra_checks(self) -> None:
         """Drop the "model already verified" cache: LM Studio may have unloaded a model, or the
         phone restarted, since the last session."""
@@ -1360,7 +1429,7 @@ class Companion:
 
         def emit(message):
             if message == "Status ready":
-                line = "Ready for questions on the phone."
+                line = self._ready_words("Ready for questions on the phone.")
             elif message == "Status busy":
                 line = "Answer in progress."
             elif message == "Status warming":
@@ -1385,32 +1454,35 @@ class Companion:
             """Tell the phone which extra computer models exist. True when it accepted them."""
             with advertise_lock:
                 enabled, revision = advertise_runtime_models(pc, extra_models, runtime)
+                if self.generation == generation:
+                    self.guard_sent_revision = revision  # the phone saw this revision, accepted or not
                 if enabled and runtime is not None:
                     self.guard_advertised_revision = revision
                 return enabled
 
         self.guard_refresh = threading.Event()
         self.guard_advertised_revision = -1
+        self.guard_sent_revision = None  # None until the session's first advertisement
+        self.guard_wanted_revision = -1
         self.guard_advertise = advertise
 
         def runtime_event(event):
+            if stop.is_set() or self.generation != generation:
+                # _stop_worker invalidated this session before run() could unlisten:
+                # decline, so the runtime holds the event for the next session.
+                return False
             self._forget_extra_checks()
             if event["status"] == "fallback" and extra_models:
+                revision = event.get("revision")
+                wanted = revision if isinstance(revision, int) else float("inf")
+                self.guard_wanted_revision = max(self.guard_wanted_revision, wanted)
                 self.guard_refresh.set()
-            words = {
-                "restart_pending": "Model server stopped. Restarting it.",
-                "restarted": "Model server restarted.",
-                "fallback": "A model is ready after recovery.",
-                "gave_up": "Error: Model server stopped. Check its log, then retry.",
-                "port_busy": "Error: Model port is busy. Free it, then retry.",
-                "ownership_refused": "Error: Model server changed. Check the running server.",
-                "cleanup_failed": "Error: Model server did not stop. Check the running server.",
-                "fallback_failed": "Error: The replacement model did not start. Check its log.",
-                "supervisor_error": "Error: Model server check failed. Check its log.",
-            }
-            line = words.get(event["status"])
+            line = runtime_event_line(event)
             if line:
-                self.events.put((generation, line))
+                # Not tied to this session: an accepted model-server line must not be
+                # dropped by tick() if the session ends before the line is shown.
+                self.events.put(line)
+            return True
 
         advertised = threading.Event()
 
@@ -1650,9 +1722,9 @@ class Companion:
                 self.detached_at = None
                 self.retry_delay = 3
                 self.preflight_link_losses = 0
-                self.status.set("Ready for questions on the phone."
-                                if not self.session_launch_failed else
-                                "Ready. Open GPU Link from the phone notification.")
+                self.status.set(self._ready_words("Ready for questions on the phone."
+                                                  if not self.session_launch_failed else
+                                                  "Ready. Open GPU Link from the phone notification."))
             return
         if not forward_ok:
             # The forward disappeared while the one-token check ran, whether it
@@ -1661,6 +1733,7 @@ class Companion:
             return
         self.preflight_link_losses = 0  # only consecutive link losses back off
         self.status.set("Error: Model check failed. Check the model server and selected model; retrying.")
+        self._show_held_runtime_errors()  # name the cause when the watchdog already gave up
         self._schedule_retry()
 
     def _window_liveness(self):
@@ -1698,15 +1771,7 @@ class Companion:
     def tick(self) -> None:
         if not self.running:
             return
-        refresh = getattr(self, "guard_refresh", None)
-        if refresh is not None and refresh.is_set():
-            refresh.clear()
-            try:
-                if not self.guard_advertise():
-                    raise ToolError("extra model advertisement refused")
-            except (OSError, ToolError, ValueError):
-                if self.worker_stop is not None:
-                    self.worker_stop.set()
+        self._refresh_advertisement()
         while not self.events.empty():
             event = self.events.get_nowait()
             if isinstance(event, tuple):
@@ -1791,6 +1856,7 @@ class Companion:
             if self.session_pc is None:
                 self.bridge.remove_own_forward()
             self.status.set(str(error))
+            self._show_held_runtime_errors()  # e.g. the lead server stays down after the watchdog gave up
             self._schedule_retry()
         except CompanionError as error:
             self._stop_worker()
