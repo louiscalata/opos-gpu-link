@@ -3,7 +3,7 @@ import queue
 import threading
 import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import gpu_link_autosetup as setup
 import gpu_link_worker as worker
@@ -557,7 +557,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
             app._start_preflight()
             app.preflight_thread.join(2)
         if probed:
-            identified.assert_called_once_with(app.args.server, app.args.model)
+            identified.assert_called_once_with(app.args.server, app.args.model, notes=ANY)
         else:
             identified.assert_not_called()
         app.preflight_link_losses = 0
@@ -796,7 +796,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
                         patch.object(link, "model_server_identified", return_value=True) as identified:
                     app._start_preflight()
                     app.preflight_thread.join(2)
-                    identified.assert_called_once_with(app.args.server, app.args.model)
+                    identified.assert_called_once_with(app.args.server, app.args.model, notes=ANY)
                     self.assertTrue(app.preflight_answered)
                     app.preflight_link_losses = 0
                     app._finish_preflight(True, True)
@@ -888,6 +888,148 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertEqual(app.root.after.call_args_list[0].args[0], 100)  # probe pending: poll soon
         self.assertTrue(all(c.args[0] == 1000 for c in app.root.after.call_args_list[1:]))
         self.assertEqual(rt.held_events, [])
+
+
+    def test_error_after_the_identity_check_began_is_still_held(self):
+        # The server answers the identity check, but the watchdog records a new lead
+        # error while that check runs: the answer may predate it, so it stays held
+        # (queued, or already cached by Tk's thread) and names this failure.
+        def queued(app, rt):
+            rt._notify({"lane": LEAD, "status": "gave_up", "revision": 1})
+
+        def cached(app, rt):
+            queued(app, rt)
+            app._show_held_runtime_errors(replace_status=False)  # Tk's tick takes it
+
+        for name, arrive in (("queued", queued), ("cached", cached)):
+            with self.subTest(arrived=name):
+                rt = runtime()
+                app = offline_companion(rt)
+                app.wake = threading.Event()
+                with patch("builtins.print"):
+                    gave_up_while_unlistened(rt)
+                    app._show_held_runtime_errors(replace_status=False)  # cached before the check
+                    self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))
+
+                    def identified(*_args, app=app, rt=rt, arrive=arrive, **_kwargs):
+                        arrive(app, rt)
+                        return True
+
+                    with patch.object(link, "model_server_preflight", return_value=False), \
+                            patch.object(link, "model_server_identified", side_effect=identified):
+                        app._start_preflight()
+                        app.preflight_thread.join(2)
+                    self.assertTrue(app.preflight_answered)
+                    app.preflight_link_losses = 0
+                    app._finish_preflight(True, True)
+                self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))
+                self.assertEqual(app.status.lines[-1], self.GAVE_UP)
+                self.assertEqual(rt.held_events, [])
+                self.assertIsNone(app.preflight_identity_mark)
+                # The next answered check started after it, so then it is stale.
+                self.check_model(app, answers=True)
+                self.assertIsNone(app.window_held_error)
+                self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+
+    def test_queued_extra_lane_error_survives_a_lead_answer(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        app.window_held_error = (LEAD, self.GAVE_UP)
+        rt._notify({"lane": "g1", "status": "gave_up", "revision": 0})  # queued, not yet taken
+        with patch("builtins.print"):
+            self.check_model(app, answers=True)
+        self.assertEqual(app.window_held_error, ("g1", self.GRANITE_DOWN))
+        self.assertEqual(app.window_extra_errors, {"g1": self.GRANITE_DOWN})
+        self.assertEqual(app.status.lines[-1], MODEL_CHECK_FAILED)
+        self.assertEqual(rt.held_events, [])
+
+    def test_repeated_error_and_recovery_of_one_extra_lane(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        for status in ("gave_up", "restarted", "gave_up", "restarted", "restarted"):
+            rt._notify({"lane": "g1", "status": status, "revision": 0})
+        with patch("builtins.print") as printed:
+            app.bridge.authorized.return_value = False
+            app.tick()
+            app.tick()
+        self.assertIsNone(app.window_held_error)
+        self.assertEqual(app.window_extra_errors, {})
+        self.assertEqual(len(printed.call_args_list), 4)
+        # The last recovery follows no error of its own: it waits for the session.
+        self.assertEqual([e["status"] for e in rt.held_events], ["restarted"])
+
+    def test_queued_events_are_copied_under_the_runtime_event_lock(self):
+        rt = runtime()
+        app = offline_companion(rt)
+        entered = []
+
+        class Lock:
+            def __enter__(self):
+                entered.append(True)
+
+            def __exit__(self, *_exc):
+                return False
+
+        rt.event_lock = Lock()
+        rt.held_events.append({"lane": LEAD, "status": "gave_up", "revision": 0})
+        self.assertTrue(app._stale_errors_to_check())
+        self.assertEqual(entered, [True])
+
+        class Changing(list):
+            fails = 1
+
+            def __iter__(self):
+                if Changing.fails:
+                    Changing.fails -= 1
+                    raise RuntimeError("deque mutated during iteration")
+                return super().__iter__()
+
+        app.args.runtime = SimpleNamespace(
+            lanes=rt.lanes, held_events=Changing([{"lane": LEAD, "status": "gave_up", "revision": 0}]))
+        self.assertTrue(app._stale_errors_to_check())  # retried after the concurrent change
+
+    def test_identity_check_exception_still_settles_the_answer(self):
+        app = offline_companion(runtime())
+        app.wake = threading.Event()
+        app.window_held_error = (LEAD, self.GAVE_UP)
+        hook = threading.excepthook
+        threading.excepthook = lambda _args: None
+
+        def identified(*_args, **_kwargs):
+            app.preflight_answered = True  # e.g. stale from an earlier check
+            raise RuntimeError("boom")
+
+        try:
+            with patch.object(link, "model_server_preflight", return_value=False), \
+                    patch.object(link, "model_server_identified", side_effect=identified):
+                app._start_preflight()
+                app.preflight_thread.join(2)
+        finally:
+            threading.excepthook = hook
+        self.assertTrue(app.preflight_done.is_set())
+        self.assertFalse(app.preflight_answered)
+        self.assertEqual(app.preflight_identity_notes, [])
+
+    def test_oversize_identity_reply_is_reported_once(self):
+        app = offline_companion(runtime())
+        app.window_held_error = (LEAD, self.GAVE_UP)
+        note = "Model server identity not checked: its /v1/models reply is over 64 KiB."
+
+        def identified(*_args, notes=None, **_kwargs):
+            notes.append(note)
+            return False
+
+        with patch("builtins.print") as printed:
+            for _ in range(2):
+                app.wake = threading.Event()
+                with patch.object(link, "model_server_preflight", return_value=False), \
+                        patch.object(link, "model_server_identified", side_effect=identified):
+                    app._start_preflight()
+                    app.preflight_thread.join(2)
+                app.preflight_link_losses = 0
+                app._finish_preflight(True, True)
+        self.assertEqual(self.printed(printed).count("GPU Link: " + note), 1)
+        self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))  # not proof: kept
 
 
 class ReplayedFallbackAdvertisement(unittest.TestCase):
