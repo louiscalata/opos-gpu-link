@@ -29,12 +29,16 @@ max-complexity = 15
 # UP: Review compatibility and evaluation before modernizing syntax or APIs.
 # RUF100: Leave existing inline suppressions for cleanup with the corresponding findings.
 "companion/build_bundle.py" = ["F401"]
-"companion/gpu_link_autosetup.py" = ["B905", "C901", "E741", "I001", "UP031"]
+"companion/gpu_link_autosetup.py" = ["E402"]
 "companion/gpu_link_e2e.py" = ["B905", "E741"]
 "companion/gpu_link_gen.py" = ["UP035"]
 "companion/gpu_link_guard.py" = ["C901", "I001"]
 "companion/gpu_link_health.py" = ["C901", "UP035"]
 "companion/gpu_link_salad.py" = ["E401", "E701", "I001"]
+"companion/gpu_link_setup_gpu.py" = ["C901"]
+"companion/gpu_link_setup_phone.py" = ["UP031"]
+"companion/gpu_link_setup_runtime.py" = ["B905", "C901"]
+"companion/gpu_link_setup_server.py" = ["C901", "E741"]
 "companion/gpu_link_validate.py" = ["C901"]
 "companion/gpu_link_worker.py" = ["C901", "N818"]
 "companion/opos_gpu_link.py" = ["B905", "C901", "I001", "N818"]
