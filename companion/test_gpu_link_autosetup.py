@@ -7,6 +7,7 @@ import sys
 import tarfile
 import subprocess
 import tempfile
+import time
 import json
 import unittest
 from pathlib import Path
@@ -1091,6 +1092,90 @@ class Pinning(unittest.TestCase):
             self.assertFalse(a.verified_file(dest, sha))
             a.download(url, dest, "t", sha)  # re-fetched
             self.assertEqual(dest.read_bytes(), data)
+
+    def counting_hash(self):
+        calls = []
+        real = a.sha256_file
+
+        def counted(path):
+            calls.append(path)
+            return real(path)
+        return calls, patch.object(a, "sha256_file", counted)
+
+    def test_matching_sidecar_skips_the_full_rehash(self):
+        import hashlib
+        data = os.urandom(4096)
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d) / "m.gguf"
+            dest.write_bytes(data)
+            calls, counted = self.counting_hash()
+            with counted:
+                self.assertTrue(a.verified_file(dest, sha))
+                self.assertEqual(len(calls), 1)
+                st = dest.stat()
+                self.assertEqual(a._sidecar(dest).read_text(),
+                                 f"v2 {sha} {st.st_dev} {st.st_ino} {st.st_size} "
+                                 f"{st.st_mtime_ns} {st.st_ctime_ns}")
+                for _ in range(3):
+                    self.assertTrue(a.verified_file(dest, sha))
+                self.assertEqual(len(calls), 1)
+
+    @unittest.skipIf(os.name == "nt", "st_ctime is creation time on Windows; a rewrite in place keeps it")
+    def test_swapped_bytes_with_mtime_put_back_are_rehashed_and_rejected(self):
+        import hashlib
+        data = b"a" * 4096
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d) / "m.gguf"
+            dest.write_bytes(data)
+            self.assertTrue(a.verified_file(dest, sha))
+            before = dest.stat()
+            # Same length, same inode, mtime restored: only ctime can tell.
+            deadline = time.monotonic() + 2
+            while True:
+                with dest.open("r+b") as f:
+                    f.write(b"b" * 4096)
+                os.utime(dest, ns=(before.st_atime_ns, before.st_mtime_ns))
+                after = dest.stat()
+                if after.st_ctime_ns != before.st_ctime_ns or time.monotonic() > deadline:
+                    break
+                time.sleep(0.01)
+            self.assertEqual((after.st_ino, after.st_size, after.st_mtime_ns),
+                             (before.st_ino, before.st_size, before.st_mtime_ns))
+            self.assertNotEqual(after.st_ctime_ns, before.st_ctime_ns)
+            calls, counted = self.counting_hash()
+            with counted:
+                self.assertFalse(a.verified_file(dest, sha))
+            self.assertEqual(len(calls), 1)
+
+    def test_old_format_sidecar_is_rehashed_once_then_upgraded(self):
+        import hashlib
+        data = os.urandom(4096)
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d) / "m.gguf"
+            dest.write_bytes(data)
+            st = dest.stat()
+            a._sidecar(dest).write_text(f"{sha} {st.st_size} {st.st_mtime_ns}")
+            calls, counted = self.counting_hash()
+            with counted:
+                self.assertTrue(a.verified_file(dest, sha))
+                self.assertTrue(a._sidecar(dest).read_text().startswith(f"v2 {sha} "))
+                self.assertTrue(a.verified_file(dest, sha))
+            self.assertEqual(len(calls), 1)
+
+    def test_old_format_sidecar_does_not_vouch_for_swapped_bytes(self):
+        import hashlib
+        data = b"a" * 4096
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d) / "m.gguf"
+            dest.write_bytes(b"b" * 4096)
+            st = dest.stat()
+            a._sidecar(dest).write_text(f"{sha} {st.st_size} {st.st_mtime_ns}")
+            self.assertFalse(a.verified_file(dest, sha))
+            self.assertEqual(a._sidecar(dest).read_text(), f"{sha} {st.st_size} {st.st_mtime_ns}")
 
     def test_every_download_the_launcher_can_make_is_pinned(self):
         import re as _re
