@@ -4,7 +4,7 @@
 llama.cpp: the GitHub release digests for tag b12682, each re-computed by downloading the file.
 Platform-tools: Google r37.0.3 zips, hashed here at pin time. Models: Hugging Face LFS object ids (= SHA-256),
 sizes from the Hub. A download that does not match is discarded and never used.
-To update: change the values here (and LLAMA_TAG) together; see PLUG-AND-PLAY.md.
+To update: change the values here (and LLAMA_TAG) together.
 Qwen3-1.7B-Q8_0.gguf (the only GGUF in the official Qwen/Qwen3-1.7B-GGUF repo) was
 re-downloaded from Hugging Face on 2026-11-25 and SHA-256-verified as
 061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a (1,834,426,016 bytes).
@@ -63,7 +63,7 @@ RX580_MODELS = (
 # the Darwin-x86_64 bundle (build_bundle.py --noavx-vulkan) and checked against this SHA-256 before it is
 # unpacked; every unpacked file is checked against "files" each run. "url" is an optional mirror
 # (None = bundle only, nothing is fetched); a mirror download is also refused unless it matches the SHA-256.
-# Written by `pack_noavx_vulkan.py --pins gpu_link_pins.py` (see PLUG-AND-PLAY.md, "Intel Mac without AVX").
+# Written by `pack_noavx_vulkan.py --pins gpu_link_pins.py` (see companion/SETUP.md, "Old computers").
 # This must stay the last statement of the file.
 NOAVX_VULKAN_MACOS_X64 = {
     "dir": "llama-a91eab6-macos-x64-vulkan-noavx",

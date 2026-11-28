@@ -15,7 +15,9 @@ reopen and control_check. The challenge is 16 random bytes, rotated at start and
 accepted proof, so a captured proof works once.
 
 First pairing: while no computer is paired (read from the saved pairing file, so it survives
-restarts), Allow and Not now need no proof; a valid one is accepted and an invalid one ignored.
+restarts), Allow, Not now and Reopen need no proof; a valid one is accepted and an invalid one
+ignored. Reopen is included so three refusals cannot close pairing until a restart: the app has no
+key to sign with until a computer is paired.
 Strict mode (OPOS_GPU_LINK_FIRST_PAIR=0) requires a proof for those too. Once a computer is
 paired every pairing action needs a valid proof.
 
@@ -153,8 +155,8 @@ class AppControl:
         return "refused"
 
     def first_pair_open(self, action: object, paired: bool) -> bool:
-        """Allow and Not now need no proof while no computer is paired, unless strict mode is on."""
-        return action in ("allow", "deny") and not paired and not self._strict_first_pair
+        """Allow, Not now and Reopen need no proof while no computer is paired, unless strict mode is on."""
+        return action in ("allow", "deny", "reopen") and not paired and not self._strict_first_pair
 
     def new_key(self) -> None:
         """The paired computer changed or was cleared: replace C (0600, durable) with issued=false.
@@ -166,6 +168,20 @@ class AppControl:
         self._key, self._issued = key, False
         self._previous = None
         self._challenge = self._rand(16).hex()
+
+    def new_key_after_unpair(self) -> bool:
+        """new_key() once the pairing file is already cleared; a failure is logged, not raised.
+
+        The phone is unpaired by then, so the first-pairing rules apply and the next Allow tries
+        again. The one log line never carries the key.
+        """
+        try:
+            self.new_key()
+        except (OSError, ValueError):
+            print(f"GPU Link: {FILE} could not be replaced after the computer was forgotten; "
+                  "the next pairing makes a new key.", file=sys.stderr)
+            return False
+        return True
 
     def key_for_pc(self) -> str:
         """Return C as hex for the signed route, recording that it was issued."""

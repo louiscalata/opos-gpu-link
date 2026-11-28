@@ -119,16 +119,16 @@ class KeyFileTests(Temp):
         self.assertEqual(control.check("allow", "123456", right, paired=True), "ok")
         self.assertNotEqual(control.snapshot()["challenge"], challenge)
 
-    def test_first_pairing_needs_no_proof_only_for_allow_and_deny(self):
+    def test_first_pairing_needs_no_proof_only_for_allow_deny_and_reopen(self):
         control = AppControl(self.store, RandomBytes())
         key = bytes.fromhex(self.saved()["key"])
         challenge = control.snapshot()["challenge"]
-        for action in ("allow", "deny"):
-            for given in (None, "0" * 64, "nope", app_control.proof(b"W" * 32, action, "123456", challenge)):
+        for action, arg in (("allow", "123456"), ("deny", "123456"), ("reopen", "")):
+            for given in (None, "0" * 64, "nope", app_control.proof(b"W" * 32, action, arg, challenge)):
                 with self.subTest(action=action, given=given):
-                    self.assertEqual(control.check(action, "123456", given, paired=False), "ok")
+                    self.assertEqual(control.check(action, arg, given, paired=False), "ok")
                     self.assertEqual(control.snapshot()["challenge"], challenge)  # ignored, not used
-        for action, arg in (("reopen", ""), ("forget", "0" * 16), ("control_check", "")):
+        for action, arg in (("forget", "0" * 16), ("control_check", "")):
             with self.subTest(action=action):
                 self.assertEqual(control.check(action, arg, None, paired=False), "refused")
         # A valid proof is fine too, and it is used up as usual.
@@ -141,6 +141,7 @@ class KeyFileTests(Temp):
         key = bytes.fromhex(self.saved()["key"])
         self.assertEqual(control.check("allow", "123456", None, paired=False), "refused")
         self.assertEqual(control.check("deny", "123456", "0" * 64, paired=False), "refused")
+        self.assertEqual(control.check("reopen", "", None, paired=False), "refused")
         challenge = control.snapshot()["challenge"]
         self.assertEqual(control.check("allow", "123456", app_control.proof(key, "allow", "123456", challenge),
                                        paired=False), "ok")
@@ -279,7 +280,7 @@ class ActionTests(Base):
     def test_pairing_actions_without_a_proof_are_refused_and_change_nothing(self):
         api = self.api()
         self.assertEqual(self.pc.enrol().status, 202)
-        for body in ({"action": "reopen"}, {"action": "control_check"}):  # no PC: still need a proof
+        for body in ({"action": "control_check"}, {"action": "forget"}):  # no PC: still need a proof
             with self.subTest(body=body):
                 before = self.state()
                 self.assertEqual(api.post(body), (400, {"error": REFUSAL}))
@@ -322,6 +323,32 @@ class ActionTests(Base):
         self.assertEqual(self.pc.enrol().status, 202)
         self.assertEqual(api.post({"action": "allow", "code": self.pc.code, "proof": "1" * 64})[0], 200)
         self.assertEqual(self.link.snapshot()["pc"]["label"], "New Mac")
+
+    def test_reopen_needs_no_proof_while_unpaired_so_three_refusals_do_not_lock_pairing(self):
+        api = self.api()
+        for _ in range(3):
+            self.clock.advance(61)  # past the enrol rate limit
+            self.assertEqual(self.pc.enrol().status, 202)
+            self.assertEqual(api.post({"action": "deny", "code": self.pc.code})[0], 200)
+        self.assertEqual(self.link.snapshot()["enrol"], "closed")
+        self.clock.advance(61)
+        self.assertEqual(self.pc.enrol().status, 403)
+        status, data = api.post({"action": "reopen"})  # the app has no key yet: no proof to send
+        self.assertEqual(status, 200, data)
+        self.assertEqual(self.link.snapshot()["enrol"], "open")
+        self.clock.advance(61)
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.assertEqual(api.post({"action": "allow", "code": self.pc.code})[0], 200)
+        # Paired: Reopen needs a proof again.
+        self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")})[0], 200)
+
+    def test_strict_first_pair_refuses_a_proofless_reopen(self):
+        self.link = self.service(strict_first_pair=True)
+        self.pc.link = self.link
+        api = self.api()
+        self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")})[0], 200)
 
     def test_forget_makes_a_new_key_and_the_old_one_is_refused(self):
         api = self.api()
@@ -589,6 +616,102 @@ class SwitchTests(Base):
         self.assertEqual(api.post({"action": "allow", "code": self.pc.code,
                                    "proof": self.proof("allow", self.pc.code)})[0], 200)
         self.assertIsNotNone(self.link.snapshot()["pc"])
+
+class WriteFailureTests(Base):
+    """SEC-01: a failed write never leaves a computer paired under a key it was not given."""
+
+    def failing_write(self, name, payload=None):
+        """Make the next write_json of name (optionally only with this payload) raise OSError."""
+        real = self.store.write_json
+        state = {"done": False}
+
+        def write_json(target, data, *args, **kwargs):
+            if not state["done"] and target == name and (payload is None or data == payload):
+                state["done"] = True
+                raise OSError("injected")
+            return real(target, data, *args, **kwargs)
+
+        return mock.patch.object(self.store, "write_json", side_effect=write_json)
+
+    def paired_with_key(self):
+        api = self.api()
+        ident = self.pair(api)
+        key = json.loads(self.pc.request("GET", "/v1/app-control").body)["key"]
+        return api, ident, key
+
+    def test_forget_pairing_write_failure_keeps_the_computer_and_its_key(self):
+        api, ident, key = self.paired_with_key()
+        with self.failing_write("gpu-link-pc.json", {}):
+            self.assertEqual(api.post({"action": "forget", "expect": ident, "proof": self.proof("forget", ident)})[0],
+                             500)
+        self.assertEqual(self.link.snapshot()["pc"]["id"], ident)
+        self.assertEqual(self.saved()["key"], key)
+        # The app's key still works, so Forget can be tried again.
+        self.assertEqual(api.post({"action": "forget", "expect": ident, "proof": self.proof("forget", ident)})[0], 200)
+        self.assertIsNone(self.link.snapshot()["pc"])
+        self.assertNotEqual(self.saved()["key"], key)
+
+    def test_forget_key_write_failure_leaves_the_phone_unpaired_and_logs_once(self):
+        api, ident, key = self.paired_with_key()
+        err = io.StringIO()
+        with self.failing_write(app_control.FILE), contextlib.redirect_stderr(err):
+            status, data = api.post({"action": "forget", "expect": ident, "proof": self.proof("forget", ident)})
+        self.assertEqual(status, 200, data)
+        self.assertIsNone(self.link.snapshot()["pc"])
+        self.assertNotIn("key", self.store.read_json("gpu-link-pc.json", {})[0])  # cleared
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertIn(app_control.FILE, err.getvalue())
+        self.assertNotIn(key, err.getvalue())
+        self.assertEqual(self.saved()["key"], key)  # the old key is kept on disk and in memory
+        # Unpaired, so the first-pairing rules apply, and the next Allow makes the new key.
+        self.clock.advance(120)
+        self.pc = FakePC(self.link, key=b"N" * 32, label="New Mac")
+        self.assertEqual(self.pc.hello().status, 200)
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.assertEqual(api.post({"action": "allow", "code": self.pc.code})[0], 200)
+        self.assertNotEqual(self.saved()["key"], key)
+        self.assertIs(self.saved()["issued"], False)
+
+    def replacing(self):
+        """A pending request from a different computer while one is paired (LinkService level)."""
+        old_key = self.link._control.key_for_pc()
+        self.assertEqual(self.pc.enrol().status, 202)
+        with self.link._lock:
+            self.link._pc = ("Old PC", b"O" * 32)
+        self.store.write_json("gpu-link-pc.json", {"label": "Old PC", "key": (b"O" * 32).hex()}, durable=True)
+        return old_key
+
+    def test_allow_replacing_clear_failure_keeps_the_old_computer_and_key(self):
+        old_key = self.replacing()
+        with self.failing_write("gpu-link-pc.json", {}), self.assertRaises(OSError):
+            self.link.allow(self.pc.code)
+        self.assertEqual(self.link.snapshot()["pc"]["label"], "Old PC")
+        self.assertEqual(self.store.read_json("gpu-link-pc.json", {})[0]["label"], "Old PC")
+        self.assertEqual(self.saved()["key"], old_key)
+
+    def test_allow_replacing_key_failure_leaves_the_phone_unpaired_with_the_old_key(self):
+        old_key = self.replacing()
+        with self.failing_write(app_control.FILE), self.assertRaises(OSError):
+            self.link.allow(self.pc.code)
+        self.assertIsNone(self.link.snapshot()["pc"])
+        self.assertNotIn("key", self.store.read_json("gpu-link-pc.json", {})[0])  # cleared
+        self.assertEqual(self.saved()["key"], old_key)
+        # First-pairing rules: the retry needs no proof and makes the new key.
+        status, data = self.api().post({"action": "allow", "code": self.pc.code})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(self.link.snapshot()["pc"]["label"], self.pc.label)
+        self.assertNotEqual(self.saved()["key"], old_key)
+
+    def test_allow_replacing_pairing_failure_leaves_the_phone_unpaired_with_a_new_key(self):
+        old_key = self.replacing()
+        new = {"label": self.pc.label, "key": self.pc.key.hex()}
+        with self.failing_write("gpu-link-pc.json", new), self.assertRaises(OSError):
+            self.link.allow(self.pc.code)
+        self.assertIsNone(self.link.snapshot()["pc"])
+        self.assertNotIn("key", self.store.read_json("gpu-link-pc.json", {})[0])  # cleared
+        self.assertNotEqual(self.saved()["key"], old_key)
+        self.assertIs(self.saved()["issued"], False)
+
 
 if __name__ == "__main__":
     unittest.main()

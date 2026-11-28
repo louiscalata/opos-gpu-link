@@ -2596,6 +2596,8 @@ class Runtime:
         self.failed_children = []
         self.pending = set()
         self.crashes, self.revision = {}, 0
+        self.event_lock = threading.RLock()  # orders delivery and replay of held events
+        self.held_events, self.recovered = [], set()
 
     def stop_supervision(self):
         self.stopping.set()
@@ -2606,21 +2608,63 @@ class Runtime:
                 thread.join()
 
     def listen(self, callback):
-        with self.state_lock:
+        # The watchdog starts before the phone link subscribes (USB authorization
+        # can take minutes), so events with no listener wait here and the next
+        # listener gets them once, in order, before any newer event.
+        # A listener returns False to decline an event (its session is ending); a
+        # declined event stays held for the next listener.
+        with self.event_lock:
             self.callbacks.append(callback)
+            held, self.held_events = self.held_events, []
+            self.held_events = [event for event in held if not self._deliver(callback, event)]
 
     def unlisten(self, callback):
-        with self.state_lock:
+        with self.event_lock:
             if callback in self.callbacks:
                 self.callbacks.remove(callback)
 
+    @staticmethod
+    def _deliver(callback, event):
+        """True unless the callback declined the event by returning False."""
+        try:
+            return callback(dict(event)) is not False
+        except Exception:
+            return True
+
     def _notify(self, event):
-        # Events contain only slot/status/revision, never argv, env, key or text.
-        for callback in tuple(self.callbacks):
-            try:
-                callback(dict(event))
-            except Exception:
-                pass
+        # Events contain only slot/status/revision and the lane's shown model label,
+        # never argv, env, key or text.
+        if event.get("lane") and "model" not in event:
+            lane = self.lane(event["lane"])
+            if lane is not None and lane.get("label"):
+                event = dict(event, model=lane["label"])
+        with self.event_lock:
+            if event.get("status") in {"restarted", "fallback"} and event.get("lane"):
+                self.recovered.add(event["lane"])
+            accepted = False
+            for callback in tuple(self.callbacks):
+                accepted = self._deliver(callback, event) or accepted
+            if not accepted:
+                self.held_events.append(dict(event))
+
+    def take_held_through_last(self, wanted):
+        """Remove and return held events up to the last one wanted(event) accepts.
+
+        Lets the companion show a held error while no session listens (the model
+        check keeps failing after the watchdog gave up). Earlier events go with it
+        so a later replay never shows stale recovery lines after the error.
+        """
+        with self.event_lock:
+            last = max((i for i, event in enumerate(self.held_events) if wanted(event)), default=-1)
+            taken, self.held_events = self.held_events[:last + 1], self.held_events[last + 1:]
+        return [dict(event) for event in taken]
+
+    def lead_recovered(self):
+        """True once the lead lane was restarted or replaced: its GPU check no longer applies."""
+        with self.state_lock:
+            lead = self.lanes[0]["id"] if self.lanes else None
+        with self.event_lock:
+            return lead is not None and lead in self.recovered
 
     def lane(self, lane_id):
         with self.state_lock:
@@ -2631,6 +2675,13 @@ class Runtime:
             alias = self.launches[event["port"]]["alias"]
             if event["status"] == "restart_pending":
                 self.crashes[alias] = self.crashes.get(alias, 0) + 1
+            elif event["status"] == "restarted":
+                with self.state_lock:  # the replayed command was never GPU-checked
+                    for lane in self.lanes:
+                        if lane["id"] == alias:
+                            lane["on_gpu"] = None
+                    if self.lanes and self.lanes[0]["id"] == alias:
+                        self.on_gpu, self.evidence = None, ["restarted; GPU use not measured"]
             self._notify({"lane": alias, "status": event["status"], "revision": self.revision})
 
     def _restart_owned(self, argv, **_options):
@@ -2805,6 +2856,7 @@ class Runtime:
             with self.state_lock:
                 self.models[lane_id] = candidate
                 lane = next(lane for lane in self.lanes if lane["id"] == lane_id)
+                replaced = lane.get("label")
                 shown = display_model_label(candidate.name)
                 fallback_label = (shown if shown != candidate.name else
                                   f"{candidate.name[:23]} (fallback for {display_model_label(original.name)[:23]})")
@@ -2815,7 +2867,10 @@ class Runtime:
                     lane["lead_label"] = lane["label"]
                     self.on_gpu, self.evidence = None, ["fallback GPU use not measured"]
                 self.revision += 1
-            self._notify({"lane": lane_id, "status": "fallback", "revision": self.revision})
+            event = {"lane": lane_id, "status": "fallback", "revision": self.revision}
+            if replaced:
+                event["model"] = replaced  # name the model that failed, not its replacement
+            self._notify(event)
         except (OSError, ValueError, RuntimeError, KeyError, StopIteration, subprocess.SubprocessError):
             if new_server is not None:
                 self._cleanup_child(new_server, new_pid)
@@ -2963,7 +3018,7 @@ def start_runtime(args, info, runner=subprocess.run):
         hint = "" if cpu_has_avx() else " This CPU has no AVX."
         raise RuntimeError(f"llama-server cannot run on this computer: {detail}.{hint} "
                            "Set OPOS_LLAMA_SERVER to a llama.cpp build made for this computer "
-                           "(see PLUG-AND-PLAY.md, 'Old computers').")
+                           "(see https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#old-computers).")
     devices = classify_devices(list_devices(binary, env, runner), hidden) if gpu["backend"] != "cpu" else []
     device = None
     if gpu["backend"] != "cpu" and not devices:
