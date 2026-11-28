@@ -12,6 +12,15 @@ In scope: the code in this repository, the pairing and signed-request path, the 
 
 Out of scope: third-party model servers and model files, `adb` itself, and the private host app that is not in this repository.
 
+## Known limits
+
+In this repository's early demo build, the phone services listen on the phone's local address. Pairing checks a six-digit code before saving a computer, and the computer signs later requests.
+
+- The phone service's local page gives out a session token for its controls. Another app on the same phone can use it to read a waiting pairing code and send Allow without a tap. This issue concerns local apps on that phone.
+- The Mac companion checks newly downloaded files. For a cached model, it can trust a saved check if the size and modified time still match, without reading the model again. This matters if another process can change the companion's cache.
+
+Keep unknown apps off the demo phone. In the app, compare the six-digit code and tap Allow only for a computer you recognize.
+
 ## Please include
 
 - The commit or release you tested
