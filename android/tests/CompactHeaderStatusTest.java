@@ -6,16 +6,16 @@ import java.util.Map;
 
 public final class CompactHeaderStatusTest {
     public static void main(String[] args) {
-        String paused = "Paused — will continue when the PC is back";
-        equal("This phone: Working… · PC GPU: Paused",
-                CompactHeaderStatus.line("This phone", "Streaming…", "PC GPU",
+        String paused = "Paused — will continue when the MacBook is back";
+        equal("This phone: Working... · MacBook: Paused",
+                CompactHeaderStatus.line("This phone", "Streaming…", "MacBook",
                         paused, paused));
-        equal("This phone: Working… · PC GPU: Working…",
-                CompactHeaderStatus.line("This phone", "Thinking…", "PC GPU",
+        equal("This phone: Working... · MacBook: Working...",
+                CompactHeaderStatus.line("This phone", "Thinking…", "MacBook",
                         "Streaming…", paused));
-        equal("This phone: Ready · PC GPU: Waiting for the PC",
-                CompactHeaderStatus.line("This phone", "Ready", "PC GPU",
-                        "Waiting for the PC", paused));
+        equal("This phone: Ready · MacBook: Waiting for the MacBook",
+                CompactHeaderStatus.line("This phone", "Ready", "MacBook",
+                        "Waiting for the MacBook", paused));
         Map<String, String> states = new HashMap<>();
         states.put("m1", "Streaming…");
         states.put("g1", paused);

@@ -10,15 +10,15 @@ public final class WorkingIndicatorTest {
                 "Ready to ask", "Not asked this time", "streaming"}) {
             check(!WorkingIndicator.working(s), "not working: " + s);
         }
-        equal("● Working…", WorkingIndicator.line("Streaming…"));
-        equal("● Working…", WorkingIndicator.line("Thinking…"));
+        equal("● Working...", WorkingIndicator.line("Streaming…"));
+        equal("● Working...", WorkingIndicator.line("Thinking…"));
         equal("", WorkingIndicator.line("Stopped"));
         equal("", WorkingIndicator.count(0));
         equal("", WorkingIndicator.count(-4));
         equal(" · 1 word", WorkingIndicator.count(1));
         equal(" · 312 words", WorkingIndicator.count(312));
-        equal("Working…", WorkingIndicator.display("Streaming…"));
-        equal("Working…", WorkingIndicator.display("Thinking…"));
+        equal("Working...", WorkingIndicator.display("Streaming…"));
+        equal("Working...", WorkingIndicator.display("Thinking…"));
         equal("Paused", WorkingIndicator.display("Paused"));
         equal("Working", WorkingIndicator.spoken("  Streaming…  ", 0));
         equal("Working, 1 word", WorkingIndicator.spoken("Streaming…", 1));
@@ -29,6 +29,24 @@ public final class WorkingIndicatorTest {
         equal("", WorkingIndicator.spoken("   ", 5));
         equal("", WorkingIndicator.line(null));
         equal("", WorkingIndicator.line("   "));
+        // MainActivity.setWorkingText puts one span on each of DOT_COUNT dots starting at
+        // firstDot(line); a typographic ellipsis here made indexOf return -1 and setSpan throw.
+        for (String live : new String[] {"Streaming…", "Thinking…", "  Streaming…  "}) {
+            String shown = WorkingIndicator.line(live);
+            int first = WorkingIndicator.firstDot(shown);
+            check(first >= 0, "live line has ASCII dots: " + shown);
+            for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
+                int at = first + dot;
+                check(at >= 0 && at + 1 <= shown.length(), "dot span fits: " + shown);
+                check(shown.charAt(at) == '.', "dot span covers a period: " + shown);
+            }
+        }
+        int displayFirst = WorkingIndicator.firstDot(WorkingIndicator.DISPLAY);
+        check(displayFirst >= 0 && displayFirst + WorkingIndicator.DOT_COUNT
+                <= WorkingIndicator.DISPLAY.length(), "DISPLAY carries every animated dot");
+        check(WorkingIndicator.DISPLAY.chars().allMatch(c -> c < 128), "DISPLAY is ASCII");
+        equal(-1, WorkingIndicator.firstDot("● Working…"));
+        equal(-1, WorkingIndicator.firstDot(null));
         for (String s : new String[] {"Streaming paused", "Streaming failed", "Thinking stopped",
                 "Streaming… paused"}) {
             check(!WorkingIndicator.working(s), "qualified label is not live: " + s);

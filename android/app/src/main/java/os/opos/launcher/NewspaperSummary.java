@@ -219,7 +219,7 @@ final class NewspaperSummary {
         if (first != null && second != null) {
             long margin = Math.max(0, second.finishedAtMs - first.finishedAtMs);
             result.append('\n');
-            // Same 50 ms tie rule as finishedFirst(): never "finished first by 0.0 s".
+            // Under 50 ms counts as a tie: never "finished first by 0.0 s".
             if (margin < 50) {
                 result.append(first.label).append(" and ").append(second.label)
                         .append(" finished together");

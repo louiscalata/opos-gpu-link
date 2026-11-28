@@ -29,7 +29,7 @@ public final class NewspaperSummaryTest {
         contains(report, "Phone finished first by 3.2 s");
         String partial = NewspaperSummary.report(Arrays.asList(
                 lanes.get(0), new NewspaperSummary.Lane("Phone", "one", "Streaming…", null)));
-        contains(partial, "Phone · 1 word · Working…");
+        contains(partial, "Phone · 1 word · Working...");
         contains(partial, "Fastest so far: PC");
         check(!partial.contains("finished first by"));
         String othersWaiting = NewspaperSummary.report(Arrays.asList(
