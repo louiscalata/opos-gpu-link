@@ -2,7 +2,7 @@
 
 ## What people will see
 
-Ask on a Galaxy Z Flip 6. Each ready model writes on its own newspaper-style card. USB-C links the phone to an M5 Pro MacBook Pro. NVIDIA's Bolt runs on the MacBook's Apple GPU. The [offline setup](../README.md#quick-start) uses local models. Wireless: coming later.
+Ask on a Galaxy Z Flip 6. Each ready model writes on its own newspaper-style card. USB-C links the phone to an M5 Pro MacBook Pro. NVIDIA's Bolt runs on the MacBook's Apple GPU; check the GPU line below before every show. The [offline setup](../README.md#quick-start) uses local models. Wireless: coming later.
 
 | Card | Model | Maker |
 | --- | --- | --- |
@@ -17,28 +17,31 @@ Ask on a Galaxy Z Flip 6. Each ready model writes on its own newspaper-style car
 
 - Charge the phone; keep it cool, unlocked, and unfolded.
 - Connect a USB-C **data** cable.
-- Start the phone app and its service. Have local phone model files ready; the stand-alone service does not load the `m1`–`m4` pool.
-- Start the MacBook companion with the offline setup. Check it shows **Nemotron 3.5 Bolt**; leave it running.
-- Approve the phone's USB debugging prompt. Use the [setup guide](../companion/SETUP.md#before-you-connect) to confirm adb shows it as authorized.
-- For a new pairing, compare the six-digit codes. Tap **Allow** only if they match. In **Info**, check that the MacBook shows as connected.
+- Start the phone app and its service. Have the local phone model files ready; the stand-alone service does not load the four phone model cards (`m1`–`m4`).
+- Start the MacBook companion with the offline setup and leave it running. Before the audience arrives, the terminal must show **`GPU Link: Nemotron 3.5 Bolt is ready on the GPU.`** This is the only line that proves Bolt is on the MacBook GPU. Do not start the show without it.
+  - If it shows **`RUNNING ON CPU`**, **`is on the CPU`**, or **`Running on the CPU with a smaller model`** instead, Bolt is not on the GPU. Stop and fix that first: the MacBook card will be slow.
+  - If you see `Model server restarted.` or `A model is ready after recovery.`, or the MacBook card says `fallback for`, the earlier ready line no longer counts: a restart or fallback does not repeat the GPU check. Quit the companion with Ctrl-C, start it again, and wait for a fresh `GPU Link: Nemotron 3.5 Bolt is ready on the GPU.` before the show.
+- Approve the phone's USB debugging prompt. Use the [setup guide](../companion/SETUP.md#before-you-connect) to confirm the MacBook sees the phone as allowed. The companion does not start the phone link until this is approved.
+- Only if the phone asks for a new pairing, compare the six-digit codes and tap **Allow** only if they match. Do not remove the saved demo pairing to get this prompt.
+- Then wait for **`GPU Link: Ready for questions on the phone.`** (or `Ready. Open GPU Link from the phone notification.`). In **Info**, check that the MacBook shows as connected.
 
 ## Five-minute flow
 
-1. Start a five-minute timer at the first audience action. Ask your prepared question on **Main**.
-2. Show the live MacBook and phone cards. Scroll. If the phone's pool cards (`m1`–`m4`) are ready, point out that `m3` is the baseline comparison.
+1. Start a five-minute timer at the first audience action. Ask your prepared question on the front page.
+2. Show the live MacBook and phone cards. Scroll. If the four phone model cards (`m1`–`m4`) are ready, point out that `m3` is the baseline comparison.
 3. Tap **Stop** while text arrives; wait for the cards to settle.
-4. Show the connected MacBook in **Info**. Show **Settings**, then return to Main.
+4. Show the connected MacBook in **Info**. Show **Settings**, then tap **Close**.
 5. Fold the phone and show the cover screen. Stop the timer after the last action.
 
 ## If something goes wrong
 
 - **Cable comes out:** The MacBook answer pauses with its text saved; phone answers can continue. Replug while the companion runs to continue.
 - **Home screen after an update:** Open the app from its icon.
-- **A model will not start:** Check the MacBook's model file, the program that runs it, and the model name shown at startup. Offline setup cannot fetch missing files. For a missing phone pool card, check the full app and local phone model files. See [computer setup](../companion/SETUP.md).
+- **A model will not start:** Check the MacBook's model file, the program that runs it, and the model name shown at startup. If the terminal says `RUNNING ON CPU` or `Running on the CPU with a smaller model`, the MacBook card will be slow; check the model file and restart the companion. Offline setup cannot fetch missing files. For a missing phone model card, check the full app and local phone model files. See [computer setup](../companion/SETUP.md).
 - **Need to stop an answer:** Tap **Stop** on the phone; wait for the cards to settle.
 
 ## Keep the demo setup
 
 - Do not remove a saved pairing to force a new prompt.
-- Do not restart adb. Leave the USB debugging server running.
+- Leave the USB connection tools running; do not restart them.
 - Do not uninstall the phone app.

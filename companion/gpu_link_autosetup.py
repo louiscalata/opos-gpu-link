@@ -2963,7 +2963,7 @@ def start_runtime(args, info, runner=subprocess.run):
         hint = "" if cpu_has_avx() else " This CPU has no AVX."
         raise RuntimeError(f"llama-server cannot run on this computer: {detail}.{hint} "
                            "Set OPOS_LLAMA_SERVER to a llama.cpp build made for this computer "
-                           "(see PLUG-AND-PLAY.md, 'Old computers').")
+                           "(see https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#old-computers).")
     devices = classify_devices(list_devices(binary, env, runner), hidden) if gpu["backend"] != "cpu" else []
     device = None
     if gpu["backend"] != "cpu" and not devices:

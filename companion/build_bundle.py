@@ -73,7 +73,7 @@ def main(argv=None):
         archive = args.noavx_vulkan or cache / pin["name"]
         if not archive.is_file():
             sys.exit(f"missing {archive}: this Darwin x86_64 bundle must carry the pinned no-AVX Vulkan runtime "
-                     f"(see PLUG-AND-PLAY.md, 'Intel Mac without AVX')")
+                     "(see companion/SETUP.md, 'Old computers')")
         if a.sha256_file(archive) != pin["sha256"]:
             sys.exit(f"{archive}: SHA-256 does not match the pin in gpu_link_pins.py; not bundled")
         shutil.copy2(archive, stage / pin["name"])
