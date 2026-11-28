@@ -33,6 +33,15 @@ public final class GreenRuleTest {
         check(working.contains("int green = parseHex(palette.ok());")
                         && working.contains("spans.bullet = new AlphaColorSpan(green);"),
                 "live working bullet keeps success green");
+        // setWorkingText styles only what WorkingIndicator.styling returns: the line is
+        // normalised (null to "") before any span is computed or the text is built.
+        int plan = working.indexOf("WorkingIndicator.Styling plan = WorkingIndicator.styling(line);");
+        check(plan >= 0 && plan < working.indexOf("new SpannableString(plan.text)"),
+                "setWorkingText normalises its line before styling");
+        for (String raw : new String[] {"new SpannableString(line)", "WorkingIndicator.bulletEnd(",
+                "WorkingIndicator.dotSpans(", "spans.line = line;"}) {
+            check(!working.contains(raw), "setWorkingText uses the normalised plan, not " + raw);
+        }
         System.out.println("GreenRuleTest: OK");
     }
 

@@ -287,8 +287,8 @@ public final class MainActivity extends Activity {
     private final int[] focusRootOnScreen = new int[2];
     private final int[] focusLocation = new int[2];
     private boolean focusImeVisible;
-    /** Android 10: a settled keyboard reading is already posted for this layout pass. */
-    private boolean focusImeReadPending;
+    /** Android 10: the posted keyboard readings and whether a resize unsettled them. */
+    private final Api29ImeSettle focusImeSettle = new Api29ImeSettle();
     /** Lines the inline error line got at the last layout; 0 when it is hidden for lack of room. */
     private int focusErrorLines;
     /** The error line's heights by line count, measured once per layout (focusErrorHeights). */
@@ -4365,15 +4365,16 @@ public final class MainActivity extends Activity {
     }
 
     private void setWorkingText(TextView view, WorkingSpans spans, String line) {
-        line = WorkingIndicator.shownLine(line);
+        // One helper normalises the line and computes every span range from that same text.
+        WorkingIndicator.Styling plan = WorkingIndicator.styling(line);
         int green = parseHex(palette.ok());
         int ink = themeColor(R.color.newspaper_ink);
-        if (line.equals(spans.line) && green == spans.green && ink == spans.ink) return;
-        SpannableString styled = new SpannableString(line);
+        if (plan.text.equals(spans.line) && green == spans.green && ink == spans.ink) return;
+        SpannableString styled = new SpannableString(plan.text);
         spans.bullet = new AlphaColorSpan(green);
-        int bulletEnd = WorkingIndicator.bulletEnd(line);
+        int bulletEnd = plan.bulletEnd;
         if (bulletEnd > 0) styled.setSpan(spans.bullet, 0, bulletEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        int[][] dotSpans = WorkingIndicator.dotSpans(line);
+        int[][] dotSpans = plan.dotSpans;
         for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
             // A label without the ASCII dot run keeps unattached spans rather than crashing.
             spans.dots[dot] = new AlphaColorSpan(ink);
@@ -4383,7 +4384,7 @@ public final class MainActivity extends Activity {
         }
         view.setTextColor(ink);
         view.setText(styled, TextView.BufferType.SPANNABLE);
-        spans.line = line;
+        spans.line = plan.text;
         spans.green = green;
         spans.ink = ink;
     }
@@ -5812,9 +5813,8 @@ public final class MainActivity extends Activity {
                 return insets;
             });
         } else {
-            // Android 10: the insets carry no IME visibility. A keyboard that has gone away is
-            // recorded during the layout callback itself; everything else waits for one posted
-            // reading, taken once the pass (and any resize settle in it) is over.
+            // Android 10: the insets carry no IME visibility. Each layout posts one reading,
+            // taken once the pass is over; a dismissal counts only from a settled one.
             focusLayer.getViewTreeObserver().addOnGlobalLayoutListener(this::onFocusLayoutApi29);
         }
         focusLayer.addOnLayoutChangeListener((view, left, top, right, bottom,
@@ -5826,35 +5826,43 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Android 10 only, on every global layout. A dismissal is recorded now: a same-layout
-     * resize already queued ahead of the posted reading would otherwise act on the stale
-     * "up" and bring back a keyboard the reader just put away. Then one settled reading is
-     * posted for anything else.
+     * Android 10 only, on every global layout. Nothing is recorded here: a reading taken
+     * mid-pass (a fold or resize still settling) can say "hidden" for a keyboard that is up.
+     * One reading is posted for after the pass instead.
      */
     private void onFocusLayoutApi29() {
         if (focusLayer == null) return;
-        if (composeFocus.editing()
-                && ComposeFocusState.recordsImeReadingNow(focusImeVisible, readFocusImeApi29())) {
-            focusImeVisible = false;
-            composeFocus.imeVisibility(false);
-        }
         scheduleFocusImeRead();
     }
 
     /** Android 10 only: at most one pending reading, run after the current layout pass. */
     private void scheduleFocusImeRead() {
-        if (focusLayer == null || focusImeReadPending) return;
-        focusImeReadPending = true;
+        if (focusLayer == null || !focusImeSettle.schedule()) return;
         focusLayer.post(this::readFocusImeSettled);
     }
 
-    /** Android 10 only: the settled reading posted by scheduleFocusImeRead. */
+    /**
+     * Android 10 only: the reading posted by scheduleFocusImeRead. Up is recorded at once; a
+     * dismissal only when settled (Api29ImeSettle); a hidden reading after a resize keeps "up"
+     * and posts one more reading.
+     */
     private void readFocusImeSettled() {
-        focusImeReadPending = false;
-        if (focusLayer == null || !composeFocus.editing()) return;
-        boolean imeVisible = readFocusImeApi29();
-        focusImeVisible = imeVisible;
-        composeFocus.imeVisibility(imeVisible);
+        if (focusLayer == null || !composeFocus.editing()) {
+            focusImeSettle.dropped();
+            return;
+        }
+        switch (focusImeSettle.settled(focusImeVisible, readFocusImeApi29())) {
+            case UP:
+                focusImeVisible = true;
+                composeFocus.imeVisibility(true);
+                break;
+            case HIDDEN:
+                focusImeVisible = false;
+                break;
+            case RECHECK:
+                scheduleFocusImeRead();
+                break;
+        }
     }
 
     /**
@@ -6155,7 +6163,8 @@ public final class MainActivity extends Activity {
     /**
      * Focus the editor and ask for the keyboard once, if the editor is still open by then.
      * Whether a resize asks again is decided from the observed visibility alone (insets on
-     * API 30+, a settled inset-and-frame reading on Android 10).
+     * API 30+ and, on Android 10, posted readings of the root insets and visible frame, where
+     * a dismissal counts only once no resize has run since the previous reading).
      */
     private void showFocusKeyboard() {
         int token = composeFocus.token();
@@ -6322,6 +6331,8 @@ public final class MainActivity extends Activity {
             finishCollapseNow();
             return;
         }
+        // Android 10: the next hidden reading may be this resize settling, not the reader.
+        if (Build.VERSION.SDK_INT < 30) focusImeSettle.resized();
         composeFocus.settle();
         styleFocusViews();
         layoutFocusCard();
