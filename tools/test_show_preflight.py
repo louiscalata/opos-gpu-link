@@ -70,7 +70,7 @@ class ShowPreflightTests(unittest.TestCase):
         self.assertFalse(preflight.allowed_argv(
             ("/fake/adb", "-s", SERIAL, "shell", "dumpsys", "window"), "/fake/adb", SERIAL))
         self.assertEqual([line.split()[0] for line in lines], ["PASS"] * 5)
-        self.assertEqual(lines[2], "PASS battery: 72%; Charging: from USB")
+        self.assertEqual(lines[2], "PASS battery: 72%; Power: from USB")
         self.assertIn("4619827551948147201, 9", lines[3])
         self.assertIn("screen lock unlocked", lines[4])
         for forbidden in (("start-server",), ("kill-server",), ("reconnect",),
@@ -143,7 +143,7 @@ class ShowPreflightTests(unittest.TestCase):
     def test_low_battery_missing_display_and_locked_screen_warn(self):
         replacements = {
             ("-s", SERIAL, "shell", "dumpsys", "battery"):
-                "level: 29\nAC powered: false\nUSB powered: false\n",
+                "level: 29\nAC powered: false\nUSB powered: false\nDock powered: false\nWireless powered: false\n",
             ("-s", SERIAL, "shell", "dumpsys", "SurfaceFlinger", "--display-id"):
                 "No displays\n",
             ("-s", SERIAL, "shell", "dumpsys", "window", "policy"):
@@ -151,7 +151,7 @@ class ShowPreflightTests(unittest.TestCase):
         }
         code, lines, _ = self.run_check(replacements)
         self.assertEqual(code, 0)
-        self.assertEqual(lines[2], "WARN battery: 29%; Not charging")
+        self.assertEqual(lines[2], "WARN battery: 29%; Power: none connected")
         self.assertEqual(lines[3], "WARN display IDs: none found")
         self.assertEqual(lines[4],
                          "WARN screen: unknown (legacy on); screen lock unknown (legacy locked)")
@@ -162,21 +162,37 @@ class ShowPreflightTests(unittest.TestCase):
             key: "level: 72\nAC powered: true\nUSB powered: false\n"
         })
         self.assertEqual(code, 0)
-        self.assertEqual(lines[2], "PASS battery: 72%; Charging: from the cable (AC)")
+        self.assertEqual(lines[2], "PASS battery: 72%; Power: from the cable (AC)")
 
     def test_battery_source_is_not_guessed_when_flags_are_missing(self):
         key = ("-s", SERIAL, "shell", "dumpsys", "battery")
         code, lines, _ = self.run_check({key: "level: 72\nUSB powered: false\n"})
         self.assertEqual(code, 0)
-        self.assertEqual(lines[2], "WARN battery: 72%; Charging: unknown")
+        self.assertEqual(lines[2], "WARN battery: 72%; Power: unknown")
 
     def test_high_battery_without_external_power_still_warns(self):
+        key = ("-s", SERIAL, "shell", "dumpsys", "battery")
+        code, lines, _ = self.run_check({
+            key: "level: 72\nAC powered: false\nUSB powered: false\nDock powered: false\nWireless powered: false\n"
+        })
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[2], "WARN battery: 72%; Power: none connected")
+
+    def test_no_power_is_not_claimed_when_dock_and_wireless_are_unread(self):
         key = ("-s", SERIAL, "shell", "dumpsys", "battery")
         code, lines, _ = self.run_check({
             key: "level: 72\nAC powered: false\nUSB powered: false\n"
         })
         self.assertEqual(code, 0)
-        self.assertEqual(lines[2], "WARN battery: 72%; Not charging")
+        self.assertEqual(lines[2], "WARN battery: 72%; Power: unknown")
+
+    def test_power_source_line_does_not_say_charging_when_status_says_not_charging(self):
+        key = ("-s", SERIAL, "shell", "dumpsys", "battery")
+        code, lines, _ = self.run_check({
+            key: "level: 72\nstatus: 4\nAC powered: true\nUSB powered: false\n"
+        })
+        self.assertEqual(code, 0)
+        self.assertNotIn("harging", lines[2])
 
     def test_other_power_sources_are_not_called_unplugged(self):
         key = ("-s", SERIAL, "shell", "dumpsys", "battery")
@@ -187,7 +203,7 @@ class ShowPreflightTests(unittest.TestCase):
                     key: f"level: 72\nAC powered: false\nUSB powered: false\n{source}: true\n"
                 })
                 self.assertEqual(code, 0)
-                self.assertEqual(lines[2], f"PASS battery: 72%; Charging: {label}")
+                self.assertEqual(lines[2], f"PASS battery: 72%; Power: {label}")
 
     def test_samsung_style_delegate_wins_over_unscoped_legacy_flag(self):
         key = ("-s", SERIAL, "shell", "dumpsys", "window", "policy")

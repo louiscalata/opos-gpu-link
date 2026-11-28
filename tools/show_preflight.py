@@ -180,17 +180,17 @@ def run_preflight(adb: str, serial: Optional[str],
         wireless = flag(battery, ("Wireless powered",))
         powered = any(source is True for source in (ac, usb, dock, wireless))
         if ac is True:
-            charge_text = "Charging: from the cable (AC)"
+            charge_text = "Power: from the cable (AC)"
         elif usb is True:
-            charge_text = "Charging: from USB"
+            charge_text = "Power: from USB"
         elif dock is True:
-            charge_text = "Charging: from a dock"
+            charge_text = "Power: from a dock"
         elif wireless is True:
-            charge_text = "Charging: from a charging pad"
-        elif ac is False and usb is False:
-            charge_text = "Not charging"
+            charge_text = "Power: from a charging pad"
+        elif all(source is False for source in (ac, usb, dock, wireless)):
+            charge_text = "Power: none connected"
         else:
-            charge_text = "Charging: unknown"
+            charge_text = "Power: unknown"
         grade = "WARN" if level is None or level < 30 or not powered else "PASS"
         level_text = f"{level}%" if level is not None else "unknown"
         emit(f"{grade} battery: {level_text}; {charge_text}")
