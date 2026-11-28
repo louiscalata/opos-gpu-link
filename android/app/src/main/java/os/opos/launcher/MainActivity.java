@@ -4334,19 +4334,19 @@ public final class MainActivity extends Activity {
     private static final class WorkingSpans {
         String line = "";
         int green, ink;
-        AlphaColorSpan dot;
+        AlphaColorSpan bullet;
         final AlphaColorSpan[] dots = new AlphaColorSpan[WorkingIndicator.DOT_COUNT];
     }
 
     private void setWorkingText(TextView view, WorkingSpans spans, String line) {
-        if (line == null) line = "";
+        line = WorkingIndicator.shownLine(line);
         int green = parseHex(palette.ok());
         int ink = themeColor(R.color.newspaper_ink);
         if (line.equals(spans.line) && green == spans.green && ink == spans.ink) return;
         SpannableString styled = new SpannableString(line);
-        spans.dot = new AlphaColorSpan(green);
+        spans.bullet = new AlphaColorSpan(green);
         int bulletEnd = WorkingIndicator.bulletEnd(line);
-        if (bulletEnd > 0) styled.setSpan(spans.dot, 0, bulletEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (bulletEnd > 0) styled.setSpan(spans.bullet, 0, bulletEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         int[][] dotSpans = WorkingIndicator.dotSpans(line);
         for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
             // A label without the ASCII dot run keeps unattached spans rather than crashing.
@@ -4383,8 +4383,8 @@ public final class MainActivity extends Activity {
     }
 
     private void drawWorkingFrame(TextView view, WorkingSpans spans, float frame, boolean still) {
-        if (view == null || spans.dot == null) return;
-        boolean changed = spans.dot.setAlpha(WorkingIndicator.dotAlpha(frame, still));
+        if (view == null || spans.bullet == null) return;
+        boolean changed = spans.bullet.setAlpha(WorkingIndicator.dotAlpha(frame, still));
         for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
             changed |= spans.dots[dot].setAlpha(
                     WorkingIndicator.trailingAlpha(frame, dot, still));

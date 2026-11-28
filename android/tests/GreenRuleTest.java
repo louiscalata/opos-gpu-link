@@ -31,8 +31,12 @@ public final class GreenRuleTest {
         String working = between(activity, "private void setWorkingText(",
                 "/** Shows or hides one lane's working line;");
         check(working.contains("int green = parseHex(palette.ok());")
-                        && working.contains("spans.dot = new AlphaColorSpan(green);"),
+                        && working.contains("spans.bullet = new AlphaColorSpan(green);"),
                 "live working dot keeps success green");
+        check(working.contains("line = WorkingIndicator.shownLine(line);")
+                        && working.indexOf("WorkingIndicator.shownLine(line)")
+                        < working.indexOf("WorkingIndicator.dotSpans(line)"),
+                "setWorkingText normalises null before computing spans");
         System.out.println("GreenRuleTest: OK");
     }
 

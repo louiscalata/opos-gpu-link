@@ -4,12 +4,12 @@ package os.opos.launcher;
 final class WorkingIndicator {
     static final long CYCLE_MS = 1200L;
     static final int DOT_COUNT = 3;
-    /** Three ASCII periods: MainActivity animates each one as its own span. */
-    static final String DISPLAY = "Working...";
-    /** The green glyph that starts the working line; only this glyph is coloured. */
-    static final String BULLET = "●";
     /** DOT_COUNT ASCII periods, the run firstDot looks for. */
     static final String DOTS = dots(DOT_COUNT);
+    /** "Working" plus DOTS: MainActivity animates each period as its own span. */
+    static final String DISPLAY = "Working" + DOTS;
+    /** The green glyph that starts the working line; only this glyph is coloured. */
+    static final String BULLET = "●";
 
     private static String dots(int count) {
         StringBuilder run = new StringBuilder(count);
@@ -27,28 +27,26 @@ final class WorkingIndicator {
         return line != null && line.startsWith(BULLET) ? BULLET.length() : 0;
     }
 
-    /**
-     * Start of each animated dot's one-character span, or an empty array when the line has no
-     * DOTS run. A match from firstDot always has DOT_COUNT characters from its start, so every
-     * span fits inside the line.
-     */
-    static int[] dotStarts(String line) {
-        int first = firstDot(line);
-        if (first < 0) return new int[0];
-        int[] starts = new int[DOT_COUNT];
-        for (int dot = 0; dot < DOT_COUNT; dot++) starts[dot] = first + dot;
-        return starts;
+    /** The line setWorkingText styles: null becomes "", so the span helpers see what it shows. */
+    static String shownLine(String line) {
+        return line == null ? "" : line;
     }
 
-    /** The [start, end) range of each animated dot span setWorkingText sets, in dot order. */
+    /**
+     * The [start, end) range of each animated dot span setWorkingText sets, in dot order, or an
+     * empty array when the line has no DOTS run. A match from firstDot always has DOT_COUNT
+     * characters from its start, so every span fits inside the line.
+     */
     static int[][] dotSpans(String line) {
-        int[] starts = dotStarts(line);
-        int[][] spans = new int[starts.length][];
-        for (int dot = 0; dot < starts.length; dot++) {
-            spans[dot] = new int[] {starts[dot], starts[dot] + 1};
+        int first = firstDot(line);
+        if (first < 0) return new int[0][];
+        int[][] spans = new int[DOT_COUNT][];
+        for (int dot = 0; dot < DOT_COUNT; dot++) {
+            spans[dot] = new int[] {first + dot, first + dot + 1};
         }
         return spans;
     }
+
     private static final float TAU = (float) (2.0 * Math.PI);
 
     private WorkingIndicator() {}
