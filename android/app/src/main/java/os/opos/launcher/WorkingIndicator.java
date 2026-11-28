@@ -8,7 +8,10 @@ final class WorkingIndicator {
     static final String DOTS = dots(DOT_COUNT);
     /** "Working" plus DOTS: MainActivity animates each period as its own span. */
     static final String DISPLAY = "Working" + DOTS;
-    /** The green glyph that starts the working line; only this glyph is coloured. */
+    /**
+     * The glyph that starts the working line, drawn in success green. The rest of the line
+     * (the word and its animated periods) stays in ink.
+     */
     static final String BULLET = "●";
 
     private static String dots(int count) {
@@ -90,8 +93,8 @@ final class WorkingIndicator {
         return stateWords == null ? "" : stateWords.toString().trim();
     }
 
-    /** One smooth green pulse, with a visible floor so the live dot never disappears. */
-    static float dotAlpha(float frame, boolean reducedMotion) {
+    /** One smooth green pulse, with a visible floor so the live bullet never disappears. */
+    static float bulletAlpha(float frame, boolean reducedMotion) {
         return reducedMotion ? 1f : 0.42f + 0.58f * wave(frame);
     }
 

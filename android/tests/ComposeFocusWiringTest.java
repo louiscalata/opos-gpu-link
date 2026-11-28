@@ -59,19 +59,27 @@ public final class ComposeFocusWiringTest {
         // A long error is cut to the lines that fit before the fit is taken, so the row stays.
         require(layout, "ComposeFocusLayout.errorLines(");
         before(layout, "focusError.setMaxLines(keep)", "ComposeFocusLayout.fit(");
-        // Review #177 follow-up: the budget and the fit charge the error line one measured
-        // height (focusErrorPx), so it can never take the text area's one remaining line.
-        require(layout, "candidate -> focusErrorPx(tightInner, candidate)");
-        require(layout, "int tightInner = focusInnerPx(cardWidth, true);");
+        // The budget and the fit read one set of heights, measured once per layout at one
+        // width for both cards, so the error can never take the text area's last line.
+        before(layout, "focusErrorHeights(focusErrorWidthPx(cardWidth), maxLines)",
+                "ComposeFocusLayout.errorLines(");
+        require(layout, "candidate -> errorPx[candidate]");
         forbid(layout, "focusError.getLineHeight()");
         String chromePx = between(source, "private int focusChromePx(", "\n    }\n");
-        require(chromePx, "int inner = focusInnerPx(cardWidthPx, tight);");
-        require(chromePx, "focusErrorPx(inner, focusErrorLines)");
-        if (count(source, "measuredHeight(focusError,") != 1) {
-            throw new AssertionError("The error line is measured in one place (focusErrorPx)");
+        require(chromePx, "focusErrorPx(focusErrorLines)");
+        String errorWidth = between(source, "private int focusErrorWidthPx(", "\n    }\n");
+        require(errorWidth, "focusInnerPx(cardWidthPx, false)");
+        require(errorWidth, "focusInnerPx(cardWidthPx, true)");
+        // Measuring never rewrites the view's line cap: the layout sets it once, after.
+        String heights = between(source, "private int[] focusErrorHeights(", "\n    }\n");
+        require(heights, "StaticLayout.Builder");
+        forbid(heights, "setMaxLines(");
+        if (count(source, "focusError.setMaxLines(") != 2) { // creation, and the layout's one write
+            throw new AssertionError("The error line's cap has one layout-time writer");
         }
-        String errorPx = between(source, "private int focusErrorPx(", "\n    }\n");
-        require(errorPx, "measuredHeight(focusError, widthPx)");
+        if (count(source, "measuredHeight(focusError,") != 0) {
+            throw new AssertionError("The error line is measured in one place (focusErrorHeights)");
+        }
         require(layout, "applyFocusFit(fit.tight)");
         require(layout, "setMinHeight(editorMin)");
         // Tight card: the heading hides but its words stay on the card for TalkBack.
@@ -122,7 +130,7 @@ public final class ComposeFocusWiringTest {
         String now = between(source, "private void finishCollapseNow()", "private void endCollapse()");
         before(now, "focusMotion.cancel()", "endCollapse();");
 
-        // Codex #177 (1): a pairing request ends a collapse already in flight, not only an
+        // A pairing request ends a collapse already in flight, not only an
         // open editor (closeComposeFocus() returns early while COLLAPSING).
         String away = between(source, "private void putFocusAwayForPairing()",
                 "private void finishCollapseNow()");
@@ -133,7 +141,7 @@ public final class ComposeFocusWiringTest {
         require(source, "if (showModal) putFocusAwayForPairing();");
         forbid(source, "if (becamePending) closeComposeFocus(false);");
 
-        // Codex #177 (2): the error line may hide entirely; then a Toast says why (it takes
+        // The error line may hide entirely; then a Toast says why (it takes
         // no room from Close / Send), decided by errorNotice().
         require(layout, "lines > 0 ? View.VISIBLE : View.GONE");
         before(layout, "focusErrorLines = lines;", "lines > 0 ? View.VISIBLE : View.GONE");
@@ -142,31 +150,30 @@ public final class ComposeFocusWiringTest {
         before(send, "layoutFocusCard();", "ComposeFocusLayout.errorNotice(focusErrorLines)");
         before(send, "ComposeFocusLayout.errorNotice(", "Toast.makeText(");
 
-        // Review #177: a keyboard the reader put away is not brought back on a resize; the
-        // state hears the keyboard's visibility from the editor layer's insets (API 30+) ...
+        // A keyboard the reader put away is not brought back on a resize; the state hears the
+        // keyboard's visibility from the editor layer's insets (API 30+) ...
         require(source, "composeFocus.imeVisibility(imeVisible);");
-        // ... and the keyboard request's own result is passed on (as an acknowledgment only),
-        // tied to the token the request was made under.
+        // ... and only from observed visibility: the request itself carries no result.
         String showIme = between(source, "private void showFocusKeyboard()", "private void closeComposeFocus(");
-        require(showIme, "new FocusImeResult(composeFocus, token)");
-        forbid(showIme, "new ResultReceiver("); // no anonymous receiver capturing the activity
-        // Review #180 nit: the receiver is static and holds the state weakly, so the input
-        // method service cannot keep a finished activity alive through it.
-        String imeResult = between(source, "private static final class FocusImeResult extends ResultReceiver",
-                "private void closeComposeFocus(");
-        require(imeResult, "private final WeakReference<ComposeFocusState> state;");
-        require(imeResult, "ComposeFocusState focus = state.get();");
-        require(imeResult, "if (focus == null) return;");
-        require(imeResult, "focus.imeRequestResult(token,");
-        require(imeResult, "resultCode == InputMethodManager.RESULT_SHOWN");
-        require(imeResult, "resultCode == InputMethodManager.RESULT_UNCHANGED_SHOWN");
-        forbid(showIme, "InputMethodManager.SHOW_IMPLICIT);"); // never the result-less overload
-        // Review #180: Android 10 reports the keyboard's visibility too, from the visible
-        // display frame on each layout, so a resize keeps an open keyboard there as well.
-        require(source, "addOnGlobalLayoutListener(this::readFocusImeFromFrame)");
-        String frameIme = between(source, "private void readFocusImeFromFrame()", "private void styleFocusViews()");
+        forbid(source, "ResultReceiver");
+        forbid(source, "imeRequestResult(");
+        // Android 10 records a dismissal in the layout callback itself, so a resize queued
+        // ahead of the posted reading never reissues a keyboard the reader put away ...
+        require(source, "addOnGlobalLayoutListener(this::onFocusLayoutApi29)");
+        String layoutIme = between(source, "private void onFocusLayoutApi29()", "private void scheduleFocusImeRead()");
+        require(layoutIme, "ComposeFocusState.recordsImeReadingNow(focusImeVisible, readFocusImeApi29())");
+        require(layoutIme, "focusImeVisible = false;");
+        require(layoutIme, "composeFocus.imeVisibility(false);");
+        before(layoutIme, "composeFocus.imeVisibility(false);", "scheduleFocusImeRead();");
+        // ... and reads the rest after each layout settles (one posted reading per pass), from
+        // the root insets and the visible display frame.
+        String schedule = between(source, "private void scheduleFocusImeRead()", "\n    }\n");
+        require(schedule, "focusLayer.post(this::readFocusImeSettled)");
+        String frameIme = between(source, "private void readFocusImeSettled()", "private void styleFocusViews()");
         require(frameIme, "getWindowVisibleDisplayFrame(focusVisibleFrame)");
-        require(frameIme, "ComposeFocusState.imeVisibleFromFrame(");
+        require(frameIme, "getSystemWindowInsetBottom()");
+        require(frameIme, "ComposeFocusState.imeVisibleOnApi29(");
+        require(frameIme, "dp(ComposeFocusState.IME_MIN_DP)");
         require(frameIme, "focusImeVisible = imeVisible;");
         require(frameIme, "composeFocus.imeVisibility(imeVisible);");
         // The reissue is decided in one place, from the policy, never re-derived here.
@@ -176,8 +183,9 @@ public final class ComposeFocusWiringTest {
         if (count(source, "showSoftInput(") != 1) {
             throw new AssertionError("The editor's keyboard request has one writer");
         }
+        require(showIme, "showSoftInput(");
 
-        // Louis 2026-11-28 (Notes handle over typed words): one writer of the dock's
+        // Notes handle over typed words: one writer of the dock's
         // visibility, deciding by NotesSheet.dockHidden; it is called when the editor
         // opens and finishes, when the page keyboard changes, and when the ask field's focus
         // changes. A stepped-aside dock keeps its reserve (INVISIBLE, not GONE).
@@ -195,7 +203,7 @@ public final class ComposeFocusWiringTest {
         before(insets, "pageImeVisible = imeVisible;", "applyDockVisibility();");
         require(source, "bottomDock.getVisibility() == View.GONE) return 0;");
 
-        // Review #177: the dock (Notes handle and Summary strip) is in front of the pairing
+        // The dock (Notes handle and Summary strip) is in front of the pairing
         // prompt in the same root, so it is hidden, not only TalkBack-hidden, while the prompt
         // shows, and re-decided wherever the prompt's visibility changes.
         forbid(dock, "dockStepsAside(");
@@ -206,7 +214,7 @@ public final class ComposeFocusWiringTest {
                 "private void ");
         before(render, "pairing.setVisibility(showModal ? View.VISIBLE : View.GONE);",
                 "applyDockVisibility();");
-        // Review #177 follow-up: the request flag is set before the dock rule runs, and
+        // The request flag is set before the dock rule runs, and
         // pairingShowing() reads that flag (not the view's visibility), so the dock never
         // covers Allow / Not now on the first request.
         before(render, "pairingPending = pending != null;", "applyDockVisibility();");
@@ -215,14 +223,20 @@ public final class ComposeFocusWiringTest {
         forbid(showing, "getVisibility()");
         String hideFlag = between(source, "private void hidePairingUi()", "\n    }\n");
         before(hideFlag, "pairingPending = false;", "applyDockVisibility();");
-        // A hardware keyboard attached or detached re-runs the dock rule (it is declared in
-        // configChanges, so the activity is not rebuilt for it).
+        // A hardware keyboard attached or detached re-runs the dock rule. Every bit the
+        // keyboard-only branch accepts is declared in configChanges, so the activity is not
+        // rebuilt first (navigationHidden is reported as keyboardHidden).
         String manifest = Files.readString(Path.of("app/src/main/AndroidManifest.xml"));
-        require(manifest, "keyboard|keyboardHidden");
+        String changes = between(manifest, "android:configChanges=\"", "\"");
+        for (String flag : new String[] {"keyboard", "keyboardHidden", "navigation"}) {
+            if (!java.util.Arrays.asList(changes.split("\\|")).contains(flag)) {
+                throw new AssertionError("configChanges lacks " + flag);
+            }
+        }
         String config = between(source, "public void onConfigurationChanged(", "private void applyCoverChrome()");
-        require(config, "ActivityInfo.CONFIG_KEYBOARD | ActivityInfo.CONFIG_KEYBOARD_HIDDEN");
-        before(config, "applyDockVisibility();\n            return;", "CoverScreenPolicy.needsRecreate(");
-        before(config, "settleComposeFocus();", "applyDockVisibility();\n        }");
+        require(config, "ActivityInfo.CONFIG_KEYBOARD | ActivityInfo.CONFIG_KEYBOARD_HIDDEN | ActivityInfo.CONFIG_NAVIGATION");
+        before(config, "applyDockVisibility(); return;", "CoverScreenPolicy.needsRecreate(");
+        before(config, "settleComposeFocus();", "applyDockVisibility(); }");
         // Hidden before the editor is put away, so its finish restores nothing over the prompt.
         before(render, "applyDockVisibility();", "if (showModal) putFocusAwayForPairing();");
         String hidePairing = between(source, "private void hidePairingUi()", "\n    }\n");
@@ -246,9 +260,15 @@ public final class ComposeFocusWiringTest {
         System.out.println("ComposeFocusWiringTest: OK");
     }
 
+    /** Runs of whitespace compare as one space, so reformatting never fails a check. */
+    private static String squash(String text) {
+        return text.replaceAll("\\s+", " ");
+    }
+
     private static int count(String source, String needle) {
+        String text = squash(source), find = squash(needle);
         int n = 0;
-        for (int at = source.indexOf(needle); at >= 0; at = source.indexOf(needle, at + 1)) n++;
+        for (int at = text.indexOf(find); at >= 0; at = text.indexOf(find, at + 1)) n++;
         return n;
     }
 
@@ -259,16 +279,17 @@ public final class ComposeFocusWiringTest {
         return source.substring(from, to);
     }
 
-    private static void before(String text, String first, String second) {
-        int a = text.indexOf(first), b = text.indexOf(second);
+    private static void before(String source, String first, String second) {
+        String text = squash(source);
+        int a = text.indexOf(squash(first)), b = text.indexOf(squash(second));
         if (a < 0 || b < 0 || a > b) throw new AssertionError("Expected " + first + " before " + second);
     }
 
     private static void require(String text, String needle) {
-        if (!text.contains(needle)) throw new AssertionError("Missing: " + needle);
+        if (!squash(text).contains(squash(needle))) throw new AssertionError("Missing: " + needle);
     }
 
     private static void forbid(String text, String needle) {
-        if (text.contains(needle)) throw new AssertionError("Unexpected: " + needle);
+        if (squash(text).contains(squash(needle))) throw new AssertionError("Unexpected: " + needle);
     }
 }
