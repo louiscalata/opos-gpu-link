@@ -125,6 +125,36 @@ public final class ComposeFocusStateTest {
         int sent = race.token();
         equal(ComposeFocusState.Phase.CARD, race.settle());
         check(!race.current(sent, ComposeFocusState.Phase.COLLAPSING)); // late collapse end
+
+        // A pairing request on screen: no open, no restore, and a close has no motion.
+        check(ComposeFocusState.mayOpen(false));
+        check(!ComposeFocusState.mayOpen(true));
+        check(ComposeFocusState.collapsesInstantly(false, true));
+        check(ComposeFocusState.collapsesInstantly(true, false));
+        check(!ComposeFocusState.collapsesInstantly(false, false));
+
+        // Resize decisions, taken before settle(): open editors rest focused and ask for the
+        // keyboard again (the posted request went stale); a closing one ends through the
+        // collapse's own cleanup, never settle()'s silent jump to CARD.
+        ComposeFocusState resize = new ComposeFocusState();
+        equal(ComposeFocusState.Resize.NONE, resize.resizeAction());
+        check(!resize.reissuesImeAfterResize());
+        check(resize.open());
+        int firstIme = resize.token();
+        equal(ComposeFocusState.Resize.REST_FOCUSED, resize.resizeAction());
+        check(resize.reissuesImeAfterResize());
+        equal(ComposeFocusState.Phase.FOCUSED, resize.settle());
+        check(!resize.current(firstIme, ComposeFocusState.Phase.FOCUSED)); // why it is reissued
+        equal(ComposeFocusState.Resize.REST_FOCUSED, resize.resizeAction());
+        check(resize.reissuesImeAfterResize());
+        check(resize.cancel());
+        equal(ComposeFocusState.Resize.FINISH_COLLAPSE, resize.resizeAction());
+        check(!resize.reissuesImeAfterResize());
+        // The cleanup path (finishComposeFocus) still sees COLLAPSING, so collapsed() runs and
+        // TalkBack is sent back to the ask field.
+        check(resize.collapsed());
+        check(resize.announcesAskField(false));
+        equal(ComposeFocusState.Resize.NONE, resize.resizeAction());
         System.out.println("ComposeFocusStateTest: OK");
     }
 

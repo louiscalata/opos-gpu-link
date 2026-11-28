@@ -14,6 +14,38 @@ final class ComposeFocusLayout {
 
     private ComposeFocusLayout() {}
 
+    /**
+     * The editor layer's Z. The Summary / Notes dock shares the root with the layer and is
+     * brought to front whenever it is pinned, so child order alone cannot keep the editor on
+     * top; Z orders both drawing and touch dispatch. Outline provider none: no shadow.
+     */
+    static final int LAYER_Z_DP = Space.XL;
+
+    /** True when a layer at {@code layerZ} draws and takes touches above a sibling at {@code siblingZ}. */
+    static boolean layerAbove(float layerZ, float siblingZ) {
+        return layerZ > siblingZ;
+    }
+
+    /** Most lines the inline error line shows (ellipsized); TalkBack still reads all of it. */
+    static int errorMaxLines(boolean cover) {
+        return cover ? 2 : 3;
+    }
+
+    /**
+     * Error lines that fit beside the tight card, one text line and the Close / Send row, so a
+     * long error never pushes the row off a short window. At least one line, at most the max.
+     *
+     * @param tightChromeNoErrorPx the tight card's chrome without the error line
+     * @param errorTopPx           the error line's top margin
+     * @param minEditorPx          one line of text area, tight padding included
+     */
+    static int errorLines(int spacePx, int tightChromeNoErrorPx, int errorTopPx, int minEditorPx,
+                          int errorLineHeightPx, int maxLines) {
+        if (errorLineHeightPx <= 0) return Math.max(1, maxLines);
+        int room = spacePx - tightChromeNoErrorPx - errorTopPx - minEditorPx;
+        return Math.max(1, Math.min(maxLines, room / errorLineHeightPx));
+    }
+
     /** Side margin; on the cover screen the editor stays nearly full width. */
     static int sideMarginDp(int layerWidthDp, boolean cover, boolean compact) {
         int base = cover ? Space.S : compact ? 12 : Space.L;

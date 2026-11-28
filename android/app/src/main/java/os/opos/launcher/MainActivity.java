@@ -5648,7 +5648,11 @@ public final class MainActivity extends Activity {
         FrameLayout root = findViewById(R.id.root);
         focusLayer = new FrameLayout(this);
         focusLayer.setVisibility(View.GONE);
-        // Last child of the root, so it draws above the page; no elevation (no shadows here).
+        // Above every root sibling, including the Summary / Notes dock that pinSummaryBar()
+        // brings to front later: Z orders drawing and touches, child order alone does not.
+        // No outline, so the Z casts no shadow (the lift is outline and scrim only).
+        focusLayer.setOutlineProvider(null);
+        focusLayer.setTranslationZ(dp(ComposeFocusLayout.LAYER_Z_DP));
         focusScrim = new View(this);
         focusScrim.setBackgroundColor(Color.BLACK);
         focusScrim.setAlpha(0f);
@@ -5707,6 +5711,9 @@ public final class MainActivity extends Activity {
         focusError = new TextView(this);
         focusError.setVisibility(View.GONE);
         focusError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        // A long error is cut to a few lines (TalkBack reads it whole) so Close / Send stay up.
+        focusError.setEllipsize(TextUtils.TruncateAt.END);
+        focusError.setMaxLines(ComposeFocusLayout.errorMaxLines(coverMode));
         LinearLayout.LayoutParams errorParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         errorParams.topMargin = dp(Space.S);
@@ -5804,10 +5811,21 @@ public final class MainActivity extends Activity {
         int left = focusInsetLeft + side, right = focusInsetRight + side;
         int bottom = focusInsetBottom + gap;
         int cardWidth = widthPx - left - right;
+        int space = heightPx - focusInsetTop - bottom;
+        if (focusError.getVisibility() != View.GONE) {
+            // The error line gives way before the Close / Send row: only the lines that fit
+            // beside the tight card and one line of text, never more than its maximum.
+            int lines = ComposeFocusLayout.errorLines(space, focusChromePx(cardWidth, true, false),
+                    ((LinearLayout.LayoutParams) focusError.getLayoutParams()).topMargin,
+                    ComposeFocusLayout.linesHeightPx(1, focusEditor.getLineHeight(),
+                            2 * dp(ComposeFocusLayout.TIGHT_DP)),
+                    focusError.getLineHeight(), ComposeFocusLayout.errorMaxLines(coverMode));
+            if (focusError.getMaxLines() != lines) focusError.setMaxLines(lines);
+        }
         // The text area shrinks (and scrolls inside itself) so Close and Send always fit; on a
         // very short window the heading and paddings give way first so one line stays.
-        ComposeFocusLayout.Fit fit = ComposeFocusLayout.fit(heightPx - focusInsetTop - bottom, gap,
-                focusChromePx(cardWidth, false), focusChromePx(cardWidth, true),
+        ComposeFocusLayout.Fit fit = ComposeFocusLayout.fit(space, gap,
+                focusChromePx(cardWidth, false, true), focusChromePx(cardWidth, true, true),
                 focusEditor.getLineHeight(), 2 * dp(ComposeFocusLayout.EDITOR_PADDING_DP),
                 2 * dp(ComposeFocusLayout.TIGHT_DP), ComposeFocusLayout.minLines(coverMode),
                 ComposeFocusLayout.maxLines(coverMode));
@@ -5827,14 +5845,15 @@ public final class MainActivity extends Activity {
      * Everything on the card except the text area, measured at the card's width so a larger
      * system font and the inline error line are counted. {@code tight}: without the heading
      * and with the small paddings {@link #applyFocusFit} uses on a very short window.
+     * {@code withError}: count the inline error line when it shows.
      */
-    private int focusChromePx(int cardWidthPx, boolean tight) {
+    private int focusChromePx(int cardWidthPx, boolean tight, boolean withError) {
         int pad = dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.paddingDp(coverMode));
         int inner = Math.max(0, cardWidthPx - 2 * pad);
         int chrome = 2 * pad;
         if (!tight) chrome += measuredHeight(focusLabel, inner);
         chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.EDITOR_GAP_DP);
-        if (focusError.getVisibility() != View.GONE) {
+        if (withError && focusError.getVisibility() != View.GONE) {
             chrome += ((LinearLayout.LayoutParams) focusError.getLayoutParams()).topMargin
                     + measuredHeight(focusError, inner);
         }
@@ -5924,6 +5943,8 @@ public final class MainActivity extends Activity {
     }
 
     private void openComposeFocus(boolean animate) {
+        // Never over a pairing request's Allow / Deny (a tap, or a restore after a rebuild).
+        if (!ComposeFocusState.mayOpen(pairingShowing())) return;
         boolean opened = animate ? composeFocus.open() : composeFocus.restoreFocused();
         if (!opened) return;
         // Posted work below runs only if nothing (pairing, Back, a fold) changed course since.
@@ -5943,13 +5964,7 @@ public final class MainActivity extends Activity {
         layoutFocusCard();
         applyPageAccessibility();
         registerFocusBack();
-        focusEditor.requestFocus();
-        focusEditor.post(() -> {
-            if (!composeFocus.editing() || composeFocus.token() != token) return;
-            InputMethodManager keyboard =
-                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (keyboard != null) keyboard.showSoftInput(focusEditor, InputMethodManager.SHOW_IMPLICIT);
-        });
+        showFocusKeyboard();
         boolean motionOff = !animate || readReducedMotion();
         if (motionOff) {
             applyFocusFraction(1f);
@@ -5965,6 +5980,18 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /** Focus the editor and ask for the keyboard once, if the editor is still open by then. */
+    private void showFocusKeyboard() {
+        int token = composeFocus.token();
+        focusEditor.requestFocus();
+        focusEditor.post(() -> {
+            if (!composeFocus.editing() || composeFocus.token() != token) return;
+            InputMethodManager keyboard =
+                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (keyboard != null) keyboard.showSoftInput(focusEditor, InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+
     private void closeComposeFocus(boolean sent) {
         if (!(sent ? composeFocus.send() : composeFocus.cancel())) return;
         if (composeFocus.returnsText()) copyFocusTextToPrompt();
@@ -5974,10 +6001,10 @@ public final class MainActivity extends Activity {
         focusEditor.clearFocus();
         unregisterFocusBack();
         applyPageAccessibility();
-        if (readReducedMotion()) {
+        // The layer is above everything, so a pairing request's prompt must not wait for a shrink.
+        if (ComposeFocusState.collapsesInstantly(readReducedMotion(), pairingShowing())) {
             if (focusMotion != null) focusMotion.cancel();
-            applyFocusFraction(0f);
-            finishComposeFocus();
+            endCollapse();
             return;
         }
         // Collapse toward the card field as it is now (the page may have scrolled or changed).
@@ -5988,6 +6015,12 @@ public final class MainActivity extends Activity {
             applyFocusFraction(focusFraction);
         }
         runFocusMotion(0f, MotionPolicy.Kind.COLLAPSE);
+    }
+
+    /** The one end of every collapse: animation end, no-motion close, and resize mid-close. */
+    private void endCollapse() {
+        applyFocusFraction(0f);
+        finishComposeFocus();
     }
 
     private void finishComposeFocus() {
@@ -6030,9 +6063,12 @@ public final class MainActivity extends Activity {
             @Override public void onAnimationEnd(android.animation.Animator animation) {
                 if (focusMotion == animation) focusMotion = null;
                 if (cancelled || !composeFocus.current(token, phase)) return;
-                applyFocusFraction(target);
-                if (target >= 1f) composeFocus.expanded();
-                else finishComposeFocus();
+                if (target >= 1f) {
+                    applyFocusFraction(target);
+                    composeFocus.expanded();
+                } else {
+                    endCollapse();
+                }
             }
         });
         focusMotion = motion;
@@ -6076,20 +6112,22 @@ public final class MainActivity extends Activity {
 
     /** Rotation, fold or resize: drop any motion in flight and rest where it was heading. */
     private void settleComposeFocus() {
-        if (focusLayer == null || !composeFocus.visible()) return;
+        if (focusLayer == null) return;
+        ComposeFocusState.Resize action = composeFocus.resizeAction();
+        if (action == ComposeFocusState.Resize.NONE) return;
+        boolean reissueIme = composeFocus.reissuesImeAfterResize();
         if (focusMotion != null) focusMotion.cancel();
-        ComposeFocusState.Phase rest = composeFocus.settle();
-        if (rest == ComposeFocusState.Phase.FOCUSED) {
-            styleFocusViews();
-            layoutFocusCard();
-            applyFocusFraction(1f);
-        } else {
-            applyFocusFraction(0f);
-            focusLayer.setVisibility(View.GONE);
-            screen.setScaleX(1f);
-            screen.setScaleY(1f);
-            applyPageAccessibility();
+        if (action == ComposeFocusState.Resize.FINISH_COLLAPSE) {
+            // Same cleanup as the collapse animation's end, so TalkBack still returns to the field.
+            endCollapse();
+            return;
         }
+        composeFocus.settle();
+        styleFocusViews();
+        layoutFocusCard();
+        applyFocusFraction(1f);
+        // The resize made the first keyboard request stale (or the system dropped the keyboard).
+        if (reissueIme) showFocusKeyboard();
     }
 
     private boolean pairingShowing() {
@@ -6099,9 +6137,12 @@ public final class MainActivity extends Activity {
     /** The only writer of the page's TalkBack visibility (pairing prompt and editor share it). */
     private void applyPageAccessibility() {
         if (screen == null) return;
-        screen.setImportantForAccessibility(composeFocus.hidesPage(pairingShowing())
+        int mode = composeFocus.hidesPage(pairingShowing())
                 ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+                : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+        screen.setImportantForAccessibility(mode);
+        // The Summary / Notes dock is the page's sibling in the root: it goes and returns with it.
+        if (bottomDock != null) bottomDock.setImportantForAccessibility(mode);
     }
 
     private void registerFocusBack() {
@@ -7745,6 +7786,7 @@ public final class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
             notesOverlayHost().addView(bottomDock, dockParams);
+            applyPageAccessibility(); // a dock made under an open editor starts hidden too
             applyScreenBottomReserve();
             notesTab.setOnTouchListener(notesSheetTouchListener());
             notesTab.setOnDragListener(notesTargetListener());

@@ -101,6 +101,49 @@ public final class ComposeFocusLayoutTest {
         check(!fit.tight);
         equal(94, fit.editorMaxPx);
 
+        // A long error line on the cover screen, keyboard up, largest font (body line 60 px):
+        // the error is cut to the lines that fit and the Close / Send ROW stays on screen.
+        // Card height is chrome + text area, and the row is its last child, so the row's
+        // bottom is the card's bottom (less padding); it must sit at or above the keyboard gap.
+        int bigLine = 60, errorTop = 16, longErrorLines = 6;
+        int bigHeading = 42;
+        int oneLine = ComposeFocusLayout.linesHeightPx(1, bigLine, tightPad);
+        // Without a cap the error alone pushes the row under the keyboard (the old behaviour).
+        check(tightChrome + errorTop + longErrorLines * bigLine > space);
+        int errorLines = ComposeFocusLayout.errorLines(space, tightChrome, errorTop, oneLine,
+                bigLine, ComposeFocusLayout.errorMaxLines(true));
+        equal(1, errorLines);
+        int errorChrome = errorTop + errorLines * bigLine;
+        fit = ComposeFocusLayout.fit(space, topGap, fullChrome + (bigHeading - 32) + errorChrome,
+                tightChrome + errorChrome, bigLine, fullPad, tightPad, 2, 4);
+        check(fit.tight);
+        int rowBottom = status + fit.topGapPx + tightChrome + errorChrome + fit.editorMaxPx;
+        check(rowBottom <= coverLayer - keyboard);
+        check(fit.editorMinPx <= fit.editorMaxPx);
+        // Default font, roomier keyboard-down cover: the error may use its two lines.
+        int downSpace = coverLayer - status - 48 - 8;
+        errorLines = ComposeFocusLayout.errorLines(downSpace, tightChrome, errorTop,
+                ComposeFocusLayout.linesHeightPx(1, coverLine, tightPad), coverLine,
+                ComposeFocusLayout.errorMaxLines(true));
+        equal(2, errorLines);
+        errorChrome = errorTop + errorLines * coverLine;
+        fit = ComposeFocusLayout.fit(downSpace, topGap, fullChrome + errorChrome,
+                tightChrome + errorChrome, coverLine, fullPad, tightPad, 2, 4);
+        int chromeUsed = (fit.tight ? tightChrome : fullChrome) + errorChrome;
+        check(status + fit.topGapPx + chromeUsed + fit.editorMaxPx <= coverLayer - 48 - 8);
+        // Inner screen: up to three lines, ellipsized beyond that.
+        equal(3, ComposeFocusLayout.errorLines(1200, 200, errorTop, 80, bigLine,
+                ComposeFocusLayout.errorMaxLines(false)));
+        check(ComposeFocusLayout.errorMaxLines(true) < ComposeFocusLayout.errorMaxLines(false));
+        equal(1, ComposeFocusLayout.errorLines(0, 200, errorTop, 80, bigLine, 3)); // never 0
+        equal(3, ComposeFocusLayout.errorLines(100, 200, errorTop, 80, 0, 3)); // unmeasured
+
+        // Layer order: the editor layer's Z puts it above the Summary / Notes dock and every
+        // other root child (Z 0), however often the dock is brought to front.
+        check(ComposeFocusLayout.LAYER_Z_DP > 0);
+        check(ComposeFocusLayout.layerAbove(ComposeFocusLayout.LAYER_Z_DP, 0f));
+        check(!ComposeFocusLayout.layerAbove(0f, 0f)); // child order alone is not enough
+
         near(0.5f, ComposeFocusLayout.sourceScale(100, 200));
         near(0.3f, ComposeFocusLayout.sourceScale(10, 200));
         near(1f, ComposeFocusLayout.sourceScale(300, 200));
