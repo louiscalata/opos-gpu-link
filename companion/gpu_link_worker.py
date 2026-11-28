@@ -224,6 +224,14 @@ def cut(data, limit):
     return data[:limit].decode("utf-8", errors="ignore").encode("utf-8")
 
 
+APP_CONTROL_KEY = re.compile(r"[0-9a-f]{64}")
+
+
+def valid_app_control_key(value):
+    """The launcher's pairing control key: exactly 64 lowercase hex characters."""
+    return type(value) is str and APP_CONTROL_KEY.fullmatch(value) is not None
+
+
 def checked_reply(target, status, raw):
     """Validate the complete reply body before a caller changes state."""
     try:
@@ -262,6 +270,10 @@ def checked_reply(target, status, raw):
                 keys = {"lease", "model_id", "question", "partial"}
                 proto.extra_work_reply(lease, value.get("model_id"), value.get("question"), value.get("partial"))
             if any(clean(value[field]) != value[field] for field in ("question", "partial")):
+                raise ValueError
+        elif status == 200 and target == "/v1/app-control":
+            keys = {"key"}
+            if not valid_app_control_key(value.get("key")):
                 raise ValueError
         elif status == 200 and target == "/v1/advertise":
             keys = {"accepted"}
@@ -465,6 +477,17 @@ class PC:
                 self.label_epoch = None
                 raise ToolError("phone protocol confirmation disappeared; stopped")
         return status, value
+
+    def app_control(self):
+        """Fetch the launcher's pairing control key over the signed link.
+
+        send() verifies the reply MAC before the body is trusted. An old phone host
+        without this route, or any refusal, raises ToolError; the key is never logged.
+        """
+        status, value = self.send("GET", "/v1/app-control")
+        if status != 200:
+            raise ToolError("phone app pairing key unavailable")
+        return value["key"]
 
     def enrol_request(self):
         """Build one complete request for the owner's developer command stdin."""

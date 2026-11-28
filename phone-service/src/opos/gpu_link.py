@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from opos import ai_answers as answers_api
+from opos import app_control
 from opos import gpu_link_proto as proto
 from opos.store import DurabilityError, Store
 
@@ -221,6 +222,9 @@ class LinkService:
         label: str = "OPOS phone",
         clock: Callable[[], float] = time.monotonic,
         rand: Callable[[int], bytes] = os.urandom,
+        *,
+        app_control_required: bool = True,
+        strict_first_pair: bool = False,
     ) -> None:
         if not proto.valid_label(label):
             raise ValueError("label")
@@ -246,6 +250,9 @@ class LinkService:
         key = proto.unhex(saved.get("key"), 32)
         if key is not None and proto.valid_label(saved.get("label")):
             self._pc = (saved["label"], key)
+        self._control = app_control.AppControl(
+            self._store, rand, required=app_control_required, strict_first_pair=strict_first_pair
+        )
         self._status: dict | None = None
         self._lead_label: str | None = None
         self._last_status: float | None = None
@@ -363,10 +370,10 @@ class LinkService:
         return {"enrol": 1024, "status": 2048, "lane_status": 2048,
                 "advertise": 2048, "text": 8192}.get(route, 0)
 
-    def _token(self, name: str, rate: int) -> bool:
+    def _token(self, name: str, rate: int, period: float = 1.0) -> bool:
         now = self._clock()
         left, last = self._buckets.get(name, (float(rate), now))
-        left = min(float(rate), left + max(0, now - last) * rate)
+        left = min(float(rate), left + max(0, now - last) * rate / period)
         allowed = left >= 1
         self._buckets[name] = (left - int(allowed), now)
         return allowed
@@ -484,7 +491,28 @@ class LinkService:
             return self._work(route[2], route[1])
         if kind == "text":
             return self._text(route[1], body)
+        if kind == "app_control":
+            return self._app_control()
         return self._model_reply(route[1], headers.get("Range"))
+
+    def _app_control(self) -> Reply:
+        """Hand the launcher control key to the signed PC, at most 6 times a minute."""
+        if not self._token("app_control", 6, 60.0):
+            return _error(429, "rate")
+        try:
+            key = self._control.key_for_pc()
+        except (app_control.ControlError, OSError, ValueError):
+            return _error(500, "state")
+        return Reply(200, (), proto.app_control_body(key))
+
+    def check_control(self, action: object, arg: object, proof: object) -> str:
+        """Check a launcher proof for one pairing action under the link lock.
+
+        Returns "ok" (the challenge rotates), "stale" (the proof fits the previous
+        challenge) or "refused". Nothing else changes.
+        """
+        with self._lock:
+            return self._control.check(action, arg, proof, paired=self._pc is not None)
 
     def _expire(self) -> None:
         if self._pending is not None and self._clock() - self._pending[2] >= 60:
@@ -528,16 +556,27 @@ class LinkService:
             if self._pairing_sweep_pending:
                 self._store.sweep_temps("gpu-link-pc.json")
                 self._pairing_sweep_pending = False
-            if self._ending_answer is not None or self._ending_extra or self._pc is None or self._pc[1] != key:
+            new_pc = self._pc is None or self._pc[1] != key
+            if self._ending_answer is not None or self._ending_extra or new_pc:
                 self._end_pc_answer()
-            self._store.write_json("gpu-link-pc.json", {"label": label, "key": key.hex()}, durable=True)
-            if self._pc is not None and self._pc[1] != key:
+            if new_pc and self._pc is not None:
+                # SEC-01: clear the old computer first, so a failure below leaves the phone unpaired
+                # (first-pairing rules) and never the old computer paired under a rotated key.
+                self._store.write_json("gpu-link-pc.json", {}, durable=True)
+                self._pc = None
                 self._poll += 1
-            if self._pc is None or self._pc[1] != key:
+                self._epoch = self._rand(16)
+                self._nonces.clear()
+                self._changed.notify_all()
+            if new_pc:
                 self._status = self._last_status = self._lead_label = None
                 self._advertised.clear()
                 self._extra_status.clear()
                 self._extra_last_status.clear()
+                # SEC-01: C is bound to the pairing; a new computer gets a new, unissued C. A failed
+                # write raises with no computer paired and the old key kept.
+                self._control.new_key()
+            self._store.write_json("gpu-link-pc.json", {"label": label, "key": key.hex()}, durable=True)
             self._epoch = self._rand(16)
             self._nonces.clear()
             self._pc = label, key
@@ -618,6 +657,9 @@ class LinkService:
             self._nonces.clear()
             self._buckets.pop("text", None)
             self._poll += 1
+            # SEC-01: only now, with the pairing cleared, make the forgotten computer's copy of C
+            # useless. A failure is logged; the phone is unpaired and the next Allow retries.
+            self._control.new_key_after_unpair()
             self._changed.notify_all()
             return True
 
@@ -1002,6 +1044,7 @@ class LinkService:
                 "pc": pc,
                 "pending": pending,
                 "enrol": "closed" if self._denials >= 3 else "open",
+                "control": self._control.snapshot(),
             }
 
     def _check_model(self) -> None:
