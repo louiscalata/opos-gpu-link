@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import json
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -346,6 +347,53 @@ class ServerIdentifiedTests(unittest.TestCase):
                         self.assertFalse(self.identified(
                             {"/health": self.LLAMA_HEALTH, "/v1/models": self.LISTED})[0])
                     self.assertEqual(len(calls), 1 if path == "/health" else 2)
+
+    def test_listed_model_file_path_matches_by_basename_or_stem(self):
+        # llama-server without --alias lists the model file path as its id.
+        def listing(name):
+            return (200, json.dumps({"data": [{"id": name}],
+                                     "models": [{"name": name, "model": name}]}).encode())
+
+        def identified(listed, model):
+            fake = self.fake({"/health": self.LLAMA_HEALTH, "/v1/models": listed})
+            with patch.object(link.http.client, "HTTPConnection", fake):
+                return link.model_server_identified(self.URL, model)
+
+        for listed, model in (("/models/Foo-Q4_K_M.gguf", "Foo-Q4_K_M"),
+                              ("/models/foo-q4_k_m.GGUF", "Foo-Q4_K_M"),
+                              ("C:\\models\\Foo-Q4_K_M.gguf", "Foo-Q4_K_M"),
+                              ("/models/Foo-Q4_K_M.gguf", "/other/dir/Foo-Q4_K_M.gguf"),
+                              ("Foo-Q4_K_M", "/models/Foo-Q4_K_M.gguf"),
+                              ("/models/Foo-Q4_K_M.gguf", "Foo-Q4_K_M.gguf")):
+            with self.subTest(listed=listed, model=model):
+                self.assertTrue(identified(listing(listed), model))
+        native = (200, b'{"models":[{"name":"/m/Foo-Q4_K_M.gguf"}],"data":[]}')
+        self.assertTrue(identified(native, "Foo-Q4_K_M"))
+        for listed, model in (("/models/Bar-Q4_K_M.gguf", "Foo-Q4_K_M"),
+                              ("/models/Foo-Q8_0.gguf", "Foo-Q4_K_M"),
+                              ("/models/Foo-Q4_K_M.gguf", "/models/Bar.gguf"),
+                              ("/models/", "Foo-Q4_K_M"),
+                              ("", "Foo-Q4_K_M")):
+            with self.subTest(other=listed, model=model):
+                self.assertFalse(identified(listing(listed), model))
+        self.assertTrue(identified(self.LISTED, self.MODEL))  # the companion's own --alias
+
+    def test_oversize_reply_fails_with_a_reason(self):
+        big = b'{"data":[{"id":"nemotron-bolt"}],"pad":"' + b"x" * link.MODEL_REPLY_CAP + b'"}'
+        for path, replies in (("/v1/models", {"/health": self.LLAMA_HEALTH, "/v1/models": (200, big)}),
+                              ("/health", {"/health": (200, b'{"status":"ok","p":"' + big + b'"}'),
+                                           "/v1/models": self.LISTED})):
+            with self.subTest(path=path):
+                notes = []
+                with patch.object(link.http.client, "HTTPConnection", self.fake(replies)):
+                    self.assertFalse(link.model_server_identified(self.URL, self.MODEL, notes=notes))
+                self.assertEqual(notes, [f"Model server identity not checked: its {path} reply "
+                                         "is over 64 KiB."])
+        notes = []
+        with patch.object(link.http.client, "HTTPConnection",
+                          self.fake({"/health": self.LLAMA_HEALTH, "/v1/models": self.LISTED})):
+            self.assertTrue(link.model_server_identified(self.URL, self.MODEL, notes=notes))
+        self.assertEqual(notes, [])
 
     def test_unhealthy_server_is_not_asked_for_its_models(self):
         _, paths = self.identified({"/health": (503, b'{"status":"loading"}')})

@@ -745,7 +745,7 @@ def _model_server_get(url: str, paths, timeout: float, limit: int):
             try:
                 connection.request("GET", path, headers=headers)
                 response = connection.getresponse()
-                body = response.read(limit)
+                body = response.read(limit + 1)  # one byte past the cap shows an oversize reply
             except (OSError, http.client.HTTPException, ValueError):
                 return
             yield response.status, body
@@ -770,40 +770,76 @@ def models_path(path: str) -> str:
     return (path[:-len(suffix)] if path.endswith(suffix) else "/v1") + "/models"
 
 
-def model_server_identified(url: str, model: str, timeout: float = 1.5) -> bool:
+MODEL_REPLY_CAP = 65536  # bytes read from /health or the models route for identity
+
+
+def _model_file_names(name: str) -> set[str]:
+    """The lowercase basename and stem (without .gguf) of a model id or file path."""
+    base = re.split(r"[\\/]", name.strip())[-1].lower()
+    return {base, base[:-len(".gguf")] if base.endswith(".gguf") else base} - {""}
+
+
+def model_listed_as(listed, model: str) -> bool:
+    """True when a models-route id/name/model names the configured model.
+
+    The companion's own llama-server runs with --alias set to the lane id, so its id
+    equals model exactly. llama-server started without --alias lists the model file
+    path instead, so a listed path also counts when its basename or stem matches model
+    (or model's own basename or stem when model is a path), case-insensitively.
+    """
+    if not isinstance(listed, str) or not listed.strip():
+        return False
+    if listed == model:
+        return True
+    wanted = _model_file_names(model) | ({model.strip().lower()} if model.strip() else set())
+    return bool(_model_file_names(listed) & wanted)
+
+
+def model_server_identified(url: str, model: str, timeout: float = 1.5, notes=None) -> bool:
     """True only when the expected model server answers, not merely something on its port.
 
     /health must return llama.cpp's {"status": "ok"} body and the models route must list
-    model by id (or by name or model in llama.cpp's own "models" list). A foreign service
-    on a busy port, or another llama.cpp server with a different model, fails this.
+    model by id (or by name or model in llama.cpp's own "models" list); a listed model
+    file path matches by basename or stem (see model_listed_as). A foreign service on a
+    busy port, or another llama.cpp server with a different model, fails this.
+
+    A reply over MODEL_REPLY_CAP also fails; when notes is a list its reason is appended
+    so the caller can say so instead of failing silently.
     """
     try:
         _, _, parsed = endpoint(url)
     except ToolError:
         return False
-    replies = _model_server_get(url, ("/health", models_path(parsed.path)), timeout, 65536)
+    route = models_path(parsed.path)
+    replies = _model_server_get(url, ("/health", route), timeout, MODEL_REPLY_CAP)
 
-    def decoded(reply):
+    def decoded(reply, path):
         status, body = reply
         if not 200 <= status < 300:
+            return None
+        if len(body) > MODEL_REPLY_CAP:
+            if isinstance(notes, list):
+                notes.append(f"Model server identity not checked: its {path} reply is over "
+                             f"{MODEL_REPLY_CAP // 1024} KiB.")
             return None
         try:
             return json.loads(body)
         except Exception:  # bad JSON or bytes, or nesting deep enough to raise RecursionError
             return None
 
-    health = decoded(next(replies, (0, b"")))
+    health = decoded(next(replies, (0, b"")), "/health")
     if not isinstance(health, dict) or health.get("status") != "ok":
         replies.close()
         return False
-    listing = decoded(next(replies, (0, b"")))
+    listing = decoded(next(replies, (0, b"")), route)
     replies.close()
     if not isinstance(listing, dict):
         return False
     for key, fields in (("data", ("id",)), ("models", ("model", "name"))):
         entries = listing.get(key)
         if isinstance(entries, list) and any(
-                isinstance(entry, dict) and any(entry.get(field) == model for field in fields)
+                isinstance(entry, dict) and any(model_listed_as(entry.get(field), model)
+                                                for field in fields)
                 for entry in entries):
             return True
     return False
@@ -1248,6 +1284,10 @@ class Companion:
         self.window_held_error: tuple[str | None, str] | None = None
         # Each extra lane's newest error with no later recovery, kept when the lead's clears.
         self.window_extra_errors: dict[str, str] = {}
+        # Arrival order of the cached errors above (see _next_error_seq).
+        self.window_error_seq = 0
+        self.window_held_seq = 0
+        self.window_extra_seqs: dict[str, int] = {}
         if headless:
             self.status = ConsoleStatus()
             self.status.set("Waiting for the phone on USB.")
@@ -1290,6 +1330,10 @@ class Companion:
         self.preflight_result = False
         # The expected server answered after a failed check (probed off Tk's thread).
         self.preflight_answered = False
+        # (error sequence, queued error events) when the identity check started.
+        self.preflight_identity_mark = None
+        self.preflight_identity_notes: list[str] = []
+        self.identity_note_shown = None
         self.retry_delay = 3
         self.extra_checked: set[str] = set()
         self.extra_checked_lock = threading.Lock()
@@ -1495,7 +1539,8 @@ class Companion:
             return ""
         return held[1]
 
-    def _show_held_runtime_errors(self, replace_status: bool = True, status: str | None = None) -> None:
+    def _show_held_runtime_errors(self, replace_status: bool = True, status: str | None = None,
+                                  mark=None) -> None:
         """Show model-server errors the runtime holds because no session is listening.
 
         Until the model check passes no session subscribes, so a watchdog that gave
@@ -1520,6 +1565,10 @@ class Companion:
         A recovery is taken from the queue only when it follows an error for its extra
         lane (cached or taken in this pass); other non-error lines wait for the next
         session. The terminal already printed each line, so nothing prints twice.
+
+        Each cached error keeps its arrival sequence (see _next_error_seq), so a passed
+        identity check clears only errors that arrived before it started; mark is that
+        check's start mark (see _identity_mark), if one is running or finishing.
         """
         take = getattr(getattr(self.args, "runtime", None), "take_held_through_last", None)
         window = not callable(getattr(self.status, "note", None))
@@ -1530,21 +1579,28 @@ class Companion:
             if (runtime_event_line(event) or "").startswith("Error:"):
                 errored.add(lane)
                 return True
-            return (event.get("status") in RECOVERED_STATUSES and lane in errored
-                    and not self._lead_check_lane(lane))
+            if (event.get("status") in RECOVERED_STATUSES and lane in errored
+                    and not self._lead_check_lane(lane)):
+                errored.discard(lane)  # a later recovery needs a later error of its own
+                return True
+            return False
 
+        if mark is None:
+            mark = getattr(self, "preflight_identity_mark", None)
         held = []
         for event in take(wanted) if callable(take) else ():
             line = runtime_event_line(event)
             if line:
-                held.append((event.get("lane"), line, event.get("status")))
+                seq = self._next_error_seq(event, mark) if line.startswith("Error:") else None
+                held.append((event.get("lane"), line, event.get("status"), seq))
         cause = None  # (index in held or None for the cached error, line)
         if replace_status:
-            cause = next(((index, line) for index, (lane, line, _) in reversed(list(enumerate(held)))
+            cause = next(((index, line) for index, (lane, line, _, _) in reversed(list(enumerate(held)))
                           if line.startswith("Error:") and self._lead_check_lane(lane)), None)
         if window:
             extras = self.window_extra_errors
-            for lane, line, event_status in held:
+            seqs = self._extra_seqs()
+            for lane, line, event_status, seq in held:
                 if not line.startswith("Error:"):
                     if event_status in RECOVERED_STATUSES and not self._lead_check_lane(lane):
                         self._drop_extra_error(lane)
@@ -1552,15 +1608,17 @@ class Companion:
                 if not self._lead_check_lane(lane):
                     extras.pop(lane, None)  # newest last, one line per failed extra lane
                     extras[lane] = line
+                    seqs[lane] = seq
                 if (self._lead_check_lane(lane) or self.window_held_error is None
                         or not self._lead_check_lane(self.window_held_error[0])):
                     self.window_held_error = (lane, line)  # a lead error outranks a later extra-lane one
+                    self.window_held_seq = seq
             if replace_status and cause is None and self.window_held_error is not None \
                     and self._lead_check_lane(self.window_held_error[0]):
                 cause = (None, self.window_held_error[1])
         if status is not None and not replace_status:
             self._set_status(status)
-        for index, (_, line, _) in enumerate(held):
+        for index, (_, line, _, _) in enumerate(held):
             if cause is not None and cause[0] == index:
                 continue
             try:
@@ -1572,7 +1630,7 @@ class Companion:
         elif status is not None and replace_status:
             self._set_status(status)
 
-    def _drop_stale_lead_errors(self) -> None:
+    def _drop_stale_lead_errors(self, mark=None) -> None:
         """The expected lead server answered after a failed check: its held errors no longer apply.
 
         "Expected" means model_server_identified() passed (llama.cpp's health body and the
@@ -1581,24 +1639,84 @@ class Companion:
         Queued errors are read first (the terminal still prints each once) so a stale
         "Model server ... stopped." cannot name the cause of this fresh failure. An
         extra lane's error stays: the lead server answering says nothing about it.
+
+        mark is the identity check's start mark (see _identity_mark): a lead error that
+        arrived after the check started stays, since the answer may predate it.
         """
-        self._show_held_runtime_errors(replace_status=False)
+        self._show_held_runtime_errors(replace_status=False, mark=mark)
         held = self.window_held_error
-        if held is not None and self._lead_check_lane(held[0]):
-            extras = self.window_extra_errors
-            self.window_held_error = next(reversed(extras.items())) if extras else None
+        if held is not None and self._lead_check_lane(held[0]) and (
+                mark is None or (getattr(self, "window_held_seq", 0) or 0) <= mark[0]):
+            self._show_next_extra_error()
+
+    def _show_next_extra_error(self) -> None:
+        extras = self.window_extra_errors
+        if extras:
+            lane, line = next(reversed(extras.items()))
+            self.window_held_error = (lane, line)
+            self.window_held_seq = self._extra_seqs().get(lane, 0)
+        else:
+            self.window_held_error = None
 
     def _drop_extra_error(self, lane) -> None:
         """An extra lane recovered: forget its error, and show the next one if it was shown."""
         self.window_extra_errors.pop(lane, None)
+        self._extra_seqs().pop(lane, None)
         held = self.window_held_error
         if held is not None and held[0] == lane:
-            extras = self.window_extra_errors
-            self.window_held_error = next(reversed(extras.items())) if extras else None
+            self._show_next_extra_error()
 
     def _clear_window_errors(self) -> None:
         self.window_held_error = None
         self.window_extra_errors.clear()
+        self._extra_seqs().clear()
+
+    def _extra_seqs(self) -> dict:
+        seqs = getattr(self, "window_extra_seqs", None)
+        if seqs is None:
+            seqs = self.window_extra_seqs = {}
+        return seqs
+
+    def _next_error_seq(self, event, mark) -> int:
+        """The arrival sequence for an error taken from the runtime queue (Tk's thread).
+
+        An error already queued when the identity check started (it is in mark's
+        snapshot) counts as arriving before it; any other gets the next number. An
+        error Tk takes in the instant the check thread builds its mark gets a later
+        number, which only keeps that error longer.
+        """
+        if mark is not None:
+            queued = mark[1]
+            if event in queued:
+                queued.remove(event)
+                return mark[0]
+        self.window_error_seq = getattr(self, "window_error_seq", 0) + 1
+        return self.window_error_seq
+
+    def _queued_runtime_events(self) -> list:
+        """A copy of the runtime's held events, safe from any thread.
+
+        The runtime changes its queue under event_lock (and Tk's thread takes from it),
+        so the copy is made under that lock when there is one; without it a concurrent
+        change can make the copy raise RuntimeError, so it is retried.
+        """
+        runtime = getattr(self.args, "runtime", None)
+        lock = getattr(runtime, "event_lock", None)
+        for _ in range(5):
+            try:
+                if lock is not None:
+                    with lock:
+                        return list(getattr(runtime, "held_events", None) or ())
+                return list(getattr(runtime, "held_events", None) or ())
+            except RuntimeError:
+                continue
+        return []
+
+    def _identity_mark(self):
+        """(error sequence, queued error events) as the identity check starts."""
+        queued = [event for event in self._queued_runtime_events()
+                  if (runtime_event_line(event) or "").startswith("Error:")]
+        return getattr(self, "window_error_seq", 0), queued
 
     def _stale_errors_to_check(self) -> bool:
         """True when a failed model check could still clear a held lead error.
@@ -1610,8 +1728,8 @@ class Companion:
         held = self.window_held_error
         if held is not None and self._lead_check_lane(held[0]):
             return True
-        queued = getattr(getattr(self.args, "runtime", None), "held_events", None) or ()
-        return any((runtime_event_line(event) or "").startswith("Error:") for event in list(queued))
+        return any((runtime_event_line(event) or "").startswith("Error:")
+                   for event in self._queued_runtime_events())
 
     def _refresh_advertisement(self) -> None:
         """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
@@ -2010,10 +2128,13 @@ class Companion:
         self.preflight_cancel, self.preflight_done = cancel, done
         self.preflight_result = False
         self.preflight_answered = False
+        self.preflight_identity_mark = None
+        self.preflight_identity_notes = []
         held_at_start = self._stale_errors_to_check()
         self.status.set("Checking the model.")
 
         def run():
+            answered, notes = False, []
             try:
                 try:
                     self.preflight_result = model_server_preflight(
@@ -2026,17 +2147,32 @@ class Companion:
                 # is decided now, after the check: the watchdog may have queued a lead
                 # error while it ran (and the server recovered since). The start-time
                 # answer still counts, in case Tk's thread took that error from the
-                # queue and has not cached it yet.
-                self.preflight_answered = (
-                    not self.preflight_result and not cancel.is_set()
-                    and (held_at_start or self._stale_errors_to_check())
-                    and model_server_identified(self.args.server, self.args.model))
+                # queue and has not cached it yet. The mark is taken first, so the
+                # answer clears only errors that arrived before the identity check.
+                if not self.preflight_result and not cancel.is_set():
+                    self.preflight_identity_mark = self._identity_mark()
+                    answered = bool(
+                        (held_at_start or self._stale_errors_to_check())
+                        and model_server_identified(self.args.server, self.args.model, notes=notes))
             finally:
+                # Always assigned, so an exception in the check cannot leave a stale answer.
+                self.preflight_answered = answered
+                self.preflight_identity_notes = notes
                 done.set()
                 self.wake.set()
 
         self.preflight_thread = threading.Thread(target=run, name="opos-model-preflight", daemon=True)
         self.preflight_thread.start()
+
+    def _note_identity(self, notes) -> None:
+        """Print why the identity check could not pass (an oversize reply), once per reason."""
+        note = notes[-1] if notes else None
+        if note is not None and note != getattr(self, "identity_note_shown", None):
+            try:
+                self._note(note)
+            except (OSError, ValueError):
+                pass
+        self.identity_note_shown = note
 
     def _cancel_preflight(self) -> None:
         if getattr(self, "preflight_cancel", None) is not None:
@@ -2069,6 +2205,7 @@ class Companion:
             return
         self.preflight_thread.join(0)
         success = self.preflight_result and not self.preflight_cancel.is_set()
+        mark, self.preflight_identity_mark = getattr(self, "preflight_identity_mark", None), None
         self.preflight_thread = None
         self.preflight_done = None
         self.preflight_cancel = None
@@ -2097,8 +2234,9 @@ class Companion:
             self._link_lost_while_warming()
             return
         self.preflight_link_losses = 0  # only consecutive link losses back off
+        self._note_identity(getattr(self, "preflight_identity_notes", None))
         if self.preflight_answered:
-            self._drop_stale_lead_errors()
+            self._drop_stale_lead_errors(mark)
         # Name the cause instead when the watchdog already gave up on the lead server.
         self._show_held_runtime_errors(
             status="Error: Model check failed. Check the model server and selected model; retrying.")
