@@ -5071,9 +5071,18 @@ public final class MainActivity extends Activity {
 
     /** The host refused a proofless action and this app has no valid control key file. */
     private static final class ControlKeyMissing extends IOException {
-        ControlKeyMissing() {
+        /** The refusing snapshot showed a paired computer (the usual case after SEC-01 amendment 2). */
+        final boolean pcPaired;
+
+        ControlKeyMissing(boolean pcPaired) {
             super("Pairing key not set up");
+            this.pcPaired = pcPaired;
         }
+    }
+
+    /** The plain-words key-missing message; the paired-Mac wording only while a computer is paired. */
+    private String keyMissingMessage(ControlKeyMissing missing) {
+        return getString(AppControl.keyMissingMessage(missing.pcPaired));
     }
 
     private interface ControlBody {
@@ -5096,8 +5105,8 @@ public final class MainActivity extends Activity {
      * Network thread only, from a tap. Reads the control key file, binds the proof to the
      * latest snapshot challenge and posts. If the challenge had just rotated ("Try again."),
      * it fetches the snapshot and resends once. Without a key the action is still sent without a
-     * proof (an older host, the kill switch, or the host's one-time first-pair allow); if the host
-     * refuses it, the app shows the missing-key message.
+     * proof (an older host, the kill switch, or a first pairing while no computer is paired); if
+     * the host refuses it, the app shows the missing-key message.
      */
     private JSONObject postControl(String action, String arg, ControlBody body, JSONObject latest)
             throws IOException, JSONException {
@@ -5111,7 +5120,7 @@ public final class MainActivity extends Activity {
                 return client.post(body.build(proof));
             } catch (AiClient.ApiException refused) {
                 if (key == null && AppControl.REFUSAL.equals(refused.getMessage())) {
-                    throw new ControlKeyMissing();
+                    throw new ControlKeyMissing(pcPairedIn(current));
                 }
                 if (attempt > 0 || proof == null || !AppControl.stale(refused.getMessage())) {
                     throw refused;
@@ -5165,6 +5174,12 @@ public final class MainActivity extends Activity {
                 ? R.string.info_pairing_controls_not_set_up
                 : R.string.info_pairing_controls_checking));
         applyTone(row);
+    }
+
+    private static boolean pcPairedIn(JSONObject snapshot) {
+        JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
+        JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
+        return link != null && link.optJSONObject("pc") != null;
     }
 
     private static String controlChallenge(JSONObject snapshot) {
@@ -5371,7 +5386,7 @@ public final class MainActivity extends Activity {
                             }
                         } else {
                             String message = failure instanceof ControlKeyMissing
-                                    ? getString(R.string.pairing_key_missing)
+                                    ? keyMissingMessage((ControlKeyMissing) failure)
                                     : failure instanceof AiClient.ApiException
                                     ? failure.getMessage() : null;
                             if (message == null || message.trim().isEmpty()) {
@@ -5387,7 +5402,7 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     error.setText(failure instanceof ControlKeyMissing
-                            ? getString(R.string.pairing_key_missing)
+                            ? keyMissingMessage((ControlKeyMissing) failure)
                             : failure instanceof AiClient.ApiException
                             ? failure.getMessage() : getString(R.string.action_failed));
                     renderStatus();
@@ -6263,7 +6278,7 @@ public final class MainActivity extends Activity {
                     acting = false;
                     if (!visible) return;
                     String message = failure instanceof ControlKeyMissing
-                            ? getString(R.string.pairing_key_missing)
+                            ? keyMissingMessage((ControlKeyMissing) failure)
                             : failure instanceof AiClient.ApiException
                             ? failure.getMessage() : getString(R.string.action_failed);
                     if (info.isShowing()) {

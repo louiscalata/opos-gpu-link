@@ -119,6 +119,15 @@ final class AppControl {
         return checkAccepted ? InfoRow.READY : InfoRow.HIDDEN;
     }
 
+    /**
+     * The host refused a proofless action and the key file is missing. With a computer paired the
+     * key comes from that Mac, so the message says to plug into it; otherwise (strict first-pair
+     * mode) it is the general "not set up yet" message.
+     */
+    static int keyMissingMessage(boolean pcPaired) {
+        return pcPaired ? R.string.pairing_key_missing_paired : R.string.pairing_key_missing;
+    }
+
     /** The host refused because the challenge rotated; refetch the snapshot and resend once. */
     static boolean stale(String message) {
         return STALE.equals(message);

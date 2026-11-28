@@ -224,7 +224,7 @@ class LinkService:
         rand: Callable[[int], bytes] = os.urandom,
         *,
         app_control_required: bool = True,
-        first_pair: bool = False,
+        strict_first_pair: bool = False,
     ) -> None:
         if not proto.valid_label(label):
             raise ValueError("label")
@@ -251,7 +251,7 @@ class LinkService:
         if key is not None and proto.valid_label(saved.get("label")):
             self._pc = (saved["label"], key)
         self._control = app_control.AppControl(
-            self._store, rand, required=app_control_required, first_pair=first_pair
+            self._store, rand, required=app_control_required, strict_first_pair=strict_first_pair
         )
         self._status: dict | None = None
         self._lead_label: str | None = None
@@ -558,6 +558,9 @@ class LinkService:
                 self._pairing_sweep_pending = False
             if self._ending_answer is not None or self._ending_extra or self._pc is None or self._pc[1] != key:
                 self._end_pc_answer()
+            if self._pc is None or self._pc[1] != key:
+                # SEC-01: C is bound to the pairing; a new computer gets a new, unissued C.
+                self._control.new_key()
             self._store.write_json("gpu-link-pc.json", {"label": label, "key": key.hex()}, durable=True)
             if self._pc is not None and self._pc[1] != key:
                 self._poll += 1
@@ -570,7 +573,6 @@ class LinkService:
             self._nonces.clear()
             self._pc = label, key
             self._pending = None
-            self._control.first_pair_done()
             self._changed.notify_all()
             return True
 
@@ -636,6 +638,8 @@ class LinkService:
                     lease = self._get_lease(pane)
                     if lease is not None:
                         lease["failed"] = True
+            # SEC-01: the former computer's copy of C is useless once it is forgotten.
+            self._control.new_key()
             self._store.write_json("gpu-link-pc.json", {}, durable=True)
             self._pc = self._status = self._last_status = None
             self._lead_label = None

@@ -21,7 +21,7 @@ Ask on your Android phone. A model on your computer and models on your phone can
    python3 companion/gpu_link_autosetup.py --offline --strict-ports --own-server --no-extras --port 38400 --model-path /path/to/model.gguf
    ```
 
-4. Compare the six-digit code on the phone and computer. If the codes match, tap **Allow** on the phone. The phone remembers that computer for later plugs.
+4. Compare the six-digit code on the phone and computer. If the codes match, tap **Allow** on the phone. While no computer is paired, Allow works right away. The companion then gives the phone app its pairing key over USB. The phone remembers that computer for later plugs.
 5. Ask a question on the phone. Watch each ready model's answer appear on its own card.
 
 The companion starts its own local model server and skips other model apps. `--offline` prevents downloads, and `--no-extras` shows one computer answer card. The number 38400 is the first local connection number it tries for its server. `--model-path` names the file to prefer; if that file is missing, the companion may choose another local file. Check the model name it shows at startup. The [computer companion guide](companion/README.md) covers other systems and setups.
@@ -59,7 +59,7 @@ If you unplug the cable, the computer answer pauses and keeps the text already s
 
 Questions and answers are visible to your phone and your own computer. The computer model runs locally. With the offline quick start above, the companion does not download files or send your questions to a cloud service. The phone app talks to its own local service; the companion reaches the phone service through a USB-C `adb` forward. Requests after pairing are signed.
 
-Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The companion gives the app a pairing key over USB, and the app signs each of these taps with it. Other apps on the phone can still read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
+Once a computer is paired, Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The paired computer's companion gives the app a pairing key over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works. While no computer is paired, any app on the phone could approve a pairing request, as before. Other apps on the phone can still read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
 
 ## Recorded model files (27 Nov 2026)
 
