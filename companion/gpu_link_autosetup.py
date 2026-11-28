@@ -40,7 +40,7 @@ import threading
 import time
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(__file__).resolve().parent
@@ -1571,10 +1571,61 @@ def extract(archive: Path, target: Path) -> None:
                     os.chmod(dest, mode)
     else:
         with tarfile.open(archive) as t:
+            def inside_root(path: Path) -> bool:
+                return path == root or root in path.parents
+
+            links = {}
+            link_targets = []
+
+            def checked_path(path: Path, *, follow_last=True) -> Path:
+                """Resolve on-disk and earlier archive links without leaving the target."""
+                try:
+                    pending = list(path.relative_to(root).parts)
+                except ValueError as error:
+                    raise RuntimeError("unsafe path in archive") from error
+                current = root
+                seen = set()
+                while pending:
+                    part = pending.pop(0)
+                    if part == "..":
+                        current = current.parent
+                    elif part != ".":
+                        next_path = current / part
+                        if not pending and not follow_last:
+                            # A new link can replace an existing one, but never follow it outside.
+                            if not inside_root(next_path.resolve()):
+                                raise RuntimeError("unsafe path in archive")
+                            current = next_path
+                        elif next_path in links:
+                            if next_path in seen:
+                                raise RuntimeError("unsafe link in archive")
+                            seen.add(next_path)
+                            pending = list(Path(links[next_path]).parts) + pending
+                            current = next_path.parent
+                        else:
+                            current = next_path.resolve()
+                    if not inside_root(current):
+                        raise RuntimeError("unsafe path in archive")
+                return current
+
             for member in t.getmembers():
-                dest = (target / member.name).resolve()
-                if root not in dest.parents and dest != root:
+                name = Path(member.name)
+                if name.is_absolute() or PureWindowsPath(member.name).drive:
                     raise RuntimeError("unsafe path in archive")
+                dest = checked_path(root / name, follow_last=not member.issym())
+                if member.issym():
+                    link = Path(member.linkname)
+                    base = dest.parent
+                    if not member.linkname or link.is_absolute() or PureWindowsPath(member.linkname).drive:
+                        raise RuntimeError("unsafe link in archive")
+                    links[dest] = member.linkname
+                    link_targets.append(base / link)
+                    checked_path(base / link)
+                elif member.islnk() or not (member.isfile() or member.isdir()):
+                    raise RuntimeError("unsafe member in archive")
+            # A later link must not turn an earlier link's target into an escape.
+            for path in link_targets:
+                checked_path(path)
             try:
                 t.extractall(target, filter="tar")
             except TypeError:
