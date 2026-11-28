@@ -8,6 +8,10 @@ import urllib.request
 from copy import deepcopy
 from unittest import mock
 
+from tests.phone_host import require_phone_host
+
+require_phone_host()
+
 from opos import ai_answers, ai_page, muse
 import json
 

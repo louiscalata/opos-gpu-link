@@ -20,6 +20,10 @@ from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.phone_host import require_phone_host
+
+require_phone_host()
+
 from opos import ai_answers, ai_page, gpu_link
 from opos import gpu_link_proto as proto
 from opos.ai_answers import AnswerError, AnswerStore
