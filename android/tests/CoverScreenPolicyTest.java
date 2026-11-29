@@ -19,6 +19,8 @@ public final class CoverScreenPolicyTest {
         sizes();
         retrySizes();
         space();
+        foldedStopBudget();
+        retryReveal();
         System.out.println("CoverScreenPolicyTest: OK");
     }
 
@@ -247,6 +249,47 @@ public final class CoverScreenPolicyTest {
                 144, essential, 50, heatLine);
         eq(1, tallStatus.statusLines);
         check(!tallStatus.heat);
+    }
+
+    private static void foldedStopBudget() {
+        // Folded Flip 6 Stop capture (748 x 720), with a bottom inset of about 84 px.
+        int height = 720;
+        int inset = 84;
+        int chrome = 410;
+        int masthead = 129;
+        int density = 2; // 320 dpi, as documented by CoverScreenPolicy.
+        int minLane = density * CoverScreenPolicy.LANE_WITH_RETRY_MIN_DP;
+        int notes = density * NotesSheet.TAB_TOUCH_DP;
+        int summaryMin = density * NotesSheet.SUMMARY_MIN_DP;
+        int summaryMax = density * NotesSheet.SUMMARY_MAX_COVER_DP;
+        int available = height - inset;
+        int observedDock = 226;
+        eq(0, available - chrome - observedDock);
+        check(CoverScreenPolicy.compactMastheadForLane(available, chrome, minLane));
+
+        int compactChrome = chrome - masthead;
+        eq(0, CoverScreenPolicy.pinnedSummaryHeight(
+                available, compactChrome, minLane, notes, summaryMin, summaryMax));
+        check(available - compactChrome >= minLane);
+
+        // Summary shrinks to its usable minimum and recovers to the existing cap.
+        int minimumBudget = compactChrome + minLane + notes + summaryMin;
+        eq(0, CoverScreenPolicy.pinnedSummaryHeight(
+                minimumBudget - 1, compactChrome, minLane, notes, summaryMin, summaryMax));
+        eq(summaryMin, CoverScreenPolicy.pinnedSummaryHeight(
+                minimumBudget, compactChrome, minLane, notes, summaryMin, summaryMax));
+        eq(summaryMin + 1, CoverScreenPolicy.pinnedSummaryHeight(
+                minimumBudget + 1, compactChrome, minLane, notes, summaryMin, summaryMax));
+        eq(summaryMax, CoverScreenPolicy.pinnedSummaryHeight(
+                compactChrome + minLane + notes + summaryMax,
+                compactChrome, minLane, notes, summaryMin, summaryMax));
+    }
+
+    private static void retryReveal() {
+        // Synthetic view offsets: use the card top when it fits, then give up its heading.
+        eq(100, CoverScreenPolicy.retryScrollTop(100, 220, 460, 360));
+        eq(148, CoverScreenPolicy.retryScrollTop(100, 220, 460, 312));
+        eq(220, CoverScreenPolicy.retryScrollTop(100, 220, 460, 240));
     }
 
     private static Map<String, String> states(String... pairs) {

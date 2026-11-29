@@ -21,6 +21,9 @@ final class CoverScreenPolicy {
     static final int MIN_ACTION_ROW_DP = 48;
     /** Minimum height of a lane's Retry button on the cover screen. The inner screen uses MIN_ACTION_ROW_DP. */
     static final int COVER_RETRY_MIN_DP = 52;
+    static final int RETRY_TOP_MARGIN_DP = Space.S;
+    static final int LANE_WITH_RETRY_MIN_DP =
+            LaneCardLayout.MIN_LANE_DP + RETRY_TOP_MARGIN_DP + COVER_RETRY_MIN_DP;
     /** The cover masthead is a display mark sized for its short header. */
     static final int MASTHEAD_SP = 24;
 
@@ -181,6 +184,22 @@ final class CoverScreenPolicy {
 
     static int laneRetryMinHeightDp(boolean cover) {
         return cover ? COVER_RETRY_MIN_DP : MIN_ACTION_ROW_DP;
+    }
+
+    static boolean compactMastheadForLane(int availablePx, int fullChromePx, int resultsMinPx) {
+        return availablePx - fullChromePx < resultsMinPx;
+    }
+
+    /** Summary shrinks to its readable minimum, then the whole dock becomes a scroll footer. */
+    static int pinnedSummaryHeight(int availablePx, int chromePx, int resultsMinPx,
+                                   int notesPx, int summaryMinPx, int summaryMaxPx) {
+        int room = availablePx - chromePx - resultsMinPx - notesPx;
+        return room < summaryMinPx ? 0 : Math.min(room, summaryMaxPx);
+    }
+
+    /** Keep the lane heading if it fits with Retry and the first answer line. */
+    static int retryScrollTop(int cardTop, int stateTop, int previewBottom, int viewportHeight) {
+        return Math.min(stateTop, Math.max(cardTop, previewBottom - viewportHeight));
     }
 
     static final class Chrome {

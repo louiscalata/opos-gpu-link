@@ -340,6 +340,10 @@ public final class MainActivity extends Activity {
     // Galaxy Z Flip cover screen (748x720 px, about 374x360 dp): see CoverScreenPolicy.
     private CoverScreenPolicy.Mode layoutMode = CoverScreenPolicy.Mode.FULL;
     private boolean coverMode;
+    private boolean coverCompactMasthead;
+    private int coverPinnedSummaryPx;
+    private Button pendingCoverRetryReveal;
+    private String coverCancelledAnswerId = "";
     private List<String> coverShown = new ArrayList<>();
     /** Lane cards mounted by the last arrangeArticles(): the cover's pick or the inner page. */
     private final List<String> mountedPanes = new ArrayList<>();
@@ -719,15 +723,60 @@ public final class MainActivity extends Activity {
                     || child.getVisibility() == View.GONE) continue;
             essential += Math.max(child.getHeight(), child.getMeasuredHeight());
         }
-        int available = screen.getHeight() - screen.getPaddingTop() - screen.getPaddingBottom();
+        int available = screen.getHeight() - insetTop - insetBottom;
         int oneLineStatus = coverTextHeight(status, 1);
         int statusExtra = Math.max(0, coverTextHeight(status, 2) - oneLineStatus);
         int heatHeight = HeatMeter.known(heatStatus) ? coverTextHeight(heatMeter, 1) : 0;
+        essential += oneLineStatus;
+        int laneMin = dp(CoverScreenPolicy.LANE_WITH_RETRY_MIN_DP);
+        int mastheadHeight = mastheadBlock.getMeasuredHeight();
+        // Use the natural height to make the decision stable after the masthead collapses.
+        if (mastheadBlock.getVisibility() != View.GONE && !coverCompactMasthead
+                && lastCollapseFraction == 0f) {
+            expandedMastheadHeightPx = Math.max(expandedMastheadHeightPx, mastheadHeight);
+        }
+        int withoutMasthead = essential;
+        if (mastheadBlock.getVisibility() != View.GONE) {
+            withoutMasthead -= Math.max(mastheadBlock.getHeight(), mastheadHeight);
+        }
+        int fullChrome = withoutMasthead + expandedMastheadHeightPx;
+        boolean compactMasthead = !compactImeVisible
+                && CoverScreenPolicy.compactMastheadForLane(available, fullChrome, laneMin);
+        if (coverCompactMasthead != compactMasthead) {
+            coverCompactMasthead = compactMasthead;
+            lastCollapseFraction = -1f;
+            setHeaderCollapse(resultsScroll.getScrollY());
+            return;
+        }
+        int dockChrome = compactImeVisible || coverCompactMasthead ? essential : fullChrome;
+        updateCoverDock(available, dockChrome, laneMin);
         CoverScreenPolicy.Chrome chrome = CoverScreenPolicy.chromeForSpace(
-                available, essential + oneLineStatus, statusExtra, heatHeight);
+                available - collapsedDockReserve(), essential + laneMin, statusExtra, heatHeight);
         status.setVisibility(View.VISIBLE);
         if (status.getMaxLines() != chrome.statusLines) status.setMaxLines(chrome.statusLines);
         heatMeter.setVisibility(chrome.heat ? View.VISIBLE : View.GONE);
+        revealCoverRetry();
+    }
+
+    private void revealCoverRetry() {
+        Button retry = pendingCoverRetryReveal;
+        if (retry == null || screen.isLayoutRequested() || resultsScroll.getHeight() <= 0
+                || retry.isLayoutRequested() || retry.getHeight() <= 0) return;
+        pendingCoverRetryReveal = null;
+        if (!retry.isShown() || coverCancelledAnswerId.isEmpty()) return;
+        for (String pane : mountedPanes) {
+            if (retry != laneRetryButtons.get(pane)) continue;
+            PaneViews article = paneViews.get(pane);
+            int stateTop = yInScrollContent(article.state);
+            int previewBottom = yInScrollContent(retry) + retry.getHeight();
+            if (article.answer.getVisibility() == View.VISIBLE && article.answer.getLineCount() > 0) {
+                previewBottom = yInScrollContent(article.answer)
+                        + article.answer.getTotalPaddingTop() + article.answer.getLineHeight();
+            }
+            resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(
+                    yInScrollContent(article.card), stateTop, previewBottom, resultsScroll.getHeight()));
+            return;
+        }
     }
 
     private int coverTextHeight(TextView view, int maxLines) {
@@ -1716,7 +1765,7 @@ public final class MainActivity extends Activity {
     }
 
     private void setHeaderCollapse(int scrollY) {
-        float fraction = landscapeLayout || compactImeVisible ? 1f
+        float fraction = landscapeLayout || compactImeVisible || coverCompactMasthead ? 1f
                 : reduceMotionEnabled ? (scrollY > 0 ? 1f : 0f)
                 : NewspaperLayoutDecision.collapseFraction(scrollY, dp(88));
         if (fraction == lastCollapseFraction) return;
@@ -4865,7 +4914,7 @@ public final class MainActivity extends Activity {
         button.setOnClickListener(view -> retryLane(pane, false));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(8);
+        params.topMargin = dp(CoverScreenPolicy.RETRY_TOP_MARGIN_DP);
         // Keep the action next to its state on every card. A long answer must not bury Retry.
         card.addView(button, LaneCardLayout.retryInsertIndex(
                 card.indexOfChild(stateRow), card.getChildCount()), params);
@@ -4879,6 +4928,7 @@ public final class MainActivity extends Activity {
         Map<String, Boolean> ready = readyPanes(data);
         String autoPane = null;
         String autoQuestion = "";
+        String cancelledCoverAnswer = "";
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
             String pane = entry.getKey();
             Button button = entry.getValue();
@@ -4905,6 +4955,11 @@ public final class MainActivity extends Activity {
                 button.setVisibility(View.GONE);
                 continue;
             }
+            if (coverMode && mountedPanes.contains(pane)
+                    && verdict.status == LaneHealth.Status.CANCELLED) {
+                cancelledCoverAnswer = id;
+                if (!id.equals(coverCancelledAnswerId)) pendingCoverRetryReveal = button;
+            }
             button.setVisibility(View.VISIBLE);
             setIfChanged(button, getString(verdict.garbled ? R.string.answer_garbled
                     : verdict.status == LaneHealth.Status.STUCK
@@ -4920,6 +4975,7 @@ public final class MainActivity extends Activity {
                 autoQuestion = question;
             }
         }
+        coverCancelledAnswerId = cancelledCoverAnswer;
         if (autoPane != null && !acting && visible) {
             laneHealth.markAutoRetried(autoPane, autoQuestion);
             retryLane(autoPane, true);
@@ -7801,7 +7857,7 @@ public final class MainActivity extends Activity {
         }
         int bottom = NotesSheet.contentBottomPad(notesH, summaryH, collapsedDockReserve());
         if (content != null) {
-            content.setPadding(dp(12), dp(4), dp(12), bottom);
+            content.setPadding(dp(12), dp(4), dp(12), coverDockInResults() ? 0 : bottom);
         }
         if (resultsScroll != null) {
             resultsScroll.setClipToPadding(true);
@@ -7811,8 +7867,39 @@ public final class MainActivity extends Activity {
         applyScreenBottomReserve();
     }
 
+    private boolean coverDockInResults() {
+        return coverMode && bottomDock != null && bottomDock.getParent() != notesOverlayHost();
+    }
+
+    private void updateCoverDock(int available, int chrome, int laneMin) {
+        if (bottomDock == null || summaryCard.getParent() != bottomDock) return;
+        int summaryHeight = CoverScreenPolicy.pinnedSummaryHeight(available, chrome, laneMin,
+                notesCollapsedH(), summaryMinPx(), dp(NotesSheet.SUMMARY_MAX_COVER_DP));
+        boolean inline = summaryHeight == 0;
+        if (inline == coverDockInResults() && coverPinnedSummaryPx == summaryHeight) return;
+        coverPinnedSummaryPx = summaryHeight;
+        if (inline != coverDockInResults()) {
+            detach(bottomDock);
+            if (inline) {
+                ViewGroup content = findViewById(R.id.content);
+                content.addView(bottomDock, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else {
+                notesOverlayHost().addView(bottomDock, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM));
+            }
+        }
+        ViewGroup.LayoutParams params = summaryCard.getLayoutParams();
+        params.height = summaryCapPx();
+        summaryCard.setLayoutParams(params);
+        summaryText.setMaxHeight(params.height);
+        applyResultsContentPadding();
+    }
+
     /** Keep the Ask box and results above the collapsed Notes tab + Summary bar. */
     private int summaryCapPx() {
+        if (coverMode && coverPinnedSummaryPx > 0) return coverPinnedSummaryPx;
         return dp(NotesSheet.summaryMaxDp(coverMode, landscapeLayout, summaryExpanded));
     }
 
@@ -7828,6 +7915,8 @@ public final class MainActivity extends Activity {
     private int collapsedDockReserve() {
         // A dock stepped aside while typing (INVISIBLE) keeps its reserve: the page never jumps.
         if (bottomDock == null || bottomDock.getVisibility() == View.GONE) return 0;
+        if (coverDockInResults()) return 0;
+        if (coverMode && coverPinnedSummaryPx > 0) return notesCollapsedH() + coverPinnedSummaryPx;
         int summaryH = 0;
         if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
                 && summaryCard.getParent() == bottomDock) {
@@ -8136,7 +8225,7 @@ public final class MainActivity extends Activity {
     }
 
     private void applyBottomDockInsets(int left, int right, int bottom) {
-        if (bottomDock == null) return;
+        if (bottomDock == null || coverDockInResults()) return;
         ViewGroup.LayoutParams raw = bottomDock.getLayoutParams();
         if (!(raw instanceof ViewGroup.MarginLayoutParams)) return;
         ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) raw;
