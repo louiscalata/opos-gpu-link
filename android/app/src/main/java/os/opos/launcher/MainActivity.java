@@ -4093,6 +4093,7 @@ public final class MainActivity extends Activity {
                 typography.tabular(note);
                 note.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
                 applyTone(note);
+                keepTone(note);
                 container.addView(note, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -4112,6 +4113,8 @@ public final class MainActivity extends Activity {
             int color = parseHex(palette.colorForTone(TonightRows.tone(row, lane)));
             label.setTextColor(color);
             value.setTextColor(color);
+            keepTone(label);
+            keepTone(value);
             line.addView(label, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
@@ -6807,6 +6810,7 @@ public final class MainActivity extends Activity {
         TextView stateView = stateText(lane.state);
         typography.tabular(stateView);
         applyTone(stateView);
+        keepTone(stateView);
         card.addView(stateView);
         if (lane.truncated) {
             TextView excerpt = stateText(getString(R.string.history_answer_shortened));
@@ -6851,6 +6855,7 @@ public final class MainActivity extends Activity {
         if (!saved.sourceId.isEmpty()) {
             TextView linked = stateText(getString(R.string.history_linked_refresh));
             linked.setTextColor(themeColor(R.color.you_asked_label));
+            keepTone(linked);
             page.addView(linked);
         }
         Button refresh = outlineButton(getString(R.string.history_refresh));
@@ -7510,6 +7515,7 @@ public final class MainActivity extends Activity {
         if (view instanceof TextView
                 && view != status && view != error && view != tonightProvenance
                 && view != pairingCountdown
+                && view.getTag(R.id.keeps_tone) == null
                 && (paneViews == null || !isPaneStateOrKicker(view))) {
             ((TextView) view).setTextColor(ink);
         }
@@ -7519,6 +7525,10 @@ public final class MainActivity extends Activity {
                 recolorChrome(group.getChildAt(i), paper, ink, label);
             }
         }
+    }
+
+    private static void keepTone(TextView view) {
+        view.setTag(R.id.keeps_tone, Boolean.TRUE);
     }
 
     private boolean isPaneStateOrKicker(View view) {
