@@ -1407,14 +1407,14 @@ class DataDirAndBundle(unittest.TestCase):
             self.assertEqual(a.data_dir(), a.HERE)
         with patch.dict(os.environ, {"OPOS_GPU_LINK_HOME": "/tmp/x"}):
             self.assertEqual(a.data_dir(), Path("/tmp/x"))
-        with patch.dict(os.environ), patch.object(a.sys, "frozen", True, create=True), patch("platform.system", return_value="Darwin"):
+        with patch.dict(os.environ), patch("gpu_link_paths.FROZEN", True), patch("platform.system", return_value="Darwin"):
             os.environ.pop("OPOS_GPU_LINK_HOME", None)
             self.assertIn("Application Support", str(a.data_dir()))
-        with patch.dict(os.environ, {"LOCALAPPDATA": "/tmp/local"}), patch.object(a.sys, "frozen", True, create=True), \
+        with patch.dict(os.environ, {"LOCALAPPDATA": "/tmp/local"}), patch("gpu_link_paths.FROZEN", True), \
                 patch("platform.system", return_value="Windows"):
             os.environ.pop("OPOS_GPU_LINK_HOME", None)
             self.assertEqual(a.data_dir(), Path("/tmp/local/OPOS/GPU Link"))
-        with patch.dict(os.environ, {"XDG_DATA_HOME": "/tmp/xdg"}), patch.object(a.sys, "frozen", True, create=True), \
+        with patch.dict(os.environ, {"XDG_DATA_HOME": "/tmp/xdg"}), patch("gpu_link_paths.FROZEN", True), \
                 patch("platform.system", return_value="Linux"):
             os.environ.pop("OPOS_GPU_LINK_HOME", None)
             self.assertEqual(a.data_dir(), Path("/tmp/xdg/opos-gpu-link"))

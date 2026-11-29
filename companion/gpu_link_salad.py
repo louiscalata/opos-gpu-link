@@ -19,8 +19,7 @@ per runtime. OPOS_GPU_LINK_SALAD_BIN and OPOS_GPU_LINK_SALAD_MODEL override the
 files. The judge runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0).
 The scoring function accepts an explicit judge.
 """
-import hashlib, os, re, subprocess, tempfile, threading
-
+import hashlib, logging, os, re, subprocess, tempfile, threading
 from pathlib import Path
 
 from gpu_link_paths import data_dir
@@ -54,7 +53,15 @@ def _threads():
 
 def _find_binary(runtime_dir, server_binary=None):
     if server_binary is not None:
-        return str(Path(server_binary).with_name(BINARY_NAME))
+        sibling = Path(server_binary).with_name(BINARY_NAME)
+        if sibling.is_file() and os.access(sibling, os.X_OK):
+            return str(sibling)
+        if _find_binary(runtime_dir):
+            logging.warning(
+                "Word-salad checks are off. Put %s beside the selected llama-server "
+                "or set OPOS_GPU_LINK_SALAD_BIN to a compatible executable.", BINARY_NAME,
+            )
+        return None
     for root, dirs, files in os.walk(runtime_dir):
         dirs.sort()
         path = os.path.join(root, BINARY_NAME)

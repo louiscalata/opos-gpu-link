@@ -87,9 +87,11 @@ once per runtime. The model comes from
 [bartowski/SmolLM2-135M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF)
 at revision `09816acd` under Apache-2.0.
 
-With a launcher-managed server, put the executable next to the selected
-`llama-server`. With an existing server or the standalone companion, the judge
-searches the runtime folder.
+With a launcher-managed server, automatic discovery checks only beside the
+selected `llama-server`. If the judge executable is elsewhere in the runtime,
+the launcher reports that checks are off and points to
+`OPOS_GPU_LINK_SALAD_BIN`. With an existing server or the standalone companion,
+the judge searches the runtime folder.
 The default runtime is `runtime/` under the GPU Link data folder. On a bundled
 Mac install, that is `~/Library/Application Support/OPOS GPU Link/runtime/`.
 When starting the link through `gpu_link_autosetup.py`, `--data-dir` changes

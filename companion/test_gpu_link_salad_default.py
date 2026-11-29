@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import gpu_link_autosetup as setup
+import gpu_link_autosetup as a
 import gpu_link_salad as salad
 
 
@@ -86,7 +86,7 @@ class SaladDefaultJudge(unittest.TestCase):
                      ["--data-dir", "/unused/data", "--runtime-dir", str(self.runtime)]):
             with self.subTest(argv=argv), self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_HOME="/unused/home"), \
                     patch.dict(salad._DEFAULT, {}, clear=True):
-                salad.configure(setup.arguments(argv).runtime_dir)
+                salad.configure(a.arguments(argv).runtime_dir)
                 judge = salad.default_judge()
                 self.assertEqual(judge.model, str(self.model))
                 self.assertEqual(judge.binary, str(self.binary))
@@ -117,7 +117,18 @@ class SaladDefaultJudge(unittest.TestCase):
             salad.configure(str(self.runtime), str(server))
             self.assertIs(salad.default_judge(), judge)
             salad.configure(self.runtime, server_without_judge)
-            self.assertIsNone(salad.default_judge())
+            with self.assertLogs(level="WARNING") as logs:
+                self.assertIsNone(salad.default_judge())
+            self.assertIn("OPOS_GPU_LINK_SALAD_BIN", logs.output[0])
+
+    def test_external_server_without_sibling_reports_runtime_judge(self):
+        server = self.runtime.parent / "llama-server"
+        server.touch()
+        with self.pin(b"gguf judge"), _env(), self.assertLogs(level="WARNING") as logs:
+            self.assertIsNone(salad.PerplexityJudge.from_env(self.runtime, server))
+        self.assertIn("OPOS_GPU_LINK_SALAD_BIN", logs.output[0])
+        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD_BIN=str(self.binary)):
+            self.assertEqual(salad.PerplexityJudge.from_env(self.runtime, server).binary, str(self.binary))
 
     def test_only_one_empty_env_var_keeps_that_part_off(self):
         with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD_BIN=""):

@@ -4,6 +4,8 @@ import platform
 import sys
 from pathlib import Path
 
+FROZEN = bool(getattr(sys, "frozen", False))
+
 
 def data_dir() -> Path:
     """Where downloads and logs live. Next to the script when run from source;
@@ -11,7 +13,7 @@ def data_dir() -> Path:
     env = os.environ.get("OPOS_GPU_LINK_HOME")
     if env:
         return Path(env)
-    if not getattr(sys, "frozen", False):
+    if not FROZEN:
         return Path(__file__).resolve().parent
     system = platform.system()
     if system == "Darwin":

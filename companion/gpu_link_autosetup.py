@@ -44,13 +44,12 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
 
-FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(__file__).resolve().parent
 RESOURCES = Path(getattr(sys, "_MEIPASS", HERE))  # where PyInstaller unpacks bundled files
 sys.path.insert(0, str(HERE))
 import gpu_link_discover  # noqa: E402
 import gpu_link_pins as pins  # noqa: E402
-from gpu_link_paths import data_dir  # noqa: E402
+from gpu_link_paths import FROZEN, data_dir  # noqa: E402
 
 try:
     from gpu_link_health import FallbackPlan, Model, Watchdog, PROTECTED_PORTS, PROTECTED_PIDS, watchdog_enabled

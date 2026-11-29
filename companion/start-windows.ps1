@@ -3,10 +3,16 @@ $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 function Find-Python($command, $commandArgs, $showFailure = $false) {
   $ErrorActionPreference = "Continue"
-  $candidate = Get-Command $command -CommandType Application,ExternalScript -ErrorAction SilentlyContinue
+  if ($command -match '[/\\]') {
+    $file = Get-Item -LiteralPath $command -ErrorAction SilentlyContinue
+    if ($file -is [System.IO.FileInfo]) { $candidate = $file.FullName }
+  } else {
+    $candidate = Get-Command $command -CommandType Application,ExternalScript -ErrorAction SilentlyContinue
+  }
   if (-not $candidate) { return }
+  $global:LASTEXITCODE = 0
   $output = & $candidate @commandArgs -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>&1
-  if ($LASTEXITCODE -eq 0) { return $candidate }
+  if ($? -and $LASTEXITCODE -eq 0) { return $candidate }
   if ($showFailure) { $output | ForEach-Object { Write-Host $_ } }
 }
 

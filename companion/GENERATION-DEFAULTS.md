@@ -1,7 +1,8 @@
 # Generation defaults
 
 These generation defaults aim to reduce repetition and incoherent output.
-Use them as a starting point for tuning. Output can still contain factual errors.
+Use them as a starting point for tuning. They have no per-model benchmark
+validation or vendor endorsement. Output can still contain factual errors.
 Every pinned model in `gpu_link_pins.py`, including the RX 580 catalog,
 resolves to a named preset.
 The companion matches local model filenames case-insensitively and uses

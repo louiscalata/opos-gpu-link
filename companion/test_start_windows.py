@@ -43,6 +43,7 @@ class WindowsPythonSelection(unittest.TestCase):
             (1, 0, "", 0, "selected python"),
             (1, 1, "", 1, "GPU Link needs Python 3.10"),
             (0, 0, "override.ps1", 0, "selected override"),
+            (0, 0, "python [local].ps1", 0, "selected override"),
             (0, 0, "missing.ps1", 1, "missing.ps1"),
             (0, 0, "unsupported.ps1", 1, "unsupported.ps1"),
         )
@@ -73,8 +74,13 @@ class WindowsPythonSelection(unittest.TestCase):
                 (root / "override.ps1").write_text(
                     'if ($args[0] -eq "-B") { Write-Output "selected override" }\nexit 0\n'
                 )
+                (root / "python [local].ps1").write_text(
+                    'if ($args[0] -eq "-B") { Write-Output "selected override" }\n'
+                    'else { & $env:TEST_PYTHON @args }\n'
+                )
                 (root / "unsupported.ps1").write_text('Write-Error "override probe failed"\nexit 1\n')
-                env = dict(os.environ, PATH=directory, OPOS_GPU_LINK_PYTHON=str(root / override) if override else "")
+                env = dict(os.environ, PATH=directory, TEST_PYTHON=sys.executable,
+                           OPOS_GPU_LINK_PYTHON=str(root / override) if override else "")
                 result = subprocess.run(
                     [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher)],
                     env=env, capture_output=True, text=True, timeout=60,
