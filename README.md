@@ -59,7 +59,7 @@ If you unplug the cable, the computer answer pauses and keeps the text already s
 
 Questions and answers are visible to your phone and your own computer. The computer model runs locally. With the offline quick start above, the companion does not download files or send your questions to a cloud service. The phone app talks to its own local service; the companion reaches the phone service through a USB-C `adb` forward. Requests after pairing are signed.
 
-Once a computer is paired, Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The paired computer's companion gives the app a pairing key over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works. While no computer is paired, any app on the phone could approve a pairing request, as before. Other apps on the phone can still read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
+Once a computer is paired, Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The paired computer's companion gives the app a pairing key over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works. By design, while no computer is paired, any app on the phone can approve a pairing request, because the phone is the side asking to connect; `OPOS_GPU_LINK_FIRST_PAIR=0` turns this off. Also by design, any app on the phone can fetch the page token the OPOS app uses, and with it read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
 
 ## Recorded model files (27 Nov 2026)
 

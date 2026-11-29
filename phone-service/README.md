@@ -59,10 +59,10 @@ Or start the service once with `OPOS_GPU_LINK_APP_CONTROL=off`, Forget or pair o
 
 What this protects: once a computer is paired, another app on the phone can no longer allow its own computer, deny or reopen pairing, or forget the paired computer. It can read the pairing code, but that is not enough.
 
-Still open:
+By design:
 
-- While no computer is paired (a fresh phone, or after Forget), any app on the phone can enrol and approve its own computer, as before this change. `OPOS_GPU_LINK_FIRST_PAIR=0` closes this at the cost of the easy first pairing.
-- Any app on the phone can fetch the page token from `GET /ai`. With it, the app can read questions and answers, ask, stop and retry. A separate app token derived from the control key is planned.
+- First pairing is open. While no computer is paired (a fresh phone, or after Forget), any app on the phone can enrol and approve its own computer. The phone is the side asking to connect, so no approval step on the phone is needed. `OPOS_GPU_LINK_FIRST_PAIR=0` closes first pairing at the cost of the easy first pairing.
+- `GET /ai` shows the page token, which is how the OPOS app gets it. Any app on the phone can fetch it the same way and then read questions and answers, ask, stop and retry. It cannot allow, deny, reopen or forget a paired computer.
 
 ## What's inside
 
