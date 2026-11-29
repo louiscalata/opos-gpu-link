@@ -248,7 +248,7 @@ public final class MainActivity extends Activity {
     private boolean pairingTimedOut;
     private String pairingActionMessage = "";
     private boolean pairingActionError;
-    private String pairingFailure = "";
+    private final PairingFailure pairingFailure = new PairingFailure();
     private int lastPairingProblem;
     private TextView phoneState, phoneAnswer, gpuHeading, gpuState, gpuAnswer;
     private LinearLayout tonightRows;
@@ -482,7 +482,7 @@ public final class MainActivity extends Activity {
         stop.setOnClickListener(view -> stopAnswers());
         retry.setOnClickListener(view -> retryFailed());
         reconnect.setOnClickListener(view -> {
-            pairingFailure = "";
+            pairingFailure.clear();
             setIfChanged(error, "");
             setMainStatus(getString(R.string.connecting));
             reconnect.setEnabled(false);
@@ -2383,7 +2383,6 @@ public final class MainActivity extends Activity {
                     SystemClock.elapsedRealtime());
         }
         reconcileUncertain(data);
-        setIfChanged(error, pairingFailure);
         JSONObject link = gpu.optJSONObject("link");
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         String label = pcLabel(gpu);
@@ -2414,8 +2413,9 @@ public final class MainActivity extends Activity {
         }
         reconcileLatestRequest(data);
         if (!displayPinned) syncModelViews(data);
-        if (askRecovery.unresolved()) error.setText(R.string.answer_ack_uncertain);
-        else if (anyMissingIdExpired()) error.setText(R.string.answer_id_missing);
+        setIfChanged(error, pairingFailure.errorLine(askRecovery.unresolved()
+                ? getString(R.string.answer_ack_uncertain)
+                : anyMissingIdExpired() ? getString(R.string.answer_id_missing) : ""));
         latestQuestion = latestRequestedPanes.isEmpty()
                 ? chooseQuestion(data) : lastSubmittedQuestion;
         latestQuestion = FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion);
@@ -2864,6 +2864,7 @@ public final class MainActivity extends Activity {
         pairingActionMessage = "";
         pairingActionError = false;
         lastPairingProblem = 0;
+        pairingFailure.clear();
     }
 
     private void renderPairing(JSONObject link) {
@@ -2974,10 +2975,7 @@ public final class MainActivity extends Activity {
             String finalProblem = pairingTimedOut ? getString(R.string.pairing_expired)
                     : !rejectedPairingCode.isEmpty() ? getString(R.string.pairing_code_mismatch)
                     : pairingActionError ? pairingActionMessage : "";
-            if (!finalProblem.isEmpty()) {
-                pairingFailure = finalProblem;
-                setIfChanged(error, finalProblem);
-            }
+            pairingFailure.ended(finalProblem);
             pairingTimedOut = false;
             rejectedPairingCode = "";
             lastPairingCode = "";
@@ -2987,7 +2985,7 @@ public final class MainActivity extends Activity {
             lastPairingProblem = 0;
         }
         if (becamePending) {
-            pairingFailure = "";
+            pairingFailure.clear();
             hideKeyboard();
             applyPairingTypography();
             TextView pairingHeader = findViewById(R.id.pairing_header);
@@ -4956,8 +4954,8 @@ public final class MainActivity extends Activity {
         stopWaitingForId = false;
         laneRetryRebind.put(pane, oldId);
         handler.removeCallbacks(poll);
-        pairingFailure = "";
-        setIfChanged(error, "");
+        pairingFailure.retried(automatic);
+        setIfChanged(error, pairingFailure.text());
         updateButtons();
         network.execute(() -> {
             try {
@@ -5440,7 +5438,7 @@ public final class MainActivity extends Activity {
         }
         acting = true;
         handler.removeCallbacks(poll);
-        pairingFailure = "";
+        pairingFailure.clear();
         setIfChanged(error, "");
         if (sentQuestion != null) setMainStatus(getString(needsReconcile
                 ? R.string.answer_ack_uncertain : R.string.thinking));
@@ -7189,6 +7187,7 @@ public final class MainActivity extends Activity {
         JSONObject latest = snapshot;
         acting = true;
         handler.removeCallbacks(poll);
+        pairingFailure.clear();
         info.findViewById(R.id.info_forget_pc).setEnabled(false);
         setIfChanged(info.findViewById(R.id.info_forget_error), "");
         styleInfoError(info);
