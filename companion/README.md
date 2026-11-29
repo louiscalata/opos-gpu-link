@@ -88,7 +88,8 @@ once per runtime) and the llama.cpp `llama-perplexity` executable.
 The default runtime is `runtime/` under the GPU Link data folder. On a bundled
 Mac install, that is `~/Library/Application Support/OPOS GPU Link/runtime/`.
 `--data-dir` changes the data folder, and `--runtime-dir` selects the runtime
-directly. The judge runs on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer model keeps the GPU.
+directly. The judge runs on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer
+model keeps the GPU.
 `OPOS_GPU_LINK_SALAD=0` turns it off; `OPOS_GPU_LINK_SALAD_BIN` and
 `OPOS_GPU_LINK_SALAD_MODEL` override the files, and setting them to an empty
 value keeps it off.

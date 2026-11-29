@@ -45,6 +45,21 @@ jobs:
       - name: Run paced soak simulator tests
         run: python3 -B -m unittest discover -s tools -p 'test_*.py' -v
 
+  companion-windows:
+    name: Companion Windows launcher and judge tests
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Run Windows launcher and judge tests
+        working-directory: companion
+        run: python -B -m unittest test_start_windows test_gpu_link_salad_default -v
+
   phone-service:
     name: Phone-service public suite
     runs-on: ubuntu-latest

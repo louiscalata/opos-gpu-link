@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 import os
 import re
 import shutil
@@ -20,28 +21,50 @@ class WindowsPythonSelection(unittest.TestCase):
                 self.assertEqual(result.returncode, expected)
 
     @unittest.skipUnless(POWERSHELL, "PowerShell is unavailable")
-    def test_failed_candidates_fall_through_or_show_install_message(self):
-        for python_status in (0, 1):
-            with self.subTest(python_status=python_status), tempfile.TemporaryDirectory() as directory:
+    def test_launcher_selects_python(self):
+        cases = (
+            (0, 0, "", 0, "selected py"),
+            (1, 0, "", 0, "selected python"),
+            (1, 1, "", 1, "GPU Link needs Python 3.10"),
+            (0, 0, "override.ps1", 0, "selected override"),
+            (0, 0, "missing.ps1", 1, "missing.ps1"),
+            (0, 0, "unsupported.ps1", 1, "unsupported.ps1"),
+        )
+        for py_status, python_status, override, exit_code, message in cases:
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 launcher = root / LAUNCHER.name
                 shutil.copyfile(LAUNCHER, launcher)
-                for name, status in (("py", 1), ("python", python_status)):
+                for name, status in (("py", py_status), ("python", python_status)):
+                    expected = "-3 -B" if name == "py" else "-B"
                     if os.name == "nt":
-                        stub = root / (name + ".cmd")
-                        stub.write_text(f"@echo off\nif %1==-B echo selected\n"
-                                        f"if %1==-c if {status}==1 echo probe failed 1>&2\nexit /b {status}\n")
+                        (root / (name + ".cmd")).write_text(
+                            '@echo off\n'
+                            'if "%1"=="-c" goto probe\n'
+                            'if "%2"=="-c" goto probe\n'
+                            f'if "%*"=="{expected} gpu_link_autosetup.py --offline" echo selected {name}\n'
+                            f'exit /b {status}\n:probe\n'
+                            f'if {status}==1 echo probe failed 1>&2\nexit /b {status}\n'
+                        )
                     else:
                         stub = root / name
-                        stub.write_text(f'#!/bin/sh\n[ "$1" = -B ] && echo selected\n'
-                                        f'[ {status} = 1 ] && echo probe failed >&2\nexit {status}\n')
+                        stub.write_text(
+                            f'#!/bin/sh\ncase "$*" in "{expected} gpu_link_autosetup.py --offline") '
+                            f'echo selected {name};; esac\n'
+                            f'[ {status} = 1 ] && echo probe failed >&2\nexit {status}\n'
+                        )
                         stub.chmod(0o755)
-                env = dict(os.environ, PATH=os.pathsep.join((directory, os.defpath)))
-                env.pop("OPOS_GPU_LINK_PYTHON", None)
+                (root / "override.ps1").write_text(
+                    'if ($args[0] -eq "-B") { Write-Output "selected override" }\nexit 0\n'
+                )
+                (root / "unsupported.ps1").write_text("exit 1\n")
+                env = dict(os.environ, PATH=directory, OPOS_GPU_LINK_PYTHON=str(root / override) if override else "")
                 result = subprocess.run(
                     [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher)],
-                    env=env, capture_output=True, text=True, timeout=15,
+                    env=env, capture_output=True, text=True, timeout=60,
                 )
-                self.assertEqual(result.returncode, python_status, result.stdout + result.stderr)
+                self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
                 self.assertNotIn("probe failed", result.stdout + result.stderr)
-                self.assertIn("selected" if python_status == 0 else "GPU Link needs Python 3.10", result.stdout)
+                self.assertIn(message, result.stdout)
+                if override and exit_code:
+                    self.assertIn("OPOS_GPU_LINK_PYTHON", result.stdout)

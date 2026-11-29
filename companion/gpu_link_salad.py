@@ -17,10 +17,13 @@ On by default when the selected runtime contains the pinned judge model in
 ``runtime/`` under the GPU Link data folder. The model hash is checked once
 per runtime. OPOS_GPU_LINK_SALAD_BIN and OPOS_GPU_LINK_SALAD_MODEL override the
 files. The judge runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0).
-Stdlib only.  Pure function of text + judge; the judge is injectable for tests.
+The scoring function accepts an explicit judge.
 """
 import hashlib, os, re, subprocess, tempfile, threading
 
+from gpu_link_paths import data_dir
+
+BINARY_NAME = "llama-perplexity.exe" if os.name == "nt" else "llama-perplexity"
 REASON = "word_salad"
 HEAD_CHARS = 600
 TAIL_CHARS = 300
@@ -49,11 +52,10 @@ def _threads():
 
 def _find_binary(runtime_dir):
     """First executable llama-perplexity under runtime_dir, in sorted (stable) order."""
-    name = "llama-perplexity.exe" if os.name == "nt" else "llama-perplexity"
     for root, dirs, files in os.walk(runtime_dir):
         dirs.sort()
-        path = os.path.join(root, name)
-        if name in files and os.access(path, os.X_OK):
+        path = os.path.join(root, BINARY_NAME)
+        if BINARY_NAME in files and os.access(path, os.X_OK):
             return path
     return None
 
@@ -160,8 +162,6 @@ def default_judge():
             if enabled():
                 runtime_dir = _DEFAULT.get("runtime_dir")
                 if runtime_dir is None:
-                    from gpu_link_autosetup import data_dir
-
                     runtime_dir = data_dir() / "runtime"
                 judge = PerplexityJudge.from_env(runtime_dir)
             _DEFAULT["j"] = judge

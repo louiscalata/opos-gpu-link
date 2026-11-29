@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""SHA-256 checksums for launcher downloads.
-
-Local models such as Nemotron 3.5 Bolt are supplied separately.
+"""Pinned SHA-256 checksums for launcher downloads.
 
 llama.cpp: the GitHub release digests for tag b12682, each re-computed by downloading the file.
 Platform-tools: Google r37.0.3 zips, hashed here at pin time. Models: Hugging Face LFS object ids (= SHA-256),

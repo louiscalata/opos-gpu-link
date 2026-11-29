@@ -28,7 +28,7 @@ class SaladDefaultJudge(unittest.TestCase):
         self.runtime = Path(self.tmp.name) / "runtime"
         bin_dir = self.runtime / "llama-b1-macos-arm64" / "llama-b1"
         bin_dir.mkdir(parents=True)
-        self.binary = bin_dir / "llama-perplexity"
+        self.binary = bin_dir / ("llama-perplexity.exe" if os.name == "nt" else "llama-perplexity")
         self.binary.write_text("#!/bin/sh\n")
         self.binary.chmod(self.binary.stat().st_mode | stat.S_IXUSR)
         (self.runtime / "salad").mkdir()
@@ -90,8 +90,9 @@ class SaladDefaultJudge(unittest.TestCase):
 
     def test_windows_runtime_finds_the_exe(self):
         binary = self.binary.with_suffix(".exe")
-        self.binary.rename(binary)
-        with self.pin(b"gguf judge"), _env(), patch.object(salad.os, "name", "nt"):
+        if binary != self.binary:
+            self.binary.rename(binary)
+        with self.pin(b"gguf judge"), _env(), patch.object(salad, "BINARY_NAME", binary.name):
             judge = salad.PerplexityJudge.from_env(self.runtime)
         self.assertEqual(judge.binary, str(binary))
 
@@ -114,6 +115,7 @@ class SaladDefaultJudge(unittest.TestCase):
                 self.assertIsNone(salad.PerplexityJudge.from_env(str(self.runtime)))
             sha.assert_not_called()
 
+    @unittest.skipIf(os.name == "nt", "Windows has no executable permission bit")
     def test_a_non_executable_binary_is_skipped(self):
         self.binary.chmod(0o644)
         with self.pin(b"gguf judge"), _env():

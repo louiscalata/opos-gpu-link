@@ -1,9 +1,9 @@
 # Generation defaults
 
-These conservative demo presets reduce garbage; they do not eliminate garbage
-or hallucinations. They are starting points, not measured per-model quality
-results or vendor-recommended benchmark settings. Every pinned model in
-`gpu_link_pins.py`, including the RX 580 catalog, resolves to a named preset.
+These generation defaults aim to reduce repetition and incoherent output.
+Use them as a starting point for tuning. Output can still contain factual errors.
+Every pinned model in `gpu_link_pins.py`, including the RX 580 catalog,
+resolves to a named preset.
 Local model filenames are matched case-insensitively. Unmatched filenames use
 `generic`, including those for Nemotron 3.5 Bolt, AceInstruct 1.5B, and
 Nemotron Mini 4B Instruct listed in the root README.

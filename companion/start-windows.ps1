@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 function Test-Python($command, $commandArgs) {
   $ErrorActionPreference = "Continue"
-  if (-not (Get-Command $command -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
+  if (-not (Get-Command $command -CommandType Application,ExternalScript -ErrorAction SilentlyContinue)) { return $false }
   & $command @commandArgs -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>&1 | Out-Null
   return ($LASTEXITCODE -eq 0)
 }
@@ -11,7 +11,10 @@ function Test-Python($command, $commandArgs) {
 $py = $env:OPOS_GPU_LINK_PYTHON
 $pyArgs = @()
 if ($py) {
-  if (-not (Test-Python $py $pyArgs)) { $py = $null }
+  if (-not (Test-Python $py $pyArgs)) {
+    Write-Host "OPOS_GPU_LINK_PYTHON points to an interpreter that could not run Python 3.10 or newer: $py"
+    exit 1
+  }
 } elseif (Test-Python "py" @("-3")) {
   $py = "py"
   $pyArgs = @("-3")
