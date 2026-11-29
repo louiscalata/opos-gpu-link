@@ -494,12 +494,12 @@ class MainWindowTests(unittest.TestCase):
                 self.assertEqual(app.tk.labels[-3].options["text"], "Time ended")
                 self.assertIsNone(app.tk.labels[-4].pack_options)
                 self.assertIsNone(app.tk.labels[-5].pack_options)
-                self.assertEqual(window.pending_after_count(), 2)
+                self.assertEqual(window.pending_after_count(), 3)
                 window.run_after(750)
                 app.dialog_probes[-1].join(2)
                 window.run_after(100)
                 self.assertEqual(idle.call_count, 2)
-                self.assertEqual(window.pending_after_count(), 1)
+                self.assertEqual(window.pending_after_count(), 2)
                 window.run_after(5000)
 
         root.wait_window = wait_window
@@ -522,6 +522,67 @@ class MainWindowTests(unittest.TestCase):
             finally:
                 app.running = False
                 app.connect_thread.join(2)
+
+    def test_unplug_and_replug_during_expiry_refreshes_window_and_allows_retry(self):
+        app, root, _ = self.window_app()
+        app.tk = DialogTk()
+        app.granted = True
+        now = [60.0]
+        app.clock = lambda: now[0]
+        pc = SimpleNamespace(label="fixture", key=b"x" * link.proto.KEY_BYTES)
+
+        def wait_window(window):
+            window.run_after(750)
+            app.dialog_probes[-1].join(2)
+            window.run_after(100)
+            self.assertEqual(app.tk.labels[-1].options["text"], link.PAIRING_EXPIRED)
+            window.run_after(100)
+            now[0] += 1
+            window.run_after(100)
+            self.assertEqual(app.detached_at, 61.0)
+            now[0] += 1
+            window.run_after(100)
+            self.assertIsNone(app.detached_at)
+            self.assertGreaterEqual(refresh.call_count, 2)
+            window.run_after(5000)
+
+        root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
+                patch.object(link, "authenticated_idle", return_value=False), \
+                patch.object(app, "link_present", return_value=True), \
+                patch.object(app, "_window_liveness", side_effect=[
+                    (True, False, False, None), (False, False, False, None),
+                    (True, False, False, None)]), \
+                patch.object(app, "_refresh_main_window", wraps=app._refresh_main_window) as refresh, \
+                patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
+                    lambda: app.wait_for_phone_allow(pc, 60.0))):
+            app._start_window_connect(False)
+            try:
+                app.events.put(app.events.get(timeout=1))
+                app.tick()
+            finally:
+                app.connect_thread.join(2)
+        app.tick()
+        self.assertFalse(app.blocked_until_detach)
+        self.assertEqual(app.status.get(), link.USB_LINK_UNVERIFIED)
+        now[0] = app.next_try
+        with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                patch.object(app, "_start_window_connect") as reconnect:
+            app.tick()
+        reconnect.assert_called_once_with(False)
+
+    def test_queued_preflight_at_grant_deadline_does_not_run(self):
+        app, _, _ = self.window_app()
+        app.granted = True
+        app.detached_at = 100.0
+        app.clock = lambda: 220.0
+        app.events.put(app._start_preflight)
+        with patch.object(app, "_window_liveness", return_value=None), \
+                patch.object(link, "model_server_preflight") as preflight:
+            app.tick()
+        self.assertFalse(app.granted)
+        self.assertIsNone(app.preflight_thread)
+        preflight.assert_not_called()
 
     def test_long_unplug_during_connection_setup_needs_fresh_permission(self):
         app, _, _ = self.window_app()
@@ -839,6 +900,7 @@ class MainWindowTests(unittest.TestCase):
             app._start_window_connect(True)
             try:
                 self.assertTrue(entered.wait(1))
+                self.assertFalse(app.connect_thread.daemon)
                 app.stop()
                 app.window_stop_thread.join(2)
                 self.assertFalse(app.cleanup_ok)
@@ -864,6 +926,29 @@ class MainWindowTests(unittest.TestCase):
         finally:
             release.set()
             probe.join(2)
+
+    def test_stop_does_not_report_stopped_with_a_live_usb_probe(self):
+        app, root, _ = self.window_app()
+        entered, release = threading.Event(), threading.Event()
+
+        def authorized():
+            entered.set()
+            release.wait(2)
+            return False
+
+        with patch.object(app.bridge, "authorized", side_effect=authorized), \
+                patch.object(link, "WORKER_STOP_BUDGET", 0.01):
+            app.tick()
+            try:
+                self.assertTrue(entered.wait(1))
+                app.stop()
+                self.assertTrue(app.window_stop_done.wait(1))
+                app._finish_window_stop()
+                self.assertIn("Stop was incomplete", app.status.get())
+                self.assertFalse(root.destroyed)
+            finally:
+                release.set()
+                app.link_probe_thread.join(2)
 
     def test_stopping_disables_actions_and_ignores_late_commands(self):
         app, root, tk = self.window_app()
@@ -980,6 +1065,7 @@ class MainWindowTests(unittest.TestCase):
                     patch.object(link, "WINDOW_STOP_JOIN_BUDGET", 0.01):
                 app.stop()
                 self.assertTrue(entered.wait(1))
+                self.assertFalse(app.window_stop_thread.daemon)
                 app.run()
                 self.assertTrue(app.window_stop_timed_out)
                 self.assertFalse(app.cleanup_ok)

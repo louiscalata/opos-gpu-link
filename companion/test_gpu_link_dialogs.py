@@ -44,6 +44,7 @@ class DialogTests(unittest.TestCase):
         app = SimpleNamespace(
             headless=False, running=True, root=root, tk=tk,
             args=args or SimpleNamespace(), clock=lambda: now[0], dialog_probes=[],
+            dialog_probes_lock=threading.Lock(), connect_thread=None, connect_detachments=0,
             link_present=lambda: attached[0] if attached else True,
             _dialog_probe=lambda lifetime, probe, completed, **_: completed(probe()),
         )
@@ -380,6 +381,29 @@ class DialogTests(unittest.TestCase):
                     link.Companion.wait_for_phone_allow(app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
                 self.assertEqual(idle.call_count, int(phone_approved))
                 self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+
+    def test_usb_drop_during_final_authentication_reports_usb_retry(self):
+        for headless in (False, True):
+            with self.subTest(headless=headless):
+                attached = [True]
+                tk = FakeTk()
+                app = self.app(SimpleNamespace(wait_window=lambda top: None), tk, [60.0],
+                               attached=attached)
+                app.headless = headless
+                app.status = SimpleNamespace(set=lambda _: None)
+
+                def authenticate(_pc):
+                    attached[0] = False
+                    raise OSError("USB dropped")
+
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link.proto, "code", return_value="123456"), \
+                        patch.object(link, "authenticated_idle", side_effect=authenticate), \
+                        self.assertRaisesRegex(link.RetryLater, link.USB_LINK_UNVERIFIED):
+                    link.Companion.wait_for_phone_allow(
+                        app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
+                if not headless:
+                    self.assertNotIn("Expired", [label.options["text"] for label in tk.labels])
 
     def test_slow_pairing_probe_that_finds_approval_after_expiry_pairs(self):
         now = [0.0]

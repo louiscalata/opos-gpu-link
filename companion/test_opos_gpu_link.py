@@ -501,14 +501,17 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             now = [100.0]
             app = app_fixture(directory, FakeAdb(), now)
             links = []
+            checks = 0
 
             def link_present():
                 links.append(now[0])
-                return not (approved_late and len(links) == 3)
+                return not (approved_late and len(links) == 4)
 
             def signed_status(pc):
+                nonlocal checks
+                checks += 1
                 now[0] = 160.0
-                return approved_late and len(links) == 2
+                return approved_late and checks == 2
 
             app.link_present = link_present
             pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU Mac")
@@ -520,7 +523,7 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
                 else:
                     self.assertFalse(app.wait_for_phone_allow(pc, 160.0))
             self.assertEqual(idle.call_count, 2)
-            self.assertEqual(links, [100.0, 160.0] + [160.0] * approved_late)
+            self.assertEqual(links, [100.0, 160.0, 160.0, 160.0])
 
     def test_headless_phone_allow_checks_once_after_deadline(self):
         self.check_headless_allow_after_deadline(approved_late=False)
