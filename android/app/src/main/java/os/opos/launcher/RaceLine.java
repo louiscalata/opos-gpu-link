@@ -10,9 +10,9 @@ final class RaceLine {
     }
 
     /**
-     * The race headline under the timing card, e.g. "Fastest so far: MacBook · 28.4 s". Only
-     * included lanes that are Done with a measured time count; ties go to the first lane. Same words
-     * as the Summary, so the two never disagree. Empty until a lane qualifies.
+     * The race headline under the timing card rows, e.g. "Fastest so far: MacBook · 28.4 s".
+     * Only included lanes that are Done with a measured time count; ties go to the first lane.
+     * Same words as the Summary, so the two never disagree. Empty until a lane qualifies.
      */
     static String leader(List<NewspaperSummary.Lane> lanes) {
         if (lanes == null || lanes.isEmpty()) {
