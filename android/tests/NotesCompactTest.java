@@ -11,9 +11,8 @@ public final class NotesCompactTest {
         equal(0, NotesCompact.cardMinDp("x"));
         check(!NotesCompact.drawFillerRules(""));
         check(NotesCompact.drawFillerRules("a note"));
-        // One writing line, far under the 160 dp card the empty NOTES used to reserve.
-        check(NotesCompact.editorMinDp("") <= 48);
-        check(NotesCompact.editorMinDp("") >= 32);
+        equal(48, NotesCompact.editorMinDp(""));
+        equal(48, NotesCompact.editorMinDp("a note"));
         equal("Tap to add a note", TestStrings.string("notes_empty_hint"));
         System.out.println("NotesCompactTest: OK");
     }

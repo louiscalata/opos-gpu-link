@@ -23,7 +23,6 @@ final class HeatMeter {
         return UiPalette.Tone.NEUTRAL;
     }
 
-    /** The label format: "● Phone warm"; compact (cover screen) "● warm". */
     static int label(boolean compact) {
         return compact ? R.string.heat_label_compact : R.string.heat_label;
     }

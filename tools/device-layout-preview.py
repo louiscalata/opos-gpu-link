@@ -83,7 +83,7 @@ def cool_heat_label(*, compact: bool) -> str:
     label = strings.findtext(f"string[@name='{label_name}']")
     word = strings.findtext("string[@name='heat_cool']")
     if label is None or word is None:
-        raise RuntimeError("HeatMeter cool label resources are missing")
+        raise RuntimeError("Heat label resources are missing from strings.xml")
     return label.replace("%1$s", word)
 
 

@@ -21,6 +21,7 @@ public final class ResolvedCopyWiringTest {
                 "private void styleDeviceBand(");
         require(render, "deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected, "
                 + "pausedAfterFreshSnapshot, errorState);");
+        require(render, "setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));");
         require(render, "String description = getString(DeviceLayoutPolicy.description(deviceLinkState), "
                 + "devicePhoneName.getText().toString(), name);");
         require(render, "deviceBand.setContentDescription(description);");

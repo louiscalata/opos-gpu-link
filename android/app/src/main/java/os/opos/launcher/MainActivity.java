@@ -193,9 +193,9 @@ public final class MainActivity extends Activity {
     private int expandedMastheadHeightPx;
     private LinearLayout columns;
     private LinearLayout timingCard, notesCard, notesDock, notesTabRow, notesTab, bottomDock;
-    private List<NewspaperSummary.Lane> tonightLanes;
-    /** Race headline under the TONIGHT rows ("Fastest so far: MacBook · 28.4 s"). */
-    private TextView tonightLeader;
+    private List<NewspaperSummary.Lane> timingLanes;
+    /** Race headline under the THIS RUN rows ("Fastest so far: MacBook · 28.4 s"). */
+    private TextView timingLeader;
     /** Design lab (experimental, Settings): a monospace view above the lanes. Off by default. */
     private TextView labView;
     private int labTick;
@@ -250,8 +250,8 @@ public final class MainActivity extends Activity {
     private boolean pairingActionError;
     private int lastPairingProblem;
     private TextView phoneState, phoneAnswer, gpuHeading, gpuState, gpuAnswer;
-    private LinearLayout tonightRows;
-    private TextView tonightKicker, tonightCount, tonightProvenance, tonightTiming,
+    private LinearLayout timingRows;
+    private TextView timingKicker, timingCount, timingProvenance, timingText,
             summaryHeading, summaryText,
             expandedState, expandedWorkingCount, expandedAnswer,
             expandedStatus, expandedTitle, expandedByline;
@@ -1244,28 +1244,28 @@ public final class MainActivity extends Activity {
         chooseModelParams.topMargin = dp(8);
         noSelectionCard.addView(noSelectionButton, chooseModelParams);
         timingCard = box();
-        tonightKicker = labelText(getString(R.string.tonight_label));
-        timingCard.addView(tonightKicker);
-        tonightCount = elapsedText(getString(R.string.tonight_initial_time));
-        timingCard.addView(tonightCount);
-        tonightProvenance = stateText("");
-        typography.tabular(tonightProvenance);
-        timingCard.addView(tonightProvenance);
-        // tonightTiming keeps the plain text for History; tonightRows is what the card shows.
-        tonightTiming = stateText("");
-        tonightTiming.setVisibility(View.GONE);
-        timingCard.addView(tonightTiming);
-        tonightRows = new LinearLayout(this);
-        tonightRows.setOrientation(LinearLayout.VERTICAL);
-        tonightRows.setPadding(0, dp(Space.S), 0, 0);
-        timingCard.addView(tonightRows, new LinearLayout.LayoutParams(
+        timingKicker = labelText(getString(R.string.timing_label));
+        timingCard.addView(timingKicker);
+        timingCount = elapsedText(getString(R.string.timing_initial_time));
+        timingCard.addView(timingCount);
+        timingProvenance = stateText("");
+        typography.tabular(timingProvenance);
+        timingCard.addView(timingProvenance);
+        // timingText keeps the plain text for History; timingRows is what the card shows.
+        timingText = stateText("");
+        timingText.setVisibility(View.GONE);
+        timingCard.addView(timingText);
+        timingRows = new LinearLayout(this);
+        timingRows.setOrientation(LinearLayout.VERTICAL);
+        timingRows.setPadding(0, dp(Space.S), 0, 0);
+        timingCard.addView(timingRows, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        tonightLeader = headingText("");
-        typography.tabular(tonightLeader);
-        tonightLeader.setPadding(0, dp(Space.S), 0, 0);
-        tonightLeader.setVisibility(View.GONE);
-        timingCard.addView(tonightLeader);
-        setTonightTiming(pcWords(R.string.tonight_waiting));
+        timingLeader = headingText("");
+        typography.tabular(timingLeader);
+        timingLeader.setPadding(0, dp(Space.S), 0, 0);
+        timingLeader.setVisibility(View.GONE);
+        timingCard.addView(timingLeader);
+        setTimingRows(pcWords(R.string.timing_waiting));
         notesCard = box();
         notes = new LinedNotesEditText(this);
         notes.setTextColor(themeColor(R.color.newspaper_ink));
@@ -2033,7 +2033,7 @@ public final class MainActivity extends Activity {
         unregisterReceiver(cableReceiver);
         unregisterReceiver(batteryReceiver);
         handler.removeCallbacks(poll);
-        // Keep measured start/duration so TONIGHT does not fall back to dashes
+        // Keep measured start/duration so THIS RUN does not fall back to dashes
         // after a flip, cover switch, or brief background. elapsedRealtime
         // survives process death until reboot; it is persisted in saveLatestRequest.
         snapshot = null;
@@ -2768,7 +2768,7 @@ public final class MainActivity extends Activity {
                 if (!id.isEmpty()) into.put(id, values.optLong(id));
             }
         } catch (JSONException ignored) {
-            // Ignore a corrupt timing cache; TONIGHT will show unmeasured.
+            // Ignore a corrupt timing cache; THIS RUN will show unmeasured.
         }
     }
 
@@ -3245,9 +3245,9 @@ public final class MainActivity extends Activity {
             updateExpanded(article);
         }
         setSummaryReport("");
-        setTonightTiming("");
-        setIfChanged(tonightCount, "—");
-        setIfChanged(tonightProvenance, "");
+        setTimingRows("");
+        setIfChanged(timingCount, "—");
+        setIfChanged(timingProvenance, "");
     }
 
     /**
@@ -3488,7 +3488,7 @@ public final class MainActivity extends Activity {
             }
             lanes.add(new NewspaperSummary.Lane(shortLabel, article.rawAnswer,
                     stateText, duration, finishedAt,
-                    included, article.words, pending, marker, interrupted));
+                    included, article.words, pending, marker, interrupted, pane));
         }
         for (String pane : latestRequestedPanes) {
             JSONObject answer = answerOf(snapshot, pane);
@@ -3499,10 +3499,10 @@ public final class MainActivity extends Activity {
                     || open(answer));
             if (pendingId || pendingAnswer) allClosed = false;
         }
-        setTonightTiming(NewspaperSummary.timing(lanes), lanes);
-        setIfChanged(tonightProvenance, AnswerTimingPolicy.overallLabel(anyInterrupted));
-        applyTone(tonightProvenance);
-        if (questionStartedAtMs <= 0) setIfChanged(tonightCount, "—");
+        setTimingRows(NewspaperSummary.timing(lanes), lanes);
+        setIfChanged(timingProvenance, AnswerTimingPolicy.overallLabel(anyInterrupted));
+        applyTone(timingProvenance);
+        if (questionStartedAtMs <= 0) setIfChanged(timingCount, "—");
         else {
             long elapsed = allClosed && overallElapsedMs >= 0 ? overallElapsedMs
                     : Math.max(0, SystemClock.elapsedRealtime() - questionStartedAtMs);
@@ -3519,7 +3519,7 @@ public final class MainActivity extends Activity {
                 }
                 elapsed = overallElapsedMs;
             }
-            setIfChanged(tonightCount, NewspaperSummary.seconds(elapsed));
+            setIfChanged(timingCount, NewspaperSummary.seconds(elapsed));
         }
         setSummaryReport(NewspaperSummary.report(lanes));
     }
@@ -3587,8 +3587,8 @@ public final class MainActivity extends Activity {
         }
         try {
             historyStore.upsert(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
-                    lastSubmittedQuestion, tonightTiming.getText().toString(),
-                    tonightCount.getText().toString(), lanes, anyInterrupted, sourceId));
+                    lastSubmittedQuestion, timingText.getText().toString(),
+                    timingCount.getText().toString(), lanes, anyInterrupted, sourceId));
         } catch (IllegalArgumentException failure) {
             error.setText(R.string.history_save_failed);
         }
@@ -3947,8 +3947,8 @@ public final class MainActivity extends Activity {
         String frame;
         if (DesignLab.BELTS.equals(mode)) {
             List<DesignLab.Lane> belts = new ArrayList<>();
-            if (tonightLanes != null) {
-                for (NewspaperSummary.Lane lane : tonightLanes) {
+            if (timingLanes != null) {
+                for (NewspaperSummary.Lane lane : timingLanes) {
                     if (!lane.included) continue;
                     belts.add(new DesignLab.Lane(lane.label, lane.words,
                             DesignLab.beltFor(lane.state)));
@@ -4063,14 +4063,14 @@ public final class MainActivity extends Activity {
     }
 
     /** Keep the plain timing text for History and update the aligned two-column list. */
-    private void setTonightTiming(String timing) {
-        setTonightTiming(timing, null);
+    private void setTimingRows(String timing) {
+        setTimingRows(timing, null);
     }
 
-    private void setTonightTiming(String timing, List<NewspaperSummary.Lane> lanes) {
-        tonightLanes = lanes;
-        setIfChanged(tonightTiming, timing);
-        fillTimingRows(tonightRows, timing, lanes);
+    private void setTimingRows(String timing, List<NewspaperSummary.Lane> lanes) {
+        timingLanes = lanes;
+        setIfChanged(timingText, timing);
+        fillTimingRows(timingRows, timing, lanes);
     }
 
     /**
@@ -4078,16 +4078,16 @@ public final class MainActivity extends Activity {
      * same shape are updated in place, so TalkBack focus stays on the row it was on.
      */
     private void fillTimingRows(LinearLayout container, String timing,
-                                 List<NewspaperSummary.Lane> lanes) {
+                                List<NewspaperSummary.Lane> lanes) {
         int maxWords = RaceLine.maxWords(lanes);
-        if (tonightLeader != null && container == tonightRows) {
-            // The leader belongs to the live TONIGHT card only. While a question runs its line
+        if (timingLeader != null && container == timingRows) {
+            // The leader belongs to the live THIS RUN card only. While a question runs its line
             // keeps its space (INVISIBLE), so the answers below do not jump when it appears.
             String leader = lanes == null ? "" : RaceLine.leader(lanes);
-            setIfChanged(tonightLeader, leader.isEmpty() ? " " : leader);
-            tonightLeader.setVisibility(!leader.isEmpty() ? View.VISIBLE
+            setIfChanged(timingLeader, leader.isEmpty() ? " " : leader);
+            timingLeader.setVisibility(!leader.isEmpty() ? View.VISIBLE
                     : lanes == null ? View.GONE : View.INVISIBLE);
-            tonightLeader.setTextColor(parseHex(palette.ink()));
+            timingLeader.setTextColor(parseHex(palette.ink()));
         }
         List<TimingRows.Row> rows = TimingRows.parse(timing);
         List<NewspaperSummary.Lane> rowLanes = TimingRows.matchingLanes(rows, lanes);
@@ -4123,7 +4123,9 @@ public final class MainActivity extends Activity {
             keepColor(label);
             keepColor(value);
             if (TimingRows.focusable(lane)) {
-                String description = RaceLine.rowDescription(row.label, row.value, lane.words);
+                line.setTag(R.id.timing_row_on_focus,
+                        RaceLine.rowDescription(row.label, row.value, lane.words));
+                String description = TimingRows.viewDescription(row, lane);
                 if (!TextUtils.equals(description, line.getContentDescription())) {
                     line.setContentDescription(description);
                 }
@@ -4173,6 +4175,15 @@ public final class MainActivity extends Activity {
         if (focusable) {
             // One TalkBack stop per row that reads the description, not label and time apart.
             line.setScreenReaderFocusable(true);
+            // Read the latest word count on focus without changing the description per word.
+            line.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host,
+                        AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    CharSequence description = (CharSequence) host.getTag(R.id.timing_row_on_focus);
+                    if (description != null) info.setContentDescription(description);
+                }
+            });
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
@@ -6915,7 +6926,7 @@ public final class MainActivity extends Activity {
         page.addView(refresh, refreshParams);
         addThenVersusNow(page, saved);
         LinearLayout timing = savedBox();
-        TextView timingKicker = labelText(getString(R.string.tonight_label));
+        TextView timingKicker = labelText(getString(R.string.timing_label));
         timing.addView(timingKicker);
         TextView timingCount = elapsedText(issue.elapsed);
         timing.addView(timingCount);
@@ -7475,8 +7486,8 @@ public final class MainActivity extends Activity {
         if (summaryText != null) {
             setSummaryReport(summaryText.getText().toString());
         }
-        if (tonightRows != null && tonightTiming != null) {
-            fillTimingRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
+        if (timingRows != null && timingText != null) {
+            fillTimingRows(timingRows, timingText.getText().toString(), timingLanes);
         }
         if (notesTab != null) styleNotesDock();
         for (PaneViews pane : paneViews.values()) {
@@ -7485,7 +7496,7 @@ public final class MainActivity extends Activity {
             applyTone(pane.kicker);
         }
         applyTone(status);
-        if (tonightProvenance != null) applyTone(tonightProvenance);
+        if (timingProvenance != null) applyTone(timingProvenance);
         applyErrorView();
         styleErrorButton(retry, retry != null && retry.getVisibility() == View.VISIBLE);
         if (send != null) stylePrimaryButton(send);
@@ -7558,7 +7569,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (view instanceof TextView
-                && view != status && view != error && view != tonightProvenance
+                && view != status && view != error && view != timingProvenance
                 && view != pairingCountdown
                 && view.getTag(R.id.keeps_color) == null
                 && (paneViews == null || !isPaneStateOrKicker(view))) {
@@ -7646,16 +7657,16 @@ public final class MainActivity extends Activity {
         if (notesTabLabel != null) typography.kicker(notesTabLabel);
         if (summaryHeading != null) typography.headline(summaryHeading, typography.headingSp());
         if (summaryText != null) setSummaryReport(summaryText.getText().toString());
-        if (tonightKicker != null) typography.kicker(tonightKicker);
-        if (tonightCount != null) {
-            typography.headline(tonightCount, ELAPSED_DISPLAY_SP);
-            typography.tabular(tonightCount);
+        if (timingKicker != null) typography.kicker(timingKicker);
+        if (timingCount != null) {
+            typography.headline(timingCount, ELAPSED_DISPLAY_SP);
+            typography.tabular(timingCount);
         }
-        if (tonightProvenance != null) typography.state(tonightProvenance);
-        if (tonightTiming != null) typography.state(tonightTiming);
-        if (tonightLeader != null) {
-            typography.headline(tonightLeader, typography.headingSp());
-            typography.tabular(tonightLeader);
+        if (timingProvenance != null) typography.state(timingProvenance);
+        if (timingText != null) typography.state(timingText);
+        if (timingLeader != null) {
+            typography.headline(timingLeader, typography.headingSp());
+            typography.tabular(timingLeader);
         }
         if (cableBannerTitle != null) typography.headline(cableBannerTitle, typography.headingSp());
         if (cableBannerBody != null) typography.body(cableBannerBody, typography.bodySp());
@@ -7676,10 +7687,10 @@ public final class MainActivity extends Activity {
                 updateWorking(pane);
             }
         }
-        if (tonightRows != null && tonightTiming != null) {
+        if (timingRows != null && timingText != null) {
             // New type sizes need new views, so the rows rebuild.
-            tonightRows.setTag(R.id.timing_rows_shape, null);
-            fillTimingRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
+            timingRows.setTag(R.id.timing_rows_shape, null);
+            fillTimingRows(timingRows, timingText.getText().toString(), timingLanes);
         }
         if (notes != null) typography.body(notes, typography.bodySp());
         if (noSelectionMessage != null) typography.body(noSelectionMessage, typography.bodySp());

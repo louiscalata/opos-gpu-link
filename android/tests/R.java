@@ -33,5 +33,9 @@ final class R {
         static final int heat_hot = 28;
         static final int heat_very_hot = 29;
         static final int heat_too_hot = 30;
+        static final int device_phone_name = 31;
+        static final int heat_description = 32;
+        static final int notes_empty_hint = 33;
+        static final int save_to_notes = 34;
     }
 }
