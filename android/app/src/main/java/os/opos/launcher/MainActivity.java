@@ -960,7 +960,7 @@ public final class MainActivity extends Activity {
 
     private void enableSmoothGrowth(ViewGroup group) {
         if (group == null) return;
-        if (reduceMotionEnabled) {
+        if (!MotionPolicy.animateChanging(group == timingCard, reduceMotionEnabled)) {
             group.setLayoutTransition(null);
             return;
         }
@@ -1242,10 +1242,7 @@ public final class MainActivity extends Activity {
         tonightKicker = labelText(getString(R.string.tonight_label));
         timingCard.addView(tonightKicker);
         tonightCount = elapsedText(getString(R.string.tonight_initial_time));
-        // Full width: the card's CHANGING transition would otherwise animate the bounds
-        // and clip the digits whenever a new value is wider or narrower.
-        timingCard.addView(tonightCount, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        timingCard.addView(tonightCount);
         tonightProvenance = stateText("");
         typography.tabular(tonightProvenance);
         timingCard.addView(tonightProvenance);

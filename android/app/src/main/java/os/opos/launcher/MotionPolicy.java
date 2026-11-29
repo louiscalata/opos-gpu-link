@@ -44,6 +44,15 @@ final class MotionPolicy {
                 || !(animatorScale > 0f) || !(transitionScale > 0f);
     }
 
+    /**
+     * Whether a container animates its children's size changes (LayoutTransition CHANGING).
+     * Never for one whose children are rebuilt on each refresh: while CHANGING runs the container
+     * skips its own layout, so rows rebuilt meanwhile are drawn over stale, animating bounds.
+     */
+    static boolean animateChanging(boolean rebuiltEachRefresh, boolean motionOff) {
+        return !motionOff && !rebuiltEachRefresh;
+    }
+
     /** Animator duration before the system scale; the animator framework applies the scale. */
     static long durationMs(Kind kind, boolean motionOff) {
         return motionOff ? 0 : kind.ms;

@@ -21,6 +21,12 @@ public final class MotionPolicyTest {
                 <= MotionPolicy.durationMs(MotionPolicy.Kind.EXPAND, false));
         check(LaneCardLayout.GROW_MS == MotionPolicy.Kind.GROW.ms);
 
+        // Cards animate size changes, except the timing card, whose rows are rebuilt each refresh.
+        check(MotionPolicy.animateChanging(false, false));
+        check(!MotionPolicy.animateChanging(true, false));
+        check(!MotionPolicy.animateChanging(false, true));
+        check(!MotionPolicy.animateChanging(true, true));
+
         // Handler delays follow the developer-options scale by hand.
         equal(180, MotionPolicy.wallClockMs(180, 1f));
         equal(90, MotionPolicy.wallClockMs(180, 0.5f));
