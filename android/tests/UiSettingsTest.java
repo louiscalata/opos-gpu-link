@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class UiSettingsTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         Memory store = new Memory();
         UiSettings settings = new UiSettings(store);
         equal(TypeChoice.DEFAULT, settings.typography().id);
@@ -43,10 +43,13 @@ public final class UiSettingsTest {
 
         equal("Newspaper type", TypeChoice.caption("H5+S5+B5"));
         equal("", TypeChoice.caption("H7+S7+B7"));
-        equal("dark", UiSettings.themeCaption(UiSettings.THEME_DARK, "dark", "light", "system"));
-        equal("light", UiSettings.themeCaption(UiSettings.THEME_LIGHT, "dark", "light", "system"));
-        equal("system", UiSettings.themeCaption(UiSettings.THEME_SYSTEM, "dark", "light", "system"));
-        equal("dark", UiSettings.themeCaption("sepia", "dark", "light", "system"));
+        equal(R.string.settings_theme_dark, UiSettings.themeCaption(UiSettings.THEME_DARK));
+        equal(R.string.settings_theme_light, UiSettings.themeCaption(UiSettings.THEME_LIGHT));
+        equal(R.string.settings_theme_system, UiSettings.themeCaption(UiSettings.THEME_SYSTEM));
+        equal(R.string.settings_theme_dark, UiSettings.themeCaption("sepia"));
+        equal("Dark (default)", TestStrings.string("settings_theme_dark"));
+        equal("Light", TestStrings.string("settings_theme_light"));
+        equal("Follow system", TestStrings.string("settings_theme_system"));
         check(TypeChoice.defaults().isDefault());
         check(TypeChoice.OPTIONS.size() == 1);
         // Design lab is off unless chosen, and an unknown stored value reads as off.

@@ -1,11 +1,5 @@
 package os.opos.launcher;
 
-import java.nio.file.Path;
-import javax.xml.parsers.DocumentBuilderFactory;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
-
 public final class HeatMeterTest {
     public static void main(String[] args) throws Exception {
         check(HeatMeter.cool(0) && HeatMeter.cool(1), "0 and 1 are cool");
@@ -34,11 +28,10 @@ public final class HeatMeterTest {
                 equal(UiPalette.Tone.NEUTRAL, HeatMeter.tone(status));
             }
         }
-        Document strings = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
-                Path.of("app/src/main/res/values/strings.xml").toFile());
-        String[] words = array(strings, "heat_words");
-        String label = string(strings, "heat_label");
-        String compact = string(strings, "heat_label_compact");
+        String[] words = TestStrings.array("heat_words");
+        equal(5, words.length);
+        String label = TestStrings.string("heat_label");
+        String compact = TestStrings.string("heat_label_compact");
         equal("● Phone cool", String.format(label, HeatMeter.word(0, words)));
         equal("● Phone cool", String.format(label, HeatMeter.word(1, words)));
         equal("● Phone warm", String.format(label, HeatMeter.word(2, words)));
@@ -55,30 +48,8 @@ public final class HeatMeterTest {
         equal("", HeatMeter.word(-1, words));
         equal("", HeatMeter.word(9, words));
         equal("Phone is hot",
-                String.format(string(strings, "heat_description"), HeatMeter.word(3, words)));
+                String.format(TestStrings.string("heat_description"), HeatMeter.word(3, words)));
         System.out.println("HeatMeterTest OK");
-    }
-
-    private static String string(Document strings, String name) {
-        NodeList nodes = strings.getElementsByTagName("string");
-        for (int i = 0; i < nodes.getLength(); i++) {
-            Element element = (Element) nodes.item(i);
-            if (name.equals(element.getAttribute("name"))) return element.getTextContent();
-        }
-        throw new AssertionError("Missing string: " + name);
-    }
-
-    private static String[] array(Document strings, String name) {
-        NodeList arrays = strings.getElementsByTagName("string-array");
-        for (int i = 0; i < arrays.getLength(); i++) {
-            Element element = (Element) arrays.item(i);
-            if (!name.equals(element.getAttribute("name"))) continue;
-            NodeList items = element.getElementsByTagName("item");
-            String[] values = new String[items.getLength()];
-            for (int j = 0; j < values.length; j++) values[j] = items.item(j).getTextContent();
-            return values;
-        }
-        throw new AssertionError("Missing string-array: " + name);
     }
 
     private static void equal(Object expected, Object actual) {

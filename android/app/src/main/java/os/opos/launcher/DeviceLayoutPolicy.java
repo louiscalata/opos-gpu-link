@@ -56,8 +56,29 @@ final class DeviceLayoutPolicy {
         return LinkState.WAITING;
     }
 
+    static int linkLabel(LinkState state) {
+        switch (state) {
+            case CONNECTED: return R.string.device_link_connected;
+            case CABLE_OUT: return R.string.device_link_cable_out;
+            case PAUSED: return R.string.device_link_paused;
+            case ERROR: return R.string.device_link_error;
+            default: return R.string.device_link_waiting;
+        }
+    }
+
+    /** TalkBack sentence for the band; formats with the phone name, then the computer name. */
+    static int description(LinkState state) {
+        switch (state) {
+            case CONNECTED: return R.string.device_band_connected;
+            case CABLE_OUT: return R.string.device_band_cable_out;
+            case PAUSED: return R.string.device_band_paused;
+            case ERROR: return R.string.device_band_error;
+            default: return R.string.device_band_waiting;
+        }
+    }
+
     static String phoneName(String configured, String model, String fallback) {
-        // Samsung's SM-F741 family is the Galaxy Z Flip6 used for the demo.
+        // Samsung's SM-F741 family is the Galaxy Z Flip 6.
         if (model != null && model.trim().regionMatches(true, 0, "SM-F741", 0, 7)) {
             return "Galaxy Z Flip 6";
         }

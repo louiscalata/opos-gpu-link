@@ -3702,30 +3702,9 @@ public final class MainActivity extends Activity {
         }
         setIfChanged(devicePhoneName, DeviceLayoutPolicy.phoneName(configuredName, Build.MODEL,
                 getString(R.string.device_phone_name)));
-        deviceBand.setContentDescription(deviceBandDescription(
+        deviceBand.setContentDescription(getString(DeviceLayoutPolicy.description(deviceLinkState),
                 devicePhoneName.getText().toString(),
-                ComputerWords.title(ComputerWords.current()), deviceLinkState));
-    }
-
-    private String deviceLinkLabel(DeviceLayoutPolicy.LinkState state) {
-        switch (state) {
-            case CONNECTED: return getString(R.string.device_link_connected);
-            case CABLE_OUT: return getString(R.string.device_link_cable_out);
-            case PAUSED: return getString(R.string.device_link_paused);
-            case ERROR: return getString(R.string.device_link_error);
-            default: return getString(R.string.device_link_waiting);
-        }
-    }
-
-    private String deviceBandDescription(String phone, String computer,
-                                         DeviceLayoutPolicy.LinkState state) {
-        switch (state) {
-            case CONNECTED: return getString(R.string.device_band_connected, phone, computer);
-            case CABLE_OUT: return getString(R.string.device_band_cable_out, phone, computer);
-            case PAUSED: return getString(R.string.device_band_paused, phone, computer);
-            case ERROR: return getString(R.string.device_band_error, phone, computer);
-            default: return getString(R.string.device_band_waiting, phone, computer);
-        }
+                ComputerWords.title(ComputerWords.current())));
     }
 
     private void applyDeviceBandMode() {
@@ -3771,9 +3750,9 @@ public final class MainActivity extends Activity {
         deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected,
                 pausedAfterFreshSnapshot, errorState);
         setIfChanged(deviceComputerName, name);
-        setIfChanged(deviceLink, deviceLinkLabel(deviceLinkState));
-        String description = deviceBandDescription(
-                devicePhoneName.getText().toString(), name, deviceLinkState);
+        setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
+        String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
+                devicePhoneName.getText().toString(), name);
         if (!TextUtils.equals(deviceBand.getContentDescription(), description)) {
             deviceBand.setContentDescription(description);
         }
@@ -7723,10 +7702,7 @@ public final class MainActivity extends Activity {
         String[] themes = {UiSettings.THEME_DARK, UiSettings.THEME_LIGHT, UiSettings.THEME_SYSTEM};
         for (String id : themes) {
             boolean selected = id.equals(currentTheme);
-            LinearLayout row = optionRow(UiSettings.themeCaption(id,
-                    getString(R.string.settings_theme_dark),
-                    getString(R.string.settings_theme_light),
-                    getString(R.string.settings_theme_system)), "", selected);
+            LinearLayout row = optionRow(getString(UiSettings.themeCaption(id)), "", selected);
             final String choice = id;
             row.setOnClickListener(view -> {
                 if (!uiSettings.setTheme(choice)) return;
@@ -7750,10 +7726,7 @@ public final class MainActivity extends Activity {
         labList.removeAllViews();
         String current = uiSettings.designLab();
         for (String id : DesignLab.MODES) {
-            LinearLayout row = optionRow(DesignLab.caption(id,
-                    getString(R.string.settings_design_lab_off),
-                    getString(R.string.settings_design_lab_schematic),
-                    getString(R.string.settings_design_lab_belts)), "", id.equals(current));
+            LinearLayout row = optionRow(getString(DesignLab.caption(id)), "", id.equals(current));
             final String choice = id;
             row.setOnClickListener(view -> {
                 if (!uiSettings.setDesignLab(choice)) return;

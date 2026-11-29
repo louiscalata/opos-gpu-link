@@ -45,10 +45,10 @@ final class DesignLab {
         return OFF.equals(parseMode(mode)) ? OFF : SCHEMATIC;
     }
 
-    static String caption(String mode, String off, String schematic, String belts) {
-        if (SCHEMATIC.equals(mode)) return schematic;
-        if (BELTS.equals(mode)) return belts;
-        return off;
+    static int caption(String mode) {
+        if (SCHEMATIC.equals(mode)) return R.string.settings_design_lab_schematic;
+        if (BELTS.equals(mode)) return R.string.settings_design_lab_belts;
+        return R.string.settings_design_lab_off;
     }
 
     /** A pulled cable only pauses the link while the computer still has work open. */

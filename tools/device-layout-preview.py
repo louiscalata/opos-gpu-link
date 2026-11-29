@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "android/app/src/main/java/os/opos/launcher/DeviceLayoutPolicy.java"
 HEAT_METER = ROOT / "android/app/src/main/java/os/opos/launcher/HeatMeter.java"
 STRINGS_XML = ROOT / "android/app/src/main/res/values/strings.xml"
-MODELS_XML =ROOT / "android/app/src/main/res/layout/models.xml"
+MODELS_XML = ROOT / "android/app/src/main/res/layout/models.xml"
 FONTS = ROOT / "android/app/src/main/res/font"
 
 BLACK = "#000000"

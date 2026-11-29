@@ -62,14 +62,34 @@ public final class DeviceLayoutPolicyTest {
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("", "SM-F741U", "Phone"));
         eq("Pixel", DeviceLayoutPolicy.phoneName("", "Pixel", "Phone"));
         eq("Phone", DeviceLayoutPolicy.phoneName(null, null, "Phone"));
-        Document strings = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
-                Path.of("app/src/main/res/values/strings.xml").toFile());
-        eq("Phone", string(strings, "device_phone_name"));
-        eq("Galaxy Z Flip 6 connected to MacBook Pro by USB-C",
-                String.format(string(strings, "device_band_connected"),
-                        "Galaxy Z Flip 6", "MacBook Pro"));
+        eq("Phone", TestStrings.string("device_phone_name"));
+        DeviceLayoutPolicy.LinkState[] states = {
+            DeviceLayoutPolicy.LinkState.CONNECTED, DeviceLayoutPolicy.LinkState.CABLE_OUT,
+            DeviceLayoutPolicy.LinkState.PAUSED, DeviceLayoutPolicy.LinkState.ERROR,
+            DeviceLayoutPolicy.LinkState.WAITING};
+        int[] labels = {R.string.device_link_connected, R.string.device_link_cable_out,
+            R.string.device_link_paused, R.string.device_link_error, R.string.device_link_waiting};
+        int[] descriptions = {R.string.device_band_connected, R.string.device_band_cable_out,
+            R.string.device_band_paused, R.string.device_band_error, R.string.device_band_waiting};
+        for (int i = 0; i < states.length; i++) {
+            eq(labels[i], DeviceLayoutPolicy.linkLabel(states[i]));
+            eq(descriptions[i], DeviceLayoutPolicy.description(states[i]));
+        }
+        eq("USB-C\\nConnected", TestStrings.string("device_link_connected"));
+        eq("USB-C\\nCable out", TestStrings.string("device_link_cable_out"));
+        eq("USB-C\\nPaused", TestStrings.string("device_link_paused"));
+        eq("USB-C\\nError", TestStrings.string("device_link_error"));
+        eq("USB-C\\nWaiting", TestStrings.string("device_link_waiting"));
+        eq("Galaxy Z Flip 6 connected to MacBook Pro by USB-C", String.format(
+                TestStrings.string("device_band_connected"), "Galaxy Z Flip 6", "MacBook Pro"));
+        eq("Phone and MacBook: cable out",
+                String.format(TestStrings.string("device_band_cable_out"), "Phone", "MacBook"));
+        eq("Phone and MacBook: connection paused",
+                String.format(TestStrings.string("device_band_paused"), "Phone", "MacBook"));
+        eq("Phone and MacBook: connection error",
+                String.format(TestStrings.string("device_band_error"), "Phone", "MacBook"));
         eq("Phone waiting for MacBook over USB-C",
-                String.format(string(strings, "device_band_waiting"), "Phone", "MacBook"));
+                String.format(TestStrings.string("device_band_waiting"), "Phone", "MacBook"));
         Document layout = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
                 Path.of("app/src/main/res/layout/models.xml").toFile());
         eq("wrap_content", height(layout, "device_band"));
@@ -87,15 +107,6 @@ public final class DeviceLayoutPolicyTest {
             }
         }
         throw new AssertionError("Missing layout id: " + id);
-    }
-
-    private static String string(Document strings, String name) {
-        NodeList nodes = strings.getElementsByTagName("string");
-        for (int i = 0; i < nodes.getLength(); i++) {
-            Element element = (Element) nodes.item(i);
-            if (name.equals(element.getAttribute("name"))) return element.getTextContent();
-        }
-        throw new AssertionError("Missing string: " + name);
     }
 
     private static void eq(Object expected, Object actual) {

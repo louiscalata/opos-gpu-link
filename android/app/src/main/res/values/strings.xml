@@ -209,9 +209,9 @@
     <string name="settings_design_lab_off">Off (default)</string>
     <string name="settings_design_lab_schematic">Connection diagram</string>
     <string name="settings_design_lab_belts">Answer progress</string>
-    <string name="notes_empty_hint">Tap to add a note</string>
     <string name="settings_selected">Selected</string>
     <string name="save_to_notes">Save to Notes</string>
+    <string name="notes_empty_hint">Tap to add a note</string>
     <string name="history_refresh">Refresh</string>
     <string name="history_refresh_description">Ask this original question again on the current models</string>
     <string name="history_title">History</string>

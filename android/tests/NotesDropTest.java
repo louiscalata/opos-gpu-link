@@ -1,8 +1,9 @@
 package os.opos.launcher;
 
 public final class NotesDropTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         equal(1000, NotesDrop.LONG_PRESS_MS);
+        equal("Save to Notes", TestStrings.string("save_to_notes"));
         check(NotesDrop.available(true));
         check(!NotesDrop.available(false));
 

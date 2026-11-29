@@ -5,7 +5,7 @@ import java.util.List;
 public final class DesignLabTest {
     private static final String ALLOWED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 \n\r\t.,:;!?()[]{}<>+-=*/_%&|\\'\"`~@#^$·─│┌┐└┘═▶■□╳‖—";
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         equal(List.of(DesignLab.OFF, DesignLab.SCHEMATIC, DesignLab.BELTS), DesignLab.MODES);
         try {
             DesignLab.MODES.set(0, "other");
@@ -18,10 +18,13 @@ public final class DesignLabTest {
         check(DesignLab.parseMode("schematic").equals(DesignLab.SCHEMATIC));
         check(DesignLab.parseMode("belts").equals(DesignLab.BELTS));
 
-        equal("off", DesignLab.caption(DesignLab.OFF, "off", "schematic", "belts"));
-        equal("schematic", DesignLab.caption(DesignLab.SCHEMATIC, "off", "schematic", "belts"));
-        equal("belts", DesignLab.caption(DesignLab.BELTS, "off", "schematic", "belts"));
-        equal("off", DesignLab.caption("hologram", "off", "schematic", "belts"));
+        equal(R.string.settings_design_lab_off, DesignLab.caption(DesignLab.OFF));
+        equal(R.string.settings_design_lab_schematic, DesignLab.caption(DesignLab.SCHEMATIC));
+        equal(R.string.settings_design_lab_belts, DesignLab.caption(DesignLab.BELTS));
+        equal(R.string.settings_design_lab_off, DesignLab.caption("hologram"));
+        equal("Off (default)", TestStrings.string("settings_design_lab_off"));
+        equal("Connection diagram", TestStrings.string("settings_design_lab_schematic"));
+        equal("Answer progress", TestStrings.string("settings_design_lab_belts"));
 
         check(DesignLab.link(Boolean.FALSE, true) == DesignLab.Link.PAUSED);
         check(DesignLab.link(Boolean.TRUE, true) == DesignLab.Link.LIVE);
