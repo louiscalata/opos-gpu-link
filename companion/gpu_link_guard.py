@@ -34,7 +34,7 @@ _ENCODING = re.compile(
 _DECORATION = frozenset("-=*_#~.`|:+ \t\r\n")
 
 
-def _finding(tail: str, final: bool) -> tuple[str, int] | None:
+def _finding(tail: str) -> tuple[str, int] | None:
     """Return the most specific reason and its suspicious offset in a window."""
     findings: list[tuple[int, int, str]] = []
     for match in _ENCODING.finditer(tail):
@@ -96,7 +96,7 @@ def _finding(tail: str, final: bool) -> tuple[str, int] | None:
     return reason, min(finding[0] for finding in findings)
 
 
-def garble_reason(text: str, final: bool = False, max_chars: int = DEFAULT_MAX_CHARS) -> str | None:
+def garble_reason(text: str, *, max_chars: int = DEFAULT_MAX_CHARS) -> str | None:
     """Classify a bounded tail, or a total length over the configured answer cap.
 
     This is suitable for repeated calls with a cumulative answer. To inspect
@@ -104,7 +104,7 @@ def garble_reason(text: str, final: bool = False, max_chars: int = DEFAULT_MAX_C
     """
     if max_chars < 0:
         raise ValueError("max_chars must be nonnegative")
-    finding = _finding(text[-TAIL_WINDOW_CHARS:], final)
+    finding = _finding(text[-TAIL_WINDOW_CHARS:])
     if finding is not None:
         return finding[0]
     return "runaway_length" if len(text) > max_chars else None
@@ -145,7 +145,7 @@ class GuardState:
             chunk = piece[offset:offset + CHECK_CHARS]
             self._pending += chunk
             self._received += len(chunk)
-            finding = _finding(self._pending, False)
+            finding = _finding(self._pending)
             if finding is not None:
                 self.reason, start = finding
                 self.safe_text += self._pending[:start]
@@ -166,7 +166,7 @@ class GuardState:
                 self.safe_text += self._pending[:ready]
                 self._pending = self._pending[ready:]
         if final:
-            finding = _finding(self._pending, True)
+            finding = _finding(self._pending)
             if finding is not None:
                 self.reason, start = finding
                 self.safe_text += self._pending[:start]

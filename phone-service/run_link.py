@@ -4,8 +4,8 @@
 
 Starts two loopback servers, with answers and pairing kept under the state directory:
 
-- the GPU Link listener the PC companion reaches through the USB forward
-  (adb forward tcp:<pc port> tcp:8767), and
+- the GPU Link listener the companion reaches through the USB forward
+  (adb forward tcp:<computer port> tcp:8767), and
 - the app API on 127.0.0.1:8765 (GET /ai, GET and POST /api/ai) that the
   OPOS GPU Link Android app reads.
 

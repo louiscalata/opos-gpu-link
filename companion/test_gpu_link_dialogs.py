@@ -2,111 +2,15 @@
 """Tk dialog copy and behavior checks without a display, phone, or model server."""
 
 import re
+import threading
 import unittest
+from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import opos_gpu_link as link
-
-
-class FakeWidget:
-    def __init__(self, parent, **options):
-        self.parent = parent
-        self.options = options
-        self.pack_options = None
-        self.focused = False
-
-    def pack(self, **options):
-        self.pack_options = options
-
-    def configure(self, **options):
-        self.options.update(options)
-
-    def focus_set(self):
-        self.focused = True
-        self.parent.focused_widget = self
-
-    def invoke(self):
-        if self.options.get("state") != "disabled":
-            self.options["command"]()
-
-
-class FakeWindow:
-    def __init__(self, parent):
-        self.parent = parent
-        self.options = {}
-        self.after_calls = {}
-        self.bindings = {}
-        self.protocols = {}
-        self.destroyed = False
-        self.title_text = None
-        self.focused_widget = None
-        self.next_after_id = 0
-
-    def title(self, value):
-        self.title_text = value
-
-    def transient(self, _parent):
-        pass
-
-    def grab_set(self):
-        pass
-
-    def configure(self, **options):
-        self.options.update(options)
-
-    def after(self, delay, callback):
-        self.next_after_id += 1
-        timer_id = f"after-{self.next_after_id}"
-        self.after_calls.setdefault(delay, []).append((timer_id, callback))
-        return timer_id
-
-    def after_cancel(self, timer_id):
-        for callbacks in self.after_calls.values():
-            callbacks[:] = [(scheduled, callback) for scheduled, callback in callbacks
-                            if scheduled != timer_id]
-
-    def run_after(self, delay):
-        _, callback = self.after_calls[delay].pop(0)
-        callback()
-
-    def pending_after_count(self):
-        return sum(len(callbacks) for callbacks in self.after_calls.values())
-
-    def focus_get(self):
-        return self.focused_widget
-
-    def bind(self, event, callback):
-        self.bindings[event] = callback
-
-    def protocol(self, name, callback):
-        self.protocols[name] = callback
-
-    def destroy(self):
-        self.destroyed = True
-
-
-class FakeTk:
-    def __init__(self):
-        self.labels = []
-        self.buttons = []
-        self.windows = []
-
-    def Toplevel(self, parent):
-        window = FakeWindow(parent)
-        self.windows.append(window)
-        return window
-
-    def Label(self, parent, **options):
-        label = FakeWidget(parent, **options)
-        self.labels.append(label)
-        return label
-
-    def Button(self, parent, **options):
-        button = FakeWidget(parent, **options)
-        self.buttons.append(button)
-        return button
+from tk_test_fakes import FakeTk
 
 
 class DialogTests(unittest.TestCase):
@@ -137,9 +41,14 @@ class DialogTests(unittest.TestCase):
             self.assertEqual({key: button.options[key] for key in expected}, expected)
 
     def app(self, root, tk, now, args=None, attached=None):
-        return SimpleNamespace(headless=False, running=True, root=root, tk=tk,
-                               args=args or SimpleNamespace(), clock=lambda: now[0],
-                               link_present=lambda: attached[0] if attached else True)
+        app = SimpleNamespace(
+            headless=False, running=True, root=root, tk=tk,
+            args=args or SimpleNamespace(), clock=lambda: now[0], dialog_probes=[],
+            link_present=lambda: attached[0] if attached else True,
+            _dialog_probe=lambda lifetime, probe, completed, **_: completed(probe()),
+        )
+        app._wait_connect_dialog = link.Companion._wait_connect_dialog.__get__(app)
+        return app
 
     def check_permission_link_retry(self, action):
         now = [0.0]
@@ -291,19 +200,58 @@ class DialogTests(unittest.TestCase):
                 patch.object(link, "computer_noun", return_value="MacBook"):
             self.assertFalse(link.Companion.permission(self.app(root, tk, [0.0], args=args)))
 
-    def test_permission_retries_before_opening_dialog_when_link_is_unverified(self):
-        tk = FakeTk()
-        app = self.app(SimpleNamespace(), tk, [0.0], attached=[False])
+    def test_connection_permission_retries_before_dialog_when_link_is_unverified(self):
+        app = SimpleNamespace(running=True, granted=False, headless=False, link_present=lambda: False)
+        on_window = Mock()
         with self.assertRaises(link.RetryLater) as error:
-            link.Companion.permission(app)
+            link.Companion._check_connection_permission(app, on_window)
         self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
-        self.assertEqual(tk.labels, [])
+        on_window.assert_not_called()
 
     def test_permission_retries_when_allow_finds_link_unverified(self):
         self.check_permission_link_retry(lambda top, tk: tk.buttons[0].invoke())
 
     def test_permission_retries_when_poll_finds_link_unverified(self):
         self.check_permission_link_retry(lambda top, tk: top.run_after(1000))
+
+    def test_allow_supersedes_pending_periodic_attachment_check(self):
+        for stale in (False, OSError("USB check failed")):
+            with self.subTest(stale=stale):
+                now = [0.0]
+                tk = FakeTk()
+                app = self.app(SimpleNamespace(), tk, now)
+                app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+                started, release = threading.Event(), threading.Event()
+
+                def periodic_check():
+                    started.set()
+                    release.wait(2)
+                    if isinstance(stale, OSError):
+                        raise stale
+                    return stale
+
+                def wait_window(top):
+                    now[0] = 1.0
+                    top.run_after(700)
+                    top.run_after(1000)
+                    periodic = app.dialog_probes[0]
+                    try:
+                        self.assertTrue(started.wait(1))
+                        tk.buttons[0].invoke()
+                        app.dialog_probes[-1].join(2)
+                    finally:
+                        release.set()
+                        periodic.join(2)
+                    top.run_after(100)
+                    self.assertFalse(top.destroyed)
+                    top.run_after(100)
+                    self.assertTrue(top.destroyed)
+
+                app.root.wait_window = wait_window
+                checks = iter((periodic_check, lambda: True))
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(app, "link_present", side_effect=lambda: next(checks)()):
+                    self.assertTrue(link.Companion.permission(app))
 
     def test_permission_escape_clears_both_timers_after_link_drops(self):
         now = [0.0]
@@ -368,12 +316,12 @@ class DialogTests(unittest.TestCase):
             self.assert_outlined_buttons(tk.buttons)
             self.assertTrue(tk.buttons[0].focused)
             now[0] = 1.1
-            top.run_after(750)
+            top.run_after(1000)
             self.assertEqual(tk.labels[4].options["text"], "59 s left")
             now[0] = 61.0
             top.run_after(1000)
             self.assertEqual(tk.labels[6].options["text"],
-                             "Error: Pairing expired. Wait for a new code on the phone.")
+                             link.PAIRING_EXPIRED)
             self.assertEqual(tk.labels[6].options["fg"], link.DIALOG_ERROR)
             self.assertEqual(tk.labels[4].options["text"], "Expired")
             self.assertEqual(tk.labels[4].options["fg"], link.DIALOG_ERROR)
@@ -388,7 +336,7 @@ class DialogTests(unittest.TestCase):
                 patch.object(link.proto, "code", return_value="123456"), \
                 patch.object(link, "authenticated_idle", return_value=False):
             self.assertFalse(link.Companion.wait_for_phone_allow(
-                app, SimpleNamespace(label="fixture", key=b"fixture")))
+                app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
 
     def test_pairing_early_cancel_clears_probe_timer(self):
         now = [0.0]
@@ -396,7 +344,7 @@ class DialogTests(unittest.TestCase):
         root = SimpleNamespace()
 
         def wait_window(top):
-            self.assertEqual(top.pending_after_count(), 1)
+            self.assertEqual(top.pending_after_count(), 2)
             top.bindings["<Escape>"](None)
             self.assertTrue(top.destroyed)
             self.assertEqual(top.pending_after_count(), 0)
@@ -406,7 +354,7 @@ class DialogTests(unittest.TestCase):
                 patch.object(link, "computer_noun", return_value="MacBook"), \
                 patch.object(link.proto, "code", return_value="123456"):
             self.assertFalse(link.Companion.wait_for_phone_allow(
-                self.app(root, tk, now), SimpleNamespace(label="fixture", key=b"fixture")))
+                self.app(root, tk, now), SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
 
     def test_pairing_retries_when_link_cannot_be_verified(self):
         for phone_approved in (False, True):
@@ -429,9 +377,173 @@ class DialogTests(unittest.TestCase):
                         patch.object(link.proto, "code", return_value="123456"), \
                         patch.object(link, "authenticated_idle", side_effect=signed_idle) as idle, \
                         self.assertRaises(link.RetryLater) as error:
-                    link.Companion.wait_for_phone_allow(app, SimpleNamespace(label="fixture", key=b"fixture"))
+                    link.Companion.wait_for_phone_allow(app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
                 self.assertEqual(idle.call_count, int(phone_approved))
                 self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+
+    def test_slow_pairing_probe_that_finds_approval_after_expiry_pairs(self):
+        now = [0.0]
+        tk = FakeTk()
+        started, release = threading.Event(), threading.Event()
+        app = self.app(SimpleNamespace(), tk, now)
+        app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+
+        def authenticate(_pc):
+            started.set()
+            release.wait(2)
+            return True
+
+        def wait_window(top):
+            self.assertIs(app.connect_dialog.top, top)
+            now[0] = 58.0
+            top.run_after(750)
+            self.assertTrue(started.wait(1))
+            worker = app.dialog_probes[0]
+            try:
+                top.run_after(100)
+                top.run_after(1000)
+                self.assertEqual(tk.labels[4].options["text"], "2 s left")
+                now[0] = 60.0
+                top.run_after(1000)
+                self.assertEqual(tk.labels[4].options["text"], "Time ended")
+                self.assertEqual(tk.labels[6].options["text"], "Checking the phone.")
+                self.assertEqual(tk.labels[6].options["fg"], link.DIALOG_SECONDARY)
+                self.assertIsNone(tk.labels[2].pack_options)
+                self.assertIsNone(tk.labels[3].pack_options)
+                now[0] = 66.0
+                top.run_after(100)
+                self.assertFalse(top.destroyed)
+                self.assertFalse(top.after_calls.get(5000))
+            finally:
+                release.set()
+                worker.join(2)
+            top.run_after(100)
+            self.assertTrue(top.destroyed)
+            self.assertEqual(top.pending_after_count(), 0)
+
+        app.root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                patch.object(link.proto, "code", return_value="123456"), \
+                patch.object(link, "authenticated_idle", side_effect=authenticate):
+            self.assertTrue(link.Companion.wait_for_phone_allow(
+                app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
+        self.assertIsNone(app.connect_dialog)
+
+    def test_pairing_checks_the_phone_once_after_expiry(self):
+        for drops_usb in (False, True):
+            with self.subTest(drops_usb=drops_usb):
+                now = [0.0]
+                attached = [True]
+                tk = FakeTk()
+
+                def authenticate(_pc):
+                    if now[0] < 60:
+                        return False
+                    attached[0] = not drops_usb
+                    return True
+
+                def wait_window(top):
+                    now[0] = 59.5
+                    top.run_after(750)
+                    top.run_after(1000)
+                    self.assertEqual(tk.labels[4].options["text"], "1 s left")
+                    now[0] = 60.0
+                    top.run_after(500)
+                    self.assertEqual(tk.labels[4].options["text"], "Time ended")
+                    self.assertTrue(top.destroyed)
+                    if drops_usb:
+                        self.assertEqual(tk.labels[6].options["text"], "Checking the phone.")
+                    self.assertEqual(top.pending_after_count(), 0)
+
+                app = self.app(SimpleNamespace(wait_window=wait_window), tk, now, attached=attached)
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link.proto, "code", return_value="123456"), \
+                        patch.object(link, "authenticated_idle", side_effect=authenticate) as idle:
+                    if drops_usb:
+                        with self.assertRaises(link.RetryLater) as error:
+                            link.Companion.wait_for_phone_allow(
+                                app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
+                        self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+                    else:
+                        self.assertTrue(link.Companion.wait_for_phone_allow(
+                            app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
+                self.assertEqual(idle.call_count, 2)
+
+    def test_pending_permission_check_ignores_repeat_allow_and_can_be_cancelled(self):
+        now = [0.0]
+        tk = FakeTk()
+        started, release = threading.Event(), threading.Event()
+        app = self.app(SimpleNamespace(), tk, now)
+        app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+
+        def attached():
+            started.set()
+            release.wait(2)
+            return True
+
+        def wait_window(top):
+            now[0] = 0.7
+            top.run_after(700)
+            allow, deny = tk.buttons
+            allow.invoke()
+            self.assertTrue(started.wait(1))
+            try:
+                self.assertEqual(allow.options["state"], "disabled")
+                self.assertEqual(tk.labels[-1].options["text"], "Checking the phone.")
+                self.assertEqual(tk.labels[-1].options["fg"], link.DIALOG_SECONDARY)
+                allow.options["command"]()
+                top.run_after(100)
+                deny.invoke()
+                self.assertTrue(top.destroyed)
+                self.assertEqual(top.pending_after_count(), 0)
+            finally:
+                release.set()
+                for worker in app.dialog_probes:
+                    worker.join(2)
+
+        app.root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                patch.object(app, "link_present", side_effect=attached) as probe:
+            self.assertFalse(link.Companion.permission(app))
+        probe.assert_called_once_with()
+
+    def test_keyboard_interrupt_propagates_and_future_reports_retry(self):
+        result = Future()
+
+        def interrupt():
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            link._complete_future(result, interrupt)
+        with self.assertRaisesRegex(link.RetryLater, "Connection check interrupted"):
+            result.result(timeout=0)
+
+    def test_permission_probe_error_closes_dialog_and_reaches_caller(self):
+        now = [0.0]
+        tk = FakeTk()
+        app = self.app(SimpleNamespace(), tk, now)
+        app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+
+        class JoinedThread(threading.Thread):
+            def start(self):
+                super().start()
+                self.join(2)
+
+        def wait_window(top):
+            now[0] = 0.7
+            top.run_after(700)
+            tk.buttons[0].invoke()
+            top.run_after(100)
+            self.assertTrue(top.destroyed)
+            self.assertEqual(top.pending_after_count(), 0)
+
+        app.root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                patch.object(app, "link_present", side_effect=OSError("USB check failed")), \
+                patch.object(link.threading, "Thread", JoinedThread):
+            with self.assertRaisesRegex(OSError, "USB check failed"):
+                link.Companion.permission(app)
+        self.assertIsNone(app.connect_dialog)
 
     def test_remove_model_copies_is_styled_and_defaults_to_not_now(self):
         now = [0.0]
