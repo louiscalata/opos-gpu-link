@@ -76,7 +76,7 @@ public final class ComputerWordsTest {
         equal("Computer GPU", PaneKeys.kicker("gpu"));
         check(ComputerWords.set("PC"));
         equal("PC", ComputerWords.current());
-        check(ComputerWords.restore("PC")); // a saved "PC" restarts neutral
+        check(ComputerWords.restore("PC")); // the old build saved "PC" for no pairing
         equal("computer", ComputerWords.current());
         check(ComputerWords.restore("MacBook"));
         equal("MacBook", ComputerWords.current());

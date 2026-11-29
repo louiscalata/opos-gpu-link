@@ -46,8 +46,8 @@ final class ComputerWords {
         return set(noun(label));
     }
 
-    /** The saved noun from an earlier start. A saved "PC" restarts neutral; a paired PC is named
-     *  again by the first snapshot. */
+    /** The saved noun from an earlier start. "PC" was also the old unpaired default, so it restarts
+     *  neutral; a paired PC is named again by the first snapshot. */
     static boolean restore(String saved) {
         return set(PC.equals(saved) ? COMPUTER : saved);
     }

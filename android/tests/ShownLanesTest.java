@@ -169,13 +169,13 @@ public final class ShownLanesTest {
                 CoverScreenPolicy.MAX_PANES);
         equal(Arrays.asList("phone"), wanted);
         long scrolledAt = 10_000;
-        boolean busy = CoverScreenPolicy.userBusy(false, false,
+        boolean busy = CoverScreenPolicy.userBusy(
                 scrolledAt + CoverScreenPolicy.INTERACTION_GRACE_MS - 1, scrolledAt);
         check(!CoverScreenPolicy.shouldRearrange(coverShown, wanted, busy), "grace rearranged");
         Map<String, String> states = states("gpu", "done", "phone", "answering");
         check(!ShownLanes.streaming(ShownLanes.of(coverShown, LISTED), states),
                 "unmounted lane streamed during grace");
-        boolean after = CoverScreenPolicy.userBusy(false, false,
+        boolean after = CoverScreenPolicy.userBusy(
                 scrolledAt + CoverScreenPolicy.INTERACTION_GRACE_MS, scrolledAt);
         check(CoverScreenPolicy.shouldRearrange(coverShown, wanted, after), "no rearrange");
         check(ShownLanes.streaming(ShownLanes.of(wanted, LISTED), states),

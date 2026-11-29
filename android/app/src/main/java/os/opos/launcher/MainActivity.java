@@ -846,11 +846,10 @@ public final class MainActivity extends Activity {
     private boolean coverUserBusy() {
         if (articleDialog != null && articleDialog.isShowing()) return true;
         if (summaryDialog != null && summaryDialog.isShowing()) return true;
-        return CoverScreenPolicy.userBusy(false, false, SystemClock.uptimeMillis(),
-                coverInteractionMs);
+        return CoverScreenPolicy.userBusy(SystemClock.uptimeMillis(), coverInteractionMs);
     }
 
-    /** Re-ranks the visible panes (never under a reader's finger) and refreshes LIVE/PAUSED chips. */
+    /** Re-ranks the visible panes (never while a reader scrolls) and refreshes LIVE/PAUSED chips. */
     private void refreshCover() {
         if (!coverMode || paneOrder.isEmpty() || answers == null) return;
         Map<String, String> states = coverStates();
@@ -2304,8 +2303,6 @@ public final class MainActivity extends Activity {
         lastPcLiveAtMs = heartbeats[0];
         lastGoodPcAtMs = heartbeats[1];
         renderPairing(link);
-        JSONObject phoneWork = phone.optJSONObject("answer");
-        JSONObject gpuWork = gpu.optJSONObject("answer");
         pausedAfterFreshSnapshot = false;
         for (String pane : paneNames(data)) {
             if (!PaneKeys.pc(pane)) continue;

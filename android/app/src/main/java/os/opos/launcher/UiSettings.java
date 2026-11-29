@@ -1,7 +1,7 @@
 package os.opos.launcher;
 
 /**
- * Persisted typography and theme choices. Offline only: a string store, typically
+ * Persisted theme and connection view choices. Offline only: a string store, typically
  * SharedPreferences. Type is fixed at H5+S5+B5; theme defaults to Dark.
  */
 final class UiSettings {

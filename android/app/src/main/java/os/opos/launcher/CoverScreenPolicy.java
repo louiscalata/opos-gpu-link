@@ -107,12 +107,12 @@ final class CoverScreenPolicy {
 
     static final long INTERACTION_GRACE_MS = 3000;
 
-    /** Busy while a finger is down, an article dialog is open, or for a grace period after scrolling. */
-    static boolean userBusy(boolean touching, boolean dialogOpen, long nowMs, long lastInteractionMs) {
-        return touching || dialogOpen || nowMs - lastInteractionMs < INTERACTION_GRACE_MS;
+    /** Busy for a grace period after scrolling. */
+    static boolean userBusy(long nowMs, long lastInteractionMs) {
+        return nowMs - lastInteractionMs < INTERACTION_GRACE_MS;
     }
 
-    /** Re-arranging while a reader holds or scrolls a pane would yank the text away. */
+    /** Re-arranging while a reader scrolls a pane would yank the text away. */
     static boolean shouldRearrange(List<String> shown, List<String> wanted, boolean userBusy) {
         return !userBusy && !shown.equals(wanted);
     }

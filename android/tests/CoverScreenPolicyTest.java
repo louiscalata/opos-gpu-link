@@ -153,11 +153,9 @@ public final class CoverScreenPolicyTest {
         eq("", CoverScreenPolicy.moreLabel(-1));
         eq("+1 more model · open the phone", CoverScreenPolicy.moreLabel(1));
         eq("+6 more models · open the phone", CoverScreenPolicy.moreLabel(6));
-        check(!CoverScreenPolicy.userBusy(false, false, 10_000, 5_000));
-        check(CoverScreenPolicy.userBusy(true, false, 10_000, 0));
-        check(CoverScreenPolicy.userBusy(false, true, 10_000, 0));
-        check(CoverScreenPolicy.userBusy(false, false, 6_999, 5_000));
-        check(!CoverScreenPolicy.userBusy(false, false, 8_000, 5_000));
+        check(!CoverScreenPolicy.userBusy(10_000, 5_000));
+        check(CoverScreenPolicy.userBusy(6_999, 5_000));
+        check(!CoverScreenPolicy.userBusy(8_000, 5_000));
     }
 
     private static void sizes() {
