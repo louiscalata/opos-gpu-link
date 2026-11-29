@@ -274,17 +274,20 @@ class RuntimeFixture(unittest.TestCase):
         self.assertFalse(ensure.call_args.args[-1])
         spawn.assert_not_called()
 
-    def test_catalog_and_download_failures_name_the_catalog(self):
+    def test_catalog_miss_and_download_failure_have_their_own_errors(self):
         candidate = health.Model("Small", 4, sha256=self.candidate.sha256)
-        for entries in ({}, self.rt.catalog_entries):
+        for entries, line in (
+            ({}, "Error: The replacement model is not in the model catalog."),
+            (self.rt.catalog_entries,
+             "Error: Could not download the replacement model. Check the network connection."),
+        ):
             with (
                 self.subTest(catalog_present=bool(entries)),
                 patch.object(self.rt, "catalog_entries", entries),
                 patch.object(setup, "ensure_model", side_effect=OSError("download failed")),
             ):
                 self.rt._fallback(self.alias, self.job["question"], candidate)
-                self.assertEqual(link.runtime_event_line(self.rt.held_events[-1]),
-                                 "Error: Could not get the replacement model from the catalog.")
+                self.assertEqual(link.runtime_event_line(self.rt.held_events[-1]), line)
         self.child.send_signal.assert_not_called()
 
     def test_unverified_fallback_leaves_original_under_watch(self):
@@ -324,7 +327,7 @@ class RuntimeFixture(unittest.TestCase):
         self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
 
     def test_verified_fallback_rechecks_ownership(self):
-        self.rt.watchdog = Mock()
+        self.rt.watchdog = Mock(servers=[])
         foreign = process(self.argv, 65002)
 
         def verify(*_args):
@@ -598,6 +601,67 @@ class RuntimeFixture(unittest.TestCase):
         build = Mock(return_value=self.terminal())
         link.RuntimeSource(build, self.rt, self.alias, dict(self.job, question="New question")).snapshot()
         build.assert_called_once()
+
+    def test_failed_file_check_waits_for_restart_scheduled_on_live_original(self):
+        watched = self.watch_original()
+        watched.ready_after = 0
+        self.rt.watchdog.backoff = 10
+        self.rt.watchdog.health = lambda _port: False
+        for _ in range(3):
+            self.rt.watchdog.tick()
+        self.assertEqual(watched.next_restart, 110)
+        self.assertIsNone(self.child.poll())
+        self.small.write_bytes(b"bad!")
+        self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.assertEqual([event["status"] for event in self.rt.held_events],
+                         ["restart_pending", "fallback_failed"])
+        self.assertIn(self.alias, self.rt.pending)
+        self.assertEqual(self.rt.fallback_plan.status(self.alias), "restarting")
+        restarted = process(self.argv, 65002)
+        self.rt.watchdog.clock = lambda: 110
+        with (
+            patch.object(setup.subprocess, "Popen", return_value=restarted),
+            patch.object(setup, "wait_healthy", return_value=True),
+        ):
+            self.assertEqual(self.rt.watchdog.tick()[-1]["status"], "restarted")
+        self.assertNotIn(self.alias, self.rt.pending)
+        self.assertEqual(self.rt.fallback_plan.status(self.alias), "ready")
+
+    def test_original_restarted_during_failed_file_check_stays_ready(self):
+        self.watch_original()
+        restarted = process(self.argv, 65002)
+
+        def restart_then_reject(*_args):
+            self.child.poll.return_value = 1
+            with self.rt.lock:
+                self.rt.watchdog.tick()
+            return False
+
+        with (
+            patch.object(setup, "verified_file", side_effect=restart_then_reject),
+            patch.object(setup.subprocess, "Popen", return_value=restarted),
+            patch.object(setup, "wait_healthy", return_value=True),
+        ):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.assertIs(self.server.process, restarted)
+        self.assertEqual([event["status"] for event in self.rt.held_events],
+                         ["restart_pending", "restarted", "fallback_failed"])
+        self.assertNotIn(self.alias, self.rt.pending)
+        self.assertEqual(self.rt.fallback_plan.status(self.alias), "ready")
+
+    def test_swapped_lane_that_stops_for_good_refuses_new_questions(self):
+        for status in ("gave_up", "port_busy", "ownership_refused"):
+            with self.subTest(status=status):
+                self.rt.fallback_plan = health.FallbackPlan([self.candidate], offline=True)
+                self.rt.fallback_plan.adopted(self.alias)
+                self.rt._watch_event({"port": self.server.port, "status": "restarted", "restarts": 1})
+                self.assertEqual(self.rt.fallback_plan.status(self.alias), "swapped")
+                self.rt._watch_event({"port": self.server.port, "status": status, "restarts": 3})
+                build = Mock()
+                source = link.RuntimeSource(build, self.rt, self.alias, dict(self.job, question="New question"))
+                self.assertTrue(source.snapshot()[-1])
+                self.assertEqual(source.error_code, "fallback_failed")
+                build.assert_not_called()
 
     def test_label_error_rejects_replacement_before_adoption(self):
         watched = self.watch_original()

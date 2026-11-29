@@ -1256,8 +1256,10 @@ def runtime_event_line(event: dict) -> str | None:
         model = None
     if event.get("status") == "fallback_failed" and event.get("reason") == "file":
         return "Error: The replacement model file is missing or could not be verified."
+    if event.get("status") == "fallback_failed" and event.get("reason") == "catalog":
+        return "Error: The replacement model is not in the model catalog."
     if event.get("status") == "fallback_failed" and event.get("reason") == "download":
-        return "Error: Could not get the replacement model from the catalog."
+        return "Error: Could not download the replacement model. Check the network connection."
     if event.get("status") == "supervisor_error" and event.get("reason") == "restore":
         return "Error: The original model server could not be put back under supervision."
     named = {

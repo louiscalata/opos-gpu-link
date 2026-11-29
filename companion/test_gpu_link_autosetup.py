@@ -1522,6 +1522,15 @@ class DataDirAndBundle(unittest.TestCase):
         self.assertEqual(a.display_model_label("unrelated.gguf"), "unrelated.gguf")
         self.assertEqual(a.label_of("Qwen3.8-27B-UD-Q6_K.gguf"), "Qwen3.8-27B")
 
+    def test_fallback_labels_follow_the_shared_rule(self):
+        rows = (Path(__file__).resolve().parents[1] / "docs" / "fallback-labels.tsv").read_text("utf-8")
+        for row in rows.splitlines():
+            if row and not row.startswith("#"):
+                reported, shown, serving = row.split("\t")
+                with self.subTest(reported=reported):
+                    self.assertEqual(a.display_model_label(reported), shown)
+                    self.assertEqual(a.serving_model_name(reported), serving)
+
 
 class GpuOutputCheck(unittest.TestCase):
     def fake_reply(self, reply, status=200, response_body=None):

@@ -101,11 +101,19 @@ def fallback_model_name(name: str, pc_label: object) -> str:
     return "Computer GPU"
 
 
+def serving_model_name(name: str) -> str:
+    """The serving model of a fallback label; the rule and its cases are in docs/fallback-labels.tsv."""
+    return name.partition(" (fallback for ")[0]
+
+
 def display_model_name(name: object) -> object:
     """Screen-only names for models identified by their existing label or file name."""
     if not isinstance(name, str):
         return name
     candidate, separator, failed = name.partition(" (fallback for ")
+    if separator:
+        shown = display_model_name(candidate)
+        return f"{shown} (fallback for {display_model_name(failed[:-1])})" if failed.endswith(")") else shown
     shown = candidate
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         shown = "Nemotron 3.5 Bolt"
@@ -116,16 +124,15 @@ def display_model_name(name: object) -> object:
         shown = "Qwen3.5-2B"
     elif re.search(r"(?i)(?<![a-z0-9])granite[-_. ]*4[._ ]1[-_. ]*3b(?![a-z0-9])", candidate):
         shown = "Granite 4.1 3B"
-    if separator and failed.endswith(")"):
-        return f"{shown} (fallback for {display_model_name(failed[:-1])})"
-    return shown if shown != candidate else name
+    return shown
 
 
 def display_model_maker(name: object, maker: object) -> object:
-    shown = display_model_name(name.split(" (fallback for ", 1)[0] if isinstance(name, str) else name)
+    primary = serving_model_name(name) if isinstance(name, str) else name
+    shown = display_model_name(primary)
     if shown == "Nemotron 3.5 Bolt":
         return "NVIDIA"
-    if isinstance(name, str) and _LFM2_DISPLAY.search(name.split(" (fallback for ", 1)[0]):
+    if isinstance(primary, str) and _LFM2_DISPLAY.search(primary):
         return "Liquid AI"
     if shown == "Qwen3.5-2B":
         return "Qwen (Alibaba)"
@@ -133,8 +140,7 @@ def display_model_maker(name: object, maker: object) -> object:
         return "IBM"
     if maker == "Qwen":
         return "Qwen (Alibaba)"
-    if maker == "IBM" or (isinstance(name, str) and
-                           "granite" in name.split(" (fallback for ", 1)[0].lower()):
+    if maker == "IBM" or (isinstance(primary, str) and "granite" in primary.lower()):
         return "IBM"
     return maker
 
@@ -149,7 +155,7 @@ def display_pool_model(label: str, maker: str, filename: str) -> tuple[str, str]
     from_file = display_model_name(filename)
     source = filename if from_file in {
         "Nemotron 3.5 Bolt", "Qwen3.5-2B", "Granite 4.1 3B",
-    } or _LFM2_DISPLAY.search(filename.split(" (fallback for ", 1)[0]) else label
+    } or _LFM2_DISPLAY.search(serving_model_name(filename)) else label
     return display_model_name(source), display_model_maker(source, maker)
 
 

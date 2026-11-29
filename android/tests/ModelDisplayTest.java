@@ -1,7 +1,12 @@
 package os.opos.launcher;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+
 public final class ModelDisplayTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         equal("Nemotron 3.5 Bolt", ModelDisplay.label("NVIDIA Nemotron 3.5 Bolt E4B 4GB"));
         equal("Nemotron 3.5 Bolt", ModelDisplay.label("Nemotron-3.5-Bolt-E4B"));
         equal("Nemotron 3.5 Bolt", ModelDisplay.label("NVIDIA_Nemotron-3.5-Bolt-E4B"));
@@ -19,6 +24,12 @@ public final class ModelDisplayTest {
         equal("LFM2 2.6B (baseline) (fallback for Nemotron 3.5 Bolt)",
                 ModelDisplay.label("LFM2-2.6B (fallback for Nemotron-3.5-Bolt-E4B)"));
         equal("Small (fallback for Original)", ModelDisplay.label("Small (fallback for Original)"));
+        for (String row : Files.readAllLines(Paths.get("../docs/fallback-labels.tsv"), StandardCharsets.UTF_8)) {
+            if (row.isEmpty() || row.startsWith("#")) continue;
+            String[] cell = row.split("\t", -1);
+            equal(cell[1], ModelDisplay.label(cell[0]));
+            equal(cell[2], ModelDisplay.serving(cell[0]));
+        }
         // The shipped companion still lists these as fallbacks; never silently rename them.
         equal("Nemotron Mini 4B", ModelDisplay.label("Nemotron Mini 4B"));
         equal("Qwen2.5 1.5B", ModelDisplay.label("Qwen2.5 1.5B"));

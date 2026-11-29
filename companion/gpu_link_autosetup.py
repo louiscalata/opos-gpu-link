@@ -796,11 +796,17 @@ _LFM2_DISPLAY = re.compile(
     r"(?<![a-z0-9])lfm2(?:[-_ ](\d+(?:[._]\d+)?[bm]))?(?![a-z0-9]|\.\d)", re.I)
 
 
+def serving_model_name(name: str) -> str:
+    """The serving model of a fallback label; the rule and its cases are in docs/fallback-labels.tsv."""
+    return name.partition(" (fallback for ")[0]
+
+
 def display_model_label(name: str) -> str:
     """Use the show names for known files; leave every other model alone."""
     candidate, separator, failed = name.partition(" (fallback for ")
-    if separator and failed.endswith(")"):
-        return f"{display_model_label(candidate)} (fallback for {display_model_label(failed[:-1])})"
+    if separator:
+        shown = display_model_label(candidate)
+        return f"{shown} (fallback for {display_model_label(failed[:-1])})" if failed.endswith(")") else shown
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         return "Nemotron 3.5 Bolt"
     lfm = _LFM2_DISPLAY.search(candidate)
@@ -827,7 +833,7 @@ def _fallback_label_part(label: str) -> str:
 
 def display_maker(name: str, maker: str) -> str:
     """Show the agreed maker without changing model selection metadata."""
-    primary = name.split(" (fallback for ", 1)[0]
+    primary = serving_model_name(name)
     shown = display_model_label(primary)
     if shown == "Nemotron 3.5 Bolt":
         return "NVIDIA"
@@ -839,7 +845,7 @@ def display_maker(name: str, maker: str) -> str:
         return "IBM"
     if maker == "Qwen" or maker == "Qwen (Alibaba)":
         return "Qwen (Alibaba)"
-    if maker == "IBM" or "granite" in name.split(" (fallback for ", 1)[0].lower():
+    if maker == "IBM" or "granite" in primary.lower():
         return "IBM"
     return maker
 
@@ -2779,8 +2785,7 @@ class Runtime:
                 with self.state_lock:
                     if self.fallback_plan is not None:
                         restarting = self.fallback_plan.status(alias) == "restarting"
-                        if event["status"] == "restarted" or restarting:
-                            self.fallback_plan.recovered(alias, running=event["status"] == "restarted")
+                        self.fallback_plan.recovered(alias, running=event["status"] == "restarted")
                         if restarting:
                             self.pending.discard(alias)
             self._notify({"lane": alias, "status": event["status"], "revision": self.revision})
@@ -2918,8 +2923,9 @@ class Runtime:
                     raise ValueError("Refusing an unowned fallback target")
             path = candidate.path
             if path is None:
-                reason = "download"
+                reason = "catalog"
                 row = self.catalog_entries[candidate.name]
+                reason = "download"
                 allow_download = not (self.args.no_download or is_offline())
                 path, _ = ensure_model("download", row, self.args.models_dir, allow_download)
             reason = "file"
@@ -3003,8 +3009,9 @@ class Runtime:
                         if restarting and not restart_announced and released.next_restart is None:
                             released.next_restart = self.watchdog.clock()
                     elif active and old is not None and self.watchdog is not None:
-                        restarting = server.process.poll() is not None and any(
+                        restarting = any(
                             watched.target is server and not watched.gave_up
+                            and (watched.next_restart is not None or server.process.poll() is not None)
                             for watched in self.watchdog.servers)
                     with self.state_lock:
                         self.fallback_plan.replacement_failed(lane_id, question, original_running=running,
