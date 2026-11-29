@@ -23,6 +23,7 @@ Safety rules baked in:
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -40,6 +41,7 @@ import threading
 import time
 import urllib.request
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
 
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -1351,7 +1353,25 @@ def _runtime_variant(runtime_dir: Path, binary: Path):
     return match.group(1) if match else None
 
 
-def find_llama_server(runtime_dir: Path, which=shutil.which, gpu=None, system=None, machine=None):
+def _llama_binaries(root: Path, system, *, skip_staging=False):
+    return sorted(path for name in _llama_server_names(system) for path in root.rglob(name)
+                  if path.is_file()
+                  and not (skip_staging and path.relative_to(root).parts[0].startswith(".unpack-")))
+
+
+def _has_cudart(root: Path, variant):
+    if variant and variant.startswith("win-cuda-"):
+        major = variant.removeprefix("win-cuda-").split(".")[0]
+        patterns = (f"cudart64_{major}.dll",)
+    elif variant and variant.startswith("ubuntu-cuda-"):
+        major = variant.removeprefix("ubuntu-cuda-").split(".")[0]
+        patterns = ("libcudart.so", f"libcudart.so.{major}", f"libcudart.so.{major}.*")
+    else:
+        return True
+    return any(path.is_file() for pattern in patterns for path in root.rglob(pattern))
+
+
+def find_llama_server(runtime_dir: Path, which=None, gpu=None, system=None, machine=None):
     """Locate llama-server. With `gpu`, only a runtime built for that GPU's variant counts: a cached Vulkan
     build must not be used for a CUDA plan (it ran on both GPUs and ignored the CUDA choice), nor the reverse.
     A runtime placed in the folder by hand (not a llama-<tag>-<variant> folder) is still accepted."""
@@ -1360,8 +1380,11 @@ def find_llama_server(runtime_dir: Path, which=shutil.which, gpu=None, system=No
     if env and Path(env).is_file():
         return Path(env)
     if runtime_dir.is_dir():
-        hits = sorted(h for name in _llama_server_names(system) for h in runtime_dir.rglob(name)
-                      if not h.relative_to(runtime_dir).parts[0].startswith(".unpack-"))
+        hits = []
+        for binary in _llama_binaries(runtime_dir, system, skip_staging=True):
+            root = runtime_dir / binary.relative_to(runtime_dir).parts[0]
+            if _has_cudart(root, _runtime_variant(runtime_dir, binary)):
+                hits.append(binary)
         if gpu is not None:
             try:
                 suffix = llama_asset(system or platform.system(), machine or platform.machine(), gpu)[0]
@@ -1374,11 +1397,11 @@ def find_llama_server(runtime_dir: Path, which=shutil.which, gpu=None, system=No
             return hits[-1]
     bundled = RESOURCES / "bundled" / "llama"
     if bundled.is_dir():
-        hits = sorted(h for name in _llama_server_names(system) for h in bundled.rglob(name))
+        hits = _llama_binaries(bundled, system)
         if hits:
             ensure_exec(bundled)
             return hits[-1]
-    path = which("llama-server")
+    path = (shutil.which if which is None else which)("llama-server")
     return Path(path) if path else None
 
 
@@ -1530,21 +1553,64 @@ def ensure_bundled_llama_archives(runtime_dir: Path, gpu, system=None, machine=N
     found = find_llama_server(runtime_dir, which=lambda _: None, gpu=gpu, system=system, machine=machine)
     if found is not None:
         return found
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-    target = runtime_dir / f"llama-{LLAMA_TAG}-{re.sub(r'[.](tar[.]gz|zip)$', '', suffix)}"
-    staging = Path(tempfile.mkdtemp(prefix=".unpack-llama-", dir=runtime_dir))
-    try:
-        for archive in archives:
-            extract(archive, staging)
-        shutil.rmtree(target, ignore_errors=True)
-        staging.replace(target)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-    found = find_llama_server(runtime_dir, which=lambda _: None, gpu=gpu, system=system, machine=machine)
-    if found is None:
-        raise RuntimeError("bundled llama.cpp did not contain llama-server")
-    ensure_exec(target)
-    return found
+    variant = re.sub(r"[.](tar[.]gz|zip)$", "", suffix)
+    target = runtime_dir / f"llama-{LLAMA_TAG}-{variant}"
+    return _install_llama_runtime(target, variant, system, lambda: iter(archives), bundled=True)
+
+
+@contextmanager
+def _runtime_install_lock(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno != errno.EACCES:
+                        raise
+                    time.sleep(0.1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        yield
+
+
+def _install_llama_runtime(target: Path, variant, system, archives, *, bundled=False):
+    with _runtime_install_lock(target.with_name(f".llama-{variant}.lock")):
+        staging = target.with_name(f".unpack-{target.name}")
+        if staging.exists():
+            shutil.rmtree(staging)
+        binaries = _llama_binaries(target, system)
+        if binaries and _has_cudart(target, variant):
+            return binaries[-1]
+        used_archives = []
+        try:
+            for archive in archives():
+                extract(archive, staging)
+                used_archives.append(archive)
+            binaries = _llama_binaries(staging, system)
+            if not binaries:
+                raise RuntimeError("llama.cpp archive did not contain llama-server")
+            if not _has_cudart(staging, variant):
+                raise RuntimeError("llama.cpp archive did not contain the CUDA runtime library")
+            if bundled:
+                ensure_exec(staging)
+            if target.exists():
+                shutil.rmtree(target)
+            staging.replace(target)
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging)
+        if not bundled:
+            for archive in used_archives:
+                archive.unlink(missing_ok=True)
+                _sidecar(archive).unlink(missing_ok=True)
+        return target / binaries[-1].relative_to(staging)
 
 
 def ensure_llama_server(runtime_dir: Path, gpu, system=None, machine=None, allow_download=True):
@@ -1562,26 +1628,19 @@ def ensure_llama_server(runtime_dir: Path, gpu, system=None, machine=None, allow
         return bundled
     if not allow_download:
         raise RuntimeError("llama-server not found and downloads are disabled")
-    suffix, cudart = llama_asset(system, machine, gpu)
-    target = runtime_dir / f"llama-{LLAMA_TAG}-{re.sub(r'[.](tar[.]gz|zip)$', '', suffix)}"
-    names = [f"llama-{LLAMA_TAG}-bin-{suffix}"] + ([cudart.format(tag=LLAMA_TAG)] if cudart else [])
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".unpack-llama-", dir=runtime_dir) as staging:
-        unpacked = Path(staging) / target.name
-        for name in names:
+    suffix = llama_asset(system, machine, gpu)[0]
+    variant = re.sub(r"[.](tar[.]gz|zip)$", "", suffix)
+    target = runtime_dir / f"llama-{LLAMA_TAG}-{variant}"
+
+    def archives():
+        for name in llama_archive_names(system, machine, gpu):
             pin = pins.LLAMA.get(name)
             if not pin:
                 raise RuntimeError(f"{name}: no pinned checksum for this platform; use OPOS_LLAMA_SERVER")
-            archive = download(GITHUB_RELEASE.format(tag=LLAMA_TAG, name=name), Path(staging) / name, name,
-                               pin["sha256"], pin["size"])
-            extract(archive, unpacked)
-            archive.unlink(missing_ok=True)
-            _sidecar(archive).unlink(missing_ok=True)
-        binaries = sorted(h for name in _llama_server_names(system) for h in unpacked.rglob(name) if h.is_file())
-        if not binaries:
-            raise RuntimeError("llama.cpp download did not contain llama-server")
-        unpacked.replace(target)
-        return target / binaries[-1].relative_to(unpacked)
+            yield download(GITHUB_RELEASE.format(tag=LLAMA_TAG, name=name), runtime_dir / name, name,
+                           pin["sha256"], pin["size"])
+
+    return _install_llama_runtime(target, variant, system, archives)
 
 
 def extract(archive: Path, target: Path) -> None:
