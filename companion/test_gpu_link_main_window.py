@@ -434,7 +434,7 @@ class MainWindowTests(unittest.TestCase):
                 patch.object(link, "authenticated_idle") as authenticate, \
                 patch.object(app.bridge, "remove_own_forward") as remove, \
                 patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
-                    lambda: app.wait_for_phone_allow(pc))):
+                    lambda: app.wait_for_phone_allow(pc, app.clock() + 60))):
             app._start_window_connect(False)
             try:
                 app.events.get(timeout=1)()
@@ -473,6 +473,64 @@ class MainWindowTests(unittest.TestCase):
                 app.connect_thread.join(2)
         self.assertEqual(calls, [None])
 
+    def test_pairing_expires_while_model_removal_dialog_holds_grab(self):
+        app, root, _ = self.window_app()
+        app.tk = DialogTk()
+        now = [100.0]
+        app.clock = lambda: now[0]
+        app.granted = True
+        app.args.no_launch = True
+        app.args.label = "fixture"
+
+        def wait_window(window):
+            if window.title_text == "Remove model copies?":
+                app.events.get(timeout=1)()
+                enrol.assert_called_once()
+                now[0] = 161.0
+                window.protocols["WM_DELETE_WINDOW"]()
+            else:
+                self.assertEqual(app.tk.labels[-3].options["text"], "Expired")
+                self.assertIsNone(app.tk.labels[-4].pack_options)
+                self.assertIsNone(app.tk.labels[-5].pack_options)
+                self.assertEqual(window.pending_after_count(), 1)
+                window.run_after(5000)
+
+        root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value={"title": "H5", "small": "S5", "body": "B5"}), \
+                patch.object(link, "PC", return_value=SimpleNamespace(
+                    label="fixture", key=b"x" * link.proto.KEY_BYTES, hello=lambda: None)), \
+                patch.object(link, "authenticated_idle", return_value=False), \
+                patch.object(app.keys, "load", return_value=None), \
+                patch.object(app.bridge, "create_forward", return_value=18767), \
+                patch.object(app.bridge, "enrol", return_value=(202, "pending")) as enrol, \
+                patch.object(app.bridge, "remove_own_forward"):
+            app._start_window_connect(False)
+            try:
+                app.events.get(timeout=1)()
+                self.assertFalse(link._confirm_remove_model_copies(root, Path("models"), app.tk))
+                root.scheduled[-1][1]()
+                app.events.get(timeout=1)()
+                self.assertIsInstance(app.connect_result.result(timeout=1), link.CompanionError)
+            finally:
+                app.running = False
+                app.connect_thread.join(2)
+
+    def test_unknown_tk_grab_defers_connection_callback(self):
+        app, root, _ = self.window_app()
+        calls = []
+        with patch.object(root, "grab_current", side_effect=[KeyError(".native"), None]), \
+                patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
+                    lambda: calls.append("prompt"))):
+            app._start_window_connect(False)
+            try:
+                app.events.get(timeout=1)()
+                self.assertEqual(calls, [])
+                root.scheduled[-1][1]()
+                self.assertEqual(calls, ["prompt"])
+            finally:
+                app.running = False
+                app.connect_thread.join(2)
+
     def test_lost_usb_before_permission_retries_without_opening_dialog(self):
         app, _, _ = self.window_app()
         with patch.object(app, "link_present", return_value=False), \
@@ -480,6 +538,19 @@ class MainWindowTests(unittest.TestCase):
             with self.assertRaisesRegex(link.RetryLater, r"USB link lost\. Replug to retry\."):
                 app._check_connection_permission(prompt)
         prompt.assert_not_called()
+
+    def test_lost_usb_after_saved_pairing_reports_connection_loss(self):
+        app, _, _ = self.window_app()
+        app.granted = True
+        app.args.no_launch = True
+        app.args.label = "fixture"
+        with patch.object(app.keys, "load", return_value=b"x" * link.proto.KEY_BYTES), \
+                patch.object(app.bridge, "create_forward", return_value=18767), \
+                patch.object(link, "authenticated_idle", return_value=True), \
+                patch.object(app, "_deliver_app_control"), \
+                patch.object(app, "link_present", return_value=False):
+            with self.assertRaisesRegex(link.RetryLater, r"USB link lost\. Replug to retry\."):
+                app._connect()
 
     def test_window_prompt_error_returns_to_tick(self):
         app, _, _ = self.window_app()
@@ -508,6 +579,21 @@ class MainWindowTests(unittest.TestCase):
             app.tick()
         self.assertEqual(app.status.get(), "Error: Could not remove the USB forward. Retrying.")
         self.assertGreater(app.next_try, app.clock())
+
+    def test_connect_cleanup_failure_preserves_connection_error(self):
+        for error in (link.GrantDeclined("Access declined."),
+                      link.CompanionError("Pairing closed."),
+                      link.RetryLater("Model unavailable.", model_server=True)):
+            with self.subTest(error=error):
+                app, _, _ = self.window_app()
+                with patch.object(app, "_connect", side_effect=error), \
+                        patch.object(app.bridge, "remove_own_forward", side_effect=OSError("Cleanup failed.")):
+                    app._start_window_connect(False)
+                    app.events.get(timeout=1)()
+                    app.connect_thread.join(2)
+                self.assertIs(app.connect_result.result(timeout=0), error)
+                app.tick()
+                self.assertEqual(app.blocked_until_detach, not isinstance(error, link.RetryLater))
 
     def test_tick_cleans_up_liveness_error_after_successful_connect(self):
         app, _, _ = self.window_app()

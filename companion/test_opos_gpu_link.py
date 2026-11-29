@@ -376,7 +376,7 @@ class CompanionTests(unittest.TestCase):
                 return True
 
             with patch.object(link, "authenticated_idle", side_effect=slow_signed_status):
-                self.assertFalse(app.wait_for_phone_allow(pc))
+                self.assertFalse(app.wait_for_phone_allow(pc, 160.0))
 
     def test_stop_during_first_pair_does_not_start_worker_or_save_key(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -384,7 +384,7 @@ class CompanionTests(unittest.TestCase):
             fake.state = "device"
             fake.assigned = [18767]
             app = app_fixture(directory, fake, [100.0])
-            app.wait_for_phone_allow = lambda pc: (app.stop() or True)
+            app.wait_for_phone_allow = lambda pc, deadline: (app.stop() or True)
             with patch.object(link, "PC", FakePC), \
                     patch.object(link, "authenticated_idle", return_value=False):
                 app._connect()

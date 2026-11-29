@@ -1378,15 +1378,18 @@ class Companion:
             raise lifetime.error
 
     def _dialog_probe(self, lifetime: _DialogLifetime, probe: Callable[[], _T],
-                      completed: Callable[[_T], None]) -> None:
+                      completed: Callable[[_T], None], *,
+                      current: Callable[[], bool] = lambda: True) -> None:
         result = Future()
         worker = threading.Thread(target=_complete_future, args=(result, probe),
                                   name="opos-dialog-probe", daemon=True)
         self.dialog_probes[:] = [thread for thread in self.dialog_probes if thread.is_alive()]
-        self.dialog_probes.append(worker)
         worker.start()
+        self.dialog_probes.append(worker)
 
         def poll():
+            if not current():
+                return
             if result.done():
                 try:
                     value = result.result()
@@ -1449,12 +1452,13 @@ class Companion:
         def attachment_checked(attached):
             if not attached:
                 lifetime.close()
-            elif not choice["checking"]:
+            else:
                 lifetime.after(1000, still_attached)
 
         def still_attached():
             if not choice["checking"]:
-                self._dialog_probe(lifetime, self.link_present, attachment_checked)
+                self._dialog_probe(lifetime, self.link_present, attachment_checked,
+                                   current=lambda: not choice["checking"])
 
         allow = _dialog_button(self.tk, top, "Allow this phone", fonts["small"], state="disabled",
                                command=lambda: finish(True))
@@ -1476,9 +1480,8 @@ class Companion:
         self._wait_connect_dialog(lifetime)
         return choice["allowed"]
 
-    def wait_for_phone_allow(self, pc: PC) -> bool:
+    def wait_for_phone_allow(self, pc: PC, deadline: float) -> bool:
         code = proto.code(pc.label, pc.key)
-        deadline = self.clock() + 60
         if self.headless:
             self.status.set(f"Compare code {code[:3]} {code[3:]} on the phone. Tap Allow there.")
             while self.running and self.clock() < deadline:
@@ -1508,7 +1511,7 @@ class Companion:
         code_caption.pack(padx=24, pady=(0, 4), anchor="w")
         code_label = _dialog_label(self.tk, top, f"{code[:3]} {code[3:]}", fonts["title"])
         code_label.pack(padx=24, pady=(0, 6), anchor="w")
-        countdown = _dialog_label(self.tk, top, "60 s left", fonts["small"],
+        countdown = _dialog_label(self.tk, top, "", fonts["small"],
                                   color=DIALOG_SECONDARY)
         countdown.pack(padx=24, pady=(0, 12), anchor="w")
         _dialog_label(self.tk, top,
@@ -1548,7 +1551,8 @@ class Companion:
             if remaining <= 0:
                 finished = True
                 hide_code()
-                note.configure(text="Error: Pairing expired. Wait for a new code on the phone.", fg=DIALOG_ERROR)
+                note.configure(text="Error: Pairing expired. Wait for a new code on the phone.",
+                               fg=DIALOG_ERROR)
                 countdown.configure(text="Expired", fg=DIALOG_ERROR)
                 lifetime.after(5000, close)
             else:
@@ -1564,7 +1568,8 @@ class Companion:
                 finished = True
                 hide_code()
                 lifetime.error = RetryLater("USB link lost during pairing. Replug to retry.")
-                note.configure(text="Error: Phone not ready. Check the cable and USB access.", fg=DIALOG_ERROR)
+                note.configure(text="Error: Phone not ready. Check the cable and USB access.",
+                               fg=DIALOG_ERROR)
                 countdown.configure(text="")
                 lifetime.after(5000, close)
             elif approved:
@@ -1583,8 +1588,9 @@ class Companion:
         top.bind("<Escape>", lambda event: close())
         top.bind("<Return>", lambda event: close())
         top.protocol("WM_DELETE_WINDOW", close)
-        lifetime.after(1000, update_countdown)
-        lifetime.after(750, probe)
+        update_countdown()
+        if not finished:
+            lifetime.after(750, probe)
         self._wait_connect_dialog(lifetime)
         return accepted["yes"]
 
@@ -2071,7 +2077,11 @@ class Companion:
         def respond():
             if not self.running:
                 return
-            if self.root.grab_current() is None:
+            try:
+                grabbed = self.root.grab_current() is not None
+            except KeyError:
+                grabbed = True
+            if not grabbed:
                 _complete_future(result, work)
             else:
                 self.root.after(100, respond)
@@ -2100,15 +2110,17 @@ class Companion:
                     try:
                         self.bridge.remove_own_forward()
                     except Exception as cleanup_error:
-                        error = RetryLater("Error: Could not remove the USB forward. Retrying.")
-                        error.__cause__ = cleanup_error
+                        if not isinstance(error, CompanionError):
+                            error = RetryLater("Error: Could not remove the USB forward. Retrying.")
+                            error.__cause__ = cleanup_error
             finally:
                 self.events.put(lambda: result.set_result(error))
 
         self.connect_thread = threading.Thread(target=run, name="opos-link-connect", daemon=True)
         self.connect_thread.start()
 
-    def _connect(self, forward_ok: bool | None = None, *, on_window=lambda work: work()) -> None:
+    def _connect(self, forward_ok: bool | None = None, *,
+                 on_window: Callable[[Callable[[], bool | None]], bool | None] = lambda work: work()) -> None:
         if self.session_pc is not None and (
                 forward_ok if forward_ok is not None else self.bridge.forward_present()):
             if not model_server_listening(self.args.server):
@@ -2139,10 +2151,10 @@ class Companion:
                 return True  # The notification can still open the models screen.
             return False
 
-        key = self.keys.load()
         if not self.running:
             self.bridge.remove_own_forward()
             return
+        key = self.keys.load()
         if key is None:
             if self.pending_key is None:
                 self.pending_key = secrets.token_bytes(proto.KEY_BYTES)
@@ -2159,6 +2171,7 @@ class Companion:
                 self.bridge.remove_own_forward()
                 return
             if not authenticated:
+                deadline = self.clock() + 60
                 status, state = self.bridge.enrol(pc)
                 if status != 202 or state != "pending":
                     if status == 403 and state == "closed":
@@ -2166,7 +2179,7 @@ class Companion:
                     if status == 409 and state == "enrolled":
                         raise CompanionError("Error: Phone is already paired. Use Forget on the phone, then retry.")
                     raise CompanionError("Error: Phone did not accept pairing. Check the phone, then retry.")
-                approved = on_window(lambda: self.wait_for_phone_allow(pc))
+                approved = on_window(lambda: self.wait_for_phone_allow(pc, deadline))
                 if not self.running:
                     self.bridge.remove_own_forward()
                     return
@@ -2196,7 +2209,7 @@ class Companion:
             self.bridge.remove_own_forward()
             return
         if not self.link_present():
-            raise RetryLater("USB link lost during pairing. Replug to retry.")
+            raise RetryLater("USB link lost. Replug to retry.")
         self.session_pc = pc
         self.session_launch_failed = launch_failed
         if not model_server_listening(self.args.server):
