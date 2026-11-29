@@ -26,6 +26,10 @@ HEAT_METER = ROOT / "android/app/src/main/java/os/opos/launcher/HeatMeter.java"
 MODELS_XML = ROOT / "android/app/src/main/res/layout/models.xml"
 FONTS = ROOT / "android/app/src/main/res/font"
 
+INNER_SIZE_PX = (1080, 2640)
+INNER_PX_PER_DP = 420 / 160
+COVER_SIZE_PX = (748, 720)
+
 BLACK = "#000000"
 WHITE = "#FFFFFF"
 STROKE = WHITE
@@ -40,7 +44,7 @@ def column_threshold() -> int:
     return int(match.group(1))
 
 
-def column_count(width_dp: int, *, cover: bool, lane_count: int) -> int:
+def column_count(width_dp: float, *, cover: bool, lane_count: int) -> int:
     # Match DeviceLayoutPolicy.columns, including its one-lane case.
     return 2 if not cover and width_dp >= column_threshold() and lane_count > 1 else 1
 
@@ -62,7 +66,7 @@ def band_weights() -> tuple[float, float, float]:
 
 
 def place_demo_lanes() -> dict[str, str]:
-    """Mirror DeviceLayoutPolicy.column for the five current demo cards."""
+    """Mirror DeviceLayoutPolicy.column for the preview cards."""
     return {name: "left" if side == "phone" else "right"
             for name, _, _, _, _, _, side in DEMO_CARDS}
 
@@ -164,6 +168,7 @@ class Scene:
 SHORT_ANSWER = "Words appear here as they arrive."
 
 DEMO_CARDS = (
+    ("AceInstruct 1.5B", "NVIDIA", "PHONE", False, True, SHORT_ANSWER, "phone"),
     ("Nemotron 3.5 Bolt", "NVIDIA", "MACBOOK GPU", False, True, SHORT_ANSWER, "computer"),
     ("Nemotron Mini 4B", "NVIDIA", "PHONE · m1", False, True, SHORT_ANSWER, "phone"),
     ("Qwen3.5-2B", "Qwen (Alibaba)", "PHONE · m2", False, True, SHORT_ANSWER, "phone"),
@@ -249,8 +254,8 @@ def scroll_cue(scene: Scene, scale: float, margin: float) -> None:
 
 def inner_scene(width: int, height: int, *, landscape: bool) -> Scene:
     scene = Scene(width, height)
-    width_dp = 880 if landscape else 360
-    scale = width / width_dp
+    scale = INNER_PX_PER_DP
+    width_dp = width / scale
     margin = 12 * scale
     small = 11 * scale
     head = 21 * scale
@@ -296,7 +301,7 @@ def inner_scene(width: int, height: int, *, landscape: bool) -> Scene:
 
 
 def cover_scene() -> Scene:
-    width, height = 720, 748
+    width, height = COVER_SIZE_PX
     scene = Scene(width, height)
     margin = 24
     scene.text(margin, 5, "MOCK PREVIEW · COVER", size=22, color=WHITE, face="small")
@@ -321,8 +326,9 @@ def cover_scene() -> Scene:
             name="Nemotron 3.5 Bolt", maker="NVIDIA", where="MACBOOK GPU",
             paragraphs=1, body_text="Words arrive here.", live=True, cover=True)
 
-    # NotesSheet: 48 dp notes touch row and a 72 dp cover summary cap.
-    notes_top, summary_top = 508, 604
+    # The cover mock uses a 48 dp Notes row.
+    summary_top = height - 116
+    notes_top = summary_top - 96
     scene.line(margin, notes_top, width - margin, notes_top, color=STROKE)
     scene.text(width / 2, notes_top + 32, "NOTES", size=20, color=WHITE,
                face="small", anchor="middle")
@@ -331,7 +337,7 @@ def cover_scene() -> Scene:
     scene.text(margin + 16, summary_top + 12, "SUMMARY", size=20,
                color=WHITE, face="small")
     scene.text_block(margin + 16, summary_top + 43,
-                     "Ask the models to compare their answers.",
+                     "Ask the models the same question to compare their answers.",
                      width=width - 2 * margin - 32, size=28, face="body")
     return scene
 
@@ -490,8 +496,8 @@ def save(scene: Scene, output: Path) -> str:
 
 def generate(output_dir: Path) -> list[tuple[Path, str]]:
     scenes = {
-        "mock-inner-portrait.png": inner_scene(1080, 2640, landscape=False),
-        "mock-inner-landscape.png": inner_scene(2640, 1080, landscape=True),
+        "mock-inner-portrait.png": inner_scene(*INNER_SIZE_PX, landscape=False),
+        "mock-inner-landscape.png": inner_scene(*reversed(INNER_SIZE_PX), landscape=True),
         "mock-cover.png": cover_scene(),
         "mock-mac-companion.png": tk_scene(),
     }
