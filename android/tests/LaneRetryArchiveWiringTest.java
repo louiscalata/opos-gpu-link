@@ -9,25 +9,26 @@ public final class LaneRetryArchiveWiringTest {
         String source = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         String bind = between(source, "private void bindRetriedLane(", "private void stopAnswers()");
-        requireAfter(bind, "latestRequestIds.put(pane, fresh.optString(\"id\"));",
-                "archivedIssueId = \"\";");
+        requireBetween(bind, "latestRequestIds.put(pane, fresh.optString(\"id\"));",
+                "saveLatestRequest();");
         String reconcile = between(source, "private void reconcileLatestRequest(",
                 "private void restoreLatestIds()");
-        requireAfter(reconcile, "laneRetryRebind.remove(pane);", "archivedIssueId = \"\";");
+        requireBetween(reconcile, "laneHealth.markRetried(pane);", "expected = id;");
         System.out.println("LaneRetryArchiveWiringTest: OK");
     }
 
     private static String between(String source, String start, String end) {
         int from = source.indexOf(start);
+        if (from < 0) throw new AssertionError("Missing " + start);
         int to = source.indexOf(end, from + start.length());
-        if (from < 0 || to < 0) throw new AssertionError("Method boundary missing: " + start);
+        if (to < 0) throw new AssertionError("Missing " + end + " after " + start);
         return source.substring(from, to);
     }
 
-    private static void requireAfter(String text, String anchor, String phrase) {
-        int at = text.indexOf(anchor);
-        if (at < 0 || text.indexOf(phrase, at) < 0) {
-            throw new AssertionError("Missing " + phrase + " after " + anchor);
+    private static void requireBetween(String text, String start, String end) {
+        String block = between(text, start, end);
+        if (!block.contains("archivedIssueId = \"\";")) {
+            throw new AssertionError("Missing archive reset between " + start + " and " + end);
         }
     }
 }
