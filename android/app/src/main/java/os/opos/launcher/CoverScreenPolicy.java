@@ -197,12 +197,24 @@ final class CoverScreenPolicy {
     }
 
     /**
-     * On the cover, a page-anchor restore must not scroll the "You asked" headline
-     * off the top of the short results viewport.
+     * On the cover, a page-anchor restore must not scroll the "You asked" headline off the top
+     * of the short results viewport. A reader who scrolled past it to read the answer stays put.
      */
-    static int keepHeadlineVisible(int scrollY, int headlineTop, boolean cover, boolean headlineShown) {
+    static int keepHeadlineVisible(int scrollY, int readerScrollY, int headlineTop,
+                                   boolean cover, boolean headlineShown) {
         int y = Math.max(0, scrollY);
-        if (!cover || !headlineShown) return y;
-        return Math.min(y, Math.max(0, headlineTop));
+        int top = Math.max(0, headlineTop);
+        if (!cover || !headlineShown || readerScrollY > top) return y;
+        return Math.min(y, top);
+    }
+
+    /**
+     * Whole answer lines the lead card shows on the cover while the page rests with the headline
+     * at the top, so the card ends on a full line above the dock. At least one line; a tap on the
+     * card opens the whole answer.
+     */
+    static int answerLines(int viewportPx, int answerTopPx, int belowAnswerPx, int lineHeightPx) {
+        int room = viewportPx - answerTopPx - belowAnswerPx;
+        return Math.max(1, LineSnap.viewportFor(room, lineHeightPx) / lineHeightPx);
     }
 }

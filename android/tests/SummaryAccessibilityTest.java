@@ -16,7 +16,7 @@ public final class SummaryAccessibilityTest {
         require(binding, "summaryCard.setFocusable(false)");
         require(binding, "summaryCard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO)");
         require(binding, "setSummaryHeadingCue(false)");
-        require(binding, "summaryHeading.setMinimumHeight(dp(coverMode ? 0 : 48))");
+        require(binding, "summaryHeading.setMinimumHeight(dp(48))");
         require(binding, "summaryHeading.setAccessibilityDelegate(mastheadButtonRole())");
         require(binding, "summaryHeading.setOnClickListener(view -> showSummaryPage())");
         if (binding.contains("summaryCard.setContentDescription")) {

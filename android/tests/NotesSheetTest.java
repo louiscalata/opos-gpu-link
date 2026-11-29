@@ -41,12 +41,19 @@ public final class NotesSheetTest {
         equal(200, NotesSheet.contentBottomPad(120, 80));
         equal(0, NotesSheet.contentBottomPad(36, 56, 92));
         equal(164, NotesSheet.contentBottomPad(200, 56, 92));
-        equal(72, NotesSheet.summaryMaxDp(true));
-        equal(140, NotesSheet.summaryMaxDp(false));
-        equal(48, NotesSheet.summaryMaxDp(false, true));
-        equal(48, NotesSheet.summaryMaxDp(false, true, false));
-        equal(140, NotesSheet.summaryMaxDp(false, true, true));
-        equal(72, NotesSheet.summaryMaxDp(true, false, true));
+        equal(140, NotesSheet.summaryMaxDp(false, false));
+        equal(140, NotesSheet.summaryMaxDp(false, true));
+        equal(48, NotesSheet.summaryMaxDp(true, false));
+        equal(140, NotesSheet.summaryMaxDp(true, true));
+        // The 360 dp cover shares the wide row, so the lead answer card fits above the dock.
+        check(NotesSheet.tabInSummaryRow(true, false));
+        check(NotesSheet.tabInSummaryRow(false, true));
+        check(!NotesSheet.tabInSummaryRow(false, false));
+        boolean cover = CoverScreenPolicy.cover(CoverScreenPolicy.select(374, 360, 1));
+        boolean wide = CoverScreenPolicy.select(374, 360, 1) == CoverScreenPolicy.Mode.WIDE;
+        equal(0, NotesSheet.collapsedTabHeightPx(NotesSheet.tabInSummaryRow(cover, wide), 72, 48));
+        equal(48, NotesSheet.summaryMaxDp(NotesSheet.tabInSummaryRow(cover, wide), false));
+        check(NotesSheet.summaryOpensFullPage(wide));
         check(NotesSheet.summaryOpensFullPage(false));
         check(!NotesSheet.summaryOpensFullPage(true));
         equal(48, NotesSheet.summaryMinDp(true));
@@ -64,7 +71,7 @@ public final class NotesSheetTest {
         equal(72, NotesSheet.collapsedTabHeightPx(false, 72, 48));
         equal(56, NotesSheet.summaryMinDp(false));
         equal(48, NotesSheet.summaryHeight(140,
-                NotesSheet.summaryMinDp(true), NotesSheet.summaryMaxDp(false, true)));
+                NotesSheet.summaryMinDp(true), NotesSheet.summaryMaxDp(true, false)));
         equal(56, NotesSheet.summaryHeight(0, 56, 72));
         equal(72, NotesSheet.summaryHeight(200, 56, 72));
         equal(56, NotesSheet.summaryHeight(40, 56, 72));

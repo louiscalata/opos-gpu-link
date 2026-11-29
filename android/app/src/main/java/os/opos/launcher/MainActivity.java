@@ -702,6 +702,7 @@ public final class MainActivity extends Activity {
         status.setEllipsize(TextUtils.TruncateAt.END);
         applyComposerRowHeight(false);
         screen.getViewTreeObserver().addOnGlobalLayoutListener(this::applyCoverSpacePolicy);
+        screen.getViewTreeObserver().addOnGlobalLayoutListener(this::fitCoverAnswer);
     }
 
     /** The pinned Notes and Summary dock must not squeeze Ask or Reconnect on the cover. */
@@ -3181,7 +3182,8 @@ public final class MainActivity extends Activity {
             boolean headlineShown = question != null && question.getVisibility() == View.VISIBLE
                     && !TextUtils.isEmpty(question.getText());
             int headlineTop = headlineShown ? yInScrollContent(question) : 0;
-            next = CoverScreenPolicy.keepHeadlineVisible(next, headlineTop, coverMode, headlineShown);
+            next = CoverScreenPolicy.keepHeadlineVisible(next, anchor.scrollY, headlineTop,
+                    coverMode, headlineShown);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
         };
@@ -4519,7 +4521,7 @@ public final class MainActivity extends Activity {
         view.setTextColor(themeColor(R.color.newspaper_ink));
         view.setText(styled);
         applyQuestionLayout(view);
-        keepCoverHeadlineOnScreen();
+        if (view == question) restCoverAtHeadline();
     }
 
     private int questionSizeSp() {
@@ -4622,16 +4624,34 @@ public final class MainActivity extends Activity {
         return Math.max(1, layout.getLineCount());
     }
 
-    private void keepCoverHeadlineOnScreen() {
+    /** A new question on the cover rests with its headline at the top and the lead card under it. */
+    private void restCoverAtHeadline() {
         if (!coverMode || resultsScroll == null || question == null) return;
         if (question.getVisibility() != View.VISIBLE || TextUtils.isEmpty(question.getText())) return;
         resultsScroll.post(() -> {
-            int top = Math.max(0, yInScrollContent(question));
-            int next = CoverScreenPolicy.keepHeadlineVisible(
-                    resultsScroll.getScrollY(), top, true, true);
-            if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
+            resultsScroll.scrollTo(0, Math.max(0, yInScrollContent(question)));
             setHeaderCollapse(resultsScroll.getScrollY());
         });
+    }
+
+    private void fitCoverAnswer() {
+        if (coverShown.isEmpty()) return;
+        PaneViews lead = paneViews.get(coverShown.get(0));
+        if (lead == null) return;
+        boolean headlineShown = question.getVisibility() == View.VISIBLE
+                && !TextUtils.isEmpty(question.getText());
+        int restTop = headlineShown ? yInScrollContent(question) : 0;
+        int answerTop = yInScrollContent(lead.answer);
+        int lines = CoverScreenPolicy.answerLines(
+                resultsScroll.getHeight() - resultsScroll.getPaddingTop()
+                        - resultsScroll.getPaddingBottom(),
+                answerTop - restTop,
+                yInScrollContent(answers) + answers.getHeight() - answerTop
+                        - lead.answer.getHeight(),
+                lead.answer.getLineHeight());
+        if (lead.answer.getMaxLines() == lines) return;
+        lead.answer.setMaxLines(lines);
+        lead.answer.setEllipsize(TextUtils.TruncateAt.END);
     }
 
     private void syncErrorVisibility() {
@@ -7801,15 +7821,19 @@ public final class MainActivity extends Activity {
 
     /** Keep the Ask box and results above the collapsed Notes tab + Summary bar. */
     private int summaryCapPx() {
-        return dp(NotesSheet.summaryMaxDp(coverMode, landscapeLayout, summaryExpanded));
+        return dp(NotesSheet.summaryMaxDp(tabInSummaryRow(), summaryExpanded));
     }
 
     private int summaryMinPx() {
-        return dp(NotesSheet.summaryMinDp(landscapeLayout));
+        return dp(NotesSheet.summaryMinDp(tabInSummaryRow()));
+    }
+
+    private boolean tabInSummaryRow() {
+        return NotesSheet.tabInSummaryRow(coverMode, landscapeLayout);
     }
 
     private int cappedSummaryHeight(int measured) {
-        if (landscapeLayout) return summaryCapPx();
+        if (tabInSummaryRow()) return summaryCapPx();
         return NotesSheet.summaryHeight(measured, summaryMinPx(), summaryCapPx());
     }
 
@@ -7864,7 +7888,7 @@ public final class MainActivity extends Activity {
         int summaryVerticalPad = dp(landscapeLayout ? 4 : LaneCardLayout.CARD_PADDING_DP);
         summaryCard.setPadding(dp(LaneCardLayout.CARD_PADDING_DP), summaryVerticalPad,
                 dp(LaneCardLayout.CARD_PADDING_DP), summaryVerticalPad);
-        if (landscapeLayout) {
+        if (tabInSummaryRow()) {
             summaryCard.setPadding(dp(LaneCardLayout.CARD_PADDING_DP), 0,
                     dp(LaneCardLayout.CARD_PADDING_DP), 0);
             if (summaryRow == null) {
@@ -7892,6 +7916,10 @@ public final class MainActivity extends Activity {
                 summaryHeading.setFocusable(true);
                 summaryHeading.setAccessibilityDelegate(mastheadButtonRole());
                 summaryHeading.setOnClickListener(view -> {
+                    if (NotesSheet.summaryOpensFullPage(landscapeLayout)) {
+                        showSummaryPage();
+                        return;
+                    }
                     if (!summaryExpanded && notesSheetState != NotesSheet.State.COLLAPSED) {
                         setNotesSheetState(NotesSheet.State.COLLAPSED, false);
                     }
@@ -7917,18 +7945,18 @@ public final class MainActivity extends Activity {
             summaryCard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             summaryCard.setOnClickListener(view -> showSummaryPage());
             summaryHeading.setFocusable(true);
-            summaryHeading.setMinimumHeight(dp(coverMode ? 0 : 48));
+            summaryHeading.setMinimumHeight(dp(48));
             summaryHeading.setGravity(Gravity.CENTER_VERTICAL);
             setSummaryHeadingCue(false);
             summaryHeading.setAccessibilityDelegate(mastheadButtonRole());
             summaryHeading.setOnClickListener(view -> showSummaryPage());
         }
         if (summaryText != null) {
-            if (landscapeLayout) {
+            if (tabInSummaryRow()) {
                 summaryText.setMaxLines(Integer.MAX_VALUE);
                 summaryText.setEllipsize(null);
             } else {
-                summaryText.setMaxLines(coverMode ? 3 : 8);
+                summaryText.setMaxLines(8);
                 summaryText.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 summaryText.setMaxHeight(summaryCapPx());
             }
@@ -7936,7 +7964,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 summaryCapPx());
-        if (landscapeLayout && summaryCard.getParent() == bottomDock) {
+        if (tabInSummaryRow() && summaryCard.getParent() == bottomDock) {
             summaryCard.setLayoutParams(params);
         } else {
             detach(summaryCard);
@@ -8056,7 +8084,7 @@ public final class MainActivity extends Activity {
 
     private void styleNotesDock() {
         if (notesTab != null) {
-            notesTab.setBackground(landscapeLayout
+            notesTab.setBackground(tabInSummaryRow()
                     ? (notesDragActive ? panelDrawable(palette.ink()) : null)
                     : folderTabDrawable(notesDragActive));
         }
@@ -8112,7 +8140,7 @@ public final class MainActivity extends Activity {
     };
 
     private int notesCollapsedH() {
-        return NotesSheet.collapsedTabHeightPx(landscapeLayout,
+        return NotesSheet.collapsedTabHeightPx(tabInSummaryRow(),
                 notesTabRow == null ? 0 : notesTabRow.getHeight(), dp(NotesSheet.TAB_TOUCH_DP));
     }
 
@@ -8456,7 +8484,7 @@ public final class MainActivity extends Activity {
     }
 
     private void highlightNotesTarget(boolean on) {
-        if (notesTab != null) notesTab.setBackground(landscapeLayout
+        if (notesTab != null) notesTab.setBackground(tabInSummaryRow()
                 ? (on ? panelDrawable(palette.ink()) : null) : folderTabDrawable(on));
         if (notesCard != null) {
             notesCard.setBackground(panelDrawable(on ? palette.ink() : palette.stroke()));

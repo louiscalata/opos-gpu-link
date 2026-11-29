@@ -2,8 +2,8 @@ package os.opos.launcher;
 
 /**
  * Host-testable rules for the Notes folder tab and pull-up sheet.
- * The tab sits above the pinned Summary bar except in wide layout, where it
- * shares the Summary row.
+ * The tab sits above the pinned Summary bar except in wide layout and on the
+ * cover, where it shares the Summary row.
  */
 final class NotesSheet {
     enum State { COLLAPSED, HALF, FULL }
@@ -14,11 +14,9 @@ final class NotesSheet {
     static final int TAB_SLOP_DP = TAB_TOUCH_DP - TAB_DP;
     /** Minimum height reserved for the pinned Summary bar under the Notes tab. */
     static final int SUMMARY_MIN_DP = 56;
-    /** Cap so a long report cannot grow the cover dock up over the Ask box. */
-    static final int SUMMARY_MAX_COVER_DP = 72;
     /** Inner cap keeps the dock compact without hiding a short report. */
     static final int SUMMARY_MAX_INNER_DP = 140;
-    /** One touch-height row for Summary and Notes in a short wide window. */
+    /** One touch-height row for Summary and Notes in a short wide window or on the cover. */
     static final int SUMMARY_WIDE_DP = 48;
     /** Fallback bottom padding (tab + summary) when the dock has not been measured. */
     static final int CONTENT_BOTTOM_PAD_DP = TAB_TOUCH_DP + SUMMARY_MIN_DP;
@@ -46,19 +44,19 @@ final class NotesSheet {
                 - Math.max(0, reservedPx));
     }
 
-    static int summaryMaxDp(boolean coverMode) {
-        return coverMode ? SUMMARY_MAX_COVER_DP : SUMMARY_MAX_INNER_DP;
+    /**
+     * The 360 dp cover cannot fit the lead answer card under a separate tab row and Summary
+     * preview, so it shares the wide layout's single row.
+     */
+    static boolean tabInSummaryRow(boolean cover, boolean wide) {
+        return cover || wide;
     }
 
-    static int summaryMaxDp(boolean coverMode, boolean wide) {
-        return wide ? SUMMARY_WIDE_DP : summaryMaxDp(coverMode);
+    static int summaryMaxDp(boolean row, boolean expanded) {
+        return row && !expanded ? SUMMARY_WIDE_DP : SUMMARY_MAX_INNER_DP;
     }
 
-    static int summaryMaxDp(boolean coverMode, boolean wide, boolean expanded) {
-        return wide && expanded ? SUMMARY_MAX_INNER_DP : summaryMaxDp(coverMode, wide);
-    }
-
-    /** Wide layout expands in place; a short portrait or cover preview opens the full report. */
+    /** Wide layout expands in place; portrait and the cover open the full report. */
     static boolean summaryOpensFullPage(boolean wide) {
         return !wide;
     }

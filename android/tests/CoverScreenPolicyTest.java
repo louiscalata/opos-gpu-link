@@ -173,12 +173,23 @@ public final class CoverScreenPolicyTest {
         check(CoverScreenPolicy.COMPOSER_ROW_DP < CoverLayoutPolicy.COMPOSER_ROW_DP);
         check(CoverScreenPolicy.KEYBOARD_COMPOSER_ROW_DP
                 == CoverLayoutPolicy.KEYBOARD_COMPOSER_ROW_DP);
-        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 32, true, true));
-        eq(10, CoverScreenPolicy.keepHeadlineVisible(10, 32, true, true));
-        eq(0, CoverScreenPolicy.keepHeadlineVisible(0, 32, true, true));
-        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 32, false, true));
-        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 32, true, false));
-        eq(0, CoverScreenPolicy.keepHeadlineVisible(-4, 32, true, true));
+        // A restore from the resting position never pushes the headline off the top.
+        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 32, 32, true, true));
+        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, true));
+        eq(10, CoverScreenPolicy.keepHeadlineVisible(10, 10, 32, true, true));
+        eq(0, CoverScreenPolicy.keepHeadlineVisible(0, 0, 32, true, true));
+        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, false, true));
+        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, false));
+        eq(0, CoverScreenPolicy.keepHeadlineVisible(-4, 0, 32, true, true));
+        // A reader scrolled into the answer is not pulled back by the 500 ms refresh.
+        eq(200, CoverScreenPolicy.keepHeadlineVisible(200, 200, 32, true, true));
+        eq(230, CoverScreenPolicy.keepHeadlineVisible(230, 200, 32, true, true));
+        // Whole answer lines under the headline: 186 px room at 30 px lines is 6, never cut.
+        eq(6, CoverScreenPolicy.answerLines(300, 90, 24, 30));
+        eq(5, CoverScreenPolicy.answerLines(300, 90, 31, 30));
+        // No room still shows the first line; the card opens the rest.
+        eq(1, CoverScreenPolicy.answerLines(100, 90, 24, 30));
+        eq(1, CoverScreenPolicy.answerLines(0, 90, 24, 30));
     }
 
     private static void space() {
