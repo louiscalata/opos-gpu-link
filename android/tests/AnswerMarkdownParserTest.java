@@ -30,6 +30,14 @@ public final class AnswerMarkdownParserTest {
         mark(unmatchedBold, "it", AnswerMarkdownParser.ITALIC);
         mark(unmatchedBold, "b", AnswerMarkdownParser.BOLD);
         equal(2, unmatchedBold.marks.size());
+        AnswerMarkdownParser.Result repeated = AnswerMarkdownParser.parse("*a *b **c** *d");
+        equal("*a *b c *d", repeated.text);
+        mark(repeated, "c", AnswerMarkdownParser.BOLD);
+        equal(1, repeated.marks.size());
+        AnswerMarkdownParser.Result unmatchedInside = AnswerMarkdownParser.parse("**a *b c**");
+        equal("a *b c", unmatchedInside.text);
+        mark(unmatchedInside, "a *b c", AnswerMarkdownParser.BOLD);
+        equal(1, unmatchedInside.marks.size());
 
         AnswerMarkdownParser.Result blocks = AnswerMarkdownParser.parse(
                 "# Stages\n\n- **first** item that wraps\n12. next item\n<b>raw</b> [link](x)");
