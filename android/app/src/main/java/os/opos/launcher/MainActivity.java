@@ -7785,7 +7785,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Reserve the Notes tab height at the bottom of the results so Summary is not covered. */
+    /** Reserve the Notes tab height plus the card gap at the bottom of the results. */
     private void applyResultsContentPadding() {
         View content = findViewById(R.id.content);
         int notesH = 0;
@@ -7798,7 +7798,8 @@ public final class MainActivity extends Activity {
                 && bottomDock != null && summaryCard.getParent() == bottomDock) {
             summaryH = cappedSummaryHeight(summaryCard.getHeight());
         }
-        int bottom = NotesSheet.contentBottomPad(notesH, summaryH, collapsedDockReserve());
+        int bottom = NotesSheet.contentBottomPad(notesH, summaryH, collapsedDockReserve(),
+                dp(LaneCardLayout.CARD_GAP_DP));
         if (content != null) {
             content.setPadding(dp(12), dp(4), dp(12), bottom);
         }
