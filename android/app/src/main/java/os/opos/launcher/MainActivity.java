@@ -2421,8 +2421,8 @@ public final class MainActivity extends Activity {
             setIfChanged(question, "");
             question.setVisibility(View.GONE);
         } else {
-            setQuestionHeadline(question, getString(R.string.you_asked, latestQuestion));
             question.setVisibility(View.VISIBLE);
+            setQuestionHeadline(question, getString(R.string.you_asked, latestQuestion));
             if (!displayPinned) {
                 displayedPanes.clear();
                 displayedPanes.addAll(paneOrder);
@@ -4634,6 +4634,7 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /** The lead card's answer shows the whole lines that fit above the dock on the cover. */
     private void fitCoverAnswer() {
         if (coverShown.isEmpty()) return;
         PaneViews lead = paneViews.get(coverShown.get(0));
@@ -7885,12 +7886,10 @@ public final class MainActivity extends Activity {
         summaryCard.setAlpha(1f);
         summaryCard.setTranslationY(0f);
         summaryCard.setMinimumHeight(summaryMinPx());
-        int summaryVerticalPad = dp(landscapeLayout ? 4 : LaneCardLayout.CARD_PADDING_DP);
+        int summaryVerticalPad = tabInSummaryRow() ? 0 : dp(LaneCardLayout.CARD_PADDING_DP);
         summaryCard.setPadding(dp(LaneCardLayout.CARD_PADDING_DP), summaryVerticalPad,
                 dp(LaneCardLayout.CARD_PADDING_DP), summaryVerticalPad);
         if (tabInSummaryRow()) {
-            summaryCard.setPadding(dp(LaneCardLayout.CARD_PADDING_DP), 0,
-                    dp(LaneCardLayout.CARD_PADDING_DP), 0);
             if (summaryRow == null) {
                 summaryRow = new LinearLayout(this);
                 summaryRow.setOrientation(LinearLayout.HORIZONTAL);

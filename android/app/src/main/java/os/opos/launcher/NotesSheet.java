@@ -45,7 +45,7 @@ final class NotesSheet {
     }
 
     /**
-     * The 360 dp cover cannot fit the lead answer card under a separate tab row and Summary
+     * The 360 dp-tall cover cannot fit the lead answer card under a separate tab row and Summary
      * preview, so it shares the wide layout's single row.
      */
     static boolean tabInSummaryRow(boolean cover, boolean wide) {

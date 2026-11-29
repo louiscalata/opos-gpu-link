@@ -28,6 +28,14 @@ public final class CoverStatusWiringTest {
         if (measure.contains("view.getHeight()") || measure.contains("view.getMeasuredHeight()")) {
             throw new AssertionError("Cover text height depends on a previous view layout");
         }
+        require(cover, "addOnGlobalLayoutListener(this::fitCoverAnswer)");
+
+        String headline = between(source, "if (TextUtils.isEmpty(latestQuestion)) {",
+                "renderAnswers();");
+        if (headline.indexOf("question.setVisibility(View.VISIBLE)")
+                > headline.indexOf("setQuestionHeadline(question")) {
+            throw new AssertionError("A first question is hidden when the cover rests at it");
+        }
         System.out.println("CoverStatusWiringTest: OK");
     }
 

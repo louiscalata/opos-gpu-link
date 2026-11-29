@@ -45,7 +45,7 @@ public final class NotesSheetTest {
         equal(140, NotesSheet.summaryMaxDp(false, true));
         equal(48, NotesSheet.summaryMaxDp(true, false));
         equal(140, NotesSheet.summaryMaxDp(true, true));
-        // The 360 dp cover shares the wide row, so the lead answer card fits above the dock.
+        // The 360 dp-tall cover shares the wide row, so the lead answer card fits above the dock.
         check(NotesSheet.tabInSummaryRow(true, false));
         check(NotesSheet.tabInSummaryRow(false, true));
         check(!NotesSheet.tabInSummaryRow(false, false));
@@ -53,7 +53,6 @@ public final class NotesSheetTest {
         boolean wide = CoverScreenPolicy.select(374, 360, 1) == CoverScreenPolicy.Mode.WIDE;
         equal(0, NotesSheet.collapsedTabHeightPx(NotesSheet.tabInSummaryRow(cover, wide), 72, 48));
         equal(48, NotesSheet.summaryMaxDp(NotesSheet.tabInSummaryRow(cover, wide), false));
-        check(NotesSheet.summaryOpensFullPage(wide));
         check(NotesSheet.summaryOpensFullPage(false));
         check(!NotesSheet.summaryOpensFullPage(true));
         equal(48, NotesSheet.summaryMinDp(true));
