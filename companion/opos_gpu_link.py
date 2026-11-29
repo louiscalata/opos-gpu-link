@@ -1548,6 +1548,8 @@ class Companion:
         note.pack(padx=24, pady=(0, 14), anchor="w")
         accepted = False
         expired = False
+        final_started = False
+        probe_active = False
         lifetime = _DialogLifetime(top)
 
         def close():
@@ -1561,6 +1563,11 @@ class Companion:
                 return present, present
             return True, False
 
+        def show_expired():
+            note.configure(text=PAIRING_EXPIRED, fg=DIALOG_ERROR)
+            countdown.configure(text="Expired", fg=DIALOG_ERROR)
+            lifetime.after(5000, close)
+
         def update_countdown():
             nonlocal expired
             remaining = deadline - self.clock()
@@ -1568,29 +1575,42 @@ class Companion:
                 expired = True
                 code_caption.pack_forget()
                 code_label.pack_forget()
-                note.configure(text=PAIRING_EXPIRED,
-                               fg=DIALOG_ERROR)
-                countdown.configure(text="Expired", fg=DIALOG_ERROR)
-                lifetime.after(5000, close)
+                note.configure(text="Checking the phone.", fg=DIALOG_SECONDARY)
+                countdown.configure(text="Time ended", fg=DIALOG_SECONDARY)
+                if not probe_active:
+                    probe()
             else:
                 countdown.configure(text=f"{math.ceil(remaining)} s left")
                 lifetime.after(min(1000, math.ceil(remaining * 1000)), update_countdown)
 
         def phone_checked(result, final):
-            nonlocal accepted
+            nonlocal accepted, probe_active
+            probe_active = False
             present, phone_approved = result
             if not present:
                 lifetime.error = RetryLater(USB_LINK_UNVERIFIED)
-                if not expired:
+                if expired:
+                    show_expired()
+                else:
                     close()
             elif phone_approved:
                 accepted = self.running
                 close()
-            elif not final:
+            elif expired and final:
+                show_expired()
+            elif expired:
+                probe()
+            else:
                 lifetime.after(1000, probe)
 
         def probe():
+            nonlocal final_started, probe_active
+            if probe_active or (expired and final_started):
+                return
             final = expired
+            if final:
+                final_started = True
+            probe_active = True
             self._dialog_probe(lifetime, check_phone, lambda result: phone_checked(result, final))
 
         deny = _dialog_button(self.tk, top, "Not now", fonts["small"], command=close)
@@ -2114,13 +2134,20 @@ class Companion:
             error = None
             try:
                 self._connect(forward_ok, on_window=self._window_call)
-            except Exception as caught:
-                error = caught
+            except BaseException as caught:
+                error = caught if isinstance(caught, Exception) else RetryLater("Connection check interrupted.")
+                if error is not caught:
+                    error.__cause__ = caught
                 if not isinstance(error, RetryLater) or self.session_pc is None:
                     try:
                         self.bridge.remove_own_forward()
                     except Exception as cleanup_error:
-                        if not isinstance(error, CompanionError):
+                        if isinstance(error, CompanionError):
+                            try:
+                                self._note("Error: Could not remove the USB forward.")
+                            except (OSError, ValueError):
+                                pass
+                        else:
                             error = RetryLater("Error: Could not remove the USB forward. Retrying.")
                             error.__cause__ = cleanup_error
             finally:
@@ -2195,7 +2222,7 @@ class Companion:
                     return
                 if not approved:
                     raise CompanionError(PAIRING_EXPIRED if self.clock() >= deadline else
-                                         "Error: Pairing was not allowed on the phone. Replug to try again.")
+                                         "Error: Pairing was not allowed. Replug to try again.")
             if not self.running:
                 self.bridge.remove_own_forward()
                 return
@@ -2490,11 +2517,18 @@ class Companion:
             if connecting:
                 if not self.connect_result.done():
                     probe = self._window_liveness()
-                    if probe is not None:
+                    if probe is not None and probe[3] is None:
                         self._track_detachment(probe[0])
                     self._refresh_main_window()
                     self.root.after(100, self.tick)
                     return
+                if self.link_probe_thread is not None:
+                    if not self.link_probe_done.is_set():
+                        self._refresh_main_window()
+                        self.root.after(100, self.tick)
+                        return
+                    self.link_probe_thread.join(0)
+                    self.link_probe_thread = self.link_probe_done = self.link_probe_result = None
                 error = self.connect_result.result()
                 self.connect_thread = self.connect_result = None
                 if error is not None:
@@ -2569,7 +2603,8 @@ class Companion:
                     if self.headless:
                         self._connect()
                     else:
-                        self.status.set("Connecting to the phone.")
+                        if self._status_text() == "Waiting for the phone on USB.":
+                            self.status.set("Connecting to the phone.")
                         self._start_window_connect(probe[1])
         except GrantDeclined as error:
             self._stop_worker()

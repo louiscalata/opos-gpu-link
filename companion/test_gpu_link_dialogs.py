@@ -405,9 +405,15 @@ class DialogTests(unittest.TestCase):
                 self.assertEqual(tk.labels[4].options["text"], "2 s left")
                 now[0] = 60.0
                 top.run_after(1000)
-                self.assertEqual(tk.labels[4].options["text"], "Expired")
+                self.assertEqual(tk.labels[4].options["text"], "Time ended")
+                self.assertEqual(tk.labels[6].options["text"], "Checking the phone.")
+                self.assertEqual(tk.labels[6].options["fg"], link.DIALOG_SECONDARY)
                 self.assertIsNone(tk.labels[2].pack_options)
                 self.assertIsNone(tk.labels[3].pack_options)
+                now[0] = 66.0
+                top.run_after(100)
+                self.assertFalse(top.destroyed)
+                self.assertFalse(top.after_calls.get(5000))
             finally:
                 release.set()
                 worker.join(2)
@@ -443,10 +449,11 @@ class DialogTests(unittest.TestCase):
                     self.assertEqual(tk.labels[4].options["text"], "1 s left")
                     now[0] = 60.0
                     top.run_after(500)
-                    self.assertEqual(tk.labels[4].options["text"], "Expired")
-                    top.run_after(1000)
+                    self.assertEqual(tk.labels[4].options["text"],
+                                     "Expired" if drops_usb else "Time ended")
                     self.assertEqual(top.destroyed, not drops_usb)
                     if drops_usb:
+                        top.run_after(1000)
                         self.assertEqual(tk.labels[6].options["text"],
                                          link.PAIRING_EXPIRED)
                         top.run_after(5000)

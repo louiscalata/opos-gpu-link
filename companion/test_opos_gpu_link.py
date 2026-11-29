@@ -132,6 +132,7 @@ def app_fixture(directory, fake, now):
     app.preflight_done = None
     app.preflight_cancel = None
     app.preflight_result = False
+    app.link_probe_thread = None
     app.retry_delay = 3
     app.starts = 0
 
@@ -430,16 +431,17 @@ class CompanionTests(unittest.TestCase):
             with patch.object(link, "PC", FakePC), \
                     patch.object(link, "authenticated_idle", return_value=False), \
                     patch.object(app.bridge, "enrol", side_effect=slow_enrol), \
-                    self.assertRaisesRegex(link.CompanionError, "not allowed"):
+                    self.assertRaises(link.CompanionError) as error:
                 app._connect()
             self.assertEqual(deadlines, [163.0])
+            self.assertEqual(str(error.exception), "Error: Pairing was not allowed. Replug to try again.")
 
     def test_headless_phone_approval_found_after_deadline_still_pairs(self):
         with tempfile.TemporaryDirectory() as directory:
             now = [100.0]
             app = app_fixture(directory, FakeAdb(), now)
             app.link_present = lambda: True
-            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU PC")
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU Mac")
 
             def slow_signed_status(pc):
                 now[0] = 161.0
@@ -463,7 +465,7 @@ class CompanionTests(unittest.TestCase):
                 return approved_late and len(links) == 2
 
             app.link_present = link_present
-            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU PC")
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU Mac")
             with patch.object(link, "authenticated_idle", side_effect=signed_status) as idle:
                 if approved_late:
                     with self.assertRaises(link.RetryLater) as error:
