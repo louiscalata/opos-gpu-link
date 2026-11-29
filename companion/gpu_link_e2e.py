@@ -52,6 +52,7 @@ def remove_receipt(path):
     try:
         with path.open("rb") as file:
             data = file.read(limit + 1)
+            opened = os.fstat(file.fileno())
     except FileNotFoundError:
         return
     except OSError as error:
@@ -75,6 +76,9 @@ def remove_receipt(path):
                      and isinstance(previous["B"].get("pass"), bool)))):
         raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
     try:
+        current = path.lstat()
+        if (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino):
+            raise OSError("Receipt path changed")
         path.unlink()
     except OSError as error:
         raise SystemExit(f"Cannot remove GPU Link receipt at {path}: {error.strerror or error}. "
@@ -311,7 +315,7 @@ def run(args) -> int:
     vram_optional = not receipt["vram_measured"] and (
         receipt["backend"] in ("cpu", "metal")
         or (receipt["backend"] == "vulkan"
-            and re.match(r"Intel\b", info["gpu"].get("vendor") or "", re.I)
+            and re.match(r"Intel\b", info["gpu"].get("vendor") or "", re.I) is not None
             and platform.system() == "Linux")
     )
     receipt["pass"] = bool(ok and shutdown_ok and (receipt["vram_released"] or vram_optional))

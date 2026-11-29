@@ -57,11 +57,40 @@ class RuntimeReceiptTests(unittest.TestCase):
     def test_receipt_check_reads_only_limit_plus_one(self):
         file = MagicMock(**{"read.return_value": b"GGUF\x03\x00"})
         file.__enter__.return_value = file
-        with patch.object(Path, "open", return_value=file), patch.object(Path, "unlink") as unlink:
+        with patch.object(Path, "open", return_value=file), patch.object(e2e.os, "fstat"), \
+             patch.object(Path, "unlink") as unlink:
             with self.assertRaisesRegex(SystemExit, "not a GPU Link receipt"):
                 e2e.remove_receipt(Path("model.gguf"))
         file.read.assert_called_once_with((1 << 20) + 1)
         unlink.assert_not_called()
+
+    def test_receipt_with_null_diagnostics_is_removed(self):
+        receipt = RUNTIME_RECEIPT | {
+            "detect": {"gpu": {"memory": None}, "runtime": {"binary": None}},
+            "vulkan_device": None, "lead_evidence": None, "vram_released": None,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            path.write_text(json.dumps(receipt))
+            e2e.remove_receipt(path)
+            self.assertFalse(path.exists())
+
+    def test_replacement_during_receipt_validation_is_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            path.write_text(json.dumps(RUNTIME_RECEIPT))
+            replacement = path.with_name("replacement")
+            replacement.write_text("keep this file")
+            loads = json.loads
+
+            def replace_path(data):
+                replacement.replace(path)
+                return loads(data)
+
+            with patch.object(e2e.json, "loads", side_effect=replace_path):
+                with self.assertRaisesRegex(SystemExit, "Receipt path changed"):
+                    e2e.remove_receipt(path)
+            self.assertEqual(path.read_text(), "keep this file")
 
     def test_oversized_receipt_prefix_is_kept(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -266,7 +295,7 @@ class CrashReceiptTests(unittest.TestCase):
         self.assertFalse(receipt["pass"])
 
     def run_part_b(self, *, healthy=True, wait_result=0, child_exited=True, ready=True, ack=(102, 38620),
-                   group_probe=None, after_kill=(ProcessLookupError,), sleep=None):
+                   group_probe=None, kill_result=None, after_kill=(ProcessLookupError,), sleep=None):
         proc = Mock(pid=100, **{"poll.return_value": None})
         proc.wait.side_effect = [wait_result, -signal.SIGKILL]
         children = Mock(side_effect=[[101]] + [[102]] * 480) if healthy and ready else Mock(return_value=[101])
@@ -295,7 +324,7 @@ class CrashReceiptTests(unittest.TestCase):
                  patch.object(crash, "cmdline", return_value="llama-server --port 38620"), \
                  patch.object(crash, "health", return_value=healthy), patch.object(crash.time, "sleep", side_effect=sleep), \
                  patch.object(crash.os, "kill", kill), \
-                 patch.object(crash.os, "killpg", side_effect=[group_probe, None, *after_kill]) as killpg:
+                 patch.object(crash.os, "killpg", side_effect=[group_probe, kill_result, *after_kill]) as killpg:
                 receipt = crash.part_b(SimpleNamespace(port=38600, model_path="test.gguf", runtime_dir=None))
         proc.send_signal.assert_called_once_with(signal.SIGTERM)
         return receipt, kill, killpg
@@ -434,3 +463,12 @@ class CrashReceiptTests(unittest.TestCase):
                 self.assertFalse(receipt["pass"])
                 self.assertEqual(killpg.call_count, 2 + len(after_kill))
                 self.assertEqual(sleep.call_count, 1 if exited else 9)
+
+    def test_group_vanishing_at_sigkill_counts_as_clean_exit(self):
+        receipt, _, killpg = self.run_part_b(child_exited=False, kill_result=ProcessLookupError())
+        self.assertEqual(killpg.call_args_list, [call(100, 0), call(100, signal.SIGKILL)])
+        self.assertTrue(receipt["launcher_stopped"])
+        self.assertTrue(receipt["restarted_server_exited"])
+        self.assertFalse(receipt["forced_cleanup"])
+        self.assertNotIn("teardown_error", receipt)
+        self.assertTrue(receipt["pass"])

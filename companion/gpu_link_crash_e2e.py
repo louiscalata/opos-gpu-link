@@ -8,6 +8,7 @@ restarted server answers a resumed request that starts with the saved partial te
 Part B (subprocess): run the real launcher `gpu_link_autosetup.py --no-phone --own-server --strict-ports`, SIGKILL only
 its direct llama-server child, and require the launcher to confirm the watchdog adopted the replacement on the
 same port. Then require the launcher to exit with code 0 and its process group to have no live members before forced cleanup.
+After a successful group SIGKILL, check for exit up to ten times, stopping as soon as the group is gone.
 Only PIDs this script's own runtime/launcher spawned are ever signalled; protected ports and PIDs are refused.
 Usage: python3 gpu_link_crash_e2e.py --model-path GGUF --port 38600 --receipt out.json [--runtime-dir D]
 """
@@ -163,6 +164,8 @@ def stop_launcher(proc, restarted_pid, out):
         if not stopped:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                stopped = True
             except PermissionError:
                 if sys.platform != "darwin":
                     raise
@@ -180,8 +183,6 @@ def stop_launcher(proc, restarted_pid, out):
                         time.sleep(GROUP_EXIT_INTERVAL_SECONDS)
         if stopped and restarted_pid is not None:
             out["restarted_server_exited"] = True
-    except ProcessLookupError:
-        pass
     except (OSError, subprocess.SubprocessError) as error:
         out.setdefault("teardown_error", type(error).__name__)
 
