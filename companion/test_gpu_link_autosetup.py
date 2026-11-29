@@ -1596,13 +1596,12 @@ class OfflineTests(unittest.TestCase):
         self.assertFalse(a.is_offline())
 
     def test_offline_conflicts_with_prefetch(self):
-        with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as raised:
-            a.arguments(["--offline", "--prefetch"])
-        self.assertNotEqual(raised.exception.code, 0)
-        os.environ[a.OFFLINE_ENV] = "1"
-        with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as raised:
-            a.arguments(["--prefetch"])
-        self.assertNotEqual(raised.exception.code, 0)
+        for offline_env, argv in (("0", ["--offline", "--prefetch"]), ("1", ["--prefetch"])):
+            with self.subTest(argv=argv), patch.dict(os.environ, {a.OFFLINE_ENV: offline_env}):
+                with patch("sys.stderr", io.StringIO()) as stderr, self.assertRaises(SystemExit) as raised:
+                    a.arguments(argv)
+                self.assertNotEqual(raised.exception.code, 0)
+                self.assertIn("run --prefetch while online, then start with --offline", stderr.getvalue())
 
     def test_start_script_argv_contract(self):
         self.assertEqual(a.start_script_argv([]), ["--offline"])

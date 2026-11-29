@@ -7044,7 +7044,7 @@ public final class MainActivity extends Activity {
         };
         for (int id : labels) typography.kicker(dialog.findViewById(id));
         int[] values = {
-                R.id.info_about, R.id.info_wireless_note, R.id.info_phone_model,
+                R.id.info_about, R.id.info_phone_model,
                 R.id.info_pc, R.id.info_pc_id, R.id.info_pc_status,
                 R.id.info_pairing, R.id.info_pairing_controls, R.id.info_replace_pc_steps,
                 R.id.info_app_version, R.id.info_local_service,

@@ -9,7 +9,7 @@ if [ -z "$PY" ]; then
   done
 fi
 if [ -z "$PY" ]; then echo "GPU Link needs Python 3.10+ (e.g. sudo apt install python3)."; exit 1; fi
-# Show-day default: --offline (no downloads). --prefetch is the at-home way to fetch.
+# Defaults to offline. Run --prefetch while online to download the required files.
 offline_args=()
 case " $* " in
   *" --prefetch "*) ;;

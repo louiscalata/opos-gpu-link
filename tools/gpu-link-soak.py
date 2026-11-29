@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Simulate the pacing of a four-lane GPU Link soak in process."""
+"""Simulate four-lane GPU Link soak pacing without accessing a device or companion."""
 
 from __future__ import annotations
 

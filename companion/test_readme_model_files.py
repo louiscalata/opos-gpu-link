@@ -5,17 +5,16 @@ import re
 import unittest
 from pathlib import Path
 
-
 README = Path(__file__).resolve().parents[1] / "README.md"
 
 
-class DemoModelReadmeTest(unittest.TestCase):
+class ModelFilesReadmeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         readme = README.read_text(encoding="utf-8")
         cls.current = readme.split("## What you will see\n", 1)[1].split("\n## ", 1)[0]
         cls.section = readme.split("## Recorded model files\n", 1)[1].split("\n## ", 1)[0]
-        current_files, earlier_files = cls.section.split("### Comparison model\n", 1)
+        current_files, comparison_files = cls.section.split("### Comparison model\n", 1)
 
         def table(part):
             lines = [line for line in part.splitlines() if line.startswith("| ")]
@@ -27,7 +26,7 @@ class DemoModelReadmeTest(unittest.TestCase):
             return header, rows
 
         cls.header, cls.rows = table(current_files)
-        cls.earlier_header, cls.earlier_rows = table(earlier_files)
+        cls.comparison_header, cls.comparison_rows = table(comparison_files)
 
     def test_current_cards_have_owner_names_without_invented_file_details(self):
         lines = [line for line in self.current.splitlines() if line.startswith("| ")]
@@ -49,8 +48,9 @@ class DemoModelReadmeTest(unittest.TestCase):
                 self.assertNotRegex(line, r"(?i)\.gguf|\b\d+(?:\.\d+)?\s*(?:GB|bytes)\b|\b[0-9a-f]{64}\b")
 
     def test_recorded_files_match_supplied_on_disk_values(self):
+        self.assertIn("Recorded hashes were computed with `shasum -a 256`.", self.section)
         self.assertEqual(self.header, ["Where", "Model", "File", "Size", "SHA-256", "License"])
-        self.assertEqual(self.earlier_header, self.header)
+        self.assertEqual(self.comparison_header, self.header)
         expected = (
             ("MacBook (Metal)", "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", 6180446208,
              "c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612", "OpenMDW-1.1"),
@@ -71,8 +71,9 @@ class DemoModelReadmeTest(unittest.TestCase):
                 self.assertIn(license_name, row[5])
 
     def test_gemma_comparison_has_size_but_no_invented_digest(self):
-        self.assertEqual(len(self.earlier_rows), 1)
-        row = self.earlier_rows["MacBook, comparison only"]
+        self.assertIn("Only its size was recorded.", self.section)
+        self.assertEqual(len(self.comparison_rows), 1)
+        row = self.comparison_rows["MacBook, comparison only"]
         self.assertEqual(row[2], "`gemma-4-26B_q4_0-it.gguf`")
         self.assertEqual(row[3], "14.44 GB (14,439,363,584 bytes)")
         self.assertEqual(row[4], "Not recorded")

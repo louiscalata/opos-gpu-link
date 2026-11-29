@@ -7,7 +7,7 @@ Ask on your Android phone. A model on your computer and models on your phone can
 ## What you need
 
 - An Android phone, a computer with a GPU, and a USB-C data cable.
-- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
+- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The APK on the [Releases page](https://github.com/louiscalata/opos-gpu-link/releases) may show a different interface. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
 - [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on the computer, with USB debugging enabled on the phone.
 - A local model file and a local `llama-server` program on the computer before you start offline. See [computer setup](companion/SETUP.md). Offline startup cannot download missing files.
 
@@ -52,7 +52,7 @@ If you unplug the cable, the computer answer pauses and keeps the text already s
 - **Phone not found:** use a data cable, unlock the phone, and allow its USB debugging prompt. See [computer setup](companion/SETUP.md) if more than one phone is connected.
 - **Codes differ:** do not tap Allow. Check that you are comparing the same phone and computer, then start pairing again.
 - **Model will not start:** check that the local model file and server program are present. Offline mode will not download them. See [computer setup](companion/SETUP.md).
-- **App stays on Home after an update:** After replacing the app on a Samsung phone, the first start can leave the Home screen showing. Unlock the phone and open OPOS GPU Link from its icon.
+- **App stays on Home after an update:** After replacing the app on a Samsung phone, the first start can leave the Home screen showing. Unlock the phone and open OPOS GPU Link from its icon. Check that the app is on screen even if the start command finished.
 - **Answer stays paused after replug:** leave the companion running and check the cable and USB debugging approval. See [unplugging and troubleshooting](companion/SETUP.md#unplugging-and-troubleshooting).
 
 ## Privacy
@@ -63,7 +63,7 @@ Once a computer is paired, Allow, Not now, Reopen and Forget on the phone only w
 
 ## Recorded model files
 
-The table lists file sizes and SHA-256 values for the listed model builds. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
+File sizes were measured on the MacBook. Recorded hashes were computed with `shasum -a 256`. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
@@ -73,6 +73,8 @@ The table lists file sizes and SHA-256 values for the listed model builds. Qwen3
 | Phone `m3` (baseline) | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
 
 ### Comparison model
+
+The Gemma file was measured while LM Studio was serving it. Only its size was recorded.
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
@@ -92,7 +94,6 @@ The table lists file sizes and SHA-256 values for the listed model builds. Qwen3
 - The APK is a debug build signed with a throwaway key. It is not on Google Play.
 - The phone side runs on its own with `phone-service/run_link.py`, including the `/api/ai` endpoint the app reads. To give a phone answer, it needs a local model server on the phone, such as `llama-server`. Without one, questions go to the computer.
 - Hands-on checks for a live Galaxy Z Flip 6 and MacBook (screens, Stop, cable pull, copy, soak, rehearsals, screenshots) are in [HANDS-ON-RUNSHEET.md](HANDS-ON-RUNSHEET.md).
-- For the audience-facing sequence, use the [one-page demo guide](docs/DEMO-DAY.md).
 
 OPOS GPU Link is part of Old Phone OS.
 

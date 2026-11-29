@@ -67,7 +67,7 @@ MAX_LAUNCH_START_PORT = 65536 - LAUNCH_PORT_SPAN
 LLAMA_TAG = pins.LLAMA_TAG
 GITHUB_RELEASE = "https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{name}"
 KEY_ENV = "OPOS_GPU_LINK_SERVER_KEY"
-OFFLINE_ENV = "OPOS_GPU_LINK_OFFLINE"  # 1/true/yes/on: refuse downloads (show-day / --offline)
+OFFLINE_ENV = "OPOS_GPU_LINK_OFFLINE"  # 1/true/yes/on: refuse downloads
 GPU_ENV = "OPOS_GPU_LINK_GPU"  # auto | nvidia | amd | intel | cpu: which GPU vendor to use (hides the others)
 GPU_CHOICES = ("auto", "nvidia", "amd", "intel", "cpu")
 FAKE_DRIVER_ENV = "OPOS_GPU_LINK_FAKE_NVIDIA_DRIVER"  # test hook: pretend nvidia-smi reported this driver version
@@ -192,7 +192,7 @@ def user_opted_out_of_offline_default(user_argv):
 
 
 def start_script_argv(user_argv):
-    """Flags show-day start scripts prepend. --prefetch stays the at-home fetch path."""
+    """Return the offline flag when the start scripts need to add it."""
     if user_opted_out_of_offline_default(user_argv):
         return []
     return ["--offline"]

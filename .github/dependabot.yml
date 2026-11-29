@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # Do not merge version-bump PRs before 10 Dec 2026 (demo freeze).
+  # Do not merge version-bump PRs before 10 Dec 2026.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

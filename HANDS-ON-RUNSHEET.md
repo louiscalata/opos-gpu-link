@@ -133,7 +133,7 @@ rmdir "$COPY_DIR"
 | Ask #____ (copy row as needed) | ____ | ____ | ____ |
 | End or thermal stop | ____ | ____ | ____ |
 
-The 26 Nov 2026 live Flip soak stopped at 17 of 30 minutes at Thermal Status 4 (SKIN 47.1 °C). Two four-lane rounds finished with no failures or restarts and flat memory. A full live soak remains, starting with a cool phone and using cool-down gaps.
+**Recorded result:** The live Flip soak stopped at 17 of 30 minutes at Thermal Status 4 (SKIN 47.1 °C). Two four-lane rounds finished with no failures or restarts and flat memory.
 
 ## 7. Two dress rehearsals and backup recording
 

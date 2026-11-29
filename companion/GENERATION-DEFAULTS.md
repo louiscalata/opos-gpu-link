@@ -41,7 +41,8 @@ CPU, and CPU fallback) use the same family resolver through `server_command()`.
 Every family uses its actual GGUF end-of-generation tokens (EOS / end of turn)
 and embedded Jinja chat template. There is no guessed string stop list or
 `--chat-template` override, including for unknown files. No catalog file is
-currently established here as needing a template repair. The launcher does not repair missing or invalid GGUF metadata.
+known to need a template repair. The launcher does not repair missing or
+invalid GGUF metadata.
 `--reverse-prompt` is not used as an HTTP stop-list substitute. The pinned
 [server documentation](https://github.com/ggml-org/llama.cpp/blob/b12682/tools/server/README.md)
 describes request `stop` arrays separately from interactive reverse prompts.
@@ -73,7 +74,10 @@ the documented bounds. The existing RX 580 runtime quirks remain enabled.
 
 The generated command emits `--temp`, `--top-p`, `--top-k`, `--min-p`,
 `--repeat-penalty`, `--repeat-last-n`, `--dry-multiplier`, `--dry-base`,
-`--dry-allowed-length`, `--dry-penalty-last-n`, and `-n`. The pinned llama-server build 12682 (`b12f22d2f`) and Metal build 11671 list these options.
+`--dry-allowed-length`, `--dry-penalty-last-n`, and `-n`. The `--help` output for
+pinned llama-server build 12682 (`b12f22d2f`) and installed Metal build 11671
+lists these options. The check loaded no model and did not run or connect
+to the pinned no-AVX RX 580 executable.
 
 These are defaults for launcher-owned servers. HTTP requests can supply
 sampling parameters. The companion sends no request-side stop list. These defaults

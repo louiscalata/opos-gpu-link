@@ -117,6 +117,20 @@ class ScreenWordsTest(unittest.TestCase):
         self.assertIn("PaneKeys.extra(pane) ? getString(R.string.waiting_turn)", phone_code)
         self.assertIn(f"its phone card says **{waiting}**", setup_text)
 
+    def test_info_describes_the_usb_c_link_once(self):
+        resources = HERE.parent / "android" / "app" / "src" / "main" / "res"
+        strings = {
+            item.get("name"): item.text
+            for item in ET.parse(resources / "values" / "strings.xml").findall("string")
+        }
+        layout = ET.parse(resources / "layout" / "gpu_link_info.xml")
+        text_attr = "{http://schemas.android.com/apk/res/android}text"
+        text = [view.get(text_attr, "") for view in layout.iter("TextView")]
+        copy = " ".join(strings.get(value.removeprefix("@string/"), value) or "" for value in text)
+        self.assertEqual(copy.count("USB-C only."), 1)
+        self.assertNotIn("Connect them by USB-C.", copy)
+        self.assertNotIn("Wireless", copy)
+
     def test_ready_banner_names_the_mac(self):
         lanes = [{"label": "Nemotron 3.5 Bolt"}, {"label": "LFM2 1.2B (baseline)"}]
         lines = setup.ready_lines("Apple M5 Pro", lanes, "MacBook")
@@ -125,6 +139,7 @@ class ScreenWordsTest(unittest.TestCase):
         self.assertIn("If a pairing code appears, compare it on both screens and tap Allow on the phone.", lines)
         self.assertIn("Wait until GPU Link says it is ready before asking.", lines)
         self.assertNotIn("Ask a question on the phone.", lines)
+        self.assertNotIn("Wireless: coming later.", lines)
         self.assertIn("Unplug to pause. Replug while GPU Link is running to reconnect.", lines)
         self.assertFalse([line for line in lines if "PC" in line.split()])
 

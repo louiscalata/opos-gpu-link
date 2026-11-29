@@ -57,7 +57,7 @@ Recovery when the paired computer is gone and the app never got the key (Forget 
 
 Or start the service once with `OPOS_GPU_LINK_APP_CONTROL=off`, Forget or pair on the phone, and restart without it.
 
-While pairing controls require proof, only the OPOS app can use them. Other apps on the phone can read the pairing code.
+While pairing controls require proof, only the OPOS app can use them. Other apps on the phone can read the pairing code. The code alone grants no access to those controls while proof is required.
 
 Other limits:
 

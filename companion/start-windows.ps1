@@ -12,7 +12,7 @@ if (-not $py) {
   Write-Host "Install it with:  winget install Python.Python.3.12   (or from https://www.python.org/downloads/)"
   exit 1
 }
-# Show-day default: --offline (no downloads). --prefetch is the at-home way to fetch.
+# Defaults to offline. Run --prefetch while online to download the required files.
 $extra = @()
 $hasPrefetch = $false
 $hasOffline = $false

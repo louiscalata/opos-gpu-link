@@ -32,7 +32,7 @@ The saved key is written only after signed proof of phone Allow. Windows uses cu
 
 For a deliberate computer change, or to correct the computer name shown on the phone, first use **Forget** in the phone's GPU Link Info (for example **Forget this MacBook**). Then stop the old companion. On that computer, run `python3 -B opos_gpu_link.py --reset-pairing --serial SERIAL` from this directory (add its original `--key-dir DIRECTORY` if customized). This command requires the exact USB serial, does not call adb, and removes only that serial's saved key while its companion lock is free. It refuses to run while the companion holds the lock. Then start the companion and compare the new code on the phone. Resetting only the computer's key does not forget phone trust.
 
-The phone service includes the saved computer's ID in `/api/ai`. Before Forget, the app checks that the name and ID still match; the service checks the ID sent with the request.
+The phone service includes the saved computer's ID in `/api/ai`. Before Forget, the app checks that the name and ID still match; the service checks the ID sent with the request. The automated tests do not cover this check on a live phone.
 
 ## Tests
 
@@ -44,7 +44,7 @@ python3 -B -m unittest discover -s companion -p 'test_*.py' -v
 
 The tests use fake adb and do not access the phone. The wire code in `src/opos/gpu_link_proto.py` is shared with the phone-side link service. The tests do not cover native adb, Windows DPAPI, phone-side pause and resume, or model continuation.
 
-## Runtime answer guard
+## Streamed answer checks
 
 The companion checks streamed raw text before removing controls. The default-on
 guard detects long repeated characters, repeated fragments or word sequences,
@@ -64,8 +64,9 @@ A second garble drains the remaining safe prefix as non-final text and sends
 the signed status `state="error", error="garbled"`. The app must map that status
 to its failed lane and the **Could not read answer · Retry** label. Each lane
 retains its one-retry budget across reconnects for the same question lease;
-a manual retry with a new lease resets it. Set `OPOS_GPU_LINK_GUARD=0` to disable
-the guard.
+a manual retry with a new lease resets it. The automated tests do not cover
+phone-side error display or the new lease on a live phone. Set
+`OPOS_GPU_LINK_GUARD=0` to disable the guard.
 
 The pure detector is `gpu_link_guard.py`. Its reason codes are `repeat_char`,
 `ngram_loop`, `non_text`, `encoding_junk`, and `runaway_length`; thresholds are
