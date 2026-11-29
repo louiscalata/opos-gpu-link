@@ -186,6 +186,19 @@ final class CoverScreenPolicy {
         return cover ? COVER_RETRY_MIN_DP : MIN_ACTION_ROW_DP;
     }
 
+    static int resultsMinDp(boolean retryVisible) {
+        return retryVisible ? LANE_WITH_RETRY_MIN_DP : LaneCardLayout.MIN_LANE_DP;
+    }
+
+    static boolean inlineDock(int pinnedSummaryPx, boolean notesOpen) {
+        return pinnedSummaryPx == 0 && !notesOpen;
+    }
+
+    static boolean allowPageAnchorRestore(boolean cover, boolean stoppedRetry, boolean inlineDock) {
+        // A stopped lane has its own reveal. An inline dock must stay reachable by scrolling.
+        return !cover || (!stoppedRetry && !inlineDock);
+    }
+
     static boolean compactMastheadForLane(int availablePx, int fullChromePx, int resultsMinPx) {
         return availablePx - fullChromePx < resultsMinPx;
     }

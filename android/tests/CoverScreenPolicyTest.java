@@ -21,6 +21,7 @@ public final class CoverScreenPolicyTest {
         space();
         foldedStopBudget();
         retryReveal();
+        stoppedRetryWinsOverPageAnchor();
         System.out.println("CoverScreenPolicyTest: OK");
     }
 
@@ -252,27 +253,41 @@ public final class CoverScreenPolicyTest {
     }
 
     private static void foldedStopBudget() {
-        // Folded Flip 6 Stop capture (748 x 720), with a bottom inset of about 84 px.
+        // 5:01 PM PST 28 Nov 2026 folded-cover uiautomator dump, 748 x 720 after Stop.
+        // Composer ended at y=410, dock spanned y=410–636 (226 px), inset below 636
+        // was about 84 px, and results_stage was absent.
         int height = 720;
         int inset = 84;
         int chrome = 410;
         int masthead = 129;
         int density = 2; // 320 dpi, as documented by CoverScreenPolicy.
-        int minLane = density * CoverScreenPolicy.LANE_WITH_RETRY_MIN_DP;
+        eq(LaneCardLayout.MIN_LANE_DP, CoverScreenPolicy.resultsMinDp(false));
+        eq(CoverScreenPolicy.LANE_WITH_RETRY_MIN_DP, CoverScreenPolicy.resultsMinDp(true));
+        int plainLane = density * CoverScreenPolicy.resultsMinDp(false);
+        int minLane = density * CoverScreenPolicy.resultsMinDp(true);
         int notes = density * NotesSheet.TAB_TOUCH_DP;
         int summaryMin = density * NotesSheet.SUMMARY_MIN_DP;
         int summaryMax = density * NotesSheet.SUMMARY_MAX_COVER_DP;
         int available = height - inset;
         int observedDock = 226;
         eq(0, available - chrome - observedDock);
+        check(!CoverScreenPolicy.compactMastheadForLane(available, chrome, plainLane));
         check(CoverScreenPolicy.compactMastheadForLane(available, chrome, minLane));
 
         int compactChrome = chrome - masthead;
         eq(0, CoverScreenPolicy.pinnedSummaryHeight(
                 available, compactChrome, minLane, notes, summaryMin, summaryMax));
         check(available - compactChrome >= minLane);
+        check(CoverScreenPolicy.inlineDock(0, false));
+        check(!CoverScreenPolicy.inlineDock(0, true));
+        check(!CoverScreenPolicy.inlineDock(summaryMin, false));
 
         // Summary shrinks to its usable minimum and recovers to the existing cap.
+        int plainBudget = compactChrome + plainLane + notes + summaryMin;
+        eq(summaryMin, CoverScreenPolicy.pinnedSummaryHeight(
+                plainBudget, compactChrome, plainLane, notes, summaryMin, summaryMax));
+        eq(0, CoverScreenPolicy.pinnedSummaryHeight(
+                plainBudget, compactChrome, minLane, notes, summaryMin, summaryMax));
         int minimumBudget = compactChrome + minLane + notes + summaryMin;
         eq(0, CoverScreenPolicy.pinnedSummaryHeight(
                 minimumBudget - 1, compactChrome, minLane, notes, summaryMin, summaryMax));
@@ -290,6 +305,22 @@ public final class CoverScreenPolicyTest {
         eq(100, CoverScreenPolicy.retryScrollTop(100, 220, 460, 360));
         eq(148, CoverScreenPolicy.retryScrollTop(100, 220, 460, 312));
         eq(220, CoverScreenPolicy.retryScrollTop(100, 220, 460, 240));
+    }
+
+    private static void stoppedRetryWinsOverPageAnchor() {
+        // Synthetic offsets reproduce the headline above the lane in the folded Stop dump.
+        int viewport = 312;
+        int previewBottom = 460;
+        int revealed = CoverScreenPolicy.retryScrollTop(100, 220, previewBottom, viewport);
+        int restored = CoverScreenPolicy.keepHeadlineVisible(revealed, 32, true, true);
+        check(restored + viewport < previewBottom);
+        check(revealed + viewport >= previewBottom);
+
+        // The cancelled answer stays active after the pending reveal has been consumed.
+        check(!CoverScreenPolicy.allowPageAnchorRestore(true, true, false));
+        check(!CoverScreenPolicy.allowPageAnchorRestore(true, false, true));
+        check(CoverScreenPolicy.allowPageAnchorRestore(true, false, false));
+        check(CoverScreenPolicy.allowPageAnchorRestore(false, true, false));
     }
 
     private static Map<String, String> states(String... pairs) {

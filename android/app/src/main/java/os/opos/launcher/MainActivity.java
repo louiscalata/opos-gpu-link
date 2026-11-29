@@ -341,7 +341,7 @@ public final class MainActivity extends Activity {
     private CoverScreenPolicy.Mode layoutMode = CoverScreenPolicy.Mode.FULL;
     private boolean coverMode;
     private boolean coverCompactMasthead;
-    private int coverPinnedSummaryPx;
+    private int coverPinnedSummaryPx = -1;
     private Button pendingCoverRetryReveal;
     private String coverCancelledAnswerId = "";
     private List<String> coverShown = new ArrayList<>();
@@ -728,7 +728,15 @@ public final class MainActivity extends Activity {
         int statusExtra = Math.max(0, coverTextHeight(status, 2) - oneLineStatus);
         int heatHeight = HeatMeter.known(heatStatus) ? coverTextHeight(heatMeter, 1) : 0;
         essential += oneLineStatus;
-        int laneMin = dp(CoverScreenPolicy.LANE_WITH_RETRY_MIN_DP);
+        boolean retryVisible = false;
+        for (String pane : mountedPanes) {
+            Button retry = laneRetryButtons.get(pane);
+            if (retry != null && retry.getVisibility() == View.VISIBLE) {
+                retryVisible = true;
+                break;
+            }
+        }
+        int laneMin = dp(CoverScreenPolicy.resultsMinDp(retryVisible));
         int mastheadHeight = mastheadBlock.getMeasuredHeight();
         // Use the natural height to make the decision stable after the masthead collapses.
         if (mastheadBlock.getVisibility() != View.GONE && !coverCompactMasthead
@@ -761,7 +769,8 @@ public final class MainActivity extends Activity {
     private void revealCoverRetry() {
         Button retry = pendingCoverRetryReveal;
         if (retry == null || screen.isLayoutRequested() || resultsScroll.getHeight() <= 0
-                || retry.isLayoutRequested() || retry.getHeight() <= 0) return;
+                || resultsScroll.isLayoutRequested() || retry.isLayoutRequested()
+                || retry.getHeight() <= 0) return;
         pendingCoverRetryReveal = null;
         if (!retry.isShown() || coverCancelledAnswerId.isEmpty()) return;
         for (String pane : mountedPanes) {
@@ -770,8 +779,8 @@ public final class MainActivity extends Activity {
             int stateTop = yInScrollContent(article.state);
             int previewBottom = yInScrollContent(retry) + retry.getHeight();
             if (article.answer.getVisibility() == View.VISIBLE && article.answer.getLineCount() > 0) {
-                previewBottom = yInScrollContent(article.answer)
-                        + article.answer.getTotalPaddingTop() + article.answer.getLineHeight();
+                previewBottom = Math.max(previewBottom, yInScrollContent(article.answer)
+                        + article.answer.getTotalPaddingTop() + article.answer.getLineHeight());
             }
             resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(
                     yInScrollContent(article.card), stateTop, previewBottom, resultsScroll.getHeight()));
@@ -3218,9 +3227,16 @@ public final class MainActivity extends Activity {
         return new PageAnchor(scrollY, index, anchorTop, tops);
     }
 
+    private boolean allowPageAnchorRestore() {
+        return CoverScreenPolicy.allowPageAnchorRestore(
+                coverMode, !coverCancelledAnswerId.isEmpty(), coverDockInResults());
+    }
+
     private void restorePageAnchor(PageAnchor anchor) {
         if (anchor == null || resultsScroll == null) return;
         Runnable apply = () -> {
+            // Recheck at execution time: Stop or a dock move can happen after this was posted.
+            if (!allowPageAnchorRestore()) return;
             int[] newTops = pageCardEdges(false);
             if (newTops.length == 0) return;
             int newTop = anchor.index < newTops.length ? newTops[anchor.index] : newTops[0];
@@ -4677,6 +4693,7 @@ public final class MainActivity extends Activity {
         if (!coverMode || resultsScroll == null || question == null) return;
         if (question.getVisibility() != View.VISIBLE || TextUtils.isEmpty(question.getText())) return;
         resultsScroll.post(() -> {
+            if (!allowPageAnchorRestore()) return;
             int top = Math.max(0, yInScrollContent(question));
             int next = CoverScreenPolicy.keepHeadlineVisible(
                     resultsScroll.getScrollY(), top, true, true);
@@ -7875,26 +7892,36 @@ public final class MainActivity extends Activity {
         if (bottomDock == null || summaryCard.getParent() != bottomDock) return;
         int summaryHeight = CoverScreenPolicy.pinnedSummaryHeight(available, chrome, laneMin,
                 notesCollapsedH(), summaryMinPx(), dp(NotesSheet.SUMMARY_MAX_COVER_DP));
-        boolean inline = summaryHeight == 0;
-        if (inline == coverDockInResults() && coverPinnedSummaryPx == summaryHeight) return;
+        boolean changed = coverPinnedSummaryPx != summaryHeight;
         coverPinnedSummaryPx = summaryHeight;
-        if (inline != coverDockInResults()) {
-            detach(bottomDock);
-            if (inline) {
-                ViewGroup content = findViewById(R.id.content);
-                content.addView(bottomDock, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            } else {
-                notesOverlayHost().addView(bottomDock, new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                        Gravity.BOTTOM));
-            }
+        boolean moved = updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH());
+        if (!changed && !moved) return;
+        if (changed) {
+            ViewGroup.LayoutParams params = summaryCard.getLayoutParams();
+            params.height = summaryCapPx();
+            summaryCard.setLayoutParams(params);
+            summaryText.setMaxHeight(params.height);
         }
-        ViewGroup.LayoutParams params = summaryCard.getLayoutParams();
-        params.height = summaryCapPx();
-        summaryCard.setLayoutParams(params);
-        summaryText.setMaxHeight(params.height);
         applyResultsContentPadding();
+    }
+
+    private boolean updateCoverDockParent(boolean notesBodyVisible) {
+        if (!coverMode || bottomDock == null) return false;
+        boolean inline = CoverScreenPolicy.inlineDock(coverPinnedSummaryPx,
+                notesSheetState != NotesSheet.State.COLLAPSED || notesBodyVisible);
+        if (inline == coverDockInResults()) return false;
+        detach(bottomDock);
+        if (inline) {
+            ViewGroup content = findViewById(R.id.content);
+            content.addView(bottomDock, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            notesOverlayHost().addView(bottomDock, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM));
+            applyBottomDockInsets(insetLeft, insetRight, insetBottom);
+        }
+        return true;
     }
 
     /** Keep the Ask box and results above the collapsed Notes tab + Summary bar. */
@@ -7915,7 +7942,8 @@ public final class MainActivity extends Activity {
     private int collapsedDockReserve() {
         // A dock stepped aside while typing (INVISIBLE) keeps its reserve: the page never jumps.
         if (bottomDock == null || bottomDock.getVisibility() == View.GONE) return 0;
-        if (coverDockInResults()) return 0;
+        // A tight cover keeps the full results viewport even while open Notes overlays it.
+        if (coverMode && coverPinnedSummaryPx == 0) return 0;
         if (coverMode && coverPinnedSummaryPx > 0) return notesCollapsedH() + coverPinnedSummaryPx;
         int summaryH = 0;
         if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
@@ -8229,6 +8257,7 @@ public final class MainActivity extends Activity {
         ViewGroup.LayoutParams raw = bottomDock.getLayoutParams();
         if (!(raw instanceof ViewGroup.MarginLayoutParams)) return;
         ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) raw;
+        if (lp.leftMargin == left && lp.rightMargin == right && lp.bottomMargin == bottom) return;
         lp.leftMargin = left;
         lp.rightMargin = right;
         lp.bottomMargin = bottom;
@@ -8271,6 +8300,9 @@ public final class MainActivity extends Activity {
     private void applyNotesSheetHeight(int total) {
         if (notesCard == null) return;
         int body = Math.max(0, total - notesCollapsedH());
+        updateCoverDockParent(body > 0);
+        notesCard.setImportantForAccessibility(body > 0 ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ViewGroup.LayoutParams params = notesCard.getLayoutParams();
         if (params == null) return;
         params.width = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -8295,10 +8327,10 @@ public final class MainActivity extends Activity {
             notes.setMinHeight(0);
             notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
         }
-        if (bottomDock != null) {
+        if (bottomDock != null && !coverDockInResults()) {
             bottomDock.bringToFront();
             bottomDock.requestLayout();
-        } else if (notesDock != null) {
+        } else if (bottomDock == null && notesDock != null) {
             notesDock.bringToFront();
             notesDock.requestLayout();
         }
@@ -8328,6 +8360,9 @@ public final class MainActivity extends Activity {
             pinSummaryBar();
         }
         notesSheetState = state;
+        if (updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())) {
+            applyResultsContentPadding();
+        }
         int target = NotesSheet.height(state, notesCollapsedH(), notesHalfH(), notesFullH());
         cancelNotesSheetMotion();
         if (!animate || reduceMotionEnabled) {
@@ -8397,7 +8432,8 @@ public final class MainActivity extends Activity {
                         notesSheetDragging = true;
                         cancelNotesSheetMotion();
                     }
-                    if (notesSheetDragging) {
+                    // Keep the inline tab attached until it finishes receiving this gesture.
+                    if (notesSheetDragging && !coverDockInResults()) {
                         int height = Math.max(notesCollapsedH(), Math.min(notesFullH(),
                                 notesSheetStartHeight - Math.round(dy)));
                         applyNotesSheetHeight(height);
@@ -8418,7 +8454,13 @@ public final class MainActivity extends Activity {
                     if (!dragged && event.getActionMasked() == MotionEvent.ACTION_UP) {
                         view.performClick();
                     } else {
-                        NotesSheet.State next = NotesSheet.snap(currentNotesSheetHeight(),
+                        int height = currentNotesSheetHeight();
+                        if (dragged && coverDockInResults()
+                                && event.getActionMasked() == MotionEvent.ACTION_UP) {
+                            height = Math.max(notesCollapsedH(), Math.min(notesFullH(),
+                                    notesSheetStartHeight - Math.round(event.getRawY() - notesSheetDownY)));
+                        }
+                        NotesSheet.State next = NotesSheet.snap(height,
                                 notesCollapsedH(), notesHalfH(), notesFullH(), velocity);
                         setNotesSheetState(next, true, -velocity);
                     }

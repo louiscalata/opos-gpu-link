@@ -28,6 +28,21 @@ public final class CoverStatusWiringTest {
         if (measure.contains("view.getHeight()") || measure.contains("view.getMeasuredHeight()")) {
             throw new AssertionError("Cover text height depends on a previous view layout");
         }
+        require(cover, "for (String pane : mountedPanes)");
+        require(cover, "retry.getVisibility() == View.VISIBLE");
+        require(cover, "CoverScreenPolicy.resultsMinDp(retryVisible)");
+
+        String anchorGuard = between(source, "private boolean allowPageAnchorRestore()",
+                "private void restorePageAnchor(");
+        require(anchorGuard, "!coverCancelledAnswerId.isEmpty()");
+        String restore = between(source, "private void restorePageAnchor(",
+                "private void plainArticle(");
+        require(restore, "Runnable apply = () ->");
+        require(restore, "if (!allowPageAnchorRestore()) return;");
+        require(restore, "resultsScroll.postDelayed(apply,");
+        String headline = between(source, "private void keepCoverHeadlineOnScreen()",
+                "private void syncErrorVisibility()");
+        require(headline, "if (!allowPageAnchorRestore()) return;");
         System.out.println("CoverStatusWiringTest: OK");
     }
 
