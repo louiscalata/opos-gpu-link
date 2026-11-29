@@ -3,6 +3,8 @@ package os.opos.launcher;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -25,19 +27,25 @@ public final class RunLabelTest {
         Matcher kickers = Pattern.compile(
                 "(\\w+Kicker) = labelText\\(getString\\(R\\.string\\.run_label\\)\\)")
                 .matcher(activity);
-        int cards = 0;
+        Set<String> cards = new TreeSet<>();
         while (kickers.find()) {
             String kicker = kickers.group(1);
-            equal(1, count(activity, "\\w+\\.addView\\(" + kicker + "\\)"));
-            equal(0, count(activity, "\\b" + kicker + "\\.setText\\("));
-            cards++;
+            Matcher card = Pattern.compile("(\\w+)\\.addView\\(" + kicker + "\\)").matcher(activity);
+            if (!card.find()) throw new AssertionError(kicker + " is not added to a card");
+            cards.add(card.group(1));
+            if (card.find()) throw new AssertionError(kicker + " is added twice");
+            equal(0, count(activity, "\\b" + kicker + "\\s*\\.\\s*setText\\s*\\("));
+            equal(0, count(activity, "setIfChanged\\(\\s*" + kicker + "\\b"));
         }
-        equal(2, cards);
+        equal(Set.of("timing", "timingCard"), cards);
 
+        Pattern comments = Pattern.compile("\"(?:\\\\.|[^\"\\\\\\n])*\"|/\\*.*?\\*/|//[^\\n]*",
+                Pattern.DOTALL);
         StringBuilder code = new StringBuilder();
         try (Stream<Path> files = Files.walk(Path.of("app/src/main/java"))) {
             for (Path f : files.filter(f -> f.toString().endsWith(".java")).toList()) {
-                code.append(Files.readString(f).replaceAll("(?s)/\\*.*?\\*/|//[^\\n]*", ""));
+                code.append(comments.matcher(Files.readString(f)).replaceAll(m ->
+                        m.group().startsWith("\"") ? Matcher.quoteReplacement(m.group()) : ""));
             }
         }
         int uses = count(code.toString(), "R\\.string\\.run_waiting\\b");
