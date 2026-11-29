@@ -1,9 +1,71 @@
 package os.opos.launcher;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+
 /**
- * Cleans model summary rewrites.
+ * Removes the chatbot wrapping a model sometimes puts around a summary rewrite.
+ * Not called from production code yet.
+ *
+ * <p>Line endings are normalised to {@code \n}, and blank lines at the start and end are
+ * dropped. Every other line is returned exactly as given, including indentation and
+ * trailing spaces, so Markdown hard breaks survive. Then, in a loop:
+ *
+ * <ol>
+ *   <li>The first remaining line is dropped if it is a preamble (rules below), at most
+ *       {@value #MAX_PREAMBLE_LINES} times in total.</li>
+ *   <li>If what remains is exactly one fenced block (an opening line of {@code ```} with an
+ *       optional language tag, a closing line of {@code ```}, and no other fence line
+ *       between them), the two fence lines are dropped, once. Unclosed fences and replies
+ *       with more than one block are left alone.</li>
+ * </ol>
+ *
+ * <p>So a preamble may sit before the fence, inside it, or both.
+ *
+ * <p>A line is a preamble only when all of these hold, compared case-insensitively with
+ * {@link Locale#ROOT}:
+ *
+ * <ul>
+ *   <li>it starts with a trigger phrase as whole words: "here is", "here's", "here are",
+ *       "sure", "certainly", "of course", "okay" or "ok" ("Surely" and "Okayama" do not
+ *       match);</li>
+ *   <li>it is shorter than {@value #MAX_PREAMBLE_LENGTH} characters after trimming;</li>
+ *   <li>it contains no digit;</li>
+ *   <li>it has no colon except, optionally, as its last character, so "Here is the
+ *       summary: the build passed." is content;</li>
+ *   <li>and one of:
+ *     <ul>
+ *       <li>every word is filler ("Here is:", "Sure, here it is:", "Okay.");</li>
+ *       <li>it ends with a colon and contains one of the words "summary", "rewrite",
+ *           "version" or "tidied" ("Here is the summary of the meeting:");</li>
+ *       <li>its last word, ignoring a final "." or "!", is one of those words ("Here is
+ *           the rewrite").</li>
+ *     </ul>
+ *   </li>
+ * </ul>
+ *
+ * <p>Headings such as "Here are the open questions:" or "Here's the plan:" are kept. Input
+ * that is nothing but preamble returns an empty string, so a caller should fall back to
+ * the raw text in that case.
  */
 final class SummaryPostProcess {
+    static final int MAX_PREAMBLE_LINES = 2;
+    static final int MAX_PREAMBLE_LENGTH = 80;
+
+    private static final Pattern TRIGGER =
+            Pattern.compile("^(here is|here's|here are|sure|certainly|of course|okay|ok)\\b");
+    private static final Pattern DIGIT = Pattern.compile("[0-9]");
+    private static final Pattern NON_WORD = Pattern.compile("[^a-z']+");
+    private static final Pattern FENCE_TAG = Pattern.compile("[A-Za-z0-9_+.#-]*");
+    private static final Set<String> FILLER = new HashSet<>(Arrays.asList(
+            "here", "here's", "is", "are", "it", "sure", "certainly", "of", "course",
+            "okay", "ok", "you", "go"));
+    private static final Set<String> KEYWORDS = new HashSet<>(Arrays.asList(
+            "summary", "rewrite", "version", "tidied"));
+
     private SummaryPostProcess() {
     }
 
@@ -11,136 +73,85 @@ final class SummaryPostProcess {
         if (raw == null) {
             return "";
         }
-
-        String text = raw.trim();
-        if (text.length() == 0) {
-            return "";
-        }
-
-        String[] lines = splitLines(text);
-        if (lines.length >= 2 && lines[0].startsWith("```") && "```".equals(lines[lines.length - 1])) {
-            lines = slice(lines, 1, lines.length - 1);
-        }
-
-        int index = 0;
+        String[] lines = raw.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        int start = 0;
+        int end = lines.length;
         int removed = 0;
-        while (removed < 2) {
-            while (index < lines.length && isBlankLine(lines[index])) {
-                index++;
+        boolean unfenced = false;
+        while (true) {
+            while (start < end && isBlank(lines[start])) {
+                start++;
             }
-            if (index >= lines.length) {
+            while (end > start && isBlank(lines[end - 1])) {
+                end--;
+            }
+            if (removed < MAX_PREAMBLE_LINES && start < end && isPreambleLine(lines[start])) {
+                start++;
+                removed++;
+            } else if (!unfenced && isSingleFence(lines, start, end)) {
+                start++;
+                end--;
+                unfenced = true;
+            } else {
                 break;
             }
-            if (!isPreambleLine(lines[index])) {
-                break;
-            }
-            removed++;
-            index++;
-            while (index < lines.length && isBlankLine(lines[index])) {
-                index++;
-            }
         }
-
-        StringBuilder out = new StringBuilder();
-        for (int i = index; i < lines.length; i++) {
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            out.append(lines[i]);
-        }
-        return out.toString().trim();
+        return String.join("\n", Arrays.copyOfRange(lines, start, end));
     }
 
-    private static String[] splitLines(String text) {
-        int count = 1;
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == '\n') {
-                count++;
-            }
-        }
-
-        String[] lines = new String[count];
-        int lineStart = 0;
-        int lineIndex = 0;
-        for (int i = 0; i <= text.length(); i++) {
-            if (i == text.length() || text.charAt(i) == '\n') {
-                lines[lineIndex++] = rtrim(text.substring(lineStart, i));
-                lineStart = i + 1;
-            }
-        }
-        return lines;
+    private static boolean isBlank(String line) {
+        return line.trim().isEmpty();
     }
 
-    private static String rtrim(String text) {
-        int end = text.length();
-        while (end > 0) {
-            char c = text.charAt(end - 1);
-            if (c != '\r' && c != ' ' && c != '\t' && c != '\f') {
-                break;
+    private static boolean isSingleFence(String[] lines, int start, int end) {
+        if (end - start < 2) {
+            return false;
+        }
+        String open = lines[start].trim();
+        if (!open.startsWith("```") || !FENCE_TAG.matcher(open.substring(3)).matches()) {
+            return false;
+        }
+        if (!"```".equals(lines[end - 1].trim())) {
+            return false;
+        }
+        for (int i = start + 1; i < end - 1; i++) {
+            if (lines[i].trim().startsWith("```")) {
+                return false;
             }
-            end--;
         }
-        return text.substring(0, end);
-    }
-
-    private static String[] slice(String[] lines, int from, int toExclusive) {
-        int size = toExclusive - from;
-        String[] out = new String[size];
-        for (int i = 0; i < size; i++) {
-            out[i] = lines[from + i];
-        }
-        return out;
-    }
-
-    private static boolean isBlankLine(String line) {
-        return line.length() == 0;
+        return true;
     }
 
     private static boolean isPreambleLine(String line) {
-        if (containsDigit(line)) {
+        String text = line.trim().replace('’', '\'').toLowerCase(Locale.ROOT);
+        if (text.isEmpty()
+                || text.length() >= MAX_PREAMBLE_LENGTH
+                || DIGIT.matcher(text).find()
+                || !TRIGGER.matcher(text).find()) {
             return false;
         }
 
-        String lower = line.trim().toLowerCase();
-        if (lower.length() == 0) {
+        char last = text.charAt(text.length() - 1);
+        boolean colon = last == ':';
+        String body = colon || last == '.' || last == '!'
+                ? text.substring(0, text.length() - 1)
+                : text;
+        if (body.indexOf(':') >= 0) {
             return false;
         }
 
-        boolean starts = lower.startsWith("here is")
-                || lower.startsWith("here's")
-                || lower.startsWith("here are")
-                || lower.startsWith("sure")
-                || lower.startsWith("certainly")
-                || lower.startsWith("of course")
-                || lower.startsWith("okay")
-                || lower.startsWith("ok,");
-
-        if (!starts) {
-            return false;
-        }
-
-        if (lower.endsWith(":")) {
+        String[] words = NON_WORD.split(body);
+        if (FILLER.containsAll(Arrays.asList(words))) {
             return true;
         }
-
-        return lower.length() < 80
-                && (contains(lower, "summary")
-                || contains(lower, "rewrite")
-                || contains(lower, "version")
-                || contains(lower, "tidied"));
-    }
-
-    private static boolean containsDigit(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c >= '0' && c <= '9') {
-                return true;
+        if (colon) {
+            for (String word : words) {
+                if (KEYWORDS.contains(word)) {
+                    return true;
+                }
             }
+            return false;
         }
-        return false;
-    }
-
-    private static boolean contains(String text, String needle) {
-        return text.indexOf(needle) >= 0;
+        return KEYWORDS.contains(words[words.length - 1]);
     }
 }
