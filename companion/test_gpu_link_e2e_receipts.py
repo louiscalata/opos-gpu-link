@@ -14,18 +14,25 @@ import gpu_link_crash_e2e as crash
 import gpu_link_e2e as e2e
 
 
-def server(exit_code):
-    return SimpleNamespace(process=Mock(**{"poll.return_value": exit_code}))
+def server(exit_code, **fields):
+    return SimpleNamespace(process=Mock(**{"poll.return_value": exit_code}), **fields)
+
+
+def runtime(**fields):
+    return Mock(spec_set=e2e.a.Runtime(), **fields)
 
 
 class RuntimeReceiptTests(unittest.TestCase):
     def test_shutdown_failure_overwrites_passing_receipt(self):
-        for exit_code, stop_error in ((None, None), (None, OSError("stop failed")), (0, OSError("stop failed"))):
+        for exit_code, stop_error in ((0, None), (None, None), (0, OSError("stop failed"))):
             with self.subTest(exit_code=exit_code, stop_error=stop_error), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "receipt.json"
                 path.write_text('{"pass": true}')
-                rt = Mock(servers=[server(0)], failed_children=[(server(exit_code), {})],
-                          lanes=[], on_gpu=False, evidence=None, device=None)
+                log = path.with_suffix(".log")
+                log.touch()
+                rt = runtime(servers=[server(0, log_path=log, alias="fixture")],
+                             failed_children=[(server(exit_code), {})],
+                             lanes=[], on_gpu=False, evidence=None, device=None)
 
                 def stop(rt=rt, stop_error=stop_error):
                     rt.servers.clear()
@@ -39,24 +46,29 @@ class RuntimeReceiptTests(unittest.TestCase):
                                     start_runtime=Mock(return_value=rt), companion_args=Mock(return_value=[])), \
                      patch("opos_gpu_link.arguments", return_value=SimpleNamespace(extra_models=[], model_servers={})), \
                      patch.object(e2e, "security_checks", return_value={"pass": True}), \
-                     patch.object(e2e, "gpu_used_mb", return_value=None), patch.object(e2e.time, "sleep"), \
+                     patch.object(e2e, "gpu_used_mb", side_effect=[100, 500, 120]), \
+                     patch.object(e2e.time, "sleep") as sleep, \
                      contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(e2e.run(SimpleNamespace(receipt=path)), 1)
+                    expected = exit_code is not None and stop_error is None
+                    self.assertEqual(e2e.run(SimpleNamespace(receipt=path)), 0 if expected else 1)
 
                 receipt = json.loads(path.read_text())
-                self.assertFalse(receipt["pass"])
+                self.assertEqual(receipt["pass"], expected)
+                self.assertNotIn("exercise_error", receipt)
+                self.assertTrue(receipt["vram_released"])
+                self.assertEqual(sleep.call_args_list, [call(2), call(3)])
                 self.assertEqual(receipt["servers_exited"], exit_code is not None)
                 self.assertEqual(receipt.get("teardown_error"), "OSError" if stop_error else None)
                 self.assertEqual(rt.method_calls, [call.stop_supervision(), call.stop()])
 
     def test_empty_snapshot_fails(self):
-        rt = Mock(servers=[], failed_children=[])
+        rt = runtime(servers=[], failed_children=[])
         receipt = {}
         self.assertFalse(e2e.stop_runtime(rt, receipt))
         self.assertFalse(receipt["servers_exited"])
 
     def test_failed_snapshot_still_stops_runtime_and_clears_environment(self):
-        rt = Mock(servers=[server(0)], failed_children=[])
+        rt = runtime(servers=[server(0)], failed_children=[])
         rt.stop_supervision.side_effect = RuntimeError
         receipt = {}
         with patch.object(e2e.os, "environ", {e2e.a.KEY_ENV: "fixture"}):
@@ -67,13 +79,61 @@ class RuntimeReceiptTests(unittest.TestCase):
 
 
 class CrashReceiptTests(unittest.TestCase):
+    def test_part_a_requires_shutdown_after_recovery(self):
+        partial = b"one two three " * 25
+        answer = partial + b"four five six"
+        for exit_code in (0, None):
+            with self.subTest(exit_code=exit_code):
+                original = server(-signal.SIGKILL, port=38600)
+                original.process.configure_mock(pid=100, args=["llama-server", "--port", "38600"])
+                restarted = server(exit_code, port=38600)
+                restarted.process.pid = 101
+                rt = runtime(servers=[original], failed_children=[], watchdog=object(),
+                             lanes=[{"url": "fixture", "id": "fixture"}])
+                first = Mock()
+                second = Mock(**{"snapshot.return_value": (answer, True, False)})
+
+                def crash_child(pid, sig, rt=rt, restarted=restarted):
+                    rt.servers[0] = restarted
+
+                first.snapshot.side_effect = [(partial, False, False), (partial, False, True)]
+                with patch.object(crash.a, "plan"), patch.object(crash.a, "start_runtime", return_value=rt), \
+                     patch("opos_gpu_link.LazyServerSource", side_effect=[first, second]), \
+                     patch("gpu_link_guard.garble_reason", return_value=None), \
+                     patch.object(crash.os, "kill", side_effect=crash_child) as kill, \
+                     patch.object(crash, "health", return_value=True), patch.object(crash.time, "sleep"):
+                    receipt = crash.part_a(SimpleNamespace())
+                kill.assert_called_once_with(100, signal.SIGKILL)
+                self.assertNotIn("exercise_error", receipt)
+                self.assertTrue(receipt["resumed_starts_with_partial"])
+                self.assertEqual(receipt["servers_exited"], exit_code is not None)
+                self.assertEqual(receipt["pass"], exit_code is not None)
+                rt.stop.assert_called_once_with()
+
+    def test_part_a_reports_exercise_error_and_stops_runtime(self):
+        active = server(0, port=1234)
+        rt = runtime(servers=[active], failed_children=[], watchdog=object())
+        with patch.object(crash.a, "plan"), patch.object(crash.a, "start_runtime", return_value=rt), \
+             contextlib.redirect_stderr(io.StringIO()) as stderr:
+            receipt = crash.part_a(SimpleNamespace())
+
+        rt.stop.assert_called_once_with()
+        self.assertTrue(receipt["servers_exited"])
+        self.assertEqual(receipt["exercise_error"], "AssertionError")
+        self.assertIn("PROTECTED_PORTS", stderr.getvalue())
+        self.assertFalse(receipt["pass"])
+
     def run_part_b(self, *, healthy=True, wait_result=0, child_exited=True, ready=True):
         proc = Mock(pid=100, **{"poll.return_value": None})
         proc.wait.side_effect = [wait_result, -signal.SIGKILL]
         children = Mock(side_effect=[[101], [102]]) if healthy and ready else Mock(return_value=[101])
-        kill = Mock(side_effect=[None, ProcessLookupError() if child_exited else None])
+        kill = Mock()
+        group_probe = ProcessLookupError() if child_exited else None
         with tempfile.TemporaryDirectory() as directory:
-            def launch(*args, stdout, **kwargs):
+            def launch(cmd, *, stdout, start_new_session, env, **kwargs):
+                self.assertIn("--no-phone", cmd)
+                self.assertTrue(start_new_session)
+                self.assertEqual(crash.a.server_session_options(env), {})
                 if ready:
                     stdout.write(crash.a.NO_PHONE_READY.encode())
                     stdout.flush()
@@ -84,8 +144,9 @@ class CrashReceiptTests(unittest.TestCase):
                  patch.object(crash, "children_of", children), \
                  patch.object(crash, "cmdline", return_value="llama-server --port 38620"), \
                  patch.object(crash, "health", return_value=healthy), patch.object(crash.time, "sleep"), \
-                 patch.object(crash.os, "kill", kill), patch.object(crash.os, "killpg") as killpg:
+                 patch.object(crash.os, "kill", kill), patch.object(crash.os, "killpg", side_effect=[group_probe, None]) as killpg:
                 receipt = crash.part_b(SimpleNamespace(port=38600, model_path="test.gguf", runtime_dir=None))
+        proc.send_signal.assert_called_once_with(signal.SIGTERM)
         return receipt, kill, killpg
 
     def test_readiness_requires_healthy_child_and_launcher_message(self):
@@ -95,19 +156,21 @@ class CrashReceiptTests(unittest.TestCase):
                 self.assertIsNone(receipt["server_pid_before"])
                 self.assertFalse(receipt["pass"])
                 kill.assert_not_called()
-                killpg.assert_called_once_with(100, signal.SIGTERM)
+                killpg.assert_called_once_with(100, 0)
 
     def test_restart_passes_only_after_clean_launcher_and_child_exit(self):
         for wait_result, child_exited, expected in (
             (0, True, True),
             (0, False, False),
             (2, True, False),
-            (subprocess.TimeoutExpired("launcher", 20), True, False),
+            (subprocess.TimeoutExpired("launcher", 20), False, False),
         ):
             with self.subTest(wait_result=wait_result, child_exited=child_exited):
                 receipt, kill, killpg = self.run_part_b(wait_result=wait_result, child_exited=child_exited)
                 self.assertEqual(receipt["pass"], expected)
                 self.assertEqual(receipt["restarted_server_exited"], child_exited)
-                self.assertEqual(kill.call_args_list, [call(101, signal.SIGKILL), call(102, 0)])
-                if isinstance(wait_result, subprocess.TimeoutExpired):
-                    self.assertEqual(killpg.call_args_list, [call(100, signal.SIGTERM), call(100, signal.SIGKILL)])
+                kill.assert_called_once_with(101, signal.SIGKILL)
+                expected_signals = [call(100, 0)]
+                if not child_exited:
+                    expected_signals.append(call(100, signal.SIGKILL))
+                self.assertEqual(killpg.call_args_list, expected_signals)

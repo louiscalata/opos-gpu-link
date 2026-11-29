@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.request
 from pathlib import Path
 
@@ -121,6 +122,7 @@ def part_a(args) -> dict:
             except ImportError:
                 out["resumed_garble_reason"] = "guard-missing"
     except Exception as error:
+        traceback.print_tb(error.__traceback__)
         out["exercise_error"] = type(error).__name__
     finally:
         shutdown_ok = stop_runtime(rt, out)
@@ -128,6 +130,24 @@ def part_a(args) -> dict:
                        and out.get("resumed_finished") and out.get("resumed_starts_with_partial")
                        and out.get("resumed_garble_reason") is None and shutdown_ok and "exercise_error" not in out)
     return out
+
+
+def stop_launcher(proc, restarted_pid, out):
+    out["launcher_stopped"] = False
+    out["restarted_server_exited"] = False
+    try:
+        proc.send_signal(signal.SIGTERM)
+        out["launcher_stopped"] = proc.wait(20) == 0
+    except (OSError, subprocess.TimeoutExpired) as error:
+        out["teardown_error"] = type(error).__name__
+    try:
+        os.killpg(proc.pid, 0)
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait(5)
+    except ProcessLookupError:
+        out["restarted_server_exited"] = restarted_pid is not None
+    except (OSError, subprocess.TimeoutExpired) as error:
+        out["teardown_error"] = type(error).__name__
 
 
 def part_b(args) -> dict:
@@ -140,7 +160,8 @@ def part_b(args) -> dict:
         cmd += ["--runtime-dir", str(args.runtime_dir)]
     log = data / "launcher.log"
     with log.open("wb") as output:
-        proc = subprocess.Popen(cmd, stdout=output, stderr=subprocess.STDOUT, cwd=HERE, start_new_session=True)
+        proc = subprocess.Popen(cmd, stdout=output, stderr=subprocess.STDOUT, cwd=HERE, start_new_session=True,
+                                env={**os.environ, a.JOB_GROUP_ENV: "1"})
     new = None
     try:
         kid = None
@@ -173,31 +194,13 @@ def part_b(args) -> dict:
             out["restarted_same_port"] = bool(new)
             out["launcher_still_running"] = proc.poll() is None
     except Exception as error:
+        traceback.print_tb(error.__traceback__)
         out["exercise_error"] = type(error).__name__
     finally:
-        out["launcher_stopped"] = False
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-            try:
-                out["launcher_stopped"] = proc.wait(20) == 0
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                proc.wait(5)
-        except (OSError, subprocess.TimeoutExpired) as error:
-            out["teardown_error"] = type(error).__name__
-        out["restarted_server_exited"] = False
-        if new is not None:
-            try:
-                os.kill(new, 0)
-            except ProcessLookupError:
-                out["restarted_server_exited"] = True
-            except OSError as error:
-                out["teardown_error"] = type(error).__name__
+        stop_launcher(proc, new, out)
     out["pass"] = bool(out.get("launcher_still_running") and out["launcher_stopped"]
-                       and out["restarted_server_exited"] and "exercise_error" not in out)
+                       and out["restarted_server_exited"] and "exercise_error" not in out
+                       and "teardown_error" not in out)
     out["log_tail"] = log.read_text("utf-8", "replace")[-600:].replace(os.path.expanduser("~"), "~")
     return out
 

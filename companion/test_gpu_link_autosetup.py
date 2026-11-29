@@ -1434,6 +1434,20 @@ class GpuOutputCheck(unittest.TestCase):
 
 
 class StopReportTests(unittest.TestCase):
+    def test_no_phone_announces_readiness_after_installing_stop_handlers(self):
+        args = SimpleNamespace(detect_only=False, prefetch=False, no_phone=True, keep_server=False)
+        steps = Mock()
+        with patch.object(a, "install_term_handler"), patch.object(a, "plan", return_value={"gpu": {}}), \
+             patch.object(a, "start_runtime", return_value=Mock()), \
+             patch.object(a.threading, "Event", return_value=steps.stop), \
+             patch.object(a.signal, "signal", steps.signal), patch.object(a, "say", steps.say):
+            self.assertEqual(a.run(args), 0)
+        self.assertEqual([entry[0] for entry in steps.mock_calls],
+                         ["signal", "signal", "say", "stop.wait"])
+        self.assertEqual([entry.args[0] for entry in steps.signal.call_args_list],
+                         [a.signal.SIGINT, a.signal.SIGTERM])
+        steps.say.assert_called_once_with(a.NO_PHONE_READY)
+
     def test_owned_server_stop_failure_changes_the_exit_code(self):
         import opos_gpu_link as link
 

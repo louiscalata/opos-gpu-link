@@ -4,7 +4,7 @@
 Brings up exactly what a real run would (runtime, models, servers), then:
  - proves the security settings (key required, CORS refused, loopback-only,
    key absent from logs/argv/disk),
- - runs every PC lane through the companion's own preflight and stream code
+ - runs every companion lane through the companion's own preflight and stream code
    (LazyServerSource, the class a phone lane uses), concurrently,
  - simulates a cable pull mid-answer and a replug that resumes from the saved
    partial text,
@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 import gpu_link_autosetup as a
@@ -166,6 +167,7 @@ def parallel(fn, lanes):
 
 
 def stop_runtime(rt, receipt) -> bool:
+    """Freeze supervision, check owned children after teardown, and clear the companion key."""
     servers = ()
     try:
         rt.stop_supervision()
@@ -260,10 +262,13 @@ def run(args) -> int:
                 "offload": a.parse_offload_log(text)})
         receipt["servers"] = speeds
     except Exception as error:
+        traceback.print_tb(error.__traceback__)
         receipt["exercise_error"] = type(error).__name__
         ok = False
     finally:
         shutdown_ok = stop_runtime(rt, receipt)
+    if vram_before is not None:
+        time.sleep(3)
     receipt.setdefault("vram_mb", {})["after_stop"] = gpu_used_mb(info["gpu"])
     receipt["vram_mb"]["gpu"] = info["gpu"].get("name")
     receipt["vram_measured"] = vram_before is not None and receipt["vram_mb"]["after_stop"] is not None
