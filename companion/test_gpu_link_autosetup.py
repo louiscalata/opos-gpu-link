@@ -1218,6 +1218,10 @@ class DataDirAndBundle(unittest.TestCase):
         with patch.dict(os.environ), patch.object(a.sys, "frozen", True, create=True), patch("platform.system", return_value="Darwin"):
             os.environ.pop("OPOS_GPU_LINK_HOME", None)
             self.assertIn("Application Support", str(a.data_dir()))
+        with patch.dict(os.environ, {"LOCALAPPDATA": "/tmp/local"}), patch.object(a.sys, "frozen", True, create=True), \
+                patch("platform.system", return_value="Windows"):
+            os.environ.pop("OPOS_GPU_LINK_HOME", None)
+            self.assertEqual(a.data_dir(), Path("/tmp/local/OPOS/GPU Link"))
         with patch.dict(os.environ, {"XDG_DATA_HOME": "/tmp/xdg"}), patch.object(a.sys, "frozen", True, create=True), \
                 patch("platform.system", return_value="Linux"):
             os.environ.pop("OPOS_GPU_LINK_HOME", None)
@@ -1442,7 +1446,7 @@ class StopReportTests(unittest.TestCase):
                                serial="fixture", data_dir=Path("/unused/data"),
                                models_dir=Path("/unused/models"), keep_server=False)
         info = {"gpu": {"name": "Fixture GPU"}}
-        rt = SimpleNamespace(lanes=[], stop=Mock(side_effect=OSError("private stop detail")))
+        rt = SimpleNamespace(lanes=[], server_binary=Path("/fixture/llama-server"), stop=Mock(side_effect=OSError("private stop detail")))
         with contextlib.redirect_stdout(io.StringIO()) as output, \
                 patch.object(a, "install_term_handler"), \
                 patch.object(a, "plan", return_value=info), \
@@ -1452,10 +1456,12 @@ class StopReportTests(unittest.TestCase):
                 patch.object(a, "banner"), \
                 patch.object(a, "companion_args", return_value=[]), \
                 patch.object(link, "computer_noun", return_value="MacBook"), \
+                patch("gpu_link_salad.configure") as configure, \
                 patch("gpu_link_salad.warm") as warm, \
                 patch.object(link, "main", return_value=0):
             self.assertEqual(a.run(args), 2)
-        warm.assert_called_once_with(args.runtime_dir)
+        configure.assert_called_once_with(args.runtime_dir, rt.server_binary)
+        warm.assert_called_once_with()
         rt.stop.assert_called_once_with()
         self.assertIn("Error: Model server did not stop. Check the running server.", output.getvalue())
         self.assertNotIn("private stop detail", output.getvalue())
@@ -1468,7 +1474,7 @@ class StopReportTests(unittest.TestCase):
                                serial="fixture", data_dir=Path("/unused/data"),
                                models_dir=Path("/unused/models"), keep_server=False)
         info = {"gpu": {"name": "Fixture GPU"}}
-        rt = SimpleNamespace(lanes=[], stop=Mock(side_effect=OSError("private stop detail")))
+        rt = SimpleNamespace(lanes=[], server_binary=Path("/fixture/llama-server"), stop=Mock(side_effect=OSError("private stop detail")))
         with contextlib.redirect_stdout(io.StringIO()) as output, \
                 patch.object(a, "install_term_handler"), \
                 patch.object(a, "plan", return_value=info), \
@@ -1478,10 +1484,12 @@ class StopReportTests(unittest.TestCase):
                 patch.object(a, "banner"), \
                 patch.object(a, "companion_args", return_value=[]), \
                 patch.object(link, "computer_noun", return_value="MacBook"), \
+                patch("gpu_link_salad.configure") as configure, \
                 patch("gpu_link_salad.warm") as warm, \
                 patch.object(link, "main", side_effect=a.Terminated):
             self.assertEqual(a.run(args), 2)
-        warm.assert_called_once_with(args.runtime_dir)
+        configure.assert_called_once_with(args.runtime_dir, rt.server_binary)
+        warm.assert_called_once_with()
         rt.stop.assert_called_once_with()
         self.assertIn("Stopping.", output.getvalue())
         self.assertIn("Error: Model server did not stop. Check the running server.", output.getvalue())

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -13,12 +12,28 @@ POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 
 
 class WindowsPythonSelection(unittest.TestCase):
+    @unittest.skipUnless(POWERSHELL, "PowerShell is unavailable")
     def test_version_probe(self):
-        probe = re.search(r'-c "(import sys; [^"]+)"', LAUNCHER.read_text()).group(1)
-        for version, expected in [((3, 9), 1), ((3, 10), 0), ((3, 12), 0)]:
-            with self.subTest(version=version):
-                result = subprocess.run([sys.executable, "-c", f"import sys; sys.version_info = {version}; {probe}"])
-                self.assertEqual(result.returncode, expected)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            launcher = root / LAUNCHER.name
+            shutil.copyfile(LAUNCHER, launcher)
+            wrapper = root / "python.ps1"
+            wrapper.write_text(
+                'if ($args[0] -eq "-B") { Write-Output "selected override"; exit 0 }\n'
+                '& $env:TEST_PYTHON -c "import sys; sys.version_info = $env:TEST_VERSION; $($args[1])"\n'
+                'exit $LASTEXITCODE\n'
+            )
+            for version, expected in [((3, 9), 1), ((3, 10), 0), ((3, 12), 0)]:
+                with self.subTest(version=version):
+                    env = dict(os.environ, OPOS_GPU_LINK_PYTHON=str(wrapper),
+                               TEST_PYTHON=sys.executable, TEST_VERSION=str(version))
+                    result = subprocess.run(
+                        [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher)],
+                        env=env, capture_output=True, text=True, timeout=60,
+                    )
+                    self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                    self.assertIn("OPOS_GPU_LINK_PYTHON" if expected else "selected override", result.stdout)
 
     @unittest.skipUnless(POWERSHELL, "PowerShell is unavailable")
     def test_launcher_selects_python(self):
@@ -57,14 +72,17 @@ class WindowsPythonSelection(unittest.TestCase):
                 (root / "override.ps1").write_text(
                     'if ($args[0] -eq "-B") { Write-Output "selected override" }\nexit 0\n'
                 )
-                (root / "unsupported.ps1").write_text("exit 1\n")
+                (root / "unsupported.ps1").write_text('Write-Error "override probe failed"\nexit 1\n')
                 env = dict(os.environ, PATH=directory, OPOS_GPU_LINK_PYTHON=str(root / override) if override else "")
                 result = subprocess.run(
                     [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher)],
                     env=env, capture_output=True, text=True, timeout=60,
                 )
                 self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
-                self.assertNotIn("probe failed", result.stdout + result.stderr)
+                if override == "unsupported.ps1":
+                    self.assertIn("override probe failed", result.stdout)
+                else:
+                    self.assertNotIn("probe failed", result.stdout + result.stderr)
                 self.assertIn(message, result.stdout)
                 if override and exit_code:
                     self.assertIn("OPOS_GPU_LINK_PYTHON", result.stdout)

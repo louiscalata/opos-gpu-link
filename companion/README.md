@@ -79,17 +79,22 @@ Fluent-looking nonsense (real words, no meaning) passes those checks, so
 `gpu_link_salad.py` adds a word-salad judge with reason `word_salad`. It scores
 the answer's last 300 characters against its own first 600 with a tiny local
 model, and only answers of 1,000 characters or more are judged. It turns on by
-itself when the selected runtime contains
-`salad/SmolLM2-135M-Instruct-Q8_0.gguf` (from
-[bartowski/SmolLM2-135M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF),
-revision `09816acd`, Apache-2.0; size and sha256
-`5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83` are checked
-once per runtime) and the llama.cpp `llama-perplexity` executable.
+itself when it finds the model at `salad/SmolLM2-135M-Instruct-Q8_0.gguf` in
+the selected runtime and can use llama.cpp's `llama-perplexity` executable
+(`llama-perplexity.exe` on Windows). The judge checks the model's size and
+SHA-256 (`5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83`)
+once per runtime. The model comes from
+[bartowski/SmolLM2-135M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF)
+at revision `09816acd` under Apache-2.0.
+
+With a launcher-managed server, put the executable next to the selected
+`llama-server`. With an existing server or the standalone companion, the judge
+searches the runtime folder.
 The default runtime is `runtime/` under the GPU Link data folder. On a bundled
 Mac install, that is `~/Library/Application Support/OPOS GPU Link/runtime/`.
-`--data-dir` changes the data folder, and `--runtime-dir` selects the runtime
-directly. The judge runs on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer
-model keeps the GPU.
+When starting the link through `gpu_link_autosetup.py`, `--data-dir` changes
+the data folder, and `--runtime-dir` selects the runtime directly. The judge
+runs on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer model keeps the GPU.
 `OPOS_GPU_LINK_SALAD=0` turns it off; `OPOS_GPU_LINK_SALAD_BIN` and
 `OPOS_GPU_LINK_SALAD_MODEL` override the files, and setting them to an empty
 value keeps it off.

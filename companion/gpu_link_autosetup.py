@@ -2570,6 +2570,7 @@ class Runtime:
 
     def __init__(self):
         self.lanes, self.servers, self.key, self.key_file = [], [], None, None
+        self.server_binary = None
         self.gpu, self.memory_runner = None, subprocess.run
         self.on_gpu, self.evidence, self.existing, self.device = None, [], False, None
         self.lock = threading.RLock()
@@ -2990,7 +2991,7 @@ def start_runtime(args, info, runner=subprocess.run):
         rt.evidence = ["existing server; GPU use not measured"]
         return rt
     rt.memory_runner = runner
-    binary = ensure_llama_server(args.runtime_dir, gpu, allow_download=not args.no_download)
+    binary = rt.server_binary = ensure_llama_server(args.runtime_dir, gpu, allow_download=not args.no_download)
     profile = gpu.get("profile")
     env = runtime_env(binary)
     if profile == PROFILE_RX580:
@@ -3287,7 +3288,8 @@ def run(args) -> int:
             import opos_gpu_link
             banner(ready_lines(info["gpu"]["name"], rt.lanes, opos_gpu_link.computer_noun()))
             stage = "link"
-            gpu_link_salad.warm(args.runtime_dir)
+            gpu_link_salad.configure(args.runtime_dir, rt.server_binary)
+            gpu_link_salad.warm()
             code = opos_gpu_link.main(companion_args(args, rt, info, adb, serial), runtime=rt,
                                       data_dir=args.data_dir, models_dir=args.models_dir)
     except Terminated:

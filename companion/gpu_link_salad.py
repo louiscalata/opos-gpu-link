@@ -12,14 +12,16 @@ Using the answer's own opening as the baseline cancels topic/style difficulty.
 Reason code: ``word_salad``.  Disabled with OPOS_GPU_LINK_SALAD=0, and silently
 inactive (never an error, never a false alarm) when the binary/model are absent.
 
-On by default when the selected runtime contains the pinned judge model in
-``salad/`` and a ``llama-perplexity`` executable. The runtime defaults to
-``runtime/`` under the GPU Link data folder. The model hash is checked once
+On by default when the pinned judge model is in ``salad/`` under the selected
+runtime and a ``llama-perplexity`` executable is available. The runtime defaults
+to ``runtime/`` under the GPU Link data folder. The model hash is checked once
 per runtime. OPOS_GPU_LINK_SALAD_BIN and OPOS_GPU_LINK_SALAD_MODEL override the
 files. The judge runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0).
 The scoring function accepts an explicit judge.
 """
 import hashlib, os, re, subprocess, tempfile, threading
+
+from pathlib import Path
 
 from gpu_link_paths import data_dir
 
@@ -50,8 +52,12 @@ def _threads():
     return str(int(value)) if value.isascii() and value.isdigit() and int(value) > 0 else "2"
 
 
-def _find_binary(runtime_dir):
-    """First executable llama-perplexity under runtime_dir, in sorted (stable) order."""
+def _find_binary(runtime_dir, server_binary=None):
+    if server_binary is not None:
+        sibling = Path(server_binary).with_name(BINARY_NAME)
+        if sibling.is_file() and os.access(sibling, os.X_OK):
+            return str(sibling)
+        return None
     for root, dirs, files in os.walk(runtime_dir):
         dirs.sort()
         path = os.path.join(root, BINARY_NAME)
@@ -86,12 +92,12 @@ class PerplexityJudge:
         self.binary, self.model, self.timeout, self.workdir = binary, model, timeout, workdir
 
     @classmethod
-    def from_env(cls, runtime_dir=None):
+    def from_env(cls, runtime_dir=None, server_binary=None):
         binary = os.environ.get("OPOS_GPU_LINK_SALAD_BIN")
         model = os.environ.get("OPOS_GPU_LINK_SALAD_MODEL")
         # An env var that is set, even to "", is the operator's choice; only unset ones are discovered.
         if binary is None and runtime_dir:
-            binary = _find_binary(runtime_dir)
+            binary = _find_binary(runtime_dir, server_binary)
         if not binary or not os.path.isfile(binary) or not os.access(binary, os.X_OK):
             return None  # no judge without a usable binary; skip hashing the model
         if model is None and runtime_dir:
@@ -155,7 +161,7 @@ _DEFAULT_LOCK = threading.Lock()
 
 
 def default_judge():
-    """Find the judge in the selected runtime or GPU Link data folder's runtime."""
+    """Return the default judge, or None if unavailable or disabled."""
     with _DEFAULT_LOCK:
         if "j" not in _DEFAULT:
             judge = None
@@ -163,18 +169,23 @@ def default_judge():
                 runtime_dir = _DEFAULT.get("runtime_dir")
                 if runtime_dir is None:
                     runtime_dir = data_dir() / "runtime"
-                judge = PerplexityJudge.from_env(runtime_dir)
+                judge = PerplexityJudge.from_env(runtime_dir, _DEFAULT.get("server_binary"))
             _DEFAULT["j"] = judge
         return _DEFAULT["j"]
 
 
-def warm(runtime_dir=None):
-    """Resolve the default judge in the background."""
-    if runtime_dir is not None:
-        with _DEFAULT_LOCK:
-            if _DEFAULT.get("runtime_dir") != runtime_dir:
-                _DEFAULT.clear()
-                _DEFAULT["runtime_dir"] = runtime_dir
+def configure(runtime_dir, server_binary=None):
+    """Select the runtime and server used for default judge discovery."""
+    runtime_dir = Path(runtime_dir)
+    server_binary = Path(server_binary) if server_binary is not None else None
+    with _DEFAULT_LOCK:
+        if (_DEFAULT.get("runtime_dir"), _DEFAULT.get("server_binary")) != (runtime_dir, server_binary):
+            _DEFAULT.clear()
+            _DEFAULT.update(runtime_dir=runtime_dir, server_binary=server_binary)
+
+
+def warm():
+    """Resolve the judge and hash its model at startup, before the first answer."""
     threading.Thread(target=default_judge, name="salad-warm", daemon=True).start()
 
 

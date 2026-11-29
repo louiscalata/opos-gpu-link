@@ -4,16 +4,16 @@ These generation defaults aim to reduce repetition and incoherent output.
 Use them as a starting point for tuning. Output can still contain factual errors.
 Every pinned model in `gpu_link_pins.py`, including the RX 580 catalog,
 resolves to a named preset.
-Local model filenames are matched case-insensitively. Unmatched filenames use
-`generic`, including those for Nemotron 3.5 Bolt, AceInstruct 1.5B, and
-Nemotron Mini 4B Instruct listed in the root README.
-Parent directory names do not select a family.
-If a distilled filename names several families, the first family token wins
-(for example, `DeepSeek-R1-Distill-Llama-3.3` selects DeepSeek).
+The companion matches local model filenames case-insensitively and uses
+`generic` for unmatched names. This includes the Nemotron 3.5 Bolt,
+AceInstruct 1.5B, and Nemotron Mini 4B Instruct filenames in the root README.
+Parent directory names do not select a family. If a distilled filename names
+several families, the first family token wins (for example,
+`DeepSeek-R1-Distill-Llama-3.3` selects DeepSeek).
 
 | Family / local filename | Temp | Top-p | Top-k | Min-p | Repeat penalty | Max new tokens | Rationale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Gemma 3 / `gemma-3`, `gemma3` | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Moderate variety with a demo-length answer budget. |
+| Gemma 3 / `gemma-3`, `gemma3` | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Moderate variety within the default answer length. |
 | Gemma 4 / `gemma-4`, `gemma4` | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Same cautious starting point; native quality unverified. |
 | Llama 3.x / `llama-3.2` etc. | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Bound small instruct models before long repetitions develop. |
 | Qwen 2.5 / `qwen2.5` | 0.4 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Lower variety for the older RX 580 catalog family. |
@@ -27,7 +27,9 @@ If a distilled filename names several families, the first family token wins
 | GLM | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Same finite budget as other families. |
 | Generic / unknown | 0.4 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Conservative settings without guessing model identity. |
 
-The 1024-token budget is meant for a short live demo: long enough for a complete answer without filling a five-minute show. How long it takes depends on the model and the computer; it was not measured for this page. The `rx580-old-mac` overlay still caps new tokens at 384. The phone UI trims a finished length-capped answer to the last complete sentence so it does not show a hanging clause; the stored text and USB acks stay exact.
+The default limit is 1024 new tokens per answer. The `rx580-old-mac` overlay
+caps new tokens at 384. The phone UI trims a finished length-capped answer to
+the last complete sentence. The stored text and USB acks stay exact.
 
 All rows use a 128-token repetition window, DRY multiplier `0.6`, base `1.75`,
 allowed length `4`, and a 128-token DRY window. DRY's existing sequence breakers

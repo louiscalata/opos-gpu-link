@@ -1,27 +1,32 @@
 # Plug-and-play launcher for Windows. Ctrl-C stops it and unloads the model.
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
-function Test-Python($command, $commandArgs) {
+function Find-Python($command, $commandArgs, $showFailure = $false) {
   $ErrorActionPreference = "Continue"
-  if (-not (Get-Command $command -CommandType Application,ExternalScript -ErrorAction SilentlyContinue)) { return $false }
-  & $command @commandArgs -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>&1 | Out-Null
-  return ($LASTEXITCODE -eq 0)
+  $candidate = Get-Command $command -CommandType Application,ExternalScript -ErrorAction SilentlyContinue
+  if (-not $candidate) { return }
+  $output = & $candidate @commandArgs -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>&1
+  if ($LASTEXITCODE -eq 0) { return $candidate }
+  if ($showFailure) { $output | ForEach-Object { Write-Host $_ } }
 }
 
 $py = $env:OPOS_GPU_LINK_PYTHON
 $pyArgs = @()
 if ($py) {
-  if (-not (Test-Python $py $pyArgs)) {
-    Write-Host "OPOS_GPU_LINK_PYTHON points to an interpreter that could not run Python 3.10 or newer: $py"
+  $python = Find-Python $py $pyArgs $true
+  if (-not $python) {
+    Write-Host "OPOS_GPU_LINK_PYTHON must run Python 3.10 or newer. Check $py."
     exit 1
   }
-} elseif (Test-Python "py" @("-3")) {
-  $py = "py"
-  $pyArgs = @("-3")
-} elseif (Test-Python "python" @()) {
-  $py = "python"
+} else {
+  $python = Find-Python "py" @("-3")
+  if ($python) {
+    $pyArgs = @("-3")
+  } else {
+    $python = Find-Python "python" @()
+  }
 }
-if (-not $py) {
+if (-not $python) {
   Write-Host "GPU Link needs Python 3.10 or newer."
   Write-Host "Install it with:  winget install Python.Python.3.12   (or from https://www.python.org/downloads/)"
   exit 1
@@ -35,5 +40,5 @@ foreach ($a in $args) {
   if ($a -eq "--offline" -or $a -eq "--no-download") { $hasOffline = $true }
 }
 if (-not $hasPrefetch -and -not $hasOffline) { $extra = @("--offline") }
-& $py @pyArgs -B gpu_link_autosetup.py @extra @args
+& $python @pyArgs -B gpu_link_autosetup.py @extra @args
 exit $LASTEXITCODE
