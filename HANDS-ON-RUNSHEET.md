@@ -1,8 +1,8 @@
-# Hands-on demo runsheet
+# Hands-on runsheet
 
 Galaxy Z Flip 6, USB-C data cable, Apple-silicon MacBook, desktop companion. Complete these checks in one sitting. Start the phone service and companion using the [quick start](README.md#quick-start). Keep the companion running through cable pulls.
 
-For the five-minute audience sequence, use the [one-page demo guide](docs/DEMO-DAY.md).
+Use the [live link checklist](docs/LIVE-LINK-CHECKLIST.md) to check model and connection status.
 
 In a second Mac terminal, set `ADB` to the exact adb executable the companion uses, for example `ADB=/absolute/path/to/adb`. Use `ADB=$(command -v adb)` only if it finds that same executable. Check with `"$ADB" version`. Run `"$ADB" devices -l` and confirm one authorized phone. A mismatched adb can restart the server. Repeat this setup on a second computer. Leave the ADB server and app data alone.
 
@@ -18,7 +18,7 @@ Write local clock times. Mark each row **PASS**, **FAIL**, or **NOT_RUN** only a
 
 1. On the inner screen, inspect the front page and scroll through the cards. Tap **Info**, inspect its rows, then close it. Tap **Settings**, inspect its rows, then close it.
 2. Fold closed and wake the cover. Inspect the front page, its cards, and controls. Unfold.
-3. If available, connect a genuinely unpaired computer with authorized ADB while the phone is unfolded. Start its companion from the quick start. USB debugging approval is separate from GPU Link pairing. Trigger the GPU Link pairing request while unfolded. Take the section 8 inner shot from this computer. Fold closed while the prompt is live. Check that the title, computer name, code, **Allow**, and **Not now** fit. Take the section 8 cover shot. Compare codes before any **Allow** tap. If this was a second computer, tap **Not now** and return to the demo MacBook. If this was the first pairing for the demo MacBook, tap **Allow** only after the codes match.
+3. If available, connect a genuinely unpaired computer with authorized ADB while the phone is unfolded. Start its companion from the quick start. USB debugging approval is separate from GPU Link pairing. Trigger the GPU Link pairing request while unfolded. Take the section 8 inner shot from this computer. Fold closed while the prompt is live. Check that the title, computer name, code, **Allow**, and **Not now** fit. Take the section 8 cover shot. Compare codes before any **Allow** tap. If this was a second computer, tap **Not now** and return to the test MacBook. If this was the first pairing for the test MacBook, tap **Allow** only after the codes match.
 
 **PASS:** Text and controls are readable, reachable, and not clipped. Info and Settings open and close. The new-computer prompt fits on the cover and matches the companion's code.
 
@@ -122,7 +122,7 @@ rmdir "$COPY_DIR"
 **Steps:**
 
 1. Run `"$ADB" shell dumpsys thermalservice` and read **Thermal Status**. Android's scale is 0 none, 1 light, 2 moderate, 3 severe, 4 critical, 5 emergency, and 6 shutdown. Start a 30-minute timer.
-2. Ask a short demo question and wait for all selected cards to finish. This runsheet's chosen profile uses a 30-second gap before the next ask. After every second completed ask, use a 120-second cool-down instead. Check thermal status before each ask and during gaps with the same read-only command. Note any status of 3.
+2. Ask a short question and wait for all selected cards to finish. This runsheet's chosen profile uses a 30-second gap before the next ask. After every second completed ask, use a 120-second cool-down instead. Check thermal status before each ask and during gaps with the same read-only command. Note any status of 3.
 3. If Thermal Status reaches **4 or higher**, tap **Stop**, end the soak, and record the time and status. Otherwise continue until 30 minutes. Note completed asks, card failures, and any restart.
 
 **PASS:** The full 30 minutes finish with the intended lanes responding, no stuck cards or forced restarts, and every observed Thermal Status below 4. An early thermal stop is recorded, not a pass.
@@ -133,21 +133,21 @@ rmdir "$COPY_DIR"
 | Ask #____ (copy row as needed) | ____ | ____ | ____ |
 | End or thermal stop | ____ | ____ | ____ |
 
-### Recorded thermal stop
+### Prior run: thermal stop
 
-The Galaxy Z Flip 6 reached Thermal Status 4 (SKIN 47.1 °C) after 17 of 30 minutes. Two four-lane rounds finished with no failures or restarts and flat memory. The run ended before meeting the 30-minute pass requirement.
+The build was not recorded in the original run note (`9b70e8d`). The Galaxy Z Flip 6 reached Thermal Status 4 (SKIN 47.1 °C) after 17 of 30 minutes. Two four-lane rounds finished with no failures or restarts and flat memory. The run ended before meeting the 30-minute pass requirement.
 
-## 7. Two dress rehearsals and backup recording
+## 7. Inner and cover screen checks and recordings
 
-**Goal:** Fit the live sequence into the five-minute slot twice, then save a phone screen video backup.
+**Goal:** Check answer streaming, Stop, Info, Settings, and the cover screen on two runs, then record the inner and cover screens.
 
 **Preconditions:** Phone unfolded, unlocked, cool; cable connected; companion and intended lanes ready. Keep a separate ADB terminal open. Let the phone cool before each run.
 
 **Steps:**
 
-1. Start a five-minute timer at the first audience-facing action. On the front page, ask the prepared demo prompt, show live cards, tap **Stop**, show Info and Settings, then fold to show the cover. End the timer at the last action. Record elapsed time and any stall.
+1. On the front page, ask a question and check that the selected cards stream text. Tap **Stop**, open Info and Settings, then fold the phone and check the cover screen. Record elapsed time and any stall.
 2. Return to idle and repeat the same sequence and timing once more.
-3. Run a backup pass while recording the inner sequence. `screenrecord` records one display. Each file is limited to three minutes. Start the second clip as soon as the first command ends. Pull both files to the MacBook and play them. Finish the inner recording before folding. Record a separate cover clip with `--display-id <cover_id>`, or film the fold externally.
+3. Repeat the inner screen checks while recording. `screenrecord` records one display. Each file is limited to three minutes. Start the second clip as soon as the first command ends. Pull both files to the MacBook and play them. Finish the inner recording before folding. Record a separate cover clip with `--display-id <cover_id>`, or film the fold externally.
 
 ```sh
 "$ADB" shell screenrecord --time-limit 180 /sdcard/Download/opos-backup-1.mp4
@@ -170,13 +170,13 @@ After playback, delete only the named phone files you made. If you made a cover 
 "$ADB" shell rm -f /sdcard/Download/opos-backup-cover.mp4
 ```
 
-**PASS:** Both rehearsals end within five minutes. Every demo action works, with no stall, dropped lane, or crash. Both inner clips play, and the separate cover clip or external film shows the fold. Note any gap between clips.
+**PASS:** Both runs complete, with no stall, dropped lane, or crash. Both inner clips play, and the separate cover clip or external film shows the fold. Note any gap between clips.
 
 | Check | Start / end times | Result | Elapsed / file / note |
 | --- | --- | --- | --- |
-| Rehearsal 1 | ____ / ____ | ____ | ____ |
-| Rehearsal 2 | ____ / ____ | ____ | ____ |
-| Backup clips | ____ / ____ | ____ | ____ |
+| Run 1 | ____ / ____ | ____ | ____ |
+| Run 2 | ____ / ____ | ____ | ____ |
+| Screen recordings | ____ / ____ | ____ | ____ |
 
 ## 8. Pairing-dialog screenshots
 

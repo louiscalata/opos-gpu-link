@@ -52,4 +52,3 @@ Use the pull request template: What? / Why? / How? / Testing / Screenshots / Any
 - One change per pull request.
 - Do not change app or companion behavior in a docs-only change.
 - Wait for CI to go green, then merge with a merge commit. No force-push, no admin bypass.
-- Keep the tested dependency versions fixed until the USB-C release is published. Hold Dependabot version bumps until then.

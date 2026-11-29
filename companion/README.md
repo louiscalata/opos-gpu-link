@@ -90,12 +90,9 @@ on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer model keeps the GPU.
 `OPOS_GPU_LINK_SALAD_MODEL` override the files, and setting them to an empty
 value keeps it off.
 
-## Answer guards
-
-These guards reduce garbage and hallucination risk; they do not eliminate either.
-`OPOS_GPU_LINK_GUARD=0` disables streamed-garbage checks and their one safer retry.
+## Model recovery and validation
 `OPOS_GPU_LINK_WATCHDOG=0` disables recovery of servers launched by this autosetup process.
-`OPOS_GPU_LINK_SYSTEM_PROMPT=0` disables the default concise, grounded `demo_system_prompt.txt` instruction.
+`OPOS_GPU_LINK_SYSTEM_PROMPT=0` disables the default instruction to give concise, grounded answers.
 Recovery uses only owned server slots; a smaller-model fallback is limited to one swap per lane per companion run.
 Run these from `companion/` with your local paths; review answers and verify real phone/recovery behavior separately.
 `python3 -B gpu_link_health.py preflight --offline --backend metal --binary /path/to/llama-server --model-path /path/to/model.gguf --port 38400 --receipt /tmp/gpu-link-preflight.json`

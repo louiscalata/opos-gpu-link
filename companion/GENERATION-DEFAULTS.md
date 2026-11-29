@@ -75,8 +75,8 @@ the documented bounds. The existing RX 580 runtime quirks remain enabled.
 The generated command emits `--temp`, `--top-p`, `--top-k`, `--min-p`,
 `--repeat-penalty`, `--repeat-last-n`, `--dry-multiplier`, `--dry-base`,
 `--dry-allowed-length`, `--dry-penalty-last-n`, and `-n`. The `--help` output for
-pinned llama-server build 12682 (`b12f22d2f`) and Metal build 11671
-lists these options. Reading `--help` loaded no model. The pinned no-AVX
+pinned llama-server build 12682 (`b12f22d2f`) and the locally installed Metal
+build 11671 lists these options. The check used only `--help`. The pinned no-AVX
 RX 580 executable was outside the scope of that check.
 
 These are defaults for launcher-owned servers. HTTP requests can supply

@@ -1,6 +1,5 @@
 version: 2
 updates:
-  # Keep the tested dependency versions fixed until the USB-C release is published.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
