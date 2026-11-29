@@ -88,18 +88,39 @@ class FallbackPlan:
         self.catalog = tuple(catalog)
         self.offline = offline
         self._failures: dict[tuple[str, str], int] = {}
-        self._swapped: dict[str, Model] = {}
+        self._swap_used: set[str] = set()
         self._status: dict[str, str] = {}
+        self._refused: set[tuple[str, str]] = set()
         self._lock = threading.Lock()
 
     def failure_count(self, lane: str, question: str) -> int:
         with self._lock:
             return self._failures.get((lane, question), 0)
 
-    def status(self, lane: str) -> str:
+    def status(self, lane: str, question: str | None = None) -> str:
         """``ready``, ``retry``, ``no_fallback``, ``swapped`` or ``fallback_failed``."""
         with self._lock:
+            if (lane, question) in self._refused:
+                return "fallback_failed"
             return self._status.get(lane, "ready")
+
+    def refuses(self, lane: str, question: str) -> bool:
+        return self.status(lane, question) == "fallback_failed"
+
+    def adopted(self, lane: str) -> None:
+        with self._lock:
+            self._status[lane] = "swapped"
+
+    def replacement_failed(self, lane: str, question: str, *, original_running: bool) -> None:
+        with self._lock:
+            self._refused.add((lane, question))
+            self._status[lane] = "ready" if original_running else "fallback_failed"
+
+    def recovered(self, lane: str) -> None:
+        """Reopen a restarted lane to new questions and keep failed questions refused."""
+        with self._lock:
+            if self._status.get(lane) == "fallback_failed":
+                self._status[lane] = "ready"
 
     def record_failure(self, lane: str, question: str, original: Model,
                        reason: str) -> tuple[Model, str] | None:
@@ -119,8 +140,10 @@ class FallbackPlan:
         with self._lock:
             key = lane, question
             self._failures[key] = count = self._failures.get(key, 0) + 1
-            if lane in self._swapped:
-                self._status[lane] = "fallback_failed"
+            if lane in self._swap_used:
+                if self._status.get(lane) == "swapped":
+                    self._status[lane] = "fallback_failed"
+                self._refused.add(key)
                 return None
             if count < 2:
                 self._status[lane] = "retry"
@@ -139,8 +162,7 @@ class FallbackPlan:
             candidate = min(candidates, key=lambda m: (
                 _last_resort(m), not (family and _model_family(m) == family),
                 not m.available, -m.size, m.name.casefold()))
-            self._swapped[lane] = candidate
-            self._status[lane] = "swapped"
+            self._swap_used.add(lane)
             return candidate, f"{candidate.name} (fallback for {original.name})"
 
 # A watchdog owns process objects, never PID-only handles. No process discovery.
@@ -310,13 +332,16 @@ class Watchdog:
         self._validate_command(command, port)
         if not isinstance(process.pid, int) or process.pid <= 0 or process.pid in PROTECTED_PIDS:
             raise ValueError('Protected or invalid process identity')
-        if process.pid in self._owned or any(s.port == port for s in self.servers):
-            raise ValueError('Process or port already tracked')
         watched = WatchedServer(process, port, tuple(command), options, target,
                                 pid=process.pid, ready_after=self.clock() + self.startup_grace)
-        self._owned[process.pid] = process
-        self.servers.append(watched)
+        self._track(watched)
         return watched
+
+    def _track(self, server: WatchedServer) -> None:
+        if server.pid in self._owned or any(s.port == server.port for s in self.servers):
+            raise ValueError('Process or port already tracked')
+        self._owned[server.pid] = server.process
+        self.servers.append(server)
 
     def spawn(self, command, port: int, **options) -> WatchedServer:
         if not safe_port(port):
@@ -357,6 +382,10 @@ class Watchdog:
         self.servers.remove(server)
         self._owned.pop(server.pid, None)
         return server
+
+    def restore(self, server: WatchedServer) -> None:
+        """Reattach a released entry with its restart state; caller holds the runtime lock."""
+        self._track(server)
 
     def owns(self, server: WatchedServer) -> bool:
         return (any(server is tracked for tracked in self.servers)

@@ -77,14 +77,21 @@ def place_preview_lanes() -> dict[str, str]:
             for name, _, _, _, _, _, side in PREVIEW_CARDS}
 
 
-def connected_device_labels() -> tuple[str, str, str]:
+def connected_device_labels() -> tuple[str, str, str, str, str]:
     strings = ET.parse(STRINGS_XML).getroot()
-    phone = strings.findtext("string[@name='device_phone_name']")
-    link = strings.findtext("string[@name='device_link_connected']")
-    if phone is None or link is None:
-        raise RuntimeError("Device band resources are missing from strings.xml")
-    transport, status = link.split(r"\n")
-    return phone, transport, status
+    names = ("device_phone_name", "device_link_connected",
+             "device_phone_kicker", "device_computer_kicker")
+    labels = {}
+    for name in names:
+        element = strings.find(f"string[@name='{name}']")
+        if element is None:
+            raise RuntimeError(f"{name} is missing from strings.xml")
+        labels[name] = "".join(element.itertext()).replace(r"\'", "'")
+    lines = labels["device_link_connected"].split(r"\n")
+    if len(lines) > 2:
+        raise RuntimeError("device_link_connected must have one or two lines")
+    return (labels["device_phone_name"], lines[0], lines[1] if len(lines) == 2 else "",
+            labels["device_phone_kicker"], labels["device_computer_kicker"])
 
 
 def cool_heat_label(*, compact: bool) -> str:
@@ -194,7 +201,7 @@ PREVIEW_CARDS = (
 def device_band(scene: Scene, y: float, *, margin: float, scale: float,
                 compact: bool = False) -> float:
     """Phone panel stays left; connected computer stays right at every size."""
-    phone, transport, status = connected_device_labels()
+    phone, transport, status, phone_kicker, computer_kicker = connected_device_labels()
     phone_weight, link_weight, computer_weight = band_weights()
     unit = (scene.width - 2 * margin) / sum((phone_weight, link_weight, computer_weight))
     width = phone_weight * unit
@@ -208,21 +215,20 @@ def device_band(scene: Scene, y: float, *, margin: float, scale: float,
     small = (10 if compact else 11) * scale
     head = (17 if compact else 21) * scale
     if not compact:
-        scene.text(left_x + 8 * scale, y + 6 * scale, "PHONE", size=small,
+        scene.text(left_x + 8 * scale, y + 6 * scale, phone_kicker, size=small,
                    color=WHITE, face="small")
-        scene.text(right_x + 8 * scale, y + 6 * scale, "COMPUTER", size=small,
+        scene.text(right_x + 8 * scale, y + 6 * scale, computer_kicker, size=small,
                    color=WHITE, face="small")
     name_y = y + (24 if not compact else 10) * scale
     scene.text(left_x + 8 * scale, name_y, phone, size=head, face="head")
-    # The actual UI resolves the connected label. MacBook is source-derived from
-    # computer_noun(); the mock makes no claim about the live machine name.
     scene.text(right_x + 8 * scale, name_y, "MacBook", size=head, face="head")
     center_y = y + height / 2
     link_center = left_x + width + gap / 2
-    scene.text(link_center, center_y - 12 * scale, transport,
+    scene.text(link_center, center_y - (12 if status else 5) * scale, transport,
                size=small, color=GREEN, face="small", anchor="middle")
-    scene.text(link_center, center_y + 2 * scale, status,
-               size=small, color=GREEN, face="small", anchor="middle")
+    if status:
+        scene.text(link_center, center_y + 2 * scale, status,
+                   size=small, color=GREEN, face="small", anchor="middle")
     return y + height
 
 
@@ -360,7 +366,6 @@ def cover_scene() -> Scene:
 
 
 def tk_scene() -> Scene:
-    phone, transport, status = connected_device_labels()
     width, height = 1100, 720
     scene = Scene(width, height, background=WHITE)
     margin = 18
@@ -374,13 +379,13 @@ def tk_scene() -> Scene:
     for x in (margin, right_x):
         scene.rect(x, band_y, panel_width, band_height,
                    fill=WHITE, stroke=BLACK)
-    scene.text(margin + 12, band_y + 24, phone, size=21,
+    scene.text(margin + 12, band_y + 24, "Phone", size=21,
                color=BLACK, face="head")
     scene.text(right_x + 12, band_y + 24, "MacBook", size=21,
                color=BLACK, face="head")
-    scene.text(width / 2, band_y + 20, transport, size=11,
+    scene.text(width / 2, band_y + 20, "USB-C", size=11,
                color="#008000", face="small", anchor="middle")
-    scene.text(width / 2, band_y + 39, status, size=11,
+    scene.text(width / 2, band_y + 39, "Connected", size=11,
                color="#008000", face="small", anchor="middle")
     status_y, status_height = 163, 484
     scene.rect(margin, status_y, width - 2 * margin, status_height,
