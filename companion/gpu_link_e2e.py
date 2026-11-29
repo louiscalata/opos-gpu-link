@@ -52,26 +52,36 @@ def gpu_used_mb(gpu=None):
 
 def remove_receipt(path):
     """Delete a previous receipt at `path`; refuse to delete any other file."""
+    limit = 1 << 20
     try:
         with path.open("rb") as file:
-            previous = json.loads(file.read(1 << 20))
+            data = file.read(limit + 1)
     except FileNotFoundError:
         return
     except OSError as error:
-        raise SystemExit(f"Cannot access GPU Link receipt at {path}: {error.strerror}. "
+        raise SystemExit(f"Cannot access GPU Link receipt at {path}: {error.strerror or error}. "
                          "Choose another --receipt path.") from None
+    if len(data) > limit:
+        raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+    try:
+        previous = json.loads(data)
     except ValueError:
         previous = None
-    runtime_fields = {"frozen", "phone", "python", "gpu_hidden_nvidia", "backend", "detect"}
-    crash_fields = {"A", "B", "listeners_before", "listeners_after", "listeners_unchanged"}
+    runtime_fields = {"frozen": bool, "phone": str, "python": str, "gpu_hidden_nvidia": bool,
+                      "backend": str, "detect": dict}
+    crash_fields = {"A": dict, "B": dict, "listeners_before": list,
+                    "listeners_after": list, "listeners_unchanged": bool}
     if not (isinstance(previous, dict) and isinstance(previous.get("started"), str)
             and isinstance(previous.get("pass"), bool)
-            and (runtime_fields <= previous.keys() or crash_fields <= previous.keys())):
+            and (all(isinstance(previous.get(field), kind) for field, kind in runtime_fields.items())
+                 or (all(isinstance(previous.get(field), kind) for field, kind in crash_fields.items())
+                     and isinstance(previous["A"].get("pass"), bool)
+                     and isinstance(previous["B"].get("pass"), bool)))):
         raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
     try:
         path.unlink()
     except OSError as error:
-        raise SystemExit(f"Cannot remove GPU Link receipt at {path}: {error.strerror}. "
+        raise SystemExit(f"Cannot remove GPU Link receipt at {path}: {error.strerror or error}. "
                          "Choose another --receipt path.") from None
 
 
@@ -304,7 +314,9 @@ def run(args) -> int:
                                 if receipt["vram_measured"] else None)
     vram_optional = not receipt["vram_measured"] and (
         receipt["backend"] in ("cpu", "metal")
-        or (receipt["backend"] == "vulkan" and info["gpu"].get("vendor") == "Intel" and platform.system() == "Linux")
+        or (receipt["backend"] == "vulkan"
+            and re.match(r"Intel\b", info["gpu"].get("vendor") or "", re.I)
+            and platform.system() == "Linux")
     )
     receipt["pass"] = bool(ok and shutdown_ok and (receipt["vram_released"] or vram_optional))
     out_path.parent.mkdir(parents=True, exist_ok=True)
