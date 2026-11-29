@@ -10,12 +10,12 @@ function Find-Python($command, $commandArgs, $showFailure = $false) {
   if ($showFailure) { $output | ForEach-Object { Write-Host $_ } }
 }
 
-$py = $env:OPOS_GPU_LINK_PYTHON
+$override = $env:OPOS_GPU_LINK_PYTHON
 $pyArgs = @()
-if ($py) {
-  $python = Find-Python $py $pyArgs $true
+if ($override) {
+  $python = Find-Python $override $pyArgs $true
   if (-not $python) {
-    Write-Host "OPOS_GPU_LINK_PYTHON must run Python 3.10 or newer. Check $py."
+    Write-Host "OPOS_GPU_LINK_PYTHON must run Python 3.10 or newer. Check $override."
     exit 1
   }
 } else {

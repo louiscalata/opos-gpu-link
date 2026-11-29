@@ -29,7 +29,8 @@ several families, the first family token wins (for example,
 
 The default limit is 1024 new tokens per answer. The `rx580-old-mac` overlay
 caps new tokens at 384. The phone UI trims a finished length-capped answer to
-the last complete sentence. The stored text and USB acks stay exact.
+the last complete sentence, or shows the full text if it has none. The
+stored text and USB acks stay exact.
 
 All rows use a 128-token repetition window, DRY multiplier `0.6`, base `1.75`,
 allowed length `4`, and a 128-token DRY window. DRY's existing sequence breakers

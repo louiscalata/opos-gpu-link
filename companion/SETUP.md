@@ -17,8 +17,7 @@ Run the commands from `companion/` and replace `MODEL_ID` with the ID your serve
 | Windows PowerShell | `.\run-windows.ps1 --model MODEL_ID` |
 | Linux | `./run-linux.sh --model MODEL_ID` |
 
-The launchers pass `--headless --always-allow`. Linux runs directly in the terminal without systemd or sudo. All three accept `--key-dir DIRECTORY`, `--serial SERIAL` and `--adb PATH`. Use `--serial` if multiple authorized USB phones are attached. Windows accepts the full path to `adb.exe` and the other platforms accept the path to `adb`. Linux checks `PATH`, then `~/Android/Sdk/platform-tools/adb`, then `/usr/bin/adb`. The `OPOS_GPU_LINK_PYTHON` environment variable overrides the launcher's Python executable. On Windows,
-give an executable or PowerShell script by name or path.
+The launchers pass `--headless --always-allow`. Linux runs directly in the terminal without systemd or sudo. All three accept `--key-dir DIRECTORY`, `--serial SERIAL` and `--adb PATH`. Use `--serial` if multiple authorized USB phones are attached. Windows accepts the full path to `adb.exe` and the other platforms accept the path to `adb`. Linux checks `PATH`, then `~/Android/Sdk/platform-tools/adb`, then `/usr/bin/adb`. The `OPOS_GPU_LINK_PYTHON` environment variable overrides the launcher's Python executable. On Windows, give an executable or PowerShell script by name or path.
 
 Use `--lm-url http://127.0.0.1:8000/v1` to choose a model server, or pass the full chat-completions route with `--server`. If neither is set, the companion uses a model server it finds only when there is exactly one on an allowed port. Otherwise it keeps the existing 1235 default. Continue to pass `--model` or set `OPOS_GPU_LINK_MODEL`.
 

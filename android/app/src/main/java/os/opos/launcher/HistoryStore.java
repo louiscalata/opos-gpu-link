@@ -104,6 +104,11 @@ final class HistoryStore {
             return new Issue(id, askedAtMs, question, timing, elapsed, replacement,
                     pauseProvenanceKnown, pauseObserved, sourceId);
         }
+
+        Issue withSourceId(String replacement) {
+            return new Issue(id, askedAtMs, question, timing, elapsed, lanes,
+                    pauseProvenanceKnown, pauseObserved, replacement);
+        }
     }
 
     private final Store store;
@@ -111,7 +116,8 @@ final class HistoryStore {
     HistoryStore(Store store) { this.store = store; }
 
     void upsert(Issue issue) {
-        Issue fitted = fit(issue);
+        Issue saved = issue.sourceId.isEmpty() ? read(issue.id) : null;
+        Issue fitted = fit(saved == null ? issue : issue.withSourceId(saved.sourceId));
         byte[] bytes = encode(fitted);
         String payload = Base64.getEncoder().encodeToString(bytes);
         if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_ISSUE_BYTES) {
@@ -133,19 +139,25 @@ final class HistoryStore {
     List<Issue> list() {
         List<Issue> result = new ArrayList<>();
         for (String id : ids()) {
-            String payload = store.get(PREFIX + id);
-            if (payload == null) continue;
-            try {
-                if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_ISSUE_BYTES) continue;
-                byte[] bytes = Base64.getDecoder().decode(payload);
-                if (bytes.length > MAX_ISSUE_BYTES) continue;
-                Issue issue = decode(bytes);
-                if (id.equals(issue.id)) result.add(issue);
-            } catch (IllegalArgumentException | IOException ignored) {
-                // A damaged local record does not hide the remaining issues.
-            }
+            Issue issue = read(id);
+            if (issue != null) result.add(issue);
         }
         return result;
+    }
+
+    private Issue read(String id) {
+        String payload = store.get(PREFIX + id);
+        if (payload == null) return null;
+        try {
+            if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_ISSUE_BYTES) return null;
+            byte[] bytes = Base64.getDecoder().decode(payload);
+            if (bytes.length > MAX_ISSUE_BYTES) return null;
+            Issue issue = decode(bytes);
+            return id.equals(issue.id) ? issue : null;
+        } catch (IllegalArgumentException | IOException ignored) {
+            // A damaged local record reads as missing.
+            return null;
+        }
     }
 
     boolean contains(String id) { return ids().contains(id); }

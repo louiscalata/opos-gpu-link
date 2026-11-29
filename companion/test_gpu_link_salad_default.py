@@ -68,7 +68,7 @@ class SaladDefaultJudge(unittest.TestCase):
         with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD_BIN="", OPOS_GPU_LINK_SALAD_MODEL=""):
             self.assertIsNone(salad.PerplexityJudge.from_env(str(self.runtime)))
 
-    def test_kill_switch_keeps_the_default_judge_off(self):
+    def test_kill_switch_controls_the_default_judge(self):
         with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_HOME=self.tmp.name), \
                 patch.dict(salad._DEFAULT, {}, clear=True):
             with _env(OPOS_GPU_LINK_SALAD="0"):
@@ -91,7 +91,7 @@ class SaladDefaultJudge(unittest.TestCase):
                 self.assertEqual(judge.model, str(self.model))
                 self.assertEqual(judge.binary, str(self.binary))
 
-    @unittest.skipIf(os.name == "nt", "The default discovery tests use the native Windows name")
+    @unittest.skipIf(os.name == "nt", "On Windows, setUp already uses the .exe name")
     def test_windows_runtime_finds_the_exe(self):
         binary = self.binary.with_suffix(".exe")
         self.binary.rename(binary)

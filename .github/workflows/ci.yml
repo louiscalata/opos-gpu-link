@@ -42,7 +42,7 @@ jobs:
           python-version: "3.12"
       - name: Run companion tests
         run: python3 -B -m unittest discover -s companion -p 'test_*.py' -v
-      - name: Run paced soak simulator tests
+      - name: Run tools tests
         run: python3 -B -m unittest discover -s tools -p 'test_*.py' -v
 
   companion-windows:
@@ -75,7 +75,7 @@ jobs:
           python-version: "3.12"
       - name: Run phone-service public suite
         working-directory: phone-service
-        run: PYTHONPATH=src python3 -B -m unittest tests.test_run_link tests.test_link_api tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_ai_page_web_status tests.test_computer_words tests.test_app_control tests.test_sec01_e2e -v
+        run: PYTHONPATH=src python3 -B -m unittest tests.test_ai_answers_ended tests.test_ai_answers_sentences tests.test_ai_page_web_status tests.test_ai_stream_budget tests.test_app_control tests.test_computer_words tests.test_decode_gate_stop tests.test_gpu_link_display_label tests.test_gpu_link_fallback_name tests.test_gpu_link_label_reconfirm tests.test_gpu_link_label_rename tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_link_api tests.test_run_link tests.test_sec01_e2e -v
 
   android-host:
     name: Android host tests
@@ -92,3 +92,31 @@ jobs:
       - name: Run Android host tests
         working-directory: android
         run: ./scripts/run-host-tests.sh
+
+  android-apk:
+    name: Android debug build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android platform 37.0 and build-tools 37.0.0
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Create a throwaway debug keystore
+        run: |
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/debug.keystore" \
+            -alias androiddebugkey -storepass android -keypass android \
+            -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Build the debug APK
+        working-directory: android
+        run: |
+          ANDROID_SDK_ROOT="$ANDROID_HOME" DEBUG_KEYSTORE="$RUNNER_TEMP/debug.keystore" \
+            ./scripts/build-debug-apk.sh

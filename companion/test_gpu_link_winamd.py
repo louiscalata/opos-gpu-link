@@ -408,6 +408,8 @@ class RuntimeVariantChoice(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = self.runtime(Path(d), "llama-b12682-win-cuda-12.4-x64", "llama-b12682-win-vulkan-x64",
                                 "llama-b12682-win-cuda-13.5-x64")
+            for name in ("cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"):
+                (root / "llama-b12682-win-cuda-12.4-x64" / name).touch()
             self.assertEqual(self.find(root, self.CUDA124).parent.name, "llama-b12682-win-cuda-12.4-x64")
             self.assertEqual(self.find(root, self.VULKAN).parent.name, "llama-b12682-win-vulkan-x64")
 

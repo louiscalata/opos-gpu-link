@@ -54,10 +54,7 @@ def _threads():
 
 def _find_binary(runtime_dir, server_binary=None):
     if server_binary is not None:
-        sibling = Path(server_binary).with_name(BINARY_NAME)
-        if sibling.is_file() and os.access(sibling, os.X_OK):
-            return str(sibling)
-        return None
+        return str(Path(server_binary).with_name(BINARY_NAME))
     for root, dirs, files in os.walk(runtime_dir):
         dirs.sort()
         path = os.path.join(root, BINARY_NAME)

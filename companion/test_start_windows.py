@@ -5,14 +5,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from itertools import product
 from pathlib import Path
 
 LAUNCHER = Path(__file__).with_name("start-windows.ps1")
-POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
+POWERSHELLS = [path for path in map(shutil.which, ("powershell", "pwsh")) if path]
 
 
 class WindowsPythonSelection(unittest.TestCase):
-    @unittest.skipUnless(POWERSHELL, "PowerShell is unavailable")
+    @unittest.skipUnless(POWERSHELLS, "PowerShell is unavailable")
     def test_version_probe(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -24,18 +25,18 @@ class WindowsPythonSelection(unittest.TestCase):
                 '& $env:TEST_PYTHON -c "import sys; sys.version_info = $env:TEST_VERSION; $($args[1])"\n'
                 'exit $LASTEXITCODE\n'
             )
-            for version, expected in [((3, 9), 1), ((3, 10), 0), ((3, 12), 0)]:
-                with self.subTest(version=version):
+            for shell, (version, expected) in product(POWERSHELLS, [((3, 9), 1), ((3, 10), 0), ((3, 12), 0)]):
+                with self.subTest(shell=shell, version=version):
                     env = dict(os.environ, OPOS_GPU_LINK_PYTHON=str(wrapper),
                                TEST_PYTHON=sys.executable, TEST_VERSION=str(version))
                     result = subprocess.run(
-                        [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher)],
+                        [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher)],
                         env=env, capture_output=True, text=True, timeout=60,
                     )
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                     self.assertIn("OPOS_GPU_LINK_PYTHON" if expected else "selected override", result.stdout)
 
-    @unittest.skipUnless(POWERSHELL, "PowerShell is unavailable")
+    @unittest.skipUnless(POWERSHELLS, "PowerShell is unavailable")
     def test_launcher_selects_python(self):
         cases = (
             (0, 0, "", 0, "selected py"),
@@ -45,8 +46,8 @@ class WindowsPythonSelection(unittest.TestCase):
             (0, 0, "missing.ps1", 1, "missing.ps1"),
             (0, 0, "unsupported.ps1", 1, "unsupported.ps1"),
         )
-        for py_status, python_status, override, exit_code, message in cases:
-            with self.subTest(message=message), tempfile.TemporaryDirectory() as directory:
+        for shell, (py_status, python_status, override, exit_code, message) in product(POWERSHELLS, cases):
+            with self.subTest(shell=shell, message=message), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 launcher = root / LAUNCHER.name
                 shutil.copyfile(LAUNCHER, launcher)
@@ -75,7 +76,7 @@ class WindowsPythonSelection(unittest.TestCase):
                 (root / "unsupported.ps1").write_text('Write-Error "override probe failed"\nexit 1\n')
                 env = dict(os.environ, PATH=directory, OPOS_GPU_LINK_PYTHON=str(root / override) if override else "")
                 result = subprocess.run(
-                    [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher)],
+                    [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher)],
                     env=env, capture_output=True, text=True, timeout=60,
                 )
                 self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
