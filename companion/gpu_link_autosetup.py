@@ -1367,7 +1367,7 @@ def _llama_binaries(root: Path, system, *, skip_staging=False):
 def _has_cuda_libraries(root: Path, variant):
     if variant and variant.startswith("win-cuda-"):
         major = variant.removeprefix("win-cuda-").split(".")[0]
-        names = (f"cudart64_{major}.dll",)
+        names = (f"cudart64_{major}.dll", f"cublas64_{major}.dll", f"cublasLt64_{major}.dll")
     elif variant and variant.startswith("ubuntu-cuda-"):
         major = variant.removeprefix("ubuntu-cuda-").split(".")[0]
         names = (f"libcudart.so.{major}", f"libcublas.so.{major}", f"libcublasLt.so.{major}")
@@ -1420,6 +1420,8 @@ def library_dirs(binary: Path, extra_roots=()):
         if not root.is_dir():
             continue
         for candidate in [root, *[p for p in root.iterdir() if p.is_dir()]]:
+            if candidate.name.startswith(".unpack-"):
+                continue
             try:
                 names = os.listdir(candidate)
             except OSError:
@@ -1536,8 +1538,8 @@ def ensure_bundled_llama_archives(runtime_dir: Path, gpu, system=None, machine=N
     """Unpack the matching bundled llama.cpp archives into runtime_dir. Return llama-server or None.
 
     None means this program does not carry a complete archive set for this GPU (run from source,
-    or a CUDA 12.4 Windows driver). Raises RuntimeError when an archive is present but fails its
-    checksum, or unpacks without llama-server; it is never used in that case.
+    or a CUDA 12.4 Windows driver). Raises RuntimeError if an archive fails its checksum
+    or the extracted runtime lacks llama-server or required CUDA libraries.
     """
     system = system or platform.system()
     machine = machine or platform.machine()
@@ -1555,7 +1557,6 @@ def ensure_bundled_llama_archives(runtime_dir: Path, gpu, system=None, machine=N
         if sha256_file(archive) != pin["sha256"]:
             raise RuntimeError(f"{name}: SHA-256 mismatch, not unpacked (not used)")
         archives.append(archive)
-    # Already unpacked from a previous start? Don't touch PATH or OPOS_LLAMA_SERVER here.
     found = find_llama_server(runtime_dir, which=lambda _: None, gpu=gpu, system=system, machine=machine)
     if found is not None:
         return found
@@ -1571,6 +1572,7 @@ def _runtime_install_lock(path: Path):
         if os.name == "nt":
             import msvcrt
 
+            waiting = False
             while True:
                 try:
                     msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
@@ -1578,6 +1580,9 @@ def _runtime_install_lock(path: Path):
                 except OSError as exc:
                     if exc.errno != errno.EACCES:
                         raise
+                    if not waiting:
+                        say("Waiting for another llama.cpp install to finish.")
+                        waiting = True
                     time.sleep(0.1)
             try:
                 yield
@@ -1586,7 +1591,11 @@ def _runtime_install_lock(path: Path):
         else:
             import fcntl
 
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                say("Waiting for another llama.cpp install to finish.")
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             yield
 
 
@@ -1599,16 +1608,16 @@ def _install_llama_runtime(target: Path, variant, system, archives, *, bundled=F
         if binaries and _has_cuda_libraries(target, variant):
             return binaries[-1]
         used_archives = []
+        source = "bundled llama.cpp" if bundled else "llama.cpp download"
         try:
             for archive in archives():
                 extract(archive, staging)
                 used_archives.append(archive)
             binaries = _llama_binaries(staging, system)
             if not binaries:
-                source = "bundled llama.cpp" if bundled else "llama.cpp download"
                 raise RuntimeError(f"{source} did not contain llama-server")
             if not _has_cuda_libraries(staging, variant):
-                raise RuntimeError("llama.cpp archive did not contain the required CUDA libraries")
+                raise RuntimeError(f"{source} did not contain the required CUDA libraries")
             if bundled:
                 ensure_exec(staging)
             if target.exists():
