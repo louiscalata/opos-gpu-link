@@ -32,25 +32,32 @@ final class PageScrollAnchor {
         return next;
     }
 
-    /**
-     * One snapshot's restore, run after the render and again after the cards grow. A new cover
-     * headline is brought into view; otherwise a reader scrolled past the headline stays there.
-     * The second run leaves the page alone if the reader scrolled after the first.
-     */
     static final class Restore {
-        private final int readerScrollY;
-        private int restoredY = -1;
+        static final int SKIP = -1;
 
-        Restore(int readerScrollY, boolean newHeadline) {
-            this.readerScrollY = newHeadline ? 0 : readerScrollY;
+        private final int capturedY;
+        private final boolean revealHeadline;
+        private boolean first = true;
+        private int expectedY;
+
+        Restore(int capturedY, boolean revealHeadline) {
+            this.capturedY = capturedY;
+            this.revealHeadline = revealHeadline;
+            expectedY = capturedY;
         }
 
-        /** The scroll position to apply, or -1 to leave the page where the reader put it. */
         int next(int scrollY, int anchoredY, int headlineTop, boolean cover, boolean headlineShown) {
-            if (restoredY >= 0 && scrollY != restoredY) return -1;
-            restoredY = CoverScreenPolicy.keepHeadlineVisible(anchoredY, readerScrollY,
+            boolean reveal = revealHeadline && cover && headlineShown;
+            boolean moved = scrollY != expectedY;
+            boolean revealNow = first && reveal;
+            first = false;
+            if (moved && !revealNow) {
+                expectedY = SKIP;
+                return SKIP;
+            }
+            expectedY = CoverScreenPolicy.keepHeadlineVisible(anchoredY, reveal ? 0 : capturedY,
                     headlineTop, cover, headlineShown);
-            return restoredY;
+            return expectedY;
         }
     }
 }

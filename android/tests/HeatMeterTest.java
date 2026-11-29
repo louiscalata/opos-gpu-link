@@ -19,7 +19,6 @@ public final class HeatMeterTest {
                 check(HeatMeter.chipColor(status, palette) == null, "no chip below hot: " + status);
             }
             for (int status = 3; status <= 6; status++) {
-                // A hot phone is paper on an ink chip, never error red.
                 equal(palette.paper(), HeatMeter.textColor(status, palette));
                 equal(palette.ink(), HeatMeter.chipColor(status, palette));
             }

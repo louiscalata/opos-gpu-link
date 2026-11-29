@@ -3,8 +3,7 @@ package os.opos.launcher;
 /**
  * The phone heat meter in the masthead, from Android's thermal status (PowerManager 0..6:
  * none, light, moderate, severe, critical, emergency, shutdown). Host-testable; no Android
- * types. Cool (0–1) and warm (2) are ink text; hot (3–6) is paper text on an ink chip:
- * a warning to act on, not an error.
+ * types. Cool (0–1) and warm (2) are ink text; hot (3–6) is paper text on an ink chip.
  */
 final class HeatMeter {
     private HeatMeter() {}

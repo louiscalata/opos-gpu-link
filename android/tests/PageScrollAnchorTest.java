@@ -21,27 +21,28 @@ public final class PageScrollAnchorTest {
         equal(500, PageScrollAnchor.adjust(400, 100, 300, 500));
         equal(0, PageScrollAnchor.adjust(0, 0, 0, 0));
 
-        // Snapshot at 0: the first restore puts the page at 0. The reader then scrolls to 120,
-        // and the delayed restore leaves them there.
-        PageScrollAnchor.Restore moved = new PageScrollAnchor.Restore(0, false);
-        equal(0, moved.next(0, 0, 32, true, true));
-        equal(-1, moved.next(120, 0, 32, true, true));
+        PageScrollAnchor.Restore movedBeforeFirst = new PageScrollAnchor.Restore(300, false);
+        equal(PageScrollAnchor.Restore.SKIP, movedBeforeFirst.next(340, 300, 32, true, true));
+        equal(PageScrollAnchor.Restore.SKIP, movedBeforeFirst.next(300, 300, 32, true, true));
 
-        // Nobody scrolls between the two restores: both apply the anchored position.
+        PageScrollAnchor.Restore movedAfterFirst = new PageScrollAnchor.Restore(0, false);
+        equal(0, movedAfterFirst.next(0, 0, 32, true, true));
+        equal(PageScrollAnchor.Restore.SKIP, movedAfterFirst.next(120, 0, 32, true, true));
+
         PageScrollAnchor.Restore still = new PageScrollAnchor.Restore(300, false);
         equal(340, still.next(300, 340, 32, true, true));
         equal(360, still.next(340, 360, 32, true, true));
 
-        // A reader at 300 past an unchanged headline at 32 keeps their place on the cover.
-        equal(300, new PageScrollAnchor.Restore(300, false).next(32, 300, 32, true, true));
+        PageScrollAnchor.Restore clamped = new PageScrollAnchor.Restore(300, false);
+        equal(340, clamped.next(300, 340, 32, true, true));
+        equal(PageScrollAnchor.Restore.SKIP, clamped.next(280, 340, 32, true, true));
 
-        // A new headline was scrolled into view (32) before the restore: the restore keeps it
-        // there instead of returning to the old position 300.
-        PageScrollAnchor.Restore asked = new PageScrollAnchor.Restore(300, true);
-        equal(32, asked.next(32, 300, 32, true, true));
-        equal(32, asked.next(32, 300, 32, true, true));
-        // Off the cover, nothing is pinned to the headline.
-        equal(300, new PageScrollAnchor.Restore(300, true).next(32, 300, 32, false, true));
+        equal(300, new PageScrollAnchor.Restore(300, false).next(300, 300, 32, true, true));
+        PageScrollAnchor.Restore repeatSubmission = new PageScrollAnchor.Restore(300, true);
+        equal(32, repeatSubmission.next(340, 300, 32, true, true));
+        equal(32, repeatSubmission.next(32, 300, 32, true, true));
+        equal(PageScrollAnchor.Restore.SKIP, repeatSubmission.next(120, 300, 32, true, true));
+        equal(300, new PageScrollAnchor.Restore(300, true).next(300, 300, 32, false, true));
         System.out.println("PageScrollAnchorTest: OK");
     }
 
