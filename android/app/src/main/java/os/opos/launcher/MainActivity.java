@@ -4055,7 +4055,7 @@ public final class MainActivity extends Activity {
         forgetPc.setEnabled(rows.canForget && !acting);
     }
 
-    /** Keep the plain timing text for History and redraw the aligned two-column list. */
+    /** Keep the plain timing text for History and update the aligned two-column list. */
     private void setTonightTiming(String timing) {
         setTonightTiming(timing, null);
     }
@@ -4123,6 +4123,8 @@ public final class MainActivity extends Activity {
                 boolean hasBar = TonightRows.hasBar(lane, maxWords);
                 bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);
                 if (hasBar) {
+                    // Words so far against the longest lane, labelled in words so the bar is
+                    // never read as the time printed on the row above.
                     setIfChanged(bar, RaceLine.barWithWords(lane.words, maxWords, RaceLine.CELLS));
                     bar.setTextColor(color);
                 }
@@ -4167,10 +4169,6 @@ public final class MainActivity extends Activity {
         return line;
     }
 
-    /**
-     * Words so far against the longest lane, labelled in words so the bar is never read as
-     * the time printed on the row above.
-     */
     private TextView addTimingBar(LinearLayout container) {
         TextView bar = new TextView(this);
         bar.setTypeface(typography.jetbrainsMonoMedium);

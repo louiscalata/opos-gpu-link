@@ -20,8 +20,13 @@ public final class TimingRowsWiringTest {
         require(rebuild, "container.removeAllViews();");
         require(rebuild, "container.setTag(R.id.timing_rows_shape, shape);");
         if (fill.indexOf("removeAllViews") != fill.lastIndexOf("removeAllViews")) {
-            throw new AssertionError("Timing rows are removed on every refresh");
+            throw new AssertionError("Timing rows are cleared outside the shape-change branch");
         }
+        String reused = fill.substring(fill.indexOf("if (TonightRows.focusable(lane)) {"));
+        require(reused, "line.setContentDescription(description);");
+        require(reused, "bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);");
+        require(source, "tonightRows.setTag(R.id.timing_rows_shape, null);\n"
+                + "            fillTonightRows(tonightRows,");
         System.out.println("TimingRowsWiringTest: OK");
     }
 
