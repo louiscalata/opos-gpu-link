@@ -32,6 +32,16 @@ public final class CoverStatusWiringTest {
         before(cover, "retryVisible = true", "CoverScreenPolicy.resultsMinDp(retryVisible)");
         before(cover, "updateCoverDock(available, dockChrome, laneMin)", "revealCoverRetry()");
         require(cover, "if (!retry.isShown() || coverCancelledAnswerId.isEmpty())");
+        require(cover, "addOnGlobalLayoutListener(this::applyCoverSpacePolicy)");
+        require(cover, "bottomDock.isShown() && !coverDockInResults()");
+        before(cover, "notesSheetState != NotesSheet.State.COLLAPSED\n"
+                        + "                        || currentNotesSheetHeight() > notesCollapsedH()) return;",
+                "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(");
+        before(cover, "bottomDock.isLayoutRequested()", "bottomDock.getLocationInWindow(location)");
+        before(cover, "CoverScreenPolicy.retryRevealViewportHeight(",
+                "if (viewportHeight < retry.getHeight()) return;");
+        before(cover, "if (viewportHeight < retry.getHeight()) return;",
+                "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(");
         require(cover, "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(");
         before(cover, "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(",
                 "scrollTop <= retryTop && retryBottom <= scrollTop + viewportHeight");

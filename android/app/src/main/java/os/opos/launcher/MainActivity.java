@@ -792,6 +792,19 @@ public final class MainActivity extends Activity {
                         + article.answer.getTotalPaddingTop() + article.answer.getLineHeight());
             }
             int viewportHeight = resultsScroll.getHeight();
+            if (bottomDock != null && bottomDock.isShown() && !coverDockInResults()) {
+                // Closing the sheet schedules a new layout. Keep the reveal through the animation.
+                if (notesSheetState != NotesSheet.State.COLLAPSED
+                        || currentNotesSheetHeight() > notesCollapsedH()) return;
+                if (!bottomDock.isLaidOut() || bottomDock.isLayoutRequested()) return;
+                int[] location = new int[2];
+                resultsScroll.getLocationInWindow(location);
+                int resultsTop = location[1];
+                bottomDock.getLocationInWindow(location);
+                viewportHeight = CoverScreenPolicy.retryRevealViewportHeight(
+                        viewportHeight, location[1] - resultsTop);
+            }
+            if (viewportHeight < retry.getHeight()) return;
             resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(
                     yInScrollContent(article.card), stateTop, retryBottom, previewBottom, viewportHeight));
             int scrollTop = resultsScroll.getScrollY();

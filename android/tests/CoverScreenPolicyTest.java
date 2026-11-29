@@ -319,6 +319,16 @@ public final class CoverScreenPolicyTest {
         check(scrollTop > 220);
         check(scrollTop <= retryTop);
         check(scrollTop + viewport >= retryBottom);
+
+        // Synthetic offsets: open Notes leaves less room than the Retry button needs.
+        int openViewport = CoverScreenPolicy.retryRevealViewportHeight(viewport, 40);
+        check(scrollTop + openViewport < retryBottom);
+        check(openViewport < retryBottom - retryTop);
+        eq(0, CoverScreenPolicy.retryRevealViewportHeight(viewport, -20));
+        // After the overlay moves below results, the pending reveal can show all of Retry.
+        int closedViewport = CoverScreenPolicy.retryRevealViewportHeight(viewport, 160);
+        eq(viewport, closedViewport);
+        check(scrollTop + closedViewport >= retryBottom);
     }
 
     private static void stoppedRetryWinsOverPageAnchor() {

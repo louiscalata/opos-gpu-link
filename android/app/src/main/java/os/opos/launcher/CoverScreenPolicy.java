@@ -210,6 +210,11 @@ final class CoverScreenPolicy {
         return room < summaryMinPx ? 0 : Math.min(room, summaryMaxPx);
     }
 
+    /** The overlay dock covers everything below its top, measured from the results top. */
+    static int retryRevealViewportHeight(int resultsHeight, int dockTop) {
+        return Math.max(0, Math.min(resultsHeight, dockTop));
+    }
+
     /** Keep Retry in view even when the state row has to scroll off the top. */
     static int retryScrollTop(int cardTop, int stateTop, int retryBottom, int previewBottom,
                               int viewportHeight) {
