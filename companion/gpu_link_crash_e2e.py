@@ -8,7 +8,7 @@ restarted server answers a resumed request that starts with the saved partial te
 Part B (subprocess): run the real launcher `gpu_link_autosetup.py --no-phone --own-server --strict-ports`, SIGKILL only
 its direct llama-server child, and require the launcher to confirm the watchdog adopted the replacement on the
 same port. Then require the launcher to exit with code 0 and its process group to have no live members before forced cleanup.
-After a successful group SIGKILL, check for exit up to ten times, stopping as soon as the group is gone.
+A group that is already gone when SIGKILL is sent counts as exited without forced cleanup.
 Only PIDs this script's own runtime/launcher spawned are ever signalled; protected ports and PIDs are refused.
 Usage: python3 gpu_link_crash_e2e.py --model-path GGUF --port 38600 --receipt out.json [--runtime-dir D]
 """
@@ -27,7 +27,7 @@ import urllib.request
 from pathlib import Path
 
 import gpu_link_autosetup as a
-from gpu_link_e2e import remove_receipt, stop_runtime
+from gpu_link_e2e import clear_receipt, stop_runtime
 from gpu_link_guard import garble_reason
 
 HERE = Path(__file__).resolve().parent
@@ -247,7 +247,7 @@ def part_b(args) -> dict:
 def main(argv=None) -> int:
     args = a.arguments(argv)
     out_path = args.receipt or Path("crash-e2e.json")
-    remove_receipt(out_path)
+    clear_receipt(out_path)
     receipt = {"started": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "listeners_before": listeners()}
     receipt["A"] = part_a(args)
     time.sleep(2)

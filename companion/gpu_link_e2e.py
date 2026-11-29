@@ -46,42 +46,38 @@ def gpu_used_mb(gpu=None):
         return None
 
 
-def remove_receipt(path):
-    """Delete a previous receipt at `path`; refuse to delete any other file."""
-    limit = 1 << 20
-    try:
-        with path.open("rb") as file:
-            data = file.read(limit + 1)
-            opened = os.fstat(file.fileno())
-    except FileNotFoundError:
-        return
-    except OSError as error:
-        raise SystemExit(f"Cannot access GPU Link receipt at {path}: {error.strerror or error}. "
-                         "Choose another --receipt path.") from None
-    if len(data) > limit:
-        raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+def is_receipt(data):
     try:
         previous = json.loads(data)
     except ValueError:
-        previous = None
+        return False
     runtime_fields = {"frozen": bool, "phone": str, "python": str, "gpu_hidden_nvidia": bool,
                       "backend": str, "detect": dict}
     crash_fields = {"A": dict, "B": dict, "listeners_before": list,
                     "listeners_after": list, "listeners_unchanged": bool}
-    if not (isinstance(previous, dict) and isinstance(previous.get("started"), str)
+    return (isinstance(previous, dict) and isinstance(previous.get("started"), str)
             and isinstance(previous.get("pass"), bool)
             and (all(isinstance(previous.get(field), kind) for field, kind in runtime_fields.items())
                  or (all(isinstance(previous.get(field), kind) for field, kind in crash_fields.items())
                      and isinstance(previous["A"].get("pass"), bool)
-                     and isinstance(previous["B"].get("pass"), bool)))):
-        raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+                     and isinstance(previous["B"].get("pass"), bool))))
+
+
+def clear_receipt(path):
+    """Empty a previous receipt at `path`; refuse to change any other file.
+
+    The check and the truncation use one open file, so a path replaced in between is left alone."""
+    limit = 1 << 20
     try:
-        current = path.lstat()
-        if (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino):
-            raise OSError("Receipt path changed")
-        path.unlink()
+        with path.open("r+b") as file:
+            data = file.read(limit + 1)
+            if data and (len(data) > limit or not is_receipt(data)):
+                raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+            file.truncate(0)
+    except FileNotFoundError:
+        return
     except OSError as error:
-        raise SystemExit(f"Cannot remove GPU Link receipt at {path}: {error.strerror or error}. "
+        raise SystemExit(f"Cannot access GPU Link receipt at {path}: {error.strerror or error}. "
                          "Choose another --receipt path.") from None
 
 
@@ -223,7 +219,7 @@ def stop_runtime(rt, receipt) -> bool:
 
 def run(args) -> int:
     out_path = args.receipt or (args.data_dir / "receipts" / "e2e.json")
-    remove_receipt(out_path)
+    clear_receipt(out_path)
     import opos_gpu_link as link
     args.own_server = True
     args.strict_ports = True
@@ -315,7 +311,7 @@ def run(args) -> int:
     vram_optional = not receipt["vram_measured"] and (
         receipt["backend"] in ("cpu", "metal")
         or (receipt["backend"] == "vulkan"
-            and re.match(r"Intel\b", info["gpu"].get("vendor") or "", re.I) is not None
+            and re.match(r"Intel\b", info["gpu"].get("vendor") or "", re.I)
             and platform.system() == "Linux")
     )
     receipt["pass"] = bool(ok and shutdown_ok and (receipt["vram_released"] or vram_optional))
