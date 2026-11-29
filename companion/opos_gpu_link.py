@@ -1745,7 +1745,7 @@ class Companion:
         try:
             if not self.guard_advertise():
                 raise ToolError("extra model advertisement refused")
-        except (OSError, ToolError, ValueError):
+        except (OSError, ToolError, ValueError, http.client.HTTPException):
             if self.worker_stop is not None:
                 self.worker_stop.set()
 
@@ -2380,7 +2380,7 @@ class Companion:
             self.session_pc = None
             self.status.set(presenter_error(error))
             self.blocked_until_detach = True
-        except (OSError, ToolError, ValueError):
+        except (OSError, ToolError, ValueError, http.client.HTTPException):
             self._stop_worker()
             self._cancel_preflight()
             self.bridge.remove_own_forward()
