@@ -19,6 +19,8 @@ final class CoverScreenPolicy {
     static final int COMPOSER_ROW_DP = 52;
     static final int KEYBOARD_COMPOSER_ROW_DP = 48;
     static final int MIN_ACTION_ROW_DP = 48;
+    /** Cover lane-Retry minimum height; inner layouts keep MIN_ACTION_ROW_DP. */
+    static final int COVER_RETRY_MIN_DP = 52;
     /** The cover masthead is a display mark sized for its short header. */
     static final int MASTHEAD_SP = 24;
 
@@ -178,7 +180,7 @@ final class CoverScreenPolicy {
     }
 
     static int laneRetryMinHeightDp(boolean cover) {
-        return cover ? 52 : MIN_ACTION_ROW_DP;
+        return cover ? COVER_RETRY_MIN_DP : MIN_ACTION_ROW_DP;
     }
 
     static final class Chrome {

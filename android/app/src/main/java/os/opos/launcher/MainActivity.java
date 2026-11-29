@@ -570,6 +570,7 @@ public final class MainActivity extends Activity {
         compactLayout = layoutMode == CoverScreenPolicy.Mode.COMPACT || coverMode;
         typography.useCover(coverMode);
         typography.defaults(screen);
+        // setupNewspaper() built these buttons before coverMode was set.
         for (Button laneRetry : laneRetryButtons.values()) applyLaneRetryMetrics(laneRetry);
         applyComposerRowHeight(false);
         applyDeviceBandMode();

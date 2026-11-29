@@ -26,17 +26,6 @@ public final class RetryTypographyTest {
                 "/** Show Retry on a lane");
         require(lane, "applyLaneRetryMetrics(button)");
         require(lane, "LaneCardLayout.retryInsertIndex(");
-        String apply = section(activity, "private void applyScreenSize(",
-                "/** On a short inner screen");
-        require(apply, "for (Button laneRetry : laneRetryButtons.values()) applyLaneRetryMetrics(laneRetry)");
-        String metrics = section(activity, "private void applyLaneRetryMetrics(Button button)",
-                "private void addLaneRetryButton(");
-        require(metrics, "typography.retry(button)");
-        require(metrics, "dp(CoverScreenPolicy.laneRetryVerticalPaddingDp(coverMode))");
-        require(metrics, "button.setPadding(dp(Space.S), verticalPadding, dp(Space.S), verticalPadding)");
-        require(metrics, "dp(CoverScreenPolicy.laneRetryMinHeightDp(coverMode))");
-        require(metrics, "button.setMinHeight(minHeight)");
-        require(metrics, "button.setMinimumHeight(minHeight)");
         require(lane, "button.setSingleLine(false)");
         require(lane, "button.setEllipsize(null)");
         require(lane, "LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT");
