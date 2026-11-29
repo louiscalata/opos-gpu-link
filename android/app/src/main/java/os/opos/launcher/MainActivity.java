@@ -7332,7 +7332,7 @@ public final class MainActivity extends Activity {
             int ink = parseHex(palette.ink());
             if (!(view.getBackground() instanceof android.graphics.drawable.ColorDrawable)
                     || ((android.graphics.drawable.ColorDrawable) view.getBackground()).getColor() != ink) {
-                view.setBackgroundColor(ink);
+                view.setBackground(new ColorDrawable(ink));
             }
         }
         view.setTextColor(parseHex(paused ? palette.paper() : palette.colorForTone(tone)));
