@@ -18,9 +18,10 @@ public final class DesignLabTest {
         check(DesignLab.parseMode("schematic").equals(DesignLab.SCHEMATIC));
         check(DesignLab.parseMode("belts").equals(DesignLab.BELTS));
 
-        equal("Off (default)", DesignLab.caption(DesignLab.OFF));
-        equal("Connection diagram", DesignLab.caption(DesignLab.SCHEMATIC));
-        equal("Answer progress", DesignLab.caption(DesignLab.BELTS));
+        equal("off", DesignLab.caption(DesignLab.OFF, "off", "schematic", "belts"));
+        equal("schematic", DesignLab.caption(DesignLab.SCHEMATIC, "off", "schematic", "belts"));
+        equal("belts", DesignLab.caption(DesignLab.BELTS, "off", "schematic", "belts"));
+        equal("off", DesignLab.caption("hologram", "off", "schematic", "belts"));
 
         check(DesignLab.link(Boolean.FALSE, true) == DesignLab.Link.PAUSED);
         check(DesignLab.link(Boolean.TRUE, true) == DesignLab.Link.LIVE);

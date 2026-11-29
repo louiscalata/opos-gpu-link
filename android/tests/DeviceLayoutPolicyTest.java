@@ -57,15 +57,19 @@ public final class DeviceLayoutPolicyTest {
                 DeviceLayoutPolicy.linkState(true, true, false, false));
         eq(DeviceLayoutPolicy.LinkState.WAITING,
                 DeviceLayoutPolicy.linkState(null, true, false, false));
-        eq("Phone connected to MacBook Pro by USB-C",
-                DeviceLayoutPolicy.description("MacBook Pro", DeviceLayoutPolicy.LinkState.CONNECTED));
-        eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName(" Galaxy Z Flip 6 ", "SM-F741U"));
-        eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("", "SM-F741U"));
-        eq("Pixel", DeviceLayoutPolicy.phoneName("", "Pixel"));
-        eq("Phone", DeviceLayoutPolicy.phoneName(null, null));
+        eq("Galaxy Z Flip 6",
+                DeviceLayoutPolicy.phoneName(" Galaxy Z Flip 6 ", "SM-F741U", "Phone"));
+        eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("", "SM-F741U", "Phone"));
+        eq("Pixel", DeviceLayoutPolicy.phoneName("", "Pixel", "Phone"));
+        eq("Phone", DeviceLayoutPolicy.phoneName(null, null, "Phone"));
+        Document strings = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+                Path.of("app/src/main/res/values/strings.xml").toFile());
+        eq("Phone", string(strings, "device_phone_name"));
         eq("Galaxy Z Flip 6 connected to MacBook Pro by USB-C",
-                DeviceLayoutPolicy.description("Galaxy Z Flip 6", "MacBook Pro",
-                        DeviceLayoutPolicy.LinkState.CONNECTED));
+                String.format(string(strings, "device_band_connected"),
+                        "Galaxy Z Flip 6", "MacBook Pro"));
+        eq("Phone waiting for MacBook over USB-C",
+                String.format(string(strings, "device_band_waiting"), "Phone", "MacBook"));
         Document layout = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
                 Path.of("app/src/main/res/layout/models.xml").toFile());
         eq("wrap_content", height(layout, "device_band"));
@@ -83,6 +87,15 @@ public final class DeviceLayoutPolicyTest {
             }
         }
         throw new AssertionError("Missing layout id: " + id);
+    }
+
+    private static String string(Document strings, String name) {
+        NodeList nodes = strings.getElementsByTagName("string");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Element element = (Element) nodes.item(i);
+            if (name.equals(element.getAttribute("name"))) return element.getTextContent();
+        }
+        throw new AssertionError("Missing string: " + name);
     }
 
     private static void eq(Object expected, Object actual) {

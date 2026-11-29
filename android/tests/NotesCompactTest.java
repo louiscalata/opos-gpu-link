@@ -14,7 +14,6 @@ public final class NotesCompactTest {
         // One writing line, far under the 160 dp card the empty NOTES used to reserve.
         check(NotesCompact.editorMinDp("") <= 48);
         check(NotesCompact.editorMinDp("") >= 32);
-        equal("Tap to add a note", NotesCompact.EMPTY_HINT);
         System.out.println("NotesCompactTest: OK");
     }
 

@@ -3,7 +3,6 @@ package os.opos.launcher;
 public final class NotesDropTest {
     public static void main(String[] args) {
         equal(1000, NotesDrop.LONG_PRESS_MS);
-        equal("Save to Notes", NotesDrop.ACTION_LABEL);
         check(NotesDrop.available(true));
         check(!NotesDrop.available(false));
 

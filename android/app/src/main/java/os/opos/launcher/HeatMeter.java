@@ -23,28 +23,18 @@ final class HeatMeter {
         return UiPalette.Tone.NEUTRAL;
     }
 
-    static String word(int status) {
+    /**
+     * The heat word for a status from {@code words}, ordered cool, warm, hot, very hot,
+     * too hot. Unknown: "".
+     */
+    static String word(int status, String[] words) {
         switch (status) {
-            case 0: case 1: return "cool";
-            case 2: return "warm";
-            case 3: return "hot";
-            case 4: return "very hot";
-            case 5: case 6: return "too hot";
+            case 0: case 1: return words[0];
+            case 2: return words[1];
+            case 3: return words[2];
+            case 4: return words[3];
+            case 5: case 6: return words[4];
             default: return "";
         }
-    }
-
-    /**
-     * Words first, readable from a stage: "● Phone warm"; compact (cover screen) "● warm".
-     * TalkBack reads the same plain heat word. Unknown: "".
-     */
-    static String label(int status, boolean compact) {
-        if (!known(status)) return "";
-        return compact ? "● " + word(status) : "● Phone " + word(status);
-    }
-
-    /** For TalkBack: "Phone is warm". Unknown: "". */
-    static String description(int status) {
-        return known(status) ? "Phone is " + word(status) : "";
     }
 }

@@ -5,6 +5,25 @@
     <string name="device_phone_kicker">PHONE</string>
     <string name="device_phone_name">Phone</string>
     <string name="device_link_waiting">USB-C\nWaiting</string>
+    <string name="device_link_connected">USB-C\nConnected</string>
+    <string name="device_link_cable_out">USB-C\nCable out</string>
+    <string name="device_link_paused">USB-C\nPaused</string>
+    <string name="device_link_error">USB-C\nError</string>
+    <string name="device_band_waiting">%1$s waiting for %2$s over USB-C</string>
+    <string name="device_band_connected">%1$s connected to %2$s by USB-C</string>
+    <string name="device_band_cable_out">%1$s and %2$s: cable out</string>
+    <string name="device_band_paused">%1$s and %2$s: connection paused</string>
+    <string name="device_band_error">%1$s and %2$s: connection error</string>
+    <string-array name="heat_words">
+        <item>cool</item>
+        <item>warm</item>
+        <item>hot</item>
+        <item>very hot</item>
+        <item>too hot</item>
+    </string-array>
+    <string name="heat_label">● Phone %1$s</string>
+    <string name="heat_label_compact">● %1$s</string>
+    <string name="heat_description">Phone is %1$s</string>
     <string name="device_computer_kicker">COMPUTER</string>
     <string name="device_computer_name">Computer</string>
     <string name="connecting">Checking the models…</string>
@@ -187,6 +206,10 @@
     <string name="settings_theme_dark">Dark (default)</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_system">Follow system</string>
+    <string name="settings_design_lab_off">Off (default)</string>
+    <string name="settings_design_lab_schematic">Connection diagram</string>
+    <string name="settings_design_lab_belts">Answer progress</string>
+    <string name="notes_empty_hint">Tap to add a note</string>
     <string name="settings_selected">Selected</string>
     <string name="save_to_notes">Save to Notes</string>
     <string name="history_refresh">Refresh</string>

@@ -1,7 +1,13 @@
 package os.opos.launcher;
 
+import java.nio.file.Path;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
 public final class HeatMeterTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         check(HeatMeter.cool(0) && HeatMeter.cool(1), "0 and 1 are cool");
         check(!HeatMeter.cool(2) && !HeatMeter.hot(2), "warm stays neutral");
         for (int s = 3; s <= 6; s++) {
@@ -28,24 +34,51 @@ public final class HeatMeterTest {
                 equal(UiPalette.Tone.NEUTRAL, HeatMeter.tone(status));
             }
         }
-        equal("● Phone cool", HeatMeter.label(0, false));
-        equal("● Phone cool", HeatMeter.label(1, false));
-        equal("● Phone warm", HeatMeter.label(2, false));
-        equal("● Phone hot", HeatMeter.label(3, false));
-        equal("● Phone very hot", HeatMeter.label(4, false));
-        equal("● Phone too hot", HeatMeter.label(5, false));
-        equal("● Phone too hot", HeatMeter.label(6, false));
-        equal("● too hot", HeatMeter.label(5, true));
-        equal("● warm", HeatMeter.label(2, true));
-        equal("● cool", HeatMeter.label(0, true));
+        Document strings = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+                Path.of("app/src/main/res/values/strings.xml").toFile());
+        String[] words = array(strings, "heat_words");
+        String label = string(strings, "heat_label");
+        String compact = string(strings, "heat_label_compact");
+        equal("● Phone cool", String.format(label, HeatMeter.word(0, words)));
+        equal("● Phone cool", String.format(label, HeatMeter.word(1, words)));
+        equal("● Phone warm", String.format(label, HeatMeter.word(2, words)));
+        equal("● Phone hot", String.format(label, HeatMeter.word(3, words)));
+        equal("● Phone very hot", String.format(label, HeatMeter.word(4, words)));
+        equal("● Phone too hot", String.format(label, HeatMeter.word(5, words)));
+        equal("● Phone too hot", String.format(label, HeatMeter.word(6, words)));
+        equal("● too hot", String.format(compact, HeatMeter.word(5, words)));
+        equal("● warm", String.format(compact, HeatMeter.word(2, words)));
+        equal("● cool", String.format(compact, HeatMeter.word(0, words)));
         check(TypeConfig.body().size(false) > TypeConfig.subheader().size(false)
                 && TypeConfig.body().size(true) > TypeConfig.subheader().size(true),
                 "meter reads bigger than status");
-        equal("", HeatMeter.label(-1, false));
-        equal("", HeatMeter.label(9, true));
-        equal("Phone is hot", HeatMeter.description(3));
-        equal("", HeatMeter.description(-2));
+        equal("", HeatMeter.word(-1, words));
+        equal("", HeatMeter.word(9, words));
+        equal("Phone is hot",
+                String.format(string(strings, "heat_description"), HeatMeter.word(3, words)));
         System.out.println("HeatMeterTest OK");
+    }
+
+    private static String string(Document strings, String name) {
+        NodeList nodes = strings.getElementsByTagName("string");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Element element = (Element) nodes.item(i);
+            if (name.equals(element.getAttribute("name"))) return element.getTextContent();
+        }
+        throw new AssertionError("Missing string: " + name);
+    }
+
+    private static String[] array(Document strings, String name) {
+        NodeList arrays = strings.getElementsByTagName("string-array");
+        for (int i = 0; i < arrays.getLength(); i++) {
+            Element element = (Element) arrays.item(i);
+            if (!name.equals(element.getAttribute("name"))) continue;
+            NodeList items = element.getElementsByTagName("item");
+            String[] values = new String[items.getLength()];
+            for (int j = 0; j < values.length; j++) values[j] = items.item(j).getTextContent();
+            return values;
+        }
+        throw new AssertionError("Missing string-array: " + name);
     }
 
     private static void equal(Object expected, Object actual) {

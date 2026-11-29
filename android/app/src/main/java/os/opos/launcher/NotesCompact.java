@@ -8,7 +8,6 @@ final class NotesCompact {
     /** One writing line (16 sp at 1.6 leading plus padding) so the empty card stays tappable. */
     static final int EDITOR_MIN_EMPTY_DP = 40;
     static final int EDITOR_MIN_FILLED_DP = 40;
-    static final String EMPTY_HINT = "Tap to add a note";
 
     private NotesCompact() {}
 

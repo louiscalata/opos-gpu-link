@@ -43,9 +43,10 @@ public final class UiSettingsTest {
 
         equal("Newspaper type", TypeChoice.caption("H5+S5+B5"));
         equal("", TypeChoice.caption("H7+S7+B7"));
-        equal("Dark (default)", UiSettings.themeCaption(UiSettings.THEME_DARK));
-        equal("Light", UiSettings.themeCaption(UiSettings.THEME_LIGHT));
-        equal("Follow system", UiSettings.themeCaption(UiSettings.THEME_SYSTEM));
+        equal("dark", UiSettings.themeCaption(UiSettings.THEME_DARK, "dark", "light", "system"));
+        equal("light", UiSettings.themeCaption(UiSettings.THEME_LIGHT, "dark", "light", "system"));
+        equal("system", UiSettings.themeCaption(UiSettings.THEME_SYSTEM, "dark", "light", "system"));
+        equal("dark", UiSettings.themeCaption("sepia", "dark", "light", "system"));
         check(TypeChoice.defaults().isDefault());
         check(TypeChoice.OPTIONS.size() == 1);
         // Design lab is off unless chosen, and an unknown stored value reads as off.
