@@ -186,13 +186,14 @@ def stop_runtime(rt, receipt) -> bool:
 
 
 def run(args) -> int:
+    out_path = args.receipt or (args.data_dir / "receipts" / "e2e.json")
+    out_path.unlink(missing_ok=True)
     import opos_gpu_link as link
     args.own_server = True
     args.strict_ports = True
     args.no_phone = True
     receipt = {"started": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "frozen": a.FROZEN,
                "phone": "NOT ATTACHED (headless fake-phone lanes)", "python": sys.version.split()[0]}
-    out_path = args.receipt or (args.data_dir / "receipts" / "e2e.json")
     t0 = time.monotonic()
     info = a.plan(args)
     vram_before = gpu_used_mb(info["gpu"])
@@ -273,8 +274,8 @@ def run(args) -> int:
     receipt["vram_mb"]["gpu"] = info["gpu"].get("name")
     receipt["vram_measured"] = vram_before is not None and receipt["vram_mb"]["after_stop"] is not None
     tolerance = 300 if info["gpu"].get("integrated") else 50  # an iGPU's shared memory moves with the desktop
-    receipt["vram_released"] = (not receipt["vram_measured"]
-                                or receipt["vram_mb"]["after_stop"] <= vram_before + tolerance)
+    receipt["vram_released"] = (receipt["vram_measured"]
+                                and receipt["vram_mb"]["after_stop"] <= vram_before + tolerance)
     receipt["pass"] = bool(ok and shutdown_ok and receipt["vram_released"])
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(receipt, indent=2, default=str))

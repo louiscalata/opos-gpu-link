@@ -142,9 +142,10 @@ def launcher_group_stopped(pgid):
         if sys.platform != "darwin":
             raise
         listing = subprocess.check_output(["ps", "-axo", "pgid=,state="], text=True, timeout=5)
-        for group, state in (line.split() for line in listing.splitlines()):
-            if group == str(pgid) and not state.startswith("Z"):
-                raise
+        for line in listing.splitlines():
+            fields = line.split()
+            if len(fields) == 2 and fields[0] == str(pgid) and not fields[1].startswith("Z"):
+                return False
         return True
     return False
 
@@ -231,6 +232,8 @@ def part_b(args) -> dict:
 
 def main(argv=None) -> int:
     args = a.arguments(argv)
+    path = args.receipt or Path("crash-e2e.json")
+    path.unlink(missing_ok=True)
     receipt = {"started": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "listeners_before": listeners()}
     receipt["A"] = part_a(args)
     time.sleep(2)
@@ -239,8 +242,7 @@ def main(argv=None) -> int:
     receipt["listeners_after"] = listeners()
     receipt["listeners_unchanged"] = receipt["listeners_before"] == receipt["listeners_after"]
     receipt["pass"] = bool(receipt["A"].get("pass") and receipt["B"].get("pass") and receipt["listeners_unchanged"])
-    path = args.receipt or Path("crash-e2e.json")
-    Path(path).write_text(json.dumps(receipt, indent=2, default=str))
+    path.write_text(json.dumps(receipt, indent=2, default=str))
     print(json.dumps({k: v for k, v in receipt.items() if k not in ("listeners_before", "listeners_after")}, indent=2, default=str))
     return 0 if receipt["pass"] else 1
 
