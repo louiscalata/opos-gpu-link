@@ -98,7 +98,7 @@ class FallbackPlan:
             return self._failures.get((lane, question), 0)
 
     def status(self, lane: str, question: str | None = None) -> str:
-        """Return the lane status or a recorded refusal for this question."""
+        """Return ready, retry, no_fallback, swapped, restarting, or fallback_failed."""
         with self._lock:
             status = self._status.get(lane, "ready")
             if status != "restarting" and (lane, question) in self._refused:
@@ -120,7 +120,7 @@ class FallbackPlan:
                                   "ready" if original_running else "fallback_failed")
 
     def recovered(self, lane: str, *, running: bool = True) -> None:
-        """Reopen a restarted lane to new questions and keep failed questions refused."""
+        """Mark a failed or restarting lane ready if running, failed if stopped."""
         with self._lock:
             if self._status.get(lane) in {"fallback_failed", "restarting"}:
                 self._status[lane] = "ready" if running else "fallback_failed"
@@ -387,8 +387,8 @@ class Watchdog:
     def restore(self, server: WatchedServer, *, deliberately_stopped: bool = False) -> None:
         """Reattach a released entry with its restart state; caller holds the runtime lock."""
         self._track(server)
-        if deliberately_stopped and not server.gave_up:
-            server.deliberately_stopped = True
+        server.deliberately_stopped = deliberately_stopped and not server.gave_up
+        if server.deliberately_stopped:
             server.next_restart = self.clock()
 
     def owns(self, server: WatchedServer) -> bool:
@@ -479,6 +479,7 @@ class Watchdog:
             self.stop(server)
             if not self.free(server.port):
                 server.gave_up = True
+                server.deliberately_stopped = False
                 events.append(self._event(server, 'port_busy'))
                 continue
             if not server.deliberately_stopped:

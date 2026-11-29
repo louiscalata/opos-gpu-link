@@ -2916,11 +2916,11 @@ class Runtime:
                 original = self.models[lane_id]
                 if not self._owns(server, old):
                     raise ValueError("Refusing an unowned fallback target")
-            reason = "download"
-            row = self.catalog_entries[candidate.name]
-            allow_download = not (self.args.no_download or is_offline())
             path = candidate.path
             if path is None:
+                reason = "download"
+                row = self.catalog_entries[candidate.name]
+                allow_download = not (self.args.no_download or is_offline())
                 path, _ = ensure_model("download", row, self.args.models_dir, allow_download)
             reason = "file"
             if (not path.is_file() or path.stat().st_size != candidate.size
@@ -2996,15 +2996,19 @@ class Runtime:
                     running = (active and old is not None and self._owns(server, old)
                                and server.process.poll() is None)
                     if released is not None and active:
+                        restart_announced = released.next_restart is not None
                         self.watchdog.restore(released, deliberately_stopped=stopped_original and not running)
                         restarting = not running and not released.gave_up
+                        if restarting and not restart_announced and released.next_restart is None:
+                            released.next_restart = self.watchdog.clock()
                     with self.state_lock:
                         self.fallback_plan.replacement_failed(lane_id, question, original_running=running,
                                                               restarting=restarting)
                         if restarting:
                             self.pending.add(lane_id)
                     if restarting:
-                        if released.next_restart is not None:
+                        self._notify(event)
+                        if not restart_announced:
                             self._notify(dict(event, status="restart_pending"))
                     else:
                         self._notify(event)

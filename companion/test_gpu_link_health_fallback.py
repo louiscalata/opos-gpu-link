@@ -84,6 +84,16 @@ class FallbackTests(unittest.TestCase):
         self.assertEqual(plan.status("g1"), "retry")
         self.assertFalse(plan.refuses("g1", "q"))
 
+    def test_failed_restart_closes_restarting_lane(self):
+        plan = FallbackPlan([self.small])
+        self.fail_twice(plan)
+        plan.replacement_failed("g1", "q", original_running=False, restarting=True)
+        self.assertEqual(plan.status("g1", "later"), "restarting")
+
+        plan.recovered("g1", running=False)
+
+        self.assertEqual(plan.status("g1", "later"), "fallback_failed")
+
     def test_prefer_same_family_over_larger_other_family(self):
         alternative = Model("Llama 3.1 7B", 7000, available=True)
         plan = FallbackPlan([alternative, self.small])
