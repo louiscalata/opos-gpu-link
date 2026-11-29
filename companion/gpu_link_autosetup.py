@@ -2806,7 +2806,7 @@ class Runtime:
                 self.pending.discard(lane_id)
             return
         key_file = new_server = new_pid = None
-        released = False
+        released = None
         try:
             with self.lock:
                 server = next(s for s in self.servers if s.alias == lane_id)
@@ -2828,8 +2828,7 @@ class Runtime:
                 if not self._owns(server, old):
                     raise ValueError("Refusing an unowned fallback target")
                 if self.watchdog is not None:
-                    self.watchdog.release(server)
-                    released = True
+                    released = self.watchdog.release(server)
             server.stop(quiet=True)
             from gpu_link_health import port_available
             if not port_available(server.port, allowed_ports=frozenset(self.launches)):
@@ -2844,18 +2843,18 @@ class Runtime:
             new_server = LaunchedServer(child, server.port, old["log_path"], lane_id)
             if not wait_healthy(new_server, cancelled=self.stopping.is_set):
                 raise RuntimeError("Fallback model did not become ready")
-            if self.stopping.is_set():
-                raise RuntimeError("Runtime stopping")
             canonical = list(command)
             canonical[canonical.index("--api-key-file") + 1] = old["argv"][old["argv"].index("--api-key-file") + 1]
             child.args = canonical
             record = dict(old, argv=tuple(canonical), model_path=path, size=candidate.size,
                           process=child, pid=child.pid)
             with self.lock:
+                if self.stopping.is_set():
+                    raise RuntimeError("Runtime stopping")
                 server.process, server.launch = child, record
                 if self.watchdog is not None:
                     self.watchdog.adopt(server, dict(record["options"], env=record["env"]))
-                    released = False
+                    released = None
                 self.launches[server.port] = record
             with self.state_lock:
                 self.models[lane_id] = candidate
@@ -2878,10 +2877,14 @@ class Runtime:
         except (OSError, ValueError, RuntimeError, KeyError, StopIteration, subprocess.SubprocessError):
             if new_server is not None:
                 self._cleanup_child(new_server, new_pid)
-            if released:
+            if released is not None:
                 with self.lock:
-                    server.process, server.launch = old["process"], old
-                    self.watchdog.adopt(server, dict(old["options"], env=old["env"]))
+                    server.process, server.launch = released.process, old
+                    if not self.stopping.is_set():
+                        try:
+                            self.watchdog.restore(released)
+                        except ValueError:
+                            self._notify({"status": "supervisor_error", "revision": self.revision})
             self.fallback_plan.record_failure(lane_id, question, candidate, "model_start")
             self._notify({"lane": lane_id, "status": "fallback_failed", "revision": self.revision})
         finally:

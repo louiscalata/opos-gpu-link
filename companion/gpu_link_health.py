@@ -310,13 +310,16 @@ class Watchdog:
         self._validate_command(command, port)
         if not isinstance(process.pid, int) or process.pid <= 0 or process.pid in PROTECTED_PIDS:
             raise ValueError('Protected or invalid process identity')
-        if process.pid in self._owned or any(s.port == port for s in self.servers):
-            raise ValueError('Process or port already tracked')
         watched = WatchedServer(process, port, tuple(command), options, target,
                                 pid=process.pid, ready_after=self.clock() + self.startup_grace)
-        self._owned[process.pid] = process
-        self.servers.append(watched)
+        self._track(watched)
         return watched
+
+    def _track(self, server: WatchedServer):
+        if server.pid in self._owned or any(s.port == server.port for s in self.servers):
+            raise ValueError('Process or port already tracked')
+        self._owned[server.pid] = server.process
+        self.servers.append(server)
 
     def spawn(self, command, port: int, **options) -> WatchedServer:
         if not safe_port(port):
@@ -357,6 +360,10 @@ class Watchdog:
         self.servers.remove(server)
         self._owned.pop(server.pid, None)
         return server
+
+    def restore(self, server: WatchedServer):
+        """Reattach a released entry with its restart state intact. Serialize with tick."""
+        self._track(server)
 
     def owns(self, server: WatchedServer) -> bool:
         return (any(server is tracked for tracked in self.servers)
