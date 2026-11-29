@@ -77,7 +77,7 @@ def cool_heat_label(*, compact: bool) -> str:
     label = strings.find(
         f"string[@name='{'heat_label_compact' if compact else 'heat_label'}']")
     if index is None or words is None or label is None:
-        raise RuntimeError("HeatMeter cool labels are missing")
+        raise RuntimeError("HeatMeter cool label resources are missing")
     return label.text.replace("%1$s", words[int(index.group(1))].text)
 
 
