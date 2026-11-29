@@ -29,6 +29,7 @@ FONTS = ROOT / "android/app/src/main/res/font"
 INNER_SIZE_PX = (1080, 2640)
 INNER_PX_PER_DP = 420 / 160
 COVER_SIZE_PX = (748, 720)
+COVER_PX_PER_DP = 320 // 160
 
 BLACK = "#000000"
 WHITE = "#FFFFFF"
@@ -65,10 +66,10 @@ def band_weights() -> tuple[float, float, float]:
     return tuple(weights[name] for name in wanted)
 
 
-def place_demo_lanes() -> dict[str, str]:
+def place_preview_lanes() -> dict[str, str]:
     """Mirror DeviceLayoutPolicy.column for the preview cards."""
     return {name: "left" if side == "phone" else "right"
-            for name, _, _, _, _, _, side in DEMO_CARDS}
+            for name, _, _, _, _, _, side in PREVIEW_CARDS}
 
 
 def cool_heat_label(*, compact: bool) -> str:
@@ -167,7 +168,7 @@ class Scene:
 
 SHORT_ANSWER = "Words appear here as they arrive."
 
-DEMO_CARDS = (
+PREVIEW_CARDS = (
     ("AceInstruct 1.5B", "NVIDIA", "PHONE", False, True, SHORT_ANSWER, "phone"),
     ("Nemotron 3.5 Bolt", "NVIDIA", "MACBOOK GPU", False, True, SHORT_ANSWER, "computer"),
     ("Nemotron Mini 4B", "NVIDIA", "PHONE · m1", False, True, SHORT_ANSWER, "phone"),
@@ -272,16 +273,16 @@ def inner_scene(width: int, height: int, *, landscape: bool) -> Scene:
                face="small")
     scene.text(margin, question_y + 18 * scale, "What can this setup do?",
                size=head, face="head")
-    top = question_y + 52 * scale
-    count = column_count(width_dp, cover=False, lane_count=len(DEMO_CARDS))
+    top = question_y + (44 if landscape else 52) * scale
+    count = column_count(width_dp, cover=False, lane_count=len(PREVIEW_CARDS))
     gap = 6 * scale
     if count == 2:
         col_width = (width - margin * 2 - gap) / 2
         left_x, right_x = margin, margin + col_width + gap
         next_y = {"left": top, "right": top}
         x_for = {"left": left_x, "right": right_x}
-        placements = place_demo_lanes()
-        for name, maker, where, baseline, live, sample, _side in DEMO_CARDS:
+        placements = place_preview_lanes()
+        for name, maker, where, baseline, live, sample, _side in PREVIEW_CARDS:
             column = placements[name]
             next_y[column] = article(scene, x_for[column], next_y[column], col_width,
                                      scale=scale, name=name, maker=maker, where=where,
@@ -290,7 +291,7 @@ def inner_scene(width: int, height: int, *, landscape: bool) -> Scene:
         final_bottom = max(next_y.values()) - gap
     else:
         card_width = width - 2 * margin
-        for name, maker, where, baseline, live, sample, _side in DEMO_CARDS:
+        for name, maker, where, baseline, live, sample, _side in PREVIEW_CARDS:
             top = article(scene, margin, top, card_width, scale=scale,
                           name=name, maker=maker, where=where, paragraphs=1,
                           baseline=baseline, live=live, body_text=sample) + gap
@@ -306,7 +307,7 @@ def cover_scene() -> Scene:
     margin = 24
     scene.text(margin, 5, "MOCK PREVIEW · COVER", size=22, color=WHITE, face="small")
     scene.text(margin, 27, "GPU LINK", size=48, face="head")
-    heat_bottom = heat_row(scene, 80, margin=margin, scale=2, compact=True)
+    heat_bottom = heat_row(scene, 80, margin=margin, scale=COVER_PX_PER_DP, compact=True)
     # CoverScreenPolicy: a 52 dp composer row above the results at 2 px per dp.
     prompt_x, composer_y, composer_h = margin, heat_bottom + 10, 104
     button_w, button_gap = 168, 12  # 84 dp action and 6 dp margin.
@@ -320,24 +321,23 @@ def cover_scene() -> Scene:
                color=BLACK, face="head", anchor="middle")
 
     band_bottom = device_band(scene, composer_y + composer_h + 10,
-                              margin=margin, scale=2, compact=True)
+                              margin=margin, scale=COVER_PX_PER_DP, compact=True)
     # One compact answer fits between the band and the pinned bottom dock.
-    article(scene, margin, band_bottom + 16, width - 2 * margin, scale=2,
+    article(scene, margin, band_bottom + 16, width - 2 * margin, scale=COVER_PX_PER_DP,
             name="Nemotron 3.5 Bolt", maker="NVIDIA", where="MACBOOK GPU",
             paragraphs=1, body_text="Words arrive here.", live=True, cover=True)
 
-    # The cover mock uses a 48 dp Notes row.
-    summary_top = height - 116
-    notes_top = summary_top - 96
+    summary_top = height - 58 * COVER_PX_PER_DP
+    notes_top = summary_top - 48 * COVER_PX_PER_DP
     scene.line(margin, notes_top, width - margin, notes_top, color=STROKE)
     scene.text(width / 2, notes_top + 32, "NOTES", size=20, color=WHITE,
                face="small", anchor="middle")
-    scene.rect(margin, summary_top, width - 2 * margin, height - summary_top,
+    scene.rect(margin, summary_top, width - 2 * margin, height - summary_top - 1,
                stroke=STROKE)
     scene.text(margin + 16, summary_top + 12, "SUMMARY", size=20,
                color=WHITE, face="small")
     scene.text_block(margin + 16, summary_top + 43,
-                     "Ask the models the same question to compare their answers.",
+                     "Ask the models to compare their answers.",
                      width=width - 2 * margin - 32, size=28, face="body")
     return scene
 

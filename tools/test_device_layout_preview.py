@@ -16,6 +16,13 @@ sys.modules[SPEC.name] = preview
 SPEC.loader.exec_module(preview)
 
 
+def rect_before_heading(scene, heading):
+    index = next(i for i, op in enumerate(scene.operations)
+                 if op.kind == "text" and op.args[2] == heading)
+    return next(op.args for op in reversed(scene.operations[:index])
+                if op.kind == "rect")
+
+
 class DeviceLayoutPreviewTest(unittest.TestCase):
     def test_preview_uses_only_black_white_and_working_green(self):
         for scene in (preview.inner_scene(1080, 2640, landscape=False),
@@ -102,16 +109,25 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
             "Nemotron 3.5 Bolt": "right",
             "Granite 4.1 3B": "left",
             "LFM2 1.2B (baseline)": "left",
-        }, preview.place_demo_lanes())
+        }, preview.place_preview_lanes())
         scene = preview.inner_scene(2640, 1080, landscape=True)
         headings = {op.args[2]: op.args[0] for op in scene.operations
-                    if op.kind == "text" and op.args[2] in preview.place_demo_lanes()}
+                    if op.kind == "text" and op.args[2] in preview.place_preview_lanes()}
         self.assertEqual(headings["AceInstruct 1.5B"], headings["Nemotron Mini 4B"])
         self.assertEqual(headings["Nemotron Mini 4B"], headings["Qwen3.5-2B"])
         self.assertEqual(headings["Qwen3.5-2B"], headings["Granite 4.1 3B"])
         self.assertEqual(headings["Qwen3.5-2B"], headings["LFM2 1.2B (baseline)"])
         self.assertLess(headings["Qwen3.5-2B"], headings["Nemotron 3.5 Bolt"])
         self.assertIn("PHONE · m3 · BASELINE", scene.svg())
+
+    def test_landscape_scroll_cue_clears_second_phone_byline(self):
+        scene = preview.inner_scene(2640, 1080, landscape=True)
+        heading = next(i for i, op in enumerate(scene.operations)
+                       if op.kind == "text" and op.args[2] == "Nemotron Mini 4B")
+        _, y, maker, size, *_ = scene.operations[heading + 1].args
+        self.assertEqual("NVIDIA", maker)
+        cue = rect_before_heading(scene, "Scroll for more answers")
+        self.assertLess(y + size, cue[1])
 
     def test_mac_mock_uses_final_window_copy(self):
         scene = preview.tk_scene().svg()
@@ -124,29 +140,47 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
     def test_portrait_matches_lineup_order_without_false_scroll_prompt(self):
         scene = preview.inner_scene(1080, 2640, landscape=False)
         headings = {op.args[2]: op.args[1] for op in scene.operations
-                    if op.kind == "text" and op.args[2] in preview.place_demo_lanes()}
+                    if op.kind == "text" and op.args[2] in preview.place_preview_lanes()}
         order = ["AceInstruct 1.5B", "Nemotron 3.5 Bolt", "Nemotron Mini 4B", "Qwen3.5-2B",
                  "LFM2 1.2B (baseline)", "Granite 4.1 3B"]
         for first, second in zip(order, order[1:]):
             self.assertLess(headings[first], headings[second])
         self.assertEqual(len(headings), 6)
-        last_card = [op.args for op in scene.operations if op.kind == "rect"][-1]
+        self.assertNotIn("Scroll for more answers", scene.svg())
+        last_card = rect_before_heading(scene, order[-1])
         self.assertLessEqual(last_card[1] + last_card[3], scene.height)
 
     def test_cover_mock_stacks_answer_notes_and_summary(self):
         scene = preview.cover_scene()
         text = [op.args for op in scene.operations if op.kind == "text"]
         labels = {args[2]: args for args in text}
-        for label in ("Ask the models…", "Send", "NOTES", "SUMMARY"):
+        summary_copy = "Ask the models to compare their answers."
+        for label in ("Ask the models…", "Send", "NOTES", "SUMMARY", summary_copy):
             self.assertIn(label, labels)
-        answer, summary = [op.args for op in scene.operations if op.kind == "rect"][-2:]
-        self.assertLessEqual(answer[1] + answer[3], labels["NOTES"][1] - 32)
+        answer = rect_before_heading(scene, "Nemotron 3.5 Bolt")
+        summary = rect_before_heading(scene, "SUMMARY")
+        notes_top = summary[1] - 48 * preview.COVER_PX_PER_DP
+        self.assertTrue(any(op.kind == "line" and op.args[1] == op.args[3] == notes_top
+                            for op in scene.operations))
+        self.assertLessEqual(answer[1] + answer[3], notes_top)
+        self.assertGreaterEqual(labels["NOTES"][1], notes_top)
         self.assertLessEqual(labels["NOTES"][1] + labels["NOTES"][3], summary[1])
-        self.assertEqual(summary[1] + summary[3], scene.height)
-        lines = text[text.index(labels["SUMMARY"]) + 1:]
-        self.assertGreaterEqual(len(lines), 2)
-        for _, y, _, size, *_ in lines:
-            self.assertLessEqual(y + size, summary[1] + summary[3])
+        self.assertEqual(summary[1] + summary[3], scene.height - 1)
+        _, copy_y, _, copy_size, *_ = labels[summary_copy]
+        self.assertGreaterEqual(copy_y, labels["SUMMARY"][1] + labels["SUMMARY"][3])
+        self.assertLessEqual(copy_y + copy_size, summary[1] + summary[3])
+        for op in scene.operations:
+            if op.kind in {"rect", "text"}:
+                with self.subTest(operation=op):
+                    self.assertGreaterEqual(op.args[1], 0)
+                    self.assertLessEqual(op.args[1] + op.args[3], scene.height)
+
+    def test_text_block_wraps_at_available_width(self):
+        scene = preview.Scene(215, 120)
+        scene.text_block(0, 0, "Ask the models to compare their answers.",
+                         width=215, size=28)
+        self.assertEqual(["Ask the models", "to compare", "their answers."],
+                         [op.args[2] for op in scene.operations])
 
     def test_standard_library_fallback_writes_valid_png(self):
         scene = preview.cover_scene()

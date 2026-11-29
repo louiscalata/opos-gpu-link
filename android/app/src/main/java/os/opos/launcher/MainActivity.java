@@ -7646,7 +7646,7 @@ public final class MainActivity extends Activity {
         TextView section = labelText(getString(R.string.settings_ui));
         section.setPadding(0, dp(coverMode ? 8 : 16), 0, dp(coverMode ? 4 : 8));
         page.addView(section);
-        // Theme first so Dark / Light / Follow system are on-screen on a 720x748 cover.
+        // Theme first so Dark / Light / Follow system are on-screen on a 748x720 cover.
         TextView themeHeading = headingText(getString(R.string.settings_theme));
         themeHeading.setPadding(0, dp(coverMode ? 4 : 8), 0, dp(coverMode ? 4 : 8));
         page.addView(themeHeading);
