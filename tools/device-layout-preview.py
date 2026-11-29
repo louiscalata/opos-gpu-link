@@ -17,6 +17,7 @@ import shutil
 import struct
 import subprocess
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
 import zlib
 
 
@@ -36,6 +37,7 @@ BLACK = "#000000"
 WHITE = "#FFFFFF"
 STROKE = WHITE
 GREEN = "#3DDC84"  # UiPalette.OK_DARK; only a working link or live answer uses it.
+XML_NEWLINE_ENTITY = "\0"
 
 
 def column_threshold() -> int:
@@ -86,20 +88,56 @@ class ConnectedDeviceLabels:
     computer_kicker: str
 
 
-def decode_android_string(value: str) -> str:
-    def decode(match: re.Match[str]) -> str:
+def preview_string_resources() -> ET.Element:
+    source = STRINGS_XML.read_bytes()
+    tree = ET.TreeBuilder()
+    parser = expat.ParserCreate()
+    parser.StartElementHandler = tree.start
+    parser.EndElementHandler = tree.end
+
+    def character_data(value: str) -> None:
+        if value == "\n" and source.startswith(b"&", parser.CurrentByteIndex):
+            value = XML_NEWLINE_ENTITY
+        tree.data(value)
+
+    parser.CharacterDataHandler = character_data
+    parser.Parse(source, True)
+    return tree.close()
+
+
+def decode_android_string(value: str, *, name: str) -> str:
+    parts = []
+    quoted = pending_space = False
+    for match in re.finditer(r'\\(?:u[0-9a-fA-F]{4}|[\s\S])|[ \t\r\n]+|[\s\S]', value):
         token = match[0]
         if token == '"':
-            return ""
-        if len(token) == 6:
-            return chr(int(token[2:], 16))
-        return {"n": "\n", "t": "\t"}.get(token[1], token[1])
+            quoted = not quoted
+            continue
+        if not quoted and token[0] in " \t\r\n":
+            pending_space = bool(parts)
+            continue
+        if pending_space:
+            parts.append(" ")
+            pending_space = False
+        if token.startswith(r"\u"):
+            if len(token) != 6:
+                raise RuntimeError(f"{name} has a malformed Unicode escape")
+            token = chr(int(token[2:], 16))
+        elif token.startswith("\\") and len(token) == 2:
+            token = {"n": "\n", "t": "\t"}.get(token[1], token[1])
+        elif token == XML_NEWLINE_ENTITY:
+            token = "\n"
+        parts.append(token)
 
-    return re.sub(r'\\(?:u[0-9a-fA-F]{4}|[\s\S])|"', decode, value)
+    decoded = "".join(parts).encode("utf-16-le", errors="surrogatepass").decode(
+        "utf-16-le", errors="surrogatepass")
+    if re.search(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", decoded):
+        raise RuntimeError(f"{name} contains a character invalid in XML 1.0")
+    return decoded
 
 
 def connected_device_labels() -> ConnectedDeviceLabels:
-    strings = ET.parse(STRINGS_XML).getroot()
+    strings = preview_string_resources()
     names = ("device_phone_name", "device_link_connected",
              "device_phone_kicker", "device_computer_kicker")
     labels = {}
@@ -107,8 +145,8 @@ def connected_device_labels() -> ConnectedDeviceLabels:
         element = strings.find(f"string[@name='{name}']")
         if element is None:
             raise RuntimeError(f"{name} is missing from strings.xml")
-        labels[name] = decode_android_string("".join(element.itertext()))
-        if name != "device_link_connected" and not labels[name].strip():
+        labels[name] = decode_android_string("".join(element.itertext()), name=name)
+        if not labels[name].strip():
             raise RuntimeError(f"{name} must not be blank")
     lines = labels["device_link_connected"].split("\n")
     if len(lines) > 2 or not all(line.strip() for line in lines):

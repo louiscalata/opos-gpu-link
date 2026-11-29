@@ -24,6 +24,12 @@ def rect_before_heading(scene, heading):
                 if op.kind == "rect")
 
 
+def connected_svg_labels(scene):
+    return [element.text for element in ET.fromstring(scene.svg().encode("utf-8"))
+            .findall("{http://www.w3.org/2000/svg}text")
+            if element.get("fill") == preview.GREEN and element.get("text-anchor") == "middle"]
+
+
 class DeviceLayoutPreviewTest(unittest.TestCase):
     def test_checked_in_android_copy_reaches_phone_previews(self):
         for name, scene in (
@@ -89,7 +95,7 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
                 self.assertAlmostEqual(band[1] + band[3] / 2, y + size / 2, delta=size / 4)
 
     def test_unsupported_connected_copy_reports_layout_limit(self):
-        for copy in (r"USB-C\nConnected\nNow", r"\nConnected", r"USB-C\n\t", ""):
+        for copy in (r"USB-C\nConnected\nNow", r"\nConnected", r"USB-C\n\t"):
             with self.subTest(copy=copy), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "strings.xml"
                 strings = ET.parse(preview.STRINGS_XML)
@@ -115,25 +121,49 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
                           if op.kind == "text"}
             self.assertIn('Galaxy\'s "Flip" 6 \\', labels)
 
-    def test_connected_copy_splits_decoded_newlines(self):
-        for separator in (r"\n", "&#10;", r"\u000a"):
-            with self.subTest(separator=separator), tempfile.TemporaryDirectory() as directory:
+    def test_connected_copy_preserves_intentional_newlines(self):
+        for copy, expected in (
+            (r'"USB-C \\n\nLinked"', [r"USB-C \n", "Linked"]),
+            (r"USB-C\u000aLinked", ["USB-C", "Linked"]),
+            ("USB-C&#10;Linked", ["USB-C", "Linked"]),
+            ('"USB-C  ready\nLinked"', ["USB-C  ready", "Linked"]),
+            ("  USB-C  \n\t Linked  ", ["USB-C Linked"]),
+            (r"USB-C \uD83D\uDE00", ["USB-C 😀"]),
+        ):
+            with self.subTest(copy=copy), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "strings.xml"
                 source = preview.STRINGS_XML.read_text(encoding="utf-8")
                 path.write_text(source.replace(
-                    r"USB-C\nConnected", rf'"USB-C \\n{separator}Linked"'), encoding="utf-8")
+                    r"USB-C\nConnected", copy), encoding="utf-8")
                 with patch.object(preview, "STRINGS_XML", path):
-                    labels = [op.args[2] for op in preview.cover_scene().operations
-                              if op.kind == "text" and op.args[4] == preview.GREEN
-                              and op.args[6] == "middle"]
-                self.assertEqual([r"USB-C \n", "Linked"], labels)
+                    self.assertEqual(expected, connected_svg_labels(preview.cover_scene()))
+
+    def test_invalid_device_label_escapes_report_the_resource_name(self):
+        for copy, error in (
+            (r"USB-C\u12", "has a malformed Unicode escape"),
+            (r"USB-C\u000c", "contains a character invalid in XML 1.0"),
+            (r"USB-C\uD83D", "contains a character invalid in XML 1.0"),
+        ):
+            with self.subTest(copy=copy), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "strings.xml"
+                source = preview.STRINGS_XML.read_text(encoding="utf-8")
+                path.write_text(source.replace(r"USB-C\nConnected", copy), encoding="utf-8")
+                with patch.object(preview, "STRINGS_XML", path):
+                    with self.assertRaisesRegex(RuntimeError, f"device_link_connected {error}"):
+                        preview.cover_scene().svg()
 
     def test_blank_device_labels_report_the_resource_name(self):
-        for name in ("device_phone_name", "device_phone_kicker", "device_computer_kicker"):
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+        for name, copy in (
+            ("device_phone_name", r'" \t "'),
+            ("device_phone_kicker", r'" \t "'),
+            ("device_computer_kicker", r'" \t "'),
+            ("device_link_connected", ""),
+            ("device_link_connected", r"\n\n"),
+        ):
+            with self.subTest(name=name, copy=copy), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "strings.xml"
                 strings = ET.parse(preview.STRINGS_XML)
-                strings.find(f"string[@name='{name}']").text = r'" \t "'
+                strings.find(f"string[@name='{name}']").text = copy
                 strings.write(path, encoding="utf-8")
                 with patch.object(preview, "STRINGS_XML", path):
                     with self.assertRaisesRegex(RuntimeError, f"{name} must not be blank"):
