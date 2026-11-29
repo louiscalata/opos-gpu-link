@@ -57,13 +57,13 @@ If you unplug the cable, the computer answer pauses and keeps the text already s
 
 ## Privacy
 
-Questions and answers are visible to your phone, the paired computer and other apps on the phone, as described below. The computer model runs locally. With the offline quick start above, the companion does not download files or send your questions to a cloud service. The phone app talks to its own local service; the companion reaches the phone service through a USB-C `adb` forward. Requests after pairing are signed.
+Your phone and other apps on it can read questions and answers; a paired computer can read the questions sent to it and their answers. The computer model runs locally. With the offline quick start above, the companion does not download files or send your questions to a cloud service. The phone app talks to its own local service; the companion reaches the phone service through a USB-C `adb` forward. Requests after pairing are signed.
 
-Once a computer is paired, Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The paired computer's companion gives the app a pairing key over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works.
+Once a computer is paired, Allow, Not now, Reopen and Forget on the phone require a valid proof made with the control key by default. The paired computer's companion gives the key to the OPOS app over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works. `OPOS_GPU_LINK_APP_CONTROL=off` turns off the proof check.
 
 Two things are not protected, by design:
 
-- The app only gets that key from a paired computer, so while no computer is paired, Allow, Not now and Reopen work without it. In that state any app on the phone can enrol and approve its own computer, which then receives your questions and answers, and your own computer cannot pair until the recovery in [pairing controls](phone-service/README.md#pairing-controls). `OPOS_GPU_LINK_FIRST_PAIR=0` makes the first pairing need the key too; pairing controls says how the app gets a key in that mode.
+- The app only gets that key from a paired computer, so while no computer is paired, Allow, Not now and Reopen work without it. In that state any app on the phone can enrol and approve its own computer, which then receives the questions sent to it and their answers, and your own computer cannot pair until the recovery in [pairing controls](phone-service/README.md#pairing-controls). `OPOS_GPU_LINK_FIRST_PAIR=0` makes the first pairing need the key too; the same guide explains the temporary override needed to pair in strict mode.
 - Any app on the phone can fetch the page token the OPOS app uses, and with it read questions and answers, ask, stop and retry.
 
 ## Recorded model files (27 Nov 2026)

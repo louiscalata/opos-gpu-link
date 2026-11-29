@@ -27,7 +27,7 @@ def check_bind(host: str) -> None:
 
 
 def new_token() -> str:
-    """Create a fresh URL-safe session token."""
+    """Create a fresh URL-safe page token."""
     return secrets.token_urlsafe(32)
 
 

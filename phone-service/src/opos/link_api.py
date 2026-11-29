@@ -9,12 +9,14 @@ This is the GPU Link part of the phone service on its own. It serves:
   ``control_check`` (JSON body, loopback ``Origin``, ``X-OPOS-Token``).
 
 The pairing actions (``allow``, ``deny``, ``reopen``, ``forget``) and ``control_check`` also need a
-``proof`` from the OPOS app: an HMAC with the launcher control key over the action, its argument and
+``proof`` made with the launcher control key: an HMAC over the action, its argument and
 the snapshot's ``gpu.link.control.challenge`` (see ``app_control``). ``forget`` then needs ``expect``.
-Without a valid proof they are refused with "Allow or forget a computer in the OPOS app." and nothing
-changes. While no computer is paired, ``allow``, ``deny`` and ``reopen`` need no proof unless
-``OPOS_GPU_LINK_FIRST_PAIR=0``. The page token alone reads the snapshot and can ask, stop and retry;
-any local app can fetch it from ``GET /ai``.
+While no computer is paired, ``allow``, ``deny`` and ``reopen`` need no proof unless
+``OPOS_GPU_LINK_FIRST_PAIR=0``. ``OPOS_GPU_LINK_APP_CONTROL=off`` turns off the proof check.
+Otherwise, without a valid proof these actions are refused with "Allow or forget a computer in the
+OPOS app." and nothing changes.
+The page token alone reads the snapshot and can ask, stop and retry; any local app can fetch it
+from ``GET /ai``.
 
 Computer lanes are answered by the GPU Link listener in ``gpu_link_server``. The phone lane is optional: pass
 an OpenAI-compatible chat-completions server on this phone's loopback (for example llama.cpp's
