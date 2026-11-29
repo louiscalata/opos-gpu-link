@@ -50,8 +50,7 @@ public final class AnswerFailureLabelTest {
                     throw new AssertionError(name + " must stay neutral but read: " + shown);
             }
         }
-        equal("Connect the computer by USB-C and compare the 6-digit codes. "
-                + "On the phone, tap the Allow button for that computer.",
+        equal("Connect the computer by USB-C. If the 6-digit codes match, tap Allow on the phone.",
                 ComputerWords.apply(string(strings, "info_replace_pc_steps"), "MacBook"));
         if (string(strings, "info_replace_pc_steps").contains("NVIDIA"))
             throw new AssertionError("Info pairing steps must not call the computer an NVIDIA PC");

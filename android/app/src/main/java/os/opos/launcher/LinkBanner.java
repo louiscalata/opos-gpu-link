@@ -7,7 +7,7 @@ package os.opos.launcher;
  * line only; a planned cable pull is a pause, shown as the inverted ink banner, never red.
  */
 final class LinkBanner {
-    static final String BODY = "Plug the cable back in while GPU Link is running to continue. The rest of the answer may differ.";
+    static final String BODY = "Plug the cable back in with the companion running. The rest of the answer may differ.";
 
     private LinkBanner() {}
 

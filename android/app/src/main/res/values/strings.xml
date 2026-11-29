@@ -111,7 +111,7 @@
     <string name="info_pc_status_label">Computer status</string>
     <string name="info_pc_dynamic_status_label">PC status</string>
     <string name="info_pairing_label">Pairing</string>
-    <string name="info_replace_pc_steps">Connect the computer by USB-C and compare the 6-digit codes. On the phone, tap the Allow button for that computer.</string>
+    <string name="info_replace_pc_steps">Connect the computer by USB-C. If the 6-digit codes match, tap Allow on the phone.</string>
     <string name="info_app_version_label">App version</string>
     <string name="info_local_service_label">Models on this phone</string>
     <string name="info_keep_screen_on_label">Keep screen on</string>

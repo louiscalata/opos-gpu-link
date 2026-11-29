@@ -36,14 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from opos import ai_answers, app_control, gpu_link_server, secure
-from opos.gpu_link import (
-    answer_noun,
-    computer_noun,
-    computer_title,
-    display_label,
-    display_model_maker,
-    display_model_name,
-)
+from opos.gpu_link import answer_noun, computer_title, display_label, display_model_maker, display_model_name
 
 APPEND_INTERVAL = 0.25
 BODY_LIMIT = 6 * ai_answers.MAX_QUESTION_BYTES + 256
@@ -330,7 +323,6 @@ class LinkApi:
             pc = link["pc"] if link is not None else None
             gpu_model = link["model"] if link is not None else None
             lead_label = (pc or {}).get("lead_label")
-            gpu_where = f"on the {computer_noun((pc or {}).get('label'))}'s GPU"
             same_pc = bool(pc and (not gpu or (gpu["state"] not in ai_answers.FINAL
                                                and (not gpu["where"] or display_label(gpu["where"]) == pc["label"]))))
             pc_models = list((pc or {}).get("models") or [])
@@ -353,7 +345,7 @@ class LinkApi:
                     **({"lead_label": lead_label} if lead_label is not None else {}),
                     "model": display_model_name((lead_label if same_pc else None) or (gpu["model"] if gpu else "")
                     or (gpu_model["name"] if gpu_model else "")),
-                    "where": display_label(gpu["where"]) if gpu and gpu["where"] else gpu_where,
+                    "where": display_label((gpu["where"] if gpu else "") or "on the PC's GPU"),
                     "ready": bool(gpu_model and gpu_model["state"] == "ready" and pc and pc["live"]
                                   and pc.get("main_live", pc["live"]) and pc["state"] == "ready" and not storage),
                     "answer": _shown_answer(gpu),
@@ -363,7 +355,7 @@ class LinkApi:
                     {
                         "pane": item["pane"], "kind": "pc", "label": item["label"], "maker": item["maker"],
                         "model": display_model_name((extra[item["pane"]]["model"] if extra[item["pane"]] else "") or item["label"]),
-                        "where": gpu_where,
+                        "where": "on the PC's GPU",
                         "ready": bool(pc and pc["live"] and item["live"] and not storage),
                         "answer": _shown_answer(extra[item["pane"]]),
                         "live_speed": item.get("live_speed")
