@@ -71,7 +71,7 @@ final class DeviceLayoutPolicy {
     }
 
     static String phoneName(String configured, String model) {
-        // Samsung's SM-F741 family is the Galaxy Z Flip6 used for the demo.
+        // Samsung's SM-F741 family is the Galaxy Z Flip6.
         if (model != null && model.trim().regionMatches(true, 0, "SM-F741", 0, 7)) {
             return "Galaxy Z Flip 6";
         }

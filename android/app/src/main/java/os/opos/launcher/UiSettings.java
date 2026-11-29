@@ -10,9 +10,8 @@ final class UiSettings {
         void put(String key, String value);
     }
 
-    static final String KEY_TYPOGRAPHY = "ui_typography";
     static final String KEY_THEME = "ui_theme";
-    /** Experimental Design lab view; anything but a known mode reads as Off. */
+    /** Connection view; anything but a known mode reads as Off. */
     static final String KEY_DESIGN_LAB = "ui_design_lab";
     static final String THEME_DARK = "dark";
     static final String THEME_LIGHT = "light";
@@ -42,10 +41,6 @@ final class UiSettings {
         if (id == null || !DesignLab.MODES.contains(id)) return false;
         store.put(KEY_DESIGN_LAB, id);
         return true;
-    }
-
-    boolean setTypography(String id) {
-        return TypeChoice.DEFAULT.equals(id);
     }
 
     boolean setTheme(String id) {

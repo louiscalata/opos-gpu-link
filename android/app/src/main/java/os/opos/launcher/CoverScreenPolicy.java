@@ -158,11 +158,6 @@ final class CoverScreenPolicy {
         }
     }
 
-    /** Paused panes get an inverted chip (black on white) so a frozen pane reads at a glance. */
-    static boolean invertIndicator(String state) {
-        return "paused".equals(state);
-    }
-
     static String kicker(String pane, String state) {
         String base = PaneKeys.kicker(pane);
         String word = indicator(state);

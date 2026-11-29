@@ -207,10 +207,10 @@ final class UiPalette {
         return value.toUpperCase(Locale.US);
     }
 
-    static final Pattern HEX = Pattern.compile("#[0-9A-Fa-f]{3,8}\\b");
+    private static final Pattern HEX = Pattern.compile("#[0-9A-Fa-f]{3,8}\\b");
 
     static Matcher hexMatcher(String source) {
-        return Pattern.compile("#[0-9A-Fa-f]{3,8}\\b").matcher(source);
+        return HEX.matcher(source);
     }
 
     static Set<String> allowedLiterals() {
@@ -243,9 +243,5 @@ final class UiPalette {
                 Integer.parseInt(normalized.substring(4, 6), 16),
                 Integer.parseInt(normalized.substring(6, 8), 16)
         };
-    }
-
-    private static String normalizedToRgb(String normalized) {
-        return "#" + normalized.substring(2);
     }
 }

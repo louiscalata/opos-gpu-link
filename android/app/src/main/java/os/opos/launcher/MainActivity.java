@@ -196,7 +196,7 @@ public final class MainActivity extends Activity {
     private List<NewspaperSummary.Lane> tonightLanes;
     /** Race headline under the TONIGHT rows ("Fastest so far: MacBook · 28.4 s"). */
     private TextView tonightLeader;
-    /** Design lab (experimental, Settings): a monospace view above the lanes. Off by default. */
+    /** Connection view (Settings): a monospace view above the lanes. Off by default. */
     private TextView labView;
     private int labTick;
     private final Runnable labTicker = this::tickLab;
@@ -224,7 +224,6 @@ public final class MainActivity extends Activity {
     private TextView notesTabLabel;
     private NotesSheet.State notesSheetState = NotesSheet.State.COLLAPSED;
     private boolean summaryExpanded;
-    private ValueAnimator notesSheetAnimator;
     private Choreographer.FrameCallback notesSpringCallback;
     private float notesSpringPos;
     private float notesSpringVel;
@@ -384,7 +383,6 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         shownConfig = new Configuration(getResources().getConfiguration());
-        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         ComputerWords.restore(getPreferences(MODE_PRIVATE).getString("computer_noun", ComputerWords.COMPUTER));
         setContentView(R.layout.models);
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
@@ -848,11 +846,8 @@ public final class MainActivity extends Activity {
     private boolean coverUserBusy() {
         if (articleDialog != null && articleDialog.isShowing()) return true;
         if (summaryDialog != null && summaryDialog.isShowing()) return true;
-        boolean touching = false;
-        for (PaneViews article : paneViews.values()) touching |= article.touching;
-        long now = SystemClock.uptimeMillis();
-        if (touching) coverInteractionMs = now;
-        return CoverScreenPolicy.userBusy(touching, false, now, coverInteractionMs);
+        return CoverScreenPolicy.userBusy(false, false, SystemClock.uptimeMillis(),
+                coverInteractionMs);
     }
 
     /** Re-ranks the visible panes (never under a reader's finger) and refreshes LIVE/PAUSED chips. */
@@ -885,7 +880,7 @@ public final class MainActivity extends Activity {
     }
 
     private void arrangeCoverArticles() {
-        // Design lab on the cover: the link schematic only, above the lanes (off by default).
+        // Connection view on the cover: the link schematic only, above the lanes.
         addLabView();
         coverShown = CoverScreenPolicy.visiblePanes(
                 paneOrder, coverStates(), coverShown, CoverScreenPolicy.MAX_PANES);
@@ -989,16 +984,9 @@ public final class MainActivity extends Activity {
         final String pane;
         final LinearLayout card;
         final TextView kicker, heading, byline, state, speed, answer;
-        final ScrollView bodyScroll;
-        final NewspaperLayoutDecision.FollowTail follow =
-                new NewspaperLayoutDecision.FollowTail();
         String renderedAnswerId = "";
         String rawAnswer = "";
         int words;
-        float downX, downY;
-        boolean touching;
-        float lastTouchY;
-        boolean userScrolled, programmaticScroll;
         String lastRenderedState = "";
         /** Live line replacing the plain state while the lane streams or thinks. */
         TextView working;
@@ -1008,7 +996,7 @@ public final class MainActivity extends Activity {
 
         PaneViews(String pane, LinearLayout card, TextView kicker, TextView heading,
                   TextView byline,
-                  TextView state, TextView speed, TextView answer, ScrollView bodyScroll) {
+                  TextView state, TextView speed, TextView answer) {
             this.pane = pane;
             this.card = card;
             this.kicker = kicker;
@@ -1017,7 +1005,6 @@ public final class MainActivity extends Activity {
             this.state = state;
             this.speed = speed;
             this.answer = answer;
-            this.bodyScroll = bodyScroll;
         }
     }
 
@@ -1435,7 +1422,7 @@ public final class MainActivity extends Activity {
         card.addView(answerView, bodyParams);
         // No inner ScrollView: the card grows with the answer; the page scrolls.
         PaneViews paneView = new PaneViews(pane, card, kicker, heading, byline,
-                stateView, speed, answerView, null);
+                stateView, speed, answerView);
         paneView.working = workingLine(stateView, paneView);
         paneView.workingCount = workingCountLine();
         paneView.workingRow = new LinearLayout(this);
@@ -1481,42 +1468,6 @@ public final class MainActivity extends Activity {
         return paneView;
     }
 
-    private void watchArticleLabels(LinearLayout card, ScrollView body, TextView answer) {
-        View.OnLayoutChangeListener check = (view, left, top, right, bottom,
-                oldLeft, oldTop, oldRight, oldBottom) ->
-                card.post(() -> ensureArticleMinHeight(card, body, answer));
-        card.addOnLayoutChangeListener(check);
-        for (int i = 0; i < card.getChildCount(); i++) {
-            View child = card.getChildAt(i);
-            if (child != body) child.addOnLayoutChangeListener(check);
-        }
-    }
-
-    private void ensureArticleMinHeight(LinearLayout card, ScrollView body, TextView answer) {
-        if (card.getWidth() <= 0 || card.getLayoutParams() == null) return;
-        int width = card.getWidth() - card.getPaddingLeft() - card.getPaddingRight();
-        int required = card.getPaddingTop() + card.getPaddingBottom()
-                + Math.max(1, answer.getLineHeight());
-        for (int i = 0; i < card.getChildCount(); i++) {
-            View child = card.getChildAt(i);
-            if (child.getVisibility() == View.GONE) continue;
-            ViewGroup.MarginLayoutParams margins =
-                    (ViewGroup.MarginLayoutParams) child.getLayoutParams();
-            required += margins.topMargin + margins.bottomMargin;
-            if (child == body) continue;
-            int childWidth = Math.max(0, width - margins.leftMargin - margins.rightMargin);
-            child.measure(View.MeasureSpec.makeMeasureSpec(childWidth,
-                            View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-            required += child.getMeasuredHeight();
-        }
-        ViewGroup.LayoutParams params = card.getLayoutParams();
-        if (params.height > 0 && params.height < required) {
-            params.height = required;
-            card.setLayoutParams(params);
-        }
-    }
-
     private PaneViews createExtraArticle(String pane) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -1529,17 +1480,6 @@ public final class MainActivity extends Activity {
         card.addView(stateView);
         card.addView(answerView);
         return prepareArticle(pane, card, heading, stateView, answerView);
-    }
-
-    private void updateBodyViewport(ScrollView scroll, TextView answer) {
-        if (scroll.getHeight() <= 0) return;
-        int available = scroll.getHeight() - scroll.getPaddingTop();
-        int viewport = LineSnap.viewportFor(available, Math.max(1, answer.getLineHeight()));
-        int bottom = available - viewport;
-        if (scroll.getPaddingBottom() != bottom) {
-            scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop(),
-                    scroll.getPaddingRight(), bottom);
-        }
     }
 
     private static int[] lineTops(TextView answer) {
@@ -1556,29 +1496,6 @@ public final class MainActivity extends Activity {
         return ScrollPolicy.targetScroll(wanted, max, lineTops(answer));
     }
 
-    private void alignArticleScroll(PaneViews article, boolean textChanged,
-                                    boolean reachedDone, boolean reachedPaused) {
-        if (article.bodyScroll == null) return;
-        if (!ScrollPolicy.shouldAlign(textChanged, reachedDone, reachedPaused,
-                article.touching)) return;
-        String id = article.renderedAnswerId;
-        article.bodyScroll.post(() -> {
-            if (!id.equals(article.renderedAnswerId)) return;
-            int wanted;
-            if ("done".equals(article.lastRenderedState)) {
-                wanted = article.userScrolled ? article.bodyScroll.getScrollY() : 0;
-            } else if ("paused".equals(article.lastRenderedState)) {
-                wanted = article.bodyScroll.getScrollY();
-            } else if (textChanged && article.follow.following()) {
-                wanted = Integer.MAX_VALUE;
-            } else return;
-            article.programmaticScroll = true;
-            article.bodyScroll.scrollTo(0, snappedScrollY(
-                    article.bodyScroll, article.answer, wanted));
-            article.programmaticScroll = false;
-        });
-    }
-
     private static void detach(View view) {
         if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
     }
@@ -1586,12 +1503,8 @@ public final class MainActivity extends Activity {
     /** The NOTES card shrinks to its content: one short line when empty, no reserved height. */
     private void applyNotesCompact() {
         if (notes == null || notesCard == null) return;
-        notes.setMinHeight(dp(NotesCompact.editorMinDp(notes.getText())));
-        if (notesDock == null || notesDock.getVisibility() != View.VISIBLE) {
-            notesCard.setMinimumHeight(dp(NotesCompact.cardMinDp(notes.getText())));
-        } else {
-            notesCard.setMinimumHeight(0);
-        }
+        notes.setMinHeight(dp(NotesCompact.EDITOR_MIN_DP));
+        notesCard.setMinimumHeight(0);
         updateNotesTab();
     }
 
@@ -2371,8 +2284,7 @@ public final class MainActivity extends Activity {
             return;
         }
         snapshot = data;
-        for (String pane : new String[]{"phone", "gpu", "m1", "m2", "m3", "m4",
-                "g1", "g2", "g3"}) {
+        for (String pane : PaneKeys.knownPanes()) {
             JSONObject work = answerOf(data, pane);
             askRecovery.blocksOpen(pane, open(work),
                     work == null ? "" : work.optString("id"),
@@ -2386,7 +2298,6 @@ public final class MainActivity extends Activity {
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         String label = pcLabel(gpu);
         observeComputer(LeadModelByline.namedComputer(label) ? label : "", link, pc);
-        syncModelViews(data);
         long[] heartbeats = PcHeartbeat.afterSnapshot(pc != null,
                 pc != null && pc.optBoolean("live"), gpu.optBoolean("ready"),
                 SystemClock.elapsedRealtime(), lastPcLiveAtMs, lastGoodPcAtMs);
@@ -2411,7 +2322,7 @@ public final class MainActivity extends Activity {
                     work == null ? 0 : work.optDouble("asked", 0));
         }
         reconcileLatestRequest(data);
-        if (!displayPinned) syncModelViews(data);
+        syncModelViews(data);
         if (askRecovery.unresolved()) error.setText(R.string.answer_ack_uncertain);
         else if (anyMissingIdExpired()) error.setText(R.string.answer_id_missing);
         latestQuestion = latestRequestedPanes.isEmpty()
@@ -2692,8 +2603,7 @@ public final class MainActivity extends Activity {
 
     private void restoreLatestIds() {
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
-        for (String pane : new String[]{"phone", "gpu", "m1", "m2", "m3", "m4",
-                "g1", "g2", "g3"}) {
+        for (String pane : PaneKeys.knownPanes()) {
             String id = preferences.getString(PaneKeys.pref(pane, "latest_id"), "");
             if (id != null && !id.isEmpty()) latestRequestIds.put(pane, id);
             if (preferences.getBoolean(PaneKeys.pref(pane, "requested"),
@@ -2769,8 +2679,7 @@ public final class MainActivity extends Activity {
 
     private void saveLatestRequest() {
         SharedPreferences.Editor editor = getPreferences(MODE_PRIVATE).edit();
-        for (String pane : new String[]{"phone", "gpu", "m1", "m2", "m3", "m4",
-                "g1", "g2", "g3"}) {
+        for (String pane : PaneKeys.knownPanes()) {
             editor.putString(PaneKeys.pref(pane, "latest_id"),
                     latestRequestIds.getOrDefault(pane, ""));
             editor.putBoolean(PaneKeys.pref(pane, "requested"),
@@ -3197,16 +3106,9 @@ public final class MainActivity extends Activity {
         article.renderedAnswerId = "";
         article.rawAnswer = "";
         article.words = 0;
-        article.follow.reset();
         article.lastRenderedState = "";
-        article.userScrolled = false;
         setPlainAnswer(article.answer, text);
         setLiveSpeed(article, "");
-        if (article.bodyScroll != null) {
-            article.programmaticScroll = true;
-            article.bodyScroll.scrollTo(0, 0);
-            article.programmaticScroll = false;
-        }
         updateExpanded(article);
     }
 
@@ -3234,7 +3136,6 @@ public final class MainActivity extends Activity {
             article.renderedAnswerId = "";
             article.rawAnswer = "";
             article.words = 0;
-            article.follow.reset();
             setPlainAnswer(article.answer, "");
             setLiveSpeed(article, "");
             updateExpanded(article);
@@ -3349,15 +3250,8 @@ public final class MainActivity extends Activity {
             article.renderedAnswerId = id;
             article.rawAnswer = "";
             article.words = 0;
-            article.follow.reset();
-            article.userScrolled = false;
             article.lastRenderedState = "";
             setPlainAnswer(article.answer, "");
-            if (article.bodyScroll != null) {
-                article.programmaticScroll = true;
-                article.bodyScroll.scrollTo(0, 0);
-                article.programmaticScroll = false;
-            }
         }
         String answerText = AnswerDisplay.text(paneName, PcPausePolicy.textToDisplay(
                 paneName, state, sameRenderedAnswer, article.rawAnswer, answer.optString("text")));
@@ -3389,15 +3283,11 @@ public final class MainActivity extends Activity {
             article.rawAnswer = answerText;
             article.words = NewspaperSummary.wordCount(answerText);
         }
-        boolean reachedDone = "done".equals(state)
-                && !"done".equals(article.lastRenderedState);
-        boolean reachedPaused = pcPaused && !"paused".equals(article.lastRenderedState);
         article.lastRenderedState = pcPaused ? "paused" : state;
         boolean textChanged = !answerText.equals(article.answer.getTag());
         if (textChanged) {
             setMarkdownAnswer(article.answer, answerText);
         }
-        alignArticleScroll(article, textChanged, reachedDone, reachedPaused);
         updateExpanded(article);
         updateWorking(article);
     }
@@ -3505,7 +3395,7 @@ public final class MainActivity extends Activity {
                 // Freeze the total at the last lane's finish, not at "now": after an app
                 // restart the first closed render can be minutes later. Lane finish times are
                 // elapsedRealtime stamps, so measure from the question start, and correct any
-                // stored total that disagrees (self-heals totals saved by older builds).
+                // stored total that disagrees.
                 Long total = NewspaperSummary.totalFromFinishes(lanes, questionStartedAtMs);
                 if (total == null && overallElapsedMs < 0) total = elapsed;
                 if (total != null && total != overallElapsedMs) {
@@ -3900,7 +3790,7 @@ public final class MainActivity extends Activity {
         return coverMode ? DesignLab.coverMode(uiSettings.designLab()) : uiSettings.designLab();
     }
 
-    /** Adds the Design lab card above the lanes when the experimental setting is on. */
+    /** Adds the connection view card above the lanes when the setting is on. */
     private void addLabView() {
         if (DesignLab.OFF.equals(labMode())) {
             handler.removeCallbacks(labTicker);
@@ -3929,7 +3819,10 @@ public final class MainActivity extends Activity {
         tickLab();
     }
 
-    /** One Design lab frame. Freezes with reduced motion; stops when off or in the background. */
+    /**
+     * One connection view frame. Freezes with reduced motion; stops when off or in the
+     * background.
+     */
     private void tickLab() {
         handler.removeCallbacks(labTicker);
         String mode = labMode();
@@ -8041,7 +7934,6 @@ public final class MainActivity extends Activity {
                     oldLeft, oldTop, oldRight, oldBottom) -> {
                 if (notesSheetDragging) return;
                 if (notesSpringCallback != null) return;
-                if (notesSheetAnimator != null && notesSheetAnimator.isRunning()) return;
                 if (bottom - top != oldBottom - oldTop) {
                     applyNotesSheetHeight(NotesSheet.height(notesSheetState,
                             notesCollapsedH(), notesHalfH(), notesFullH()));
@@ -8218,10 +8110,6 @@ public final class MainActivity extends Activity {
     }
 
     private void cancelNotesSheetMotion() {
-        if (notesSheetAnimator != null) {
-            notesSheetAnimator.cancel();
-            notesSheetAnimator = null;
-        }
         if (notesSpringCallback != null) {
             Choreographer.getInstance().removeFrameCallback(notesSpringCallback);
             notesSpringCallback = null;

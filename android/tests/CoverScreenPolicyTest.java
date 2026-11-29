@@ -146,8 +146,6 @@ public final class CoverScreenPolicyTest {
         eq("", CoverScreenPolicy.visibleState("Ready"));
         eq("", CoverScreenPolicy.visibleState("Not connected"));
         eq("", CoverScreenPolicy.visibleState("Not ready"));
-        check(CoverScreenPolicy.invertIndicator("paused"));
-        check(!CoverScreenPolicy.invertIndicator("answering"));
         eq("Computer GPU · PAUSED", CoverScreenPolicy.kicker("g1", "paused"));
         eq("PHONE · LIVE", CoverScreenPolicy.kicker("m1", "answering"));
         eq("Computer GPU", CoverScreenPolicy.kicker("gpu", ""));

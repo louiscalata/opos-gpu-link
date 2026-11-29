@@ -9,7 +9,7 @@ public final class DesignLabTest {
         equal(List.of(DesignLab.OFF, DesignLab.SCHEMATIC, DesignLab.BELTS), DesignLab.MODES);
         try {
             DesignLab.MODES.set(0, "other");
-            throw new AssertionError("Design lab modes must stay read-only");
+            throw new AssertionError("Connection view modes must stay read-only");
         } catch (UnsupportedOperationException expected) {
             // The API-29-safe list must keep List.of's read-only behavior.
         }

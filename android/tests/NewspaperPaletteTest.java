@@ -44,8 +44,6 @@ public final class NewspaperPaletteTest {
         Document strings = xml("values/strings.xml");
         equal("Ask the models…", named(strings.getElementsByTagName("string"),
                 "question_hint").getTextContent(), "question hint");
-        equal("Ask the models", named(strings.getElementsByTagName("string"),
-                "ask_both").getTextContent(), "ask both label");
 
         Document styles = xml("values/styles.xml");
         for (String theme : new String[]{"NewspaperTheme", "InfoDialogTheme"}) {

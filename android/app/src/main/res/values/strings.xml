@@ -15,14 +15,10 @@
     <string name="battery_low">Phone battery low. Charge the phone.</string>
     <string name="ai_unavailable">Models unavailable. Tap Reconnect.</string>
     <string name="phone_locked">Unlock the phone to use models.</string>
-    <string name="waiting_for_phone">Waiting for the phone</string>
-    <string name="link_off">GPU Link is off</string>
     <string name="waiting_for_pc">Waiting for a PC pairing or connection</string>
     <string name="pc">PC</string>
     <string name="cable_checking">Checking PC connection…</string>
     <string name="paused_plug_cable">Paused · plug the cable back in</string>
-    <string name="waiting_for_cable">Waiting for the USB cable</string>
-    <string name="gpu_pausing">Connection lost · pausing…</string>
     <string name="pairing_pending">Pair your PC to use its GPU</string>
     <string name="pairing_title">Pair this PC?</string>
     <string name="pairing_request">Compare this code with the one on %1$s. If they match, tap %2$s.</string>
@@ -45,8 +41,6 @@
     <string name="reopen_pc">Allow pairing again</string>
     <string name="question_label">Ask a question</string>
     <string name="question_hint">Ask the models…</string>
-    <string name="ask_both">Ask the models</string>
-    <string name="ask_phone">Ask the phone model</string>
     <string name="empty_answer">Answer appears here.</string>
     <string name="open_answer_description">Open answer for %1$s</string>
     <string name="phone_heading">This phone</string>
@@ -56,17 +50,12 @@
     <string name="phone_model_unavailable">No phone model available</string>
     <string name="model_selection_minimum">Keep at least one model on.</string>
     <string name="model_selection_next_question">Your choices apply to the next question.</string>
-    <string name="gpu_ready_or_waiting">Waiting for the GPU model</string>
-    <string name="answer_queued">Queued behind an earlier answer</string>
-    <string name="phone_waiting">Waiting for the phone model</string>
-    <string name="answer_loading">Loading model</string>
     <string name="answer_waiting">Waiting…</string>
     <string name="waiting_turn">Waiting for its turn…</string>
     <string name="model_low_memory">Not enough free memory for this model right now.</string>
     <string name="model_start_failed">This model could not start.</string>
     <string name="lane_paused">Paused</string>
     <string name="gpu_paused">Paused. Resumes when the computer is back.</string>
-    <string name="gpu_resumed">GPU answer resumed</string>
     <string name="answer_done">Done</string>
     <string name="answers_failed">Answer failed.</string>
     <string name="answer_stopped">Stopped</string>
@@ -74,10 +63,8 @@
     <string name="phone_failed">Could not finish on this phone. Try again.</string>
     <string name="gpu_failed_partial">Stopped early. Here is what it sent.</string>
     <string name="phone_failed_partial">Stopped early. Here is what it wrote.</string>
-    <string name="stop_phone">Stop phone</string>
     <string name="enter_question">Ask a question first.</string>
     <string name="question_too_long">That question is too long. Shorten it and try again.</string>
-    <string name="sending">Sending…</string>
     <string name="action_failed">The phone did not accept that action. Try again.</string>
     <string name="answer_ack_uncertain">Checking whether the phone accepted your question…</string>
     <string name="answer_id_missing">No answer appeared. Tap Try again.</string>
@@ -95,8 +82,6 @@
     <string name="cable_channel">GPU Link cable</string>
     <string name="link_title">OPOS GPU Link</string>
     <string name="link_notification">USB-C cable connected. Tap to open GPU Link.</string>
-    <string name="link_question">Open OPOS GPU Link to compare answers on this phone and a computer over USB-C?</string>
-    <string name="open_link">Open GPU Link</string>
     <string name="info">Info</string>
     <string name="info_description">Show GPU Link information</string>
     <string name="info_title">Info</string>
@@ -155,7 +140,6 @@
     <string name="send">Send</string>
     <string name="stop">Stop</string>
     <string name="try_again">Try again</string>
-    <string name="allow">Allow</string>
     <string name="not_now">Not now</string>
     <string name="checking">Checking…</string>
     <string name="connect_pc">Connect your PC with a USB cable</string>
@@ -164,7 +148,6 @@
     <string name="not_asked_detail">This model did not get the latest question.</string>
     <string name="thinking">Thinking…</string>
     <string name="streaming">Streaming…</string>
-    <string name="done_elapsed">Done · %.1f s</string>
     <string name="pc_getting_ready">Getting the PC GPU ready…</string>
     <string name="connect_to_send">Wait for a model, then tap Send.</string>
     <string name="turn_on_model_to_send">Turn on a model in Model Selection.</string>
@@ -202,7 +185,6 @@
     <string name="history_now">Now</string>
     <string name="history_then_vs_now">Then vs Now</string>
     <string name="history_linked_refresh">Refresh of an earlier question</string>
-    <string name="history_open">Open this saved question</string>
     <string name="history_open_description">Open saved question: %1$s. %2$s</string>
     <string name="history_open_untitled_description">Open saved question. %1$s</string>
     <string name="history_subtitle">Saved on this phone only · newest first · tap to open</string>

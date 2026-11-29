@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Experimental black-and-white monospace views for the Design lab setting. Host-testable:
+ * Black-and-white monospace views for the Connection view setting. Host-testable:
  * no Android imports. Every line of a frame is exactly {@code width} characters, so a
  * monospace TextView can redraw it in place without the layout jumping.
  */
@@ -32,7 +32,7 @@ final class DesignLab {
     /** A lane's belt: queued (empty), moving, paused (frozen), done (filled) or stopped (cut). */
     enum Belt { QUEUED, MOVING, PAUSED, DONE, STOPPED }
 
-    /** Unknown or missing values fall back to Off, so the demo path stays the default. */
+    /** Unknown or missing values fall back to Off. */
     static String parseMode(String value) {
         return value != null && MODES.contains(value) ? value : OFF;
     }

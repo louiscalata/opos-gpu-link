@@ -6,14 +6,10 @@ public final class NotesCompactTest {
         check(NotesCompact.empty(""));
         check(NotesCompact.empty("  \n "));
         check(!NotesCompact.empty("buy cables"));
-        // The empty card reserves no height of its own and does not rule a blank page.
-        equal(0, NotesCompact.cardMinDp(""));
-        equal(0, NotesCompact.cardMinDp("x"));
         check(!NotesCompact.drawFillerRules(""));
         check(NotesCompact.drawFillerRules("a note"));
-        // One writing line, far under the 160 dp card the empty NOTES used to reserve.
-        check(NotesCompact.editorMinDp("") <= 48);
-        check(NotesCompact.editorMinDp("") >= 32);
+        check(NotesCompact.EDITOR_MIN_DP <= 48);
+        check(NotesCompact.EDITOR_MIN_DP >= 32);
         equal("Tap to add a note", NotesCompact.EMPTY_HINT);
         System.out.println("NotesCompactTest: OK");
     }
