@@ -2,9 +2,9 @@ package os.opos.launcher;
 
 public final class LiveSpeedLabelTest {
     public static void main(String[] args) {
-        equal("17 tokens a second · this run", speed(17, "answering", true, "Streaming…"));
-        equal("2.5 tokens a second · this run", speed(2.5, "answering", true, "Streaming…"));
-        equal("1 token a second · this run", speed(1, "answering", true, "Streaming…"));
+        equal("17 tokens per second · this run", speed(17, "answering", true, "Streaming…"));
+        equal("2.5 tokens per second · this run", speed(2.5, "answering", true, "Streaming…"));
+        equal("1 token per second · this run", speed(1, "answering", true, "Streaming…"));
         equal("", speed(17, "done", true, "Done"));
         equal("", speed(17, "answering", false, "Streaming…"));
         equal("", speed(17, "answering", true, "Paused. Resumes when the computer is back."));
