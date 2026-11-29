@@ -248,6 +248,7 @@ public final class MainActivity extends Activity {
     private boolean pairingTimedOut;
     private String pairingActionMessage = "";
     private boolean pairingActionError;
+    private String pairingFailure = "";
     private int lastPairingProblem;
     private TextView phoneState, phoneAnswer, gpuHeading, gpuState, gpuAnswer;
     private LinearLayout tonightRows;
@@ -481,6 +482,7 @@ public final class MainActivity extends Activity {
         stop.setOnClickListener(view -> stopAnswers());
         retry.setOnClickListener(view -> retryFailed());
         reconnect.setOnClickListener(view -> {
+            pairingFailure = "";
             setIfChanged(error, "");
             setMainStatus(getString(R.string.connecting));
             reconnect.setEnabled(false);
@@ -2381,7 +2383,7 @@ public final class MainActivity extends Activity {
                     SystemClock.elapsedRealtime());
         }
         reconcileUncertain(data);
-        setIfChanged(error, "");
+        setIfChanged(error, pairingFailure);
         JSONObject link = gpu.optJSONObject("link");
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         String label = pcLabel(gpu);
@@ -2972,7 +2974,10 @@ public final class MainActivity extends Activity {
             String finalProblem = pairingTimedOut ? getString(R.string.pairing_expired)
                     : !rejectedPairingCode.isEmpty() ? getString(R.string.pairing_code_mismatch)
                     : pairingActionError ? pairingActionMessage : "";
-            if (!finalProblem.isEmpty()) setIfChanged(error, finalProblem);
+            if (!finalProblem.isEmpty()) {
+                pairingFailure = finalProblem;
+                setIfChanged(error, finalProblem);
+            }
             pairingTimedOut = false;
             rejectedPairingCode = "";
             lastPairingCode = "";
@@ -2982,6 +2987,7 @@ public final class MainActivity extends Activity {
             lastPairingProblem = 0;
         }
         if (becamePending) {
+            pairingFailure = "";
             hideKeyboard();
             applyPairingTypography();
             TextView pairingHeader = findViewById(R.id.pairing_header);
@@ -4950,6 +4956,7 @@ public final class MainActivity extends Activity {
         stopWaitingForId = false;
         laneRetryRebind.put(pane, oldId);
         handler.removeCallbacks(poll);
+        pairingFailure = "";
         setIfChanged(error, "");
         updateButtons();
         network.execute(() -> {
@@ -5433,6 +5440,7 @@ public final class MainActivity extends Activity {
         }
         acting = true;
         handler.removeCallbacks(poll);
+        pairingFailure = "";
         setIfChanged(error, "");
         if (sentQuestion != null) setMainStatus(getString(needsReconcile
                 ? R.string.answer_ack_uncertain : R.string.thinking));
