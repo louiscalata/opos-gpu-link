@@ -19,6 +19,7 @@ public final class ComputerWordsTest {
         equal(" · PHONE + COMPUTER GPU EDITION", ComputerWords.apply(" · PHONE + PC GPU EDITION", "computer"));
         equal("Computer", ComputerWords.title("computer"));
         equal("Computer", ComputerWords.title(null));
+        equal("Computer", ComputerWords.title(""));
         equal("Done.\u00a0Computer is next", ComputerWords.apply("Done.\u00a0PC is next", "computer"));
         equal("Phone ready\nComputer waiting", ComputerWords.apply("Phone ready\nPC waiting", "computer"));
         equal("Ready? Computer next", ComputerWords.apply("Ready? PC next", "computer"));

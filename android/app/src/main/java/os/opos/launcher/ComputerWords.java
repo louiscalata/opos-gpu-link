@@ -34,9 +34,7 @@ final class ComputerWords {
         return current;
     }
 
-    /**
-     * The noun as a standalone timing row label: "Computer", "MacBook", "Mac" or "PC".
-     */
+    /** The noun as a standalone label, such as a timing row: "Computer", "MacBook", "Mac" or "PC". */
     static String title(String noun) {
         if (noun == null || noun.isEmpty()) return "Computer";
         return Character.toUpperCase(noun.charAt(0)) + noun.substring(1);
