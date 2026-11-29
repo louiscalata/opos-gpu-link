@@ -21,13 +21,6 @@ public final class MotionPolicyTest {
                 <= MotionPolicy.durationMs(MotionPolicy.Kind.EXPAND, false));
         check(LaneCardLayout.GROW_MS == MotionPolicy.Kind.GROW.ms);
 
-        // Containers animate layout changes unless motion is off or views inside them are
-        // rebuilt each refresh.
-        check(MotionPolicy.animateLayout(false, false));
-        check(!MotionPolicy.animateLayout(true, false));
-        check(!MotionPolicy.animateLayout(false, true));
-        check(!MotionPolicy.animateLayout(true, true));
-
         // Handler delays follow the developer-options scale by hand.
         equal(180, MotionPolicy.wallClockMs(180, 1f));
         equal(90, MotionPolicy.wallClockMs(180, 0.5f));

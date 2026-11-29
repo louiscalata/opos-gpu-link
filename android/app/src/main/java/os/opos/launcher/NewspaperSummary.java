@@ -39,6 +39,8 @@ final class NewspaperSummary {
         final String timingMarker;
         /** The cable was pulled during this answer, so its finish time includes the pause. */
         final boolean includesPause;
+        /** The pane that wrote this lane, so its timing row follows it when its label changes. */
+        final String pane;
 
         Lane(String label, String answer, String state, Long elapsedMs) {
             this(label, answer, state, elapsedMs, elapsedMs, true);
@@ -79,7 +81,15 @@ final class NewspaperSummary {
         Lane(String label, String answer, String state, Long elapsedMs,
              Long finishedAtMs, boolean included, int words, boolean pending,
              String timingMarker, boolean includesPause) {
+            this(label, answer, state, elapsedMs, finishedAtMs, included, words,
+                    pending, timingMarker, includesPause, null);
+        }
+
+        Lane(String label, String answer, String state, Long elapsedMs,
+             Long finishedAtMs, boolean included, int words, boolean pending,
+             String timingMarker, boolean includesPause, String pane) {
             this.includesPause = includesPause;
+            this.pane = pane;
             this.label = label;
             this.answer = answer;
             this.state = state;
@@ -104,7 +114,7 @@ final class NewspaperSummary {
     }
 
     /**
-     * The TONIGHT value for a lane that has no time yet. Keep its live word in step with
+     * The THIS RUN value for a lane that has no time yet. Keep its live word in step with
      * the visible card and compact header.
      * Unknown states keep the old "waiting".
      */

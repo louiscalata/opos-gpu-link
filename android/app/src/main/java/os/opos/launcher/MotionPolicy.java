@@ -44,15 +44,6 @@ final class MotionPolicy {
                 || !(animatorScale > 0f) || !(transitionScale > 0f);
     }
 
-    /**
-     * Whether a container gets a LayoutTransition at all. Never for one with views rebuilt on each
-     * refresh: while CHANGING runs the container skips its own layout, so views rebuilt meanwhile
-     * are drawn over stale, animating bounds.
-     */
-    static boolean animateLayout(boolean rebuiltEachRefresh, boolean motionOff) {
-        return !motionOff && !rebuiltEachRefresh;
-    }
-
     /** Animator duration before the system scale; the animator framework applies the scale. */
     static long durationMs(Kind kind, boolean motionOff) {
         return motionOff ? 0 : kind.ms;
