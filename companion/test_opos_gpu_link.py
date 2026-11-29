@@ -561,6 +561,37 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             self.assertIsNone(app.keys.load())
             self.assertEqual(fake.forwards, {})
 
+    def check_headless_stop_during_connection_setup(self, step):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.assigned = [18767]
+            app = app_fixture(directory, fake, [100.0])
+            app.keys.save_first_allow(bytes(range(32)))
+
+            def adb(command, **kwargs):
+                result = fake(command, **kwargs)
+                if step == "forward" and command[1:4] == ["-s", "PHONE", "forward"]:
+                    app.stop()
+                return result
+
+            app.bridge.runner = adb
+            with patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle",
+                                 side_effect=lambda pc: app.stop() if step == "authentication" else True):
+                app.run()
+            self.assertEqual(fake.forwards, {})
+            self.assertIsNone(app.bridge.port)
+            self.assertIsNone(app.bridge.provisional_port)
+            self.assertTrue(app.cleanup_ok)
+            self.assertEqual(app.starts, 0)
+
+    def test_headless_stop_while_adb_creates_the_forward_leaves_no_forward(self):
+        self.check_headless_stop_during_connection_setup("forward")
+
+    def test_headless_stop_during_authentication_leaves_no_forward(self):
+        self.check_headless_stop_during_connection_setup("authentication")
+
     def test_stop_between_worker_assignment_and_start_is_safe(self):
         with tempfile.TemporaryDirectory() as directory:
             app = app_fixture(directory, FakeAdb(), [100.0])

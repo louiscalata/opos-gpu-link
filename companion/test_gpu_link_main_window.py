@@ -571,15 +571,75 @@ class MainWindowTests(unittest.TestCase):
             app.tick()
         reconnect.assert_called_once_with(False)
 
-    def test_queued_preflight_at_grant_deadline_does_not_run(self):
+    def check_unplug_seen_before_the_final_check_result(self, phone_approved):
+        app, root, _ = self.window_app()
+        app.tk = DialogTk()
+        app.granted = True
+        now = [60.0]
+        app.clock = lambda: now[0]
+        pc = SimpleNamespace(label="fixture", key=b"x" * link.proto.KEY_BYTES)
+        release = threading.Event()
+        allowed = []
+
+        def wait_window(window):
+            window.run_after(100)
+            release.set()
+            app.dialog_probes[-1].join(2)
+            window.run_after(100)
+            self.assertEqual(app.detached_at, 60.0)
+            window.run_after(100)
+            if not phone_approved:
+                self.assertEqual(app.tk.labels[-1].options["text"], link.PAIRING_EXPIRED)
+                now[0] += 1
+                window.run_after(100)
+                self.assertIsNone(app.detached_at)
+                window.run_after(5000)
+
+        root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
+                patch.object(link, "authenticated_idle",
+                             side_effect=lambda _pc: release.wait(2) and phone_approved), \
+                patch.object(app, "link_present", return_value=True), \
+                patch.object(app, "_window_liveness", side_effect=[
+                    (False, False, False, None), (True, False, False, None)]), \
+                patch.object(app, "_connect", side_effect=lambda _, on_window: allowed.append(
+                    on_window(lambda: app.wait_for_phone_allow(pc, 60.0)))):
+            app._start_window_connect(False)
+            try:
+                app.events.put(app.events.get(timeout=1))
+                app.tick()
+            finally:
+                app.connect_thread.join(2)
+        app.tick()
+        return app, allowed
+
+    def test_unplug_seen_before_the_final_check_result_allows_retry(self):
+        app, _ = self.check_unplug_seen_before_the_final_check_result(phone_approved=False)
+        self.assertFalse(app.blocked_until_detach)
+        self.assertEqual(app.status.get(), link.USB_LINK_UNVERIFIED)
+
+    def test_unplug_seen_before_an_approved_final_check_keeps_the_approval(self):
+        _, allowed = self.check_unplug_seen_before_the_final_check_result(phone_approved=True)
+        self.assertEqual(allowed, [True])
+
+    def test_grant_expires_before_queued_window_work_runs(self):
         app, _, _ = self.window_app()
         app.granted = True
         app.detached_at = 100.0
         app.clock = lambda: 220.0
-        app.events.put(app._start_preflight)
-        with patch.object(app, "_window_liveness", return_value=None), \
-                patch.object(link, "model_server_preflight") as preflight:
+        granted_on_entry = []
+        app.events.put(lambda: granted_on_entry.append(app.granted))
+        with patch.object(app, "_window_liveness", return_value=None):
             app.tick()
+        self.assertEqual(granted_on_entry, [False])
+
+    def test_preflight_at_grant_deadline_does_not_start(self):
+        app, _, _ = self.window_app()
+        app.granted = True
+        app.detached_at = 100.0
+        app.clock = lambda: 220.0
+        with patch.object(link, "model_server_preflight") as preflight:
+            app._start_preflight()
         self.assertFalse(app.granted)
         self.assertIsNone(app.preflight_thread)
         preflight.assert_not_called()
@@ -895,21 +955,22 @@ class MainWindowTests(unittest.TestCase):
             app.bridge.port = None
 
         with patch.object(link, "model_server_listening", side_effect=listening), \
-                patch.object(app.bridge, "remove_own_forward", side_effect=remove) as cleanup, \
-                patch.object(link, "WINDOW_STOP_JOIN_BUDGET", 0.01):
-            app._start_window_connect(True)
+                patch.object(app.bridge, "remove_own_forward", side_effect=remove) as cleanup:
             try:
-                self.assertTrue(entered.wait(1))
-                self.assertFalse(app.connect_thread.daemon)
-                app.stop()
-                app.window_stop_thread.join(2)
-                self.assertFalse(app.cleanup_ok)
-                cleanup.assert_not_called()
+                with patch.object(link, "WINDOW_STOP_JOIN_BUDGET", 0.01):
+                    app._start_window_connect(True)
+                    self.assertTrue(entered.wait(1))
+                    self.assertTrue(app.connect_thread.daemon)
+                    app.stop()
+                    app.window_stop_thread.join(2)
+                    self.assertFalse(app.cleanup_ok)
+                    app.run()
+                    cleanup.assert_not_called()
             finally:
-                release.set()
-                app.connect_thread.join(2)
-        cleanup.assert_called_once_with()
-        self.assertIsNone(app.bridge.port)
+                threading.Timer(0.05, release.set).start()
+            app.run()
+            cleanup.assert_called_once_with()
+            self.assertIsNone(app.bridge.port)
 
     def test_window_call_leaves_a_hung_probe_visible_to_cleanup(self):
         app, _, _ = self.window_app()
@@ -1065,7 +1126,7 @@ class MainWindowTests(unittest.TestCase):
                     patch.object(link, "WINDOW_STOP_JOIN_BUDGET", 0.01):
                 app.stop()
                 self.assertTrue(entered.wait(1))
-                self.assertFalse(app.window_stop_thread.daemon)
+                self.assertTrue(app.window_stop_thread.daemon)
                 app.run()
                 self.assertTrue(app.window_stop_timed_out)
                 self.assertFalse(app.cleanup_ok)

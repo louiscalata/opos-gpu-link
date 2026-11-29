@@ -1585,8 +1585,6 @@ class Companion:
             return present, present and phone_approved
 
         def show_expired():
-            nonlocal expiry_detachments
-            expiry_detachments = self.connect_detachments
             note.configure(text=PAIRING_EXPIRED, fg=DIALOG_ERROR)
             countdown.configure(text="Expired", fg=DIALOG_ERROR)
             lifetime.after(5000, close)
@@ -1624,12 +1622,13 @@ class Companion:
                 lifetime.after(1000, probe)
 
         def probe():
-            nonlocal final_started, probe_active
+            nonlocal final_started, probe_active, expiry_detachments
             if probe_active or (expired and final_started):
                 return
             final = expired
             if final:
                 final_started = True
+                expiry_detachments = self.connect_detachments
             probe_active = True
             self._dialog_probe(lifetime, check_phone, lambda result: phone_checked(result, final))
 
@@ -1642,7 +1641,8 @@ class Companion:
         update_countdown()
         lifetime.after(750, probe)
         self._wait_connect_dialog(lifetime)
-        if expiry_detachments is not None and expiry_detachments != self.connect_detachments:
+        if (not accepted and expiry_detachments is not None
+                and expiry_detachments != self.connect_detachments):
             raise RetryLater(USB_LINK_UNVERIFIED)
         return accepted
 
@@ -2170,7 +2170,7 @@ class Companion:
                 finally:
                     self.events.put(lambda: result.set_result(error))
 
-        self.connect_thread = threading.Thread(target=run, name="opos-link-connect", daemon=False)
+        self.connect_thread = threading.Thread(target=run, name="opos-link-connect", daemon=True)
         self.connect_thread.start()
 
     def _connect(self, forward_ok: bool | None = None, *,
@@ -2754,7 +2754,7 @@ class Companion:
             finally:
                 done.set()
 
-        self.window_stop_thread = threading.Thread(target=cleanup, name="opos-link-stop", daemon=False)
+        self.window_stop_thread = threading.Thread(target=cleanup, name="opos-link-stop", daemon=True)
         self.window_stop_thread.start()
         self.root.after(100, self._finish_window_stop)
 
@@ -2820,6 +2820,8 @@ class Companion:
                     # Let the one cleanup owner finish; a second pass would race it.
                     self.window_stop_timed_out = True
                     self.cleanup_ok = False
+                if self.connect_thread is not None:
+                    self.connect_thread.join(WINDOW_STOP_JOIN_BUDGET)
             else:
                 self._cancel_preflight()
                 was_running = self.running
