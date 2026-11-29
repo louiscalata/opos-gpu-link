@@ -307,16 +307,25 @@ public final class CoverScreenPolicyTest {
 
     private static void retryReveal() {
         // Synthetic view offsets: use the card top when it fits, then give up its heading.
-        eq(100, CoverScreenPolicy.retryScrollTop(100, 220, 460, 360));
-        eq(148, CoverScreenPolicy.retryScrollTop(100, 220, 460, 312));
-        eq(220, CoverScreenPolicy.retryScrollTop(100, 220, 460, 240));
+        eq(100, CoverScreenPolicy.retryScrollTop(100, 220, 420, 460, 360));
+        eq(148, CoverScreenPolicy.retryScrollTop(100, 220, 420, 460, 312));
+        eq(220, CoverScreenPolicy.retryScrollTop(100, 220, 420, 460, 240));
+
+        // A short viewport must show the whole button even if the state row scrolls away.
+        int retryTop = 360;
+        int retryBottom = 420;
+        int viewport = 140;
+        int scrollTop = CoverScreenPolicy.retryScrollTop(100, 220, retryBottom, 460, viewport);
+        check(scrollTop > 220);
+        check(scrollTop <= retryTop);
+        check(scrollTop + viewport >= retryBottom);
     }
 
     private static void stoppedRetryWinsOverPageAnchor() {
         // Synthetic offsets reproduce the headline above the lane in the folded Stop dump.
         int viewport = 312;
         int previewBottom = 460;
-        int revealed = CoverScreenPolicy.retryScrollTop(100, 220, previewBottom, viewport);
+        int revealed = CoverScreenPolicy.retryScrollTop(100, 220, 420, previewBottom, viewport);
         int restored = CoverScreenPolicy.keepHeadlineVisible(revealed, 32, true, true);
         check(restored + viewport < previewBottom);
         check(revealed + viewport >= previewBottom);

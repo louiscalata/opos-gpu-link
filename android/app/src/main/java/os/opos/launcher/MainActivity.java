@@ -776,21 +776,31 @@ public final class MainActivity extends Activity {
         if (retry == null || screen.isLayoutRequested() || resultsScroll.getHeight() <= 0
                 || resultsScroll.isLayoutRequested() || retry.isLayoutRequested()
                 || retry.getHeight() <= 0) return;
-        pendingCoverRetryReveal = null;
-        if (!retry.isShown() || coverCancelledAnswerId.isEmpty()) return;
+        if (!retry.isShown() || coverCancelledAnswerId.isEmpty()) {
+            pendingCoverRetryReveal = null;
+            return;
+        }
         for (String pane : mountedPanes) {
             if (retry != laneRetryButtons.get(pane)) continue;
             PaneViews article = paneViews.get(pane);
             int stateTop = yInScrollContent(article.state);
-            int previewBottom = yInScrollContent(retry) + retry.getHeight();
+            int retryTop = yInScrollContent(retry);
+            int retryBottom = retryTop + retry.getHeight();
+            int previewBottom = retryBottom;
             if (article.answer.getVisibility() == View.VISIBLE && article.answer.getLineCount() > 0) {
                 previewBottom = Math.max(previewBottom, yInScrollContent(article.answer)
                         + article.answer.getTotalPaddingTop() + article.answer.getLineHeight());
             }
+            int viewportHeight = resultsScroll.getHeight();
             resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(
-                    yInScrollContent(article.card), stateTop, previewBottom, resultsScroll.getHeight()));
+                    yInScrollContent(article.card), stateTop, retryBottom, previewBottom, viewportHeight));
+            int scrollTop = resultsScroll.getScrollY();
+            if (scrollTop <= retryTop && retryBottom <= scrollTop + viewportHeight) {
+                pendingCoverRetryReveal = null;
+            }
             return;
         }
+        pendingCoverRetryReveal = null;
     }
 
     private int coverTextHeight(TextView view, int maxLines) {
@@ -7996,19 +8006,22 @@ public final class MainActivity extends Activity {
     }
 
     private void restoreDockAccessibilityFocus(List<View> focusTargets) {
+        bottomDock.requestLayout();
         ViewTreeObserver observer = bottomDock.getViewTreeObserver();
         observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
+                // Global layout can move the dock just before pre-draw in the same traversal.
+                if (!bottomDock.isLaidOut() || bottomDock.isLayoutRequested()) return true;
                 observer.removeOnPreDrawListener(this);
                 for (View target : focusTargets) {
                     if (!canRestoreDockAccessibilityFocus(target)) continue;
                     Rect bounds = new Rect();
                     target.getDrawingRect(bounds);
                     target.requestRectangleOnScreen(bounds, true);
-                    target.performAccessibilityAction(
-                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
-                    break;
+                    if (!target.getLocalVisibleRect(bounds)) continue;
+                    if (target.performAccessibilityAction(
+                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)) break;
                 }
                 return true;
             }

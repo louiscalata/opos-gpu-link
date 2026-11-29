@@ -210,9 +210,11 @@ final class CoverScreenPolicy {
         return room < summaryMinPx ? 0 : Math.min(room, summaryMaxPx);
     }
 
-    /** Keep the lane heading if it fits with Retry and the first answer line. */
-    static int retryScrollTop(int cardTop, int stateTop, int previewBottom, int viewportHeight) {
-        return Math.min(stateTop, Math.max(cardTop, previewBottom - viewportHeight));
+    /** Keep Retry in view even when the state row has to scroll off the top. */
+    static int retryScrollTop(int cardTop, int stateTop, int retryBottom, int previewBottom,
+                              int viewportHeight) {
+        int preferredTop = Math.min(stateTop, Math.max(cardTop, previewBottom - viewportHeight));
+        return Math.max(preferredTop, retryBottom - viewportHeight);
     }
 
     static final class Chrome {

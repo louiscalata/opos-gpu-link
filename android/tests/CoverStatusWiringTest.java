@@ -31,8 +31,10 @@ public final class CoverStatusWiringTest {
         before(cover, "for (String pane : mountedPanes)", "retry.getVisibility() == View.VISIBLE");
         before(cover, "retryVisible = true", "CoverScreenPolicy.resultsMinDp(retryVisible)");
         before(cover, "updateCoverDock(available, dockChrome, laneMin)", "revealCoverRetry()");
-        require(cover, "if (!retry.isShown() || coverCancelledAnswerId.isEmpty()) return;");
+        require(cover, "if (!retry.isShown() || coverCancelledAnswerId.isEmpty())");
         require(cover, "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(");
+        before(cover, "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(",
+                "scrollTop <= retryTop && retryBottom <= scrollTop + viewportHeight");
         String retry = between(source, "private void updateLaneRetry(", "coverCancelledAnswerId = cancelledCoverAnswer;");
         before(retry, "if (!verdict.retryVisible)", "if (coverMode && mountedPanes.contains(pane)");
         before(retry, "verdict.status == LaneHealth.Status.CANCELLED",
@@ -89,10 +91,18 @@ public final class CoverStatusWiringTest {
                 "private int summaryCapPx()");
         require(focus, "onPreDraw()");
         require(focus, "for (View target : focusTargets)");
+        before(focus, "bottomDock.requestLayout()", "observer.addOnPreDrawListener(");
+        before(focus, "if (!bottomDock.isLaidOut() || bottomDock.isLayoutRequested()) return true;",
+                "observer.removeOnPreDrawListener(this)");
+        before(focus, "observer.removeOnPreDrawListener(this)", "for (View target : focusTargets)");
         before(focus, "canRestoreDockAccessibilityFocus(target)",
                 "target.requestRectangleOnScreen(bounds, true)");
         before(focus, "target.requestRectangleOnScreen(bounds, true)",
+                "if (!target.getLocalVisibleRect(bounds)) continue;");
+        before(focus, "if (!target.getLocalVisibleRect(bounds)) continue;",
                 "AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS");
+        require(focus, "if (target.performAccessibilityAction(\n"
+                + "                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)) break;");
 
         String touch = between(source, "private View.OnTouchListener notesSheetTouchListener()",
                 "private boolean notesVisible()");
