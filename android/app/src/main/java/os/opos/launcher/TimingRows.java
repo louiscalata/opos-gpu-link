@@ -64,36 +64,29 @@ final class TimingRows {
     }
 
     /**
-     * The views the rows need, one line per row: n note, l line, f focusable line and its
-     * words bar view, hidden until a lane has words. Lines carry their label, so lanes that
-     * change places get new views and TalkBack focus does not move to another lane.
+     * The views the rows need, one entry per row: n for a note, l for a line, f for a focusable
+     * line and its words bar, hidden until a lane has words. Lane rows carry their pane, so
+     * lanes that change places get new views and TalkBack focus does not move to another lane,
+     * while a lane whose label changes keeps its row.
      */
     static String shape(List<Row> rows, List<NewspaperSummary.Lane> rowLanes) {
         StringBuilder shape = new StringBuilder();
         for (int i = 0; i < rows.size(); i++) {
-            Row row = rows.get(i);
-            if (row.note()) shape.append('n');
-            else shape.append(focusable(rowLanes.get(i)) ? 'f' : 'l').append(row.label);
+            NewspaperSummary.Lane lane = rowLanes.get(i);
+            if (rows.get(i).note()) shape.append('n');
+            else shape.append(focusable(lane) ? 'f' : 'l').append(lane == null ? "" : lane.pane);
             shape.append('\n');
         }
         return shape.toString();
     }
 
-    /** Child views the rows fill: one per row, plus a words bar under each focusable row. */
-    static int viewCount(List<Row> rows, List<NewspaperSummary.Lane> rowLanes) {
-        int views = rows.size();
-        for (int i = 0; i < rows.size(); i++) {
-            if (!rows.get(i).note() && focusable(rowLanes.get(i))) views++;
-        }
-        return views;
-    }
-
     /**
-     * The row TalkBack reads. Its word count is left out while the row has focus, so each
-     * streamed word does not make TalkBack read the row again.
+     * The row TalkBack reads. A lane that is still answering leaves out its word count, so
+     * each streamed word does not make TalkBack read a focused row again.
      */
-    static String description(Row row, NewspaperSummary.Lane lane, boolean focused) {
-        return RaceLine.rowDescription(row.label, row.value, focused ? -1 : lane.words);
+    static String description(Row row, NewspaperSummary.Lane lane) {
+        return lane.pending ? RaceLine.rowDescription(row.label, row.value)
+                : RaceLine.rowDescription(row.label, row.value, lane.words);
     }
 
     /** The lane state owns the row color; a timing value cannot turn a Stop into an error. */

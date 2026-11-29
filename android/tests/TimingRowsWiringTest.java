@@ -15,9 +15,8 @@ public final class TimingRowsWiringTest {
         }
         String fill = between(source, "private void fillTimingRows(",
                 "private TextView addTimingNote(");
-        require(fill, "boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape))"
-                + " || container.getChildCount() != TimingRows.viewCount(rows, rowLanes);",
-                "Rows must rebuild when the shape tag or the child count does not match");
+        require(fill, "boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape));",
+                "Rows must rebuild when the shape changes");
         String rebuild = between(fill, "if (rebuild) {", "}");
         require(rebuild, "container.removeAllViews();", "A shape change must clear the rows");
         require(rebuild, "container.setTag(R.id.timing_rows_shape, shape);",
@@ -26,12 +25,14 @@ public final class TimingRowsWiringTest {
             throw new AssertionError("Timing rows are cleared outside the shape-change branch");
         }
         String reused = after(fill, "if (TimingRows.focusable(lane)) {");
-        require(reused, "TimingRows.description(row, lane, line.isAccessibilityFocused());",
-                "A focused row must not change its description on every word");
+        require(reused, "TimingRows.description(row, lane);",
+                "Rows must take their description from TimingRows");
         require(reused, "line.setContentDescription(description);",
                 "Reused rows must update their description");
         require(reused, "bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);",
                 "Reused rows must update their words bar");
+        require(source, "included, article.words, pending, marker, interrupted, pane));",
+                "Lanes must carry their pane so rows follow it");
         require(source, "runRows.setTag(R.id.timing_rows_shape, null); fillTimingRows(runRows,",
                 "A type size change must rebuild the rows");
         System.out.println("TimingRowsWiringTest: OK");

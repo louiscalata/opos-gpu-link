@@ -3488,7 +3488,7 @@ public final class MainActivity extends Activity {
             }
             lanes.add(new NewspaperSummary.Lane(shortLabel, article.rawAnswer,
                     stateText, duration, finishedAt,
-                    included, article.words, pending, marker, interrupted));
+                    included, article.words, pending, marker, interrupted, pane));
         }
         for (String pane : latestRequestedPanes) {
             JSONObject answer = answerOf(snapshot, pane);
@@ -4076,7 +4076,7 @@ public final class MainActivity extends Activity {
      * same shape are updated in place, so TalkBack focus stays on the row it was on.
      */
     private void fillTimingRows(LinearLayout container, String timing,
-                                 List<NewspaperSummary.Lane> lanes) {
+                                List<NewspaperSummary.Lane> lanes) {
         int maxWords = RaceLine.maxWords(lanes);
         if (runLeader != null && container == runRows) {
             // The leader belongs to the live THIS RUN card only. While a question runs its line
@@ -4090,8 +4090,7 @@ public final class MainActivity extends Activity {
         List<TimingRows.Row> rows = TimingRows.parse(timing);
         List<NewspaperSummary.Lane> rowLanes = TimingRows.matchingLanes(rows, lanes);
         String shape = TimingRows.shape(rows, rowLanes);
-        boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape))
-                || container.getChildCount() != TimingRows.viewCount(rows, rowLanes);
+        boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape));
         if (rebuild) {
             container.removeAllViews();
             container.setTag(R.id.timing_rows_shape, shape);
@@ -4119,8 +4118,7 @@ public final class MainActivity extends Activity {
             label.setTextColor(color);
             value.setTextColor(color);
             if (TimingRows.focusable(lane)) {
-                String description = TimingRows.description(row, lane,
-                        line.isAccessibilityFocused());
+                String description = TimingRows.description(row, lane);
                 if (!TextUtils.equals(description, line.getContentDescription())) {
                     line.setContentDescription(description);
                 }

@@ -20,6 +20,7 @@ public final class RaceLineTest {
         equal("", RaceLine.barWithWords(5, 10, 0));
         equal("MacBook, 9.0 s, 361 words", RaceLine.rowDescription("MacBook", "9.0\u00a0s", 361));
         equal("Phone, 0 words", RaceLine.rowDescription("Phone", "", 0));
+        equal("Phone, working", RaceLine.rowDescription("Phone", "working"));
 
         NewspaperSummary.Lane phoneDone = new NewspaperSummary.Lane(
                 "Phone", "ans", "Done", 108100L

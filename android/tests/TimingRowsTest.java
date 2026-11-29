@@ -51,45 +51,39 @@ public final class TimingRowsTest {
         TimingRows.Row failedRow = TimingRows.parse(
                 NewspaperSummary.timing(Arrays.asList(failed))).get(0);
         equal(UiPalette.Tone.ERROR, TimingRows.tone(failedRow, failed));
-        NewspaperSummary.Lane waiting = new NewspaperSummary.Lane(
-                "Mac", "", "Streaming…", null, null, true, 0);
-        NewspaperSummary.Lane phoneWaiting = new NewspaperSummary.Lane(
-                "Phone", "", "Streaming…", null, null, true, 0);
-        NewspaperSummary.Lane early = new NewspaperSummary.Lane(
-                "Mac", "one two", "Streaming…", null, null, true, 2);
-        NewspaperSummary.Lane phoneEarly = new NewspaperSummary.Lane(
-                "Phone", "one", "Streaming…", null, null, true, 1);
-        NewspaperSummary.Lane later = new NewspaperSummary.Lane(
-                "Mac", "one two three four", "Streaming…", null, null, true, 4);
-        NewspaperSummary.Lane phoneLater = new NewspaperSummary.Lane(
-                "Phone", "one two", "Streaming…", null, null, true, 2);
+        NewspaperSummary.Lane waiting = live("gpu", "Mac", 0);
+        NewspaperSummary.Lane phoneWaiting = live("phone", "Phone", 0);
+        NewspaperSummary.Lane early = live("gpu", "Mac", 2);
+        NewspaperSummary.Lane phoneEarly = live("phone", "Phone", 1);
+        NewspaperSummary.Lane later = live("gpu", "Mac", 4);
+        NewspaperSummary.Lane phoneLater = live("phone", "Phone", 2);
         // The shape is the same before the first word, after it, and as word counts grow.
-        equal("fMac\nfPhone\n", shapeOf("", Arrays.asList(waiting, phoneWaiting)));
-        equal("fMac\nfPhone\n", shapeOf("", Arrays.asList(early, phoneEarly)));
-        equal("fMac\nfPhone\n", shapeOf("", Arrays.asList(later, phoneLater)));
-        // Lanes that change places change the shape, so their rows are rebuilt.
-        equal("fPhone\nfMac\n", shapeOf("", Arrays.asList(phoneLater, later)));
+        equal("fgpu\nfphone\n", shapeOf("", Arrays.asList(waiting, phoneWaiting)));
+        equal("fgpu\nfphone\n", shapeOf("", Arrays.asList(early, phoneEarly)));
+        equal("fgpu\nfphone\n", shapeOf("", Arrays.asList(later, phoneLater)));
+        // A lane whose label changes keeps its row; lanes that change places get new rows.
+        equal("fgpu\nfphone\n", shapeOf("", Arrays.asList(live("gpu", "MacBook gemma", 4),
+                phoneLater)));
+        equal("fphone\nfgpu\n", shapeOf("", Arrays.asList(phoneLater, later)));
         equal(false, TimingRows.hasBar(waiting, 0));
         equal(true, TimingRows.hasBar(waiting, 2));
-        NewspaperSummary.Lane skipped = new NewspaperSummary.Lane(
-                "Phone", "", "Ready", null, null, false, 0);
-        equal("n\nfMac\nlPhone\n", shapeOf("A note\n", Arrays.asList(early, skipped)));
+        NewspaperSummary.Lane skipped = new NewspaperSummary.Lane("Phone", "", "Ready", null,
+                null, false, 0, false, null, false, "phone");
+        equal("n\nfgpu\nlphone\n", shapeOf("A note\n", Arrays.asList(early, skipped)));
         equal(false, TimingRows.hasBar(skipped, 2));
-        // A note, a focusable line with its words bar, and a plain line.
-        equal(4, viewsOf("A note\n", Arrays.asList(early, skipped)));
         List<TimingRows.Row> saved = TimingRows.parse(NewspaperSummary.timingRow("Mac", "2.0 s"));
-        equal("lMac\n", TimingRows.shape(saved, TimingRows.matchingLanes(saved, null)));
-        equal(1, TimingRows.viewCount(saved, TimingRows.matchingLanes(saved, null)));
-        equal(0, TimingRows.viewCount(TimingRows.parse(""), TimingRows.matchingLanes(
-                TimingRows.parse(""), null)));
-        // A focused row keeps one description while words stream in; others carry the count.
+        equal("l\n", TimingRows.shape(saved, TimingRows.matchingLanes(saved, null)));
+        // A lane still answering keeps one description while words stream in.
         TimingRows.Row macRow = TimingRows.parse(NewspaperSummary.timing(
                 Arrays.asList(early))).get(0);
-        equal("Mac, working", TimingRows.description(macRow, early, true));
-        equal(TimingRows.description(macRow, early, true),
-                TimingRows.description(macRow, later, true));
-        equal("Mac, working, 2 words", TimingRows.description(macRow, early, false));
-        equal("Mac, working, 4 words", TimingRows.description(macRow, later, false));
+        equal("Mac, working", TimingRows.description(macRow, early));
+        equal("Mac, working", TimingRows.description(macRow, later));
+        // A finished lane reads its final word count.
+        NewspaperSummary.Lane done = new NewspaperSummary.Lane("Mac", "one two three",
+                "Done · 3.3 s", 3300L, 3300L, true, 3, false, null, false, "gpu");
+        TimingRows.Row doneRow = TimingRows.parse(NewspaperSummary.timing(
+                Arrays.asList(done))).get(0);
+        equal("Mac, 3.3 s, 3 words", TimingRows.description(doneRow, done));
         equal(0, TimingRows.parse("").size());
         equal(0, TimingRows.parse(null).size());
         System.out.println("TimingRowsTest: OK");
@@ -100,9 +94,9 @@ public final class TimingRowsTest {
         return TimingRows.shape(rows, TimingRows.matchingLanes(rows, lanes));
     }
 
-    private static int viewsOf(String prefix, List<NewspaperSummary.Lane> lanes) {
-        List<TimingRows.Row> rows = TimingRows.parse(prefix + NewspaperSummary.timing(lanes));
-        return TimingRows.viewCount(rows, TimingRows.matchingLanes(rows, lanes));
+    private static NewspaperSummary.Lane live(String pane, String label, int words) {
+        return new NewspaperSummary.Lane(label, "", "Streaming…", null, null, true, words,
+                true, null, false, pane);
     }
 
     private static void row(TimingRows.Row row, String label, String value) {

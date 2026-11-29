@@ -103,10 +103,14 @@ final class RaceLine {
 
     /** TalkBack for one race row: "MacBook, 9.0 s, 361 words". */
     static String rowDescription(String label, String value, int words) {
+        return rowDescription(label, value) + ", " + wordCount(words);
+    }
+
+    /** TalkBack for one race row without its word count: "MacBook, working". */
+    static String rowDescription(String label, String value) {
         StringBuilder sb = new StringBuilder(label == null ? "" : label.trim());
         String v = value == null ? "" : value.replace('\u00a0', ' ').trim();
         if (!v.isEmpty()) sb.append(", ").append(v);
-        if (words >= 0) sb.append(", ").append(wordCount(words));
         return sb.toString();
     }
 
