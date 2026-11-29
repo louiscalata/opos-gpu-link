@@ -8,8 +8,7 @@ public final class NotesCompactTest {
         check(!NotesCompact.empty("buy cables"));
         check(!NotesCompact.drawFillerRules(""));
         check(NotesCompact.drawFillerRules("a note"));
-        check(NotesCompact.EDITOR_MIN_DP <= 48);
-        check(NotesCompact.EDITOR_MIN_DP >= 32);
+        check(NotesCompact.EDITOR_MIN_DP >= 48);
         equal("Tap to add a note", NotesCompact.EMPTY_HINT);
         System.out.println("NotesCompactTest: OK");
     }

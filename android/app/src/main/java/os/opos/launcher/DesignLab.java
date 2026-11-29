@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Black-and-white monospace views for the Connection view setting. Host-testable:
+ * Black-and-white monospace frames for Connection view. Host-testable:
  * no Android imports. Every line of a frame is exactly {@code width} characters, so a
  * monospace TextView can redraw it in place without the layout jumping.
  */

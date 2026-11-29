@@ -39,7 +39,7 @@ public final class UiSettingsTest {
         equal("Follow system", UiSettings.themeCaption(UiSettings.THEME_SYSTEM));
         check(TypeChoice.defaults().isDefault());
         check(TypeChoice.OPTIONS.size() == 1);
-        // The connection view is off unless chosen, and an unknown stored value reads as off.
+        // Connection view is off unless chosen, and an unknown stored value reads as off.
         equal(DesignLab.OFF, settings.designLab());
         check(settings.setDesignLab(DesignLab.SCHEMATIC));
         equal(DesignLab.SCHEMATIC, settings.designLab());
