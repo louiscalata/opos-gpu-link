@@ -194,7 +194,7 @@ public final class MainActivity extends Activity {
     private LinearLayout columns;
     private LinearLayout timingCard, notesCard, notesDock, notesTabRow, notesTab, bottomDock;
     private List<NewspaperSummary.Lane> timingLanes;
-    /** Race headline under the timing card rows ("Fastest so far: MacBook · 28.4 s"). */
+    /** Race headline under the rows of the timing card ("Fastest so far: MacBook · 28.4 s"). */
     private TextView timingLeader;
     /** Design lab (experimental, Settings): a monospace view above the lanes. Off by default. */
     private TextView labView;
@@ -868,10 +868,8 @@ public final class MainActivity extends Activity {
             PaneViews article = paneViews.get(pane);
             if (article == null) continue;
             String state = states.get(pane);
-            setIfChanged(article.kicker, CoverScreenPolicy.kicker(pane, state));
-            applyTone(article.kicker);
-            article.kicker.setBackgroundColor(Color.TRANSPARENT);
-            article.kicker.setPadding(dp(Space.S), dp(Space.XS), dp(Space.S), dp(Space.XS));
+            PausedChip.applyCoverKicker(article.kicker, CoverScreenPolicy.kicker(pane, state),
+                    palette, dp(Space.S), dp(Space.XS));
         }
         updateCoverMore();
     }
@@ -1244,7 +1242,7 @@ public final class MainActivity extends Activity {
         chooseModelParams.topMargin = dp(8);
         noSelectionCard.addView(noSelectionButton, chooseModelParams);
         timingCard = box();
-        timingKicker = labelText(getString(R.string.run_label));
+        timingKicker = labelText(getString(R.string.timing_label));
         timingCard.addView(timingKicker);
         timingCount = elapsedText(getString(R.string.timing_initial_time));
         timingCard.addView(timingCount);
@@ -6926,7 +6924,7 @@ public final class MainActivity extends Activity {
         page.addView(refresh, refreshParams);
         addThenVersusNow(page, saved);
         LinearLayout timing = savedBox();
-        TextView savedTimingKicker = labelText(getString(R.string.run_label));
+        TextView savedTimingKicker = labelText(getString(R.string.timing_label));
         timing.addView(savedTimingKicker);
         TextView savedTimingCount = elapsedText(issue.elapsed);
         timing.addView(savedTimingCount);
@@ -7373,49 +7371,7 @@ public final class MainActivity extends Activity {
     }
 
     private void applyTone(TextView view) {
-        if (view == null) return;
-        UiPalette.Tone tone = UiPalette.tone(view.getText());
-        boolean paused = tone == UiPalette.Tone.PAUSED;
-        Object saved = view.getTag(R.id.paused_chip);
-        if (paused && !(saved instanceof PausedChip)) {
-            // A paused line is an inverted chip (paper on ink), readable from the back row.
-            // The view's own padding and background come back when the pause ends.
-            view.setTag(R.id.paused_chip, new PausedChip(view));
-            view.setPadding(view.getPaddingLeft() + dp(Space.S), view.getPaddingTop(),
-                    view.getPaddingRight() + dp(Space.S), view.getPaddingBottom());
-        } else if (!paused && saved instanceof PausedChip) {
-            ((PausedChip) saved).restore(view);
-            view.setTag(R.id.paused_chip, null);
-        }
-        if (paused) {
-            int ink = parseHex(palette.ink());
-            if (!(view.getBackground() instanceof android.graphics.drawable.ColorDrawable)
-                    || ((android.graphics.drawable.ColorDrawable) view.getBackground()).getColor() != ink) {
-                view.setBackgroundColor(ink);
-            }
-        }
-        view.setTextColor(parseHex(paused ? palette.paper() : palette.colorForTone(tone)));
-    }
-
-    /** What a status view looked like before it became a paused chip. */
-    private static final class PausedChip {
-        final int left, top, right, bottom;
-        /** Status lines have no background of their own today; any other is kept as is. */
-        final android.graphics.drawable.Drawable background;
-
-        PausedChip(TextView view) {
-            left = view.getPaddingLeft();
-            top = view.getPaddingTop();
-            right = view.getPaddingRight();
-            bottom = view.getPaddingBottom();
-            background = view.getBackground();
-        }
-
-        void restore(TextView view) {
-            // Background first: a drawable with its own padding would overwrite ours.
-            view.setBackground(background);
-            view.setPadding(left, top, right, bottom);
-        }
+        if (view != null) PausedChip.apply(view, palette, dp(Space.S));
     }
 
     private void applyErrorView() {
