@@ -13,29 +13,28 @@ public final class PageScrollAnchorTest {
         equal(2, PageScrollAnchor.pickAnchorIndex(2000, bottoms));
         equal(0, PageScrollAnchor.pickAnchorIndex(0, new int[0]));
 
+        PageScrollAnchor.Reader reader = new PageScrollAnchor.Reader();
         PageScrollAnchor.Position streaming = new PageScrollAnchor.Position("gpu", 100, 400, 300);
-        equal(100, streaming.target(400, 300, 800, 0, false));
-        equal(180, streaming.target(480, 300, 800, 0, false));
-        equal(0, streaming.target(250, 300, 800, 0, false));
+        equal(100, reader.target(streaming, 400, 300, 800, 0, false));
+        equal(180, reader.target(streaming, 480, 300, 800, 0, false));
+        equal(0, reader.target(streaming, 250, 300, 800, 0, false));
 
         PageScrollAnchor.Position top = new PageScrollAnchor.Position("gpu", 0, 400, 300);
-        equal(0, top.target(480, 300, 800, 240, false));
+        equal(0, reader.target(top, 480, 300, 800, 240, false));
 
         PageScrollAnchor.Position folded = new PageScrollAnchor.Position("gpu", 550, 400, 300);
         Map<String, Integer> coverTops = Map.of("phone", 270, "gpu", 500);
         equal(500, folded.resolve(coverTops::get).intValue());
         equal(true, folded.resolve(Map.of("phone", 270)::get) == null);
-        equal(800, folded.target(folded.resolve(coverTops::get), 600, 1200, 240, true));
-        equal(500, folded.target(500, 600, 500, 240, true));
-        equal(650, folded.target(500, 600, 1200, 240, false));
+        equal(800, reader.target(folded, folded.resolve(coverTops::get), 600, 1200, 240, true));
+        equal(500, reader.target(folded, 500, 600, 500, 240, true));
+        equal(650, reader.target(folded, 500, 600, 1200, 240, false));
 
+        // The device band ends at 240 px: a restore never leaves the page part way through it.
         PageScrollAnchor.Position inBand = new PageScrollAnchor.Position("gpu", 200, 310, 200);
-        equal(240, inBand.target(310, 200, 800, 240, false));
-        equal(240, inBand.target(320, 200, 800, 240, false));
-        equal(0, inBand.target(320, 200, 200, 240, false));
-        equal(0, inBand.target(320, 200, 200, 240, true));
+        equal(240, reader.target(inBand, 310, 200, 800, 240, false));
+        equal(240, reader.target(inBand, 320, 200, 800, 240, false));
 
-        // The device band ends at 240 px: the page never stops part way through it.
         equal(0, PageScrollAnchor.clearOfBand(0, 240, 800));
         equal(0, PageScrollAnchor.clearOfBand(-10, 240, 800));
         equal(0, PageScrollAnchor.clearOfBand(100, 240, 800));
@@ -43,17 +42,39 @@ public final class PageScrollAnchorTest {
         equal(240, PageScrollAnchor.clearOfBand(220, 240, 800));
         equal(240, PageScrollAnchor.clearOfBand(240, 240, 800));
         equal(500, PageScrollAnchor.clearOfBand(500, 240, 800));
-        // A page too short to scroll the band away shows it whole.
-        equal(0, PageScrollAnchor.clearOfBand(200, 240, 200));
         // A page that scrolls exactly to the band's bottom can hide it.
         equal(240, PageScrollAnchor.clearOfBand(120, 240, 240));
         // A band bottom of 0 moves nothing.
         equal(30, PageScrollAnchor.clearOfBand(30, 0, 800));
 
-        equal(200, PageScrollAnchor.settledTarget(200, 240, 800, true));
-        equal(240, PageScrollAnchor.settledTarget(200, 240, 800, false));
-        equal(0, PageScrollAnchor.settledTarget(200, 240, 200, false));
-        equal(240, PageScrollAnchor.settledTarget(120, 240, 240, false));
+        // A page that scrolls 200 px cannot hide a 240 px band: every position the reader
+        // reaches stays put, at a settle and at a restore, so the last lines remain in view.
+        for (int scrollY : new int[]{1, 100, 199, 200}) {
+            equal(scrollY, PageScrollAnchor.clearOfBand(scrollY, 240, 200));
+        }
+        equal(200, reader.target(inBand, 320, 200, 200, 240, false));
+        equal(200, reader.target(inBand, 320, 200, 200, 240, true));
+
+        // A snapshot that lands while the reader drags through the band keeps the card under
+        // the finger and leaves the band alone; the settle after release moves to the nearer edge.
+        PageScrollAnchor.Reader dragging = new PageScrollAnchor.Reader();
+        equal(true, dragging.settles());
+        dragging.touch(true);
+        equal(false, dragging.settles());
+        equal(200, dragging.target(inBand, 310, 200, 800, 240, false));
+        equal(210, dragging.target(inBand, 320, 200, 800, 240, false));
+        equal(100, dragging.target(streaming, 400, 300, 800, 240, false));
+        dragging.touch(false);
+        equal(true, dragging.settles());
+        equal(240, PageScrollAnchor.clearOfBand(200, 240, 800));
+        equal(240, dragging.target(inBand, 310, 200, 800, 240, false));
+
+        // A newer render or a stop supersedes a restore that has not run yet.
+        int first = reader.nextRestore();
+        equal(false, reader.superseded(first));
+        int second = reader.nextRestore();
+        equal(true, reader.superseded(first));
+        equal(false, reader.superseded(second));
 
         // A restore's later pass stands aside once the reader has moved the page from where it left it.
         PageScrollAnchor.Placement placement = new PageScrollAnchor.Placement();

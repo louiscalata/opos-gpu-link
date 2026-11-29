@@ -28,6 +28,14 @@ public final class CoverStatusWiringTest {
         if (measure.contains("view.getHeight()") || measure.contains("view.getMeasuredHeight()")) {
             throw new AssertionError("Cover text height depends on a previous view layout");
         }
+        String refresh = between(source, "private void refreshCover()", "private void updateCoverMore()");
+        String update = "PausedChip.applyCoverKicker(article.kicker, CoverScreenPolicy.kicker(pane, state),";
+        require(refresh, update);
+        String afterUpdate = refresh.substring(refresh.indexOf(update) + update.length());
+        int end = afterUpdate.indexOf(");");
+        if (end < 0 || afterUpdate.substring(end + 2).contains("article.kicker")) {
+            throw new AssertionError("Cover refresh changes the kicker after applying its final style");
+        }
         System.out.println("CoverStatusWiringTest: OK");
     }
 

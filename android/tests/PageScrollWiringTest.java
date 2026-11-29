@@ -9,11 +9,11 @@ public final class PageScrollWiringTest {
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         String listeners = between(source, "resultsScroll.setOnTouchListener(",
                 "LinearLayout content = findViewById(R.id.content);");
-        require(listeners, "pageTouching = true;");
-        require(listeners, "pageTouching = false;\n                scheduleDeviceBandSettle();");
-        require(listeners, "if (!pageTouching) scheduleDeviceBandSettle();");
+        ordered(listeners, "pageReader.touch(true);", "resultsScroll.removeCallbacks(settleDeviceBand);",
+                "pageReader.touch(false);", "scheduleDeviceBandSettle();",
+                "if (pageReader.settles()) scheduleDeviceBandSettle();");
         String settle = between(source, "private void clearDeviceBand()", "private List<View> pageCards()");
-        require(settle, "PageScrollAnchor.settledTarget(current, bandBottom, max, pageTouching)");
+        require(settle, "PageScrollAnchor.clearOfBand(current, bandBottom, max)");
         require(settle, "if (next != current) resultsScroll.scrollTo(0, next);");
 
         String fold = between(source, "public void onConfigurationChanged(",
@@ -29,7 +29,7 @@ public final class PageScrollWiringTest {
         ordered(snapshot, "CoverScreenPolicy.showNewQuestion(", "revealCoverRun = false;",
                 "renderAnswers(!newCoverQuestion);", "if (newCoverQuestion) keepCoverHeadlineOnScreen();");
         String remember = between(source, "private void rememberStarts(", "private void hideKeyboard()");
-        require(remember, "if (!retrying) {\n            revealCoverRun = true;");
+        ordered(remember, "if (!retrying) {", "revealCoverRun = true;");
         String stop = between(source, "protected void onStop()", "protected void onSaveInstanceState(");
         reject(stop, "latestQuestion = \"\";");
         String headline = between(source, "private void setQuestionHeadline(",
@@ -38,9 +38,10 @@ public final class PageScrollWiringTest {
 
         String restore = between(source, "private void restorePageAnchor(",
                 "private void plainArticle(");
-        require(restore, "int generation = ++pageRestoreGeneration;");
-        require(restore, "if (generation != pageRestoreGeneration) return;");
-        require(restore, "anchor.target(yInScrollContent(card), card.getHeight(),");
+        ordered(restore, "int restore = pageReader.nextRestore();",
+                "if (pageReader.superseded(restore)) return;",
+                "pageReader.target(anchor, yInScrollContent(card), card.getHeight(),");
+        require(stop, "pageReader.nextRestore();");
         System.out.println("PageScrollWiringTest: OK");
     }
 

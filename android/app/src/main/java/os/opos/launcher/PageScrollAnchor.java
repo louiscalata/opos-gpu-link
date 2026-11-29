@@ -22,17 +22,13 @@ final class PageScrollAnchor {
     /**
      * A page position that would cut through the device band at the top of the page moves
      * to the nearer of the page top and the band's bottom, so the band is shown whole or not at all.
-     * Halfway through the band goes to the bottom. The bottom is used only when the page
-     * can scroll that far.
+     * Halfway through the band goes to the bottom. A page too short to scroll the band away
+     * stays where the reader left it, so its last lines remain reachable.
      */
     static int clearOfBand(int scrollY, int bandBottom, int maxScroll) {
         if (scrollY <= 0) return 0;
-        if (scrollY >= bandBottom) return scrollY;
-        return scrollY * 2 < bandBottom || bandBottom > maxScroll ? 0 : bandBottom;
-    }
-
-    static int settledTarget(int scrollY, int bandBottom, int maxScroll, boolean touching) {
-        return touching ? scrollY : clearOfBand(scrollY, bandBottom, maxScroll);
+        if (scrollY >= bandBottom || bandBottom > maxScroll) return scrollY;
+        return scrollY * 2 < bandBottom ? 0 : bandBottom;
     }
 
     static final class Position {
@@ -53,14 +49,44 @@ final class PageScrollAnchor {
         }
 
         /** Restores the card offset, scaling it when a new layout changes the card height. */
-        int target(int newTop, int newHeight, int max, int bandBottom, boolean reflow) {
+        int target(int newTop, int newHeight, int max, boolean reflow) {
             if (scrollY <= 0) return 0;
             int offset = scrollY - top;
             if (reflow && height > 0 && offset > 0 && offset <= height) {
                 offset = Math.round((float) offset / height * newHeight);
             }
-            int next = Math.max(0, Math.min(max, newTop + offset));
-            return clearOfBand(next, bandBottom, max);
+            return Math.max(0, Math.min(max, newTop + offset));
+        }
+    }
+
+    /** The reader's finger and the newest restore: no band snap under a finger, no stale restore. */
+    static final class Reader {
+        private boolean touching;
+        private int restore;
+
+        void touch(boolean down) {
+            touching = down;
+        }
+
+        /** A scroll under a finger waits for the release before the band settles. */
+        boolean settles() {
+            return !touching;
+        }
+
+        /** Starts a restore, superseding every earlier one. */
+        int nextRestore() {
+            return ++restore;
+        }
+
+        boolean superseded(int started) {
+            return started != restore;
+        }
+
+        /** Where a restore puts the page. Under a finger the band snap waits for the release. */
+        int target(Position anchor, int newTop, int newHeight, int max, int bandBottom,
+                   boolean reflow) {
+            int next = anchor.target(newTop, newHeight, max, reflow);
+            return touching ? next : clearOfBand(next, bandBottom, max);
         }
     }
 

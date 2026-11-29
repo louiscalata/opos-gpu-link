@@ -60,22 +60,29 @@ final class DeviceLayoutPolicy {
         return LinkState.WAITING;
     }
 
-    static String linkLabel(LinkState state) {
+    static int linkLabel(LinkState state) {
         switch (state) {
-            case CONNECTED: return "USB-C\nConnected";
-            case CABLE_OUT: return "USB-C\nCable out";
-            case PAUSED: return "USB-C\nPaused";
-            case ERROR: return "USB-C\nError";
-            default: return "USB-C\nWaiting";
+            case CONNECTED: return R.string.device_link_connected;
+            case CABLE_OUT: return R.string.device_link_cable_out;
+            case PAUSED: return R.string.device_link_paused;
+            case ERROR: return R.string.device_link_error;
+            default: return R.string.device_link_waiting;
         }
     }
 
-    static String description(String computer, LinkState state) {
-        return description("Phone", computer, state);
+    /** TalkBack sentence for the band; formats with the phone name, then the computer name. */
+    static int description(LinkState state) {
+        switch (state) {
+            case CONNECTED: return R.string.device_band_connected;
+            case CABLE_OUT: return R.string.device_band_cable_out;
+            case PAUSED: return R.string.device_band_paused;
+            case ERROR: return R.string.device_band_error;
+            default: return R.string.device_band_waiting;
+        }
     }
 
-    static String phoneName(String configured, String model) {
-        // Samsung's SM-F741 family is the Galaxy Z Flip6 used for the demo.
+    static String phoneName(String configured, String model, String fallback) {
+        // Samsung's SM-F741 family is the Galaxy Z Flip 6.
         if (model != null && model.trim().regionMatches(true, 0, "SM-F741", 0, 7)) {
             return "Galaxy Z Flip 6";
         }
@@ -83,18 +90,6 @@ final class DeviceLayoutPolicy {
                 && !"null".equalsIgnoreCase(configured.trim())) return configured.trim();
         if (model != null && !model.trim().isEmpty()
                 && !"null".equalsIgnoreCase(model.trim())) return model.trim();
-        return "Phone";
-    }
-
-    static String description(String phone, String computer, LinkState state) {
-        String device = phoneName(phone, null);
-        String name = computer == null || computer.trim().isEmpty() ? "computer" : computer.trim();
-        switch (state) {
-            case CONNECTED: return device + " connected to " + name + " by USB-C";
-            case CABLE_OUT: return device + " and " + name + ": cable out";
-            case PAUSED: return device + " and " + name + ": connection paused";
-            case ERROR: return device + " and " + name + ": connection error";
-            default: return device + " waiting for " + name + " over USB-C";
-        }
+        return fallback;
     }
 }
