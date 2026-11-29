@@ -155,14 +155,15 @@ class BundledUnpack(unittest.TestCase):
         llama = f"llama-{a.LLAMA_TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz"
         cudart = f"cudart-llama-{a.LLAMA_TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz"
         self._add_tar(llama, {"bin/llama-server": self.server})
-        self._add_tar(cudart, {"lib/libcudart.so": b"cudart"})
+        libraries = ("libcudart.so.12", "libcublas.so.12", "libcublasLt.so.12")
+        self._add_tar(cudart, {f"lib/{name}": b"library" for name in libraries})
         with self._patch_resources(), patch.object(a, "download") as dl:
             got = a.ensure_llama_server(self.rt, CUDA_LINUX, "Linux", "x86_64", allow_download=False)
         dl.assert_not_called()
         self.assertEqual(got.name, "llama-server")
         self.assertEqual(got.read_bytes(), self.server)
-        self.assertTrue((got.parent.parent / "lib" / "libcudart.so").is_file() or (got.parent / "libcudart.so").is_file()
-                        or any(p.name == "libcudart.so" for p in self.rt.rglob("libcudart.so")))
+        for name in libraries:
+            self.assertTrue((got.parent.parent / "lib" / name).is_file())
 
     def test_facts_list_present_archives(self):
         name = f"llama-{a.LLAMA_TAG}-bin-win-vulkan-x64.zip"

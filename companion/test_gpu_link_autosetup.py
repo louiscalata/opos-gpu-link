@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit tests for plug-and-play detection and model fit. No network, no GPU, no adb."""
 import contextlib
+import errno
 import io
+import multiprocessing
 import os
 import sys
 import tarfile
@@ -12,7 +14,7 @@ import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gpu_link_autosetup as a  # noqa: E402
@@ -205,6 +207,33 @@ class ExistingServers(unittest.TestCase):
         self.assertEqual(a.protected_flags("http://127.0.0.1:18090/v1/chat/completions"), [])
 
 
+def install_test_runtime(target, extracting, publish, second_attempt):
+    @contextlib.contextmanager
+    def lock(path):
+        if second_attempt is not None:
+            second_attempt.set()
+        with install_lock(path):
+            yield
+
+    def archives():
+        if extracting is None:
+            raise AssertionError("second installer did not reuse the published runtime")
+        yield target.with_suffix(".zip")
+
+    def unpack(archive, destination):
+        destination.mkdir()
+        (destination / "llama-server.exe").touch()
+        extracting.set()
+        if not publish.wait(15):
+            raise AssertionError("publish was not signaled")
+
+    install_lock = a._runtime_install_lock
+    with patch.object(a, "_runtime_install_lock", lock), patch.object(a, "extract", unpack):
+        binary = a._install_llama_runtime(target, "win-cpu-x64", "Windows", archives)
+        if binary != target / "llama-server.exe" or not binary.is_file():
+            raise AssertionError(f"unexpected runtime: {binary}")
+
+
 class RuntimeAndGpuVerify(unittest.TestCase):
     def test_interrupted_cuda_install_is_hidden_and_can_be_retried(self):
         gpu = {"backend": "cuda"}
@@ -259,14 +288,48 @@ class RuntimeAndGpuVerify(unittest.TestCase):
             self.assertEqual(fetched, names)
             self.assertTrue(all(not (runtime / name).exists() for name in names))
 
+    def test_linux_cuda_installs_replace_cache_missing_required_libraries(self):
+        gpu = {"backend": "cuda"}
+        platform_args = {"gpu": gpu, "system": "Linux", "machine": "x86_64"}
+        names = a.llama_archive_names("Linux", "x86_64", gpu)
+        libraries = ("libcudart.so.12", "libcublas.so.12", "libcublasLt.so.12")
+
+        def unpack(archive, destination):
+            destination.mkdir(exist_ok=True)
+            files = ("llama-server",) if archive.name == names[0] else libraries
+            for name in files:
+                (destination / name).touch()
+
+        for missing in libraries:
+            with (
+                self.subTest(missing=missing),
+                tempfile.TemporaryDirectory() as d,
+                patch.object(a, "RESOURCES", Path(d)),
+                patch.dict(os.environ, {"OPOS_LLAMA_SERVER": ""}),
+                patch.object(a.shutil, "which", return_value=None),
+                patch.object(a, "download", side_effect=lambda url, dest, *args: dest) as download,
+                patch.object(a, "extract", side_effect=unpack),
+            ):
+                runtime = Path(d)
+                target = runtime / f"llama-{a.LLAMA_TAG}-ubuntu-cuda-12.8-x64"
+                target.mkdir()
+                binary = target / "llama-server"
+                binary.touch()
+                (target / "libcudart.so").touch()
+                for name in libraries:
+                    if name != missing:
+                        (target / name).touch()
+                self.assertIsNone(a.find_llama_server(runtime, **platform_args))
+
+                self.assertEqual(a.ensure_llama_server(runtime, **platform_args), binary)
+                self.assertEqual(download.call_count, 2)
+                self.assertTrue((target / missing).is_file())
+                self.assertEqual(a.find_llama_server(runtime, **platform_args), binary)
+
     def test_install_reuses_runtime_published_after_discovery(self):
-        with (
-            tempfile.TemporaryDirectory() as d,
-            patch.object(a, "find_llama_server", return_value=None),
-            patch.object(a, "bundled_llama_archive", return_value=None),
-            patch.object(a, "download", side_effect=lambda url, dest, *args: dest) as download,
-            patch.object(a, "extract") as extract,
-        ):
+        ctx = multiprocessing.get_context("spawn")
+        extracting, publish, second_attempt = (ctx.Event() for _ in range(3))
+        with tempfile.TemporaryDirectory() as d:
             runtime = Path(d)
             target = runtime / f"llama-{a.LLAMA_TAG}-win-cpu-x64"
             staging = runtime / f".unpack-{target.name}"
@@ -274,29 +337,64 @@ class RuntimeAndGpuVerify(unittest.TestCase):
             (staging / "leftover.dll").touch()
             target.mkdir()
             (target / "old.dll").touch()
-
-            def unpack(archive, destination):
-                destination.mkdir()
-                (destination / "llama-server.exe").touch()
-                (destination / "llama-server").mkdir()
-
-            extract.side_effect = unpack
-            for _ in range(2):
-                binary = a.ensure_llama_server(runtime, {"backend": "cpu"}, "Windows", "x86_64")
-                self.assertEqual(binary, target / "llama-server.exe")
-            self.assertFalse((target / "leftover.dll").exists())
+            first = ctx.Process(target=install_test_runtime, args=(target, extracting, publish, None))
+            second = ctx.Process(target=install_test_runtime, args=(target, None, publish, second_attempt))
+            started = []
+            try:
+                first.start()
+                started.append(first)
+                self.assertTrue(extracting.wait(10))
+                second.start()
+                started.append(second)
+                self.assertTrue(second_attempt.wait(10))
+                second.join(0.5)
+                self.assertTrue(second.is_alive())
+                publish.set()
+                for process in started:
+                    process.join(10)
+                    self.assertEqual(process.exitcode, 0)
+            finally:
+                for process in started:
+                    if process.is_alive():
+                        process.terminate()
+                    process.join()
+            self.assertFalse(staging.exists())
             self.assertFalse((target / "old.dll").exists())
-            download.assert_called_once()
-            extract.assert_called_once()
+            self.assertFalse((target / "leftover.dll").exists())
 
-    def test_discovery_ignores_both_staging_prefixes(self):
-        with tempfile.TemporaryDirectory() as d, patch.object(a, "RESOURCES", Path(d)), \
-                patch.dict(os.environ, {"OPOS_LLAMA_SERVER": ""}):
+    def test_windows_lock_retries_and_unlocks_after_install_error(self):
+        msvcrt = SimpleNamespace(
+            LK_NBLCK=2,
+            LK_UNLCK=0,
+            locking=Mock(side_effect=[OSError(errno.EACCES, "lock held"), None, None]),
+        )
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.dict(sys.modules, {"msvcrt": msvcrt}),
+            patch.object(a, "os", SimpleNamespace(name="nt")),
+            patch.object(a.time, "sleep") as sleep,
+            self.assertRaisesRegex(RuntimeError, "extraction failed"),
+            a._runtime_install_lock(Path(d) / "runtime.lock"),
+        ):
+            raise RuntimeError("extraction failed")
+        fd = msvcrt.locking.call_args.args[0]
+        self.assertEqual(msvcrt.locking.call_args_list, [
+            call(fd, msvcrt.LK_NBLCK, 1),
+            call(fd, msvcrt.LK_NBLCK, 1),
+            call(fd, msvcrt.LK_UNLCK, 1),
+        ])
+        sleep.assert_called_once()
+
+    def test_discovery_ignores_staging(self):
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(a, "RESOURCES", Path(d)),
+            patch.dict(os.environ, {"OPOS_LLAMA_SERVER": ""}),
+        ):
             root = Path(d)
-            for prefix in (".unpack-", ".unpack-llama-"):
-                staging = root / (prefix + "staging")
-                staging.mkdir()
-                (staging / "llama-server").touch()
+            staging = root / ".unpack-llama-staging"
+            staging.mkdir()
+            (staging / "llama-server").touch()
             self.assertIsNone(a.find_llama_server(root, which=lambda _: None, system="Darwin"))
 
     def test_ld_library_path_includes_runtime_and_cudart(self):
