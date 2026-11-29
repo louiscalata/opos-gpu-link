@@ -150,6 +150,8 @@ public final class CoverScreenPolicyTest {
         check(!CoverScreenPolicy.invertIndicator("answering"));
         eq("Computer GPU · PAUSED", CoverScreenPolicy.kicker("g1", "paused"));
         eq("PHONE · LIVE", CoverScreenPolicy.kicker("m1", "answering"));
+        check(UiPalette.tone(CoverScreenPolicy.kicker("g1", "paused")) == UiPalette.Tone.PAUSED);
+        check(UiPalette.tone(CoverScreenPolicy.kicker("m1", "paused")) == UiPalette.Tone.PAUSED);
         eq("Computer GPU", CoverScreenPolicy.kicker("gpu", ""));
         eq("", CoverScreenPolicy.moreLabel(0));
         eq("", CoverScreenPolicy.moreLabel(-1));

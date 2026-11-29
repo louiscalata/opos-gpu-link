@@ -869,9 +869,11 @@ public final class MainActivity extends Activity {
             if (article == null) continue;
             String state = states.get(pane);
             setIfChanged(article.kicker, CoverScreenPolicy.kicker(pane, state));
+            if (article.kicker.getTag(R.id.paused_chip) == null) {
+                article.kicker.setBackgroundColor(Color.TRANSPARENT);
+                article.kicker.setPadding(dp(Space.S), dp(Space.XS), dp(Space.S), dp(Space.XS));
+            }
             applyTone(article.kicker);
-            article.kicker.setBackgroundColor(Color.TRANSPARENT);
-            article.kicker.setPadding(dp(Space.S), dp(Space.XS), dp(Space.S), dp(Space.XS));
         }
         updateCoverMore();
     }

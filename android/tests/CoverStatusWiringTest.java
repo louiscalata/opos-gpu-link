@@ -28,6 +28,12 @@ public final class CoverStatusWiringTest {
         if (measure.contains("view.getHeight()") || measure.contains("view.getMeasuredHeight()")) {
             throw new AssertionError("Cover text height depends on a previous view layout");
         }
+        String kicker = between(source, "private void refreshCover()", "private void updateCoverMore()");
+        require(kicker, "if (article.kicker.getTag(R.id.paused_chip) == null)");
+        if (kicker.lastIndexOf("setBackgroundColor(Color.TRANSPARENT)")
+                > kicker.indexOf("applyTone(article.kicker)")) {
+            throw new AssertionError("Cover kicker background is cleared after its paused chip is drawn");
+        }
         System.out.println("CoverStatusWiringTest: OK");
     }
 
