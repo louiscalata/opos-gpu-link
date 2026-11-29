@@ -75,9 +75,12 @@ final class TonightRows {
         return shape.toString();
     }
 
-    /** The lane state owns the row color; a timing value cannot turn a Stop into an error. */
+    /**
+     * The lane state owns the row color; a timing value cannot turn a Stop into an error.
+     * Without a lane only the value counts, so a model name cannot color its row.
+     */
     static UiPalette.Tone tone(Row row, NewspaperSummary.Lane lane) {
-        return UiPalette.tone(lane == null ? row.label + " " + row.value : lane.state);
+        return UiPalette.tone(lane == null ? row.value : lane.state);
     }
 
     private static Row parseLine(String line) {

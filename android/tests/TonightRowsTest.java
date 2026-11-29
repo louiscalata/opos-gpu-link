@@ -75,6 +75,10 @@ public final class TonightRowsTest {
         equal(false, TonightRows.hasBar(skipped, 2));
         List<TonightRows.Row> saved = TonightRows.parse(NewspaperSummary.timingRow("Mac", "2.0 s"));
         equal("l", TonightRows.shape(saved, TonightRows.matchingLanes(saved, null)));
+        equal(UiPalette.Tone.NEUTRAL, TonightRows.tone(
+                TonightRows.parse(NewspaperSummary.timingRow("Ready Model", "waiting")).get(0), null));
+        equal(UiPalette.Tone.ERROR, TonightRows.tone(
+                TonightRows.parse(NewspaperSummary.timingRow("Mac", "failed")).get(0), null));
         equal(0, TonightRows.parse("").size());
         equal(0, TonightRows.parse(null).size());
         System.out.println("TonightRowsTest: OK");

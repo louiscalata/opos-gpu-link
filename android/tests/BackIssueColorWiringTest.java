@@ -40,8 +40,9 @@ public final class BackIssueColorWiringTest {
                 || !body.substring(condition, open).contains("view.getTag(R.id.keeps_color) == null")) {
             throw new AssertionError("recolorChrome paints text views without the keeps_color check");
         }
-        if (count(body, "setTextColor(ink)") != 2) {
-            throw new AssertionError("recolorChrome paints ink outside the text and field branches");
+        if (count(body, ".setTextColor(") != 3) {
+            throw new AssertionError("recolorChrome sets a text color outside the field,"
+                    + " notes tab and guarded text branches");
         }
     }
 
@@ -59,7 +60,10 @@ public final class BackIssueColorWiringTest {
 
     private static int count(String source, String text) {
         int found = 0;
-        for (int i = source.indexOf(text); i >= 0; i = source.indexOf(text, i + 1)) found++;
+        boolean name = Character.isJavaIdentifierStart(text.charAt(0));
+        for (int i = source.indexOf(text); i >= 0; i = source.indexOf(text, i + 1)) {
+            if (!name || i == 0 || !Character.isJavaIdentifierPart(source.charAt(i - 1))) found++;
+        }
         return found;
     }
 
