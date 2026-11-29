@@ -1,5 +1,10 @@
 package os.opos.launcher;
 
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 public final class RetryControlsTest {
     public static void main(String[] args) {
         check(RetryControls.laneEnabled("phone", false, true, true, false, false));
@@ -10,9 +15,33 @@ public final class RetryControlsTest {
         check(!RetryControls.laneEnabled("phone", false, true, false, false, false));
         check(!RetryControls.laneEnabled("phone", false, true, true, true, false));
         check(!RetryControls.laneEnabled("phone", false, true, true, false, true));
-        check(RetryControls.missingAnswerMessage(true) == R.string.answer_id_missing);
-        // The only lane with no answer ID was turned off, so the page-level Retry is hidden.
-        check(RetryControls.missingAnswerMessage(false) == R.string.answer_id_missing_no_retry);
+        Map<String, Boolean> saved = new HashMap<>();
+        LaneSelection selection = new LaneSelection(new LaneSelection.Store() {
+            public boolean contains(String key) { return saved.containsKey(key); }
+            public boolean get(String key, boolean fallback) { return saved.getOrDefault(key, fallback); }
+            public void put(String key, boolean value) { saved.put(key, value); }
+        });
+        List<String> panes = Arrays.asList("phone", "gpu");
+        Map<String, Boolean> ready = new HashMap<>();
+        ready.put("phone", true);
+        ready.put("gpu", true);
+        // The computer's answer ID never appeared; its card has no Retry of its own.
+        List<String> missing = Arrays.asList("gpu");
+        List<String> on = selection.selected(panes, ready);
+        check(RetryControls.pageRetryLanes(on, missing).equals(missing));
+        check(RetryControls.missingAnswerMessage(on, missing) == R.string.answer_id_missing);
+        // Turning that lane off hides the page-level Retry, so the page and the card
+        // stop naming it from the same snapshot.
+        check(selection.set(panes, ready, "gpu", false));
+        on = selection.selected(panes, ready);
+        check(RetryControls.pageRetryLanes(on, missing).isEmpty());
+        check(RetryControls.missingAnswerMessage(on, missing)
+                == R.string.answer_id_missing_no_retry);
+        check(RetryControls.missingAnswerMessage(on, Arrays.asList("gpu", "phone"))
+                == R.string.answer_id_missing);
+        check(selection.set(panes, ready, "gpu", true));
+        check(RetryControls.missingAnswerMessage(selection.selected(panes, ready), missing)
+                == R.string.answer_id_missing);
         System.out.println("RetryControlsTest: OK");
     }
 

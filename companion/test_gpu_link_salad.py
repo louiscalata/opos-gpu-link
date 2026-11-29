@@ -95,9 +95,7 @@ class SaladUnit(unittest.TestCase):
         self.assertEqual(row["garble_reason"], "word_salad")
         self.assertIn("garbled: word_salad", row["failures"])
         self.assertEqual(validate.check_answer(prompt, PROSE, "stop", salad_judge=FakeJudge())["garble_reason"], None)
-        # Unconfigured: validator behaves exactly as before.
-        with patch.dict(os.environ, {"OPOS_GPU_LINK_SALAD_BIN": "", "OPOS_GPU_LINK_SALAD_MODEL": ""}):
-            salad.set_default_judge(None)
+        with patch.object(salad, "default_judge", return_value=None):
             self.assertIsNone(validate.check_answer(prompt, bad, "stop")["garble_reason"])
 
 

@@ -60,9 +60,14 @@ public final class AnswerFailureLabelTest {
                 Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
         if (!activity.contains("return failedForQuestion(pane, answer) || missingIdExpired(pane);"))
             throw new AssertionError("the page-level Retry must show when no answer ID appeared");
-        if (!activity.contains("if (laneSelection.isOn(listed, ready, pane) && missingIdExpired(pane))")
-                || !activity.contains("RetryControls.missingAnswerMessage(selectedMissingIdExpired())"))
+        if (activity.contains("R.string.answer_id_missing"))
             throw new AssertionError("Tap Retry must follow the lanes the page-level Retry covers");
+        int toggled = activity.indexOf("getString(R.string.model_selection_next_question));");
+        int shown = activity.indexOf("showAskError();", toggled);
+        int cards = activity.indexOf("renderAnswers();", shown);
+        int buttons = activity.indexOf("updateButtons();", toggled);
+        if (toggled < 0 || shown < 0 || cards < 0 || cards > buttons)
+            throw new AssertionError("a lane toggle must refresh the messages with the Retry button");
         System.out.println("AnswerFailureLabelTest: OK");
     }
 

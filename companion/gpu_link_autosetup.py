@@ -23,6 +23,7 @@ Safety rules baked in:
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -40,6 +41,7 @@ import threading
 import time
 import urllib.request
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
 
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -66,6 +68,7 @@ LAUNCH_PORT_SPAN = 10
 MAX_LAUNCH_START_PORT = 65536 - LAUNCH_PORT_SPAN
 LLAMA_TAG = pins.LLAMA_TAG
 GITHUB_RELEASE = "https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{name}"
+NO_PHONE_READY = "Models ready. Phone link is off. Press Ctrl-C to stop."
 KEY_ENV = "OPOS_GPU_LINK_SERVER_KEY"
 OFFLINE_ENV = "OPOS_GPU_LINK_OFFLINE"  # 1/true/yes/on: refuse downloads (show-day / --offline)
 GPU_ENV = "OPOS_GPU_LINK_GPU"  # auto | nvidia | amd | intel | cpu: which GPU vendor to use (hides the others)
@@ -91,6 +94,10 @@ MAKERS = (("nemotron", "NVIDIA"), ("aceinstruct", "NVIDIA"), ("minitron", "NVIDI
 SKIP_GGUF = re.compile(r"(mmproj|embed|rerank|vocab|clip|whisper|-0000[2-9]-of-|dflash|draft|eagle|speculat)", re.I)
 # Coder / math / tool-tuned models are poor demo answerers for general questions.
 CODER = re.compile(r"(coder|codestral|codegemma|codellama|starcoder|devstral|[-_.]code[-_.]|math|prover)", re.I)
+
+
+def model_restart_line(pid: int, port: int) -> str:
+    return f"Model server restarted on port {port} (PID {pid})."
 
 
 def say(message: str) -> None:
@@ -812,6 +819,15 @@ def display_model_label(name: str) -> str:
     return name
 
 
+def _fallback_label_part(label: str) -> str:
+    if len(label) <= 23:
+        return label
+    prefix = label[:20]
+    if not label[20].isspace():
+        prefix = prefix.rpartition(" ")[0] or prefix
+    return prefix.rstrip() + "..."
+
+
 def display_maker(name: str, maker: str) -> str:
     """Show the agreed maker without changing model selection metadata."""
     shown = display_model_label(name)
@@ -1351,16 +1367,44 @@ def _runtime_variant(runtime_dir: Path, binary: Path):
     return match.group(1) if match else None
 
 
-def find_llama_server(runtime_dir: Path, which=shutil.which, gpu=None, system=None, machine=None):
+def _llama_binaries(root: Path, system, *, skip_staging=False):
+    hits = []
+    for name in _llama_server_names(system):
+        for path in root.rglob(name):
+            if skip_staging and path.relative_to(root).parts[0].startswith(".unpack-"):
+                continue
+            if path.is_file():
+                hits.append(path)
+    return sorted(hits)
+
+
+def _has_cuda_libraries(root: Path, variant):
+    if variant and variant.startswith("win-cuda-"):
+        major = variant.removeprefix("win-cuda-").split(".")[0]
+        names = (f"cudart64_{major}.dll", f"cublas64_{major}.dll", f"cublasLt64_{major}.dll")
+    elif variant and variant.startswith("ubuntu-cuda-"):
+        major = variant.removeprefix("ubuntu-cuda-").split(".")[0]
+        names = (f"libcudart.so.{major}", f"libcublas.so.{major}", f"libcublasLt.so.{major}")
+    else:
+        return True
+    return all(any(path.is_file() for path in root.rglob(name)) for name in names)
+
+
+def find_llama_server(runtime_dir: Path, which=None, gpu=None, system=None, machine=None):
     """Locate llama-server. With `gpu`, only a runtime built for that GPU's variant counts: a cached Vulkan
     build must not be used for a CUDA plan (it ran on both GPUs and ignored the CUDA choice), nor the reverse.
+    Ignore staging folders and CUDA cache entries missing required libraries.
     A runtime placed in the folder by hand (not a llama-<tag>-<variant> folder) is still accepted."""
     system = system or platform.system()
     env = os.environ.get("OPOS_LLAMA_SERVER")
     if env and Path(env).is_file():
         return Path(env)
     if runtime_dir.is_dir():
-        hits = sorted(h for name in _llama_server_names(system) for h in runtime_dir.rglob(name))
+        hits = []
+        for binary in _llama_binaries(runtime_dir, system, skip_staging=True):
+            root = runtime_dir / binary.relative_to(runtime_dir).parts[0]
+            if _has_cuda_libraries(root, _runtime_variant(runtime_dir, binary)):
+                hits.append(binary)
         if gpu is not None:
             try:
                 suffix = llama_asset(system or platform.system(), machine or platform.machine(), gpu)[0]
@@ -1373,11 +1417,11 @@ def find_llama_server(runtime_dir: Path, which=shutil.which, gpu=None, system=No
             return hits[-1]
     bundled = RESOURCES / "bundled" / "llama"
     if bundled.is_dir():
-        hits = sorted(h for name in _llama_server_names(system) for h in bundled.rglob(name))
+        hits = _llama_binaries(bundled, system)
         if hits:
             ensure_exec(bundled)
             return hits[-1]
-    path = which("llama-server")
+    path = (shutil.which if which is None else which)("llama-server")
     return Path(path) if path else None
 
 
@@ -1390,6 +1434,8 @@ def library_dirs(binary: Path, extra_roots=()):
         if not root.is_dir():
             continue
         for candidate in [root, *[p for p in root.iterdir() if p.is_dir()]]:
+            if candidate.name.startswith(".unpack-"):
+                continue
             try:
                 names = os.listdir(candidate)
             except OSError:
@@ -1506,8 +1552,8 @@ def ensure_bundled_llama_archives(runtime_dir: Path, gpu, system=None, machine=N
     """Unpack the matching bundled llama.cpp archives into runtime_dir. Return llama-server or None.
 
     None means this program does not carry a complete archive set for this GPU (run from source,
-    or a CUDA 12.4 Windows driver). Raises RuntimeError when an archive is present but fails its
-    checksum, or unpacks without llama-server; it is never used in that case.
+    or a CUDA 12.4 Windows driver). Raises RuntimeError if an archive fails its checksum
+    or the extracted runtime lacks llama-server or required CUDA libraries.
     """
     system = system or platform.system()
     machine = machine or platform.machine()
@@ -1525,25 +1571,79 @@ def ensure_bundled_llama_archives(runtime_dir: Path, gpu, system=None, machine=N
         if sha256_file(archive) != pin["sha256"]:
             raise RuntimeError(f"{name}: SHA-256 mismatch, not unpacked (not used)")
         archives.append(archive)
-    # Already unpacked from a previous start? Don't touch PATH or OPOS_LLAMA_SERVER here.
     found = find_llama_server(runtime_dir, which=lambda _: None, gpu=gpu, system=system, machine=machine)
     if found is not None:
         return found
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-    target = runtime_dir / f"llama-{LLAMA_TAG}-{re.sub(r'[.](tar[.]gz|zip)$', '', suffix)}"
-    staging = Path(tempfile.mkdtemp(prefix=".unpack-llama-", dir=runtime_dir))
-    try:
-        for archive in archives:
-            extract(archive, staging)
-        shutil.rmtree(target, ignore_errors=True)
-        staging.replace(target)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-    found = find_llama_server(runtime_dir, which=lambda _: None, gpu=gpu, system=system, machine=machine)
-    if found is None:
-        raise RuntimeError("bundled llama.cpp did not contain llama-server")
-    ensure_exec(target)
-    return found
+    variant = re.sub(r"[.](tar[.]gz|zip)$", "", suffix)
+    target = runtime_dir / f"llama-{LLAMA_TAG}-{variant}"
+    return _install_llama_runtime(target, variant, system, lambda: iter(archives), bundled=True)
+
+
+@contextmanager
+def _runtime_install_lock(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+
+            waiting = False
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno != errno.EACCES:
+                        raise
+                    if not waiting:
+                        say("Waiting for another llama.cpp install to finish.")
+                        waiting = True
+                    time.sleep(0.1)
+            try:
+                yield
+            finally:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                say("Waiting for another llama.cpp install to finish.")
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            yield
+
+
+def _install_llama_runtime(target: Path, variant, system, archives, *, bundled=False):
+    with _runtime_install_lock(target.with_name(f".llama-{variant}.lock")):
+        staging = target.with_name(f".unpack-{target.name}")
+        if staging.exists():
+            shutil.rmtree(staging)
+        binaries = _llama_binaries(target, system)
+        if binaries and _has_cuda_libraries(target, variant):
+            return binaries[-1]
+        used_archives = []
+        source = "bundled llama.cpp" if bundled else "llama.cpp download"
+        try:
+            for archive in archives():
+                extract(archive, staging)
+                used_archives.append(archive)
+            binaries = _llama_binaries(staging, system)
+            if not binaries:
+                raise RuntimeError(f"{source} did not contain llama-server")
+            if not _has_cuda_libraries(staging, variant):
+                raise RuntimeError(f"{source} did not contain the required CUDA libraries")
+            if bundled:
+                ensure_exec(staging)
+            if target.exists():
+                shutil.rmtree(target)
+            staging.replace(target)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+        if not bundled:
+            for archive in used_archives:
+                archive.unlink(missing_ok=True)
+                _sidecar(archive).unlink(missing_ok=True)
+        return target / binaries[-1].relative_to(staging)
 
 
 def ensure_llama_server(runtime_dir: Path, gpu, system=None, machine=None, allow_download=True):
@@ -1561,22 +1661,19 @@ def ensure_llama_server(runtime_dir: Path, gpu, system=None, machine=None, allow
         return bundled
     if not allow_download:
         raise RuntimeError("llama-server not found and downloads are disabled")
-    suffix, cudart = llama_asset(system, machine, gpu)
-    target = runtime_dir / f"llama-{LLAMA_TAG}-{re.sub(r'[.](tar[.]gz|zip)$', '', suffix)}"
-    names = [f"llama-{LLAMA_TAG}-bin-{suffix}"] + ([cudart.format(tag=LLAMA_TAG)] if cudart else [])
-    for name in names:
-        pin = pins.LLAMA.get(name)
-        if not pin:
-            raise RuntimeError(f"{name}: no pinned checksum for this platform; use OPOS_LLAMA_SERVER")
-        archive = download(GITHUB_RELEASE.format(tag=LLAMA_TAG, name=name), runtime_dir / name, name,
+    suffix = llama_asset(system, machine, gpu)[0]
+    variant = re.sub(r"[.](tar[.]gz|zip)$", "", suffix)
+    target = runtime_dir / f"llama-{LLAMA_TAG}-{variant}"
+
+    def archives():
+        for name in llama_archive_names(system, machine, gpu):
+            pin = pins.LLAMA.get(name)
+            if not pin:
+                raise RuntimeError(f"{name}: no pinned checksum for this platform; use OPOS_LLAMA_SERVER")
+            yield download(GITHUB_RELEASE.format(tag=LLAMA_TAG, name=name), runtime_dir / name, name,
                            pin["sha256"], pin["size"])
-        extract(archive, target)
-        archive.unlink(missing_ok=True)
-        _sidecar(archive).unlink(missing_ok=True)
-    binary = find_llama_server(runtime_dir, gpu=gpu, system=system, machine=machine)
-    if binary is None:
-        raise RuntimeError("llama.cpp download did not contain llama-server")
-    return binary
+
+    return _install_llama_runtime(target, variant, system, archives)
 
 
 def extract(archive: Path, target: Path) -> None:
@@ -2435,9 +2532,8 @@ def choose_models(args, gpu, profile):
         local = profile_local_ok(profile, local)  # --model-path still lets you pick anything
     max_mb = None if args.budget_mb is not None else DEMO_MAX_MB
     catalog = profile_catalog(profile, "main")
-    # Offline / --no-download cannot fetch the catalog. If any scanned local exists,
-    # pass an empty catalog so pick_model will not prefer a download over that file.
-    if _offline_choice(args) and local:
+    offline = _offline_choice(args)
+    if offline and local:
         catalog = ()
     choice, entry = pick_model(gpu["budget_mb"], local, catalog=catalog,
                                prefer=args.model_path, max_mb=max_mb)
@@ -2448,8 +2544,8 @@ def choose_models(args, gpu, profile):
     extras = []
     if gpu["backend"] != "cpu" and not args.no_extras:
         left = gpu["budget_mb"] - need_mb(entry["size_mb"])
-        for extra in pick_extras(left, model, local, catalog=profile_catalog(profile, "extra"),
-                                 limit=args.extras):
+        extra_catalog = () if offline else profile_catalog(profile, "extra")
+        for extra in pick_extras(left, model, local, catalog=extra_catalog, limit=args.extras):
             extras.append({k: extra[k] for k in extra if k in keep + ("choice",)} |
                           {"need_mb": need_mb(extra["size_mb"])})
     return model, extras
@@ -2682,6 +2778,8 @@ class Runtime:
                             lane["on_gpu"] = None
                     if self.lanes and self.lanes[0]["id"] == alias:
                         self.on_gpu, self.evidence = None, ["restarted; GPU use not measured"]
+                if self.fallback_plan is not None:
+                    self.fallback_plan.recovered(alias)
             self._notify({"lane": alias, "status": event["status"], "revision": self.revision})
 
     def _restart_owned(self, argv, **_options):
@@ -2788,7 +2886,7 @@ class Runtime:
                 return None
             attempt = lane_id, job.get("lease"), job["question"]
             if attempt in self.failure_attempts:
-                return self.fallback_plan.status(lane_id)
+                return self.fallback_plan.status(lane_id, job["question"])
             self.failure_attempts.add(attempt)
             offer = self.fallback_plan.record_failure(lane_id, job["question"], self.models[lane_id], reason)
             if offer is not None:
@@ -2798,14 +2896,15 @@ class Runtime:
                                           name="opos-model-fallback", daemon=True)
                 self.fallback_threads.append(thread)
                 thread.start()
-            return self.fallback_plan.status(lane_id)
+            return self.fallback_plan.status(lane_id, job["question"])
 
     def _fallback(self, lane_id, question, candidate):
         if self.stopping.is_set():
             with self.state_lock:
                 self.pending.discard(lane_id)
             return
-        key_file = new_server = new_pid = None
+        key_file = new_server = new_pid = released = server = old = None
+        file_check = False
         try:
             with self.lock:
                 server = next(s for s in self.servers if s.alias == lane_id)
@@ -2813,10 +2912,7 @@ class Runtime:
                 original = self.models[lane_id]
                 if not self._owns(server, old):
                     raise ValueError("Refusing an unowned fallback target")
-                # Release the slot before slow work; other watchdog slots and
-                # phone lane readers continue while this one recovers.
-                if self.watchdog is not None:
-                    self.watchdog.release(server)
+            file_check = True
             row = self.catalog_entries[candidate.name]
             allow_download = not (self.args.no_download or is_offline())
             path = candidate.path
@@ -2825,8 +2921,14 @@ class Runtime:
             if (not path.is_file() or path.stat().st_size != candidate.size
                     or not verified_file(path, candidate.sha256)):
                 raise RuntimeError("Fallback file is missing or unverified")
-            if self.stopping.is_set():
-                raise RuntimeError("Runtime stopping")
+            file_check = False
+            with self.lock:
+                if self.stopping.is_set():
+                    raise RuntimeError("Runtime stopping")
+                if not self._owns(server, old):
+                    raise ValueError("Refusing an unowned fallback target")
+                if self.watchdog is not None:
+                    released = self.watchdog.release(server)
             server.stop(quiet=True)
             from gpu_link_health import port_available
             if not port_available(server.port, allowed_ports=frozenset(self.launches)):
@@ -2841,28 +2943,32 @@ class Runtime:
             new_server = LaunchedServer(child, server.port, old["log_path"], lane_id)
             if not wait_healthy(new_server, cancelled=self.stopping.is_set):
                 raise RuntimeError("Fallback model did not become ready")
-            if self.stopping.is_set():
-                raise RuntimeError("Runtime stopping")
             canonical = list(command)
             canonical[canonical.index("--api-key-file") + 1] = old["argv"][old["argv"].index("--api-key-file") + 1]
             child.args = canonical
             record = dict(old, argv=tuple(canonical), model_path=path, size=candidate.size,
                           process=child, pid=child.pid)
+            shown = display_model_label(candidate.name)
+            fallback_label = (shown if shown != candidate.name else
+                              f"{_fallback_label_part(shown)} (fallback for "
+                              f"{_fallback_label_part(display_model_label(original.name))})")
+            maker = display_maker(candidate.name, maker_of(candidate.name))
+            with self.state_lock:
+                lane = next(lane for lane in self.lanes if lane["id"] == lane_id)
             with self.lock:
+                if self.stopping.is_set():
+                    raise RuntimeError("Runtime stopping")
                 server.process, server.launch = child, record
-                self.launches[server.port] = record
                 if self.watchdog is not None:
                     self.watchdog.adopt(server, dict(record["options"], env=record["env"]))
+                    released = None
+                self.launches[server.port] = record
+                new_server = None
             with self.state_lock:
+                self.fallback_plan.adopted(lane_id)
                 self.models[lane_id] = candidate
-                lane = next(lane for lane in self.lanes if lane["id"] == lane_id)
                 replaced = lane.get("label")
-                shown = display_model_label(candidate.name)
-                fallback_label = (shown if shown != candidate.name else
-                                  f"{candidate.name[:23]} (fallback for {display_model_label(original.name)[:23]})")
-                lane.update(label=fallback_label,
-                            maker=display_maker(candidate.name, maker_of(candidate.name)),
-                            size_mb=candidate.size >> 20, on_gpu=None)
+                lane.update(label=fallback_label, maker=maker, size_mb=candidate.size >> 20, on_gpu=None)
                 if self.lanes[0]["id"] == lane_id:
                     lane["lead_label"] = lane["label"]
                     self.on_gpu, self.evidence = None, ["fallback GPU use not measured"]
@@ -2874,8 +2980,22 @@ class Runtime:
         except (OSError, ValueError, RuntimeError, KeyError, StopIteration, subprocess.SubprocessError):
             if new_server is not None:
                 self._cleanup_child(new_server, new_pid)
-            self.fallback_plan.record_failure(lane_id, question, candidate, "model_start")
-            self._notify({"lane": lane_id, "status": "fallback_failed", "revision": self.revision})
+            event = {"lane": lane_id, "status": "fallback_failed", "revision": self.revision}
+            if file_check:
+                event["reason"] = "file"
+            try:
+                with self.lock:
+                    running = (not self.stopping.is_set() and old is not None
+                               and self._owns(server, old) and server.process.poll() is None)
+                    self.fallback_plan.replacement_failed(lane_id, question, original_running=running)
+                    if released is not None:
+                        server.process, server.launch = released.process, old
+                        if not self.stopping.is_set():
+                            self.watchdog.restore(released)
+                    self._notify(event)
+            except ValueError:
+                self._notify(event)
+                self._notify(dict(event, status="supervisor_error", reason="restore"))
         finally:
             if key_file is not None:
                 shutil.rmtree(key_file.parent, ignore_errors=True)
@@ -3286,10 +3406,19 @@ def run(args) -> int:
             say(info["gpu"]["note"])
         rt = start_runtime(args, info)
         if args.no_phone:
-            say("Models ready. Phone link is off. Press Ctrl-C to stop.")
             stop = threading.Event()
             for sig in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(sig, lambda *_: stop.set())
+
+            def log_restart(event):
+                if event["status"] == "restarted":
+                    for server in rt.servers:
+                        if server.alias == event["lane"]:
+                            say(model_restart_line(server.process.pid, server.port))
+                            break
+
+            rt.listen(log_restart)
+            say(NO_PHONE_READY)
             stop.wait()
             code = 0
         else:

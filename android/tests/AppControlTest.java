@@ -186,6 +186,11 @@ public final class AppControlTest {
         check(strings.contains("<string name=\"pairing_key_missing_paired\">Plug the phone into the "
                 + "paired computer with the companion running, then try again.</string>"),
                 "paired missing-key message");
+        for (String name : new String[]{"pairing_key_missing", "pairing_key_missing_paired"}) {
+            int start = strings.indexOf("name=\"" + name + "\"");
+            String text = strings.substring(start, strings.indexOf("</string>", start));
+            check(!text.contains("PC") && !text.contains("Mac"), name + " names no computer type");
+        }
         equal(R.string.pairing_key_missing_paired, AppControl.keyMissingMessage(true));
         equal(R.string.pairing_key_missing, AppControl.keyMissingMessage(false));
         check(activity.contains("throw new ControlKeyMissing(pcPairedIn(current));"),

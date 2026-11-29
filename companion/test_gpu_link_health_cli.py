@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """CLI configuration, receipts and ownership lifecycle using fakes only."""
 import contextlib
-import hashlib
 import io
 import json
 import os

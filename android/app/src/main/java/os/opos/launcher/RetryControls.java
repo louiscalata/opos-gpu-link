@@ -1,5 +1,8 @@
 package os.opos.launcher;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Keeps on-phone Retry available while an independent computer lane has lost its cable. */
 final class RetryControls {
     private RetryControls() {}
@@ -10,8 +13,16 @@ final class RetryControls {
                 && (!PaneKeys.pc(pane) || !Boolean.FALSE.equals(cableConnected));
     }
 
-    /** Names Retry only while a selected lane with no answer ID keeps the page-level Retry shown. */
-    static int missingAnswerMessage(boolean selectedLaneMissing) {
-        return selectedLaneMissing ? R.string.answer_id_missing : R.string.answer_id_missing_no_retry;
+    /** The page-level Retry acts on the lanes that can be retried and are turned on. */
+    static List<String> pageRetryLanes(List<String> selected, List<String> retryable) {
+        List<String> lanes = new ArrayList<>(retryable);
+        lanes.retainAll(selected);
+        return lanes;
+    }
+
+    /** Names Retry only while the page-level Retry acts on a lane with no answer ID. */
+    static int missingAnswerMessage(List<String> selected, List<String> missing) {
+        return pageRetryLanes(selected, missing).isEmpty()
+                ? R.string.answer_id_missing_no_retry : R.string.answer_id_missing;
     }
 }
