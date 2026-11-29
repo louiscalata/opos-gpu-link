@@ -183,30 +183,19 @@ public final class CoverScreenPolicyTest {
     }
 
     private static void retrySizes() {
-        // Cover Retry is larger than the inner control. Buttons are created before
-        // coverMode is known (assumed false), so they must be measured again after
-        // applyScreenSize() sets coverMode.
-        eq(Space.S, CoverScreenPolicy.laneRetryVerticalPaddingDp(false));
-        eq(Space.M, CoverScreenPolicy.laneRetryVerticalPaddingDp(true));
-        eq(CoverScreenPolicy.MIN_ACTION_ROW_DP, CoverScreenPolicy.laneRetryMinHeightDp(false));
-        eq(CoverScreenPolicy.COVER_RETRY_MIN_DP, CoverScreenPolicy.laneRetryMinHeightDp(true));
-        check(CoverScreenPolicy.COVER_RETRY_MIN_DP >= CoverScreenPolicy.MIN_ACTION_ROW_DP);
-        check(CoverScreenPolicy.COVER_RETRY_MIN_DP >= 48);
-        check(CoverScreenPolicy.laneRetryMinHeightDp(false)
-                != CoverScreenPolicy.laneRetryMinHeightDp(true));
-        // Inner padding used to be 0; it is now Space.S so the inner control also
-        // has vertical room. The 48 dp floor still holds at default type size.
-        eq(8, Space.S);
-        eq(12, Space.M);
+        // Named constants, then the cover/inner mapping. Construction uses the
+        // inner (false) values, so cover buttons must be measured again after
+        // coverMode is set; RetryTypographyTest checks that wiring.
         eq(48, CoverScreenPolicy.MIN_ACTION_ROW_DP);
         eq(52, CoverScreenPolicy.COVER_RETRY_MIN_DP);
+        check(CoverScreenPolicy.COVER_RETRY_MIN_DP > CoverScreenPolicy.MIN_ACTION_ROW_DP);
         for (CoverScreenPolicy.Mode mode : CoverScreenPolicy.Mode.values()) {
             boolean cover = CoverScreenPolicy.cover(mode);
-            eq(CoverScreenPolicy.laneRetryVerticalPaddingDp(cover),
-                    cover ? Space.M : Space.S);
-            eq(CoverScreenPolicy.laneRetryMinHeightDp(cover),
-                    cover ? CoverScreenPolicy.COVER_RETRY_MIN_DP
-                            : CoverScreenPolicy.MIN_ACTION_ROW_DP);
+            eq(cover ? Space.M : Space.S,
+                    CoverScreenPolicy.laneRetryVerticalPaddingDp(cover));
+            eq(cover ? CoverScreenPolicy.COVER_RETRY_MIN_DP
+                            : CoverScreenPolicy.MIN_ACTION_ROW_DP,
+                    CoverScreenPolicy.laneRetryMinHeightDp(cover));
         }
     }
 

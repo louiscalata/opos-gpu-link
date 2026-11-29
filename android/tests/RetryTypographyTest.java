@@ -29,6 +29,20 @@ public final class RetryTypographyTest {
         require(lane, "button.setSingleLine(false)");
         require(lane, "button.setEllipsize(null)");
         require(lane, "LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT");
+        // Wiring for the #190 cover-mode init-order fix: buttons are built before
+        // coverMode is set, so applyScreenSize() must measure them again, and
+        // applyLaneRetryMetrics must take padding and min height from CoverScreenPolicy.
+        String apply = section(activity, "private void applyScreenSize(",
+                "/** On a short inner screen");
+        require(apply, "for (Button laneRetry : laneRetryButtons.values()) applyLaneRetryMetrics(laneRetry)");
+        String metrics = section(activity, "private void applyLaneRetryMetrics(Button button)",
+                "private void addLaneRetryButton(");
+        require(metrics, "typography.retry(button)");
+        require(metrics, "dp(CoverScreenPolicy.laneRetryVerticalPaddingDp(coverMode))");
+        require(metrics, "button.setPadding(dp(Space.S), verticalPadding, dp(Space.S), verticalPadding)");
+        require(metrics, "dp(CoverScreenPolicy.laneRetryMinHeightDp(coverMode))");
+        require(metrics, "button.setMinHeight(minHeight)");
+        require(metrics, "button.setMinimumHeight(minHeight)");
         String outline = section(activity, "private Button outlineButton(",
                 "private LinearLayout pageBar(");
         require(outline, "button.setMinHeight(dp(48))");
