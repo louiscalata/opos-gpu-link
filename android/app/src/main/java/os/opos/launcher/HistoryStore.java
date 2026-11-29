@@ -155,7 +155,7 @@ final class HistoryStore {
             Issue issue = decode(bytes);
             return id.equals(issue.id) ? issue : null;
         } catch (IllegalArgumentException | IOException ignored) {
-            // A damaged local record reads as missing, so it does not hide the remaining issues.
+            // A damaged local record reads as missing.
             return null;
         }
     }
