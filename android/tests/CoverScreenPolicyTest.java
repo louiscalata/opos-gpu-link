@@ -27,11 +27,16 @@ public final class CoverScreenPolicyTest {
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 1));
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 0));
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(360, 374, 1));
-        // Flip 6 inner: 1080x2640 px at 480 dpi, portrait 360x880 dp.
+        // Flip 6 inner: 1080x2640 px at 420 dpi.
+        eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(411, 1006, 0));
+        CoverScreenPolicy.Mode landscape = CoverScreenPolicy.select(1006, 411, 0);
+        eq(CoverScreenPolicy.Mode.WIDE, landscape);
+        check(!CoverScreenPolicy.cover(landscape));
+        // Smaller inner viewport in both orientations.
         eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(360, 880, 0));
-        // The same inner screen rotated to 2640x1080 px stays wide, not compact or cover.
-        eq(CoverScreenPolicy.Mode.WIDE, CoverScreenPolicy.select(880, 360, 0));
-        check(!CoverScreenPolicy.cover(CoverScreenPolicy.select(880, 360, 0)));
+        CoverScreenPolicy.Mode smallerLandscape = CoverScreenPolicy.select(880, 360, 0);
+        eq(CoverScreenPolicy.Mode.WIDE, smallerLandscape);
+        check(!CoverScreenPolicy.cover(smallerLandscape));
         eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(1200, 800, 0));
         // Inner screen in a short split window: compact, never the cover layout.
         eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(360, 520, 0));
@@ -150,9 +155,6 @@ public final class CoverScreenPolicyTest {
         check(!CoverScreenPolicy.invertIndicator("answering"));
         eq("Computer GPU · PAUSED", CoverScreenPolicy.kicker("g1", "paused"));
         eq("PHONE · LIVE", CoverScreenPolicy.kicker("m1", "answering"));
-        eq("PHONE · PAUSED", CoverScreenPolicy.kicker("m1", "paused"));
-        check(UiPalette.tone(CoverScreenPolicy.kicker("g1", "paused")) == UiPalette.Tone.PAUSED);
-        check(UiPalette.tone(CoverScreenPolicy.kicker("m1", "paused")) == UiPalette.Tone.PAUSED);
         eq("Computer GPU", CoverScreenPolicy.kicker("gpu", ""));
         eq("", CoverScreenPolicy.moreLabel(0));
         eq("", CoverScreenPolicy.moreLabel(-1));

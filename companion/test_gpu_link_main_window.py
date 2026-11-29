@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Main-window layout checks without opening a display or contacting a phone."""
 
+import http.client
 import threading
 import time
 import unittest
@@ -493,6 +494,35 @@ class MainWindowTests(unittest.TestCase):
         self.assertEqual(len(threads), 1)
         self.assertIsNot(threads[0], threading.current_thread())
         self.assertEqual(root.scheduled[-1][0], 1000)
+
+    def test_http_error_during_phone_greeting_retries_and_reschedules_tick(self):
+        app, root, _ = self.window_app()
+        app.clock = lambda: 10
+        app.args.label = "MacBook"
+        with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                patch.object(app.bridge, "create_forward", return_value=18767), \
+                patch.object(app.bridge, "remove_own_forward") as remove, \
+                patch.object(app.keys, "load", return_value=None), \
+                patch.object(link.PC, "hello", side_effect=http.client.BadStatusLine("bad reply")):
+            app.tick()
+        remove.assert_called_once_with()
+        self.assertEqual(app.next_try, 13)
+        self.assertIn("Phone service unavailable", app.status.get())
+        self.assertEqual(root.scheduled, [(1000, app.tick)])
+
+    def test_http_error_during_model_advertisement_reschedules_tick(self):
+        app, root, _ = self.window_app()
+        app.guard_refresh = threading.Event()
+        app.guard_refresh.set()
+        app.guard_sent_revision = 0
+        app.guard_wanted_revision = 1
+        app.worker_stop = threading.Event()
+        with patch.object(app, "guard_advertise", create=True,
+                          side_effect=http.client.BadStatusLine("bad reply")), \
+                patch.object(app, "_window_liveness", return_value=None):
+            app.tick()
+        self.assertTrue(app.worker_stop.is_set())
+        self.assertEqual(root.scheduled, [(100, app.tick)])
 
     def test_finished_model_check_uses_the_background_usb_result(self):
         app, _, _ = self.window_app()

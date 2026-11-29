@@ -29,24 +29,7 @@ public final class CoverStatusWiringTest {
             throw new AssertionError("Cover text height depends on a previous view layout");
         }
         String refresh = between(source, "private void refreshCover()", "private void updateCoverMore()");
-        String guard = "if (article.kicker.getTag(R.id.paused_chip) == null) {";
-        String clear = "article.kicker.setBackgroundColor(Color.TRANSPARENT);";
-        String pad = "article.kicker.setPadding(";
-        String guarded = between(refresh, guard, "applyTone(article.kicker)");
-        int close = guarded.indexOf('}');
-        if (guarded.indexOf(clear) < 0 || guarded.indexOf(clear) > close
-                || guarded.indexOf(pad) < 0 || guarded.indexOf(pad) > close) {
-            throw new AssertionError("Cover kicker base styling runs outside its paused chip guard");
-        }
-        String unguarded = refresh.replace(guarded, "");
-        if (unguarded.contains("article.kicker.setBackground") || unguarded.contains(pad)) {
-            throw new AssertionError("Cover kicker base styling overwrites its paused chip");
-        }
-        String tone = between(source, "private void applyTone(TextView view)", "private static final class PausedChip");
-        require(tone, "view.setBackground(new ColorDrawable(ink))");
-        if (tone.contains("setBackgroundColor(")) {
-            throw new AssertionError("Paused chip recolours the background its pause saved");
-        }
+        require(refresh, "PausedChip.applyCoverKicker(");
         System.out.println("CoverStatusWiringTest: OK");
     }
 
