@@ -1,8 +1,11 @@
 package os.opos.launcher;
 
+import android.graphics.drawable.Drawable;
+import android.widget.TextView;
+
 /**
- * Host-testable rules for dragging a lane card onto Notes. Formatting and
- * hit-testing live here; Android drag plumbing stays in MainActivity.
+ * Host-testable rules for dragging a lane card onto Notes. Formatting,
+ * hit-testing and target colors live here; Android drag plumbing stays in MainActivity.
  */
 final class NotesDrop {
     /** About one second, longer than a tap and the usual 400–500 ms long-press. */
@@ -14,6 +17,16 @@ final class NotesDrop {
     /** Drag-to-Notes is offered whenever the Notes tab is on screen. */
     static boolean available(boolean notesVisible) {
         return notesVisible;
+    }
+
+    static boolean accepts(boolean notesVisible, boolean plainText) {
+        return available(notesVisible) && plainText;
+    }
+
+    /** The cover target sits outside the recolored page, so its text and fill change together. */
+    static void styleCoverTarget(TextView target, int ink, Drawable background) {
+        target.setTextColor(ink);
+        target.setBackground(background);
     }
 
     static boolean isDropOnNotes(int x, int y, int left, int top, int right, int bottom) {

@@ -350,6 +350,7 @@ public final class MainActivity extends Activity {
     private int coverPinnedSummaryPx = -1;
     private Button pendingCoverRetryReveal;
     private String coverCancelledAnswerId = "";
+    private boolean coverRetryFitsAboveDock;
     private boolean dockFocusRestorePending;
     private int dockFocusRestoreVersion;
     private List<String> coverShown = new ArrayList<>();
@@ -743,10 +744,12 @@ public final class MainActivity extends Activity {
         int heatHeight = HeatMeter.known(heatStatus) ? coverTextHeight(heatMeter, 1) : 0;
         essential += oneLineStatus;
         boolean retryVisible = false;
+        int retryHeight = dp(CoverScreenPolicy.COVER_RETRY_MIN_DP);
         for (String pane : mountedPanes) {
             Button retry = laneRetryButtons.get(pane);
             if (retry != null && retry.getVisibility() == View.VISIBLE) {
                 retryVisible = true;
+                retryHeight = Math.max(retryHeight, retry.getHeight());
                 break;
             }
         }
@@ -771,7 +774,7 @@ public final class MainActivity extends Activity {
             return;
         }
         int dockChrome = compactImeVisible || coverCompactMasthead ? essential : fullChrome;
-        updateCoverDock(available, dockChrome, laneMin);
+        updateCoverDock(available, dockChrome, laneMin, retryHeight);
         CoverScreenPolicy.Chrome chrome = CoverScreenPolicy.chromeForSpace(
                 available - collapsedDockReserve(), essential + laneMin, statusExtra, heatHeight);
         status.setVisibility(View.VISIBLE);
@@ -967,10 +970,8 @@ public final class MainActivity extends Activity {
             PaneViews article = paneViews.get(pane);
             if (article == null) continue;
             String state = states.get(pane);
-            setIfChanged(article.kicker, CoverScreenPolicy.kicker(pane, state));
-            applyTone(article.kicker);
-            article.kicker.setBackgroundColor(Color.TRANSPARENT);
-            article.kicker.setPadding(dp(Space.S), dp(Space.XS), dp(Space.S), dp(Space.XS));
+            PausedChip.applyCoverKicker(article.kicker, CoverScreenPolicy.kicker(pane, state),
+                    palette, dp(Space.S), dp(Space.XS));
         }
         updateCoverMore();
     }
@@ -7506,49 +7507,7 @@ public final class MainActivity extends Activity {
     }
 
     private void applyTone(TextView view) {
-        if (view == null) return;
-        UiPalette.Tone tone = UiPalette.tone(view.getText());
-        boolean paused = tone == UiPalette.Tone.PAUSED;
-        Object saved = view.getTag(R.id.paused_chip);
-        if (paused && !(saved instanceof PausedChip)) {
-            // A paused line is an inverted chip (paper on ink), readable from the back row.
-            // The view's own padding and background come back when the pause ends.
-            view.setTag(R.id.paused_chip, new PausedChip(view));
-            view.setPadding(view.getPaddingLeft() + dp(Space.S), view.getPaddingTop(),
-                    view.getPaddingRight() + dp(Space.S), view.getPaddingBottom());
-        } else if (!paused && saved instanceof PausedChip) {
-            ((PausedChip) saved).restore(view);
-            view.setTag(R.id.paused_chip, null);
-        }
-        if (paused) {
-            int ink = parseHex(palette.ink());
-            if (!(view.getBackground() instanceof android.graphics.drawable.ColorDrawable)
-                    || ((android.graphics.drawable.ColorDrawable) view.getBackground()).getColor() != ink) {
-                view.setBackgroundColor(ink);
-            }
-        }
-        view.setTextColor(parseHex(paused ? palette.paper() : palette.colorForTone(tone)));
-    }
-
-    /** What a status view looked like before it became a paused chip. */
-    private static final class PausedChip {
-        final int left, top, right, bottom;
-        /** Status lines have no background of their own today; any other is kept as is. */
-        final android.graphics.drawable.Drawable background;
-
-        PausedChip(TextView view) {
-            left = view.getPaddingLeft();
-            top = view.getPaddingTop();
-            right = view.getPaddingRight();
-            bottom = view.getPaddingBottom();
-            background = view.getBackground();
-        }
-
-        void restore(TextView view) {
-            // Background first: a drawable with its own padding would overwrite ours.
-            view.setBackground(background);
-            view.setPadding(left, top, right, bottom);
-        }
+        if (view != null) PausedChip.apply(view, palette, dp(Space.S));
     }
 
     private void applyErrorView() {
@@ -8017,10 +7976,16 @@ public final class MainActivity extends Activity {
                 && bottomDock.getParent() == resultsContent;
     }
 
-    private void updateCoverDock(int available, int chrome, int laneMin) {
+    private boolean coverRetryAboveDock() {
+        return !coverCancelledAnswerId.isEmpty() && coverRetryFitsAboveDock;
+    }
+
+    private void updateCoverDock(int available, int chrome, int laneMin, int retryHeight) {
         if (bottomDock == null || summaryCard.getParent() != bottomDock) return;
         int summaryHeight = CoverScreenPolicy.pinnedSummaryHeight(available, chrome, laneMin,
                 notesCollapsedH(), summaryMinPx(), dp(NotesSheet.SUMMARY_MAX_COVER_DP));
+        coverRetryFitsAboveDock = CoverScreenPolicy.retryFitsAboveDock(available, chrome,
+                notesCollapsedH(), summaryMinPx(), retryHeight);
         boolean pinChanged = coverPinnedSummaryPx != summaryHeight;
         coverPinnedSummaryPx = summaryHeight;
         boolean capChanged = summaryCard.getLayoutParams().height != summaryCapPx();
@@ -8042,7 +8007,7 @@ public final class MainActivity extends Activity {
         }
         boolean inline = CoverScreenPolicy.inlineDock(coverPinnedSummaryPx,
                 notesSheetState != NotesSheet.State.COLLAPSED || notesBodyVisible,
-                !coverCancelledAnswerId.isEmpty());
+                coverRetryAboveDock());
         ViewGroup parent = inline ? resultsContent : notesOverlayHost();
         if (bottomDock.getParent() == parent) return false;
         View focused = findDockAccessibilityFocus(bottomDock);
@@ -8146,7 +8111,7 @@ public final class MainActivity extends Activity {
         int maximum = dp(NotesSheet.summaryMaxDp(coverMode, landscapeLayout, summaryExpanded));
         return coverMode ? CoverScreenPolicy.summaryCapPx(
                 coverPinnedSummaryPx, summaryMinPx(), maximum,
-                !coverCancelledAnswerId.isEmpty()) : maximum;
+                coverRetryAboveDock()) : maximum;
     }
 
     private int summaryMinPx() {
@@ -8430,10 +8395,6 @@ public final class MainActivity extends Activity {
         float radius = dp(10);
         tab.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
         return tab;
-    }
-
-    private GradientDrawable coverNotesDropDrawable(boolean highlight) {
-        return folderTabDrawable(highlight, true);
     }
 
     private void updateNotesTab() {
@@ -8793,7 +8754,6 @@ public final class MainActivity extends Activity {
             coverNotesDropTarget.setGravity(Gravity.CENTER);
             coverNotesDropTarget.setPadding(dp(Space.L), 0, dp(Space.L), 0);
             coverNotesDropTarget.setMinimumHeight(notesCollapsedH());
-            coverNotesDropTarget.setBackground(coverNotesDropDrawable(false));
             coverNotesDropTarget.setOnDragListener(notesTargetListener());
             coverNotesDropTarget.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             notesOverlayHost().addView(coverNotesDropTarget);
@@ -8803,6 +8763,7 @@ public final class MainActivity extends Activity {
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         params.setMargins(insetLeft, 0, insetRight, insetBottom);
         coverNotesDropTarget.setLayoutParams(params);
+        highlightNotesTarget(coverNotesDropTarget, false);
         coverNotesDropTarget.bringToFront();
         coverNotesDropTarget.setVisibility(View.VISIBLE);
     }
@@ -8836,10 +8797,15 @@ public final class MainActivity extends Activity {
         return (view, event) -> {
             switch (event.getAction()) {
                 case DragEvent.ACTION_DRAG_STARTED:
-                    boolean accept = NotesDrop.available(notesVisible())
-                            && event.getClipDescription() != null
-                            && event.getClipDescription().hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN);
-                    if (accept && view != coverNotesDropTarget) highlightNotesTarget(view, true);
+                    boolean accept = NotesDrop.accepts(notesVisible(),
+                            event.getClipDescription() != null && event.getClipDescription()
+                                    .hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN));
+                    if (view == coverNotesDropTarget) {
+                        // A view that rejects the start never receives ACTION_DRAG_ENDED.
+                        if (!accept) view.setVisibility(View.INVISIBLE);
+                    } else if (accept) {
+                        highlightNotesTarget(view, true);
+                    }
                     return accept;
                 case DragEvent.ACTION_DRAG_ENTERED:
                     highlightNotesTarget(view, true);
@@ -8869,7 +8835,8 @@ public final class MainActivity extends Activity {
 
     private void highlightNotesTarget(View target, boolean on) {
         if (target == coverNotesDropTarget) {
-            coverNotesDropTarget.setBackground(coverNotesDropDrawable(on));
+            NotesDrop.styleCoverTarget(coverNotesDropTarget, themeColor(R.color.newspaper_ink),
+                    folderTabDrawable(on, true));
             return;
         }
         if (notesTab != null) notesTab.setBackground(landscapeLayout

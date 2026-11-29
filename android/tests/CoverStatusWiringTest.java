@@ -30,7 +30,7 @@ public final class CoverStatusWiringTest {
         }
         before(cover, "for (String pane : mountedPanes)", "retry.getVisibility() == View.VISIBLE");
         before(cover, "retryVisible = true", "CoverScreenPolicy.resultsMinDp(retryVisible)");
-        before(cover, "updateCoverDock(available, dockChrome, laneMin)",
+        before(cover, "updateCoverDock(available, dockChrome, laneMin, retryHeight)",
                 "resultsScroll.post(this::revealCoverRetry)");
         require(cover, "if (!retry.isShown() || coverCancelledAnswerId.isEmpty())");
         require(cover, "addOnGlobalLayoutListener(this::applyCoverSpacePolicy)");
@@ -76,6 +76,14 @@ public final class CoverStatusWiringTest {
         before(snapshot, "if (TextUtils.isEmpty(latestQuestion)) {",
                 "revealSubmittedQuestion = false;\n            setIfChanged(question, \"\")");
         notesDock(source);
+        String refresh = between(source, "private void refreshCover()", "private void updateCoverMore()");
+        String update = "PausedChip.applyCoverKicker(article.kicker, CoverScreenPolicy.kicker(pane, state),";
+        require(refresh, update);
+        String afterUpdate = refresh.substring(refresh.indexOf(update) + update.length());
+        int end = afterUpdate.indexOf(");");
+        if (end < 0 || afterUpdate.substring(end + 2).contains("article.kicker")) {
+            throw new AssertionError("Cover refresh changes the kicker after applying its final style");
+        }
         System.out.println("CoverStatusWiringTest: OK");
     }
 
@@ -83,7 +91,7 @@ public final class CoverStatusWiringTest {
         String move = between(source, "private boolean updateCoverDockParent(",
                 "private static View findDockAccessibilityFocus(");
         require(move, "CoverScreenPolicy.inlineDock(");
-        require(move, "!coverCancelledAnswerId.isEmpty()");
+        require(move, "coverRetryAboveDock()");
         before(move, "notesSheetVelocity != null", "detach(bottomDock)");
         before(move, "findDockAccessibilityFocus(bottomDock)", "detach(bottomDock)");
         before(move, "parent.addView(bottomDock", "restoreDockAccessibilityFocus(focusTargets)");
@@ -106,6 +114,10 @@ public final class CoverStatusWiringTest {
                 "private void highlightNotesTarget(");
         require(drop, "appendToNotes(text.toString())");
         require(drop, "if (view == coverNotesDropTarget) view.setVisibility(View.INVISIBLE)");
+        before(drop, "if (view == coverNotesDropTarget) {",
+                "if (!accept) view.setVisibility(View.INVISIBLE);");
+        before(drag, "highlightNotesTarget(coverNotesDropTarget, false)",
+                "coverNotesDropTarget.setVisibility(View.VISIBLE)");
     }
 
     private static void before(String source, String first, String second) {

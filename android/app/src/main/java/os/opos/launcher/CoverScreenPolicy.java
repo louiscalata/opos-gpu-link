@@ -190,8 +190,14 @@ final class CoverScreenPolicy {
         return retryVisible ? LANE_WITH_RETRY_MIN_DP : LaneCardLayout.MIN_LANE_DP;
     }
 
-    static boolean inlineDock(int pinnedSummaryPx, boolean notesOpen, boolean stoppedRetry) {
-        return pinnedSummaryPx == 0 && !notesOpen && !stoppedRetry;
+    static boolean inlineDock(int pinnedSummaryPx, boolean notesOpen, boolean retryAboveDock) {
+        return pinnedSummaryPx == 0 && !notesOpen && !retryAboveDock;
+    }
+
+    /** The collapsed dock may cover a stopped lane only while the whole Retry button fits above it. */
+    static boolean retryFitsAboveDock(int availablePx, int chromePx, int notesPx,
+                                      int summaryMinPx, int retryPx) {
+        return availablePx - chromePx - notesPx - summaryMinPx >= retryPx;
     }
 
     static boolean allowPageAnchorRestore(boolean cover, boolean stoppedRetry,
@@ -211,9 +217,9 @@ final class CoverScreenPolicy {
     }
 
     static int summaryCapPx(int pinnedSummaryPx, int minimumPx, int maximumPx,
-                            boolean stoppedRetry) {
+                            boolean retryAboveDock) {
         if (pinnedSummaryPx > 0) return pinnedSummaryPx;
-        return pinnedSummaryPx == 0 && stoppedRetry ? minimumPx : maximumPx;
+        return pinnedSummaryPx == 0 && retryAboveDock ? minimumPx : maximumPx;
     }
 
     /** The overlay dock covers everything below its top, measured from the results top. */

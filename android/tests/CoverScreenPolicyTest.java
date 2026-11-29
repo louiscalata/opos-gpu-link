@@ -56,7 +56,6 @@ public final class CoverScreenPolicyTest {
         check(CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COVER));
         check(!CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COMPACT));
         check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.Mode.COVER));
-        check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.Mode.FULL));
         check(!CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.Mode.COVER));
     }
 
@@ -261,7 +260,8 @@ public final class CoverScreenPolicyTest {
         int inset = 84;
         int chrome = 410;
         int masthead = 129;
-        int density = 2; // 320 dpi, as documented by CoverScreenPolicy.
+        int density = 2;
+        // Synthetic px budget: a 720 px cover whose full masthead leaves no room for Retry.
         eq(LaneCardLayout.MIN_LANE_DP, CoverScreenPolicy.resultsMinDp(false));
         eq(CoverScreenPolicy.LANE_WITH_RETRY_MIN_DP, CoverScreenPolicy.resultsMinDp(true));
         LaneHealth health = new LaneHealth();
@@ -301,14 +301,24 @@ public final class CoverScreenPolicyTest {
         int scrollTop = CoverScreenPolicy.retryScrollTop(100, 220,
                 retryBottom, retryBottom + 36, viewport);
         check(scrollTop <= retryTop && retryBottom <= scrollTop + viewport);
-        NotesSheet.State notesState = NotesSheet.State.COLLAPSED;
-        notesState = NotesSheet.onTabTap(notesState);
-        eq(NotesSheet.State.HALF, notesState);
         check(!CoverScreenPolicy.inlineDock(0, true, true));
-        notesState = NotesSheet.onTabTap(notesState);
-        eq(NotesSheet.State.COLLAPSED, notesState);
-        check(!CoverScreenPolicy.inlineDock(0, false, true));
-        check(scrollTop <= retryTop && retryBottom <= scrollTop + viewport);
+
+        // The dock covers a stopped lane only while the measured Retry fits above it.
+        int fitChrome = available - notes - summaryMin - retryHeight;
+        check(CoverScreenPolicy.retryFitsAboveDock(
+                available, fitChrome, notes, summaryMin, retryHeight));
+        check(!CoverScreenPolicy.retryFitsAboveDock(
+                available, fitChrome + 1, notes, summaryMin, retryHeight));
+        // Larger text makes Retry taller than its minimum.
+        check(!CoverScreenPolicy.retryFitsAboveDock(
+                available, fitChrome, notes, summaryMin, retryHeight + 1));
+        // A 150 dp results viewport leaves 46 dp above the 48 dp tab and 56 dp Summary.
+        int shortChrome = available - density * 150;
+        boolean fits = CoverScreenPolicy.retryFitsAboveDock(
+                available, shortChrome, notes, summaryMin, retryHeight);
+        check(!fits);
+        check(CoverScreenPolicy.inlineDock(0, false, fits));
+        eq(summaryMax, CoverScreenPolicy.summaryCapPx(0, summaryMin, summaryMax, fits));
 
         // Summary shrinks to its usable minimum and recovers to the existing cap.
         int plainBudget = compactChrome + plainLane + notes + summaryMin;

@@ -2,6 +2,10 @@ package os.opos.launcher;
 
 /** Host-only stand-in for the generated Android resource identifiers used by pure logic. */
 final class R {
+    static final class id {
+        static final int paused_chip = 0x7f010001;
+    }
+
     static final class string {
         static final int gpu_failed = 1;
         static final int phone_failed = 2;
