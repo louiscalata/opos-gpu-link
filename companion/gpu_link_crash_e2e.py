@@ -27,7 +27,7 @@ import urllib.request
 from pathlib import Path
 
 import gpu_link_autosetup as a
-from gpu_link_e2e import clear_receipt, stop_runtime
+from gpu_link_e2e import clear_receipt, stop_runtime, write_receipt
 from gpu_link_guard import garble_reason
 
 HERE = Path(__file__).resolve().parent
@@ -247,7 +247,11 @@ def part_b(args) -> dict:
 def main(argv=None) -> int:
     args = a.arguments(argv)
     out_path = args.receipt or Path("crash-e2e.json")
-    clear_receipt(out_path)
+    with clear_receipt(out_path) as receipt_file:
+        return _run(args, out_path, receipt_file)
+
+
+def _run(args, out_path, receipt_file) -> int:
     receipt = {"started": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "listeners_before": listeners()}
     receipt["A"] = part_a(args)
     time.sleep(2)
@@ -256,7 +260,7 @@ def main(argv=None) -> int:
     receipt["listeners_after"] = listeners()
     receipt["listeners_unchanged"] = receipt["listeners_before"] == receipt["listeners_after"]
     receipt["pass"] = bool(receipt["A"].get("pass") and receipt["B"].get("pass") and receipt["listeners_unchanged"])
-    out_path.write_text(json.dumps(receipt, indent=2, default=str))
+    write_receipt(out_path, receipt_file, receipt)
     print(json.dumps({k: v for k, v in receipt.items() if k not in ("listeners_before", "listeners_after")}, indent=2, default=str))
     return 0 if receipt["pass"] else 1
 

@@ -20,6 +20,7 @@ import os
 import platform
 import re
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -31,6 +32,7 @@ import gpu_link_autosetup as a
 from gpu_link_guard import garble_reason
 
 QUESTION = "Explain how a GPU renders a frame, step by step."
+INCOMPLETE_RECEIPT = b'{"gpu_link_receipt": "incomplete"}\n'
 
 
 def gpu_used_mb(gpu=None):
@@ -64,21 +66,52 @@ def is_receipt(data):
 
 
 def clear_receipt(path):
-    """Empty a previous receipt at `path`; refuse to change any other file.
-
-    The check and the truncation use one open file, so a path replaced in between is left alone."""
+    """Mark a checked receipt incomplete and return its open file for the run."""
     limit = 1 << 20
+    flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     try:
-        with path.open("r+b") as file:
-            data = file.read(limit + 1)
-            if data and (len(data) > limit or not is_receipt(data)):
-                raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
-            file.truncate(0)
-    except FileNotFoundError:
-        return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o600)
+            created = True
+        except FileExistsError:
+            fd = os.open(path, flags)
+            created = False
+        file = os.fdopen(fd, "r+b")
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path.is_symlink():
+                raise SystemExit(f"{path} must be a regular file without links. Choose another --receipt path.")
+            if not created:
+                data = file.read(limit + 1)
+                if data != INCOMPLETE_RECEIPT and (len(data) > limit or not is_receipt(data)):
+                    raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+            file.seek(0)
+            os.ftruncate(fd, 0)
+            file.write(INCOMPLETE_RECEIPT)
+            file.flush()
+        except BaseException:
+            file.close()
+            raise
+        return file
     except OSError as error:
-        raise SystemExit(f"Cannot access GPU Link receipt at {path}: {error.strerror or error}. "
+        raise SystemExit(f"Cannot prepare GPU Link receipt at {path}: {error.strerror or error}. "
                          "Choose another --receipt path.") from None
+
+
+def write_receipt(path, file, receipt):
+    try:
+        current = path.lstat()
+    except FileNotFoundError:
+        current = None
+    opened = os.fstat(file.fileno())
+    if (current is None or not stat.S_ISREG(current.st_mode) or opened.st_nlink != 1
+            or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
+        raise SystemExit(f"GPU Link receipt path changed during the run: {path}")
+    file.seek(0)
+    file.write(json.dumps(receipt, indent=2, default=str).encode())
+    file.truncate()
+    file.flush()
 
 
 def http_status(port, headers=None, path="/v1/models"):
@@ -219,7 +252,11 @@ def stop_runtime(rt, receipt) -> bool:
 
 def run(args) -> int:
     out_path = args.receipt or (args.data_dir / "receipts" / "e2e.json")
-    clear_receipt(out_path)
+    with clear_receipt(out_path) as receipt_file:
+        return _run(args, out_path, receipt_file)
+
+
+def _run(args, out_path, receipt_file) -> int:
     import opos_gpu_link as link
     args.own_server = True
     args.strict_ports = True
@@ -238,8 +275,7 @@ def run(args) -> int:
     except RuntimeError as error:
         receipt["backend"] = info["gpu"]["backend"]
         receipt.update({"pass": False, "failed_at": "start_runtime", "error": str(error)[:600]})
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(receipt, indent=2, default=str))
+        write_receipt(out_path, receipt_file, receipt)
         print(json.dumps(receipt, indent=2, default=str))
         return 2
     receipt["backend"] = info["gpu"]["backend"]
@@ -315,7 +351,6 @@ def run(args) -> int:
             and platform.system() == "Linux")
     )
     receipt["pass"] = bool(ok and shutdown_ok and (receipt["vram_released"] or vram_optional))
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(receipt, indent=2, default=str))
+    write_receipt(out_path, receipt_file, receipt)
     print(json.dumps(receipt, indent=2, default=str))
     return 0 if receipt["pass"] else 1
