@@ -48,14 +48,18 @@ final class PageScrollAnchor {
             expectedY = capturedY;
         }
 
-        int next(int scrollY, int anchoredY, int maxScroll, int headlineTop,
+        /** A layout pass, not the reader, moved the page from {@code oldY} to {@code y}. */
+        void layoutScrolled(int oldY, int y) {
+            if (oldY == expectedY) expectedY = y;
+        }
+
+        int next(int scrollY, int anchoredY, int headlineTop,
                  boolean cover, boolean headlineShown) {
             boolean reveal = revealHeadline && cover && headlineShown;
             boolean revealNow = first && reveal;
             boolean moved = scrollY != expectedY;
-            boolean layoutClamped = expectedY > maxScroll && scrollY == maxScroll;
             first = false;
-            if (moved && !revealNow && !layoutClamped) {
+            if (moved && !revealNow) {
                 expectedY = SKIP;
                 return SKIP;
             }

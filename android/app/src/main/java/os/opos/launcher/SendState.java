@@ -1,5 +1,9 @@
 package os.opos.launcher;
 
+/**
+ * Admits a Send only once its unresolved-ask marker is saved, and remembers the draft a failed
+ * save refused so its notice lasts until that draft is edited or sent.
+ */
 final class SendState {
     enum Decision { ADMITTED, ALREADY_UNRESOLVED, SAVE_FAILED }
 
@@ -16,27 +20,31 @@ final class SendState {
     interface Marker {
         boolean unresolved();
         boolean commitUnresolved();
-        void restore(boolean previous);
+        void clearUnresolved();
     }
 
-    private boolean notSent;
+    private String notSentDraft;
 
-    Decision admit(Marker marker) {
-        boolean previous = marker.unresolved();
-        if (previous) {
-            notSent = false;
-            return Decision.ALREADY_UNRESOLVED;
-        }
-        if (marker.commitUnresolved()) {
-            notSent = false;
-            return Decision.ADMITTED;
-        }
-        marker.restore(previous);
-        notSent = true;
+    Decision admit(Marker marker, String draft) {
+        notSentDraft = null;
+        if (marker.unresolved()) return Decision.ALREADY_UNRESOLVED;
+        if (marker.commitUnresolved()) return Decision.ADMITTED;
+        marker.clearUnresolved();
+        notSentDraft = draft;
         return Decision.SAVE_FAILED;
     }
 
-    boolean notSent() { return notSent; }
+    boolean notSent() { return notSentDraft != null; }
 
-    void restore(boolean saved) { notSent = saved; }
+    /** The draft whose Send was refused; null once it is edited or sent. */
+    String notSentDraft() { return notSentDraft; }
+
+    /** True when this edit ends the notice. */
+    boolean draftChanged(String draft) {
+        if (notSentDraft == null || notSentDraft.equals(draft)) return false;
+        notSentDraft = null;
+        return true;
+    }
+
+    void restore(String saved) { notSentDraft = saved; }
 }

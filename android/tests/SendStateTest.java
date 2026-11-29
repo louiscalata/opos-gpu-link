@@ -5,40 +5,54 @@ public final class SendStateTest {
         FakeMarker failed = new FakeMarker(false, false);
         SendState outgoing = new SendState();
         int[] posts = {0};
-        equal(SendState.Decision.SAVE_FAILED, attempt(outgoing, failed, posts));
+        equal(SendState.Decision.SAVE_FAILED, attempt(outgoing, failed, "Why is it hot?", posts));
         equal(0, posts[0]);
         equal(false, failed.value);
         equal(1, failed.commits);
-        equal(1, failed.restores);
+        equal(1, failed.clears);
         equal(true, outgoing.notSent());
 
+        // The notice follows the refused draft across a rebuilt activity.
         SendState replacement = new SendState();
-        replacement.restore(outgoing.notSent());
+        replacement.restore(outgoing.notSentDraft());
         equal(true, replacement.notSent());
+        equal(false, replacement.draftChanged("Why is it hot?"));
+        equal(true, replacement.notSent());
+
+        // Editing or emptying the draft ends the notice, once.
+        equal(true, replacement.draftChanged("Why is it hot today?"));
+        equal(false, replacement.notSent());
+        equal(false, replacement.draftChanged("Why is it hot?"));
+        equal(false, replacement.notSent());
+        SendState emptied = new SendState();
+        emptied.admit(new FakeMarker(false, false), "Why is it hot?");
+        equal(true, emptied.draftChanged(""));
+        equal(false, emptied.notSent());
+
+        // Try again has no draft of its own, so its refusal holds no notice.
+        SendState retry = new SendState();
+        equal(SendState.Decision.SAVE_FAILED,
+                attempt(retry, new FakeMarker(false, false), null, posts));
+        equal(0, posts[0]);
+        equal(false, retry.notSent());
+
+        SendState resent = new SendState();
+        resent.admit(new FakeMarker(false, false), "Why is it hot?");
         FakeMarker saved = new FakeMarker(false, true);
-        equal(SendState.Decision.ADMITTED, attempt(replacement, saved, posts));
+        equal(SendState.Decision.ADMITTED, attempt(resent, saved, "Why is it hot?", posts));
         equal(1, posts[0]);
         equal(true, saved.value);
-        equal(false, replacement.notSent());
+        equal(false, resent.notSent());
 
         FakeMarker previous = new FakeMarker(true, false);
+        resent.admit(new FakeMarker(false, false), "Why is it hot?");
         equal(SendState.Decision.ALREADY_UNRESOLVED,
-                attempt(replacement, previous, posts));
+                attempt(resent, previous, "Why is it hot?", posts));
         equal(1, posts[0]);
         equal(true, previous.value);
         equal(0, previous.commits);
-        equal(0, previous.restores);
-        equal(false, replacement.notSent());
-
-        FakeMarker postFailed = new FakeMarker(false, true);
-        try {
-            if (new SendState().admit(postFailed) == SendState.Decision.ADMITTED) {
-                throw new IllegalStateException("POST failed");
-            }
-        } catch (IllegalStateException expected) {
-            equal("POST failed", expected.getMessage());
-        }
-        equal(true, postFailed.value);
+        equal(0, previous.clears);
+        equal(false, resent.notSent());
 
         SendState.MarkerOwner owner = new SendState.MarkerOwner();
         long oldAttempt = owner.admitted();
@@ -51,8 +65,9 @@ public final class SendStateTest {
         System.out.println("SendStateTest: OK");
     }
 
-    private static SendState.Decision attempt(SendState state, FakeMarker marker, int[] posts) {
-        SendState.Decision decision = state.admit(marker);
+    private static SendState.Decision attempt(SendState state, FakeMarker marker, String draft,
+                                              int[] posts) {
+        SendState.Decision decision = state.admit(marker, draft);
         if (decision == SendState.Decision.ADMITTED) posts[0]++;
         return decision;
     }
@@ -61,7 +76,7 @@ public final class SendStateTest {
         boolean value;
         final boolean writes;
         int commits;
-        int restores;
+        int clears;
 
         FakeMarker(boolean value, boolean writes) {
             this.value = value;
@@ -76,9 +91,9 @@ public final class SendStateTest {
             return writes;
         }
 
-        @Override public void restore(boolean previous) {
-            restores++;
-            value = previous;
+        @Override public void clearUnresolved() {
+            clears++;
+            value = false;
         }
     }
 

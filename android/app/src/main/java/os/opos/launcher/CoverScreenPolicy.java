@@ -204,7 +204,10 @@ final class CoverScreenPolicy {
         return keyboardVisible ? 0 : MASTHEAD_DP;
     }
 
-    /** Keep an existing reader position past the headline; reveal a new question from zero. */
+    /**
+     * Caps {@code scrollY} at the headline's top on the cover so the headline stays in view.
+     * A reader who was already past the headline ({@code readerScrollY}) keeps their place.
+     */
     static int keepHeadlineVisible(int scrollY, int readerScrollY, int headlineTop,
                                    boolean cover, boolean headlineShown) {
         int y = Math.max(0, scrollY);

@@ -23,48 +23,58 @@ public final class PageScrollAnchorTest {
 
         PageScrollAnchor.Restore movedBeforeFirst = new PageScrollAnchor.Restore(300, false);
         equal(PageScrollAnchor.Restore.SKIP,
-                movedBeforeFirst.next(340, 300, 800, 32, true, true));
+                movedBeforeFirst.next(340, 300, 32, true, true));
         equal(PageScrollAnchor.Restore.SKIP,
-                movedBeforeFirst.next(300, 300, 800, 32, true, true));
+                movedBeforeFirst.next(300, 300, 32, true, true));
 
         PageScrollAnchor.Restore layoutClamped = new PageScrollAnchor.Restore(300, false);
-        equal(220, layoutClamped.next(240, 220, 240, 32, true, true));
-        equal(180, layoutClamped.next(200, 180, 200, 32, true, true));
+        layoutClamped.layoutScrolled(300, 240);
+        equal(220, layoutClamped.next(240, 220, 32, true, true));
+        layoutClamped.layoutScrolled(220, 200);
+        equal(180, layoutClamped.next(200, 180, 32, true, true));
+        // The reader reaching the new end of a shorter page is not a layout clamp.
         equal(PageScrollAnchor.Restore.SKIP,
                 new PageScrollAnchor.Restore(300, false)
-                        .next(239, 220, 240, 32, true, true));
+                        .next(240, 220, 32, true, true));
+        PageScrollAnchor.Restore movedBeforeClamp = new PageScrollAnchor.Restore(300, false);
+        movedBeforeClamp.layoutScrolled(280, 240);
+        equal(PageScrollAnchor.Restore.SKIP,
+                movedBeforeClamp.next(240, 220, 32, true, true));
+        equal(PageScrollAnchor.Restore.SKIP,
+                new PageScrollAnchor.Restore(300, false)
+                        .next(239, 220, 32, true, true));
         equal(PageScrollAnchor.Restore.SKIP,
                 new PageScrollAnchor.Restore(200, false)
-                        .next(240, 220, 240, 32, true, true));
+                        .next(240, 220, 32, true, true));
 
         PageScrollAnchor.Restore movedAfterFirst = new PageScrollAnchor.Restore(0, false);
-        equal(0, movedAfterFirst.next(0, 0, 800, 32, true, true));
+        equal(0, movedAfterFirst.next(0, 0, 32, true, true));
         equal(PageScrollAnchor.Restore.SKIP,
-                movedAfterFirst.next(120, 0, 800, 32, true, true));
+                movedAfterFirst.next(120, 0, 32, true, true));
 
         PageScrollAnchor.Restore still = new PageScrollAnchor.Restore(300, false);
-        equal(340, still.next(300, 340, 800, 32, true, true));
-        equal(360, still.next(340, 360, 800, 32, true, true));
+        equal(340, still.next(300, 340, 32, true, true));
+        equal(360, still.next(340, 360, 32, true, true));
 
         PageScrollAnchor.Restore clamped = new PageScrollAnchor.Restore(300, false);
-        equal(340, clamped.next(300, 340, 800, 32, true, true));
+        equal(340, clamped.next(300, 340, 32, true, true));
         equal(PageScrollAnchor.Restore.SKIP,
-                clamped.next(280, 340, 800, 32, true, true));
+                clamped.next(280, 340, 32, true, true));
 
-        PageScrollAnchor.Restore pairingTop = new PageScrollAnchor.Restore(300, false);
-        equal(300, pairingTop.next(300, 300, 800, 32, true, true));
+        PageScrollAnchor.Restore jumpedToTop = new PageScrollAnchor.Restore(300, false);
+        equal(300, jumpedToTop.next(300, 300, 32, true, true));
         equal(PageScrollAnchor.Restore.SKIP,
-                pairingTop.next(0, 300, 800, 32, true, true));
+                jumpedToTop.next(0, 300, 32, true, true));
 
         equal(300, new PageScrollAnchor.Restore(300, false)
-                .next(300, 300, 800, 32, true, true));
+                .next(300, 300, 32, true, true));
         PageScrollAnchor.Restore repeatSubmission = new PageScrollAnchor.Restore(300, true);
-        equal(32, repeatSubmission.next(340, 300, 800, 32, true, true));
-        equal(32, repeatSubmission.next(32, 300, 800, 32, true, true));
+        equal(32, repeatSubmission.next(340, 300, 32, true, true));
+        equal(32, repeatSubmission.next(32, 300, 32, true, true));
         equal(PageScrollAnchor.Restore.SKIP,
-                repeatSubmission.next(120, 300, 800, 32, true, true));
+                repeatSubmission.next(120, 300, 32, true, true));
         equal(300, new PageScrollAnchor.Restore(300, true)
-                .next(300, 300, 800, 32, false, true));
+                .next(300, 300, 32, false, true));
         System.out.println("PageScrollAnchorTest: OK");
     }
 

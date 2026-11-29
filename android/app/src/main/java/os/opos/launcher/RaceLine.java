@@ -2,7 +2,7 @@ package os.opos.launcher;
 
 import java.util.List;
 
-/** Stage-readable race figures for the This Run card: the leader line and labelled word bars. */
+/** Race figures for the THIS RUN card: the leader line and labelled word bars. */
 final class RaceLine {
     static final int CELLS = 28;
 
@@ -10,7 +10,7 @@ final class RaceLine {
     }
 
     /**
-     * The race headline under This Run, e.g. "Fastest so far: MacBook · 28.4 s". Only included
+     * The race headline under THIS RUN, e.g. "Fastest so far: MacBook · 28.4 s". Only included
      * lanes that are Done with a measured time count; ties go to the first lane. Same words
      * as the Summary, so the two never disagree. Empty until a lane qualifies.
      */
@@ -103,10 +103,15 @@ final class RaceLine {
 
     /** TalkBack for one race row: "MacBook, 9.0 s, 361 words". */
     static String rowDescription(String label, String value, int words) {
+        String description = rowDescription(label, value);
+        return words < 0 ? description : description + ", " + wordCount(words);
+    }
+
+    /** TalkBack for one race row without its word count: "MacBook, working". */
+    static String rowDescription(String label, String value) {
         StringBuilder sb = new StringBuilder(label == null ? "" : label.trim());
         String v = value == null ? "" : value.replace('\u00a0', ' ').trim();
         if (!v.isEmpty()) sb.append(", ").append(v);
-        if (words >= 0) sb.append(", ").append(wordCount(words));
         return sb.toString();
     }
 

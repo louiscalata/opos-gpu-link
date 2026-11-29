@@ -11,7 +11,7 @@ public final class BackIssueColorWiringTest {
     private static final Pattern COLORED = Pattern.compile(
             "(\\w+)\\.setTextColor\\(|applyTone\\((\\w+)\\)");
     private static final Pattern COMMENT = Pattern.compile("//[^\n]*|/\\*[\\s\\S]*?\\*/");
-    private static final Set<String> LIVE_CARD_ONLY = Set.of("tonightLeader", "bar");
+    private static final Set<String> LIVE_CARD_ONLY = Set.of("timingLeader", "bar");
 
     public static void main(String[] args) throws Exception {
         String source = COMMENT.matcher(Files.readString(Path.of(

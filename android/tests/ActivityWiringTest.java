@@ -20,27 +20,35 @@ public final class ActivityWiringTest {
         require(retry, "JSONObject checked = client.getSnapshot();");
         String send = between(source, "if (sentQuestion != null && !needsReconcile) {",
                 "if (sentQuestion != null) {");
-        require(send, "SendState.Decision admission = sendState.admit(new SendState.Marker()");
+        require(send,
+                "SendState.Decision admission = sendState.admit(marker, draftAtSubmission);");
         require(send, "error.setText(R.string.compose_not_sent);");
         require(send, "if (admission != SendState.Decision.ADMITTED)");
         require(send, "return false;");
-        require(send, "attemptOwner = askMarkerOwner.admitted();");
+        require(send, "attemptOwner = ASK_MARKER_OWNER.admitted();");
         String posted = between(source, "JSONObject updated = AppControl.controlled(",
                 "boolean bound = sentQuestion != null");
-        require(posted, "if (submitted != null && !askMarkerOwner.owns(markerOwner)) return;");
+        require(posted, "if (submitted != null && !ASK_MARKER_OWNER.owns(markerOwner)) return;");
         String failedPost = between(source, "JSONObject reconciled = refreshed;",
                 "boolean uncertain = sentQuestion != null");
-        require(failedPost, "if (submitted != null && !askMarkerOwner.owns(markerOwner)) return;");
+        require(failedPost, "if (submitted != null && !ASK_MARKER_OWNER.owns(markerOwner)) return;");
         String saved = between(source, "protected void onSaveInstanceState(", "super.onSaveInstanceState(state);");
-        require(saved, "state.putBoolean(\"not_sent\", sendState.notSent());");
+        require(saved, "state.putString(\"not_sent\", sendState.notSentDraft());");
         String created = between(source, "protected void onCreate(", "prompt.addTextChangedListener(");
-        require(created, "sendState.restore(state.getBoolean(\"not_sent\", false));");
+        require(created, "sendState.restore(state.getString(\"not_sent\"));");
+        String edited = between(source, "prompt.addTextChangedListener(",
+                "makePromptOpenFocus();");
+        require(edited, "if (sendState.draftChanged(text.toString())");
         String errorView = between(source, "private void applyErrorView()", "private void styleInfoError(");
-        require(errorView, "if (sendState.notSent() && !askRecovery.unresolved())");
+        if (errorView.contains("compose_not_sent")) {
+            throw new AssertionError("The not-sent notice must not replace other errors");
+        }
         String start = between(source, "protected void onStart()", "static boolean isResumed()");
         require(start, "askRecovery.syncUnknownMarker(");
         String snapshot = between(source, "private void showSnapshot(", "if (data.optBoolean(\"locked\"))");
         require(snapshot, "askRecovery.syncUnknownMarker(");
+        require(source, "setIfChanged(error, sendState.notSent() && !askRecovery.unresolved()"
+                + " ? getString(R.string.compose_not_sent) : \"\");");
 
         String accepted = between(source, "private void rememberStarts(", "private void hideKeyboard()");
         require(accepted, "if (!retrying) { revealQuestionHeadline = true;");
@@ -48,7 +56,10 @@ public final class ActivityWiringTest {
         require(restore, "if (anchor == null || resultsScroll == null) return;");
         require(restore, "revealQuestionHeadline = false;");
         require(restore, "new PageScrollAnchor.Restore(anchor.scrollY, revealHeadline)");
-        require(restore, "restore.next(resultsScroll.getScrollY(), next, max, headlineTop,");
+        require(restore, "restore.next(resultsScroll.getScrollY(), next, headlineTop,");
+        require(restore, "pageRestore = restore;");
+        require(source, "if (pageRestore != null && view.isInLayout())"
+                + " pageRestore.layoutScrolled(oldY, y);");
         require(restore, "if (next == PageScrollAnchor.Restore.SKIP) return;");
         String focus = between(source, "private void openComposeFocus(", "private void showFocusKeyboard(");
         require(focus, "focusErrorWanted = sendState.notSent() && !askRecovery.unresolved();");

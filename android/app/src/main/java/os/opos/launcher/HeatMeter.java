@@ -2,8 +2,8 @@ package os.opos.launcher;
 
 /**
  * The phone heat meter in the masthead, from Android's thermal status (PowerManager 0..6:
- * none, light, moderate, severe, critical, emergency, shutdown). Host-testable; no Android
- * types. Cool (0–1) and warm (2) are ink text; hot (3–6) is paper text on an ink chip.
+ * none, light, moderate, severe, critical, emergency, shutdown).
+ * Cool (0–1) and warm (2) are ink text; hot (3–6) is paper text on an ink chip.
  */
 final class HeatMeter {
     private HeatMeter() {}
@@ -24,28 +24,18 @@ final class HeatMeter {
         return hot(status) ? palette.ink() : null;
     }
 
-    static String word(int status) {
+    static int label(boolean compact) {
+        return compact ? R.string.heat_label_compact : R.string.heat_label;
+    }
+
+    static int word(int status) {
         switch (status) {
-            case 0: case 1: return "cool";
-            case 2: return "warm";
-            case 3: return "hot";
-            case 4: return "very hot";
-            case 5: case 6: return "too hot";
-            default: return "";
+            case 0: case 1: return R.string.heat_cool;
+            case 2: return R.string.heat_warm;
+            case 3: return R.string.heat_hot;
+            case 4: return R.string.heat_very_hot;
+            case 5: case 6: return R.string.heat_too_hot;
+            default: return 0;
         }
-    }
-
-    /**
-     * Words first: "● Phone warm"; compact (cover screen) "● warm".
-     * TalkBack reads the same plain heat word. Unknown: "".
-     */
-    static String label(int status, boolean compact) {
-        if (!known(status)) return "";
-        return compact ? "● " + word(status) : "● Phone " + word(status);
-    }
-
-    /** For TalkBack: "Phone is warm". Unknown: "". */
-    static String description(int status) {
-        return known(status) ? "Phone is " + word(status) : "";
     }
 }
