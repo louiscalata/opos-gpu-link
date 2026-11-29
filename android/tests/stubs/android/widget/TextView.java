@@ -2,12 +2,14 @@ package android.widget;
 
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class TextView {
     private CharSequence text = "";
     private int textColor, left, top, right, bottom;
     private Drawable background;
-    private Object tag;
+    private final Map<Integer, Object> tags = new HashMap<>();
 
     public CharSequence getText() { return text; }
     public void setText(CharSequence text) { this.text = text; }
@@ -24,8 +26,11 @@ public final class TextView {
         }
     }
 
-    public Object getTag(int key) { return tag; }
-    public void setTag(int key, Object value) { tag = value; }
+    public Object getTag(int key) { return tags.get(key); }
+    public void setTag(int key, Object value) {
+        if (value == null) tags.remove(key);
+        else tags.put(key, value);
+    }
     public int getPaddingLeft() { return left; }
     public int getPaddingTop() { return top; }
     public int getPaddingRight() { return right; }

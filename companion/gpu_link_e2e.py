@@ -17,6 +17,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import platform
 import re
 import socket
 import subprocess
@@ -37,8 +38,8 @@ QUESTION = "Explain how a GPU renders a frame, step by step."
 
 
 def gpu_used_mb(gpu=None):
-    """Dedicated VRAM in use on the GPU the launcher chose (nvidia-smi for NVIDIA; Windows GPU counters or
-    amdgpu sysfs for AMD/Intel Vulkan). None when it cannot be measured on this OS."""
+    """Dedicated VRAM in use on the GPU the launcher chose (nvidia-smi for NVIDIA; Windows GPU counters for
+    AMD/Intel Vulkan; amdgpu sysfs for AMD on Linux). None when it cannot be measured on this OS."""
     if gpu is not None:
         return a.vram_used_mb(gpu)
     try:
@@ -47,6 +48,20 @@ def gpu_used_mb(gpu=None):
         return int(out.stdout.decode().split()[0])
     except (OSError, IndexError, ValueError, subprocess.TimeoutExpired):
         return None
+
+
+def remove_receipt(path):
+    """Delete a previous receipt at `path`; refuse to delete any other file."""
+    try:
+        with path.open("rb") as file:
+            previous = json.loads(file.read(1 << 20))
+    except FileNotFoundError:
+        return
+    except ValueError:
+        previous = None
+    if not isinstance(previous, dict) or "started" not in previous:
+        raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+    path.unlink()
 
 
 def http_status(port, headers=None, path="/v1/models"):
@@ -186,13 +201,14 @@ def stop_runtime(rt, receipt) -> bool:
 
 
 def run(args) -> int:
+    out_path = args.receipt or (args.data_dir / "receipts" / "e2e.json")
+    remove_receipt(out_path)
     import opos_gpu_link as link
     args.own_server = True
     args.strict_ports = True
     args.no_phone = True
     receipt = {"started": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "frozen": a.FROZEN,
                "phone": "NOT ATTACHED (headless fake-phone lanes)", "python": sys.version.split()[0]}
-    out_path = args.receipt or (args.data_dir / "receipts" / "e2e.json")
     t0 = time.monotonic()
     info = a.plan(args)
     vram_before = gpu_used_mb(info["gpu"])
@@ -273,9 +289,13 @@ def run(args) -> int:
     receipt["vram_mb"]["gpu"] = info["gpu"].get("name")
     receipt["vram_measured"] = vram_before is not None and receipt["vram_mb"]["after_stop"] is not None
     tolerance = 300 if info["gpu"].get("integrated") else 50  # an iGPU's shared memory moves with the desktop
-    receipt["vram_released"] = (not receipt["vram_measured"]
-                                or receipt["vram_mb"]["after_stop"] <= vram_before + tolerance)
-    receipt["pass"] = bool(ok and shutdown_ok and receipt["vram_released"])
+    receipt["vram_released"] = (receipt["vram_mb"]["after_stop"] <= vram_before + tolerance
+                                if receipt["vram_measured"] else None)
+    vram_optional = not receipt["vram_measured"] and (
+        receipt["backend"] in ("cpu", "metal")
+        or (receipt["backend"] == "vulkan" and info["gpu"].get("vendor") == "Intel" and platform.system() == "Linux")
+    )
+    receipt["pass"] = bool(ok and shutdown_ok and (receipt["vram_released"] or vram_optional))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(receipt, indent=2, default=str))
     print(json.dumps(receipt, indent=2, default=str))

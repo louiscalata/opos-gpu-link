@@ -22,24 +22,31 @@ public final class PausedChipTest {
         int vertical = Space.XS;
         int ink = UiPalette.argb(palette.ink());
         int paper = UiPalette.argb(palette.paper());
+        Object unrelatedTag = new Object();
+        kicker.setTag(R.id.paused_chip + 1, unrelatedTag);
 
-        kicker.setText(running);
-        PausedChip.applyCoverKicker(kicker, palette, horizontal, vertical);
+        PausedChip.applyCoverKicker(kicker, running, palette, horizontal, vertical);
         Drawable base = kicker.getBackground();
+        if (!running.contentEquals(kicker.getText())) throw new AssertionError("Running label");
         expectStyle("running", kicker, ink, Color.TRANSPARENT, horizontal, vertical);
 
-        kicker.setText(CoverScreenPolicy.kicker(pane, "paused"));
-        if (!pausedLabel.contentEquals(kicker.getText())) throw new AssertionError("Paused label");
         for (String step : new String[] {"paused", "repeated pause"}) {
-            PausedChip.applyCoverKicker(kicker, palette, horizontal, vertical);
+            PausedChip.applyCoverKicker(kicker, CoverScreenPolicy.kicker(pane, "paused"),
+                    palette, horizontal, vertical);
+            if (!pausedLabel.contentEquals(kicker.getText())) throw new AssertionError("Paused label");
             expectStyle(step, kicker, paper, ink, 2 * horizontal, vertical);
+            if (!(kicker.getTag(R.id.paused_chip) instanceof PausedChip)) {
+                throw new AssertionError(step + " chip tag");
+            }
         }
 
-        kicker.setText(running);
-        PausedChip.applyCoverKicker(kicker, palette, horizontal, vertical);
+        PausedChip.applyCoverKicker(kicker, running, palette, horizontal, vertical);
         expectStyle("first refresh after resume", kicker, ink, Color.TRANSPARENT, horizontal, vertical);
         if (kicker.getBackground() != base || kicker.getTag(R.id.paused_chip) != null) {
             throw new AssertionError("Resume must restore the original drawable and clear the tag");
+        }
+        if (kicker.getTag(R.id.paused_chip + 1) != unrelatedTag) {
+            throw new AssertionError("Unrelated keyed tag changed");
         }
     }
 

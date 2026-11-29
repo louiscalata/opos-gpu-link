@@ -9,7 +9,9 @@ final class PausedChip {
     private final int left, top, right, bottom;
     private final Drawable background;
 
-    static void applyCoverKicker(TextView view, UiPalette palette, int horizontal, int vertical) {
+    static void applyCoverKicker(TextView view, String label, UiPalette palette,
+                                 int horizontal, int vertical) {
+        if (!label.contentEquals(view.getText())) view.setText(label);
         if (view.getTag(R.id.paused_chip) == null) {
             view.setBackgroundColor(Color.TRANSPARENT);
             view.setPadding(horizontal, vertical, horizontal, vertical);
@@ -33,6 +35,7 @@ final class PausedChip {
             int ink = UiPalette.argb(palette.ink());
             if (!(view.getBackground() instanceof ColorDrawable)
                     || ((ColorDrawable) view.getBackground()).getColor() != ink) {
+                // setBackgroundColor would recolor the saved ColorDrawable in place.
                 view.setBackground(new ColorDrawable(ink));
             }
         }
@@ -48,6 +51,7 @@ final class PausedChip {
     }
 
     private void restore(TextView view) {
+        // A drawable can reset padding when installed.
         view.setBackground(background);
         view.setPadding(left, top, right, bottom);
     }

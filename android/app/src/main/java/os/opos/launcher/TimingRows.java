@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Splits the TONIGHT timing text ("PC\u00a03.3\u00a0s" per line) into a label column and
- * a value column, so the card can show an aligned two-column list with tabular numbers.
+ * Splits current and saved timing rows ("Mac\u00a03.3\u00a0s") into label and value columns
+ * for an aligned list with tabular numbers.
  */
 final class TimingRows {
     private static final char NBSP = '\u00a0';
@@ -64,15 +64,32 @@ final class TimingRows {
     }
 
     /**
-     * The views the rows need, one letter per row: n note, l line, f focusable line and its
-     * words bar view, hidden until a lane has words.
+     * The views the rows need, one entry per row: n for a note, l for a line, f for a focusable
+     * line and its words bar, hidden until a lane has words. Lane rows carry their pane, so
+     * lanes that change places get new views and TalkBack focus does not move to another lane,
+     * while a lane whose label changes keeps its row.
      */
     static String shape(List<Row> rows, List<NewspaperSummary.Lane> rowLanes) {
-        StringBuilder shape = new StringBuilder(rows.size());
+        StringBuilder shape = new StringBuilder();
         for (int i = 0; i < rows.size(); i++) {
-            shape.append(rows.get(i).note() ? 'n' : focusable(rowLanes.get(i)) ? 'f' : 'l');
+            NewspaperSummary.Lane lane = rowLanes.get(i);
+            if (rows.get(i).note()) shape.append('n');
+            else {
+                shape.append(focusable(lane) ? 'f' : 'l');
+                if (lane != null && lane.pane != null) shape.append(lane.pane);
+            }
+            shape.append('\n');
         }
         return shape.toString();
+    }
+
+    /**
+     * The view's content description stays stable as words stream in. The accessibility node
+     * gets the latest count separately when queried.
+     */
+    static String viewDescription(Row row, NewspaperSummary.Lane lane) {
+        return lane.pending ? RaceLine.rowDescription(row.label, row.value)
+                : RaceLine.rowDescription(row.label, row.value, lane.words);
     }
 
     /**
