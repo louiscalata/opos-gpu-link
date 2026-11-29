@@ -174,6 +174,7 @@ def stop_launcher(proc, restarted_pid, out):
             else:
                 out["forced_cleanup"] = True
                 proc.wait(5)
+                stopped = launcher_group_stopped(proc.pid)
         if stopped and restarted_pid is not None:
             out["restarted_server_exited"] = True
     except ProcessLookupError:
@@ -233,7 +234,7 @@ def part_b(args) -> dict:
     finally:
         stop_launcher(proc, new, out)
     out["pass"] = bool(out.get("launcher_still_running") and out["launcher_stopped"]
-                       and out["restarted_server_exited"] and "exercise_error" not in out
+                       and out["restarted_server_exited"] and not out["forced_cleanup"] and "exercise_error" not in out
                        and "teardown_error" not in out)
     out["log_tail"] = log.read_text("utf-8", "replace")[-600:].replace(os.path.expanduser("~"), "~")
     return out

@@ -54,14 +54,23 @@ def remove_receipt(path):
     """Delete a previous receipt at `path`; refuse to delete any other file."""
     try:
         with path.open("rb") as file:
-            previous = json.loads(file.read(1 << 20))
+            previous = json.load(file)
     except FileNotFoundError:
         return
+    except OSError:
+        raise SystemExit(f"Cannot access GPU Link receipt at {path}. Choose another --receipt path.") from None
     except ValueError:
         previous = None
-    if not isinstance(previous, dict) or "started" not in previous:
+    runtime_fields = {"frozen", "phone", "python", "gpu_hidden_nvidia", "backend", "detect"}
+    crash_fields = {"A", "B", "listeners_before", "listeners_after", "listeners_unchanged"}
+    if not (isinstance(previous, dict) and isinstance(previous.get("started"), str)
+            and isinstance(previous.get("pass"), bool)
+            and (runtime_fields <= previous.keys() or crash_fields <= previous.keys())):
         raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
-    path.unlink()
+    try:
+        path.unlink()
+    except OSError:
+        raise SystemExit(f"Cannot remove GPU Link receipt at {path}. Choose another --receipt path.") from None
 
 
 def http_status(port, headers=None, path="/v1/models"):
@@ -293,7 +302,8 @@ def run(args) -> int:
                                 if receipt["vram_measured"] else None)
     vram_optional = not receipt["vram_measured"] and (
         receipt["backend"] in ("cpu", "metal")
-        or (receipt["backend"] == "vulkan" and info["gpu"].get("vendor") == "Intel" and platform.system() == "Linux")
+        or (receipt["backend"] == "vulkan" and platform.system() == "Linux"
+            and re.match(r"Intel\b", info["gpu"].get("vendor") or "", re.I))
     )
     receipt["pass"] = bool(ok and shutdown_ok and (receipt["vram_released"] or vram_optional))
     out_path.parent.mkdir(parents=True, exist_ok=True)
