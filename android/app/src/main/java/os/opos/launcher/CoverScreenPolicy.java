@@ -211,6 +211,15 @@ final class CoverScreenPolicy {
     }
 
     /**
+     * Height left for the lead answer's text when the page rests at restTopPx: the viewport less
+     * the headline and card header above the answer, the views below it and its own padding.
+     */
+    static int answerRoom(int viewportPx, int restTopPx, int answerTopPx, int belowAnswerPx,
+                          int answerPaddingPx) {
+        return viewportPx - (answerTopPx - restTopPx) - belowAnswerPx - answerPaddingPx;
+    }
+
+    /**
      * Whole answer lines the lead card shows on the cover while the page rests with the headline
      * at the top, so the card ends on a full line above the dock. lineBottomsPx[i] is where the
      * answer ends when cut after line i. At least one line; a tap on the card opens the whole answer.

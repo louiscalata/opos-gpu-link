@@ -25,6 +25,8 @@ public final class CoverStatusWiringTest {
         String measure = between(source, "private int coverTextHeight(",
                 "private void reserveCoverActionRow(");
         require(measure, "StaticLayout.Builder.obtain");
+        require(measure, ".setBreakStrategy(view.getBreakStrategy())");
+        require(measure, ".setHyphenationFrequency(view.getHyphenationFrequency())");
         if (measure.contains("view.getHeight()") || measure.contains("view.getMeasuredHeight()")) {
             throw new AssertionError("Cover text height depends on a previous view layout");
         }
@@ -45,6 +47,11 @@ public final class CoverStatusWiringTest {
         require(restore, "boolean newQuestion = coverRestPending;");
         require(restore, "coverRestPending = false;");
         require(restore, "coverMode, headlineShown, newQuestion)");
+        require(restore, "if (restedY[0] >= 0 && resultsScroll.getScrollY() != restedY[0]) return;");
+        require(source.replaceAll("\\s+", " "),
+                "lastSubmittedQuestion = sentQuestion; coverRestPending = coverMode;");
+        require(fit, "CoverScreenPolicy.answerRoom(");
+        require(fit, "if (fitKey.equals(coverFitKey)) return;");
         if (headline.contains(".post(") || headline.contains("scrollTo(")) {
             throw new AssertionError("A second scroll can race the anchor restore on a new question");
         }

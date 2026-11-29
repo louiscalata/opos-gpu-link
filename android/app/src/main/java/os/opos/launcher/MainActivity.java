@@ -343,6 +343,8 @@ public final class MainActivity extends Activity {
     private List<String> coverShown = new ArrayList<>();
     /** A new cover question: the next page-anchor restore rests at its headline. */
     private boolean coverRestPending;
+    /** Lead, room, width and text of the last cover answer fit, so layout passes skip a rebuild. */
+    private String coverFitKey = "";
     /** Lane cards mounted by the last arrangeArticles(): the cover's pick or the inner page. */
     private final List<String> mountedPanes = new ArrayList<>();
     private TextView coverMore;
@@ -749,6 +751,8 @@ public final class MainActivity extends Activity {
                 .setIncludePad(view.getIncludeFontPadding())
                 .setLineSpacing(view.getLineSpacingExtra(), view.getLineSpacingMultiplier())
                 .setUseLineSpacingFromFallbacks(view.isFallbackLineSpacing())
+                .setBreakStrategy(view.getBreakStrategy())
+                .setHyphenationFrequency(view.getHyphenationFrequency())
                 .setMaxLines(maxLines)
                 .build();
     }
@@ -3178,7 +3182,9 @@ public final class MainActivity extends Activity {
         if (anchor == null || resultsScroll == null) return;
         boolean newQuestion = coverRestPending;
         coverRestPending = false;
+        int[] restedY = {-1};
         Runnable apply = () -> {
+            if (restedY[0] >= 0 && resultsScroll.getScrollY() != restedY[0]) return;
             int[] newTops = pageCardEdges(false);
             if (newTops.length == 0) return;
             int newTop = anchor.index < newTops.length ? newTops[anchor.index] : newTops[0];
@@ -3193,7 +3199,8 @@ public final class MainActivity extends Activity {
             next = CoverScreenPolicy.keepHeadlineVisible(next, anchor.scrollY, headlineTop,
                     coverMode, headlineShown, newQuestion);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
-            setHeaderCollapse(resultsScroll.getScrollY());
+            restedY[0] = resultsScroll.getScrollY();
+            setHeaderCollapse(restedY[0]);
         };
         resultsScroll.post(apply);
         if (!reduceMotionEnabled) {
@@ -4644,9 +4651,14 @@ public final class MainActivity extends Activity {
         int answerTop = yInScrollContent(answer);
         int belowAnswer = yInScrollContent(answers) + answers.getHeight()
                 - answerTop - answer.getHeight();
-        int room = resultsScroll.getHeight() - resultsScroll.getPaddingTop()
-                - resultsScroll.getPaddingBottom() - (answerTop - restTop) - belowAnswer
-                - answer.getCompoundPaddingTop() - answer.getCompoundPaddingBottom();
+        int room = CoverScreenPolicy.answerRoom(resultsScroll.getHeight()
+                        - resultsScroll.getPaddingTop() - resultsScroll.getPaddingBottom(),
+                restTop, answerTop, belowAnswer,
+                answer.getCompoundPaddingTop() + answer.getCompoundPaddingBottom());
+        String fitKey = coverShown.get(0) + ":" + room + ":" + answer.getWidth() + ":"
+                + answer.getText();
+        if (fitKey.equals(coverFitKey)) return;
+        coverFitKey = fitKey;
         StaticLayout layout = coverTextLayout(answer, Integer.MAX_VALUE);
         int last = layout.getLineCount() - 1;
         int[] bottoms = new int[last + 1];
@@ -5529,6 +5541,7 @@ public final class MainActivity extends Activity {
                     boolean bound = sentQuestion != null && !updated.optBoolean("locked");
                     if (bound) {
                         lastSubmittedQuestion = sentQuestion;
+                        coverRestPending = coverMode;
                         rememberStarts(updated, body.optJSONArray("panes"), sentQuestion,
                                 startedAtMs, submittedAtWallMs, retrying, submitted.before,
                                 null);
@@ -7941,7 +7954,7 @@ public final class MainActivity extends Activity {
             }
             setSummaryHeadingCue(summaryExpanded);
             summaryScroll.setVisibility(summaryExpanded ? View.VISIBLE : View.GONE);
-        } else if (NotesSheet.summaryOpensFullPage(landscapeLayout)) {
+        } else {
             summaryCard.setClickable(true);
             summaryCard.setFocusable(false);
             // Keep the preview readable on its own after the open action.

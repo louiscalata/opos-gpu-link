@@ -189,6 +189,11 @@ public final class CoverScreenPolicyTest {
         eq(32, CoverScreenPolicy.keepHeadlineVisible(0, 0, 32, true, true, true));
         eq(32, CoverScreenPolicy.keepHeadlineVisible(400, 400, 32, true, true, true));
         eq(400, CoverScreenPolicy.keepHeadlineVisible(400, 400, 32, false, true, true));
+        // Room under a resting headline: 300 viewport, answer 90 below the headline, 40 below
+        // the answer, 16 padding.
+        eq(154, CoverScreenPolicy.answerRoom(300, 32, 122, 40, 16));
+        eq(154, CoverScreenPolicy.answerRoom(300, 0, 90, 40, 16));
+        eq(-20, CoverScreenPolicy.answerRoom(100, 0, 90, 14, 16));
         // Whole answer lines by their rendered bottoms, a taller fallback line included.
         int[] bottoms = {34, 64, 94, 130, 160, 190};
         eq(3, CoverScreenPolicy.answerLines(129, bottoms));
