@@ -242,12 +242,14 @@ def run(args) -> int:
                 "offload": a.parse_offload_log(text)})
         receipt["servers"] = speeds
     finally:
+        rt.stop_supervision()
+        servers = tuple(rt.servers) + tuple(server for server, _ in rt.failed_children)
         rt.stop()
         os.environ.pop(a.KEY_ENV, None)
         time.sleep(3)
         receipt.setdefault("vram_mb", {})["after_stop"] = gpu_used_mb(info["gpu"])
         receipt["vram_mb"]["gpu"] = info["gpu"].get("name")
-        receipt["servers_exited"] = all(s.process.poll() is not None for s in rt.servers)
+        receipt["servers_exited"] = all(s.process.poll() is not None for s in servers)
     receipt["vram_measured"] = vram_before is not None and receipt["vram_mb"]["after_stop"] is not None
     tolerance = 300 if info["gpu"].get("integrated") else 50  # an iGPU's shared memory moves with the desktop
     receipt["vram_released"] = (not receipt["vram_measured"]

@@ -120,9 +120,11 @@ def part_a(args) -> dict:
             except ImportError:
                 out["resumed_garble_reason"] = "guard-missing"
     finally:
+        rt.stop_supervision()
+        servers = tuple(rt.servers) + tuple(server for server, _ in rt.failed_children)
         rt.stop()
         time.sleep(2)
-    out["servers_exited"] = all(s.process.poll() is not None for s in rt.servers)
+    out["servers_exited"] = all(s.process.poll() is not None for s in servers)
     out["pass"] = bool(out.get("killed_mid_answer") and out.get("stream_failed_visibly") and out.get("restarted_same_port")
                        and out.get("resumed_finished") and out.get("resumed_starts_with_partial")
                        and out.get("resumed_garble_reason") is None and out["servers_exited"])
@@ -143,12 +145,12 @@ def part_b(args) -> dict:
         kid = None
         for _ in range(480):
             kids = [k for k in children_of(proc.pid) if "llama-server" in cmdline(k)]
-            ready = "Model server(s) ready" in log.read_text("utf-8", "replace")  # setup finished, supervisor running
+            ready = "Models ready. Phone link is off." in log.read_text("utf-8", "replace")
             if kids and ready:
-                kid = kids[0]
-                words = cmdline(kid).split()
+                words = cmdline(kids[0]).split()
                 port = int(words[words.index("--port") + 1])
                 if health(port):
+                    kid = kids[0]
                     break
             time.sleep(0.5)
         out["launcher_pid"], out["server_pid_before"] = proc.pid, kid
