@@ -436,6 +436,7 @@ class MockedTransport(unittest.TestCase):
                     self.assertEqual(code, expected_code, output.getvalue())
                     self.assertEqual(report["verdict"], expected_verdict)
                     self.assertEqual(report["schema_version"], 1)
+                    self.assertEqual(report["detector"], "gpu_link_guard.garble_reason")
                     self.assertEqual(report["models"][0]["results"][0]["prompt_id"], "capital")
                     self.assertIn(expected_verdict, md_path.read_text("utf-8"))
 

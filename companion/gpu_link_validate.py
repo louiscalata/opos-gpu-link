@@ -392,7 +392,8 @@ def _main(argv: list[str] | None = None) -> int:
             if not key or any(ord(ch) < 32 or ord(ch) == 127 for ch in key):
                 raise ValueError("credential file must contain one nonempty line")
         report: dict[str, Any] = {"schema_version": 1, "created_at": datetime.now(timezone.utc).isoformat(),
-            "meaning": MEANING, "system_prompt": args.system_prompt, "detector": "gpu_link_guard.garble_reason",
+            "meaning": MEANING, "system_prompt": args.system_prompt,
+            "detector": f"{_garble_reason.__module__}.{_garble_reason.__qualname__}",
             "models": [], "warnings": [], "phone": {"status": "NOT_RUN", "reason": "not requested"}}
         if args.own_server:
             with own_server(args, models[0]) as (url, temporary_key, lifecycle):

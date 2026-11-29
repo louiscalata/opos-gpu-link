@@ -47,14 +47,6 @@ def _lock_path(path):
     return path.with_name(f".{path.name}.lock")
 
 
-def _lock_exists(path):
-    try:
-        _lock_path(path).stat()
-    except FileNotFoundError:
-        return False
-    return True
-
-
 @contextmanager
 def _lock(path):
     lock = _lock_path(path)

@@ -20,15 +20,11 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import gpu_link_salad
 from gpu_link_guard import GuardState
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from opos import gpu_link_proto as proto
-
-try:
-    import gpu_link_salad
-except ImportError:  # optional word-salad judge
-    gpu_link_salad = None
 
 GUARD_RETRY_TEMPERATURE = 0.4
 GUARD_RETRY_REPEAT_PENALTY = 1.1
@@ -623,8 +619,6 @@ class ServerSource:
     @staticmethod
     def _new_salad():
         """A fresh background word-salad judge, or None when unconfigured/disabled."""
-        if gpu_link_salad is None:
-            return None
         judge = gpu_link_salad.default_judge()
         return gpu_link_salad.BackgroundSalad(judge) if judge is not None else None
 
