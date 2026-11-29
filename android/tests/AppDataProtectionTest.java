@@ -44,6 +44,7 @@ public final class AppDataProtectionTest {
         Document rules = xml("app/src/main/res/xml/data_extraction_rules.xml");
         NodeList transfers = rules.getElementsByTagName("device-transfer");
         equal(1, transfers.getLength());
+        equal(0, ((Element) transfers.item(0)).getElementsByTagName("include").getLength());
         Set<String> excluded = new HashSet<>();
         NodeList excludes = ((Element) transfers.item(0)).getElementsByTagName("exclude");
         for (int i = 0; i < excludes.getLength(); i++) {
@@ -52,7 +53,6 @@ public final class AppDataProtectionTest {
                 excluded.add(exclude.getAttribute("domain"));
             }
         }
-        // files/opos-control.key and the History entries in shared preferences.
         check(excluded.contains("file"), "pairing key is not transferred");
         check(excluded.contains("sharedpref"), "History is not transferred");
         check(excluded.containsAll(Set.of("root", "database", "external", "device_root",

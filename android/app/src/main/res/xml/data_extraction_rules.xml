@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- From Android 12, allowBackup="false" stops cloud backup but device-to-device transfer can still
-     copy app data: the pairing key (files/opos-control.key) and History (shared preferences)
-     stay on this phone. -->
+<!-- From Android 12, allowBackup="false" stops cloud backup, but device-to-device transfer can still
+     copy app data. These rules keep the pairing key (files/opos-control.key) and History
+     (shared preferences) on this phone. -->
 <data-extraction-rules>
     <device-transfer>
         <exclude domain="root" path="." />
