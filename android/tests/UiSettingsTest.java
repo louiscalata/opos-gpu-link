@@ -25,6 +25,7 @@ public final class UiSettingsTest {
         check(!settings.setTheme("sepia"));
         equal(UiSettings.THEME_SYSTEM, settings.themePreference());
 
+        // Older builds saved a type choice under this key; the type stays H5+S5+B5.
         store.values.put("ui_typography", "H7+S7+B7");
         store.values.put(UiSettings.KEY_THEME, "rainbow");
         equal(TypeChoice.DEFAULT, settings.typography().id);

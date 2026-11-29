@@ -849,7 +849,10 @@ public final class MainActivity extends Activity {
         return CoverScreenPolicy.userBusy(SystemClock.uptimeMillis(), coverInteractionMs);
     }
 
-    /** Re-ranks the visible panes (never while a reader scrolls) and refreshes LIVE/PAUSED chips. */
+    /**
+     * Re-ranks the visible panes, except while a dialog is open or within 3 s of a scroll, and
+     * refreshes LIVE/PAUSED chips.
+     */
     private void refreshCover() {
         if (!coverMode || paneOrder.isEmpty() || answers == null) return;
         Map<String, String> states = coverStates();
@@ -2297,6 +2300,7 @@ public final class MainActivity extends Activity {
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         String label = pcLabel(gpu);
         observeComputer(LeadModelByline.namedComputer(label) ? label : "", link, pc);
+        syncModelViews(data);
         long[] heartbeats = PcHeartbeat.afterSnapshot(pc != null,
                 pc != null && pc.optBoolean("live"), gpu.optBoolean("ready"),
                 SystemClock.elapsedRealtime(), lastPcLiveAtMs, lastGoodPcAtMs);
@@ -2319,7 +2323,7 @@ public final class MainActivity extends Activity {
                     work == null ? 0 : work.optDouble("asked", 0));
         }
         reconcileLatestRequest(data);
-        syncModelViews(data);
+        if (!displayPinned) syncModelViews(data);
         if (askRecovery.unresolved()) error.setText(R.string.answer_ack_uncertain);
         else if (anyMissingIdExpired()) error.setText(R.string.answer_id_missing);
         latestQuestion = latestRequestedPanes.isEmpty()
