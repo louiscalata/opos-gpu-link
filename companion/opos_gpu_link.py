@@ -364,7 +364,7 @@ class CompanionError(Exception):
 
 
 class ForwardOwnershipError(CompanionError):
-    pass
+    """The adb forward could not be verified as a local listener owned by adb."""
 
 
 class RetryLater(CompanionError):
@@ -641,7 +641,8 @@ class AdbBridge:
                     continue
                 if not self.owner_checker(port, self.adb):
                     raise ForwardOwnershipError(
-                        "Could not verify the adb forward's owner. "
+                        "Could not verify that adb owns the forward and listens only on this computer. "
+                        "Make sure lsof is available on Mac or Linux, or PowerShell on Windows. "
                         "Restart GPU Link or pass --adb with the running server's adb executable."
                     )
                 self.port, self.provisional_port = port, None
@@ -1157,7 +1158,7 @@ def join_within(threads, budget, skip=None, clock=time.monotonic):
         thread.join(max(0.0, deadline - clock()))
 
 
-USB_LINK_UNVERIFIED = "Could not verify the USB link. Retrying."
+USB_LINK_UNVERIFIED = "Could not verify the USB link. Retrying. Reconnect the phone if unplugged."
 MODEL_SERVER_UNAVAILABLE = "Error: Model server unavailable. Start it; GPU Link will retry."
 PHONE_PAUSED = "Phone paused. Replug or allow USB access to resume."
 RECOVERED_STATUSES = frozenset({"restarted", "fallback"})  # the runtime's own recovery proof
@@ -1192,6 +1193,8 @@ def presenter_error(error: Exception) -> str:
         return "Error: GPU Link stopped. Restart it, then retry."
     if message.startswith("Error:"):
         return message
+    if isinstance(error, ForwardOwnershipError):
+        return f"Error: {message}"
     if "already running for this phone" in message:
         return "Error: GPU Link is already running for this phone. Stop the other copy, then retry."
     if "More than one authorized USB phone" in message:
@@ -1200,8 +1203,6 @@ def presenter_error(error: Exception) -> str:
         return "Error: No USB phone is ready. Connect and allow the phone by USB, then retry."
     if "adb is unavailable" in message or "adb not found" in message:
         return "Error: USB tools are missing. Install Android platform tools, then retry."
-    if isinstance(error, ForwardOwnershipError):
-        return f"Error: {message}"
     if "adb" in message or "forward" in message:
         return "Error: USB link failed. Check the cable and USB approval, then retry."
     if "directory" in message or "key file" in message:
@@ -1418,16 +1419,24 @@ class Companion:
     def wait_for_phone_allow(self, pc: PC) -> bool:
         code = proto.code(pc.label, pc.key)
         deadline = self.clock() + 60
+
+        def approved() -> bool:
+            try:
+                return authenticated_idle(pc)
+            except (OSError, ToolError, CompanionError):
+                return False
+
         if self.headless:
             self.status.set(f"Compare code {code[:3]} {code[3:]} on the phone. Tap Allow there.")
             while self.running and self.clock() < deadline:
                 if not self.link_present():
-                    return False
-                try:
-                    if authenticated_idle(pc):
-                        return self.running and self.clock() < deadline and self.link_present()
-                except (OSError, ToolError, CompanionError):
-                    pass
+                    raise RetryLater(USB_LINK_UNVERIFIED)
+                if approved():
+                    if not self.running or self.clock() >= deadline:
+                        return False
+                    if not self.link_present():
+                        raise RetryLater(USB_LINK_UNVERIFIED)
+                    return True
                 self.wake.wait(min(1, max(0, deadline - self.clock())))
                 self.wake.clear()
             return False
@@ -1456,17 +1465,18 @@ class Companion:
         note = _dialog_label(self.tk, top, f"On the phone, tap Allow this {noun}.",
                              fonts["small"], color=DIALOG_SECONDARY)
         note.pack(padx=24, pady=(0, 14), anchor="w")
-        accepted = {"yes": False}
+        accepted = False
+        link_lost = False
         lifetime = _DialogLifetime(top)
 
         def close():
             lifetime.close()
 
         def probe():
+            nonlocal accepted, link_lost
             if not self.link_present():
-                note.configure(text="Error: Phone not ready. Check the cable and USB access.", fg=DIALOG_ERROR)
-                countdown.configure(text="")
-                lifetime.after(5000, close)
+                link_lost = True
+                close()
                 return
             if self.clock() >= deadline:
                 note.configure(text="Error: Pairing expired. Wait for a new code on the phone.",
@@ -1475,13 +1485,12 @@ class Companion:
                 lifetime.after(5000, close)
                 return
             countdown.configure(text=f"{max(1, int(deadline - self.clock() + 0.999))} s left")
-            try:
-                if authenticated_idle(pc):
-                    accepted["yes"] = self.running and self.clock() < deadline and self.link_present()
-                    close()
-                    return
-            except (OSError, ToolError, CompanionError):
-                pass
+            if approved():
+                if self.running and self.clock() < deadline:
+                    link_lost = not self.link_present()
+                    accepted = not link_lost
+                close()
+                return
             lifetime.after(1000, probe)
 
         deny = _dialog_button(self.tk, top, "Not now", fonts["small"], command=close)
@@ -1492,7 +1501,9 @@ class Companion:
         top.protocol("WM_DELETE_WINDOW", close)
         lifetime.after(750, probe)
         self.root.wait_window(top)
-        return accepted["yes"]
+        if link_lost:
+            raise RetryLater(USB_LINK_UNVERIFIED)
+        return accepted
 
     def link_present(self) -> bool:
         try:

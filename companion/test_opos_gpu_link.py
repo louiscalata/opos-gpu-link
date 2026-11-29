@@ -204,7 +204,8 @@ class CompanionTests(unittest.TestCase):
             bridge.create_forward()
         self.assertEqual(
             link.presenter_error(error.exception),
-            "Error: Could not verify the adb forward's owner. "
+            "Error: Could not verify that adb owns the forward and listens only on this computer. "
+            "Make sure lsof is available on Mac or Linux, or PowerShell on Windows. "
             "Restart GPU Link or pass --adb with the running server's adb executable.",
         )
         self.assertEqual(fake.forwards, {})
@@ -368,6 +369,29 @@ class CompanionTests(unittest.TestCase):
             self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
             self.assertNotIn(TEST_CONTROL_KEY, output.getvalue())
 
+    def test_first_pair_retries_if_phone_approval_link_cannot_be_verified(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.assigned = [18767, 18768]
+            now = [100.0]
+            app = app_fixture(directory, fake, now)
+
+            with patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", side_effect=[False, False, True]), \
+                    patch.object(app.bridge, "forward_present", side_effect=[False, True, False]):
+                for retry_at in (103.0, 109.0):
+                    app.tick()
+                    self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
+                    self.assertFalse(app.blocked_until_detach)
+                    self.assertEqual(app.next_try, retry_at)
+                    self.assertEqual(fake.forwards, {})
+                    self.assertIsNone(app.keys.load())
+                    now[0] = retry_at
+
+            self.assertEqual(sum("nc" in args for args, _ in fake.calls), 2)
+            self.assertIsNotNone(app.pending_key)
+
     def test_headless_phone_allow_after_deadline_is_not_accepted(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()
@@ -517,9 +541,9 @@ class CompanionTests(unittest.TestCase):
                     patch.object(link, "PC", FakePC), \
                     patch.object(link, "authenticated_idle", return_value=True), \
                     patch.object(app, "_deliver_app_control"), \
-                    patch.object(app.bridge, "forward_present", side_effect=link.RetryLater("adb timed out")):
+                    patch.object(app.bridge, "forward_present", return_value=False):
                 app.tick()
-            self.assertEqual(app.lines[-1], "Could not verify the USB link. Retrying.")
+            self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
             self.assertFalse(app.granted)
             self.assertFalse(app.blocked_until_detach)
             self.assertEqual(app.next_try, 103.0)

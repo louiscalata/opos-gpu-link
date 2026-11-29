@@ -309,7 +309,6 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
     PENDING = HeldErrorsWithoutSession.PENDING
     GAVE_UP = HeldErrorsWithoutSession.GAVE_UP
     PAUSED = "Phone paused. Replug or allow USB access to resume."
-    USB_LOST = "Could not verify the USB link. Retrying."
 
     def noting_companion(self, rt):
         app = offline_companion(rt)
@@ -358,13 +357,13 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
         rt = runtime()
         gave_up_while_unlistened(rt)
         app = self.noting_companion(rt)
-        lost = link.RetryLater(self.USB_LOST)
+        lost = link.RetryLater(link.USB_LINK_UNVERIFIED)
         with patch.object(app, "_connect", side_effect=lost):
             app.tick()
             app.next_try = 0
             app.tick()
-        self.assertEqual(app.status.log[-1], ("status", self.USB_LOST))
-        first = app.status.log.index(("status", self.USB_LOST))
+        self.assertEqual(app.status.log[-1], ("status", link.USB_LINK_UNVERIFIED))
+        first = app.status.log.index(("status", link.USB_LINK_UNVERIFIED))
         self.assertEqual(app.status.log[first + 1:first + 3],
                          [("note", self.PENDING), ("note", self.GAVE_UP)])
         self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])  # printed once
@@ -398,12 +397,12 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
                 app = offline_companion(rt)
                 app.status = Recorder()  # window status: the diagnostic goes to the terminal
                 stdout = RaisingStdout(broken)
-                with patch.object(app, "_connect", side_effect=link.RetryLater(self.USB_LOST)), \
+                with patch.object(app, "_connect", side_effect=link.RetryLater(link.USB_LINK_UNVERIFIED)), \
                         patch.object(app, "_schedule_retry", wraps=app._schedule_retry) as retry, \
                         patch("sys.stdout", stdout):
                     app.tick()  # must not raise
                 retry.assert_called_once_with()
-                self.assertEqual(app.status.lines[-1], self.USB_LOST)
+                self.assertEqual(app.status.lines[-1], link.USB_LINK_UNVERIFIED)
                 self.assertEqual(rt.held_events, [])
 
     def test_broken_terminal_stdout_still_schedules_the_retry(self):
@@ -420,7 +419,7 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
         down = link.RetryLater(link.MODEL_SERVER_UNAVAILABLE, model_server=True)
         for broken in (BrokenPipeError(32, "Broken pipe"), OSError(5, "Input/output error"),
                        ValueError("I/O operation on closed file")):
-            for error in (link.RetryLater(self.USB_LOST), down):
+            for error in (link.RetryLater(link.USB_LINK_UNVERIFIED), down):
                 for held in (True, False):
                     with self.subTest(error=type(broken).__name__, retry=str(error), held=held):
                         rt = runtime()
@@ -439,12 +438,12 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
     def test_console_note_prints_without_changing_the_status(self):
         status = link.ConsoleStatus()
         with patch("builtins.print") as printed:
-            status.set(self.USB_LOST)
+            status.set(link.USB_LINK_UNVERIFIED)
             status.note(self.GAVE_UP)
-            status.set(self.USB_LOST)  # still current: not printed again
+            status.set(link.USB_LINK_UNVERIFIED)  # still current: not printed again
         self.assertEqual([c.args[0] for c in printed.call_args_list],
-                         ["GPU Link: " + self.USB_LOST, "GPU Link: " + self.GAVE_UP])
-        self.assertEqual(status.last, self.USB_LOST)
+                         ["GPU Link: " + link.USB_LINK_UNVERIFIED, "GPU Link: " + self.GAVE_UP])
+        self.assertEqual(status.last, link.USB_LINK_UNVERIFIED)
 
     def test_window_status_without_note_prints_the_line_to_the_terminal(self):
         app = link.Companion.__new__(link.Companion)
@@ -461,7 +460,6 @@ class HeldErrorAfterReplug(unittest.TestCase):
     PENDING = HeldErrorsWithoutSession.PENDING
     GAVE_UP = HeldErrorsWithoutSession.GAVE_UP
     PAUSED = HeldErrorsKeepTheCurrentStep.PAUSED
-    USB_LOST = HeldErrorsKeepTheCurrentStep.USB_LOST
     DOWN = link.RetryLater(link.MODEL_SERVER_UNAVAILABLE, model_server=True)
 
     def unplugged_then_replugged(self, app, rt):
@@ -503,8 +501,8 @@ class HeldErrorAfterReplug(unittest.TestCase):
         app = offline_companion(rt)
         with patch("builtins.print") as printed:
             self.unplugged_then_replugged(app, rt)
-            self.retry(app, link.RetryLater(self.USB_LOST))
-            self.assertEqual(app.status.lines[-1], self.USB_LOST)  # not displaced
+            self.retry(app, link.RetryLater(link.USB_LINK_UNVERIFIED))
+            self.assertEqual(app.status.lines[-1], link.USB_LINK_UNVERIFIED)  # not displaced
             self.retry(app)
             self.assertEqual(app.status.lines[-1], self.GAVE_UP)
         self.assertEqual(len(printed.call_args_list), 2)  # no duplicate terminal print
