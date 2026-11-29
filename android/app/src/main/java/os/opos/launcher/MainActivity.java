@@ -4067,8 +4067,8 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Label column on the left, tabular figures right-aligned on a shared edge. Rows whose
-     * views still fit are updated in place, so TalkBack focus stays on the row it was on.
+     * Label column on the left, tabular figures right-aligned on a shared edge. Rows with the
+     * same shape are updated in place, so TalkBack focus stays on the row it was on.
      */
     private void fillTonightRows(LinearLayout container, String timing,
                                  List<NewspaperSummary.Lane> lanes) {
@@ -4084,7 +4084,7 @@ public final class MainActivity extends Activity {
         }
         List<TonightRows.Row> rows = TonightRows.parse(timing);
         List<NewspaperSummary.Lane> rowLanes = TonightRows.matchingLanes(rows, lanes);
-        String shape = TonightRows.shape(rows, rowLanes, maxWords);
+        String shape = TonightRows.shape(rows, rowLanes);
         boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape));
         if (rebuild) {
             container.removeAllViews();
@@ -4117,13 +4117,15 @@ public final class MainActivity extends Activity {
                 if (!TextUtils.equals(description, line.getContentDescription())) {
                     line.setContentDescription(description);
                 }
-            }
-            if (TonightRows.hasBar(lane, maxWords)) {
                 TextView bar = rebuild ? addTimingBar(container)
                         : (TextView) container.getChildAt(child);
                 child++;
-                setIfChanged(bar, RaceLine.barWithWords(lane.words, maxWords, RaceLine.CELLS));
-                bar.setTextColor(color);
+                boolean hasBar = TonightRows.hasBar(lane, maxWords);
+                bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);
+                if (hasBar) {
+                    setIfChanged(bar, RaceLine.barWithWords(lane.words, maxWords, RaceLine.CELLS));
+                    bar.setTextColor(color);
+                }
             }
         }
     }

@@ -16,8 +16,8 @@ public final class TimingRowsWiringTest {
         String fill = between(source, "private void fillTonightRows(",
                 "private TextView addTimingNote(");
         require(fill, "boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape));");
-        int remove = fill.indexOf("container.removeAllViews();");
-        if (remove < 0 || remove < fill.indexOf("if (rebuild) {")) {
+        require(fill, "if (rebuild) {\n            container.removeAllViews();");
+        if (fill.indexOf("removeAllViews") != fill.lastIndexOf("removeAllViews")) {
             throw new AssertionError("Timing rows are removed on every refresh");
         }
         System.out.println("TimingRowsWiringTest: OK");

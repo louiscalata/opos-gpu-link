@@ -58,20 +58,19 @@ final class TonightRows {
         return lane != null && lane.included;
     }
 
+    /** A focusable row shows its words bar once any lane has words. */
     static boolean hasBar(NewspaperSummary.Lane lane, int maxWords) {
         return focusable(lane) && maxWords > 0;
     }
 
     /**
-     * The views the rows need, one letter per row: n note, l line, f focusable line,
-     * b focusable line with a words bar. Rows with the same shape are updated in place.
+     * The views the rows need, one letter per row: n note, l line, f focusable line with its
+     * words bar. Rows with the same shape are updated in place.
      */
-    static String shape(List<Row> rows, List<NewspaperSummary.Lane> rowLanes, int maxWords) {
+    static String shape(List<Row> rows, List<NewspaperSummary.Lane> rowLanes) {
         StringBuilder shape = new StringBuilder(rows.size());
         for (int i = 0; i < rows.size(); i++) {
-            NewspaperSummary.Lane lane = rowLanes.get(i);
-            shape.append(rows.get(i).note() ? 'n' : hasBar(lane, maxWords) ? 'b'
-                    : focusable(lane) ? 'f' : 'l');
+            shape.append(rows.get(i).note() ? 'n' : focusable(rowLanes.get(i)) ? 'f' : 'l');
         }
         return shape.toString();
     }

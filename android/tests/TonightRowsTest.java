@@ -51,35 +51,36 @@ public final class TonightRowsTest {
         TonightRows.Row failedRow = TonightRows.parse(
                 NewspaperSummary.timing(Arrays.asList(failed))).get(0);
         equal(UiPalette.Tone.ERROR, TonightRows.tone(failedRow, failed));
+        NewspaperSummary.Lane waiting = new NewspaperSummary.Lane(
+                "Mac", "", "Streaming…", null, null, true, 0);
         NewspaperSummary.Lane early = new NewspaperSummary.Lane(
-                "PC", "one two", "Streaming…", null, null, true, 2);
+                "Mac", "one two", "Streaming…", null, null, true, 2);
         NewspaperSummary.Lane phoneEarly = new NewspaperSummary.Lane(
                 "Phone", "one", "Streaming…", null, null, true, 1);
         NewspaperSummary.Lane later = new NewspaperSummary.Lane(
-                "PC", "one two three four", "Streaming…", null, null, true, 4);
+                "Mac", "one two three four", "Streaming…", null, null, true, 4);
         NewspaperSummary.Lane phoneLater = new NewspaperSummary.Lane(
                 "Phone", "one two", "Streaming…", null, null, true, 2);
-        List<NewspaperSummary.Lane> earlyLanes = Arrays.asList(early, phoneEarly);
-        List<NewspaperSummary.Lane> laterLanes = Arrays.asList(later, phoneLater);
-        List<TonightRows.Row> earlyRows = TonightRows.parse(NewspaperSummary.timing(earlyLanes));
-        List<TonightRows.Row> laterRows = TonightRows.parse(NewspaperSummary.timing(laterLanes));
-        String earlyShape = TonightRows.shape(earlyRows,
-                TonightRows.matchingLanes(earlyRows, earlyLanes), RaceLine.maxWords(earlyLanes));
-        // New words every snapshot keep the same views, so TalkBack focus stays put.
-        equal("bb", earlyShape);
-        equal(earlyShape, TonightRows.shape(laterRows,
-                TonightRows.matchingLanes(laterRows, laterLanes), RaceLine.maxWords(laterLanes)));
+        // The first words and every snapshot after keep the same views, so TalkBack focus stays.
+        equal("ff", shapeOf("", Arrays.asList(waiting, waiting)));
+        equal("ff", shapeOf("", Arrays.asList(early, phoneEarly)));
+        equal("ff", shapeOf("", Arrays.asList(later, phoneLater)));
+        equal(false, TonightRows.hasBar(waiting, 0));
+        equal(true, TonightRows.hasBar(waiting, 2));
         NewspaperSummary.Lane skipped = new NewspaperSummary.Lane(
                 "Phone", "", "Ready", null, null, false, 0);
-        List<NewspaperSummary.Lane> mixed = Arrays.asList(early, skipped);
-        List<TonightRows.Row> mixedRows = TonightRows.parse("A note\n" + NewspaperSummary.timing(mixed));
-        equal("nbl", TonightRows.shape(mixedRows, TonightRows.matchingLanes(mixedRows, mixed), 2));
-        equal("nfl", TonightRows.shape(mixedRows, TonightRows.matchingLanes(mixedRows, mixed), 0));
-        List<TonightRows.Row> saved = TonightRows.parse(NewspaperSummary.timingRow("PC", "2.0 s"));
-        equal("l", TonightRows.shape(saved, TonightRows.matchingLanes(saved, null), 0));
+        equal("nfl", shapeOf("A note\n", Arrays.asList(early, skipped)));
+        equal(false, TonightRows.hasBar(skipped, 2));
+        List<TonightRows.Row> saved = TonightRows.parse(NewspaperSummary.timingRow("Mac", "2.0 s"));
+        equal("l", TonightRows.shape(saved, TonightRows.matchingLanes(saved, null)));
         equal(0, TonightRows.parse("").size());
         equal(0, TonightRows.parse(null).size());
         System.out.println("TonightRowsTest: OK");
+    }
+
+    private static String shapeOf(String prefix, List<NewspaperSummary.Lane> lanes) {
+        List<TonightRows.Row> rows = TonightRows.parse(prefix + NewspaperSummary.timing(lanes));
+        return TonightRows.shape(rows, TonightRows.matchingLanes(rows, lanes));
     }
 
     private static void row(TonightRows.Row row, String label, String value) {
