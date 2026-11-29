@@ -158,6 +158,35 @@ def finish_preflight(app):
 
 
 class CompanionTests(unittest.TestCase):
+    def test_real_constructor_supports_error_recovery_and_app_control_retry(self):
+        args = SimpleNamespace(adb="unused", serial="PHONE", always_allow=True,
+                               runtime=SimpleNamespace(lanes=[{"id": "lead"}, {"id": "extra"}]))
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
+            args.key_dir = Path(directory)
+            app = link.Companion(args, headless=True)
+            app.window_held_error = ("lead", "Error: Lead model stopped.")
+            app.window_extra_errors["extra"] = "Error: Extra model stopped."
+            app.window_extra_seqs["extra"] = 1
+            app._drop_stale_lead_errors((0, []))
+            self.assertEqual(app.window_held_error, ("extra", "Error: Extra model stopped."))
+            self.assertEqual(app.window_held_seq, 1)
+
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "Mac")
+            with patch.object(app, "_push_app_control_once", return_value=False):
+                app._deliver_app_control(pc)
+            app.online = True
+            app.session_pc = pc
+            app._retry_app_control()
+            self.assertIsNone(app.app_control_thread)
+            app.session_endpoint = pc.phone
+            app.app_control_next = 0
+            with patch.object(link, "PC", FakePC), patch.object(app, "_push_app_control_once", return_value=True):
+                app._retry_app_control()
+                self.assertTrue(app.app_control_done.wait(2))
+                app._retry_app_control()
+            self.assertEqual(app.app_control_attempts, 1)
+            self.assertFalse(app.app_control_failed)
+
     def test_one_shot_commands_do_not_load_autosetup(self):
         script = """
 import sys

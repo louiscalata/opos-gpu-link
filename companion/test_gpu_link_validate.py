@@ -76,14 +76,15 @@ class AnswerChecks(unittest.TestCase):
     def test_known_rx580_garbage_fails_even_after_readable_answer(self):
         item = prompt(expected_facts=[], forbidden_patterns=[], max_chars=12000)
         prose = "A GPU transforms vertices into triangles, then shades the pixels. "
-        fixtures = [prose * 45 + "-@" + "@" * 3551,
-                    "8" * 200, "asks8alion" * 120,
-                    prose + "asks8alion" * 8]
-        for answer in fixtures:
+        fixtures = [(prose * 45 + "-@" + "@" * 3551, "repeat_char"),
+                    ("8" * 200, "repeat_char"),
+                    ("asks8alion" * 120, "ngram_loop"),
+                    (prose + "asks8alion" * 8, "ngram_loop")]
+        for answer, reason in fixtures:
             with self.subTest(length=len(answer), tail=answer[-20:]):
                 result = v.check_answer(item, answer)
                 self.assertEqual(result["verdict"], "FAIL")
-                self.assertTrue(result["garble_reason"])
+                self.assertEqual(result["garble_reason"], reason)
 
     def test_known_good_text_is_not_garbage(self):
         item = prompt(expected_facts=[], forbidden_patterns=[])

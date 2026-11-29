@@ -94,11 +94,6 @@ def check_answer(prompt: dict[str, Any], text: str, finish_reason: str | None = 
     failures: list[str] = []
     warnings: list[str] = []
     garble = _garble_reason(text)
-    # Preserve shared reason strings even when the older detector returns prose.
-    if garble == "long run of one repeated character":
-        garble = "repeat_char"
-    elif garble == "answer ends in a repeating loop":
-        garble = "ngram_loop"
     limit = prompt.get("max_chars", min(16000, prompt["max_tokens"] * 12))
     if len(text) > limit:
         garble = garble or "runaway_length"

@@ -5,6 +5,7 @@ import json
 import signal
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,6 +30,10 @@ def process(argv, pid=65001):
     child.kill.side_effect = stopped
     child.wait.side_effect = stopped
     return child
+
+
+def subprocess_with_spawn(**kwargs):
+    return SimpleNamespace(**(vars(subprocess) | {"Popen": Mock(**kwargs)}))
 
 
 class RuntimeFixture(unittest.TestCase):
@@ -63,6 +68,15 @@ class RuntimeFixture(unittest.TestCase):
                                                  sha256=self.candidate.sha256)}
         self.rt.fallback_plan = health.FallbackPlan([self.candidate], offline=True)
         self.job = dict(lease="lease-one", question="Same question", partial="")
+
+    def watch_original(self):
+        record = self.server.launch
+        self.rt.watchdog = health.Watchdog(
+            self.rt, process_factory=self.rt._restart_owned, allowed_ports={self.server.port},
+            spawn_options={self.server.port: dict(record["options"], env=record["env"])},
+            notify=self.rt._watch_event, enabled=True, clock=lambda: 100, backoff=0, free=lambda _port: True,
+        )
+        return self.rt.watchdog.servers[0]
 
     def terminal(self, code="garbled"):
         return SimpleNamespace(snapshot=lambda: (b"safe prefix", True, "stop", None, True),
@@ -204,21 +218,26 @@ class RuntimeFixture(unittest.TestCase):
             link.advertise_runtime_models(pc, [], self.rt)
 
     def test_smaller_fallback_updates_same_slot_after_ready(self):
-        self.rt.watchdog = Mock()
+        self.watch_original()
         child = process(self.argv, 65002)
         events = []
         self.rt.listen(events.append)
-        with patch.object(setup.subprocess, "Popen", return_value=child), patch.object(setup, "wait_healthy", return_value=True), patch.object(health, "port_available", return_value=True):
+        with patch.object(setup, "subprocess", subprocess_with_spawn(return_value=child)), patch.object(setup, "wait_healthy", return_value=True), patch.object(health, "port_available", return_value=True):
             self.rt._fallback(self.alias, self.job["question"], self.candidate)
         self.assertEqual(self.rt.lane(self.alias)["label"], "Small (fallback for Original)")
         self.assertEqual(self.server.port, 18090)
         self.assertIs(self.server.process, child)
         self.assertEqual(self.rt.launches[18090]["model_path"], self.small)
-        self.rt.watchdog.release.assert_called_once_with(self.server)
-        self.rt.watchdog.adopt.assert_called_once()
+        watched, = self.rt.watchdog.servers
+        self.assertIs(watched.process, child)
+        self.assertTrue(self.rt.watchdog.owns(watched))
         self.assertEqual(events[-1]["status"], "fallback")
         self.assertEqual(events[-1]["model"], "Original")  # names the replaced model, not "Small"
         self.assertNotIn(self.key, repr(events))
+
+    def test_fallback_label_shortens_long_names(self):
+        self.assertEqual(setup._fallback_label_part("Small model with a longer name"), "Small model with a...")
+        self.assertEqual(setup._fallback_label_part("LongUnbrokenModelIdentifier"), "LongUnbrokenModelIde...")
 
     def test_offline_missing_candidate_never_downloads_or_launches(self):
         candidate = health.Model("Small", 4, sha256=self.candidate.sha256)
@@ -227,16 +246,255 @@ class RuntimeFixture(unittest.TestCase):
         self.assertFalse(ensure.call_args.args[-1])
         spawn.assert_not_called()
 
-    def test_failed_replacement_is_terminal_without_new_source(self):
+    def test_unverified_fallback_leaves_original_under_watch(self):
+        watched = self.watch_original()
+        question = self.job["question"]
+        for _ in range(2):
+            self.rt.fallback_plan.record_failure(self.alias, question, self.original, "garbled")
+        self.small.write_bytes(b"bad!")
+        self.rt._fallback(self.alias, question, self.candidate)
+        self.assertTrue(self.rt.watchdog.owns(watched))
+        self.child.send_signal.assert_not_called()
+        event = self.rt.held_events[-1]
+        self.assertEqual(event["status"], "fallback_failed")
+        self.assertEqual(link.runtime_event_line(event),
+                         "Error: The replacement model file is missing or could not be verified.")
+        repeat = Mock()
+        refused = link.RuntimeSource(repeat, self.rt, self.alias, self.job)
+        self.assertTrue(refused.snapshot()[-1])
+        self.assertEqual(refused.error_code, "fallback_failed")
+        repeat.assert_not_called()
+        fresh = Mock(return_value=self.terminal())
+        link.RuntimeSource(fresh, self.rt, self.alias, dict(self.job, question="New question")).snapshot()
+        fresh.assert_called_once()
+        self.assertEqual(self.rt.fallback_threads, [])
+
+    def test_verified_fallback_rechecks_shutdown(self):
+        self.rt.watchdog = Mock()
+
+        def verify(*_args):
+            self.rt.stopping.set()
+            return True
+
+        with patch.object(setup, "verified_file", side_effect=verify):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.rt.watchdog.release.assert_not_called()
+        self.child.send_signal.assert_not_called()
+        self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
+
+    def test_verified_fallback_rechecks_ownership(self):
+        self.rt.watchdog = Mock()
+        foreign = process(self.argv, 65002)
+
+        def verify(*_args):
+            self.server.process = foreign
+            return True
+
+        with patch.object(setup, "verified_file", side_effect=verify):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.rt.watchdog.release.assert_not_called()
+        self.child.send_signal.assert_not_called()
+        foreign.send_signal.assert_not_called()
+        self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
+
+    def test_fallback_replaces_original_restarted_during_verification(self):
+        self.watch_original()
+        restarted = process(self.argv, 65002)
+        replacement = process(self.argv, 65003)
+        original_launch = self.server.launch
+        verify_file = setup.verified_file
+        fake_subprocess = subprocess_with_spawn(side_effect=[restarted, replacement])
+
+        def verify(*args):
+            self.child.poll.return_value = 1
+            with self.rt.lock:
+                events = self.rt.watchdog.tick()
+            self.assertEqual([event["status"] for event in events], ["restart_pending", "restarted"])
+            self.assertIs(self.server.process, restarted)
+            self.assertIs(original_launch["process"], restarted)
+            return verify_file(*args)
+
+        with (
+            patch.object(setup, "verified_file", side_effect=verify),
+            patch.object(setup, "subprocess", fake_subprocess),
+            patch.object(setup, "wait_healthy", return_value=True),
+            patch.object(health, "port_available", return_value=True),
+        ):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.child.send_signal.assert_not_called()
+        restarted.send_signal.assert_called_once()
+        self.assertIs(self.rt.launches[self.server.port]["process"], replacement)
+        watched, = self.rt.watchdog.servers
+        self.assertIs(watched.process, replacement)
+        self.assertTrue(self.rt.watchdog.owns(watched))
+        self.assertEqual(self.rt.held_events[-1]["status"], "fallback")
+
+    def test_failed_replacement_restores_given_up_original_and_stays_terminal(self):
+        watched = self.watch_original()
+        watched.attempts.extend([95, 96, 97])
+        watched.gave_up = True
         self.rt.fallback_plan.record_failure(self.alias, "q", self.original, "garbled")
         self.rt.fallback_plan.record_failure(self.alias, "q", self.original, "garbled")
-        with patch.object(setup, "wait_healthy", return_value=False), patch.object(setup.subprocess, "Popen", return_value=process(self.argv, 65002)), patch.object(health, "port_available", return_value=True):
+        replacement = process(self.argv, 65002)
+        with (
+            patch.object(setup, "wait_healthy", return_value=False),
+            patch.object(setup.subprocess, "Popen", return_value=replacement) as spawn,
+            patch.object(health, "port_available", return_value=True),
+        ):
             self.rt._fallback(self.alias, "q", self.candidate)
+            self.assertIs(self.rt.watchdog.servers[0], watched)
+            self.assertTrue(self.rt.watchdog.owns(watched))
+            self.assertTrue(watched.gave_up)
+            self.assertEqual(list(watched.attempts), [95, 96, 97])
+            self.assertEqual(self.rt.watchdog.tick(), [])
+            spawn.assert_called_once()
+        replacement.send_signal.assert_called_once()
         build = Mock()
         source = link.RuntimeSource(build, self.rt, self.alias, self.job)
         self.assertTrue(source.snapshot()[-1])
         self.assertEqual(source.error_code, "fallback_failed")
         build.assert_not_called()
+
+    def test_rejected_replacement_keeps_original_launch_for_watchdog_restart(self):
+        watched = self.watch_original()
+        for _ in range(2):
+            self.rt.fallback_plan.record_failure(self.alias, self.job["question"], self.original, "garbled")
+        replacement = process(self.argv, 65002)
+        restarted = process(self.argv, 65003)
+        original_launch = self.server.launch
+        lock = self.rt.lock
+        watchdog = self.rt.watchdog
+
+        class TickOnUnlock:
+            def __enter__(self):
+                lock.acquire()
+
+            def __exit__(self, *_exc):
+                lock.release()
+                with lock:
+                    if watchdog.owns(watched) and watched.process.poll() is not None:
+                        watchdog.tick()
+
+        with (
+            patch.object(self.rt, "lock", TickOnUnlock()),
+            patch.object(setup.subprocess, "Popen", side_effect=[replacement, restarted]),
+            patch.object(setup, "wait_healthy", return_value=True) as ready,
+            patch.object(health, "port_available", return_value=True),
+            patch.object(self.rt.watchdog, "adopt", side_effect=ValueError("replacement refused")),
+        ):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+            self.assertIs(self.rt.launches[self.server.port], original_launch)
+            self.assertEqual([event["status"] for event in self.rt.held_events],
+                             ["fallback_failed", "restart_pending", "restarted"])
+            self.assertIs(self.server.process, restarted)
+            self.assertIs(ready.call_args.args[0].process, restarted)
+        self.assertTrue(self.rt.watchdog.owns(watched))
+        replacement.send_signal.assert_called_once()
+        repeat = Mock()
+        refused = link.RuntimeSource(repeat, self.rt, self.alias, dict(self.job, lease="lease-two"))
+        self.assertTrue(refused.snapshot()[-1])
+        self.assertEqual(refused.error_code, "fallback_failed")
+        repeat.assert_not_called()
+        fresh = Mock(return_value=self.terminal())
+        second_job = dict(self.job, question="New question")
+        second = link.RuntimeSource(fresh, self.rt, self.alias, second_job)
+        self.assertTrue(second.snapshot()[-1])
+        self.assertEqual(second.error_code, "fallback_failed")
+        fresh.assert_called_once()
+        repeat_new = Mock()
+        self.assertTrue(link.RuntimeSource(repeat_new, self.rt, self.alias, second_job).snapshot()[-1])
+        repeat_new.assert_not_called()
+        third = Mock(return_value=self.terminal())
+        link.RuntimeSource(third, self.rt, self.alias, dict(self.job, question="Third question")).snapshot()
+        third.assert_called_once()
+        self.assertEqual(self.rt.fallback_plan.status(self.alias), "ready")
+        self.assertEqual(self.rt.fallback_threads, [])
+
+    def test_busy_fallback_port_restores_original_watch(self):
+        watched = self.watch_original()
+        restarted = process(self.argv, 65002)
+        with (
+            patch.object(health, "port_available", return_value=False),
+            patch.object(setup.subprocess, "Popen", return_value=restarted) as spawn,
+            patch.object(setup, "wait_healthy", return_value=True),
+        ):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+            spawn.assert_not_called()
+            self.child.send_signal.assert_called_once()
+            self.assertIs(self.server.process, self.child)
+            self.assertTrue(self.rt.watchdog.owns(watched))
+            self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
+            with self.rt.lock:
+                self.rt.watchdog.tick()
+        self.assertIs(self.server.process, restarted)
+        self.assertEqual([event["status"] for event in self.rt.held_events],
+                         ["fallback_failed", "restart_pending", "restarted"])
+
+    def test_label_error_rejects_replacement_before_adoption(self):
+        watched = self.watch_original()
+        original_launch = self.server.launch
+        replacement = process(self.argv, 65002)
+        fake_subprocess = subprocess_with_spawn(return_value=replacement)
+        with (
+            patch.object(health, "port_available", return_value=True),
+            patch.object(setup, "subprocess", fake_subprocess),
+            patch.object(setup, "wait_healthy", return_value=True),
+            patch.object(setup, "display_model_label", side_effect=ValueError("invalid label")),
+        ):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        replacement.send_signal.assert_called_once()
+        self.assertIs(self.rt.launches[self.server.port], original_launch)
+        self.assertIs(self.server.process, self.child)
+        self.assertEqual(self.rt.watchdog.servers, [watched])
+        self.assertIs(self.rt.models[self.alias], self.original)
+        self.assertEqual(self.rt.lane(self.alias)["label"], "Original")
+        self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
+
+    def test_restore_rejection_reports_supervisor_error_for_lane(self):
+        self.watch_original()
+        replacement = process(self.argv, 65002)
+        events = []
+        lines = []
+        locks_held = []
+        self.rt.lock = threading.Lock()
+
+        def listen(event):
+            events.append((event["lane"], event["status"]))
+            lines.append(link.runtime_event_line(event))
+            locks_held.append(self.rt.lock.locked())
+
+        self.rt.listen(listen)
+        with (
+            patch.object(setup.subprocess, "Popen", return_value=replacement),
+            patch.object(setup, "wait_healthy", return_value=False),
+            patch.object(health, "port_available", return_value=True),
+            patch.object(self.rt.watchdog, "restore", side_effect=ValueError("Process or port already tracked")),
+        ):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.assertEqual(events, [(self.alias, "fallback_failed"), (self.alias, "supervisor_error")])
+        self.assertEqual(lines[-1], "Error: The original model server could not be put back under supervision.")
+        self.assertEqual(locks_held, [False, False])
+        replacement.send_signal.assert_called_once()
+
+    def test_shutdown_before_replacement_commit_skips_watchdog_restore(self):
+        self.watch_original()
+        replacement = process(self.argv, 65002)
+        original_launch = self.server.launch
+
+        def stop_during_readiness(*_args, **_kwargs):
+            self.rt.stopping.set()
+            return True
+
+        with (
+            patch.object(setup.subprocess, "Popen", return_value=replacement),
+            patch.object(setup, "wait_healthy", side_effect=stop_during_readiness),
+            patch.object(health, "port_available", return_value=True),
+        ):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.assertEqual(self.rt.watchdog.servers, [])
+        self.assertIs(self.rt.launches[self.server.port], original_launch)
+        replacement.send_signal.assert_called_once()
+        self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
 
     def test_catalog_snapshot_only_marks_pinned_verified_local_files(self):
         row = dict(self.rt.catalog_entries["Small"], name="small.gguf")

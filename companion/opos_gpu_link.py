@@ -1110,7 +1110,7 @@ class RuntimeSource:
     def snapshot(self):
         if self.source is None:
             plan = self.runtime.fallback_plan
-            if plan is not None and plan.status(self.lane_id) == "fallback_failed":
+            if plan is not None and plan.refuses(self.lane_id, self.job["question"]):
                 self.code = "fallback_failed"
                 return self.job["partial"].encode(), True, "stop", None, True
             if self.closed or self.runtime.stopping.is_set():
@@ -1254,6 +1254,10 @@ def runtime_event_line(event: dict) -> str | None:
     model = event.get("model")
     if not (isinstance(model, str) and proto.valid_model_label(model)):
         model = None
+    if event.get("status") == "fallback_failed" and event.get("reason") == "file":
+        return "Error: The replacement model file is missing or could not be verified."
+    if event.get("status") == "supervisor_error" and event.get("reason") == "restore":
+        return "Error: The original model server could not be put back under supervision."
     named = {
         "restart_pending": "Model server for {} stopped. Restarting it.",
         "restarted": "Model server for {} restarted.",

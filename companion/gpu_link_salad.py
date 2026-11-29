@@ -13,7 +13,7 @@ Reason code: ``word_salad``.  Disabled with OPOS_GPU_LINK_SALAD=0, and silently
 inactive (never an error, never a false alarm) when the binary/model are absent.
 
 On by default when the pinned judge model is in ``runtime/salad/`` next to this file
-(sha256 checked once per process; the worker warms it at start) and ``llama-perplexity`` is in ``runtime/``; the env vars
+(sha256 checked once per process) and ``llama-perplexity`` is in ``runtime/``; the env vars
 OPOS_GPU_LINK_SALAD_BIN / OPOS_GPU_LINK_SALAD_MODEL still override both.  The judge
 runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0), so it never competes with the
 answer model for the GPU.
