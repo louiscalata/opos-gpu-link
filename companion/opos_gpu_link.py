@@ -2281,7 +2281,7 @@ class Companion:
     def _retry_app_control(self) -> None:
         """Retry a failed key delivery off the UI thread while this connection stays online.
 
-        Each attempt uses its own connection so it never shares signing state with the answer
+        Each attempt uses its own link object so it never shares signing state with the answer
         worker. Attempts stop when the session ends; a reconnect delivers afresh.
         """
         thread = self.app_control_thread
@@ -2912,17 +2912,18 @@ def resolve_launch_adb(adb: str, runner=subprocess.run, system=None) -> str:
     run-windows.ps1) used to pass --adb through unchanged, so a PATH or
     Homebrew binary could fail the forward owner check. Detection lives in
     gpu_link_autosetup so the launcher and these entry points share it.
+    Without that module, the given path or a PATH lookup is used unchecked.
     """
     try:
         import gpu_link_autosetup as setup
     except ImportError as error:
-        if adb == Path(adb).name and not adb.startswith("."):
-            found = shutil.which(adb)
-            if found:
-                return str(Path(found).resolve())
-        elif Path(adb).is_file():
-            return str(Path(adb).resolve())
-        raise CompanionError("adb is unavailable; install or select Android platform tools") from error
+        found = shutil.which(adb)
+        if not found:
+            raise CompanionError("adb is unavailable; install or select Android platform tools") from error
+        try:
+            return str(Path(found).resolve())
+        except OSError:
+            return str(Path(found).absolute())
     try:
         return str(setup.ensure_adb(Path("."), explicit=adb, allow_download=False,
                                     runner=runner, system=system))

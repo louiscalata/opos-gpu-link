@@ -535,7 +535,7 @@ class LinkApi:
                 raise ValueError("There is no computer request to change." if link.snapshot()["pc"] is None
                                  else "That is a different computer now.")
         elif link.reopen() is False:
-            raise ValueError("There is no computer request to change.")
+            raise ValueError("Pairing is already open.")
 
     def post(self, data: Any) -> tuple[int, dict]:
         """Apply one action and return a fresh snapshot, or a short refusal sentence."""

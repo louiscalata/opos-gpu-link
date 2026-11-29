@@ -29,6 +29,8 @@ from opos.gpu_link import LinkService  # noqa: E402
 from opos.store import Store  # noqa: E402
 from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes  # noqa: E402
 
+ALREADY_OPEN = "Pairing is already open."
+
 TOKEN_RE = re.compile(r'<meta\s+name="opos-token"\s+content="([A-Za-z0-9_-]+)"')  # as AiClient.java
 
 
@@ -318,13 +320,20 @@ class ActionTests(Base):
         self.assertEqual(api.snapshot()["gpu"]["link"]["enrol"], "closed")
         status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
         self.assertEqual((status, data["gpu"]["link"]["enrol"]), (200, "open"))
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": ALREADY_OPEN}))
 
-    def test_reopen_without_refusals_returns_a_refusal(self):
+    def test_reopen_without_refusals_says_pairing_is_already_open(self):
         api = self.api()
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": "There is no computer request to change."}))
+                         (400, {"error": ALREADY_OPEN}))
         state = api.snapshot()["gpu"]["link"]
         self.assertEqual((state["enrol"], state["pc"], state["pending"]), ("open", None, None))
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": ALREADY_OPEN}))
+        state = api.snapshot()["gpu"]["link"]
+        self.assertEqual((state["enrol"], state["pending"]["code"]), ("open", self.pc.code))
 
     def test_storage_failure_is_a_500(self):
         api = self.api()

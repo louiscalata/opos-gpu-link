@@ -319,12 +319,38 @@ assert callable(worker.gpu_link_salad.default_judge)
                 args = ["--label", "Computer", "--model", "test", "--server", link.DEFAULT_SERVER]
                 for choice in (str(adb), adb.name):
                     with self.subTest(choice=choice):
-                        self.assertEqual(link.main([*args, "--adb", choice]), 2)
+                        self.assertEqual(link.main([*args, "--adb", choice], data_dir=directory), 2)
                         select.assert_called_once_with(str(adb.resolve()))
                         select.reset_mock()
-                self.assertEqual(link.main([*args, "--adb", "missing-adb"]), 2)
-                select.assert_not_called()
-                self.assertIn("USB tools are missing", output.getvalue())
+                with patch.object(Path, "resolve", side_effect=PermissionError("denied")):
+                    self.assertEqual(link.resolve_launch_adb(str(adb)), str(adb))
+                plain = Path(directory) / "plain-file"
+                plain.touch(mode=0o644)
+                for choice in ("missing-adb", str(plain)):
+                    with self.subTest(choice=choice):
+                        self.assertEqual(link.main([*args, "--adb", choice], data_dir=directory), 2)
+                        select.assert_not_called()
+                        self.assertIn("USB tools are missing", output.getvalue())
+                        output.truncate(0)
+
+    def test_data_folder_without_autosetup_matches_autosetup(self):
+        import gpu_link_autosetup
+
+        with tempfile.TemporaryDirectory() as directory:
+            for home in (directory, None):
+                with self.subTest(home=home), patch.dict(os.environ, {"PATH": directory}), \
+                        patch.object(link, "computer_noun"), contextlib.redirect_stderr(io.StringIO()):
+                    os.environ.pop("OPOS_GPU_LINK_HOME", None)
+                    if home:
+                        os.environ["OPOS_GPU_LINK_HOME"] = home
+                    expected = gpu_link_autosetup.data_dir()
+                    self.assertEqual(expected, Path(home or Path(link.__file__).resolve().parent))
+                    args = link.arguments(["--label", "Computer", "--model", "test",
+                                           "--server", link.DEFAULT_SERVER, "--adb", "missing-adb"])
+                    with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                            patch.object(link, "arguments", return_value=args):
+                        self.assertEqual(link.main([]), 2)
+                    self.assertEqual((args.data_dir, args.models_dir), (expected, expected / "models"))
 
     def test_resolve_launch_adb_keeps_an_explicit_path(self):
         with tempfile.TemporaryDirectory() as d:

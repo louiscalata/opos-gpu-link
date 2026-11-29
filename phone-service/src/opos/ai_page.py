@@ -772,7 +772,7 @@ def post(data: Any) -> tuple[int, dict]:
                             else "That is a different computer now."
                         )
                 elif getattr(link, action)() is False:
-                    raise ValueError("There is no computer request to change.")
+                    raise ValueError("Pairing is already open.")
             else:
                 raise ValueError("Choose an AI mode action.")
             return 200, snapshot()

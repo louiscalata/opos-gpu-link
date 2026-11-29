@@ -11,6 +11,7 @@ public final class PausedChipTest {
             UiPalette palette = new UiPalette(theme);
             pauseAndResume(palette, "g1", "Computer GPU · PAUSED");
             pauseAndResume(palette, "m1", "PHONE · PAUSED");
+            pauseTwiceAndResumeOverPlainDrawable(palette);
         }
         System.out.println("PausedChipTest: OK");
     }
@@ -50,6 +51,28 @@ public final class PausedChipTest {
         }
     }
 
+    private static void pauseTwiceAndResumeOverPlainDrawable(UiPalette palette) {
+        TextView view = new TextView();
+        Drawable plain = new Drawable();
+        int inset = Space.S;
+        int ink = UiPalette.argb(palette.ink());
+        view.setBackground(plain);
+        view.setPadding(inset, Space.XS, inset, Space.XS);
+        view.setText(CoverScreenPolicy.kicker("g1", "paused"));
+
+        for (String step : new String[] {"plain drawable paused", "plain drawable repeated pause"}) {
+            PausedChip.apply(view, palette, inset);
+            expectStyle(step, view, UiPalette.argb(palette.paper()), ink, 2 * inset, Space.XS);
+        }
+
+        view.setText(CoverScreenPolicy.kicker("g1", "answering"));
+        PausedChip.apply(view, palette, inset);
+        if (view.getBackground() != plain) throw new AssertionError("Resume plain drawable");
+        if (view.getCurrentTextColor() != ink) throw new AssertionError("Resume text color");
+        expectPadding("Resume", view, inset, Space.XS);
+        if (view.getTag(R.id.paused_chip) != null) throw new AssertionError("Resume chip tag");
+    }
+
     private static void expectStyle(String step, TextView view, int text, int background,
                                     int horizontal, int vertical) {
         if (view.getCurrentTextColor() != text) throw new AssertionError(step + " text color");
@@ -57,6 +80,10 @@ public final class PausedChipTest {
                 || ((ColorDrawable) view.getBackground()).getColor() != background) {
             throw new AssertionError(step + " background color");
         }
+        expectPadding(step, view, horizontal, vertical);
+    }
+
+    private static void expectPadding(String step, TextView view, int horizontal, int vertical) {
         if (view.getPaddingLeft() != horizontal || view.getPaddingRight() != horizontal
                 || view.getPaddingTop() != vertical || view.getPaddingBottom() != vertical) {
             throw new AssertionError(step + " padding");

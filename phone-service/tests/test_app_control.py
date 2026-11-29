@@ -27,6 +27,8 @@ from opos.store import Store
 
 from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
 
+ALREADY_OPEN = "Pairing is already open."
+
 VECTOR_KEY = bytes(range(32))
 
 
@@ -342,7 +344,7 @@ class ActionTests(Base):
         # Paired: Reopen needs a proof again.
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": "There is no computer request to change."}))
+                         (400, {"error": ALREADY_OPEN}))
 
     def test_strict_first_pair_refuses_a_proofless_reopen(self):
         self.link = self.service(strict_first_pair=True)
@@ -350,7 +352,7 @@ class ActionTests(Base):
         api = self.api()
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": "There is no computer request to change."}))
+                         (400, {"error": ALREADY_OPEN}))
 
     def test_forget_makes_a_new_key_and_the_old_one_is_refused(self):
         api = self.api()
@@ -517,7 +519,7 @@ class ActionTests(Base):
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": STALE}))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": "There is no computer request to change."}))
+                         (400, {"error": ALREADY_OPEN}))
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": REFUSAL}))
 
