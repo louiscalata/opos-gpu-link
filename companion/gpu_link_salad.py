@@ -13,7 +13,7 @@ Reason code: ``word_salad``.  Disabled with OPOS_GPU_LINK_SALAD=0, and silently
 inactive (never an error, never a false alarm) when the binary/model are absent.
 
 On by default when the pinned judge model is in ``runtime/salad/`` next to this file
-(sha256 checked once per process; the worker warms it at start) and ``llama-perplexity`` is in ``runtime/``; the env vars
+(sha256 checked once per process) and ``llama-perplexity`` is in ``runtime/``; the env vars
 OPOS_GPU_LINK_SALAD_BIN / OPOS_GPU_LINK_SALAD_MODEL still override both.  The judge
 runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0), so it never competes with the
 answer model for the GPU.
@@ -159,11 +159,6 @@ def default_judge():
         if "j" not in _DEFAULT:
             _DEFAULT["j"] = PerplexityJudge.from_env(RUNTIME_DIR) if enabled() else None
         return _DEFAULT["j"]
-
-
-def warm():
-    """Resolve the default judge in the background (the model hash takes about 0.3 s)."""
-    threading.Thread(target=default_judge, name="salad-warm", daemon=True).start()
 
 
 def set_default_judge(judge):

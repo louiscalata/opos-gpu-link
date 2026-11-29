@@ -1,12 +1,12 @@
 # Agent instructions
 
-These rules apply to every coding agent in this repository: Claude Opus, Mythos, Fable, Gemini Neon and Codex. `CLAUDE.md` and `GEMINI.md` point here. This file is project memory: when the same finding shows up in 2 or more reviews, add it under "Recurring review findings" in the next PR.
+These rules apply to every coding agent in this repository. `CLAUDE.md` and `GEMINI.md` point here. This file is project memory: when the same finding shows up in 2 or more reviews, add it under "Recurring review findings" in its own docs-only pull request.
 
 ## Work
 
 - Explore first: read the files you will touch and `git log -5 --stat -- <file>` before editing.
 - For a complex task, write a short plan (finding, file, change, test) before coding, and keep to it.
-- Stay inside the task. One change per pull request (`CONTRIBUTING.md:53`); a docs-only change does not change app or companion behavior (`CONTRIBUTING.md:54`).
+- Stay inside the task. One change per pull request; a docs-only change does not change app or companion behavior (`CONTRIBUTING.md`, "Pull requests").
 - Use a separate git worktree for each task, with one writer per worktree.
 - Cite specific files and lines in findings and PR bodies.
 - Stop after 3 failures of the same step and report what failed.
@@ -15,31 +15,30 @@ These rules apply to every coding agent in this repository: Claude Opus, Mythos,
 
 Run the suites that cover your change until they pass. Then check logs and screenshots yourself. Tests check behavior, never source text.
 
-Python, as `.github/workflows/ci.yml` runs them (lines 28-61), from the checkout root:
+Python, as `.github/workflows/ci.yml` runs them, from the checkout root:
 
 ```sh
-python -m pip install --disable-pip-version-check ruff==0.17.4
+python3 -m pip install --disable-pip-version-check ruff==0.17.4
 ruff check --output-format github .
 python3 -B -m unittest discover -s companion -p 'test_*.py' -v
 python3 -B -m unittest discover -s tools -p 'test_*.py' -v
-cd phone-service
-PYTHONPATH=src python3 -B -m unittest tests.test_ai_answers_ended tests.test_ai_answers_sentences tests.test_ai_page_web_status tests.test_ai_stream_budget tests.test_app_control tests.test_computer_words tests.test_decode_gate_stop tests.test_gpu_link_display_label tests.test_gpu_link_fallback_name tests.test_gpu_link_label_reconfirm tests.test_gpu_link_label_rename tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_link_api tests.test_run_link tests.test_sec01_e2e -v
 ```
 
-Android needs JDK 17 in `JAVA_HOME`; the APK build also needs `ANDROID_SDK_ROOT` with platform `android-37.0` and build-tools `37.0.0` (`CONTRIBUTING.md:41`). Set both to your installed paths:
+For the phone-service suite, run the command of the "Run phone-service public suite" step in `.github/workflows/ci.yml` from `phone-service`. That step holds the module list.
+
+The Android host tests need JDK 17 in `JAVA_HOME`. The APK build also needs `ANDROID_SDK_ROOT` with platform `android-37.0` and build-tools `37.0.0`, and a debug keystore at `~/.android/debug.keystore` or at the path set by `DEBUG_KEYSTORE` (`CONTRIBUTING.md`, "Build the APK"). From the checkout root, replace the paths with your installed JDK and SDK:
 
 ```sh
-cd android
-./scripts/run-host-tests.sh
-./scripts/build-debug-apk.sh
+JAVA_HOME=/path/to/jdk17 android/scripts/run-host-tests.sh
+JAVA_HOME=/path/to/jdk17 ANDROID_SDK_ROOT=/path/to/sdk android/scripts/build-debug-apk.sh
 ```
 
-`run-host-tests.sh` ends with `JAVA_CLASSES_PASSED=<count>`. The app's minSdk is 29 (`android/scripts/build-debug-apk.sh:35`).
+`run-host-tests.sh` ends with `JAVA_CLASSES_PASSED=<count>`. The app's minSdk is 29 (`--min-sdk-version` in `android/scripts/build-debug-apk.sh`).
 
 ## Permissions
 
 - Never push, merge or edit settings unless asked.
-- No force-push, no admin bypass, merge commits only (`CONTRIBUTING.md:55`).
+- Wait for CI to go green, then merge with a merge commit. No force-push, no admin bypass (`CONTRIBUTING.md`, "Pull requests").
 - Never print, copy or commit secrets, `.env` files, keystores, tokens, or logs that contain them (`SECURITY.md`).
 
 ## Zero slop
@@ -64,7 +63,7 @@ cd android
 - Update state after every async event. Examples: the header stuck on Streaming after every lane was Done (#175), the window status stopping after an HTTP error (#229), stale e2e receipts (#230), and a lane left pending through a failed swap (#234).
 - Remove time-relative words: TONIGHT became THIS RUN (#189), and `TonightRows` became `TimingRows` (#231).
 - Say computer, not PC, and Mac only for a Mac (#57, #178).
-- Keep green for success or live only: cool heat and the fastest line use ink (#154), the Mac GPU waiting line stays neutral (#169), and a planned cable pause shows no red (#64).
+- Keep red for errors and green for success or live: cool heat and the fastest line use ink (#154), the Mac GPU waiting line stays neutral (#169), and a planned cable pause shows no red (#64).
 - Put user-facing Android copy in `strings.xml` (#124, #139, #212).
 - Keep touch targets at 48dp or more (#73, #90, #142) and the type on H5, S5 and B5 (#89, #140).
 - Keep Android code safe on API 29 (#147, #188).

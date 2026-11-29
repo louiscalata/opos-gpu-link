@@ -281,7 +281,7 @@ def parse_range(value: str, total: int) -> tuple[int, int]:
         start, end = int(match[1]), int(match[2])
     except ValueError as err:
         raise ProtoError("range") from err
-    if not 0 <= start <= end < total:
+    if not start <= end < total:
         raise ProtoError("range")
     return start, end
 
@@ -420,7 +420,7 @@ def hello_body(label: str, epoch: bytes, *, proto_version: int = 1) -> bytes:
 
 def app_control_body(key: str) -> bytes:
     """Encode the launcher control key for the signed app-control reply."""
-    if not isinstance(key, str) or len(key) != 2 * KEY_BYTES or unhex(key, KEY_BYTES) is None:
+    if unhex(key, KEY_BYTES) is None:
         raise ProtoError("request")
     return dumps({"key": key})
 
