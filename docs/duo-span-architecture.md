@@ -1,260 +1,139 @@
 # Surface Duo two-screen support
 
-This app uses plain Java sources in `android/app/src/main/java`.
-It is built with `javac` and `d8` against `android.jar`.
-There is no AndroidX in the app code.
+When the app window spans both screens of a Microsoft Surface Duo, the page stays on the left screen and a stats view fills the right screen. This page describes how that is built, which parts are host-tested, and what has not been checked on a device. All classes named here are in `android/app/src/main/java/os/opos/launcher/`; their tests are in `android/tests/`.
 
-## Why the hinge signal is framework-only
+## Build constraints
 
-The app does not use Jetpack WindowManager.
+The app is plain Java against Android platform APIs. It has no AndroidX or Jetpack dependency, so hinge detection does not use Jetpack WindowManager; `HingeProbe` uses `Activity`, `WindowManager`, `Build`, `PackageManager` and reflection instead.
 
-Reason:
+There are two build definitions:
 
-- the build is plain Java + Android platform APIs only
-- there is no AndroidX dependency in the app source set
-- the code needs to stay buildable with `javac` and `d8` only
+- `android/scripts/build-debug-apk.sh` compiles every source with `javac -source 17 -target 17` against the `android-37.0` `android.jar`, dexes with `d8`, and links resources with `aapt2 --min-sdk-version 29`. This is the build that [CONTRIBUTING.md](../CONTRIBUTING.md#build-the-apk) documents.
+- `android/build.gradle` and `android/app/build.gradle` define an Android Gradle Plugin build (plugin 9.5.1, `compileSdk = 37`, `minSdk = 29`, `targetSdk = 36`). The repository has no Gradle wrapper, and the CI workflow does not run this build.
 
-So hinge detection stays in framework-level code.
-`HingeProbe` uses `Activity`, `WindowManager`, `Build`, `PackageManager`, and reflection.
-No Jetpack types are referenced.
+Both builds set the minimum API level to 29, which is the limit new code has to respect (see [Rules for adding code](#rules-for-adding-code)).
 
-## Hinge signal flow
+## Hinge detection
 
-The app uses this order:
+`HingeProbe.probe(Activity)` runs these steps in order and stops at the first one that returns:
 
-1. Read the current window bounds from the platform.
-2. If the Microsoft display mask feature exists, try `DisplayMask` by reflection.
-3. If that fails, use a small fallback table.
-4. If neither path gives a valid vertical hinge, treat the device as not spanned.
+1. If the activity is null or `Build.VERSION.SDK_INT < 30`, return `SpanGeometry.NONE`. Neither `DisplayMask` nor the fallback table is tried, so on Android 10 (API 29) the app never spans.
+2. Read the window bounds from `getWindowManager().getCurrentWindowMetrics().getBounds()`. If the width or height is zero or less, return `NONE`.
+3. If `PackageManager.hasSystemFeature("com.microsoft.device.display.displaymask")` is true, load `com.microsoft.device.display.DisplayMask` by reflection and call `fromResourcesRectApproximation(Context)`, then `getBoundingRectsForRotation(int)` with the display rotation. Take the first non-empty rect, move it into window coordinates, and return it if it passes `SpanPolicy.verticalHinge`. If that first rect is not a vertical hinge, the loop stops; later rects are not tried.
+4. Otherwise call `DuoHingeTable.geometry(Build.MANUFACTURER, Build.MODEL, windowW, windowH)`. This step runs when the feature is absent, when `DisplayMask` returns no non-empty rect, when the first rect is not a vertical hinge, or when steps 2–3 throw (any `Throwable` is caught).
+5. If the table result is not a vertical hinge, return `NONE`.
 
-### Primary signal: Microsoft `DisplayMask`
-
-`HingeProbe` checks:
-
-- `activity.getPackageManager().hasSystemFeature("com.microsoft.device.display.displaymask")`
-
-Only when that feature exists does it try the Microsoft class.
-
-It then loads:
-
-- `com.microsoft.device.display.DisplayMask`
-
-by reflection, and calls:
-
-- `fromResourcesRectApproximation(Context)`
-- `getBoundingRectsForRotation(int)`
-
-The first non-empty rect is translated into window coordinates.
-If it passes `SpanPolicy.verticalHinge(...)`, it becomes the primary geometry.
-
-This path is the preferred source.
-It is still runtime-only.
-If anything throws, the code falls through to the table.
+Each result change is logged under the tag `OposSpan`, either as `none` or as `primary window WxH hinge l,t,r,b` / `table window WxH hinge l,t,r,b`. On a device, `adb logcat -s OposSpan` shows which path ran and the numbers it produced.
 
 ### Fallback table
 
-`DuoHingeTable` is the fallback.
-It is only for Microsoft devices.
+`DuoHingeTable` matches only when the manufacturer is `microsoft` and the model is one of two strings (both compared after trimming and lower-casing), and only at one window size each:
 
-It matches:
+| `Build.MODEL` | Window (px) | Hinge rect left, top, right, bottom (px) |
+| --- | --- | --- |
+| `surface duo` | 2784 × 1800 | 1350, 0, 1434, 1800 |
+| `surface duo 2` | 2754 × 1892 | 1344, 0, 1410, 1892 |
 
-- manufacturer: `microsoft`
-- model: `surface duo`
-- model: `surface duo 2`
+Any other manufacturer, model or window size returns `NONE`, and the app does not span.
 
-and only for the specific window sizes in the table.
+## Host-tested classes
 
-If the size does not match, it returns `SpanGeometry.NONE`.
+These classes have no Android imports. `android/scripts/run-host-tests.sh` compiles them with JDK 17 and runs each `*Test` class in `android/tests/`; the CI workflow runs the same script.
 
-The table is narrow on purpose.
-It only covers known Duo window sizes that were put into the code.
-Any other case stays unspanned.
-
-## Pure classes
-
-These classes have no Android runtime dependency.
-They can be unit tested on the host first.
-
-| Class | Role |
-| --- | --- |
-| `SpanGeometry` | Holds window size and hinge rectangle in window coordinates. |
-| `SpanPolicy` | Decides whether the window can span and how wide the content should be built. |
-| `SpanPaneMetrics` | Splits the hinge geometry into left pane width, gutter width, and right pane width. |
-| `DuoHingeTable` | Returns a fallback hinge rectangle for known Microsoft Duo models and sizes. |
-| `SpanPaneAssignment` | Maps UI sections to left or right pane in side-by-side mode. |
-
-### `SpanGeometry`
-
-`SpanGeometry` is a value object.
-
-It stores:
-
-- `windowW`
-- `windowH`
-- `hingeLeft`
-- `hingeTop`
-- `hingeRight`
-- `hingeBottom`
-
-It also defines:
-
-- `NONE`
-- `of(...)`
-- `hasHinge()`
-
-It does not decide layout by itself.
-It only carries geometry.
+| Class | Role | Test |
+| --- | --- | --- |
+| `SpanGeometry` | Value object: window size and hinge rect in window coordinates, `NONE`, `of(...)`, `hasHinge()`. | `SpanGeometryTest` |
+| `SpanPolicy` | Decides the span mode and the width the page is laid out for. | `SpanPolicyTest`, `SpanLayoutFamilyTest` |
+| `SpanPaneMetrics` | Splits a geometry into left pane, gutter and right pane widths. | `SpanPaneMetricsTest` |
+| `DuoHingeTable` | Fallback hinge rect for the two table entries above. | `DuoHingeTableTest` |
+| `SpanStatsModel` | Immutable snapshot of what the stats view shows. | `SpanStatsModelTest` |
+| `SpanPaneAssignment` | Maps UI sections to a pane. Not called by app code. | `SpanPaneAssignmentTest` |
 
 ### `SpanPolicy`
 
-`SpanPolicy` decides the span mode.
+`resolve(SpanGeometry, int densityDpi)` returns `NONE` when the density is zero or less or the hinge is not vertical. Otherwise it returns `SIDE_BY_SIDE` when both panes are at least `MIN_PANE_DP = 320` dp wide. The comparison is done in pixels (`hingeLeft * 160 >= 320 * densityDpi`, and the same for `windowW - hingeRight`) so that dp rounding cannot let a pane one pixel under the minimum through. At 400 dpi the minimum is 800 px.
 
-Rules:
+`verticalHinge(g)` is true when the window has a positive size, the hinge rect is non-empty, the hinge runs the full window height (`hingeTop <= 0` and `hingeBottom >= windowH`), and there is room on both sides (`hingeLeft > 0` and `hingeRight < windowW`).
 
-- if density is invalid, return `NONE`
-- if the hinge is not a vertical hinge, return `NONE`
-- if either pane is smaller than the minimum pane size, return `NONE`
-- otherwise return `SIDE_BY_SIDE`
-
-It also defines:
-
-- `verticalHinge(...)`
-- `contentWidthDp(...)`
-- `pxToDp(...)`
-
-`contentWidthDp(...)` is important.
-When the app spans, it returns the left pane width in dp.
-That keeps the page layout family the same as the one-screen layout.
+`contentWidthDp(g, densityDpi, windowWidthDp)` returns the left pane width in dp when the mode is `SIDE_BY_SIDE`, and `windowWidthDp` otherwise. [Configuration changes](#configuration-changes-and-recreation) explains why. `pxToDp` rounds to the nearest dp.
 
 ### `SpanPaneMetrics`
 
-`SpanPaneMetrics` turns the hinge rectangle into pane measurements.
+`from(g)` returns `leftWidthPx = hingeLeft`, `gutterPx = hingeRight - hingeLeft` and `rightWidthPx = windowW - hingeRight`. For a geometry that is not a vertical hinge it returns the full window width as the left pane, with a zero gutter and right pane. App code reads only `rightWidthPx`, in `SpanLayoutController`; `leftWidthDp`, `rightWidthDp` and `gutterDp` are called only from `SpanPaneMetricsTest`.
 
-It decides:
+### `SpanStatsModel`
 
-- left pane width in pixels
-- hinge gutter width in pixels
-- right pane width in pixels
-
-If the geometry is not a vertical hinge, it falls back to one full-width pane and zero gutter.
-
-This class is used when the layout needs the right pane width.
-
-### `DuoHingeTable`
-
-`DuoHingeTable` is a fallback lookup.
-
-It decides:
-
-- whether the manufacturer is Microsoft
-- whether the model name matches a known Duo
-- whether the current window size matches a known Duo window size
-- the hinge rectangle for that case
-
-It does not probe the device.
-It only maps known inputs to known outputs.
+`SpanStatsModel.of(...)` takes the heat status, the link label, a list of lanes (name, state, word count), the working-indicator tick and the reduced-motion setting. It copies the lane list with `new ArrayList<>(lanes)`. It derives display text and tones through `HeatMeter`, `UiPalette.tone` and `WorkingIndicator`, and `sameAs(other)` lets the view skip a redraw when nothing visible changed.
 
 ### `SpanPaneAssignment`
 
-`SpanPaneAssignment` decides which pane a UI section belongs to.
+`paneFor(Section, Mode)` puts `STATS`, `HEAT` and `WORKING` on the right pane in `SIDE_BY_SIDE` mode, and everything else, and everything in `NONE` mode, on the left. Nothing in `android/app` calls it. The actual placement is hard-coded in `SpanLayoutController.sync()`: the whole page stays left and one `SpanStatsView` goes right.
 
-In side-by-side mode:
+## Android-bound classes
 
-- `MASTHEAD`, `ANSWERS`, `COMPOSER` go left
-- `STATS`, `HEAT`, `WORKING` go right
+`HingeProbe`, `SpanLayoutController`, `SpanStatsView` and `MainActivity` import Android classes. They are on the exclusion list in `run-host-tests.sh` and have no host tests.
 
-In non-spanned mode, everything goes left.
+### `SpanLayoutController`
 
-This keeps the main page on the left screen and the stats content on the right screen.
+`MainActivity.onCreate` creates the controller with the `root` `FrameLayout` and the `screen` view, then calls `sync()`. `sync()` probes the geometry and density and returns early if neither changed. Then:
 
-## Layout control
+- In `SIDE_BY_SIDE` mode it sets `screen`'s right margin to `max(0, windowW - hingeLeft)`, which covers the gutter and the right pane. It creates one `SpanStatsView` if none exists and, if the view has no parent, adds it to `root` as a sibling of `screen` with width `SpanPaneMetrics.rightWidthPx`, full height and `Gravity.END`.
+- In `NONE` mode it sets the right margin to 0 and removes the stats view if its parent is `root`.
+- If a `RuntimeException` is thrown, it resets the stored geometry to `NONE` and the stored density to -1, sets the right margin to 0, removes the stats view and reports not spanned. With the density at -1, `contentWidthDp` returns the window width unchanged.
 
-`SpanLayoutController` applies the span result to the view tree.
+The controller never moves `screen` into another container and never recreates the activity.
 
-It does not recreate the activity.
-It does not move the main page into another container.
+### Stats data path
 
-It only does two things:
+`SpanStatsView` is a `ScrollView` that shows a "Live stats" heading, a heat line, the USB link line and, for each answer lane, a name line, a state line and a working line that shows only while the lane is working. It pads for system bars on API 30 and later. It holds no app state and only draws the last `SpanStatsModel` it was given.
 
-1. changes the page `screen` right margin
-2. adds or removes one sibling stats view
+`MainActivity.applyUi` calls `span.style(typography, palette)` so the view follows theme and type changes, then `refreshSpanStats()`. `refreshSpanStats()` does nothing unless the controller reports spanned. Otherwise it builds one lane per entry in `paneOrder` from that pane's kicker text, state text and word count, adds the heat status, the status line text, the working tick and the reduced-motion setting, and passes the model to `SpanLayoutController.update`, which calls `SpanStatsView.render`. `MainActivity` calls `refreshSpanStats()` from five places.
 
-### Right margin
+## Configuration changes and recreation
 
-When side-by-side mode is active, the controller sets:
+Spanning avoids an activity restart through three pieces:
 
-- `screenLp.rightMargin = max(0, g.windowW - g.hingeLeft)`
+1. The manifest declares `android:configChanges="screenSize|smallestScreenSize|screenLayout"` on `MainActivity`, so a size change is delivered to `onConfigurationChanged` instead of restarting the activity.
+2. `MainActivity.onConfigurationChanged` calls `span.sync()`, then asks `CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(newConfig))`. If the layout family changed, it calls `recreate()`. Otherwise it calls `arrangeArticles()` and `applyUi()`.
+3. `currentLayoutMode` picks the family from `MainActivity.layoutWidthDp`, which returns `span.contentWidthDp(config.screenWidthDp)`. While spanned that is the left pane width, so the family matches the one-screen family.
 
-This confines the page to the left pane.
-The right margin covers the hinge gap and the right pane space.
+At 400 dpi the Surface Duo table entry gives a 540 dp left pane and a 1114 dp spanned window. `SpanLayoutFamilyTest` checks that 540 dp selects the same family as one screen, so `needsRecreate` is false, and that 1114 dp would have selected a different family. This keeps span and unspan from recreating for that geometry. It does not rule out a recreate if the left pane width falls into a different family than the one-screen width.
 
-When span is off, the right margin returns to `0`.
+## Window layout
 
-### Stats view
-
-The controller creates `SpanStatsView` only when needed.
-
-It is added to `root` as a sibling view.
-It is not re-parented from the page.
-The code checks `statsView.getParent()` before adding or removing it.
-
-This means:
-
-- the page stays where it is
-- the stats pane is separate
-- the view hierarchy stays stable
-
-## Why the page is built for the left pane width
-
-When the device spans, `SpanPolicy.contentWidthDp(...)` returns the left pane width only.
-
-That means the page layout is measured as if it were still on one screen.
-It keeps the same layout family.
-
-So:
-
-- one screen and spanned mode use the same page family
-- the page does not switch to a different width class just because the device spans
-- spanning does not force activity recreation
-
-This is the key rule for stable span behavior.
-
-## Window layout model
+The Surface Duo table entry, roughly to scale:
 
 ```text
-+--------------------------------------------------------------+
-|                       full window width                      |
-|                                                              |
-|   left pane            hinge gutter              right pane   |
-|   content              no content                stats view   |
-|                                                              |
-+------------------------+------------------------+-------------+
-                         hinge
+0                         1350  1434                      2784 px
++----------------------------+--+----------------------------+
+| screen (the page)          |  | SpanStatsView              |
+| left pane, 1350 px         |  | right pane, 1350 px        |
+| right margin = 1434 px     |  | width = rightWidthPx       |
+| (gutter + right pane)      |  | Gravity.END                |
++----------------------------+--+----------------------------+
+                             ^--^ hinge gutter, 84 px
 ```
+
+Nothing is drawn in the gutter: `screen` ends at `hingeLeft` and the stats view starts at `hingeRight`.
 
 ## Rules for adding code
 
-Keep new code in this order:
+- Put decisions in classes with no Android imports, and add a `*Test` class with a `main` method in `android/tests/`. Run them with `android/scripts/run-host-tests.sh` (needs `JAVA_HOME` set to a JDK 17).
+- Keep Android code to thin wrappers like `HingeProbe`, `SpanLayoutController` and `SpanStatsView`. Avoid adding logic to `Activity` or `View` classes.
+- A new class that imports Android classes must be added to the exclusion list on line 10 of `run-host-tests.sh`, or the host compile fails.
+- Do not use any platform or `java.*` API added after API 29 without an `SDK_INT` guard. Neither build catches this: the host tests compile against JDK 17 with `--release 17`, and the scripted APK build compiles against the API 37 `android.jar` with no lint step. Commit `e2d9944` is an example: `SpanStatsModel` used `List.copyOf`, which needs API 31, and was changed to `new ArrayList<>(...)`. `DesignLab.java` line 15 uses `List.of`, which Android added in API 30; whether `d8` rewrites that call for API 29 has not been checked.
+- Add anything that can only be checked on a device to the list below.
 
-1. pure classes first
-2. host-tested logic first
-3. Android-bound code as thin wrappers
+## Not verified
 
-Rules:
+None of the following has been checked on a Surface Duo or Surface Duo 2:
 
-- put decisions in pure classes when possible
-- keep Android framework code at the edges
-- avoid moving logic into `Activity` or `View` classes
-- do not add Java 9+ library APIs in app code
-- keep source compatible with the current plain Java build
-- if a behavior cannot be tested on the host, mark it as not run
+- The hinge rects that `DisplayMask` returns, and whether `com.microsoft.device.display.DisplayMask` resolves on either device's OS.
+- Whether the table's model strings and window sizes match the real `Build.MODEL` values and `getCurrentWindowMetrics()` bounds. The repository does not record where the table values came from.
+- The 400 dpi used by `SpanPolicyTest`, `SpanPaneMetricsTest` and `SpanLayoutFamilyTest`. Commit `ed758a5` says the Surface Duo reports `wm density` 400; that was not re-checked, and no test covers the Surface Duo 2's density.
+- Whether spanning arrives as a configuration change through `onConfigurationChanged` rather than as an activity restart.
+- The API 29 path, where `HingeProbe` returns `NONE` and the app does not span.
+- `HingeProbe`, `SpanLayoutController`, `SpanStatsView` and the `MainActivity` span wiring, which have no host tests, including the controller's `RuntimeException` reset path.
+- How the stats pane renders: its width, insets, styling and live updates.
 
-## Unverified items
-
-These items are not verified here:
-
-- hinge values on a real Surface Duo device: not run
-- whether `DisplayMask` resolves on the Duo Android 12 image: not run
-
-The code has a fallback table for known cases.
-That does not replace device verification.
+`SpanPaneAssignment` is host-tested but has no callers, so its tests say nothing about the layout on a device.

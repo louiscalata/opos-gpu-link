@@ -29,6 +29,8 @@ cd android
 ./scripts/run-host-tests.sh
 ```
 
+[docs/duo-span-architecture.md](docs/duo-span-architecture.md) describes the Surface Duo two-screen code, which of its classes are host-tested, and what has not been checked on a device.
+
 ## Build the APK
 
 This script needs JDK 17 and an Android SDK with platform `android-37.0` and build-tools `37.0.0`. It also expects a debug keystore at `~/.android/debug.keystore`, or at the path set by `DEBUG_KEYSTORE`. From the checkout root, replace the paths with your installed JDK and SDK:
