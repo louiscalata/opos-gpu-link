@@ -1524,12 +1524,12 @@ class DataDirAndBundle(unittest.TestCase):
 
     def test_fallback_labels_follow_the_shared_rule(self):
         rows = (Path(__file__).resolve().parents[1] / "docs" / "fallback-labels.tsv").read_text("utf-8")
-        for row in rows.splitlines():
-            if row and not row.startswith("#"):
-                reported, shown, serving = row.split("\t")
-                with self.subTest(reported=reported):
-                    self.assertEqual(a.display_model_label(reported), shown)
-                    self.assertEqual(a.serving_model_name(reported), serving)
+        cases = [row.split("\t") for row in rows.splitlines() if row and not row.startswith("#")]
+        self.assertTrue(cases)
+        for reported, shown, serving in cases:
+            with self.subTest(reported=reported):
+                self.assertEqual(a.display_model_label(reported), shown)
+                self.assertEqual(a.serving_model_name(reported), serving)
 
 
 class GpuOutputCheck(unittest.TestCase):

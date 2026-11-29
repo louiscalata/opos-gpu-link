@@ -6,7 +6,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Line-level error ranges for Summary and THIS RUN copy. A mixed block (one failed
+ * Line-level error ranges for Summary and timing card copy. A mixed block (one failed
  * lane and several Done lanes) must not be painted a single colour.
  */
 final class ErrorCopy {

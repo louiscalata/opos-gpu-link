@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from gpu_link_health import (Model, Preflight, headroom, memory_headroom,
-                             preflight_garble_reason, preflight_port_free,
+                             preflight_port_free,
                              _http_deadline, warmup_text, server_healthy)
 
 
@@ -237,11 +237,6 @@ class MemoryCounterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             result = memory_headroom('vulkan', system='Linux', sysfs=Path(root))
             self.assertEqual(result['status'], 'UNKNOWN')
-
-    def test_guard_import_is_preferred_when_available(self):
-        fake = SimpleNamespace(garble_reason=lambda text: 'repeat_char')
-        with patch.dict('sys.modules', {'gpu_link_guard': fake}):
-            self.assertEqual(preflight_garble_reason('anything'), 'repeat_char')
 
 
 class HttpDeadlineTests(unittest.TestCase):

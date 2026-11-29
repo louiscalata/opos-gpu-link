@@ -128,7 +128,7 @@ class LabelWireTests(unittest.TestCase):
         phone = Phone(phone_version)
         self.addCleanup(patch.stopall)
         patch.object(worker.http.client, "HTTPConnection", side_effect=lambda *_a, **_k: Connection(phone)).start()
-        pc = (old_worker if old else worker).PC("127.0.0.1:38641", KEY)
+        pc = (old_worker if old else worker).PC("127.0.0.1:38641", KEY, "Computer")
         return phone, pc
 
     def test_new_companion_old_phone_never_receives_new_field(self):
@@ -213,7 +213,7 @@ class LabelWireTests(unittest.TestCase):
         pc.status()
         phone.strip_opt_in = True
         with self.assertRaisesRegex(worker.ToolError, "status refused"):
-            worker.StandIn(pc, emit=lambda _line: None)._status()
+            worker.AnswerWorker(pc, lambda job: self.fail("unexpected work"), emit=lambda _line: None)._status()
         self.assertIsNone(phone.stored_label)
 
     def test_signed_downgrade_after_confirmation_stops(self):
@@ -231,7 +231,7 @@ class LabelWireTests(unittest.TestCase):
         pc.status()
         pc.lead_label = LABEL
         phone.epoch = b"N" * 16
-        reactor = worker.StandIn(pc, emit=lambda _line: None)
+        reactor = worker.AnswerWorker(pc, lambda job: self.fail("unexpected work"), emit=lambda _line: None)
         self.assertEqual(reactor._send_status()[0], 200)
         self.assertIn("lead_label", json.loads(phone.requests[-3][2]))
         self.assertEqual(phone.requests[-2][1], "/v1/hello")
@@ -298,13 +298,13 @@ class RuntimeLabelTests(unittest.TestCase):
         app = link.Companion.__new__(link.Companion)
         app.running, app.events = True, queue.SimpleQueue()
         app.args = SimpleNamespace(model=self.alias, runtime=self.rt, extra_models=[])
-        with patch.object(link, "StandIn"):
+        with patch.object(link, "AnswerWorker"):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertFalse(app.worker.is_alive())
 
     def test_successful_policy_swap_updates_live_getter_without_extra_lanes(self):
-        pc = worker.PC("127.0.0.1:38641", KEY)
+        pc = worker.PC("127.0.0.1:38641", KEY, "Computer")
         self.start_worker(pc)
         self.assertEqual(pc.lead_label_source(), "Original")
         replacement = integration.process(self.argv, 65002)
@@ -319,7 +319,7 @@ class RuntimeLabelTests(unittest.TestCase):
         self.assertEqual(pc.lead_label_source(), LABEL)
 
     def test_failed_load_never_publishes_fallback_label(self):
-        pc = worker.PC("127.0.0.1:38641", KEY)
+        pc = worker.PC("127.0.0.1:38641", KEY, "Computer")
         self.start_worker(pc)
         replacement = integration.process(self.argv, 65002)
         def not_ready(*_args, **_kwargs):
@@ -332,7 +332,7 @@ class RuntimeLabelTests(unittest.TestCase):
         self.assertEqual(pc.lead_label_source(), "Original")
 
     def test_startup_lane_label_is_published_without_a_lead_label_key(self):
-        pc = worker.PC("127.0.0.1:38641", KEY)
+        pc = worker.PC("127.0.0.1:38641", KEY, "Computer")
         self.start_worker(pc)
         self.assertNotIn("lead_label", self.rt.lanes[0])
         self.assertEqual(pc.lead_label_source(), "Original")

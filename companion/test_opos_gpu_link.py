@@ -9,6 +9,7 @@ import os
 import queue
 import signal
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -18,6 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, patch
 
+import gpu_link_autosetup as setup
 import opos_gpu_link as link
 from gpu_link_worker import ServerSource, StopRequested, ToolError, checked_reply, proto
 
@@ -123,7 +125,11 @@ def app_fixture(directory, fake, now):
     app.session_launch_failed = False
     app.window_held_error = None
     app.window_extra_errors = {}
+    app.window_extra_seqs = {}
+    app.window_held_seq = 0
     app.preflight_answered = False
+    app.app_control_session = 0
+    app.session_endpoint = None
     app.app_control_failed = False
     app.app_control_thread = None
     app.app_control_done = None
@@ -132,6 +138,7 @@ def app_fixture(directory, fake, now):
     app.preflight_done = None
     app.preflight_cancel = None
     app.preflight_result = False
+    app.link_probe_thread = None
     app.retry_delay = 3
     app.starts = 0
 
@@ -152,6 +159,57 @@ def finish_preflight(app):
 
 
 class CompanionTests(unittest.TestCase):
+    def test_real_constructor_supports_error_recovery_and_app_control_retry(self):
+        args = SimpleNamespace(adb="unused", serial="PHONE", always_allow=True,
+                               runtime=SimpleNamespace(lanes=[{"id": "lead"}, {"id": "extra"}]))
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
+            args.key_dir = Path(directory)
+            app = link.Companion(args, headless=True)
+            app.window_held_error = ("lead", "Error: Lead model stopped.")
+            app.window_extra_errors["extra"] = "Error: Extra model stopped."
+            app.window_extra_seqs["extra"] = 1
+            app._drop_stale_lead_errors((0, []))
+            self.assertEqual(app.window_held_error, ("extra", "Error: Extra model stopped."))
+            self.assertEqual(app.window_held_seq, 1)
+
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "Mac")
+            with patch.object(app, "_push_app_control_once", return_value=False):
+                app._deliver_app_control(pc)
+            app.online = True
+            app.session_pc = pc
+            app._retry_app_control()
+            self.assertIsNone(app.app_control_thread)
+            app.session_endpoint = pc.phone
+            app.app_control_next = 0
+            with patch.object(link, "PC", FakePC), patch.object(app, "_push_app_control_once", return_value=True):
+                app._retry_app_control()
+                self.assertTrue(app.app_control_done.wait(2))
+                app._retry_app_control()
+            self.assertEqual(app.app_control_attempts, 1)
+            self.assertFalse(app.app_control_failed)
+
+    def test_one_shot_commands_do_not_load_autosetup(self):
+        script = """
+import sys
+from unittest.mock import patch
+
+import opos_gpu_link as link
+
+with patch.object(link.gpu_link_discover, "print_discovery") as discover:
+    assert link.main(["--discover"]) == 0
+    discover.assert_called_once()
+    assert "gpu_link_autosetup" not in sys.modules
+
+with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore") as keys:
+    assert link.main(["--reset-pairing", "--serial", "PHONE", "--label", "Computer"]) == 0
+    keys.return_value.reset.assert_called_once_with()
+    guard.return_value.close.assert_called_once_with()
+    assert "gpu_link_autosetup" not in sys.modules
+"""
+        result = subprocess.run([sys.executable, "-B", "-c", script],
+                                cwd=Path(link.__file__).parent, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_pc_fingerprint_is_stable_nonsecret_header_id(self):
         key = bytes(range(32))
         fingerprint = link.proto.pc_id(key)
@@ -230,27 +288,17 @@ class CompanionTests(unittest.TestCase):
             got = link.resolve_launch_adb(str(path_adb), runner=runner, system="linux")
             self.assertEqual(Path(got).resolve(), server_adb.resolve())
 
-    def _force_autosetup_import_error(self):
-        import builtins
-        real_import = builtins.__import__
-        def fake_import(name, *args, **kwargs):
-            if name == "gpu_link_autosetup":
-                raise ImportError("forced")
-            return real_import(name, *args, **kwargs)
-        return patch("builtins.__import__", fake_import)
-
-    def test_resolve_launch_adb_import_error_keeps_an_explicit_path(self):
+    def test_resolve_launch_adb_keeps_an_explicit_path(self):
         with tempfile.TemporaryDirectory() as d:
             adb = Path(d) / "sdk" / "adb"
             adb.parent.mkdir()
             adb.write_text("")
             adb.chmod(0o755)
-            with self._force_autosetup_import_error(), \
-                    patch.object(link.shutil, "which", return_value=None):
+            with patch.object(setup, "running_adb_server_executable", return_value=None):
                 got = link.resolve_launch_adb(str(adb))
             self.assertEqual(Path(got).resolve(), adb.resolve())
 
-    def test_resolve_launch_adb_import_error_rejects_cwd_file_for_bare_adb(self):
+    def test_resolve_launch_adb_rejects_cwd_file_for_bare_adb(self):
         with tempfile.TemporaryDirectory() as d:
             cwd_adb = Path(d) / "adb"
             cwd_adb.write_text("")
@@ -259,14 +307,14 @@ class CompanionTests(unittest.TestCase):
             old = os.getcwd()
             try:
                 os.chdir(d)
-                with self._force_autosetup_import_error(), \
-                        patch.object(link.shutil, "which", return_value=None), \
+                with patch.object(setup, "running_adb_server_executable", return_value=None), \
+                        patch.object(setup.shutil, "which", return_value=None), \
                         self.assertRaises(link.CompanionError):
                     link.resolve_launch_adb("adb")
             finally:
                 os.chdir(old)
 
-    def test_resolve_launch_adb_import_error_keeps_relative_explicit_path(self):
+    def test_resolve_launch_adb_keeps_relative_explicit_path(self):
         with tempfile.TemporaryDirectory() as d:
             local = Path(d) / "adb"
             local.write_text("")
@@ -275,8 +323,7 @@ class CompanionTests(unittest.TestCase):
             old = os.getcwd()
             try:
                 os.chdir(d)
-                with self._force_autosetup_import_error(), \
-                        patch.object(link.shutil, "which", return_value=None):
+                with patch.object(setup, "running_adb_server_executable", return_value=None):
                     got = link.resolve_launch_adb("./adb")
                 self.assertEqual(Path(got).resolve(), local.resolve())
                 self.assertTrue(Path(got).is_absolute())
@@ -378,13 +425,20 @@ class CompanionTests(unittest.TestCase):
             now = [100.0]
             app = app_fixture(directory, fake, now)
 
+            enrolled_keys = []
+
             def poll_approval(pc):
                 if sum("nc" in args for args, _ in fake.calls) < 2:
                     return False
                 app.bridge.remove_own_forward()
                 return True
 
+            def enrol_request(pc):
+                enrolled_keys.append(pc.key)
+                return b"fake enrolment request"
+
             with patch.object(link, "PC", FakePC), \
+                    patch.object(FakePC, "enrol_request", enrol_request), \
                     patch.object(link, "authenticated_idle", side_effect=poll_approval):
                 with patch.object(app.bridge, "forward_present", return_value=False):
                     app.tick()
@@ -404,21 +458,75 @@ class CompanionTests(unittest.TestCase):
 
             self.assertEqual(sum("nc" in args for args, _ in fake.calls), 2)
             self.assertIsNotNone(app.pending_key)
+            self.assertEqual(enrolled_keys, [app.pending_key] * 2)
 
-    def test_headless_phone_allow_after_deadline_is_not_accepted(self):
+    def test_pairing_deadline_starts_when_the_phone_accepts_enrolment(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()
+            fake.state = "device"
+            fake.assigned = [18767]
             now = [100.0]
             app = app_fixture(directory, fake, now)
+            deadlines = []
+
+            def slow_enrol(pc):
+                now[0] = 103.0
+                return 202, "pending"
+
+            app.wait_for_phone_allow = lambda pc, deadline: deadlines.append(deadline) or False
+            with patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", return_value=False), \
+                    patch.object(app.bridge, "enrol", side_effect=slow_enrol), \
+                    self.assertRaises(link.CompanionError) as error:
+                app._connect()
+            self.assertEqual(deadlines, [163.0])
+            self.assertEqual(str(error.exception), "Error: Pairing was not allowed. Replug to try again.")
+
+    def test_headless_phone_approval_found_after_deadline_still_pairs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            now = [100.0]
+            app = app_fixture(directory, FakeAdb(), now)
             app.link_present = lambda: True
-            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU PC")
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU Mac")
 
             def slow_signed_status(pc):
                 now[0] = 161.0
                 return True
 
             with patch.object(link, "authenticated_idle", side_effect=slow_signed_status):
-                self.assertFalse(app.wait_for_phone_allow(pc))
+                self.assertTrue(app.wait_for_phone_allow(pc, 160.0))
+
+    def check_headless_allow_after_deadline(self, approved_late):
+        with tempfile.TemporaryDirectory() as directory:
+            now = [100.0]
+            app = app_fixture(directory, FakeAdb(), now)
+            links = []
+
+            def link_present():
+                links.append(now[0])
+                return not (approved_late and len(links) == 3)
+
+            def signed_status(pc):
+                now[0] = 160.0
+                return approved_late and len(links) == 2
+
+            app.link_present = link_present
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU Mac")
+            with patch.object(link, "authenticated_idle", side_effect=signed_status) as idle:
+                if approved_late:
+                    with self.assertRaises(link.RetryLater) as error:
+                        app.wait_for_phone_allow(pc, 160.0)
+                    self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+                else:
+                    self.assertFalse(app.wait_for_phone_allow(pc, 160.0))
+            self.assertEqual(idle.call_count, 2)
+            self.assertEqual(links, [100.0, 160.0] + [160.0] * approved_late)
+
+    def test_headless_phone_allow_checks_once_after_deadline(self):
+        self.check_headless_allow_after_deadline(approved_late=False)
+
+    def test_headless_late_approval_rechecks_the_link(self):
+        self.check_headless_allow_after_deadline(approved_late=True)
 
     def test_headless_phone_allow_rechecks_link_after_probe_spans_deadline(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -433,7 +541,7 @@ class CompanionTests(unittest.TestCase):
 
             with patch.object(link, "authenticated_idle", side_effect=slow_failed_probe), \
                     self.assertRaises(link.RetryLater) as error:
-                app.wait_for_phone_allow(pc)
+                app.wait_for_phone_allow(pc, 160.0)
             self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
 
     def test_stop_during_first_pair_does_not_start_worker_or_save_key(self):
@@ -442,7 +550,7 @@ class CompanionTests(unittest.TestCase):
             fake.state = "device"
             fake.assigned = [18767]
             app = app_fixture(directory, fake, [100.0])
-            app.wait_for_phone_allow = lambda pc: (app.stop() or True)
+            app.wait_for_phone_allow = lambda pc, deadline: (app.stop() or True)
             with patch.object(link, "PC", FakePC), \
                     patch.object(link, "authenticated_idle", return_value=False):
                 app._connect()
@@ -565,12 +673,16 @@ class CompanionTests(unittest.TestCase):
             app.headless = False
             app.granted = False
             app.root = SimpleNamespace(after=lambda *args: None)
+            app.connect_thread = None
+            app.dialog_probes = []
             app.keys.save_first_allow(bytes(range(32)))
             with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
                     patch.object(link, "PC", FakePC), \
                     patch.object(link, "authenticated_idle", return_value=True), \
                     patch.object(app, "_deliver_app_control"), \
                     patch.object(app.bridge, "forward_present", return_value=False):
+                app.tick()
+                app.connect_thread.join(2)
                 app.tick()
             self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
             self.assertFalse(app.granted)
@@ -1412,7 +1524,9 @@ class CompanionTests(unittest.TestCase):
                 calls.append("send")
                 return 204, {}
 
-        worker = link.StandIn(FakeWorkerPC(), emit=lambda line: None, clock=lambda: 0)
+        worker = link.AnswerWorker(
+            FakeWorkerPC(), lambda job: self.fail("unexpected work"), emit=lambda line: None, clock=lambda: 0,
+        )
         worker.stop_event = stop
         with self.assertRaises(StopRequested):
             worker.step()
@@ -1535,6 +1649,10 @@ class CompanionTests(unittest.TestCase):
         app.session_pc = None
         app.window_held_error = None
         app.window_extra_errors = {}
+        app.window_extra_seqs = {}
+        app.window_held_seq = 0
+        app.app_control_thread = None
+        app.app_control_failed = False
         app.preflight_answered = False
         app.retry_delay = 3
         app.granted = True
@@ -1920,12 +2038,12 @@ class FanoutTests(unittest.TestCase):
         app.worker = app.worker_stop = None
         pc, rates = OldPC(), []
 
-        def standin(*_args, **kwargs):
+        def fake_worker(*_args, **kwargs):
             rates.append(kwargs["rate"])
             return SimpleNamespace(run=lambda _stop: None)
 
         with patch.object(link, "authenticated_idle", return_value=True) as trust, \
-                patch.object(link, "StandIn", side_effect=standin):
+                patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertEqual(pc.calls, 2)
@@ -1964,8 +2082,8 @@ class FanoutTests(unittest.TestCase):
             def close(self):
                 pass
 
-        workers = [link.StandIn(PC(str(index + 1), partial), Source, rate=1,
-                                emit=lambda _line: None, clock=lambda: 100)
+        workers = [link.AnswerWorker(PC(str(index + 1), partial), Source, rate=1,
+                                     emit=lambda _line: None, clock=lambda: 100)
                    for index, partial in enumerate(partials)]
         for worker in workers:
             worker._work()
@@ -2208,7 +2326,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         return app
 
     @staticmethod
-    def blocking_standin(*_args, **_kwargs):
+    def blocking_worker(*_args, **_kwargs):
         return SimpleNamespace(run=lambda stop: stop.wait(10))
 
     @staticmethod
@@ -2323,7 +2441,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
 
         sampler = real_thread(target=sample, daemon=True)
         with patch.object(link.threading, "Thread", SlowStart), \
-                patch.object(link, "StandIn", side_effect=self.blocking_standin):
+                patch.object(link, "AnswerWorker", side_effect=self.blocking_worker):
             sampler.start()
             app._start_worker(pc)
             self.assertTrue(self.wait_for(lambda: len(app.lane_workers) == 3))
@@ -2350,10 +2468,10 @@ class R23WorkerLifecycleTests(unittest.TestCase):
 
         pc.send = gated_send
 
-        def standin(*_args, **_kwargs):
+        def fake_worker(*_args, **_kwargs):
             return SimpleNamespace(run=lambda stop: (entered.set(), stop.wait(10)))
 
-        with patch.object(link, "StandIn", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             self.assertNotIn(dead, app.lane_workers)  # cleared synchronously, before any thread runs
             release.set()
@@ -2384,7 +2502,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         pc.send = gated_send
         with patch.object(link, "WORKER_STOP_BUDGET", 0.05), \
                 patch.object(link.threading, "Thread", Recording), \
-                patch.object(link, "StandIn", side_effect=self.blocking_standin):
+                patch.object(link, "AnswerWorker", side_effect=self.blocking_worker):
             app._start_worker(pc)
             self.assertTrue(in_send.wait(3))
             worker = app.worker
@@ -2400,7 +2518,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
     def test_start_worker_forgets_previous_session_checks(self):
         app = self.companion()
         app.extra_checked, app.extra_checked_lock = {"m-one"}, threading.Lock()
-        with patch.object(link, "StandIn", side_effect=self.blocking_standin):
+        with patch.object(link, "AnswerWorker", side_effect=self.blocking_worker):
             app._start_worker(self.AdvertisingPC())
             self.assertEqual(app.extra_checked, set())
         self.stop_everything(app)
@@ -2433,7 +2551,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         pc = self.AdvertisingPC()
         first, second, go = threading.Event(), threading.Event(), threading.Event()
 
-        def standin(client, _source, **_kwargs):
+        def fake_worker(client, _source, **_kwargs):
             if client is not pc:
                 return SimpleNamespace(run=lambda stop: stop.wait(10))
 
@@ -2446,7 +2564,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
-        with patch.object(link, "StandIn", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             self.assertTrue(first.wait(3))
             self.assertEqual(pc.advertisements, 1)
@@ -2465,7 +2583,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         pc = self.AdvertisingPC()
         first, go = threading.Event(), threading.Event()
 
-        def standin(client, _source, **_kwargs):
+        def fake_worker(client, _source, **_kwargs):
             if client is not pc:
                 return SimpleNamespace(run=lambda stop: stop.wait(10))
 
@@ -2477,7 +2595,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
-        with patch.object(link, "StandIn", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             self.assertTrue(first.wait(3))
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES
@@ -2506,7 +2624,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
 
         pc.send = send
 
-        def standin(client, _source, **_kwargs):
+        def fake_worker(client, _source, **_kwargs):
             if client is not pc:
                 return SimpleNamespace(run=lambda stop: stop.wait(10))
 
@@ -2518,7 +2636,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
-        with patch.object(link, "StandIn", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             self.assertTrue(first.wait(3))
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES
@@ -2618,7 +2736,7 @@ class R23ReplugWithLanesTests(unittest.TestCase):
                     patch.object(link, "authenticated_idle", side_effect=idle), \
                     patch.object(link, "model_server_listening", return_value=True), \
                     patch.object(link, "model_server_preflight", return_value=True), \
-                    patch.object(link, "StandIn", side_effect=serve):
+                    patch.object(link, "AnswerWorker", side_effect=serve):
                 try:
                     app.tick()
                     finish_preflight(app)

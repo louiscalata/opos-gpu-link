@@ -273,13 +273,14 @@ class RuntimeFixture(unittest.TestCase):
             self.rt._fallback(self.alias, self.job["question"], candidate)
         self.assertFalse(ensure.call_args.args[-1])
         spawn.assert_not_called()
+        self.assertEqual(link.runtime_event_line(self.rt.held_events[-1]),
+                         "Error: Could not download the replacement model.")
 
     def test_catalog_miss_and_download_failure_have_their_own_errors(self):
         candidate = health.Model("Small", 4, sha256=self.candidate.sha256)
         for entries, line in (
             ({}, "Error: The replacement model is not in the model catalog."),
-            (self.rt.catalog_entries,
-             "Error: Could not download the replacement model. Check the network connection."),
+            (self.rt.catalog_entries, "Error: Could not download the replacement model."),
         ):
             with (
                 self.subTest(catalog_present=bool(entries)),
@@ -627,6 +628,38 @@ class RuntimeFixture(unittest.TestCase):
         self.assertNotIn(self.alias, self.rt.pending)
         self.assertEqual(self.rt.fallback_plan.status(self.alias), "ready")
 
+    def test_stop_timeout_waits_for_restart_scheduled_on_live_original(self):
+        watched = self.watch_original()
+        watched.ready_after = 0
+        self.rt.watchdog.backoff = 10
+        self.rt.watchdog.health = lambda _port: False
+        for _ in range(3):
+            self.rt.watchdog.tick()
+        self.assertEqual(watched.next_restart, 110)
+        stopped = self.child.wait.side_effect
+        self.child.send_signal.side_effect = self.child.kill.side_effect = None
+        self.child.wait.side_effect = subprocess.TimeoutExpired("fake-llama", 5)
+        self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.assertIsNone(self.child.poll())
+        self.assertEqual([event["status"] for event in self.rt.held_events],
+                         ["restart_pending", "fallback_failed"])
+        self.assertIn(self.alias, self.rt.pending)
+        self.assertEqual(self.rt.fallback_plan.status(self.alias), "restarting")
+        build = Mock()
+        source = link.RuntimeSource(build, self.rt, self.alias, dict(self.job, question="New question"))
+        self.assertEqual(source.snapshot(), (b"", False, "stop", None, False))
+        build.assert_not_called()
+        self.child.wait.side_effect = stopped
+        restarted = process(self.argv, 65002)
+        self.rt.watchdog.clock = lambda: 110
+        with (
+            patch.object(setup.subprocess, "Popen", return_value=restarted),
+            patch.object(setup, "wait_healthy", return_value=True),
+        ):
+            self.assertEqual(self.rt.watchdog.tick()[-1]["status"], "restarted")
+        self.assertNotIn(self.alias, self.rt.pending)
+        self.assertEqual(self.rt.fallback_plan.status(self.alias), "ready")
+
     def test_original_restarted_during_failed_file_check_stays_ready(self):
         self.watch_original()
         restarted = process(self.argv, 65002)
@@ -766,13 +799,13 @@ class RuntimeFixture(unittest.TestCase):
         app = link.Companion.__new__(link.Companion)
         app.running, app.events = True, queue.SimpleQueue()
         app.args = SimpleNamespace(model=self.alias, runtime=self.rt, extra_models=[])
-        with patch.object(link, "StandIn"):
+        with patch.object(link, "AnswerWorker"):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertFalse(app.worker.is_alive())
 
     def test_startup_lane_label_is_published_before_fallback(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         self.start_companion_worker(pc)
         self.assertNotIn("lead_label", self.rt.lanes[0])
         self.assertEqual(pc.lead_label_source(), "Original")
@@ -782,7 +815,7 @@ class RuntimeFixture(unittest.TestCase):
         self.assertEqual(pc.lead_label_source(), "Original")
 
     def test_failed_fallback_keeps_the_served_startup_label(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         self.start_companion_worker(pc)
         replacement = process(self.argv, 65002)
         def not_ready(*_args, **_kwargs):
@@ -795,22 +828,22 @@ class RuntimeFixture(unittest.TestCase):
         self.assertEqual(pc.lead_label_source(), "Original")
 
     def test_lead_label_is_absent_without_runtime_or_matching_lane(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         app = link.Companion.__new__(link.Companion)
         app.running, app.events = True, queue.SimpleQueue()
         app.args = SimpleNamespace(model=self.alias, runtime=None, extra_models=[])
-        with patch.object(link, "StandIn"):
+        with patch.object(link, "AnswerWorker"):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertIsNone(pc.lead_label_source())
         app.args = SimpleNamespace(model="missing-lane", runtime=self.rt, extra_models=[])
-        with patch.object(link, "StandIn"):
+        with patch.object(link, "AnswerWorker"):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertIsNone(pc.lead_label_source())
 
     def test_successful_fallback_replaces_the_startup_label_and_survives_reconnect(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         self.start_companion_worker(pc)
         self.assertEqual(pc.lead_label_source(), "Original")
         replacement = process(self.argv, 65002)
@@ -825,7 +858,7 @@ class RuntimeFixture(unittest.TestCase):
         self.assertEqual(pc.lead_label_source(), "Small (fallback for Original)")
 
     def test_invalid_lane_label_is_not_published(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         self.rt.lanes[0]["label"] = "bad\nlabel"
         self.rt.lanes[0]["lead_label"] = None
         self.start_companion_worker(pc)

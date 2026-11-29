@@ -43,7 +43,7 @@ final class ModelDisplay {
         return name;
     }
 
-    /** The model that is serving; the fallback label rule and its cases are in docs/fallback-labels.tsv. */
+    /** The reported name of the model that is serving, without the model it stands in for (docs/fallback-labels.tsv). */
     static String serving(String reported) {
         String name = reported == null ? "" : reported.trim();
         int suffix = name.indexOf(FALLBACK);

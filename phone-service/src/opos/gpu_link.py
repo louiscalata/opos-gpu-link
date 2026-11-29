@@ -36,11 +36,12 @@ from opos.store import DurabilityError, Store
 
 
 def display_label(label: object) -> object:
-    """Screen name for a paired PC; the saved pairing label itself never changes.
+    """Screen name for a paired computer; the saved pairing label itself never changes.
 
-    OPOS_GPU_LINK_PC_DISPLAY maps saved labels to what the phone shows, for example
-    "M5 Pro PC=M5 Pro MacBook Pro" (pairs separated by ";"). Renaming the saved label
-    would force owner recovery, so only the screen text is mapped.
+    OPOS_GPU_LINK_PC_DISPLAY maps saved labels to what the phone shows. If the saved
+    label is "Office computer", use "Office computer=M5 Pro MacBook Pro". Use a
+    semicolon between pairs. Renaming the saved label would force owner recovery, so
+    only the screen text is mapped.
     """
     if not isinstance(label, str):
         return label
@@ -103,13 +104,14 @@ def fallback_model_name(name: str, pc_label: object) -> str:
 
 def serving_model_name(name: str) -> str:
     """The serving model of a fallback label; the rule and its cases are in docs/fallback-labels.tsv."""
-    return name.partition(" (fallback for ")[0]
+    return name.strip().partition(" (fallback for ")[0]
 
 
 def display_model_name(name: object) -> object:
     """Screen-only names for models identified by their existing label or file name."""
     if not isinstance(name, str):
         return name
+    name = name.strip()
     candidate, separator, failed = name.partition(" (fallback for ")
     if separator:
         shown = display_model_name(candidate)

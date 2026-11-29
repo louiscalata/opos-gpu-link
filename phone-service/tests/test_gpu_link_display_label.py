@@ -83,12 +83,12 @@ class DisplayLabelTest(unittest.TestCase):
 
     def test_fallback_labels_follow_the_shared_rule(self):
         rows = (Path(__file__).resolve().parents[2] / "docs" / "fallback-labels.tsv").read_text("utf-8")
-        for row in rows.splitlines():
-            if row and not row.startswith("#"):
-                reported, shown, serving = row.split("\t")
-                with self.subTest(reported=reported):
-                    self.assertEqual(gpu_link.display_model_name(reported), shown)
-                    self.assertEqual(gpu_link.serving_model_name(reported), serving)
+        cases = [row.split("\t") for row in rows.splitlines() if row and not row.startswith("#")]
+        self.assertTrue(cases)
+        for reported, shown, serving in cases:
+            with self.subTest(reported=reported):
+                self.assertEqual(gpu_link.display_model_name(reported), shown)
+                self.assertEqual(gpu_link.serving_model_name(reported), serving)
 
     def test_model_row_keeps_engine_id_and_source_metadata(self):
         source = {"id": "lfm2-1.2b", "label": "LFM2 1.2B", "maker": "Liquid AI", "gpu": None}

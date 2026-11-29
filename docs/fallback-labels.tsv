@@ -6,6 +6,7 @@
 # 3. The label is closed when it ends with ")". Then FAILED is the text between the split
 #    and that final ")", and both names are shown: "shown(SERVING) (fallback for shown(FAILED))".
 # 4. A label that is not closed shows only shown(SERVING).
+# 5. Spaces at either end of the reported label are ignored.
 # Each implementation's tests read every row below: reported<TAB>shown<TAB>serving.
 Small (fallback for Original)	Small (fallback for Original)	Small
 LFM2-2.6B (fallback for Nemotron-3.5-Bolt-E4B)	LFM2 2.6B (baseline) (fallback for Nemotron 3.5 Bolt)	LFM2-2.6B
@@ -17,3 +18,5 @@ Small (fallback for Nemotron-3.5-Bolt (fallback for Original))	Small (fallback f
 Small (fallback for Nemotron-3.5-Bolt-E4B	Small	Small
 Granite-4.1-3B (fallback for Original	Granite 4.1 3B	Granite-4.1-3B
 Qwen3.5-2B	Qwen3.5-2B	Qwen3.5-2B
+ Small (fallback for Original) 	Small (fallback for Original)	Small
+ Small (fallback for Original 	Small	Small

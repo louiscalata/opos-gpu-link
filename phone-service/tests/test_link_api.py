@@ -319,6 +319,19 @@ class ActionTests(Base):
         status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
         self.assertEqual((status, data["gpu"]["link"]["enrol"]), (200, "open"))
 
+    def test_reopen_without_computer_request_keeps_pairing_open(self):
+        api = self.api()
+        before = api.snapshot()["gpu"]["link"]
+        self.assertIsNone(before["pc"])
+        self.assertIsNone(before["pending"])
+
+        status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
+
+        self.assertEqual(status, 200)
+        self.assertEqual(data["gpu"]["link"]["enrol"], "open")
+        self.assertIsNone(data["gpu"]["link"]["pc"])
+        self.assertIsNone(data["gpu"]["link"]["pending"])
+
     def test_storage_failure_is_a_500(self):
         api = self.api()
         self.enrolled()

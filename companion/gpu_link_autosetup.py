@@ -50,14 +50,13 @@ RESOURCES = Path(getattr(sys, "_MEIPASS", HERE))  # where PyInstaller unpacks bu
 sys.path.insert(0, str(HERE))
 import gpu_link_discover  # noqa: E402
 import gpu_link_pins as pins  # noqa: E402
-
-try:
-    from gpu_link_health import FallbackPlan, Model, Watchdog, PROTECTED_PORTS, PROTECTED_PIDS, watchdog_enabled
-except ImportError:
-    FallbackPlan = Model = Watchdog = None
-    PROTECTED_PORTS = frozenset()
-    PROTECTED_PIDS = frozenset({41484, 10188, 24001})
-
+from gpu_link_health import (  # noqa: E402
+    PROTECTED_PIDS,
+    FallbackPlan,
+    Model,
+    Watchdog,
+    watchdog_enabled,
+)
 
 # We never *launch* on a protected port, nor on 1235 (LM Studio's usual port).
 LAUNCH_FORBIDDEN = frozenset(gpu_link_discover.PROTECTED_PORTS) | {1235, 1237, 41484, 56795, 56740, 24001}
@@ -798,11 +797,12 @@ _LFM2_DISPLAY = re.compile(
 
 def serving_model_name(name: str) -> str:
     """The serving model of a fallback label; the rule and its cases are in docs/fallback-labels.tsv."""
-    return name.partition(" (fallback for ")[0]
+    return name.strip().partition(" (fallback for ")[0]
 
 
 def display_model_label(name: str) -> str:
     """Use the show names for known files; leave every other model alone."""
+    name = name.strip()
     candidate, separator, failed = name.partition(" (fallback for ")
     if separator:
         shown = display_model_label(candidate)
@@ -2836,7 +2836,7 @@ class Runtime:
             self._notify({"lane": server.alias, "status": "cleanup_failed", "revision": self.revision})
 
     def start_guards(self, args, gpu):
-        if self.existing or FallbackPlan is None:
+        if self.existing:
             return
         if not any(isinstance(getattr(server, "launch", None), dict) for server in self.servers):
             return
@@ -2866,7 +2866,7 @@ class Runtime:
                                              known_good=False, available=True)
         self.fallback_plan = FallbackPlan(available, catalog,
                                          offline=args.no_download or is_offline())
-        if self.launches and Watchdog is not None and watchdog_enabled():
+        if self.launches and watchdog_enabled():
             self.watchdog = Watchdog(self, process_factory=self._restart_owned,
                                      allowed_ports=frozenset(self.launches),
                                      spawn_options={port: dict(row["options"], env=row["env"])
@@ -2923,9 +2923,8 @@ class Runtime:
                     raise ValueError("Refusing an unowned fallback target")
             path = candidate.path
             if path is None:
-                reason = "catalog"
+                reason = "download" if candidate.name in self.catalog_entries else "catalog"
                 row = self.catalog_entries[candidate.name]
-                reason = "download"
                 allow_download = not (self.args.no_download or is_offline())
                 path, _ = ensure_model("download", row, self.args.models_dir, allow_download)
             reason = "file"
@@ -3005,7 +3004,8 @@ class Runtime:
                     if released is not None and active:
                         restart_announced = released.next_restart is not None
                         self.watchdog.restore(released, deliberately_stopped=stopped_original and not running)
-                        restarting = not running and not released.gave_up
+                        restarting = not released.gave_up and (
+                            not running or released.next_restart is not None)
                         if restarting and not restart_announced and released.next_restart is None:
                             released.next_restart = self.watchdog.clock()
                     elif active and old is not None and self.watchdog is not None:
