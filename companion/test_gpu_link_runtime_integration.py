@@ -2,10 +2,9 @@
 import hashlib
 import queue
 import json
-import os
+import signal
 import subprocess
 import tempfile
-import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -256,7 +255,10 @@ class RuntimeFixture(unittest.TestCase):
 
     def test_owned_child_exit_during_signal_is_clean(self):
         self.child.send_signal.side_effect = ProcessLookupError("already exited")
-        self.server.stop(quiet=True)
+        with patch.object(setup.os, "name", "posix"):
+            self.server.stop(quiet=True)
+        self.child.send_signal.assert_called_once_with(signal.SIGTERM)
+        self.child.kill.assert_not_called()
 
     def test_shutdown_attempts_remaining_children_and_drops_key_after_error(self):
         failed = Mock(port=18091)

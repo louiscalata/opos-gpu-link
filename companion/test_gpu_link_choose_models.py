@@ -2,7 +2,6 @@
 """choose_models scan roots and offline local-over-catalog fallback."""
 from __future__ import annotations
 
-import os
 import tempfile
 import unittest
 from pathlib import Path
