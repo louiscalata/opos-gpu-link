@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import http.client
 import io
@@ -910,14 +911,67 @@ class ListenerTests(unittest.TestCase):
 
     def test_model_cache_read_recovers_on_tick(self):
         self.enrolled()
-        with patch.object(self.store, "read_json", side_effect=OSError("unreadable")):
+        cache = self.store.root / "gpu-link-model.json"
+        open_path = Path.open
+
+        def refuse_cache(path, *args, **kwargs):
+            if path == cache:
+                raise OSError(errno.EIO, "unreadable")
+            return open_path(path, *args, **kwargs)
+
+        with patch.object(Path, "open", refuse_cache):
             with self.link._lock:
                 self.model.write_bytes(b"replacement")
-            reply = self.pc.work()
-            self.assertEqual((reply.status, self.pc.data(reply)), (500, {"error": "state"}))
+            for request in (self.pc.work, lambda: self.pc.model(self.sha)):
+                reply = request()
+                self.assertEqual((reply.status, self.pc.data(reply)), (500, {"error": "state"}))
             self.assertEqual(self.link.snapshot()["storage"], "error")
+            self.assertTrue(cache.is_file())
         self.link.tick()
         self.assertFalse(self.link.snapshot()["storage_fault"])
+        self.link._hasher.join(2)
+        digest = hashlib.sha256(b"replacement").hexdigest()
+        reply = self.pc.model(digest)
+        self.assertEqual((reply.status, reply.body), (200, b"replacement"))
+
+    def test_close_clears_model_cache_fault(self):
+        with patch.object(self.store, "read_json", side_effect=OSError(errno.EIO, "unreadable")):
+            with self.link._lock:
+                self.model.write_bytes(b"replacement")
+                self.link.tick()
+                self.assertTrue(self.link.snapshot()["storage_fault"])
+                self.link.close()
+        self.assertIsNone(self.link.snapshot()["storage"])
+
+    def test_non_io_pause_and_cancel_failures_keep_lease_without_storage_fault(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        self.assertEqual(self.pc.work().status, 200)
+        lease = self.link._lease
+        for action, retry in (("pause", self.link._pause), ("cancel", lambda: self.link.cancel(answer["id"]))):
+            with self.subTest(action=action), self.link._lock:
+                with patch.object(self.answers, action, side_effect=RuntimeError("unexpected")):
+                    with self.assertRaises(RuntimeError):
+                        retry()
+                self.assertIs(self.link._lease, lease)
+                self.assertIsNone(self.link.snapshot()["storage"])
+
+    def test_lead_work_retries_failed_offer_pause_and_begin(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        self.answers.begin(answer["id"])
+        with self.link._lock:
+            companion = FakePC(self.link)
+            companion.hello()
+            for action, state in (("pause", "loading"), ("begin", "paused")):
+                with self.subTest(action=action):
+                    with patch.object(self.answers, action, side_effect=OSError(errno.ENOSPC, "full")):
+                        reply = companion.work()
+                    self.assertEqual((reply.status, companion.data(reply)), (500, {"error": "state"}))
+                    self.assertEqual(self.answers.get(answer["id"])["state"], state)
+                    self.assertEqual(self.link.snapshot()["storage"], "error")
+            self.assertEqual(companion.work().status, 200)
+            self.assertIsNone(self.link.snapshot()["storage"])
 
     def test_extra_lane_write_faults_clear_independently(self):
         self.enrolled()

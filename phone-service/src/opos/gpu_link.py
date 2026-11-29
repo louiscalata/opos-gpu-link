@@ -300,6 +300,7 @@ class LinkService:
         with self._lock:
             if not self._closed:
                 self._closed = True
+                self._model_cache_fault = False
                 self._hash_stop.set()
                 try:
                     for pane in ("gpu", *self._extra_leases):
@@ -700,8 +701,9 @@ class LinkService:
             try:
                 answer = self._answers.cancel(answer_id)
                 self._answer_write_faults.discard(answer_id)
-            except Exception:
-                self._answer_write_faults.add(answer_id)
+            except Exception as err:
+                if isinstance(err, OSError):
+                    self._answer_write_faults.add(answer_id)
                 if matching:
                     self._set_lease(pane, old)
                 raise
@@ -720,8 +722,9 @@ class LinkService:
             except answers_api.StateError:
                 # The answer already left loading/answering outside this service.
                 pass
-            except Exception:
-                self._answer_write_faults.add(old["answer"])
+            except Exception as err:
+                if isinstance(err, OSError):
+                    self._answer_write_faults.add(old["answer"])
                 self._set_lease(pane, old)
                 raise
             self._changed.notify_all()
@@ -947,7 +950,6 @@ class LinkService:
             if isinstance(err, answers_api.TextError):
                 return _error(400, "text")
             raise
-        # Retry metadata without requiring optional speed fields from the PC.
         self._note_speed(answer_id, final=post["done"], pane=pane)
         if answer["bytes"] > stored_bytes or answer["state"] in answers_api.FINAL:
             self._answer_write_faults.discard(answer_id)
@@ -1072,7 +1074,7 @@ class LinkService:
                 self._model["state"] = "error"
                 return
         try:
-            cached, _ = self._store.read_json("gpu-link-model.json", {})
+            cached, _ = self._store.read_json("gpu-link-model.json", {}, strict=True)
         except OSError:
             self._model_cache_fault = True
             return
