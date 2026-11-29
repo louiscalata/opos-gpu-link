@@ -31,6 +31,8 @@ from gpu_link_guard import garble_reason
 
 HERE = Path(__file__).resolve().parent
 PROTECTED_PORTS = {1234, 1235, 1236, 1237, 8765, 8767, 11434, 41484, 56795, 56740, 24001}
+GROUP_EXIT_RECHECKS = 10
+GROUP_EXIT_INTERVAL_SECONDS = 0.5
 QUESTION = "Explain how a GPU renders a frame, step by step."
 
 
@@ -171,6 +173,11 @@ def stop_launcher(proc, restarted_pid, out):
             else:
                 out["forced_cleanup"] = True
                 proc.wait(5)
+                for attempt in range(GROUP_EXIT_RECHECKS):
+                    if stopped := launcher_group_stopped(proc.pid):
+                        break
+                    if attempt + 1 < GROUP_EXIT_RECHECKS:
+                        time.sleep(GROUP_EXIT_INTERVAL_SECONDS)
         if stopped and restarted_pid is not None:
             out["restarted_server_exited"] = True
     except ProcessLookupError:
@@ -230,8 +237,8 @@ def part_b(args) -> dict:
     finally:
         stop_launcher(proc, new, out)
     out["pass"] = bool(out.get("launcher_still_running") and out["launcher_stopped"]
-                       and out["restarted_server_exited"] and "exercise_error" not in out
-                       and "teardown_error" not in out)
+                       and out["restarted_server_exited"] and not out["forced_cleanup"]
+                       and "exercise_error" not in out and "teardown_error" not in out)
     out["log_tail"] = log.read_text("utf-8", "replace")[-600:].replace(os.path.expanduser("~"), "~")
     return out
 
