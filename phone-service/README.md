@@ -31,9 +31,9 @@ In the full OPOS setup, the phone's lead card is AceInstruct 1.5B by NVIDIA. Its
 
 ## Pairing controls
 
-Once a computer is paired, Allow, Not now (deny), Reopen and Forget need a proof that the request came from the OPOS app after a tap. On first start the service creates a control key in `app-control.json` (mode 0600, next to the pairing file). It is separate from the computer's key and bound to the current pairing: Forget, or Allow saving a different computer, replaces it with a new key (written atomically, mode 0600) that has not been handed out yet. A forgotten computer's copy is then useless. The paired computer fetches it over the signed `GET /v1/app-control` route (at most 6 a minute) and installs it in the app. The app then signs each pairing action with it over the challenge in the snapshot (`gpu.link.control`); the challenge changes after every accepted proof. `forget` must name the computer with `expect`. The `control_check` action tests a proof and changes nothing else.
+Once a computer is paired, Allow, Not now (deny), Reopen and Forget require proof made with the current control key. On first start the service creates a control key in `app-control.json` (mode 0600, next to the pairing file). It is separate from the computer's key and bound to the current pairing: Forget, or Allow saving a different computer, replaces it with a new key (written atomically, mode 0600) that has not been handed out yet. A forgotten computer's copy is then useless. The paired computer fetches it over the signed `GET /v1/app-control` route (at most 6 a minute) and installs it in the app. The app then signs each pairing action with it over the challenge in the snapshot (`gpu.link.control`); the challenge changes after every accepted proof. `forget` must name the computer with `expect`. The `control_check` action tests a proof and changes nothing else.
 
-The service creates the control key next to the saved pairing, and the companion delivers it on every connect, so after a new pairing the app gets the new key on that computer's first connect. Until the app has the key, Allow, Not now, Reopen and Forget on the phone are refused while a computer is paired; the app says "Plug the phone into the paired Mac with the companion running, then try again." The same applies when the app still holds a stale key from an earlier pairing. Questions and answers keep working. The app's Info page shows "Pairing controls": "Not set up" while the key is missing or the service refuses it as stale, and "Ready" once a `control_check` succeeds. The row is hidden when the phone service is not reachable, or when the service does not require a proof (an older service or the kill switch).
+The service creates the control key next to the saved pairing, and the companion delivers it on every connect, so after a new pairing the app gets the new key on that computer's first connect. Until the app has the key, Allow, Not now, Reopen and Forget on the phone are refused while a computer is paired; the app says "Plug the phone into the paired Mac with the companion running, then try again." The same applies when the app still holds a stale key from an earlier pairing. Questions and answers keep working. The app's Info page shows "Pairing controls": "Not set up" while the key is missing or the service refuses it as stale, and "Ready" once a `control_check` succeeds. The row is hidden when the phone service is not reachable, or when the service does not require a proof (an older service or the emergency switch).
 
 The in-phone web page (`src/opos/ai_page.py`) directs you to the OPOS app for pairing controls.
 
@@ -46,7 +46,7 @@ Without a valid proof the other cases are refused with "Allow or forget a comput
 Two operator switches, read when the service starts:
 
 - `OPOS_GPU_LINK_APP_CONTROL=off` (any case): emergency switch that disables the proof check. The snapshot then says `"required": false`. It logs a warning at start.
-- `OPOS_GPU_LINK_FIRST_PAIR=0`: strict mode. Even the first pairing (Allow, Not now and Reopen) needs a proof, so a fresh phone cannot pair until the app has a key (use the kill switch for that one pairing, or keep the default). Any other value, or no value, keeps the default.
+- `OPOS_GPU_LINK_FIRST_PAIR=0`: strict mode. Even the first pairing (Allow, Not now and Reopen) needs a proof, so a fresh phone cannot pair until the app has a key (use the emergency switch for that one pairing, or keep the default). Any other value, or no value, keeps the default.
 
 Recovery when the paired computer is gone and the app never got the key (Forget on the phone is then refused):
 
@@ -57,7 +57,7 @@ Recovery when the paired computer is gone and the app never got the key (Forget 
 
 Or start the service once with `OPOS_GPU_LINK_APP_CONTROL=off`, Forget or pair on the phone, and restart without it.
 
-While pairing controls require proof, only the OPOS app can use them. Other apps on the phone can read the pairing code. The code alone grants no access to those controls while proof is required.
+While pairing controls require proof, anyone with the current control key can make that proof. Both the paired companion and the OPOS app receive the key. Other apps on the phone can read the pairing code. The code alone grants no access to those controls while proof is required.
 
 Other limits:
 

@@ -7,7 +7,7 @@ Ask on your Android phone. A model on your computer and models on your phone can
 ## What you need
 
 - An Android phone, a computer with a GPU, and a USB-C data cable.
-- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The APK on the [Releases page](https://github.com/louiscalata/opos-gpu-link/releases) may show a different interface. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
+- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The APK on the [Releases page](https://github.com/louiscalata/opos-gpu-link/releases) comes from an earlier build. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
 - [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on the computer, with USB debugging enabled on the phone.
 - A local model file and a local `llama-server` program on the computer before you start offline. See [computer setup](companion/SETUP.md). Offline startup cannot download missing files.
 
@@ -59,11 +59,11 @@ If you unplug the cable, the computer answer pauses and keeps the text already s
 
 Questions and answers are visible to your phone and your own computer. The computer model runs locally. With the offline quick start above, the companion does not download files or send your questions to a cloud service. The phone app talks to its own local service; the companion reaches the phone service through a USB-C `adb` forward. Requests after pairing are signed.
 
-Once a computer is paired, Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The paired computer's companion gives the app a pairing key over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works. While no computer is paired, any app on the phone can approve a pairing request. Other apps on the phone can still read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
+Once a computer is paired, Allow, Not now, Reopen and Forget require proof made with the current control key. The paired companion receives that key and passes it to the OPOS app over USB so the app can sign those actions. Forget makes a new key, so a forgotten computer's copy no longer works. While no computer is paired, any app on the phone can approve a pairing request. Other apps on the phone can still read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
 
 ## Recorded model files
 
-File sizes were measured on the MacBook. Recorded hashes were computed with `shasum -a 256`. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
+File sizes were measured on an M5 Pro MacBook Pro. Recorded hashes were computed with `shasum -a 256`. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ The Gemma file was measured while LM Studio was serving it. Only its size was re
 
 - The APK is a debug build signed with a throwaway key. It is not on Google Play.
 - The phone side runs on its own with `phone-service/run_link.py`, including the `/api/ai` endpoint the app reads. To give a phone answer, it needs a local model server on the phone, such as `llama-server`. Without one, questions go to the computer.
-- Hands-on checks for a live Galaxy Z Flip 6 and MacBook (screens, Stop, cable pull, copy, soak, rehearsals, screenshots) are in [HANDS-ON-RUNSHEET.md](HANDS-ON-RUNSHEET.md).
+- Hands-on checks for a live Galaxy Z Flip 6 and MacBook (screens, Stop, cable pull, copy, soak, screenshots) are in [HANDS-ON-RUNSHEET.md](HANDS-ON-RUNSHEET.md).
 
 OPOS GPU Link is part of Old Phone OS.
 

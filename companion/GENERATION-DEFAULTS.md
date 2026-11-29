@@ -11,7 +11,7 @@ If a distilled filename names several families, the first family token wins
 
 | Family / local filename | Temp | Top-p | Top-k | Min-p | Repeat penalty | Max new tokens | Rationale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Gemma 3 / `gemma-3`, `gemma3` | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Moderate variety with a short answer budget. |
+| Gemma 3 / `gemma-3`, `gemma3` | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Moderate variety with the default answer budget. |
 | Gemma 4 / `gemma-4`, `gemma4` | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Same cautious starting point; native quality unverified. |
 | Llama 3.x / `llama-3.2` etc. | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Bound small instruct models before long repetitions develop. |
 | Qwen 2.5 / `qwen2.5` | 0.4 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Lower variety for the older RX 580 catalog family. |
@@ -75,9 +75,9 @@ the documented bounds. The existing RX 580 runtime quirks remain enabled.
 The generated command emits `--temp`, `--top-p`, `--top-k`, `--min-p`,
 `--repeat-penalty`, `--repeat-last-n`, `--dry-multiplier`, `--dry-base`,
 `--dry-allowed-length`, `--dry-penalty-last-n`, and `-n`. The `--help` output for
-pinned llama-server build 12682 (`b12f22d2f`) and installed Metal build 11671
-lists these options. The check loaded no model and did not run or connect
-to the pinned no-AVX RX 580 executable.
+pinned llama-server build 12682 (`b12f22d2f`) and Metal build 11671
+lists these options. Reading `--help` loaded no model. The pinned no-AVX
+RX 580 executable was outside the scope of that check.
 
 These are defaults for launcher-owned servers. HTTP requests can supply
 sampling parameters. The companion sends no request-side stop list. These defaults
