@@ -315,6 +315,7 @@ final class AnswerMarkdownParser {
             return;
         }
         int i = from;
+        int unclosed = 0;
         while (i < end) {
             char ch = line.charAt(i);
             if (ch == '\\' && i + 1 < end && escapable(line.charAt(i + 1))) {
@@ -346,8 +347,12 @@ final class AnswerMarkdownParser {
                 continue;
             }
 
-            int close = findClose(line, marker, i + marker.length(), end);
+            // A failed search stays failed for later markers of the same kind until an
+            // unmatched backtick changes which text findClose treats as code.
+            int close = (unclosed & 1 << kind) != 0
+                    ? -1 : findClose(line, marker, i + marker.length(), end);
             if (close < 0) {
+                unclosed = kind == CODE ? 0 : unclosed | 1 << kind;
                 text.append(marker);
                 i += marker.length();
                 continue;

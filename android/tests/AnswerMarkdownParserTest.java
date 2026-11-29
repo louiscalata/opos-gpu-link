@@ -24,6 +24,12 @@ public final class AnswerMarkdownParserTest {
         mark(unmatched, "bold", AnswerMarkdownParser.BOLD);
         mark(unmatched, "code", AnswerMarkdownParser.CODE);
         equal(3, unmatched.marks.size());
+        AnswerMarkdownParser.Result unmatchedBold = AnswerMarkdownParser.parse(
+                "**open then *it* and `a **b**");
+        equal("**open then it and `a b", unmatchedBold.text);
+        mark(unmatchedBold, "it", AnswerMarkdownParser.ITALIC);
+        mark(unmatchedBold, "b", AnswerMarkdownParser.BOLD);
+        equal(2, unmatchedBold.marks.size());
 
         AnswerMarkdownParser.Result blocks = AnswerMarkdownParser.parse(
                 "# Stages\n\n- **first** item that wraps\n12. next item\n<b>raw</b> [link](x)");
