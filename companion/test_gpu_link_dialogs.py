@@ -141,6 +141,26 @@ class DialogTests(unittest.TestCase):
                                args=args or SimpleNamespace(), clock=lambda: now[0],
                                link_present=lambda: attached[0] if attached else True)
 
+    def check_permission_link_retry(self, action):
+        now = [0.0]
+        attached = [True]
+        tk = FakeTk()
+
+        def wait_window(top):
+            now[0] = 1.0
+            top.run_after(700)
+            attached[0] = False
+            action(top, tk)
+            self.assertTrue(top.destroyed)
+            self.assertEqual(top.pending_after_count(), 0)
+
+        app = self.app(SimpleNamespace(wait_window=wait_window), tk, now, attached=attached)
+        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                patch.object(link, "computer_noun", return_value="MacBook"), \
+                self.assertRaises(link.RetryLater) as error:
+            link.Companion.permission(app)
+        self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+
     def test_h5_s5_b5_tokens_and_installed_font_preference(self):
         self.assertEqual((link.TK_H5_PT, link.TK_S5_PT, link.TK_B5_PT), (21, 11, 17))
         self.assertEqual(link.DIALOG_TYPE, {
@@ -276,8 +296,7 @@ class DialogTests(unittest.TestCase):
         app = self.app(SimpleNamespace(), tk, [0.0], attached=[False])
         with self.assertRaises(link.RetryLater) as error:
             link.Companion.permission(app)
-        self.assertEqual(str(error.exception),
-                         "Could not verify the USB link. Retrying. Reconnect the phone if unplugged.")
+        self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
         self.assertEqual(tk.labels, [])
 
     def test_permission_retries_when_allow_finds_link_unverified(self):
@@ -285,25 +304,6 @@ class DialogTests(unittest.TestCase):
 
     def test_permission_retries_when_poll_finds_link_unverified(self):
         self.check_permission_link_retry(lambda top, tk: top.run_after(1000))
-
-    def check_permission_link_retry(self, action):
-        now = [0.0]
-        attached = [True]
-        tk = FakeTk()
-
-        def wait_window(top):
-            now[0] = 1.0
-            top.run_after(700)
-            attached[0] = False
-            action(top, tk)
-            self.assertTrue(top.destroyed)
-            self.assertEqual(top.pending_after_count(), 0)
-
-        app = self.app(SimpleNamespace(wait_window=wait_window), tk, now, attached=attached)
-        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
-                self.assertRaises(link.RetryLater) as error:
-            link.Companion.permission(app)
-        self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
 
     def test_permission_escape_clears_both_timers_after_link_drops(self):
         now = [0.0]
@@ -323,23 +323,28 @@ class DialogTests(unittest.TestCase):
                 patch.object(link, "computer_noun", return_value="MacBook"):
             self.assertFalse(link.Companion.permission(self.app(root, tk, now, attached=attached)))
 
-    def test_permission_return_accepts_focused_allow_after_guard(self):
-        now = [0.0]
-        tk = FakeTk()
-        root = SimpleNamespace()
+    def test_permission_accepts_allow_after_guard(self):
+        for activation in ("click", "return"):
+            with self.subTest(activation=activation):
+                now = [0.0]
+                tk = FakeTk()
 
-        def wait_window(top):
-            now[0] = 0.8
-            top.run_after(700)
-            tk.buttons[0].focus_set()
-            self.assertEqual(top.bindings["<Return>"](None), "break")
-            self.assertTrue(top.destroyed)
-            self.assertEqual(top.pending_after_count(), 0)
+                def wait_window(top):
+                    now[0] = 0.8
+                    top.run_after(700)
+                    allow = tk.buttons[0]
+                    if activation == "click":
+                        allow.invoke()
+                    else:
+                        allow.focus_set()
+                        self.assertEqual(top.bindings["<Return>"](None), "break")
+                    self.assertTrue(top.destroyed)
+                    self.assertEqual(top.pending_after_count(), 0)
 
-        root.wait_window = wait_window
-        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
-                patch.object(link, "computer_noun", return_value="MacBook"):
-            self.assertTrue(link.Companion.permission(self.app(root, tk, now)))
+                root = SimpleNamespace(wait_window=wait_window)
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link, "computer_noun", return_value="MacBook"):
+                    self.assertTrue(link.Companion.permission(self.app(root, tk, now)))
 
     def test_pairing_dialog_uses_same_fonts_and_red_timeout(self):
         now = [0.0]
@@ -420,6 +425,7 @@ class DialogTests(unittest.TestCase):
 
                 app = self.app(SimpleNamespace(wait_window=wait_window), tk, [0.0], attached=attached)
                 with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link, "computer_noun", return_value="MacBook"), \
                         patch.object(link.proto, "code", return_value="123456"), \
                         patch.object(link, "authenticated_idle", side_effect=signed_idle) as idle, \
                         self.assertRaises(link.RetryLater) as error:

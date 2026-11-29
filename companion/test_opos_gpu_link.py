@@ -204,9 +204,10 @@ class CompanionTests(unittest.TestCase):
             bridge.create_forward()
         self.assertEqual(
             link.presenter_error(error.exception),
-            "Error: Could not verify that adb owns the forward and listens only on this computer. "
-            "Make sure lsof is available on Mac or Linux, or PowerShell on Windows. "
-            "Restart GPU Link or pass --adb with the running server's adb executable.",
+            "Error: Could not verify that the selected adb executable owns the forward "
+            "and listens only on this computer. "
+            "Check for lsof on Mac or Linux, or PowerShell on Windows. "
+            "Restart GPU Link or use --adb with the running server's adb executable.",
         )
         self.assertEqual(fake.forwards, {})
 
@@ -377,17 +378,29 @@ class CompanionTests(unittest.TestCase):
             now = [100.0]
             app = app_fixture(directory, fake, now)
 
+            def poll_approval(pc):
+                if sum("nc" in args for args, _ in fake.calls) < 2:
+                    return False
+                app.bridge.remove_own_forward()
+                return True
+
             with patch.object(link, "PC", FakePC), \
-                    patch.object(link, "authenticated_idle", side_effect=[False, False, True]), \
-                    patch.object(app.bridge, "forward_present", side_effect=[False, True, False]):
-                for retry_at in (103.0, 109.0):
+                    patch.object(link, "authenticated_idle", side_effect=poll_approval):
+                with patch.object(app.bridge, "forward_present", return_value=False):
                     app.tick()
-                    self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
-                    self.assertFalse(app.blocked_until_detach)
-                    self.assertEqual(app.next_try, retry_at)
-                    self.assertEqual(fake.forwards, {})
-                    self.assertIsNone(app.keys.load())
-                    now[0] = retry_at
+                self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
+                self.assertFalse(app.blocked_until_detach)
+                self.assertEqual(app.next_try, 103.0)
+                self.assertEqual(fake.forwards, {})
+                self.assertIsNone(app.keys.load())
+                now[0] = 103.0
+
+                app.tick()
+                self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
+                self.assertFalse(app.blocked_until_detach)
+                self.assertEqual(app.next_try, 109.0)
+                self.assertEqual(fake.forwards, {})
+                self.assertIsNone(app.keys.load())
 
             self.assertEqual(sum("nc" in args for args, _ in fake.calls), 2)
             self.assertIsNotNone(app.pending_key)
@@ -406,6 +419,22 @@ class CompanionTests(unittest.TestCase):
 
             with patch.object(link, "authenticated_idle", side_effect=slow_signed_status):
                 self.assertFalse(app.wait_for_phone_allow(pc))
+
+    def test_headless_phone_allow_rechecks_link_after_probe_spans_deadline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            now = [100.0]
+            app = app_fixture(directory, FakeAdb(), now)
+            app.link_present = lambda: now[0] < 160.0
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "fixture")
+
+            def slow_failed_probe(pc):
+                now[0] = 161.0
+                raise OSError("USB disconnected")
+
+            with patch.object(link, "authenticated_idle", side_effect=slow_failed_probe), \
+                    self.assertRaises(link.RetryLater) as error:
+                app.wait_for_phone_allow(pc)
+            self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
 
     def test_stop_during_first_pair_does_not_start_worker_or_save_key(self):
         with tempfile.TemporaryDirectory() as directory:

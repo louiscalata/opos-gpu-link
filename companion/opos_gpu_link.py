@@ -641,9 +641,10 @@ class AdbBridge:
                     continue
                 if not self.owner_checker(port, self.adb):
                     raise ForwardOwnershipError(
-                        "Could not verify that adb owns the forward and listens only on this computer. "
-                        "Make sure lsof is available on Mac or Linux, or PowerShell on Windows. "
-                        "Restart GPU Link or pass --adb with the running server's adb executable."
+                        "Could not verify that the selected adb executable owns the forward "
+                        "and listens only on this computer. "
+                        "Check for lsof on Mac or Linux, or PowerShell on Windows. "
+                        "Restart GPU Link or use --adb with the running server's adb executable."
                     )
                 self.port, self.provisional_port = port, None
                 return port
@@ -1433,12 +1434,14 @@ class Companion:
                     raise RetryLater(USB_LINK_UNVERIFIED)
                 if approved():
                     if not self.running or self.clock() >= deadline:
-                        return False
+                        break
                     if not self.link_present():
                         raise RetryLater(USB_LINK_UNVERIFIED)
                     return True
                 self.wake.wait(min(1, max(0, deadline - self.clock())))
                 self.wake.clear()
+            if self.running and not self.link_present():
+                raise RetryLater(USB_LINK_UNVERIFIED)
             return False
         top = self.tk.Toplevel(self.root)
         noun = computer_noun()
