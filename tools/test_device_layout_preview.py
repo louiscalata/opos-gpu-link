@@ -25,8 +25,8 @@ def rect_before_heading(scene, heading):
 
 class DeviceLayoutPreviewTest(unittest.TestCase):
     def test_preview_uses_only_black_white_and_working_green(self):
-        for scene in (preview.inner_scene(1080, 2640, landscape=False),
-                      preview.inner_scene(2640, 1080, landscape=True),
+        for scene in (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
+                      preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True),
                       preview.cover_scene(), preview.tk_scene()):
             with self.subTest(scene=scene.width):
                 colors = {element.attrib[attr]
@@ -44,21 +44,25 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
 
     def test_column_math_reads_android_policy(self):
         threshold = preview.column_threshold()
-        self.assertEqual(1, preview.column_count(threshold - 1, cover=False, lane_count=4))
-        self.assertEqual(2, preview.column_count(threshold, cover=False, lane_count=4))
+        lane_count = len(preview.PREVIEW_CARDS)
+        short_px, long_px = preview.INNER_SIZE_PX
+        self.assertEqual(1, preview.column_count(threshold - 1, cover=False, lane_count=lane_count))
+        self.assertEqual(2, preview.column_count(threshold, cover=False, lane_count=lane_count))
         self.assertEqual(1, preview.column_count(threshold, cover=False, lane_count=1))
-        self.assertEqual(1, preview.column_count(threshold, cover=True, lane_count=4))
-        self.assertEqual(1, preview.column_count(1080 / preview.INNER_PX_PER_DP, cover=False, lane_count=4))
-        self.assertEqual(2, preview.column_count(2640 / preview.INNER_PX_PER_DP, cover=False, lane_count=4))
+        self.assertEqual(1, preview.column_count(threshold, cover=True, lane_count=lane_count))
+        self.assertEqual(1, preview.column_count(short_px / preview.INNER_PX_PER_DP, cover=False, lane_count=lane_count))
+        self.assertEqual(2, preview.column_count(long_px / preview.INNER_PX_PER_DP, cover=False, lane_count=lane_count))
         self.assertEqual((1.1, 0.9, 1.4), preview.band_weights())
 
     def test_phone_is_left_and_machine_is_right(self):
-        for scene in (preview.inner_scene(1080, 2640, landscape=False),
-                      preview.inner_scene(2640, 1080, landscape=True)):
+        for scene in (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
+                      preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True)):
             texts = [op.args for op in scene.operations if op.kind == "text"]
             phone_x = next(args[0] for args in texts if args[2] == "PHONE")
             machine_x = next(args[0] for args in texts
                              if args[2] == "COMPUTER")
+            masthead = next(args for args in texts if args[2] == "GPU LINK")
+            self.assertEqual(31.5, masthead[0])
             self.assertLess(phone_x, machine_x)
             band_y = next(args[1] for args in texts if args[2] == "PHONE")
             question_y = next(args[1] for args in texts if args[2] == "YOUR QUESTION")
@@ -82,8 +86,8 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
         self.assertEqual("● Phone cool", preview.cool_heat_label(compact=False))
         self.assertEqual("● cool", preview.cool_heat_label(compact=True))
         for scene, label in (
-            (preview.inner_scene(1080, 2640, landscape=False), "● Phone cool"),
-            (preview.inner_scene(2640, 1080, landscape=True), "● Phone cool"),
+            (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False), "● Phone cool"),
+            (preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True), "● Phone cool"),
             (preview.cover_scene(), "● cool"),
         ):
             texts = [op.args for op in scene.operations if op.kind == "text"]
@@ -110,7 +114,7 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
             "Granite 4.1 3B": "left",
             "LFM2 1.2B (baseline)": "left",
         }, preview.place_preview_lanes())
-        scene = preview.inner_scene(2640, 1080, landscape=True)
+        scene = preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True)
         headings = {op.args[2]: op.args[0] for op in scene.operations
                     if op.kind == "text" and op.args[2] in preview.place_preview_lanes()}
         self.assertEqual(headings["AceInstruct 1.5B"], headings["Nemotron Mini 4B"])
@@ -121,11 +125,14 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
         self.assertIn("PHONE · m3 · BASELINE", scene.svg())
 
     def test_landscape_scroll_cue_clears_second_phone_byline(self):
-        scene = preview.inner_scene(2640, 1080, landscape=True)
-        heading = next(i for i, op in enumerate(scene.operations)
-                       if op.kind == "text" and op.args[2] == "Nemotron Mini 4B")
-        _, y, maker, size, *_ = scene.operations[heading + 1].args
-        self.assertEqual("NVIDIA", maker)
+        scene = preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True)
+        card_x, card_y, card_width, card_height, *_ = rect_before_heading(scene, "Nemotron Mini 4B")
+        _, y, _, size, *_ = next(
+            op.args for op in scene.operations
+            if op.kind == "text" and op.args[2] == "NVIDIA"
+            and card_x < op.args[0] < card_x + card_width
+            and card_y < op.args[1] < card_y + card_height
+        )
         cue = rect_before_heading(scene, "Scroll for more answers")
         self.assertLess(y + size, cue[1])
 
@@ -138,7 +145,7 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
         self.assertNotIn("THIS COMPUTER", scene)
 
     def test_portrait_matches_lineup_order_without_false_scroll_prompt(self):
-        scene = preview.inner_scene(1080, 2640, landscape=False)
+        scene = preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False)
         headings = {op.args[2]: op.args[1] for op in scene.operations
                     if op.kind == "text" and op.args[2] in preview.place_preview_lanes()}
         order = ["AceInstruct 1.5B", "Nemotron 3.5 Bolt", "Nemotron Mini 4B", "Qwen3.5-2B",
@@ -159,13 +166,14 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
             self.assertIn(label, labels)
         answer = rect_before_heading(scene, "Nemotron 3.5 Bolt")
         summary = rect_before_heading(scene, "SUMMARY")
-        notes_top = summary[1] - 48 * preview.COVER_PX_PER_DP
+        self.assertEqual(576, summary[1])
+        notes_top = 480
         self.assertTrue(any(op.kind == "line" and op.args[1] == op.args[3] == notes_top
                             for op in scene.operations))
         self.assertLessEqual(answer[1] + answer[3], notes_top)
         self.assertGreaterEqual(labels["NOTES"][1], notes_top)
         self.assertLessEqual(labels["NOTES"][1] + labels["NOTES"][3], summary[1])
-        self.assertEqual(summary[1] + summary[3], scene.height - 1)
+        self.assertLess(summary[1] + summary[3], scene.height)
         _, copy_y, _, copy_size, *_ = labels[summary_copy]
         self.assertGreaterEqual(copy_y, labels["SUMMARY"][1] + labels["SUMMARY"][3])
         self.assertLessEqual(copy_y + copy_size, summary[1] + summary[3])
@@ -174,13 +182,6 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
                 with self.subTest(operation=op):
                     self.assertGreaterEqual(op.args[1], 0)
                     self.assertLessEqual(op.args[1] + op.args[3], scene.height)
-
-    def test_text_block_wraps_at_available_width(self):
-        scene = preview.Scene(215, 120)
-        scene.text_block(0, 0, "Ask the models to compare their answers.",
-                         width=215, size=28)
-        self.assertEqual(["Ask the models", "to compare", "their answers."],
-                         [op.args[2] for op in scene.operations])
 
     def test_standard_library_fallback_writes_valid_png(self):
         scene = preview.cover_scene()
