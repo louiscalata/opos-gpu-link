@@ -9,10 +9,11 @@ public final class GreenRuleTest {
         for (UiPalette.Theme theme : UiPalette.Theme.values()) {
             UiPalette palette = new UiPalette(theme);
             for (int status = 0; status <= 6; status++) {
-                String color = palette.colorForTone(HeatMeter.tone(status));
-                check(!color.equals(palette.ok()), "heat status " + status + " is not success");
-                check(color.equals(palette.ink()),
-                        "heat status " + status + " uses the active palette");
+                for (String color : new String[] {HeatMeter.textColor(status, palette),
+                        HeatMeter.chipColor(status, palette)}) {
+                    check(color == null || color.equals(palette.ink()) || color.equals(palette.paper()),
+                            "heat status " + status + " is ink or paper, never red or green");
+                }
             }
             check(palette.colorForTone(UiPalette.tone("Done")).equals(palette.ok()),
                     "Done keeps success green");
@@ -26,8 +27,9 @@ public final class GreenRuleTest {
         check(tonight.contains("tonightLeader.setTextColor(parseHex(palette.ink()));"),
                 "fastest line uses ink");
         check(!tonight.contains("palette.ok()"), "fastest line never uses success green");
-        check(activity.contains("boolean chip = HeatMeter.tone(status) == UiPalette.Tone.PAUSED;"),
-                "heat meter uses its tested tone");
+        check(activity.contains("heatMeter.setTextColor(parseHex(HeatMeter.textColor(status, palette)));")
+                        && activity.contains("String chip = HeatMeter.chipColor(status, palette);"),
+                "heat meter uses its tested colours");
         String working = between(activity, "private void setWorkingText(",
                 "/** Shows or hides one lane's working line;");
         check(working.contains("int green = parseHex(palette.ok());")

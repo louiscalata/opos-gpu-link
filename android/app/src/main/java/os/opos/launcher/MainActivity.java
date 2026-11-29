@@ -1147,14 +1147,16 @@ public final class MainActivity extends Activity {
         heatMeter.setSingleLine(true);
         heatMeter.setEllipsize(TextUtils.TruncateAt.END);
         heatMeter.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        heatMeter.setPadding(dp(12), 0, dp(12), dp(4));
+        heatMeter.setPadding(dp(8), dp(4), dp(8), dp(4));
         heatMeter.setVisibility(View.GONE);
         setupLinkBanner();
         // Keep the heat reading on its own line: it must never steal the title's width.
         LinearLayout root = (LinearLayout) screen;
-        root.addView(heatMeter, root.indexOfChild(header) + 1,
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams heatParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        heatParams.gravity = Gravity.END;
+        heatParams.setMarginEnd(dp(4));
+        root.addView(heatMeter, root.indexOfChild(header) + 1, heatParams);
         batteryNotice = bodyText("");
         batteryNotice.setPadding(dp(12), 0, dp(12), dp(4));
         batteryNotice.setVisibility(View.GONE);
@@ -3188,8 +3190,8 @@ public final class MainActivity extends Activity {
             boolean headlineShown = question != null && question.getVisibility() == View.VISIBLE
                     && !TextUtils.isEmpty(question.getText());
             int headlineTop = headlineShown ? yInScrollContent(question) : 0;
-            next = CoverScreenPolicy.keepHeadlineVisible(next, anchor.scrollY, headlineTop,
-                    coverMode, headlineShown);
+            next = CoverScreenPolicy.keepHeadlineVisible(next, resultsScroll.getScrollY(),
+                    headlineTop, coverMode, headlineShown);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
         };
@@ -3886,9 +3888,9 @@ public final class MainActivity extends Activity {
         boolean compactHeat = coverMode || compactLayout;
         typography.body(heatMeter, typography.bodySp());
         setIfChanged(heatMeter, HeatMeter.label(status, compactHeat));
-        boolean chip = HeatMeter.tone(status) == UiPalette.Tone.PAUSED;
-        heatMeter.setTextColor(parseHex(chip ? palette.paper() : palette.ink()));
-        heatMeter.setBackgroundColor(chip ? parseHex(palette.ink()) : Color.TRANSPARENT);
+        String chip = HeatMeter.chipColor(status, palette);
+        heatMeter.setTextColor(parseHex(HeatMeter.textColor(status, palette)));
+        heatMeter.setBackgroundColor(chip == null ? Color.TRANSPARENT : parseHex(chip));
         heatMeter.setContentDescription(HeatMeter.description(status));
         heatMeter.setVisibility(View.VISIBLE);
         if (coverMode) applyCoverSpacePolicy();
@@ -5504,6 +5506,8 @@ public final class MainActivity extends Activity {
                     submittedAtWallMs, retrying, draftAtSubmission, submittedRevision);
             if (submitted != null && !getPreferences(MODE_PRIVATE).edit()
                     .putBoolean(PREF_UNRESOLVED_ASK, true).commit()) {
+                getPreferences(MODE_PRIVATE).edit()
+                        .putBoolean(PREF_UNRESOLVED_ASK, false).apply();
                 handler.post(() -> {
                     acting = false;
                     if (!visible || quitting) return;

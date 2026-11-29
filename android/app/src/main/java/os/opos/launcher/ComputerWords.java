@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 /**
  * Names the paired computer the way its owner would: a Mac is never called a "PC" on screen.
- * The noun follows the paired computer's display label, so a Windows or Linux PC still reads "PC".
+ * The noun follows the paired computer's display label: a label that says PC reads "PC".
  * With no paired computer, or a label that names neither, the neutral "computer" is used,
  * capitalised where it starts a line.
  */

@@ -2,6 +2,7 @@ package os.opos.launcher;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 
 /** Host audit of MainActivity dialog cleanup and Send state saving. */
 public final class ActivityWiringTest {
@@ -21,10 +22,13 @@ public final class ActivityWiringTest {
             throw new AssertionError("A Send-state save failure is reported as an uncertain POST");
         }
         require(send, "error.setText(R.string.compose_not_sent);");
-        int notSent = send.indexOf("return;");
-        if (notSent < 0 || notSent > send.indexOf("try {")) {
+        String notSent = send.substring(0, send.indexOf("try {"));
+        require(notSent, ".putBoolean(PREF_UNRESOLVED_ASK, false).apply();");
+        if (!Pattern.compile("\\}\\);\\s*return;\\s*\\}\\s*$").matcher(notSent).find()) {
             throw new AssertionError("Send continues to the POST after its state was not saved");
         }
+        String restore = between(source, "private void restorePageAnchor(", "resultsScroll.post(apply);");
+        require(restore, "keepHeadlineVisible(next, resultsScroll.getScrollY(),");
         System.out.println("ActivityWiringTest: OK");
     }
 
