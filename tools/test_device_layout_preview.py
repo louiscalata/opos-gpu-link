@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 
@@ -24,6 +25,21 @@ def rect_before_heading(scene, heading):
 
 
 class DeviceLayoutPreviewTest(unittest.TestCase):
+    def test_device_band_copy_tracks_android_resources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "strings.xml"
+            strings = ET.parse(preview.STRINGS_XML)
+            strings.find("string[@name='device_phone_name']").text = "Galaxy"
+            strings.find("string[@name='device_link_connected']").text = r"Cable\nLinked"
+            strings.write(path, encoding="utf-8")
+            with patch.object(preview, "STRINGS_XML", path):
+                for scene in (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
+                              preview.cover_scene(), preview.tk_scene()):
+                    with self.subTest(width=scene.width):
+                        labels = {op.args[2] for op in scene.operations if op.kind == "text"}
+                        self.assertTrue({"Galaxy", "Cable", "Linked"} <= labels)
+                        self.assertTrue({"Phone", "USB-C", "Connected"}.isdisjoint(labels))
+
     def test_preview_uses_only_black_white_and_working_green(self):
         for scene in (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
                       preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True),
