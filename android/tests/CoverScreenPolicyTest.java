@@ -19,6 +19,7 @@ public final class CoverScreenPolicyTest {
         sizes();
         headlineRestore();
         answerFit();
+        largeTextShortAnswerRest();
         retrySizes();
         space();
         System.out.println("CoverScreenPolicyTest: OK");
@@ -55,6 +56,7 @@ public final class CoverScreenPolicyTest {
         check(CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COVER));
         check(!CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COMPACT));
         check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.Mode.COVER));
+        check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.WIDE, CoverScreenPolicy.Mode.COVER));
         check(!CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.Mode.COVER));
     }
 
@@ -220,8 +222,33 @@ public final class CoverScreenPolicyTest {
         int[] largeTextBottoms = {51, 96, 141};
         eq(2, CoverScreenPolicy.answerLines(largeTextRoom, largeTextBottoms.length,
                 i -> largeTextBottoms[i]));
-        check(largeTextBottoms[1] + 120 + 40 + 16 <= 300);
-        check(largeTextBottoms[2] + 120 + 40 + 16 > 300);
+    }
+
+    private static void largeTextShortAnswerRest() {
+        int viewport = 360;
+        int headlineTop = 164;
+        int answerTop = 310;
+        int belowAnswer = 64;
+        int answerPadding = 24;
+        int[] lineBottoms = {52, 100, 148};
+        int room = CoverScreenPolicy.answerRoom(viewport, headlineTop, answerTop,
+                belowAnswer, answerPadding);
+        int visibleLines = CoverScreenPolicy.answerLines(room, lineBottoms.length,
+                i -> lineBottoms[i]);
+        eq(2, visibleLines);
+        int shortContent = answerTop + lineBottoms[visibleLines - 1]
+                + belowAnswer + answerPadding;
+        check(ScrollPolicy.maxScroll(shortContent, viewport, 0, 0) < headlineTop);
+        int laidOutContent = Math.max(shortContent,
+                CoverScreenPolicy.minimumContentHeight(headlineTop, viewport));
+        int maxScroll = ScrollPolicy.maxScroll(laidOutContent, viewport, 0, 0);
+        for (int previousScroll : new int[]{0, 420}) {
+            int restored = PageScrollAnchor.adjust(previousScroll, answerTop,
+                    answerTop, maxScroll);
+            int target = CoverScreenPolicy.keepHeadlineVisible(restored, previousScroll,
+                    headlineTop, true, true, true);
+            eq(headlineTop, Math.min(target, maxScroll));
+        }
     }
 
     private static void retrySizes() {

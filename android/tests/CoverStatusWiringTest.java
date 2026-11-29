@@ -33,8 +33,11 @@ public final class CoverStatusWiringTest {
         require(cover, "addOnGlobalLayoutListener(this::fitCoverAnswer)");
         String fit = between(source, "private void fitCoverAnswer()",
                 "private void syncErrorVisibility()");
-        require(fit, "coverTextLayout(answer, Integer.MAX_VALUE)");
+        require(fit, "ensureCoverScrollRange()");
+        require(fit, "coverAnswerLayout(answer, room)");
         require(fit, "layout.getBottomPadding()");
+        require(fit, "answer.getTextSize()");
+        require(fit, "answer.getTypeface()");
         if (fit.contains("getLineHeight()")) {
             throw new AssertionError("Cover answer fit ignores the rendered line heights");
         }
@@ -46,16 +49,31 @@ public final class CoverStatusWiringTest {
                 "private void plainArticle(");
         require(restore, "boolean newQuestion = coverRestPending;");
         require(restore, "coverRestPending = false;");
+        if (restore.indexOf("coverRestPending = false;") < restore.indexOf("Runnable apply =")) {
+            throw new AssertionError("Cover rest was consumed before layout");
+        }
         require(restore, "coverMode, headlineShown, newQuestion)");
-        require(restore, "if (restedY[0] >= 0 && resultsScroll.getScrollY() != restedY[0]) return;");
+        require(restore, "generation != pageAnchorRestoreGeneration");
+        require(restore, "resultsScroll.getScrollY() != restedY[0]");
+        require(restore, "addOnPreDrawListener(");
+        require(restore, "content.getHeight() < required");
+        require(restore, "apply.run()");
         require(between(source, "private void reconcileUncertain(", "private void resetAskTracking("),
                 "rememberStarts(");
         require(between(source, "boolean bound = sentQuestion", "private void rememberStarts("),
                 "rememberStarts(updated,");
-        require(between(source, "private void rememberStarts(", "private void hideKeyboard()")
-                .replaceAll("\\s+", " "), "if (!retrying) { if (coverMode) coverRestPending = true;");
+        require(between(source, "private void rememberStarts(", "private void hideKeyboard()"),
+                "coverRestPending = true;");
         require(fit, "CoverScreenPolicy.answerRoom(");
         require(fit, "text != fittedCoverText");
+        String article = between(source, "private PaneViews prepareArticle(",
+                "private void watchArticleLabels(");
+        require(article, "expandArticle(pane)");
+        require(article, "answerView.setOnClickListener(open)");
+        require(between(source, "private int ensureCoverScrollRange()",
+                "private StaticLayout coverAnswerLayout("), "content.setMinimumHeight(minimum)");
+        require(between(source, "private StaticLayout coverAnswerLayout(",
+                "private void fitCoverAnswer()"), "end = Math.min(text.length(), end * 2)");
         if (headline.contains(".post(") || headline.contains("scrollTo(")) {
             throw new AssertionError("A second scroll can race the anchor restore on a new question");
         }
@@ -70,6 +88,8 @@ public final class CoverStatusWiringTest {
     }
 
     private static void require(String source, String text) {
-        if (!source.contains(text)) throw new AssertionError("Missing " + text);
+        if (!source.replaceAll("\\s+", "").contains(text.replaceAll("\\s+", ""))) {
+            throw new AssertionError("Missing " + text);
+        }
     }
 }

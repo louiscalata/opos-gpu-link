@@ -4,6 +4,8 @@ plugins {
 
 android {
     enableKotlin = false
+    useLibrary 'android.test.base'
+    useLibrary 'android.test.runner'
     namespace = 'os.opos.launcher'
     compileSdk = 37
     buildToolsVersion = '37.0.0'
@@ -14,5 +16,6 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = '1.0'
+        testInstrumentationRunner = 'android.test.InstrumentationTestRunner'
     }
 }

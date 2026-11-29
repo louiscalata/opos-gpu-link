@@ -219,6 +219,10 @@ final class CoverScreenPolicy {
         return readerScrollY > top ? y : Math.min(y, top);
     }
 
+    static int minimumContentHeight(int headlineTopPx, int viewportPx) {
+        return Math.max(0, headlineTopPx) + Math.max(0, viewportPx);
+    }
+
     /**
      * Height left for the lead answer's text when the page rests at restTopPx: the viewport less
      * the headline and card header above the answer, the views below it and its own padding.
@@ -230,8 +234,8 @@ final class CoverScreenPolicy {
 
     /**
      * Whole answer lines the lead card shows on the cover while the page rests with the headline
-     * at the top, so the card ends on a full line above the dock. lineBottomPx.applyAsInt(i) is where the
-     * answer ends when cut after line i. At least one line; a tap on the card opens the whole answer.
+     * at the top, so the card ends on a full line above the dock. lineBottomPx.applyAsInt(i)
+     * gives the bottom when cut after line i. At least one line; tapping opens the whole answer.
      */
     static int answerLines(int roomPx, int lineCount, IntUnaryOperator lineBottomPx) {
         int lines = 1;

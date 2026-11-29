@@ -333,7 +333,7 @@ def cover_scene() -> Scene:
             name="Nemotron 3.5 Bolt", maker="NVIDIA", where="MACBOOK GPU",
             paragraphs=1, body_text="Words arrive here.", live=True, cover=True)
 
-    summary_top = height - android_int_constant(NOTES_SHEET, "SUMMARY_WIDE_DP") * scale
+    summary_top = height - android_int_constant(NOTES_SHEET, "SUMMARY_ROW_DP") * scale
     bottom_stroke_y = height - 1
     scene.rect(margin, summary_top, width - 2 * margin, bottom_stroke_y - summary_top,
                stroke=STROKE)

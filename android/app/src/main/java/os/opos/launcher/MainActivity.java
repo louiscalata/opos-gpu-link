@@ -20,6 +20,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Point;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -56,6 +57,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Choreographer;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.RadioButton;
 import android.view.TouchDelegate;
 import android.view.VelocityTracker;
@@ -343,12 +345,15 @@ public final class MainActivity extends Activity {
     private List<String> coverShown = new ArrayList<>();
     /** A new cover question: the next page-anchor restore rests at its headline. */
     private boolean coverRestPending;
+    private long pageAnchorRestoreGeneration;
     /** Lead, room, width and text of the last cover answer fit, so layout passes skip a rebuild. */
     private TextView fittedCoverAnswer;
     private CharSequence fittedCoverText;
     private int fittedCoverRoom;
     private int fittedCoverWidth;
     private int fittedCoverLines;
+    private float fittedCoverTextSize;
+    private Typeface fittedCoverTypeface;
     /** Lane cards mounted by the last arrangeArticles(): the cover's pick or the inner page. */
     private final List<String> mountedPanes = new ArrayList<>();
     private TextView coverMore;
@@ -747,11 +752,15 @@ public final class MainActivity extends Activity {
     }
 
     private StaticLayout coverTextLayout(TextView view, int maxLines) {
+        return coverTextLayout(view, view.getText().length(), maxLines);
+    }
+
+    private StaticLayout coverTextLayout(TextView view, int end, int maxLines) {
         CharSequence text = view.getText();
         int width = view.getWidth() > 0 ? view.getWidth()
                 : screen.getWidth() - screen.getPaddingLeft() - screen.getPaddingRight();
         int textWidth = Math.max(1, width - view.getPaddingLeft() - view.getPaddingRight());
-        return StaticLayout.Builder.obtain(text, 0, text.length(), view.getPaint(), textWidth)
+        return StaticLayout.Builder.obtain(text, 0, end, view.getPaint(), textWidth)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setIncludePad(view.getIncludeFontPadding())
                 .setLineSpacing(view.getLineSpacingExtra(), view.getLineSpacingMultiplier())
@@ -902,8 +911,15 @@ public final class MainActivity extends Activity {
     private void arrangeCoverArticles() {
         // Design lab on the cover: the link schematic only, above the lanes (off by default).
         addLabView();
-        coverShown = CoverScreenPolicy.visiblePanes(
+        List<String> nextShown = CoverScreenPolicy.visiblePanes(
                 paneOrder, coverStates(), coverShown, CoverScreenPolicy.MAX_PANES);
+        TextView nextAnswer = nextShown.isEmpty() ? null : paneViews.get(nextShown.get(0)).answer;
+        if (fittedCoverAnswer != null && fittedCoverAnswer != nextAnswer) {
+            fittedCoverAnswer.setMaxLines(Integer.MAX_VALUE);
+            fittedCoverAnswer.setEllipsize(null);
+            fittedCoverAnswer = null;
+        }
+        coverShown = nextShown;
         mountedPanes.clear();
         mountedPanes.addAll(coverShown);
         for (int i = 0; i < coverShown.size(); i++) {
@@ -3191,9 +3207,10 @@ public final class MainActivity extends Activity {
     private void restorePageAnchor(PageAnchor anchor) {
         if (anchor == null || resultsScroll == null) return;
         boolean newQuestion = coverRestPending;
-        coverRestPending = false;
+        long generation = ++pageAnchorRestoreGeneration;
         int[] restedY = {-1};
         Runnable apply = () -> {
+            if (generation != pageAnchorRestoreGeneration) return;
             if (restedY[0] >= 0 && resultsScroll.getScrollY() != restedY[0]) return;
             int[] newTops = pageCardEdges(false);
             View content = resultsScroll.getChildCount() > 0 ? resultsScroll.getChildAt(0) : null;
@@ -3210,14 +3227,32 @@ public final class MainActivity extends Activity {
             next = CoverScreenPolicy.keepHeadlineVisible(next, anchor.scrollY, headlineTop,
                     coverMode, headlineShown, newQuestion);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
+            if (newQuestion && headlineShown) coverRestPending = false;
             restedY[0] = resultsScroll.getScrollY();
             setHeaderCollapse(restedY[0]);
         };
-        resultsScroll.post(apply);
-        if (!reduceMotionEnabled) {
-            resultsScroll.postDelayed(apply,
-                    MotionPolicy.wallClockMs(LaneCardLayout.GROW_MS, animatorScale()));
-        }
+        resultsScroll.getViewTreeObserver().addOnPreDrawListener(
+                new ViewTreeObserver.OnPreDrawListener() {
+                    @Override public boolean onPreDraw() {
+                        if (generation != pageAnchorRestoreGeneration) {
+                            resultsScroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                            return true;
+                        }
+                        if (newQuestion && coverMode) {
+                            int required = ensureCoverScrollRange();
+                            View content = resultsScroll.getChildAt(0);
+                            if (content != null && content.getHeight() < required) return false;
+                        }
+                        resultsScroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                        apply.run();
+                        if (!reduceMotionEnabled) {
+                            resultsScroll.postDelayed(apply,
+                                    MotionPolicy.wallClockMs(LaneCardLayout.GROW_MS,
+                                            animatorScale()));
+                        }
+                        return true;
+                    }
+                });
     }
 
     private void plainArticle(PaneViews article, String text) {
@@ -4090,14 +4125,14 @@ public final class MainActivity extends Activity {
     private void setTonightTiming(String timing, List<NewspaperSummary.Lane> lanes) {
         tonightLanes = lanes;
         setIfChanged(tonightTiming, timing);
-        fillTimingRows(tonightRows, timing, lanes);
+        fillTonightRows(tonightRows, timing, lanes);
     }
 
     /**
      * Label column on the left, tabular figures right-aligned on a shared edge. Rows with the
      * same shape are updated in place, so TalkBack focus stays on the row it was on.
      */
-    private void fillTimingRows(LinearLayout container, String timing,
+    private void fillTonightRows(LinearLayout container, String timing,
                                  List<NewspaperSummary.Lane> lanes) {
         int maxWords = RaceLine.maxWords(lanes);
         if (tonightLeader != null && container == tonightRows) {
@@ -4109,9 +4144,9 @@ public final class MainActivity extends Activity {
                     : lanes == null ? View.GONE : View.INVISIBLE);
             tonightLeader.setTextColor(parseHex(palette.ink()));
         }
-        List<TimingRows.Row> rows = TimingRows.parse(timing);
-        List<NewspaperSummary.Lane> rowLanes = TimingRows.matchingLanes(rows, lanes);
-        String shape = TimingRows.shape(rows, rowLanes);
+        List<TonightRows.Row> rows = TonightRows.parse(timing);
+        List<NewspaperSummary.Lane> rowLanes = TonightRows.matchingLanes(rows, lanes);
+        String shape = TonightRows.shape(rows, rowLanes);
         boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape));
         if (rebuild) {
             container.removeAllViews();
@@ -4119,7 +4154,7 @@ public final class MainActivity extends Activity {
         }
         int child = 0;
         for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
-            TimingRows.Row row = rows.get(rowIndex);
+            TonightRows.Row row = rows.get(rowIndex);
             if (row.note()) {
                 TextView note = rebuild ? addTimingNote(container)
                         : (TextView) container.getChildAt(child);
@@ -4130,19 +4165,19 @@ public final class MainActivity extends Activity {
                 continue;
             }
             NewspaperSummary.Lane lane = rowLanes.get(rowIndex);
-            LinearLayout line = rebuild ? addTimingLine(container, TimingRows.focusable(lane))
+            LinearLayout line = rebuild ? addTimingLine(container, TonightRows.focusable(lane))
                     : (LinearLayout) container.getChildAt(child);
             child++;
             TextView label = (TextView) line.getChildAt(0);
             TextView value = (TextView) line.getChildAt(1);
             setIfChanged(label, row.label);
             setIfChanged(value, row.value);
-            int color = parseHex(palette.colorForTone(TimingRows.tone(row, lane)));
+            int color = parseHex(palette.colorForTone(TonightRows.tone(row, lane)));
             label.setTextColor(color);
             value.setTextColor(color);
             keepColor(label);
             keepColor(value);
-            if (TimingRows.focusable(lane)) {
+            if (TonightRows.focusable(lane)) {
                 String description = RaceLine.rowDescription(row.label, row.value, lane.words);
                 if (!TextUtils.equals(description, line.getContentDescription())) {
                     line.setContentDescription(description);
@@ -4150,7 +4185,7 @@ public final class MainActivity extends Activity {
                 TextView bar = rebuild ? addTimingBar(container)
                         : (TextView) container.getChildAt(child);
                 child++;
-                boolean hasBar = TimingRows.hasBar(lane, maxWords);
+                boolean hasBar = TonightRows.hasBar(lane, maxWords);
                 bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);
                 if (hasBar) {
                     // Words so far against the longest lane, labelled in words so the bar is
@@ -4690,9 +4725,35 @@ public final class MainActivity extends Activity {
         return Math.max(1, layout.getLineCount());
     }
 
+    private int ensureCoverScrollRange() {
+        View content = resultsScroll.getChildAt(0);
+        if (content == null) return 0;
+        int minimum = question.getVisibility() == View.VISIBLE
+                && !TextUtils.isEmpty(question.getText())
+                ? CoverScreenPolicy.minimumContentHeight(yInScrollContent(question),
+                        resultsScroll.getHeight() - resultsScroll.getPaddingTop()
+                                - resultsScroll.getPaddingBottom()) : 0;
+        if (content.getMinimumHeight() != minimum) content.setMinimumHeight(minimum);
+        return minimum;
+    }
+
+    private StaticLayout coverAnswerLayout(TextView answer, int room) {
+        CharSequence text = answer.getText();
+        int end = Math.min(text.length(), 256);
+        StaticLayout layout = coverTextLayout(answer, end, Integer.MAX_VALUE);
+        while (end < text.length()
+                && layout.getLineBottom(layout.getLineCount() - 1) <= room) {
+            end = Math.min(text.length(), end * 2);
+            layout = coverTextLayout(answer, end, Integer.MAX_VALUE);
+        }
+        return layout;
+    }
+
     /** The lead card's answer shows the whole lines that fit above the dock on the cover. */
     private void fitCoverAnswer() {
-        if (coverShown.isEmpty() || resultsScroll.getHeight() == 0) return;
+        if (!coverMode || resultsScroll.getHeight() == 0) return;
+        ensureCoverScrollRange();
+        if (coverShown.isEmpty()) return;
         PaneViews lead = paneViews.get(coverShown.get(0));
         if (lead == null) return;
         TextView answer = lead.answer;
@@ -4709,8 +4770,10 @@ public final class MainActivity extends Activity {
         CharSequence text = answer.getText();
         int width = answer.getWidth();
         if (answer != fittedCoverAnswer || text != fittedCoverText
-                || room != fittedCoverRoom || width != fittedCoverWidth) {
-            StaticLayout layout = coverTextLayout(answer, Integer.MAX_VALUE);
+                || room != fittedCoverRoom || width != fittedCoverWidth
+                || answer.getTextSize() != fittedCoverTextSize
+                || answer.getTypeface() != fittedCoverTypeface) {
+            StaticLayout layout = coverAnswerLayout(answer, room);
             int last = layout.getLineCount() - 1;
             fittedCoverLines = CoverScreenPolicy.answerLines(room, layout.getLineCount(),
                     i -> layout.getLineBottom(i) + (i < last ? layout.getBottomPadding() : 0));
@@ -4718,6 +4781,8 @@ public final class MainActivity extends Activity {
             fittedCoverText = text;
             fittedCoverRoom = room;
             fittedCoverWidth = width;
+            fittedCoverTextSize = answer.getTextSize();
+            fittedCoverTypeface = answer.getTypeface();
         }
         if (answer.getMaxLines() != fittedCoverLines) answer.setMaxLines(fittedCoverLines);
         if (answer.getEllipsize() != TextUtils.TruncateAt.END) {
@@ -6970,7 +7035,7 @@ public final class MainActivity extends Activity {
         LinearLayout timingRows = new LinearLayout(this);
         timingRows.setOrientation(LinearLayout.VERTICAL);
         timingRows.setPadding(0, dp(Space.S), 0, 0);
-        fillTimingRows(timingRows, issue.timing, null);
+        fillTonightRows(timingRows, issue.timing, null);
         timing.addView(timingRows);
         timing.setMinimumHeight(dp(BACK_ISSUE_TIMING_MIN_DP));
         if (compactLayout) {
@@ -7521,7 +7586,7 @@ public final class MainActivity extends Activity {
             setSummaryReport(summaryText.getText().toString());
         }
         if (tonightRows != null && tonightTiming != null) {
-            fillTimingRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
+            fillTonightRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
         }
         if (notesTab != null) styleNotesDock();
         for (PaneViews pane : paneViews.values()) {
@@ -7724,7 +7789,7 @@ public final class MainActivity extends Activity {
         if (tonightRows != null && tonightTiming != null) {
             // New type sizes need new views, so the rows rebuild.
             tonightRows.setTag(R.id.timing_rows_shape, null);
-            fillTimingRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
+            fillTonightRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
         }
         if (notes != null) typography.body(notes, typography.bodySp());
         if (noSelectionMessage != null) typography.body(noSelectionMessage, typography.bodySp());
@@ -7989,7 +8054,7 @@ public final class MainActivity extends Activity {
                 summaryRow.setGravity(Gravity.CENTER_VERTICAL);
                 detach(summaryHeading);
                 summaryCard.addView(summaryRow, 0, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, dp(NotesSheet.SUMMARY_WIDE_DP)));
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(NotesSheet.SUMMARY_ROW_DP)));
                 summaryRow.addView(summaryHeading, new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.MATCH_PARENT, 1f));
                 detach(summaryText);
@@ -8025,7 +8090,7 @@ public final class MainActivity extends Activity {
                 notesTab.setPadding(dp(12), 0, dp(12), 0);
                 notesTab.setMinimumWidth(dp(48));
                 summaryRow.addView(notesTab, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(NotesSheet.SUMMARY_WIDE_DP)));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(NotesSheet.SUMMARY_ROW_DP)));
                 notes.setAccessibilityTraversalAfter(notesTab.getId());
             }
             setSummaryHeadingCue(summaryExpanded);

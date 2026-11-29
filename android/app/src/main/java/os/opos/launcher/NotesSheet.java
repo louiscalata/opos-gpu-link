@@ -17,7 +17,7 @@ final class NotesSheet {
     /** Inner cap keeps the dock compact without hiding a short report. */
     static final int SUMMARY_MAX_INNER_DP = 140;
     /** One touch-height row for Summary and Notes in a short wide window or on the cover. */
-    static final int SUMMARY_WIDE_DP = 48;
+    static final int SUMMARY_ROW_DP = 48;
     /** Fallback bottom padding (tab + summary) when the dock has not been measured. */
     static final int CONTENT_BOTTOM_PAD_DP = TAB_TOUCH_DP + SUMMARY_MIN_DP;
     static final int FLING_PX_S = 600;
@@ -50,7 +50,7 @@ final class NotesSheet {
     }
 
     static int summaryMaxDp(boolean tabInRow, boolean expanded) {
-        return tabInRow && !expanded ? SUMMARY_WIDE_DP : SUMMARY_MAX_INNER_DP;
+        return tabInRow && !expanded ? SUMMARY_ROW_DP : SUMMARY_MAX_INNER_DP;
     }
 
     /** Wide layout expands in place; portrait and the cover open the full report. */
@@ -59,7 +59,7 @@ final class NotesSheet {
     }
 
     static int summaryMinDp(boolean tabInRow) {
-        return tabInRow ? SUMMARY_WIDE_DP : SUMMARY_MIN_DP;
+        return tabInRow ? SUMMARY_ROW_DP : SUMMARY_MIN_DP;
     }
 
     /** Use the laid-out tab row when large text makes it taller than its touch floor. */

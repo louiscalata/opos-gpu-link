@@ -22,7 +22,7 @@ public final class BackIssueColorWiringTest {
         for (String signature : new String[]{
                 "private void showBackIssue(", "private LinearLayout savedArticle(",
                 "private void addThenVersusNow(", "private LinearLayout thenNowCard(",
-                "private LinearLayout thenNowBlock(", "private void fillTimingRows("}) {
+                "private LinearLayout thenNowBlock(", "private void fillTonightRows("}) {
             requireColoredViewsKept(signature, method(source, signature));
         }
         System.out.println("BackIssueColorWiringTest: OK");

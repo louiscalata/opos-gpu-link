@@ -9,11 +9,11 @@ public final class TimingRowsWiringTest {
         String source = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         String set = between(source, "private void setTonightTiming(String timing, List<",
-                "private void fillTimingRows(");
+                "private void fillTonightRows(");
         if (set.contains("lanes == tonightLanes")) {
             throw new AssertionError("Timing rows still compare a new lane list by identity");
         }
-        String fill = between(source, "private void fillTimingRows(",
+        String fill = between(source, "private void fillTonightRows(",
                 "private TextView addTimingNote(");
         require(fill, "boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape));");
         String rebuild = between(fill, "if (rebuild) {", "}");
@@ -22,11 +22,11 @@ public final class TimingRowsWiringTest {
         if (fill.indexOf("removeAllViews") != fill.lastIndexOf("removeAllViews")) {
             throw new AssertionError("Timing rows are cleared outside the shape-change branch");
         }
-        String reused = fill.substring(fill.indexOf("if (TimingRows.focusable(lane)) {"));
+        String reused = fill.substring(fill.indexOf("if (TonightRows.focusable(lane)) {"));
         require(reused, "line.setContentDescription(description);");
         require(reused, "bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);");
         require(source, "tonightRows.setTag(R.id.timing_rows_shape, null);\n"
-                + "            fillTimingRows(tonightRows,");
+                + "            fillTonightRows(tonightRows,");
         System.out.println("TimingRowsWiringTest: OK");
     }
 

@@ -48,7 +48,7 @@ public final class NotesSheetTest {
         check(NotesSheet.tabInSummaryRow(false, true));
         check(!NotesSheet.tabInSummaryRow(false, false));
         equal(0, NotesSheet.collapsedTabHeightPx(NotesSheet.tabInSummaryRow(true, false), 72, 48));
-        equal(NotesSheet.TAB_TOUCH_DP, NotesSheet.SUMMARY_WIDE_DP);
+        equal(NotesSheet.TAB_TOUCH_DP, NotesSheet.SUMMARY_ROW_DP);
         check(NotesSheet.summaryOpensFullPage(false));
         check(!NotesSheet.summaryOpensFullPage(true));
         equal(48, NotesSheet.summaryMinDp(true));

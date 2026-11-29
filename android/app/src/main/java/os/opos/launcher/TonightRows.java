@@ -7,10 +7,10 @@ import java.util.List;
  * Splits the TONIGHT timing text ("PC\u00a03.3\u00a0s" per line) into a label column and
  * a value column, so the card can show an aligned two-column list with tabular numbers.
  */
-final class TimingRows {
+final class TonightRows {
     private static final char NBSP = '\u00a0';
 
-    private TimingRows() {}
+    private TonightRows() {}
 
     static final class Row {
         final String label;
