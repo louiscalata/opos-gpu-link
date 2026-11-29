@@ -168,7 +168,8 @@ class PreflightTests(unittest.TestCase):
     def test_unknown_memory_is_explicit_warning(self):
         result = self.run_check(memory=lambda: headroom(0, 0, 'fake unavailable'))
         self.assertEqual(result['status'], 'WARN')
-        self.assertIsNone(result['checks'][2]['free_percent'])
+        memory = next(row for row in result['checks'] if row['check'] == 'memory_before_load')
+        self.assertIsNone(memory['free_percent'])
 
     def test_offline_state_is_honest_without_enabling_downloads(self):
         result = self.run_check(offline=False)

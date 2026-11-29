@@ -18,6 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, patch
 
+import gpu_link_autosetup as setup
 import opos_gpu_link as link
 from gpu_link_worker import ServerSource, StopRequested, ToolError, checked_reply, proto
 
@@ -123,7 +124,11 @@ def app_fixture(directory, fake, now):
     app.session_launch_failed = False
     app.window_held_error = None
     app.window_extra_errors = {}
+    app.window_extra_seqs = {}
+    app.window_held_seq = 0
     app.preflight_answered = False
+    app.app_control_session = 0
+    app.session_endpoint = None
     app.app_control_failed = False
     app.app_control_thread = None
     app.app_control_done = None
@@ -223,27 +228,17 @@ class CompanionTests(unittest.TestCase):
             got = link.resolve_launch_adb(str(path_adb), runner=runner, system="linux")
             self.assertEqual(Path(got).resolve(), server_adb.resolve())
 
-    def _force_autosetup_import_error(self):
-        import builtins
-        real_import = builtins.__import__
-        def fake_import(name, *args, **kwargs):
-            if name == "gpu_link_autosetup":
-                raise ImportError("forced")
-            return real_import(name, *args, **kwargs)
-        return patch("builtins.__import__", fake_import)
-
-    def test_resolve_launch_adb_import_error_keeps_an_explicit_path(self):
+    def test_resolve_launch_adb_keeps_an_explicit_path(self):
         with tempfile.TemporaryDirectory() as d:
             adb = Path(d) / "sdk" / "adb"
             adb.parent.mkdir()
             adb.write_text("")
             adb.chmod(0o755)
-            with self._force_autosetup_import_error(), \
-                    patch.object(link.shutil, "which", return_value=None):
+            with patch.object(setup, "running_adb_server_executable", return_value=None):
                 got = link.resolve_launch_adb(str(adb))
             self.assertEqual(Path(got).resolve(), adb.resolve())
 
-    def test_resolve_launch_adb_import_error_rejects_cwd_file_for_bare_adb(self):
+    def test_resolve_launch_adb_rejects_cwd_file_for_bare_adb(self):
         with tempfile.TemporaryDirectory() as d:
             cwd_adb = Path(d) / "adb"
             cwd_adb.write_text("")
@@ -252,14 +247,14 @@ class CompanionTests(unittest.TestCase):
             old = os.getcwd()
             try:
                 os.chdir(d)
-                with self._force_autosetup_import_error(), \
+                with patch.object(setup, "running_adb_server_executable", return_value=None), \
                         patch.object(link.shutil, "which", return_value=None), \
                         self.assertRaises(link.CompanionError):
                     link.resolve_launch_adb("adb")
             finally:
                 os.chdir(old)
 
-    def test_resolve_launch_adb_import_error_keeps_relative_explicit_path(self):
+    def test_resolve_launch_adb_keeps_relative_explicit_path(self):
         with tempfile.TemporaryDirectory() as d:
             local = Path(d) / "adb"
             local.write_text("")
@@ -268,8 +263,7 @@ class CompanionTests(unittest.TestCase):
             old = os.getcwd()
             try:
                 os.chdir(d)
-                with self._force_autosetup_import_error(), \
-                        patch.object(link.shutil, "which", return_value=None):
+                with patch.object(setup, "running_adb_server_executable", return_value=None):
                     got = link.resolve_launch_adb("./adb")
                 self.assertEqual(Path(got).resolve(), local.resolve())
                 self.assertTrue(Path(got).is_absolute())
@@ -1456,6 +1450,10 @@ class CompanionTests(unittest.TestCase):
         app.session_pc = None
         app.window_held_error = None
         app.window_extra_errors = {}
+        app.window_extra_seqs = {}
+        app.window_held_seq = 0
+        app.app_control_thread = None
+        app.app_control_failed = False
         app.preflight_answered = False
         app.retry_delay = 3
         app.granted = True

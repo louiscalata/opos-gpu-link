@@ -586,10 +586,8 @@ def preflight_healthy(server, timeout: float) -> bool:
 
 
 def preflight_garble_reason(text: str) -> str | None:
-    try:
-        from gpu_link_guard import garble_reason
-    except ImportError:
-        from gpu_link_e2e import degenerate_text as garble_reason
+    from gpu_link_guard import garble_reason
+
     return garble_reason(text)
 
 
@@ -626,8 +624,7 @@ class Preflight:
                                          self.backend, key_file, profile=self.profile, device=self.device)
 
     def run(self) -> dict:
-        checks = [{"check": "offline", "status": "PASS", "enabled": self.offline,
-                   "detail": "Downloads disabled for preflight regardless of flag"}]
+        checks = []
         rows = []
         receipt = {"offline": self.offline, "downloads": "disabled", "checks": checks,
                    "models": rows, "memory_thresholds_percent": {"warn_below": 15, "fail_below": 5},

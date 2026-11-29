@@ -220,6 +220,10 @@ def offline_companion(rt):
     app.session_pc, app.session_launch_failed = object(), False
     app.window_held_error = None
     app.window_extra_errors = {}
+    app.window_extra_seqs = {}
+    app.window_held_seq = 0
+    app.app_control_thread = None
+    app.app_control_failed = False
     app.preflight_answered = False
     return app
 

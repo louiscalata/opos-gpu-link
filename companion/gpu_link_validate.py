@@ -21,6 +21,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from gpu_link_guard import garble_reason as _garble_reason
+
 HERE = Path(__file__).resolve().parent
 SYSTEM_PROMPT = (HERE / "demo_system_prompt.txt").read_text(encoding="utf-8").strip()
 MEANING = "PASS means passed these checks; these guards reduce, not eliminate, garbage and hallucinations."
@@ -33,12 +35,7 @@ UNCERTAINTY = re.compile(
     r"(?:has not|hasn['’]t|have not|haven['’]t) (?:happened|occurred|been (?:held|played))|"
     r"not yet (?:happened|occurred|held|played|known|decided))\b", re.IGNORECASE)
 
-try:
-    from gpu_link_guard import garble_reason as _garble_reason
-    DETECTOR = "gpu_link_guard.garble_reason"
-except ImportError:
-    from gpu_link_e2e import degenerate_text as _garble_reason
-    DETECTOR = "gpu_link_e2e.degenerate_text (fallback)"
+DETECTOR = "gpu_link_guard.garble_reason"
 
 
 class ValidationError(RuntimeError):

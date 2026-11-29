@@ -36,16 +36,16 @@ GENERATION_PROFILES = {
     "gemma3": GenerationProfile("gemma3", temp=0.5),
     "gemma4": GenerationProfile("gemma4", temp=0.5),
     "llama3": GenerationProfile("llama3", temp=0.5),
-    "qwen25": GenerationProfile("qwen25", temp=0.4),
+    "qwen25": GenerationProfile("qwen25"),
     "qwen3": GenerationProfile("qwen3", temp=0.6, top_p=0.95, top_k=20,
-                               min_p=0.0, n_predict=1024),
-    "phi": GenerationProfile("phi", temp=0.4),
+                               min_p=0.0),
+    "phi": GenerationProfile("phi"),
     "mistral": GenerationProfile("mistral", temp=0.5),
     "lfm": GenerationProfile("lfm", temp=0.3),
-    "smollm": GenerationProfile("smollm", temp=0.4),
-    "granite": GenerationProfile("granite", temp=0.4),
-    "deepseek": GenerationProfile("deepseek", temp=0.5, n_predict=1024),
-    "glm": GenerationProfile("glm", temp=0.5, n_predict=1024),
+    "smollm": GenerationProfile("smollm"),
+    "granite": GenerationProfile("granite"),
+    "deepseek": GenerationProfile("deepseek", temp=0.5),
+    "glm": GenerationProfile("glm", temp=0.5),
 }
 
 # Use only the file name, never a parent directory or an incidental substring.
