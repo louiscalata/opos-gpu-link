@@ -174,13 +174,13 @@ public final class CoverScreenPolicyTest {
         check(CoverScreenPolicy.COMPOSER_ROW_DP < CoverLayoutPolicy.COMPOSER_ROW_DP);
         check(CoverScreenPolicy.KEYBOARD_COMPOSER_ROW_DP
                 == CoverLayoutPolicy.KEYBOARD_COMPOSER_ROW_DP);
-        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, true));
+        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 32, true, true));
         eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 32, 32, true, true));
-        eq(10, CoverScreenPolicy.keepHeadlineVisible(10, 0, 32, true, true));
-        eq(0, CoverScreenPolicy.keepHeadlineVisible(0, 0, 32, true, true));
-        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, false, true));
-        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, false));
-        eq(0, CoverScreenPolicy.keepHeadlineVisible(-4, 0, 32, true, true));
+        eq(10, CoverScreenPolicy.keepHeadlineVisible(10, 32, true, true));
+        eq(0, CoverScreenPolicy.keepHeadlineVisible(0, 32, true, true));
+        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 32, false, true));
+        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 32, true, false));
+        eq(0, CoverScreenPolicy.keepHeadlineVisible(-4, 32, true, true));
         // A reader scrolled past the headline is not pulled back up on the next snapshot.
         eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 120, 32, true, true));
         eq(140, CoverScreenPolicy.keepHeadlineVisible(140, 120, 32, true, true));

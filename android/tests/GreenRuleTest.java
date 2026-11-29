@@ -28,7 +28,8 @@ public final class GreenRuleTest {
                 "fastest line uses ink");
         check(!tonight.contains("palette.ok()"), "fastest line never uses success green");
         check(activity.contains("heatMeter.setTextColor(parseHex(HeatMeter.textColor(status, palette)));")
-                        && activity.contains("String chip = HeatMeter.chipColor(status, palette);"),
+                        && activity.contains("String chip = HeatMeter.chipColor(status, palette);")
+                        && activity.contains("heatMeter.setBackgroundColor(chip == null ? Color.TRANSPARENT : parseHex(chip));"),
                 "heat meter uses its tested colours");
         String working = between(activity, "private void setWorkingText(",
                 "/** Shows or hides one lane's working line;");

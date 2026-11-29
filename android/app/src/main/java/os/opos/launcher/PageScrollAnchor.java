@@ -31,4 +31,9 @@ final class PageScrollAnchor {
         if (next > maxScroll) return maxScroll;
         return next;
     }
+
+    /** The reader scrolled after the first restore, so a later restore must not pull them back. */
+    static boolean readerMoved(int restoredY, int scrollY) {
+        return restoredY >= 0 && scrollY != restoredY;
+    }
 }

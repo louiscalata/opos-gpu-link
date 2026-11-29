@@ -576,7 +576,7 @@ public final class MainActivity extends Activity {
         applyDeviceBandMode();
         if (landscapeLayout) {
             detach(heatMeter);
-            heatMeter.setPadding(dp(8), 0, dp(8), 0);
+            heatMeter.setPadding(dp(8), dp(4), dp(8), dp(4));
             header.addView(heatMeter, header.indexOfChild(info), new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             arrangeLandscapeTopRow();
@@ -3178,7 +3178,9 @@ public final class MainActivity extends Activity {
 
     private void restorePageAnchor(PageAnchor anchor) {
         if (anchor == null || resultsScroll == null) return;
+        int[] restoredY = {-1};
         Runnable apply = () -> {
+            if (PageScrollAnchor.readerMoved(restoredY[0], resultsScroll.getScrollY())) return;
             int[] newTops = pageCardEdges(false);
             if (newTops.length == 0) return;
             int newTop = anchor.index < newTops.length ? newTops[anchor.index] : newTops[0];
@@ -3190,10 +3192,11 @@ public final class MainActivity extends Activity {
             boolean headlineShown = question != null && question.getVisibility() == View.VISIBLE
                     && !TextUtils.isEmpty(question.getText());
             int headlineTop = headlineShown ? yInScrollContent(question) : 0;
-            next = CoverScreenPolicy.keepHeadlineVisible(next, resultsScroll.getScrollY(),
+            next = CoverScreenPolicy.keepHeadlineVisible(next, anchor.scrollY,
                     headlineTop, coverMode, headlineShown);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
+            restoredY[0] = resultsScroll.getScrollY();
         };
         resultsScroll.post(apply);
         if (!reduceMotionEnabled) {
@@ -4639,9 +4642,8 @@ public final class MainActivity extends Activity {
         if (question.getVisibility() != View.VISIBLE || TextUtils.isEmpty(question.getText())) return;
         resultsScroll.post(() -> {
             int top = Math.max(0, yInScrollContent(question));
-            // A changed headline comes into view wherever the reader was.
             int next = CoverScreenPolicy.keepHeadlineVisible(
-                    resultsScroll.getScrollY(), 0, top, true, true);
+                    resultsScroll.getScrollY(), top, true, true);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
         });

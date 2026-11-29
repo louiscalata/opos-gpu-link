@@ -40,7 +40,7 @@ final class HeatMeter {
     }
 
     /**
-     * Words first, readable from a stage: "● Phone warm"; compact (cover screen) "● warm".
+     * Words first: "● Phone warm"; compact (cover screen) "● warm".
      * TalkBack reads the same plain heat word. Unknown: "".
      */
     static String label(int status, boolean compact) {

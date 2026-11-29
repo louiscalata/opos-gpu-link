@@ -28,7 +28,8 @@ public final class ActivityWiringTest {
             throw new AssertionError("Send continues to the POST after its state was not saved");
         }
         String restore = between(source, "private void restorePageAnchor(", "resultsScroll.post(apply);");
-        require(restore, "keepHeadlineVisible(next, resultsScroll.getScrollY(),");
+        require(restore, "keepHeadlineVisible(next, anchor.scrollY,");
+        require(restore, "if (PageScrollAnchor.readerMoved(restoredY[0], resultsScroll.getScrollY())) return;");
         System.out.println("ActivityWiringTest: OK");
     }
 

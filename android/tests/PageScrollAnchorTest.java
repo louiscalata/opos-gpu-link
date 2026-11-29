@@ -20,7 +20,17 @@ public final class PageScrollAnchorTest {
         // Never past the end.
         equal(500, PageScrollAnchor.adjust(400, 100, 300, 500));
         equal(0, PageScrollAnchor.adjust(0, 0, 0, 0));
+
+        // Snapshot captured at 0; the first restore leaves the page at 0.
+        check(!PageScrollAnchor.readerMoved(-1, 0));
+        // The reader scrolls to 120 before the delayed restore runs: it does not pull them back.
+        check(PageScrollAnchor.readerMoved(0, 120));
+        check(!PageScrollAnchor.readerMoved(120, 120));
         System.out.println("PageScrollAnchorTest: OK");
+    }
+
+    private static void check(boolean value) {
+        if (!value) throw new AssertionError("check failed");
     }
 
     private static void equal(int expected, int actual) {
