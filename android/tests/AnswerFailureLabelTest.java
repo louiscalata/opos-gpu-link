@@ -51,9 +51,13 @@ public final class AnswerFailureLabelTest {
             }
         }
         equal("Connect the computer by USB-C. If the 6-digit codes match, tap Allow on the phone.",
-                ComputerWords.apply(string(strings, "info_replace_pc_steps"), "MacBook"));
-        if (string(strings, "info_replace_pc_steps").contains("NVIDIA"))
-            throw new AssertionError("Info pairing steps must not call the computer an NVIDIA PC");
+                string(strings, "info_replace_pc_steps"));
+        // The page-level Retry shows for an expired answer ID, so the message names its label.
+        equal("No answer appeared. Tap " + string(strings, "lane_retry") + ".",
+                string(strings, "answer_id_missing"));
+        if (!Files.readString(Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"))
+                .contains("return failedForQuestion(pane, answer) || missingIdExpired(pane);"))
+            throw new AssertionError("the page-level Retry must show when no answer ID appeared");
         System.out.println("AnswerFailureLabelTest: OK");
     }
 
