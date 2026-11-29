@@ -4845,7 +4845,11 @@ public final class MainActivity extends Activity {
     private void addLaneRetryButton(String pane, LinearLayout card, View stateRow) {
         Button button = outlineButton(getString(R.string.lane_retry)); // 0.5dp dark-gray frame
         typography.retry(button);
-        button.setPadding(dp(Space.S), 0, dp(Space.S), 0);
+        int verticalPadding = dp(CoverScreenPolicy.laneRetryVerticalPaddingDp(coverMode));
+        button.setPadding(dp(Space.S), verticalPadding, dp(Space.S), verticalPadding);
+        int minHeight = dp(CoverScreenPolicy.laneRetryMinHeightDp(coverMode));
+        button.setMinHeight(minHeight);
+        button.setMinimumHeight(minHeight);
         button.setSingleLine(false);
         button.setEllipsize(null);
         button.setVisibility(View.GONE);
