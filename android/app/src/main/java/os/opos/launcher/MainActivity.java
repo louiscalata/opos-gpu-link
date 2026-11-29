@@ -1965,7 +1965,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(cableReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
-            registerReceiver(cableReceiver, filter);
+            registerReceiver(cableReceiver, filter, LinkWatcherService.CABLE_PERMISSION, null);
         }
         cableConnected = LinkWatcherService.cableConnected(this);
         Intent battery = Build.VERSION.SDK_INT >= 33
