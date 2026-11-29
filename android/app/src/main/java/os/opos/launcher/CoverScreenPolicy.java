@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.IntUnaryOperator;
 
 /**
  * Host-testable decisions for the Galaxy Z Flip cover screen (748x720 px at 320 dpi, about
@@ -173,6 +174,14 @@ final class CoverScreenPolicy {
         return keyboardVisible ? KEYBOARD_COMPOSER_ROW_DP : COMPOSER_ROW_DP;
     }
 
+    static int laneRetryVerticalPaddingDp(boolean cover) {
+        return cover ? Space.M : Space.S;
+    }
+
+    static int laneRetryMinHeightDp(boolean cover) {
+        return cover ? 52 : MIN_ACTION_ROW_DP;
+    }
+
     static final class Chrome {
         final int statusLines;
         final boolean heat;
@@ -221,12 +230,12 @@ final class CoverScreenPolicy {
 
     /**
      * Whole answer lines the lead card shows on the cover while the page rests with the headline
-     * at the top, so the card ends on a full line above the dock. lineBottomsPx[i] is where the
+     * at the top, so the card ends on a full line above the dock. lineBottomPx.applyAsInt(i) is where the
      * answer ends when cut after line i. At least one line; a tap on the card opens the whole answer.
      */
-    static int answerLines(int roomPx, int[] lineBottomsPx) {
+    static int answerLines(int roomPx, int lineCount, IntUnaryOperator lineBottomPx) {
         int lines = 1;
-        while (lines < lineBottomsPx.length && lineBottomsPx[lines] <= roomPx) lines++;
+        while (lines < lineCount && lineBottomPx.applyAsInt(lines) <= roomPx) lines++;
         return lines;
     }
 }

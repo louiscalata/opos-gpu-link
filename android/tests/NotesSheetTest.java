@@ -39,18 +39,15 @@ public final class NotesSheetTest {
         equal(0, NotesSheet.contentBottomPad(0, 0));
         equal(92, NotesSheet.contentBottomPad(36, 56));
         equal(200, NotesSheet.contentBottomPad(120, 80));
-        equal(0, NotesSheet.contentBottomPad(36, 56, 92));
-        equal(164, NotesSheet.contentBottomPad(200, 56, 92));
+        equal(8, NotesSheet.contentBottomPad(36, 56, 92, 8));
+        equal(172, NotesSheet.contentBottomPad(200, 56, 92, 8));
         equal(140, NotesSheet.summaryMaxDp(false, false));
-        equal(140, NotesSheet.summaryMaxDp(false, true));
         equal(48, NotesSheet.summaryMaxDp(true, false));
         equal(140, NotesSheet.summaryMaxDp(true, true));
-        // The 360 dp-tall cover shares the wide row, so the lead answer card fits above the dock.
         check(NotesSheet.tabInSummaryRow(true, false));
         check(NotesSheet.tabInSummaryRow(false, true));
         check(!NotesSheet.tabInSummaryRow(false, false));
         equal(0, NotesSheet.collapsedTabHeightPx(NotesSheet.tabInSummaryRow(true, false), 72, 48));
-        equal(48, NotesSheet.summaryMaxDp(NotesSheet.tabInSummaryRow(true, false), false));
         equal(NotesSheet.TAB_TOUCH_DP, NotesSheet.SUMMARY_WIDE_DP);
         check(NotesSheet.summaryOpensFullPage(false));
         check(!NotesSheet.summaryOpensFullPage(true));

@@ -41,17 +41,21 @@ public final class CoverStatusWiringTest {
 
         String headline = between(source, "private void setQuestionHeadline(",
                 "private int questionSizeSp(");
-        require(headline, "if (view == question) coverRestPending = coverMode;");
+        require(headline, "view == question && textChanged");
         String restore = between(source, "private void restorePageAnchor(",
                 "private void plainArticle(");
         require(restore, "boolean newQuestion = coverRestPending;");
         require(restore, "coverRestPending = false;");
         require(restore, "coverMode, headlineShown, newQuestion)");
         require(restore, "if (restedY[0] >= 0 && resultsScroll.getScrollY() != restedY[0]) return;");
-        require(source.replaceAll("\\s+", " "),
-                "lastSubmittedQuestion = sentQuestion; coverRestPending = coverMode;");
+        require(between(source, "private void reconcileUncertain(", "private void resetAskTracking("),
+                "rememberStarts(");
+        require(between(source, "boolean bound = sentQuestion", "private void rememberStarts("),
+                "rememberStarts(updated,");
+        require(between(source, "private void rememberStarts(", "private void hideKeyboard()")
+                .replaceAll("\\s+", " "), "if (!retrying) { if (coverMode) coverRestPending = true;");
         require(fit, "CoverScreenPolicy.answerRoom(");
-        require(fit, "if (fitKey.equals(coverFitKey)) return;");
+        require(fit, "text != fittedCoverText");
         if (headline.contains(".post(") || headline.contains("scrollTo(")) {
             throw new AssertionError("A second scroll can race the anchor restore on a new question");
         }

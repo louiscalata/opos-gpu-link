@@ -17,6 +17,9 @@ public final class CoverScreenPolicyTest {
         stability();
         labels();
         sizes();
+        headlineRestore();
+        answerFit();
+        retrySizes();
         space();
         System.out.println("CoverScreenPolicyTest: OK");
     }
@@ -26,11 +29,16 @@ public final class CoverScreenPolicyTest {
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 1));
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 0));
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(360, 374, 1));
-        // Flip 6 inner: 1080x2640 px at 480 dpi, portrait 360x880 dp.
+        // Flip 6 inner: 1080x2640 px at 420 dpi.
+        eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(411, 1006, 0));
+        CoverScreenPolicy.Mode landscape = CoverScreenPolicy.select(1006, 411, 0);
+        eq(CoverScreenPolicy.Mode.WIDE, landscape);
+        check(!CoverScreenPolicy.cover(landscape));
+        // Smaller inner viewport in both orientations.
         eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(360, 880, 0));
-        // The same inner screen rotated to 2640x1080 px stays wide, not compact or cover.
-        eq(CoverScreenPolicy.Mode.WIDE, CoverScreenPolicy.select(880, 360, 0));
-        check(!CoverScreenPolicy.cover(CoverScreenPolicy.select(880, 360, 0)));
+        CoverScreenPolicy.Mode smallerLandscape = CoverScreenPolicy.select(880, 360, 0);
+        eq(CoverScreenPolicy.Mode.WIDE, smallerLandscape);
+        check(!CoverScreenPolicy.cover(smallerLandscape));
         eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(1200, 800, 0));
         // Inner screen in a short split window: compact, never the cover layout.
         eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(360, 520, 0));
@@ -173,6 +181,9 @@ public final class CoverScreenPolicyTest {
         check(CoverScreenPolicy.COMPOSER_ROW_DP < CoverLayoutPolicy.COMPOSER_ROW_DP);
         check(CoverScreenPolicy.KEYBOARD_COMPOSER_ROW_DP
                 == CoverLayoutPolicy.KEYBOARD_COMPOSER_ROW_DP);
+    }
+
+    private static void headlineRestore() {
         // A restore from the resting position never pushes the headline off the top.
         eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 32, 32, true, true, false));
         eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, true, false));
@@ -189,6 +200,9 @@ public final class CoverScreenPolicyTest {
         eq(32, CoverScreenPolicy.keepHeadlineVisible(0, 0, 32, true, true, true));
         eq(32, CoverScreenPolicy.keepHeadlineVisible(400, 400, 32, true, true, true));
         eq(400, CoverScreenPolicy.keepHeadlineVisible(400, 400, 32, false, true, true));
+    }
+
+    private static void answerFit() {
         // Room under a resting headline: 300 viewport, answer 90 below the headline, 40 below
         // the answer, 16 padding.
         eq(154, CoverScreenPolicy.answerRoom(300, 32, 122, 40, 16));
@@ -196,12 +210,26 @@ public final class CoverScreenPolicyTest {
         eq(-20, CoverScreenPolicy.answerRoom(100, 0, 90, 14, 16));
         // Whole answer lines by their rendered bottoms, a taller fallback line included.
         int[] bottoms = {34, 64, 94, 130, 160, 190};
-        eq(3, CoverScreenPolicy.answerLines(129, bottoms));
-        eq(4, CoverScreenPolicy.answerLines(130, bottoms));
-        eq(6, CoverScreenPolicy.answerLines(500, bottoms));
+        eq(3, CoverScreenPolicy.answerLines(129, bottoms.length, i -> bottoms[i]));
+        eq(4, CoverScreenPolicy.answerLines(130, bottoms.length, i -> bottoms[i]));
+        eq(6, CoverScreenPolicy.answerLines(500, bottoms.length, i -> bottoms[i]));
         // No room still shows the first line; the card opens the rest.
-        eq(1, CoverScreenPolicy.answerLines(10, bottoms));
-        eq(1, CoverScreenPolicy.answerLines(-40, bottoms));
+        eq(1, CoverScreenPolicy.answerLines(10, bottoms.length, i -> bottoms[i]));
+        eq(1, CoverScreenPolicy.answerLines(-40, bottoms.length, i -> bottoms[i]));
+        int largeTextRoom = CoverScreenPolicy.answerRoom(300, 32, 152, 40, 16);
+        int[] largeTextBottoms = {51, 96, 141};
+        eq(2, CoverScreenPolicy.answerLines(largeTextRoom, largeTextBottoms.length,
+                i -> largeTextBottoms[i]));
+        check(largeTextBottoms[1] + 120 + 40 + 16 <= 300);
+        check(largeTextBottoms[2] + 120 + 40 + 16 > 300);
+    }
+
+    private static void retrySizes() {
+        for (CoverScreenPolicy.Mode mode : CoverScreenPolicy.Mode.values()) {
+            boolean cover = CoverScreenPolicy.cover(mode);
+            eq(cover ? 12 : 8, CoverScreenPolicy.laneRetryVerticalPaddingDp(cover));
+            eq(cover ? 52 : 48, CoverScreenPolicy.laneRetryMinHeightDp(cover));
+        }
     }
 
     private static void space() {
