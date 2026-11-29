@@ -326,9 +326,10 @@ class PhoneLaneTests(Base):
                     call.cancel()
                     connection.sock = mock.Mock()
 
-                connection.connect.side_effect = connect
                 if before_connect:
                     call.cancel()
+                else:
+                    connection.connect.side_effect = connect
                 with mock.patch.object(http.client, "HTTPConnection", return_value=connection):
                     with self.assertRaises(StopIteration) as stopped:
                         next(model.stream("Why is the sky blue?", call))
@@ -337,19 +338,29 @@ class PhoneLaneTests(Base):
                 connection.request.assert_not_called()
                 connection.close.assert_called_once()
 
-    def test_stop_interrupts_request_send(self):
+    def test_stop_shuts_down_socket_before_publishing_cancellation(self):
+        call = link_api.PhoneCall()
+        sock = mock.Mock()
+        call.attach(mock.Mock(sock=sock))
+
+        def publish_cancellation():
+            sock.shutdown.assert_called_once_with(socket.SHUT_RDWR)
+
+        with mock.patch.object(call.cancelled, "set", side_effect=publish_cancellation) as publish:
+            call.cancel()
+        publish.assert_called_once()
+
+    def test_stop_interrupts_blocked_request_send(self):
         model = link_api.PhoneModel("http://127.0.0.1:8080/v1", "tiny.gguf")
         call = link_api.PhoneCall()
-        stopped = threading.Event()
         sock = mock.Mock()
-        sock.shutdown.side_effect = lambda _: stopped.set()
         connection = mock.Mock(sock=sock)
         stopper = threading.Thread(target=call.cancel)
 
-        def request(*args):
+        def request(*args, **kwargs):
             stopper.start()
             self.addCleanup(stopper.join, 5)
-            self.assertTrue(stopped.wait(5))
+            stopper.join(5)
             self.assertTrue(call.cancelled.is_set())
             raise OSError("socket shut down")
 
