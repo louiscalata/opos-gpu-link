@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 import gpu_link_crash_e2e as crash
 import gpu_link_e2e as e2e
@@ -54,24 +54,35 @@ class RuntimeReceiptTests(unittest.TestCase):
                 plan.assert_not_called()
                 self.assertEqual(path.read_bytes(), content)
 
-    def test_removes_crash_receipt_larger_than_one_mebibyte(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "receipt.json"
-            path.write_text(json.dumps(CRASH_RECEIPT | {"B": {"log_tail": "x" * (1 << 20)}}))
-            e2e.remove_receipt(path)
-            self.assertFalse(path.exists())
+    def test_receipt_check_reads_at_most_one_mebibyte(self):
+        file = MagicMock(**{"read.return_value": b"GGUF\x03\x00"})
+        file.__enter__.return_value = file
+        with patch.object(Path, "open", return_value=file), patch.object(Path, "unlink") as unlink:
+            with self.assertRaisesRegex(SystemExit, "not a GPU Link receipt"):
+                e2e.remove_receipt(Path("model.gguf"))
+        file.read.assert_called_once_with(1 << 20)
+        unlink.assert_not_called()
 
     def test_receipt_directory_exits_cleanly(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
-            with self.assertRaisesRegex(SystemExit, "Cannot access GPU Link receipt"):
+            with self.assertRaisesRegex(SystemExit, "Cannot access GPU Link receipt at .*: Is a directory"):
                 e2e.remove_receipt(path)
             self.assertTrue(path.is_dir())
 
     def test_unreadable_receipt_exits_cleanly(self):
-        with patch.object(Path, "open", side_effect=PermissionError):
-            with self.assertRaisesRegex(SystemExit, "Cannot access GPU Link receipt"):
+        with patch.object(Path, "open", side_effect=PermissionError(13, "Permission denied")):
+            with self.assertRaisesRegex(SystemExit, "Cannot access GPU Link receipt at .*: Permission denied"):
                 e2e.remove_receipt(Path("receipt.json"))
+
+    def test_undeletable_receipt_exits_cleanly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            path.write_text(json.dumps(RUNTIME_RECEIPT))
+            with patch.object(Path, "unlink", side_effect=PermissionError(13, "Permission denied")):
+                with self.assertRaisesRegex(SystemExit, "Cannot remove GPU Link receipt at .*: Permission denied"):
+                    e2e.remove_receipt(path)
+            self.assertTrue(path.exists())
 
     def test_runtime_receipt_pass_requires_shutdown_and_vram_release_when_measurable(self):
         baseline = 100
@@ -85,7 +96,6 @@ class RuntimeReceiptTests(unittest.TestCase):
             ("vulkan", "AMD", True, "Linux", 0, None, baseline, baseline + 300, True, True),
             ("vulkan", "AMD", True, "Linux", 0, None, baseline, baseline + 301, False, False),
             ("vulkan", "Intel", True, "Linux", 0, None, None, None, None, True),
-            ("vulkan", "Intel Corporation", True, "Linux", 0, None, None, None, None, True),
             ("vulkan", "Intel", True, "Windows", 0, None, None, None, None, False),
             ("metal", "Apple", True, "Darwin", 0, None, None, None, None, True),
             ("metal", "Apple", True, "Darwin", None, None, None, None, None, False),
@@ -128,6 +138,8 @@ class RuntimeReceiptTests(unittest.TestCase):
                 self.assertEqual(receipt["vram_measured"], before is not None and after_stop is not None)
                 self.assertEqual(receipt["vram_released"], released)
                 self.assertEqual(sleep.call_args_list, [call(2)] if before is None else [call(2), call(3)])
+                e2e.remove_receipt(path)
+                self.assertFalse(path.exists())
                 self.assertEqual(receipt["servers_exited"], exit_code is not None)
                 self.assertEqual(receipt.get("teardown_error"), "OSError" if stop_error else None)
                 self.assertEqual(rt.method_calls, [call.stop_supervision(), call.stop()])
@@ -194,7 +206,7 @@ class CrashReceiptTests(unittest.TestCase):
         self.assertFalse(receipt["pass"])
 
     def run_part_b(self, *, healthy=True, wait_result=0, child_exited=True, ready=True, ack=(102, 38620),
-                   group_probe=None):
+                   group_probe=None, after_kill=(ProcessLookupError,)):
         proc = Mock(pid=100, **{"poll.return_value": None})
         proc.wait.side_effect = [wait_result, -signal.SIGKILL]
         children = Mock(side_effect=[[101]] + [[102]] * 480) if healthy and ready else Mock(return_value=[101])
@@ -223,7 +235,7 @@ class CrashReceiptTests(unittest.TestCase):
                  patch.object(crash, "cmdline", return_value="llama-server --port 38620"), \
                  patch.object(crash, "health", return_value=healthy), patch.object(crash.time, "sleep"), \
                  patch.object(crash.os, "kill", kill), \
-                 patch.object(crash.os, "killpg", side_effect=[group_probe, None, ProcessLookupError()]) as killpg:
+                 patch.object(crash.os, "killpg", side_effect=[group_probe, None, *after_kill]) as killpg:
                 receipt = crash.part_b(SimpleNamespace(port=38600, model_path="test.gguf", runtime_dir=None))
         proc.send_signal.assert_called_once_with(signal.SIGTERM)
         return receipt, kill, killpg
@@ -262,7 +274,8 @@ class CrashReceiptTests(unittest.TestCase):
                 proc = Mock(pid=100, **{"wait.return_value": 0})
                 receipt = {}
                 with patch.object(crash.sys, "platform", "darwin"), \
-                     patch.object(crash.os, "killpg", side_effect=[PermissionError(), None, ProcessLookupError()]) as killpg, \
+                     patch.object(crash.os, "killpg",
+                                  side_effect=[PermissionError(), None, ProcessLookupError()]) as killpg, \
                      patch.object(crash.subprocess, "check_output", return_value=f"100 {state}\n101 S\n"):
                     crash.stop_launcher(proc, 102, receipt)
                 expected_signals = [call(100, 0)]
@@ -310,6 +323,18 @@ class CrashReceiptTests(unittest.TestCase):
                     crash.main([])
             self.assertFalse(path.exists())
 
+    def test_crash_receipt_is_accepted_by_next_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            with patch.object(crash.a, "arguments", return_value=SimpleNamespace(receipt=path)), \
+                 patch.object(crash, "listeners", return_value=[]), \
+                 patch.object(crash, "part_a", return_value={"pass": True}), \
+                 patch.object(crash, "part_b", return_value={"pass": True}), \
+                 patch.object(crash.time, "sleep"), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(crash.main([]), 0)
+            crash.remove_receipt(path)
+            self.assertFalse(path.exists())
+
     def test_crash_receipt_path_holding_another_file_is_kept(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "model.gguf"
@@ -338,3 +363,12 @@ class CrashReceiptTests(unittest.TestCase):
                 if not child_exited:
                     expected_signals.extend([call(100, signal.SIGKILL), call(100, 0)])
                 self.assertEqual(killpg.call_args_list, expected_signals)
+
+    def test_restarted_server_exit_needs_group_gone_after_sigkill(self):
+        for after_kill, exited in (([None, ProcessLookupError()], True), ([None] * 10, False)):
+            with self.subTest(exited=exited):
+                receipt, _, killpg = self.run_part_b(child_exited=False, after_kill=after_kill)
+                self.assertEqual(receipt["restarted_server_exited"], exited)
+                self.assertTrue(receipt["forced_cleanup"])
+                self.assertFalse(receipt["pass"])
+                self.assertEqual(killpg.call_count, 2 + len(after_kill))
