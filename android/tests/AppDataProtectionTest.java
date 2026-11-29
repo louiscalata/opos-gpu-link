@@ -28,12 +28,13 @@ public final class AppDataProtectionTest {
                 "cable broadcast is sent only to this app");
         String activity = Files.readString(
                 Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
-        check(activity.contains(
-                "registerReceiver(cableReceiver, filter, Context.RECEIVER_NOT_EXPORTED);"),
-                "API 33+ cable receiver is not exported");
-        check(activity.contains("registerReceiver(cableReceiver, filter, "
-                + "LinkWatcherService.CABLE_PERMISSION, null);"),
-                "API 29-32 cable receiver needs the signature permission");
+        check(Pattern.compile("if \\(Build\\.VERSION\\.SDK_INT >= 33\\) \\{\\s*"
+                + "registerReceiver\\(cableReceiver, filter, Context\\.RECEIVER_NOT_EXPORTED\\);"
+                + "\\s*\\} else \\{\\s*"
+                + "registerReceiver\\(cableReceiver, filter, LinkWatcherService\\.CABLE_PERMISSION, "
+                + "null\\);\\s*\\}").matcher(activity).find(),
+                "cable receiver is not exported on API 33+ and needs the signature permission"
+                        + " on API 29-32");
         check(!activity.contains("registerReceiver(cableReceiver, filter);"),
                 "no exported cable receiver");
 
