@@ -22,17 +22,58 @@ def runtime(**fields):
     return Mock(spec_set=e2e.a.Runtime(), **fields)
 
 
+PREVIOUS_RECEIPT = '{"started": "earlier run", "pass": true}'
+
+
 class RuntimeReceiptTests(unittest.TestCase):
-    def test_shutdown_result_replaces_previous_receipt(self):
-        for exit_code, stop_error in ((0, None), (None, None), (0, OSError("stop failed"))):
-            with self.subTest(exit_code=exit_code, stop_error=stop_error), tempfile.TemporaryDirectory() as directory:
+    def test_planning_failure_removes_previous_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            path.write_text(PREVIOUS_RECEIPT)
+            with patch.object(e2e.a, "plan", side_effect=RuntimeError("planning failed")):
+                with self.assertRaisesRegex(RuntimeError, "planning failed"):
+                    e2e.run(SimpleNamespace(receipt=path))
+            self.assertFalse(path.exists())
+
+    def test_receipt_path_holding_another_file_is_kept(self):
+        for content in (b"GGUF\x03\x00", b'{"pass": true}', b"[]"):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "model.gguf"
+                path.write_bytes(content)
+                with patch.object(e2e.a, "plan") as plan:
+                    with self.assertRaisesRegex(SystemExit, "not a GPU Link receipt"):
+                        e2e.run(SimpleNamespace(receipt=path))
+                plan.assert_not_called()
+                self.assertEqual(path.read_bytes(), content)
+
+    def test_vram_policy_decides_runtime_receipt(self):
+        baseline = 100
+        for backend, vendor, integrated, system, exit_code, stop_error, before, after_stop, released, expected in (
+            ("cuda", "NVIDIA", False, "Linux", 0, None, baseline, baseline + 50, True, True),
+            ("cuda", "NVIDIA", False, "Linux", None, None, baseline, 120, True, False),
+            ("cuda", "NVIDIA", False, "Linux", 0, OSError("stop failed"), baseline, 120, True, False),
+            ("cuda", "NVIDIA", False, "Linux", 0, None, baseline, None, None, False),
+            ("vulkan", "AMD", False, "Linux", 0, None, None, 120, None, False),
+            ("vulkan", "AMD", False, "Linux", 0, None, baseline, baseline + 51, False, False),
+            ("vulkan", "AMD", True, "Linux", 0, None, baseline, baseline + 300, True, True),
+            ("vulkan", "AMD", True, "Linux", 0, None, baseline, baseline + 301, False, False),
+            ("vulkan", "Intel", True, "Linux", 0, None, None, None, None, True),
+            ("vulkan", "Intel", True, "Windows", 0, None, None, None, None, False),
+            ("metal", "Apple", True, "Darwin", 0, None, None, None, None, True),
+            ("metal", "Apple", True, "Darwin", None, None, None, None, None, False),
+            ("cpu", None, False, "Linux", 0, None, None, None, None, True),
+        ):
+            with self.subTest(backend=backend, vendor=vendor, integrated=integrated, system=system, exit_code=exit_code,
+                              stop_error=stop_error, before=before, after_stop=after_stop, released=released,
+                              expected=expected), \
+                 tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "receipt.json"
-                path.write_text('{"pass": true}')
+                path.write_text(PREVIOUS_RECEIPT)
                 log = path.with_suffix(".log")
                 log.touch()
                 rt = runtime(servers=[server(0, log_path=log, alias="fixture")],
                              failed_children=[(server(exit_code), {})],
-                             lanes=[], on_gpu=False, evidence=None, device=None)
+                             lanes=[], on_gpu=backend != "cpu", evidence=None, device=None)
 
                 def stop(rt=rt, stop_error=stop_error):
                     rt.servers.clear()
@@ -41,22 +82,24 @@ class RuntimeReceiptTests(unittest.TestCase):
                         raise stop_error
 
                 rt.stop.side_effect = stop
-                info = dict(gpu={"backend": "cpu"}, model={}, extras={}, runtime={})
+                gpu = {"backend": backend, "vendor": vendor, "integrated": integrated}
+                info = dict(gpu=gpu, model={}, extras={}, runtime={})
                 with patch.multiple(e2e.a, plan=Mock(return_value=info), hide_nvidia=Mock(return_value=False),
                                     start_runtime=Mock(return_value=rt), companion_args=Mock(return_value=[])), \
                      patch("opos_gpu_link.arguments", return_value=SimpleNamespace(extra_models=[], model_servers={})), \
                      patch.object(e2e, "security_checks", return_value={"pass": True}), \
-                     patch.object(e2e, "gpu_used_mb", side_effect=[100, 500, 120]), \
+                     patch.object(e2e.platform, "system", return_value=system), \
+                     patch.object(e2e, "gpu_used_mb", side_effect=[before, 500, after_stop]), \
                      patch.object(e2e.time, "sleep") as sleep, \
                      contextlib.redirect_stdout(io.StringIO()):
-                    expected = exit_code is not None and stop_error is None
                     self.assertEqual(e2e.run(SimpleNamespace(receipt=path)), 0 if expected else 1)
 
                 receipt = json.loads(path.read_text())
                 self.assertEqual(receipt["pass"], expected)
                 self.assertNotIn("exercise_error", receipt)
-                self.assertTrue(receipt["vram_released"])
-                self.assertEqual(sleep.call_args_list, [call(2), call(3)])
+                self.assertEqual(receipt["vram_measured"], before is not None and after_stop is not None)
+                self.assertEqual(receipt["vram_released"], released)
+                self.assertEqual(sleep.call_args_list, [call(2)] if before is None else [call(2), call(3)])
                 self.assertEqual(receipt["servers_exited"], exit_code is not None)
                 self.assertEqual(receipt.get("teardown_error"), "OSError" if stop_error else None)
                 self.assertEqual(rt.method_calls, [call.stop_supervision(), call.stop()])
@@ -122,11 +165,13 @@ class CrashReceiptTests(unittest.TestCase):
         self.assertEqual(receipt["exercise_error"], "AssertionError")
         self.assertFalse(receipt["pass"])
 
-    def run_part_b(self, *, healthy=True, wait_result=0, child_exited=True, ready=True, ack=(102, 38620)):
+    def run_part_b(self, *, healthy=True, wait_result=0, child_exited=True, ready=True, ack=(102, 38620),
+                   group_probe=None):
         proc = Mock(pid=100, **{"poll.return_value": None})
         proc.wait.side_effect = [wait_result, -signal.SIGKILL]
         children = Mock(side_effect=[[101]] + [[102]] * 480) if healthy and ready else Mock(return_value=[101])
-        group_probe = ProcessLookupError() if child_exited else None
+        if group_probe is None and child_exited:
+            group_probe = ProcessLookupError()
         with tempfile.TemporaryDirectory() as directory:
             def acknowledge_restart(pid, sig):
                 if ack is not None:
@@ -189,13 +234,64 @@ class CrashReceiptTests(unittest.TestCase):
                 proc = Mock(pid=100, **{"wait.return_value": 0})
                 receipt = {}
                 with patch.object(crash.sys, "platform", "darwin"), \
-                     patch.object(crash.os, "killpg", side_effect=PermissionError) as killpg, \
+                     patch.object(crash.os, "killpg", side_effect=[PermissionError(), None]) as killpg, \
                      patch.object(crash.subprocess, "check_output", return_value=f"100 {state}\n101 S\n"):
                     crash.stop_launcher(proc, 102, receipt)
-                killpg.assert_called_once_with(100, 0)
+                expected_signals = [call(100, 0)]
+                if state == "S":
+                    expected_signals.append(call(100, signal.SIGKILL))
+                self.assertEqual(killpg.call_args_list, expected_signals)
                 self.assertEqual(receipt["restarted_server_exited"], state == "Z")
-                self.assertEqual(receipt.get("teardown_error"), "PermissionError" if state == "S" else None)
+                self.assertNotIn("teardown_error", receipt)
+                self.assertEqual(receipt["forced_cleanup"], state == "S")
+
+    def test_darwin_denied_kill_rechecks_group_after_wait(self):
+        for final_row, exited in (("100 Z+", True), ("100 S", False), ("100 S extra", False), ("100", False)):
+            with self.subTest(final_row=final_row):
+                proc = Mock(pid=100, **{"wait.return_value": 0})
+                receipt = {}
+                with patch.object(crash.sys, "platform", "darwin"), \
+                     patch.object(crash.os, "killpg", side_effect=PermissionError) as killpg, \
+                     patch.object(crash.subprocess, "check_output", side_effect=["100 S", final_row]):
+                    crash.stop_launcher(proc, 102, receipt)
+                self.assertEqual(killpg.call_args_list, [call(100, 0), call(100, signal.SIGKILL), call(100, 0)])
+                self.assertEqual(proc.wait.call_args_list, [call(20), call(5)])
+                self.assertEqual(receipt["restarted_server_exited"], exited)
                 self.assertFalse(receipt["forced_cleanup"])
+                self.assertEqual(receipt.get("teardown_error"), None if exited else "PermissionError")
+
+    def test_part_b_reports_exit_for_zombie_group_with_malformed_ps_rows(self):
+        with patch.object(crash.sys, "platform", "darwin"), \
+             patch.object(crash.subprocess, "check_output", return_value="\n101\n101 S extra\n100 Z+\n101 S\n"):
+            receipt, _, killpg = self.run_part_b(group_probe=PermissionError())
+        self.assertTrue(receipt["pass"])
+        self.assertTrue(receipt["restarted_server_exited"])
+        self.assertFalse(receipt["forced_cleanup"])
+        killpg.assert_called_once_with(100, 0)
+
+    def test_part_b_failure_removes_previous_crash_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            path.write_text(PREVIOUS_RECEIPT)
+            with patch.object(crash.a, "arguments", return_value=SimpleNamespace(receipt=path)), \
+                 patch.object(crash, "listeners", return_value=[]), \
+                 patch.object(crash, "part_a", return_value={"pass": True}), \
+                 patch.object(crash.time, "sleep"), \
+                 patch.object(crash, "part_b", side_effect=OSError("launch failed")):
+                with self.assertRaisesRegex(OSError, "launch failed"):
+                    crash.main([])
+            self.assertFalse(path.exists())
+
+    def test_crash_receipt_path_holding_another_file_is_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.gguf"
+            path.write_bytes(b"GGUF\x03\x00")
+            with patch.object(crash.a, "arguments", return_value=SimpleNamespace(receipt=path)), \
+                 patch.object(crash, "part_a") as part_a:
+                with self.assertRaisesRegex(SystemExit, "not a GPU Link receipt"):
+                    crash.main([])
+            part_a.assert_not_called()
+            self.assertEqual(path.read_bytes(), b"GGUF\x03\x00")
 
     def test_restart_passes_only_after_clean_launcher_and_child_exit(self):
         for wait_result, child_exited, expected in (
