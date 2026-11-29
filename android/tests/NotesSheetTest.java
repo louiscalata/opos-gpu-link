@@ -39,12 +39,8 @@ public final class NotesSheetTest {
         equal(0, NotesSheet.contentBottomPad(0, 0));
         equal(92, NotesSheet.contentBottomPad(36, 56));
         equal(200, NotesSheet.contentBottomPad(120, 80));
-        // Collapsed: the screen reserve covers the dock; the last card keeps the card gap above it.
-        equal(LaneCardLayout.CARD_GAP_DP, NotesSheet.contentBottomPad(36, 56, 92,
-                LaneCardLayout.CARD_GAP_DP));
-        // Open sheet: scrolling to the end lifts the last card above the sheet, gap included.
-        equal(164 + LaneCardLayout.CARD_GAP_DP, NotesSheet.contentBottomPad(200, 56, 92,
-                LaneCardLayout.CARD_GAP_DP));
+        equal(8, NotesSheet.contentBottomPad(36, 56, 92, 8));
+        equal(172, NotesSheet.contentBottomPad(200, 56, 92, 8));
         equal(72, NotesSheet.summaryMaxDp(true));
         equal(140, NotesSheet.summaryMaxDp(false));
         equal(48, NotesSheet.summaryMaxDp(false, true));

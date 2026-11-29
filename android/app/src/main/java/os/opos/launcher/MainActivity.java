@@ -7774,7 +7774,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Reserve the Notes tab height at the bottom of the results so Summary is not covered. */
+    /** Reserve the Notes tab height plus the card gap at the bottom of the results. */
     private void applyResultsContentPadding() {
         View content = findViewById(R.id.content);
         int notesH = 0;
