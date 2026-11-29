@@ -1,0 +1,80 @@
+package os.opos.launcher;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+public final class AppDataProtectionTest {
+    private static final String PERMISSION = "os.opos.launcher.permission.CABLE_STATE";
+
+    public static void main(String[] args) throws Exception {
+        Document manifest = xml("app/src/main/AndroidManifest.xml");
+        Element permission = named(manifest, "permission", PERMISSION);
+        equal("signature", permission.getAttribute("android:protectionLevel"));
+        named(manifest, "uses-permission", PERMISSION);
+
+        String service = Files.readString(
+                Path.of("app/src/main/java/os/opos/launcher/LinkWatcherService.java"));
+        check(service.contains("CABLE_PERMISSION = \"" + PERMISSION + "\""),
+                "service names the manifest permission");
+        String activity = Files.readString(
+                Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
+        check(activity.contains(
+                "registerReceiver(cableReceiver, filter, Context.RECEIVER_NOT_EXPORTED);"),
+                "API 33+ cable receiver is not exported");
+        check(activity.contains("registerReceiver(cableReceiver, filter, "
+                + "LinkWatcherService.CABLE_PERMISSION, null);"),
+                "API 29-32 cable receiver needs the signature permission");
+        check(!activity.contains("registerReceiver(cableReceiver, filter);"),
+                "no exported cable receiver");
+
+        Element application = (Element) manifest.getElementsByTagName("application").item(0);
+        equal("false", application.getAttribute("android:allowBackup"));
+        equal("@xml/data_extraction_rules",
+                application.getAttribute("android:dataExtractionRules"));
+        Document rules = xml("app/src/main/res/xml/data_extraction_rules.xml");
+        NodeList transfers = rules.getElementsByTagName("device-transfer");
+        equal(1, transfers.getLength());
+        Set<String> excluded = new HashSet<>();
+        NodeList excludes = ((Element) transfers.item(0)).getElementsByTagName("exclude");
+        for (int i = 0; i < excludes.getLength(); i++) {
+            Element exclude = (Element) excludes.item(i);
+            if (".".equals(exclude.getAttribute("path"))) {
+                excluded.add(exclude.getAttribute("domain"));
+            }
+        }
+        // files/opos-control.key and the History entries in shared preferences.
+        check(excluded.contains("file"), "pairing key is not transferred");
+        check(excluded.contains("sharedpref"), "History is not transferred");
+        check(excluded.contains("root") && excluded.contains("database")
+                && excluded.contains("external"), "no app data is transferred");
+        System.out.println("AppDataProtectionTest: OK");
+    }
+
+    private static Document xml(String path) throws Exception {
+        return DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(Path.of(path).toFile());
+    }
+
+    private static Element named(Document document, String tag, String name) {
+        NodeList nodes = document.getElementsByTagName(tag);
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Element element = (Element) nodes.item(i);
+            if (name.equals(element.getAttribute("android:name"))) return element;
+        }
+        throw new AssertionError("Missing <" + tag + "> " + name);
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private static void equal(Object expected, Object actual) {
+        if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
+    }
+}
