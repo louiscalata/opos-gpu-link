@@ -45,11 +45,11 @@ final class MotionPolicy {
     }
 
     /**
-     * Whether a container animates its children's size changes (LayoutTransition CHANGING).
-     * Never for one whose children are rebuilt on each refresh: while CHANGING runs the container
-     * skips its own layout, so rows rebuilt meanwhile are drawn over stale, animating bounds.
+     * Whether a container gets a LayoutTransition at all. Never for one with views rebuilt on each
+     * refresh: while CHANGING runs the container skips its own layout, so views rebuilt meanwhile
+     * are drawn over stale, animating bounds.
      */
-    static boolean animateChanging(boolean rebuiltEachRefresh, boolean motionOff) {
+    static boolean animateLayout(boolean rebuiltEachRefresh, boolean motionOff) {
         return !motionOff && !rebuiltEachRefresh;
     }
 

@@ -960,7 +960,7 @@ public final class MainActivity extends Activity {
 
     private void enableSmoothGrowth(ViewGroup group) {
         if (group == null) return;
-        if (!MotionPolicy.animateChanging(group == timingCard, reduceMotionEnabled)) {
+        if (!MotionPolicy.animateLayout(group == timingCard, reduceMotionEnabled)) {
             group.setLayoutTransition(null);
             return;
         }
