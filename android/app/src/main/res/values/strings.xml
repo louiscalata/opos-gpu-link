@@ -219,7 +219,7 @@
     <string name="summary_cue_open">\u0020· Open</string>
     <string name="summary_cue_close">\u0020· Close</string>
     <string name="summary_empty">Ask the models to compare their answers.</string>
-    <string name="tonight_label">TONIGHT</string>
+    <string name="tonight_label">THIS RUN</string>
     <string name="tonight_initial_time">0.0 s</string>
     <string name="tonight_waiting">PC waiting\nPhone waiting</string>
     <string name="notes_saved">Saved to Notes</string>
