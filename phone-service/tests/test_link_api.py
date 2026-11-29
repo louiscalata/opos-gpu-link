@@ -305,6 +305,31 @@ class ActionTests(Base):
         status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
         self.assertEqual((status, data["gpu"]["link"]["enrol"]), (200, "open"))
 
+    def test_pairing_save_failure_leaves_request_pending(self):
+        api = self.api()
+        self.assertEqual(self.pc.enrol().status, 202)
+        write_json = self.store.write_json
+
+        def fail_pairing_save(name, value, **kwargs):
+            if name == "gpu-link-pc.json":
+                raise OSError("disk")
+            return write_json(name, value, **kwargs)
+
+        def allow():
+            code = self.pc.code
+            return api.post({"action": "allow", "code": code, "proof": self.proof("allow", code)})
+
+        with mock.patch.object(self.store, "write_json", side_effect=fail_pairing_save):
+            self.assertEqual(allow(), (500, {"error": "The phone could not save the answer."}))
+        link = api.snapshot()["gpu"]["link"]
+        self.assertIsNone(link["pc"])
+        self.assertIsNotNone(link["pending"])
+        self.assertIsNone(link["storage"])
+        status, data = allow()
+        self.assertEqual(status, 200)
+        self.assertIsNotNone(data["gpu"]["link"]["pc"])
+        self.assertIsNone(data["gpu"]["link"]["pending"])
+
     def test_storage_failure_is_a_500(self):
         api = self.api()
         self.enrolled()
