@@ -104,7 +104,7 @@ final class NewspaperSummary {
     }
 
     /**
-     * The TONIGHT value for a lane that has no time yet. Keep its live word in step with
+     * The timing card value for a lane that has no time yet. Keep its live word in step with
      * the visible card and compact header.
      * Unknown states keep the old "waiting".
      */

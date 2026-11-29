@@ -194,7 +194,7 @@ public final class MainActivity extends Activity {
     private LinearLayout columns;
     private LinearLayout timingCard, notesCard, notesDock, notesTabRow, notesTab, bottomDock;
     private List<NewspaperSummary.Lane> tonightLanes;
-    /** Race headline under the TONIGHT rows ("Fastest so far: MacBook · 28.4 s"). */
+    /** Race headline under the timing card rows ("Fastest so far: MacBook · 28.4 s"). */
     private TextView tonightLeader;
     /** Design lab (experimental, Settings): a monospace view above the lanes. Off by default. */
     private TextView labView;
@@ -1240,9 +1240,9 @@ public final class MainActivity extends Activity {
         chooseModelParams.topMargin = dp(8);
         noSelectionCard.addView(noSelectionButton, chooseModelParams);
         timingCard = box();
-        tonightKicker = labelText(getString(R.string.tonight_label));
+        tonightKicker = labelText(getString(R.string.run_label));
         timingCard.addView(tonightKicker);
-        tonightCount = elapsedText(getString(R.string.tonight_initial_time));
+        tonightCount = elapsedText(getString(R.string.run_initial_time));
         timingCard.addView(tonightCount);
         tonightProvenance = stateText("");
         typography.tabular(tonightProvenance);
@@ -1261,7 +1261,7 @@ public final class MainActivity extends Activity {
         tonightLeader.setPadding(0, dp(Space.S), 0, 0);
         tonightLeader.setVisibility(View.GONE);
         timingCard.addView(tonightLeader);
-        setTonightTiming(pcWords(R.string.tonight_waiting));
+        setTonightTiming(pcWords(R.string.run_waiting));
         notesCard = box();
         notes = new LinedNotesEditText(this);
         notes.setTextColor(themeColor(R.color.newspaper_ink));
@@ -2029,7 +2029,7 @@ public final class MainActivity extends Activity {
         unregisterReceiver(cableReceiver);
         unregisterReceiver(batteryReceiver);
         handler.removeCallbacks(poll);
-        // Keep measured start/duration so TONIGHT does not fall back to dashes
+        // Keep measured start/duration so the timing card does not fall back to dashes
         // after a flip, cover switch, or brief background. elapsedRealtime
         // survives process death until reboot; it is persisted in saveLatestRequest.
         snapshot = null;
@@ -2763,7 +2763,7 @@ public final class MainActivity extends Activity {
                 if (!id.isEmpty()) into.put(id, values.optLong(id));
             }
         } catch (JSONException ignored) {
-            // Ignore a corrupt timing cache; TONIGHT will show unmeasured.
+            // Ignore a corrupt timing cache; the timing card will show unmeasured.
         }
     }
 
@@ -4076,7 +4076,7 @@ public final class MainActivity extends Activity {
         container.removeAllViews();
         int maxWords = RaceLine.maxWords(lanes);
         if (tonightLeader != null && container == tonightRows) {
-            // The leader belongs to the live TONIGHT card only. While a question runs its line
+            // The leader belongs to the live timing card only. While a question runs its line
             // keeps its space (INVISIBLE), so the answers below do not jump when it appears.
             String leader = lanes == null ? "" : RaceLine.leader(lanes);
             setIfChanged(tonightLeader, leader.isEmpty() ? " " : leader);
@@ -6866,7 +6866,7 @@ public final class MainActivity extends Activity {
         page.addView(refresh, refreshParams);
         addThenVersusNow(page, saved);
         LinearLayout timing = savedBox();
-        TextView timingKicker = labelText(getString(R.string.tonight_label));
+        TextView timingKicker = labelText(getString(R.string.run_label));
         timing.addView(timingKicker);
         TextView timingCount = elapsedText(issue.elapsed);
         timing.addView(timingCount);

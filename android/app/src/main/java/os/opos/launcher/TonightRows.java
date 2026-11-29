@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Splits the TONIGHT timing text ("PC\u00a03.3\u00a0s" per line) into a label column and
+ * Splits the timing card text ("PC\u00a03.3\u00a0s" per line) into a label column and
  * a value column, so the card can show an aligned two-column list with tabular numbers.
  */
 final class TonightRows {
