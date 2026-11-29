@@ -575,10 +575,15 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
                     app.stop()
                 return result
 
+            def authenticated(_pc):
+                if step != "authentication":
+                    return True
+                app.stop()
+                return False
+
             app.bridge.runner = adb
             with patch.object(link, "PC", FakePC), \
-                    patch.object(link, "authenticated_idle",
-                                 side_effect=lambda pc: app.stop() if step == "authentication" else True):
+                    patch.object(link, "authenticated_idle", side_effect=authenticated):
                 app.run()
             self.assertEqual(fake.forwards, {})
             self.assertIsNone(app.bridge.port)

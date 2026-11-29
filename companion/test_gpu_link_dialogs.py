@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tk dialog copy and behavior checks without a display, phone, or model server."""
 
+import http.client
+import itertools
 import re
 import threading
 import unittest
@@ -44,7 +46,8 @@ class DialogTests(unittest.TestCase):
         app = SimpleNamespace(
             headless=False, running=True, root=root, tk=tk,
             args=args or SimpleNamespace(), clock=lambda: now[0], dialog_probes=[],
-            dialog_probes_lock=threading.Lock(), connect_thread=None, connect_detachments=0,
+            dialog_probes_lock=threading.Lock(), connect_thread=None, detached_polls=0,
+            final_check_polls=None,
             link_present=lambda: attached[0] if attached else True,
             _dialog_probe=lambda lifetime, probe, completed, **_: completed(probe()),
         )
@@ -383,8 +386,9 @@ class DialogTests(unittest.TestCase):
                 self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
 
     def test_usb_drop_during_final_authentication_reports_usb_retry(self):
-        for headless in (False, True):
-            with self.subTest(headless=headless):
+        for headless, failure in itertools.product(
+                (False, True), (OSError("USB dropped"), http.client.BadStatusLine("USB dropped"))):
+            with self.subTest(headless=headless, failure=type(failure).__name__):
                 attached = [True]
                 tk = FakeTk()
                 app = self.app(SimpleNamespace(wait_window=lambda top: None), tk, [60.0],
@@ -394,14 +398,15 @@ class DialogTests(unittest.TestCase):
 
                 def authenticate(_pc):
                     attached[0] = False
-                    raise OSError("USB dropped")
+                    raise failure
 
                 with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
                         patch.object(link.proto, "code", return_value="123456"), \
                         patch.object(link, "authenticated_idle", side_effect=authenticate), \
-                        self.assertRaisesRegex(link.RetryLater, link.USB_LINK_UNVERIFIED):
+                        self.assertRaises(link.RetryLater) as error:
                     link.Companion.wait_for_phone_allow(
                         app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
+                self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
                 if not headless:
                     self.assertNotIn("Expired", [label.options["text"] for label in tk.labels])
 

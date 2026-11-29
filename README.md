@@ -1,6 +1,6 @@
 # OPOS GPU Link
 
-**Put your phone to good use: private AI, right in your pocket.**
+**Put your phone to good use: local AI, right in your pocket, boosted by your PC or Mac.**
 
 Ask on your Android phone. A model on your computer and models on your phone can answer the same question. Each answer gets its own card and appears as it is written. The computer link uses a USB-C cable. Wireless: coming later.
 

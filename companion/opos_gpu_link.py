@@ -1383,7 +1383,8 @@ class Companion:
         self.connect_dialog: _DialogLifetime | None = None
         self.dialog_probes: list[threading.Thread] = []
         self.dialog_probes_lock = threading.Lock()
-        self.connect_detachments = 0
+        self.detached_polls = 0
+        self.final_check_polls: int | None = None
         self.window_stop_thread: threading.Thread | None = None
         self.window_stop_done: threading.Event | None = None
         self.window_stop_timed_out = False
@@ -1571,7 +1572,6 @@ class Companion:
         expired = False
         final_started = False
         probe_active = False
-        expiry_detachments = None
         lifetime = _DialogLifetime(top)
 
         def close():
@@ -1622,13 +1622,13 @@ class Companion:
                 lifetime.after(1000, probe)
 
         def probe():
-            nonlocal final_started, probe_active, expiry_detachments
+            nonlocal final_started, probe_active
             if probe_active or (expired and final_started):
                 return
             final = expired
             if final:
                 final_started = True
-                expiry_detachments = self.connect_detachments
+                self.final_check_polls = self.detached_polls
             probe_active = True
             self._dialog_probe(lifetime, check_phone, lambda result: phone_checked(result, final))
 
@@ -1641,8 +1641,7 @@ class Companion:
         update_countdown()
         lifetime.after(750, probe)
         self._wait_connect_dialog(lifetime)
-        if (not accepted and expiry_detachments is not None
-                and expiry_detachments != self.connect_detachments):
+        if not accepted and self.final_check_polls not in (None, self.detached_polls):
             raise RetryLater(USB_LINK_UNVERIFIED)
         return accepted
 
@@ -1653,6 +1652,7 @@ class Companion:
             return False
 
     def ensure_permission(self) -> None:
+        self._expire_grant()
         if self.granted:
             return
         if self.headless:
@@ -2144,6 +2144,7 @@ class Companion:
     def _start_window_connect(self, forward_ok: bool) -> None:
         result = self.connect_result = Future()
         self.next_connect_probe = 0.0
+        self.final_check_polls = None
 
         def run():
             error = None
@@ -2154,9 +2155,9 @@ class Companion:
                 if error is not caught:
                     error.__cause__ = caught
             finally:
+                keeps_session = isinstance(error, RetryLater) and self.session_pc is not None
                 try:
-                    if (not self.running or (error is not None and
-                            (not isinstance(error, RetryLater) or self.session_pc is None))):
+                    if not self.running or (error is not None and not keeps_session):
                         self.bridge.remove_own_forward()
                 except Exception as cleanup_error:
                     if isinstance(error, CompanionError):
@@ -2518,7 +2519,7 @@ class Companion:
             self.next_connect_probe = self.clock() + 1
             if probe[3] is None:
                 if not probe[0]:
-                    self.connect_detachments += 1
+                    self.detached_polls += 1
                 self._track_detachment(probe[0])
         self._refresh_main_window()
 
@@ -2556,6 +2557,8 @@ class Companion:
                     if probe[3] is None:
                         self._track_detachment(probe[0])
                         completed_probe_detached = not probe[0]
+                completed_probe_detached |= (self.final_check_polls is not None
+                                             and self.final_check_polls != self.detached_polls)
                 error = self.connect_result.result()
                 self.connect_thread = self.connect_result = None
                 if error is not None:
@@ -2765,11 +2768,13 @@ class Companion:
                 self.cleanup_ok = False
                 self._stop_worker()
                 return
-        if self.link_probe_thread is not None:
-            self.link_probe_thread.join(WORKER_STOP_BUDGET)
+        link_probe = self.link_probe_thread
+        if link_probe is not None:
+            link_probe.join(WORKER_STOP_BUDGET)
         if self.preflight_thread is not None:
             self.preflight_thread.join(2)
         self._stop_worker()
+        # A window connector removes its own forward as it exits; remove only what it left.
         if (self.headless or self.connect_thread is None or self.bridge.port is not None
                 or self.bridge.provisional_port is not None):
             self.bridge.remove_own_forward()
@@ -2795,7 +2800,8 @@ class Companion:
             with self.dialog_probes_lock:
                 if any(probe.is_alive() for probe in self.dialog_probes):
                     return False
-            if self.link_probe_thread is not None and self.link_probe_thread.is_alive():
+            link_probe = self.link_probe_thread
+            if link_probe is not None and link_probe.is_alive():
                 return False
         return ((self.worker is None or not self.worker.is_alive())
                 and not any(lane.is_alive() for lane in getattr(self, "lane_workers", []))
@@ -2822,6 +2828,8 @@ class Companion:
                     self.cleanup_ok = False
                 if self.connect_thread is not None:
                     self.connect_thread.join(WINDOW_STOP_JOIN_BUDGET)
+                    if not self.window_stop_timed_out and not self.connect_thread.is_alive():
+                        self.cleanup_ok = self._cleanup_done()
             else:
                 self._cancel_preflight()
                 was_running = self.running

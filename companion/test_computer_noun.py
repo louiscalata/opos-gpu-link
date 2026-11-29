@@ -151,11 +151,12 @@ class ScreenWordsTest(unittest.TestCase):
         self.assertEqual(args.model, "local")
 
     def test_grant_messages_use_the_noun(self):
-        app = SimpleNamespace(granted=False, headless=True)
+        app = SimpleNamespace(granted=False, headless=True, _expire_grant=lambda: None)
         with patch.object(link, "computer_noun", return_value="MacBook"):
             with self.assertRaisesRegex(link.GrantDeclined, r"^Error: MacBook access expired"):
                 link.Companion.ensure_permission(app)
-            app = SimpleNamespace(granted=False, headless=False, permission=lambda: False)
+            app = SimpleNamespace(granted=False, headless=False, permission=lambda: False,
+                                  _expire_grant=lambda: None)
             with self.assertRaisesRegex(link.GrantDeclined, r"^Error: MacBook access was declined"):
                 link.Companion.ensure_permission(app)
 

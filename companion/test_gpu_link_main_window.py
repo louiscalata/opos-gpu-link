@@ -633,6 +633,48 @@ class MainWindowTests(unittest.TestCase):
             app.tick()
         self.assertEqual(granted_on_entry, [False])
 
+    def test_grant_deadline_crossed_within_one_queue_drain_asks_again(self):
+        app, _, _ = self.window_app()
+        app.granted = True
+        app.detached_at = 100.0
+        now = [219.0]
+        app.clock = lambda: now[0]
+        app.events.put(lambda: now.__setitem__(0, 220.0))
+        app.events.put(app.ensure_permission)
+        with patch.object(app, "permission", return_value=True) as permission, \
+                patch.object(app, "_window_liveness", return_value=None):
+            app.tick()
+        permission.assert_called_once_with()
+
+    def test_unplug_seen_after_the_expiry_message_closes_allows_retry(self):
+        app, _, _ = self.window_app()
+        app.granted = True
+        final_check, release = threading.Event(), threading.Event()
+
+        def connect(_forward_ok, on_window):
+            app.final_check_polls = app.detached_polls
+            final_check.set()
+            release.wait(2)
+            raise link.CompanionError(link.PAIRING_EXPIRED)
+
+        with patch.object(app, "_connect", side_effect=connect), \
+                patch.object(app, "_window_liveness", side_effect=[
+                    (False, False, False, None), (True, False, False, None)]):
+            app._start_window_connect(False)
+            try:
+                self.assertTrue(final_check.wait(1))
+                app.tick()
+            finally:
+                release.set()
+                app.connect_thread.join(2)
+            app.tick()
+            self.assertFalse(app.blocked_until_detach)
+            self.assertEqual(app.status.get(), link.presenter_error(
+                link.CompanionError(link.PAIRING_EXPIRED)))
+            with patch.object(app, "_start_window_connect") as reconnect:
+                app.tick()
+        reconnect.assert_called_once_with(False)
+
     def test_preflight_at_grant_deadline_does_not_start(self):
         app, _, _ = self.window_app()
         app.granted = True
@@ -954,6 +996,7 @@ class MainWindowTests(unittest.TestCase):
         def remove():
             app.bridge.port = None
 
+        late_release = threading.Timer(0.05, release.set)
         with patch.object(link, "model_server_listening", side_effect=listening), \
                 patch.object(app.bridge, "remove_own_forward", side_effect=remove) as cleanup:
             try:
@@ -966,11 +1009,16 @@ class MainWindowTests(unittest.TestCase):
                     self.assertFalse(app.cleanup_ok)
                     app.run()
                     cleanup.assert_not_called()
+                late_release.start()
+                app.run()
+                cleanup.assert_called_once_with()
+                self.assertIsNone(app.bridge.port)
+                self.assertTrue(app.cleanup_ok)
             finally:
-                threading.Timer(0.05, release.set).start()
-            app.run()
-            cleanup.assert_called_once_with()
-            self.assertIsNone(app.bridge.port)
+                release.set()
+                if late_release.is_alive():
+                    late_release.join(2)
+                app.connect_thread.join(2)
 
     def test_window_call_leaves_a_hung_probe_visible_to_cleanup(self):
         app, _, _ = self.window_app()

@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 
@@ -24,6 +25,130 @@ def rect_before_heading(scene, heading):
 
 
 class DeviceLayoutPreviewTest(unittest.TestCase):
+    def test_checked_in_android_copy_reaches_phone_previews(self):
+        for name, scene in (
+            ("portrait", preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False)),
+            ("landscape", preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True)),
+            ("cover", preview.cover_scene()),
+        ):
+            with self.subTest(scene=name):
+                labels = {op.args[2] for op in scene.operations if op.kind == "text"}
+                self.assertLessEqual({"Phone", "USB-C", "Connected"}, labels)
+                if name != "cover":
+                    self.assertLessEqual({"PHONE", "COMPUTER"}, labels)
+
+    def test_device_band_copy_tracks_android_resources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "strings.xml"
+            strings = ET.parse(preview.STRINGS_XML)
+            strings.find("string[@name='device_phone_name']").text = "Galaxy"
+            strings.find("string[@name='device_link_connected']").text = r"Cable\nLinked"
+            strings.find("string[@name='device_phone_kicker']").text = "HANDSET"
+            strings.find("string[@name='device_computer_kicker']").text = "HOST"
+            strings.write(path, encoding="utf-8")
+            with patch.object(preview, "STRINGS_XML", path):
+                scenes = (
+                    ("portrait", preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False)),
+                    ("landscape", preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True)),
+                    ("cover", preview.cover_scene()),
+                )
+                mac = preview.tk_scene()
+        for name, scene in scenes:
+            with self.subTest(scene=name):
+                labels = {op.args[2] for op in scene.operations if op.kind == "text"}
+                self.assertLessEqual({"Galaxy", "Cable", "Linked"}, labels)
+                self.assertFalse({"Phone", "USB-C", "Connected"} & labels)
+                phone_x = next(op.args[0] for op in scene.operations
+                               if op.kind == "text" and op.args[2] == "Galaxy")
+                machine_x = next(op.args[0] for op in scene.operations
+                                 if op.kind == "text" and op.args[2] == "MacBook")
+                self.assertLess(phone_x, machine_x)
+                if name != "cover":
+                    self.assertLessEqual({"HANDSET", "HOST"}, labels)
+        self.assertEqual(preview.tk_scene().svg(), mac.svg())
+
+    def test_single_line_connected_copy_is_centred_in_the_band(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "strings.xml"
+            strings = ET.parse(preview.STRINGS_XML)
+            strings.find("string[@name='device_link_connected']").text = "USB-C connected"
+            strings.write(path, encoding="utf-8")
+            with patch.object(preview, "STRINGS_XML", path):
+                scenes = (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
+                          preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True),
+                          preview.cover_scene())
+        for scene in scenes:
+            with self.subTest(scene=scene.width):
+                links = [op.args for op in scene.operations
+                         if op.kind == "text" and op.args[2] == "USB-C connected"]
+                self.assertEqual(1, len(links))
+                self.assertNotIn("", [op.args[2] for op in scene.operations
+                                      if op.kind == "text"])
+                _, y, _, size, *_ = links[0]
+                band = rect_before_heading(scene, "Phone")
+                self.assertAlmostEqual(band[1] + band[3] / 2, y + size / 2, delta=size / 4)
+
+    def test_unsupported_connected_copy_reports_layout_limit(self):
+        for copy in (r"USB-C\nConnected\nNow", r"\nConnected", r"USB-C\n\t", ""):
+            with self.subTest(copy=copy), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "strings.xml"
+                strings = ET.parse(preview.STRINGS_XML)
+                strings.find("string[@name='device_link_connected']").text = copy
+                strings.write(path, encoding="utf-8")
+                with patch.object(preview, "STRINGS_XML", path):
+                    with self.assertRaisesRegex(
+                            RuntimeError, "device_link_connected must have one or two lines"):
+                        preview.cover_scene()
+
+    def test_phone_name_decodes_android_escape_and_nested_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "strings.xml"
+            strings = ET.parse(preview.STRINGS_XML)
+            phone = strings.find("string[@name='device_phone_name']")
+            phone.text = r'''"Galaxy\'s \"'''
+            model = ET.SubElement(phone, "{urn:oasis:names:tc:xliff:document:1.2}g")
+            model.text = "Flip"
+            model.tail = r'''\" \u0036 \\"'''
+            strings.write(path, encoding="utf-8")
+            with patch.object(preview, "STRINGS_XML", path):
+                labels = {op.args[2] for op in preview.cover_scene().operations
+                          if op.kind == "text"}
+            self.assertIn('Galaxy\'s "Flip" 6 \\', labels)
+
+    def test_connected_copy_splits_decoded_newlines(self):
+        for separator in (r"\n", "&#10;", r"\u000a"):
+            with self.subTest(separator=separator), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "strings.xml"
+                source = preview.STRINGS_XML.read_text(encoding="utf-8")
+                path.write_text(source.replace(
+                    r"USB-C\nConnected", rf'"USB-C \\n{separator}Linked"'), encoding="utf-8")
+                with patch.object(preview, "STRINGS_XML", path):
+                    labels = [op.args[2] for op in preview.cover_scene().operations
+                              if op.kind == "text" and op.args[4] == preview.GREEN
+                              and op.args[6] == "middle"]
+                self.assertEqual([r"USB-C \n", "Linked"], labels)
+
+    def test_blank_device_labels_report_the_resource_name(self):
+        for name in ("device_phone_name", "device_phone_kicker", "device_computer_kicker"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "strings.xml"
+                strings = ET.parse(preview.STRINGS_XML)
+                strings.find(f"string[@name='{name}']").text = r'" \t "'
+                strings.write(path, encoding="utf-8")
+                with patch.object(preview, "STRINGS_XML", path):
+                    with self.assertRaisesRegex(RuntimeError, f"{name} must not be blank"):
+                        preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False)
+
+    def test_missing_device_label_reports_the_resource_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "strings.xml"
+            strings = ET.parse(preview.STRINGS_XML)
+            strings.getroot().remove(strings.find("string[@name='device_phone_name']"))
+            strings.write(path, encoding="utf-8")
+            with patch.object(preview, "STRINGS_XML", path):
+                with self.assertRaisesRegex(RuntimeError, "device_phone_name is missing from strings.xml"):
+                    preview.cover_scene()
+
     def test_preview_uses_only_black_white_and_working_green(self):
         for scene in (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
                       preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True),
@@ -65,10 +190,11 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
                 self.assertEqual(12 * (420 / 160), masthead_x)
 
     def test_phone_is_left_and_machine_is_right(self):
+        phone_label = preview.connected_device_labels().phone_name
         for scene in (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
                       preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True)):
             texts = [op.args for op in scene.operations if op.kind == "text"]
-            phone_x, band_y, *_ = next(args for args in texts if args[2] == "Phone")
+            phone_x, band_y, *_ = next(args for args in texts if args[2] == phone_label)
             machine_x = next(args[0] for args in texts if args[2] == "MacBook")
             self.assertLess(phone_x, machine_x)
             question_y = next(args[1] for args in texts if args[2] == "YOUR QUESTION")
@@ -79,7 +205,7 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
             else:
                 self.assertNotIn("Scroll for more answers", scene.svg())
         for scene, phone, machine in (
-            (preview.cover_scene(), "Phone", "MacBook"),
+            (preview.cover_scene(), phone_label, "MacBook"),
             (preview.tk_scene(), "Phone", "MacBook"),
         ):
             texts = [op.args for op in scene.operations if op.kind == "text"]
