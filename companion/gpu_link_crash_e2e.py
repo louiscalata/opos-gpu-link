@@ -6,7 +6,8 @@ Part A (in-process, same Runtime + watchdog supervisor thread the launcher start
 and check that (1) the stream fails visibly, (2) the watchdog restarts the same slot on the same port, (3) the
 restarted server answers a resumed request that starts with the saved partial text, (4) nothing else changed.
 Part B (subprocess): run the real launcher `gpu_link_autosetup.py --no-phone --own-server --strict-ports`, SIGKILL only
-its direct llama-server child, and check that the launcher itself restarts it on the same port.
+its direct llama-server child, and require the launcher to confirm the watchdog adopted the replacement on the
+same port. Then require the launcher to exit with code 0 and its process group to have no live members before forced cleanup.
 Only PIDs this script's own runtime/launcher spawned are ever signalled; protected ports and PIDs are refused.
 Usage: python3 gpu_link_crash_e2e.py --model-path GGUF --port 38600 --receipt out.json [--runtime-dir D]
 """
@@ -20,10 +21,12 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.request
 from pathlib import Path
 
 import gpu_link_autosetup as a
+from gpu_link_e2e import remove_receipt, stop_runtime
 
 HERE = Path(__file__).resolve().parent
 PROTECTED_PORTS = {1234, 1235, 1236, 1237, 8765, 8767, 11434, 41484, 56795, 56740, 24001}
@@ -60,13 +63,13 @@ def part_a(args) -> dict:
     out: dict = {"part": "A in-process Runtime + watchdog"}
     info = a.plan(args)
     rt = a.start_runtime(args, info)
-    server = rt.servers[0]
-    port, pid = server.port, server.process.pid
-    out.update({"port": port, "pid_before": pid, "watchdog_enabled": rt.watchdog is not None})
-    assert port not in PROTECTED_PORTS and rt.watchdog is not None
-    events: list[dict] = []
-    rt.listen(events.append)
     try:
+        server = rt.servers[0]
+        port, pid = server.port, server.process.pid
+        out.update({"port": port, "pid_before": pid, "watchdog_enabled": rt.watchdog is not None})
+        assert port not in PROTECTED_PORTS and rt.watchdog is not None
+        events: list[dict] = []
+        rt.listen(events.append)
         lane = rt.lanes[0]
         checked, lock = set(), threading.Lock()
         src = link.LazyServerSource({"question": QUESTION, "partial": ""}, lane["url"], lane["id"], checked, lock)
@@ -119,14 +122,64 @@ def part_a(args) -> dict:
                 out["resumed_garble_reason"] = g.garble_reason(text2, final=True)
             except ImportError:
                 out["resumed_garble_reason"] = "guard-missing"
+    except Exception as error:
+        traceback.print_tb(error.__traceback__)
+        out["exercise_error"] = type(error).__name__
     finally:
-        rt.stop()
-        time.sleep(2)
-    out["servers_exited"] = all(s.process.poll() is not None for s in rt.servers)
+        shutdown_ok = stop_runtime(rt, out)
     out["pass"] = bool(out.get("killed_mid_answer") and out.get("stream_failed_visibly") and out.get("restarted_same_port")
                        and out.get("resumed_finished") and out.get("resumed_starts_with_partial")
-                       and out.get("resumed_garble_reason") is None and out["servers_exited"])
+                       and out.get("resumed_garble_reason") is None and shutdown_ok and "exercise_error" not in out)
     return out
+
+
+def launcher_group_stopped(pgid):
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        if sys.platform != "darwin":
+            raise
+        listing = subprocess.check_output(["ps", "-axo", "pgid=,state="], text=True, timeout=5)
+        for line in listing.splitlines():
+            fields = line.split()
+            if fields and fields[0] == str(pgid) and (len(fields) != 2 or not fields[1].startswith("Z")):
+                return False
+        return True
+    return False
+
+
+def stop_launcher(proc, restarted_pid, out):
+    out["launcher_stopped"] = False
+    out["restarted_server_exited"] = None if restarted_pid is None else False
+    out["forced_cleanup"] = False
+    try:
+        proc.send_signal(signal.SIGTERM)
+        out["launcher_stopped"] = proc.wait(20) == 0
+    except (OSError, subprocess.TimeoutExpired) as error:
+        out["teardown_error"] = type(error).__name__
+    try:
+        stopped = launcher_group_stopped(proc.pid)
+        if not stopped:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except PermissionError:
+                if sys.platform != "darwin":
+                    raise
+                proc.wait(5)
+                stopped = launcher_group_stopped(proc.pid)
+                if not stopped:
+                    raise
+            else:
+                out["forced_cleanup"] = True
+                proc.wait(5)
+        if stopped and restarted_pid is not None:
+            out["restarted_server_exited"] = True
+    except ProcessLookupError:
+        pass
+    except (OSError, subprocess.SubprocessError) as error:
+        out.setdefault("teardown_error", type(error).__name__)
 
 
 def part_b(args) -> dict:
@@ -138,54 +191,58 @@ def part_b(args) -> dict:
     if args.runtime_dir:
         cmd += ["--runtime-dir", str(args.runtime_dir)]
     log = data / "launcher.log"
-    proc = subprocess.Popen(cmd, stdout=open(log, "wb"), stderr=subprocess.STDOUT, cwd=HERE, start_new_session=True)
+    with log.open("wb") as output:
+        proc = subprocess.Popen(cmd, stdout=output, stderr=subprocess.STDOUT, cwd=HERE, start_new_session=True,
+                                env={**os.environ, a.JOB_GROUP_ENV: "1"})
+    new = None
     try:
         kid = None
         for _ in range(480):
             kids = [k for k in children_of(proc.pid) if "llama-server" in cmdline(k)]
-            ready = "Model server(s) ready" in log.read_text("utf-8", "replace")  # setup finished, supervisor running
+            ready = a.NO_PHONE_READY in log.read_text("utf-8", "replace")
             if kids and ready:
-                kid = kids[0]
-                words = cmdline(kid).split()
+                words = cmdline(kids[0]).split()
                 port = int(words[words.index("--port") + 1])
                 if health(port):
+                    kid = kids[0]
                     break
             time.sleep(0.5)
         out["launcher_pid"], out["server_pid_before"] = proc.pid, kid
         if kid is None:
-            out.update({"error": "launcher never started a server", "pass": False})
-            return out
-        out["port"] = port
-        assert port not in PROTECTED_PORTS
-        os.kill(kid, signal.SIGKILL)
-        t0, new = time.monotonic(), None
-        for _ in range(480):
-            kids = [k for k in children_of(proc.pid) if "llama-server" in cmdline(k) and k != kid]
-            if kids and health(port):
-                new = kids[0]
-                break
-            time.sleep(0.5)
-        out["server_pid_after"] = new
-        out["restart_seconds"] = round(time.monotonic() - t0, 1) if new else None
-        out["restarted_same_port"] = bool(new)
-        out["launcher_still_running"] = proc.poll() is None
-        out["pass"] = bool(new and proc.poll() is None)
+            out["error"] = "launcher never started a healthy server"
+        else:
+            out["port"] = port
+            assert port not in PROTECTED_PORTS
+            os.kill(kid, signal.SIGKILL)
+            t0 = time.monotonic()
+            for _ in range(480):
+                kids = [k for k in children_of(proc.pid) if "llama-server" in cmdline(k) and k != kid]
+                lines = log.read_text("utf-8", "replace").splitlines()
+                adopted = next((pid for pid in kids if f"GPU Link: {a.model_restart_line(pid, port)}" in lines), None)
+                if adopted is not None and health(port):
+                    new = adopted
+                    break
+                time.sleep(0.5)
+            out["server_pid_after"] = new
+            out["restart_seconds"] = round(time.monotonic() - t0, 1) if new else None
+            out["restarted_same_port"] = bool(new)
+            out["launcher_still_running"] = proc.poll() is None
+    except Exception as error:
+        traceback.print_tb(error.__traceback__)
+        out["exercise_error"] = type(error).__name__
     finally:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)  # the launcher's own process group only
-            proc.wait(20)
-        except (OSError, subprocess.TimeoutExpired):
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
-                pass
-    time.sleep(1)
+        stop_launcher(proc, new, out)
+    out["pass"] = bool(out.get("launcher_still_running") and out["launcher_stopped"]
+                       and out["restarted_server_exited"] and "exercise_error" not in out
+                       and "teardown_error" not in out)
     out["log_tail"] = log.read_text("utf-8", "replace")[-600:].replace(os.path.expanduser("~"), "~")
     return out
 
 
 def main(argv=None) -> int:
     args = a.arguments(argv)
+    out_path = args.receipt or Path("crash-e2e.json")
+    remove_receipt(out_path)
     receipt = {"started": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "listeners_before": listeners()}
     receipt["A"] = part_a(args)
     time.sleep(2)
@@ -194,8 +251,7 @@ def main(argv=None) -> int:
     receipt["listeners_after"] = listeners()
     receipt["listeners_unchanged"] = receipt["listeners_before"] == receipt["listeners_after"]
     receipt["pass"] = bool(receipt["A"].get("pass") and receipt["B"].get("pass") and receipt["listeners_unchanged"])
-    path = args.receipt or Path("crash-e2e.json")
-    Path(path).write_text(json.dumps(receipt, indent=2, default=str))
+    out_path.write_text(json.dumps(receipt, indent=2, default=str))
     print(json.dumps({k: v for k, v in receipt.items() if k not in ("listeners_before", "listeners_after")}, indent=2, default=str))
     return 0 if receipt["pass"] else 1
 

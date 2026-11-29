@@ -7,6 +7,7 @@ package os.opos.launcher;
  */
 final class PairingPrompt {
     static final int TIMEOUT_SECONDS = 60;
+    private static final long EXPIRY_GRACE_MS = 2000;
     /** The six-digit code is a display number so it can be read at a glance. */
     static final int CODE_SP_INNER = 56;
     /** The code is smaller on the cover so all six digits remain visible. */
@@ -98,13 +99,9 @@ final class PairingPrompt {
         return hasCountdown(seconds) && seconds <= 0;
     }
 
-    /**
-     * The phone drops a request at 0 s, usually between two polls. A request that disappears with
-     * at most 2 s left, counting the time since {@code lastSeconds} was seen, and no Allow or Not
-     * now has expired.
-     */
-    static boolean lapsed(int lastSeconds, long sinceSeenMs, boolean decided) {
-        return !decided && hasCountdown(lastSeconds) && lastSeconds * 1000L - sinceSeenMs <= 2000;
+    static boolean lapsed(int lastSeconds, long sinceSeenMs, boolean decisionAttempted) {
+        return !decisionAttempted && hasCountdown(lastSeconds)
+                && lastSeconds * 1000L - sinceSeenMs <= EXPIRY_GRACE_MS;
     }
 
     /** {@code expiredWord} is used at 0 s; otherwise {@code "%d s left"}. */

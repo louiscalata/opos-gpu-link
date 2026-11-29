@@ -22,27 +22,16 @@ public final class PairingFailureWiringTest {
 
         String render = between(source, "private void renderPairing(",
                 "private void applyPairingTypography(");
-        require(render, "PairingPrompt.lapsed(lastPairingSeconds,");
-        require(render, "pairingFailure.ended(finalProblem);");
+        require(render, "pairingFailure.ended(");
         forbid(render, "setIfChanged(error,");
-        require(between(source, "if (becamePending) {", "hideKeyboard();"),
+        require(between(render, "if (PairingPrompt.newRequest(", "lastPairingCode = formatted;"),
                 "pairingFailure.clear();");
         require(between(source, "private void hidePairingUi(", "private void renderPairing("),
                 "pairingFailure.clear();");
         require(between(source, "reconnect.setOnClickListener(", "reconnect.setEnabled(false);"),
                 "pairingFailure.clear();");
-        forbid(between(source, "private void pairingAction(", "sendAction(body, null, 0, false);"),
-                "pairingDecided = true;");
-        String retry = between(source, "private void retryLane(", "network.execute(");
-        require(retry, "if (!automatic) {");
-        require(retry, "pairingFailure.clear();");
-        String send = between(source, "private void sendAction(", "network.execute(");
-        require(send, "pairingFailure.clear();");
-        int guard = send.indexOf("if (!visible || !reachable || acting || quitting) return;");
-        int decided = send.indexOf("pairingDecided = true;");
-        if (guard < 0 || decided < guard) {
-            throw new AssertionError("A decision must be marked after sendAction's guard");
-        }
+        String retry = between(source, "private void retryLane(", "private void bindRetriedLane(");
+        require(retry, "pairingFailure.retryErrorLine(");
         require(between(source, "private void postForget(", "network.execute("),
                 "pairingFailure.clear();");
         System.out.println("PairingFailureWiringTest: OK");

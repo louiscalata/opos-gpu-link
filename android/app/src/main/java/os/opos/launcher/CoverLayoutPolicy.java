@@ -9,6 +9,8 @@ final class CoverLayoutPolicy {
     static final int MIN_RESULTS_DP = 64;
     static final int TITLE_ROW_DP = 54;
 
+    enum ResultsStep { NONE, TOGGLE_TITLE, REVEAL }
+
     private CoverLayoutPolicy() {}
 
     static int mastheadHeightDp(boolean compact, boolean keyboardVisible) {
@@ -35,5 +37,12 @@ final class CoverLayoutPolicy {
         int resultsWithTitle = currentResultsDp
                 - (currentlyShown ? 0 : TITLE_ROW_DP);
         return resultsWithTitle >= MIN_RESULTS_DP;
+    }
+
+    static ResultsStep resultsStep(boolean keyboardVisible, int resultsDp, boolean titleShown) {
+        if (keyboardVisible && showTitleRow(resultsDp, titleShown) != titleShown) {
+            return ResultsStep.TOGGLE_TITLE;
+        }
+        return resultsDp > 0 ? ResultsStep.REVEAL : ResultsStep.NONE;
     }
 }

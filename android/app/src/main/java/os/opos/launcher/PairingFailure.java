@@ -7,9 +7,17 @@ package os.opos.launcher;
 final class PairingFailure {
     private String text = "";
 
-    /** A request ended. An empty problem keeps the failure already shown. */
-    void ended(String problem) {
+    void ended(boolean allowResponseLost, boolean paired, String actionProblem, String expiry) {
+        if (allowResponseLost && paired) {
+            clear();
+            return;
+        }
+        String problem = actionProblem.isEmpty() ? expiry : actionProblem;
         if (!problem.isEmpty()) text = problem;
+    }
+
+    String retryErrorLine(String retryProblem) {
+        return text.isEmpty() ? retryProblem : text;
     }
 
     void clear() {
