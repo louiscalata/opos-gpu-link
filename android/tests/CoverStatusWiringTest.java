@@ -28,9 +28,15 @@ public final class CoverStatusWiringTest {
         if (measure.contains("view.getHeight()") || measure.contains("view.getMeasuredHeight()")) {
             throw new AssertionError("Cover text height depends on a previous view layout");
         }
-        require(cover, "for (String pane : mountedPanes)");
-        require(cover, "retry.getVisibility() == View.VISIBLE");
-        require(cover, "CoverScreenPolicy.resultsMinDp(retryVisible)");
+        before(cover, "for (String pane : mountedPanes)", "retry.getVisibility() == View.VISIBLE");
+        before(cover, "retryVisible = true", "CoverScreenPolicy.resultsMinDp(retryVisible)");
+        before(cover, "updateCoverDock(available, dockChrome, laneMin)", "revealCoverRetry()");
+        require(cover, "if (!retry.isShown() || coverCancelledAnswerId.isEmpty()) return;");
+        require(cover, "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(");
+        String retry = between(source, "private void updateLaneRetry(", "coverCancelledAnswerId = cancelledCoverAnswer;");
+        before(retry, "if (!verdict.retryVisible)", "if (coverMode && mountedPanes.contains(pane)");
+        before(retry, "verdict.status == LaneHealth.Status.CANCELLED",
+                "pendingCoverRetryReveal = button");
 
         String anchorGuard = between(source, "private boolean allowPageAnchorRestore()",
                 "private void restorePageAnchor(");
@@ -47,7 +53,51 @@ public final class CoverStatusWiringTest {
             throw new AssertionError("An inline Notes dock must allow new question scrolling");
         }
         require(source, "updateLaneRetry(data);\n        if (revealQuestion) revealCoverQuestion();");
+        notesDock(source);
         System.out.println("CoverStatusWiringTest: OK");
+    }
+
+    private static void notesDock(String source) {
+        String mounted = between(source, "private boolean coverDockInResults()",
+                "private void updateCoverDock(");
+        require(mounted, "content != null");
+        require(mounted, "bottomDock.getParent() == content");
+
+        String move = between(source, "private boolean updateCoverDockParent(",
+                "private static boolean hasAccessibilityFocus(");
+        before(move, "notesSheetVelocity != null", "detach(bottomDock)");
+        before(move, "hasAccessibilityFocus(summaryHeading) ? summaryHeading", "detach(bottomDock)");
+        before(move, "hasAccessibilityFocus(notes) ? notes", "detach(bottomDock)");
+        before(move, "hasAccessibilityFocus(notesTab) ? notesTab", "detach(bottomDock)");
+        before(move, "parent.addView(bottomDock", "restoreDockAccessibilityFocus(focused)");
+        String focus = between(source, "private void restoreDockAccessibilityFocus(",
+                "private int summaryCapPx()");
+        require(focus, "onPreDraw()");
+        before(focus, "target.requestRectangleOnScreen(bounds, true)",
+                "AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS");
+
+        String touch = between(source, "private View.OnTouchListener notesSheetTouchListener()",
+                "private boolean notesVisible()");
+        before(touch, "notesSheetVelocity = null", "updateCoverDockParent(");
+        String drag = between(source, "private void startNotesDrag(",
+                "private View.DragShadowBuilder notesDragShadow(");
+        before(drag, "if (coverMode) showCoverNotesDropTarget()", "origin.startDragAndDrop(");
+        require(drag, "notesOverlayHost().addView(coverNotesDropTarget)");
+        require(drag, "coverNotesDropTarget.setOnDragListener(notesTargetListener())");
+        require(drag, "coverNotesDropTarget.setVisibility(View.VISIBLE)");
+        String drop = between(source, "private View.OnDragListener notesTargetListener()",
+                "private void highlightNotesTarget(");
+        before(drop, "case DragEvent.ACTION_DROP:", "appendToNotes(text.toString())");
+        before(drop, "case DragEvent.ACTION_DRAG_ENDED:",
+                "if (view == coverNotesDropTarget) view.setVisibility(View.INVISIBLE)");
+    }
+
+    private static void before(String source, String first, String second) {
+        require(source, first);
+        require(source, second);
+        if (source.indexOf(first) >= source.indexOf(second)) {
+            throw new AssertionError(first + " must precede " + second);
+        }
     }
 
     private static String between(String source, String start, String end) {

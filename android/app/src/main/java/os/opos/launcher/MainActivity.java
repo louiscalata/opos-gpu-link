@@ -138,6 +138,7 @@ public final class MainActivity extends Activity {
     private Runnable pendingNotesDrag;
     private float notesDragDownX, notesDragDownY;
     private boolean notesDragActive;
+    private TextView coverNotesDropTarget;
     private String suppressArticleClick;
     private final Map<String, Long> answerDurations = new HashMap<>();
     private final Map<String, Long> answerFinishedAt = new HashMap<>();
@@ -7897,7 +7898,9 @@ public final class MainActivity extends Activity {
     }
 
     private boolean coverDockInResults() {
-        return coverMode && bottomDock != null && bottomDock.getParent() != notesOverlayHost();
+        View content = findViewById(R.id.content);
+        return coverMode && bottomDock != null && content != null
+                && bottomDock.getParent() == content;
     }
 
     private void updateCoverDock(int available, int chrome, int laneMin) {
@@ -7918,12 +7921,17 @@ public final class MainActivity extends Activity {
     }
 
     private boolean updateCoverDockParent(boolean notesBodyVisible) {
-        if (!coverMode || bottomDock == null) return false;
+        // Keep the tab attached until its touch stream finishes.
+        if (!coverMode || bottomDock == null || movingNotesDock || notesSheetVelocity != null) {
+            return false;
+        }
         boolean inline = CoverScreenPolicy.inlineDock(coverPinnedSummaryPx,
                 notesSheetState != NotesSheet.State.COLLAPSED || notesBodyVisible);
-        if (inline == coverDockInResults()) return false;
-        View tab = notesTab;
-        boolean restoreFocus = hasAccessibilityFocus(tab) || hasAccessibilityFocus(notes);
+        ViewGroup parent = inline ? findViewById(R.id.content) : notesOverlayHost();
+        if (bottomDock.getParent() == parent) return false;
+        View focused = hasAccessibilityFocus(summaryHeading) ? summaryHeading
+                : hasAccessibilityFocus(notes) ? notes
+                : hasAccessibilityFocus(notesTab) ? notesTab : null;
         movingNotesDock = true;
         try {
             detach(bottomDock);
@@ -7931,16 +7939,16 @@ public final class MainActivity extends Activity {
             movingNotesDock = false;
         }
         if (inline) {
-            ViewGroup content = findViewById(R.id.content);
-            content.addView(bottomDock, new LinearLayout.LayoutParams(
+            parent.addView(bottomDock, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
-            notesOverlayHost().addView(bottomDock, new FrameLayout.LayoutParams(
+            parent.addView(bottomDock, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.BOTTOM));
             applyBottomDockInsets(insetLeft, insetRight, insetBottom);
+            bringNotesDockToFront();
         }
-        if (restoreFocus && tab != null) restoreNotesTabAccessibilityFocus(tab);
+        if (focused != null) restoreDockAccessibilityFocus(focused);
         return true;
     }
 
@@ -7953,17 +7961,19 @@ public final class MainActivity extends Activity {
         return focused;
     }
 
-    private void restoreNotesTabAccessibilityFocus(View tab) {
-        ViewTreeObserver observer = tab.getViewTreeObserver();
+    private void restoreDockAccessibilityFocus(View focused) {
+        ViewTreeObserver observer = bottomDock.getViewTreeObserver();
         observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
                 observer.removeOnPreDrawListener(this);
-                if (tab == notesTab && tab.isShown()) {
+                View target = focused == notes && notes.getHeight() == 0 ? notesTab : focused;
+                if (target.isShown()) {
                     Rect bounds = new Rect();
-                    tab.getDrawingRect(bounds);
-                    tab.requestRectangleOnScreen(bounds, true);
-                    tab.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+                    target.getDrawingRect(bounds);
+                    target.requestRectangleOnScreen(bounds, true);
+                    target.performAccessibilityAction(
+                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
                 }
                 return true;
             }
@@ -8111,7 +8121,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 summaryCapPx());
-        if (landscapeLayout && summaryCard.getParent() == bottomDock) {
+        if (summaryCard.getParent() == bottomDock) {
             summaryCard.setLayoutParams(params);
         } else {
             detach(summaryCard);
@@ -8119,7 +8129,7 @@ public final class MainActivity extends Activity {
         }
         summaryCard.setVisibility(View.VISIBLE);
         applyDockVisibility();
-        bottomDock.bringToFront();
+        bringNotesDockToFront();
         applyResultsContentPadding();
     }
 
@@ -8298,6 +8308,13 @@ public final class MainActivity extends Activity {
         return findViewById(R.id.results_stage);
     }
 
+    private void bringNotesDockToFront() {
+        bottomDock.bringToFront();
+        if (coverNotesDropTarget != null && coverNotesDropTarget.isShown()) {
+            coverNotesDropTarget.bringToFront();
+        }
+    }
+
     private void applyBottomDockInsets(int left, int right, int bottom) {
         if (bottomDock == null || coverDockInResults()) return;
         ViewGroup.LayoutParams raw = bottomDock.getLayoutParams();
@@ -8374,7 +8391,7 @@ public final class MainActivity extends Activity {
             notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
         }
         if (bottomDock != null && !coverDockInResults()) {
-            bottomDock.bringToFront();
+            bringNotesDockToFront();
             bottomDock.requestLayout();
         } else if (bottomDock == null && notesDock != null) {
             notesDock.bringToFront();
@@ -8509,6 +8526,9 @@ public final class MainActivity extends Activity {
                                 notesCollapsedH(), notesHalfH(), notesFullH(), velocity);
                         setNotesSheetState(next, true, -velocity);
                     }
+                    if (updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())) {
+                        applyResultsContentPadding();
+                    }
                     return true;
                 default:
                     return false;
@@ -8518,7 +8538,7 @@ public final class MainActivity extends Activity {
 
     private boolean notesVisible() {
         return NotesSheet.available(coverMode)
-                && notesDock != null && notesDock.getVisibility() == View.VISIBLE;
+                && notesDock != null && notesDock.isShown();
     }
 
     private void wireNotesDrag(PaneViews article) {
@@ -8580,8 +8600,36 @@ public final class MainActivity extends Activity {
         String block = noteFromArticle(article);
         ClipData clip = ClipData.newPlainText(NotesDrop.ACTION_LABEL, block);
         notesDragActive = true;
-        suppressArticleClick = pane;
-        origin.startDragAndDrop(clip, notesDragShadow(article.card), block, 0);
+        View.DragShadowBuilder shadow = notesDragShadow(article.card);
+        if (coverMode) showCoverNotesDropTarget();
+        if (origin.startDragAndDrop(clip, shadow, block, 0)) {
+            suppressArticleClick = pane;
+        } else {
+            notesDragActive = false;
+            if (coverNotesDropTarget != null) coverNotesDropTarget.setVisibility(View.INVISIBLE);
+        }
+    }
+
+    private void showCoverNotesDropTarget() {
+        // The dock can be below a long answer. Keep a target outside the results scroll.
+        if (coverNotesDropTarget == null) {
+            coverNotesDropTarget = labelText(getString(R.string.save_to_notes));
+            typography.kicker(coverNotesDropTarget);
+            coverNotesDropTarget.setGravity(Gravity.CENTER);
+            coverNotesDropTarget.setPadding(dp(Space.L), 0, dp(Space.L), 0);
+            coverNotesDropTarget.setMinimumHeight(notesCollapsedH());
+            coverNotesDropTarget.setBackground(folderTabDrawable(true));
+            coverNotesDropTarget.setOnDragListener(notesTargetListener());
+            coverNotesDropTarget.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            notesOverlayHost().addView(coverNotesDropTarget);
+        }
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        params.setMargins(insetLeft, 0, insetRight, insetBottom);
+        coverNotesDropTarget.setLayoutParams(params);
+        coverNotesDropTarget.bringToFront();
+        coverNotesDropTarget.setVisibility(View.VISIBLE);
     }
 
     private View.DragShadowBuilder notesDragShadow(View card) {
@@ -8634,6 +8682,7 @@ public final class MainActivity extends Activity {
                     notesDragActive = false;
                     return true;
                 case DragEvent.ACTION_DRAG_ENDED:
+                    if (view == coverNotesDropTarget) view.setVisibility(View.INVISIBLE);
                     highlightNotesTarget(false);
                     notesDragActive = false;
                     return true;

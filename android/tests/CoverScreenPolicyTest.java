@@ -263,8 +263,13 @@ public final class CoverScreenPolicyTest {
         int density = 2; // 320 dpi, as documented by CoverScreenPolicy.
         eq(LaneCardLayout.MIN_LANE_DP, CoverScreenPolicy.resultsMinDp(false));
         eq(CoverScreenPolicy.LANE_WITH_RETRY_MIN_DP, CoverScreenPolicy.resultsMinDp(true));
+        LaneHealth health = new LaneHealth();
+        LaneHealth.Verdict stopped = health.observe("phone", "stopped", "cancelled",
+                null, 0, "Question", true, 0);
+        eq(LaneHealth.Status.CANCELLED, stopped.status);
+        check(stopped.retryVisible);
         int plainLane = density * CoverScreenPolicy.resultsMinDp(false);
-        int minLane = density * CoverScreenPolicy.resultsMinDp(true);
+        int minLane = density * CoverScreenPolicy.resultsMinDp(stopped.retryVisible);
         int notes = density * NotesSheet.TAB_TOUCH_DP;
         int summaryMin = density * NotesSheet.SUMMARY_MIN_DP;
         int summaryMax = density * NotesSheet.SUMMARY_MAX_COVER_DP;
