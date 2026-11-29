@@ -114,8 +114,8 @@ final class NewspaperSummary {
     }
 
     /**
-     * The THIS RUN value for a lane that has no time yet. Keep its live word in step with
-     * the visible card and compact header.
+     * The timing card value for a lane that has no time yet. Keep its live word
+     * in step with the visible card and compact header.
      * Unknown states keep the old "waiting".
      */
     static String pendingWord(String state) {

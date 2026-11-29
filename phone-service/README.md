@@ -13,7 +13,7 @@ python3 -B run_link.py --label "My phone"
 It starts two loopback servers and stops both on Ctrl-C:
 
 - `127.0.0.1:8767`, which the computer companion reaches through the USB forward.
-- `127.0.0.1:8765`, the app API the Android app reads (`GET /ai` for the session token, `GET` and `POST /api/ai`).
+- `127.0.0.1:8765`, the app API the Android app reads (`GET /ai` for the page token, `GET` and `POST /api/ai`).
 
 Pairing and answers are stored in `~/.local/state/opos`, or `$XDG_STATE_HOME/opos` when set. `--state-dir DIR` uses `DIR/opos`. Options: `--port`, `--app-port`, `--no-app-api`, `--label`, `--model FILE.gguf` (a model file the computer may copy) and `--state-dir`.
 
@@ -61,8 +61,8 @@ What this protects: once a computer is paired, another app on the phone can no l
 
 By design:
 
-- First pairing is open. While no computer is paired (a fresh phone, or after Forget), any app on the phone can enrol and approve its own computer. The phone is the side asking to connect, so no approval step on the phone is needed. `OPOS_GPU_LINK_FIRST_PAIR=0` closes first pairing at the cost of the easy first pairing.
-- `GET /ai` shows the page token, which is how the OPOS app gets it. Any app on the phone can fetch it the same way and then read questions and answers, ask, stop and retry. It cannot allow, deny, reopen or forget a paired computer.
+- First pairing needs no proof. The app gets its key only from a paired computer, so while no computer is paired (a fresh phone, or after Forget) it has nothing to sign with, and any app on the phone can enrol and approve its own computer. That computer is then protected like any other and the OPOS app never gets its key, so Forget is refused and your own computer cannot pair until the recovery above. `OPOS_GPU_LINK_FIRST_PAIR=0` requires a proof for the first pairing too, at the cost of easy setup.
+- `GET /ai` shows the page token, which is how the OPOS app gets it. Any app on the phone can fetch it the same way and then read questions and answers, ask, stop and retry. Once a computer is paired, the token alone cannot allow, deny, reopen or forget, unless `OPOS_GPU_LINK_APP_CONTROL=off`.
 
 ## What's inside
 

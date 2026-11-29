@@ -463,6 +463,32 @@ class ActionTests(Base):
                 self.assertEqual((status, json.loads(raw)), (400, {"error": REFUSAL}))
         self.assertEqual(self.link.snapshot()["pc"]["id"], ident)
 
+    def test_first_pairing_by_another_app_shuts_the_owner_out_until_the_state_files_are_deleted(self):
+        api = self.api()
+        other = FakePC(self.link, key=b"A" * 32, label="Other Mac")
+        self.assertEqual(other.enrol().status, 202)
+        code = api.snapshot()["gpu"]["link"]["pending"]["code"]  # any app with the page token reads it
+        status, data = api.post({"action": "allow", "code": code})
+        self.assertEqual((status, data["gpu"]["link"]["pc"]["label"]), (200, "Other Mac"))
+        ident = data["gpu"]["link"]["pc"]["id"]
+        # The saved pairing is protected, and the owner's app was never given its key.
+        self.clock.advance(61)
+        self.assertEqual(self.pc.enrol().status, 409)
+        for body in ({"action": "forget", "expect": ident}, {"action": "reopen"}):
+            with self.subTest(body=body):
+                self.assertEqual(api.post(body), (400, {"error": REFUSAL}))
+        self.assertEqual(api.snapshot()["gpu"]["link"]["pc"]["id"], ident)
+        # Recovery: stop the service, delete both state files, start again and pair.
+        self.link.close()
+        (self.root / "state" / "gpu-link-pc.json").unlink()
+        self.file.unlink()
+        self.link = self.service()
+        self.pc.link = self.link
+        self.assertEqual(self.pc.hello().status, 200)
+        self.assertEqual(self.pc.enrol().status, 202)
+        status, data = api.post({"action": "allow", "code": self.pc.code})
+        self.assertEqual((status, data["gpu"]["link"]["pc"]["label"]), (200, "Test PC"))
+
     def test_valid_proofs_pair_deny_reopen_and_forget(self):
         api = self.api()
         ident = self.pair(api)
