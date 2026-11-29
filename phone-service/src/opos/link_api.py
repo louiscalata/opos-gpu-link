@@ -195,15 +195,16 @@ class PhoneCall:
             self._connection = None
 
     def start_request(self, connection: http.client.HTTPConnection, path: str, body: bytes) -> bool:
+        """Order the decision to start the POST against cancellation."""
         with self._lock:
             if self.cancelled.is_set():
                 return False
-            connection.request("POST", path, body, {"Content-Type": "application/json",
-                                                   "Accept": "text/event-stream"})
-            return True
+        connection.request("POST", path, body, {"Content-Type": "application/json",
+                                               "Accept": "text/event-stream"})
+        return True
 
     def cancel(self) -> None:
-        """Stop the answer and wake a blocked read so the server stops generating."""
+        """Stop the answer and interrupt socket I/O so the server stops generating."""
         with self._lock:
             self.cancelled.set()
             sock = self._connection.sock if self._connection is not None else None
