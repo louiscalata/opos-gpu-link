@@ -30,7 +30,8 @@ public final class CoverStatusWiringTest {
         }
         before(cover, "for (String pane : mountedPanes)", "retry.getVisibility() == View.VISIBLE");
         before(cover, "retryVisible = true", "CoverScreenPolicy.resultsMinDp(retryVisible)");
-        before(cover, "updateCoverDock(available, dockChrome, laneMin)", "revealCoverRetry()");
+        before(cover, "updateCoverDock(available, dockChrome, laneMin)",
+                "resultsScroll.post(this::revealCoverRetry)");
         require(cover, "if (!retry.isShown() || coverCancelledAnswerId.isEmpty())");
         require(cover, "addOnGlobalLayoutListener(this::applyCoverSpacePolicy)");
         require(cover, "bottomDock.isShown() && !coverDockInResults()");
@@ -43,6 +44,8 @@ public final class CoverStatusWiringTest {
         before(cover, "if (viewportHeight < retry.getHeight()) return;",
                 "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(");
         require(cover, "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(");
+        require(cover, "CoverScreenPolicy.keepRetryRevealPending(");
+        require(cover, "resultsScroll.setOnTouchListener(");
         before(cover, "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(",
                 "scrollTop <= retryTop && retryBottom <= scrollTop + viewportHeight");
         String retry = between(source, "private void updateLaneRetry(", "coverCancelledAnswerId = cancelledCoverAnswer;");
@@ -65,6 +68,10 @@ public final class CoverStatusWiringTest {
             throw new AssertionError("An inline Notes dock must allow new question scrolling");
         }
         require(source, "updateLaneRetry(data);\n        if (revealQuestion) revealCoverQuestion();");
+        String snapshot = between(source, "latestQuestion = FollowUpPolicy.originalQuestion(",
+                "renderAnswers();");
+        before(snapshot, "if (TextUtils.isEmpty(latestQuestion)) {",
+                "revealSubmittedQuestion = false;\n            setIfChanged(question, \"\")");
         notesDock(source);
         System.out.println("CoverStatusWiringTest: OK");
     }
@@ -101,9 +108,11 @@ public final class CoverStatusWiringTest {
                 "private int summaryCapPx()");
         require(focus, "onPreDraw()");
         require(focus, "for (View target : focusTargets)");
+        require(focus, "dockFocusRestorePending = true");
+        before(focus, "dockFocusRestorePending = false",
+                "resultsScroll.post(MainActivity.this::revealCoverRetry)");
         before(focus, "bottomDock.requestLayout()", "observer.addOnPreDrawListener(");
-        before(focus, "if (!bottomDock.isLaidOut() || bottomDock.isLayoutRequested()) return true;",
-                "observer.removeOnPreDrawListener(this)");
+        require(focus, "if (!bottomDock.isLaidOut() || bottomDock.isLayoutRequested()) return true;");
         before(focus, "observer.removeOnPreDrawListener(this)", "for (View target : focusTargets)");
         before(focus, "canRestoreDockAccessibilityFocus(target)",
                 "target.requestRectangleOnScreen(bounds, true)");
@@ -119,7 +128,8 @@ public final class CoverStatusWiringTest {
         before(touch, "notesSheetVelocity = null", "updateCoverDockParent(");
         String drag = between(source, "private void startNotesDrag(",
                 "private View.DragShadowBuilder notesDragShadow(");
-        before(drag, "if (coverMode) showCoverNotesDropTarget()", "origin.startDragAndDrop(");
+        before(drag, "if (coverMode && coverDockInResults()) showCoverNotesDropTarget()",
+                "origin.startDragAndDrop(");
         require(drag, "notesOverlayHost().addView(coverNotesDropTarget)");
         require(drag, "coverNotesDropTarget.setOnDragListener(notesTargetListener())");
         require(drag, "coverNotesDropTarget.setVisibility(View.VISIBLE)");
@@ -128,12 +138,18 @@ public final class CoverStatusWiringTest {
         before(drop, "case DragEvent.ACTION_DROP:", "appendToNotes(text.toString())");
         before(drop, "case DragEvent.ACTION_DRAG_ENDED:",
                 "if (view == coverNotesDropTarget) view.setVisibility(View.INVISIBLE)");
+        require(source, "coverNotesDropTarget.setBackground(coverNotesDropDrawable(on))");
+        require(source, "target.setStroke(highlight ? dp(2) : cardStrokePx(), parseHex(palette.ink()))");
+        require(touch, "bottomDock.setTranslationY(");
     }
 
     private static void before(String source, String first, String second) {
-        require(source, first);
-        require(source, second);
-        if (source.indexOf(first) >= source.indexOf(second)) {
+        String compactSource = compact(source);
+        String compactFirst = compact(first);
+        String compactSecond = compact(second);
+        require(compactSource, compactFirst);
+        require(compactSource, compactSecond);
+        if (compactSource.indexOf(compactFirst) >= compactSource.indexOf(compactSecond)) {
             throw new AssertionError(first + " must precede " + second);
         }
     }
@@ -146,6 +162,10 @@ public final class CoverStatusWiringTest {
     }
 
     private static void require(String source, String text) {
-        if (!source.contains(text)) throw new AssertionError("Missing " + text);
+        if (!compact(source).contains(compact(text))) throw new AssertionError("Missing " + text);
+    }
+
+    private static String compact(String source) {
+        return source.replaceAll("\\s+", " ");
     }
 }

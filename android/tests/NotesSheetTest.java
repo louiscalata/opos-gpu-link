@@ -43,8 +43,8 @@ public final class NotesSheetTest {
         equal(0, NotesSheet.contentBottomPad(0, 0));
         equal(92, NotesSheet.contentBottomPad(36, 56));
         equal(200, NotesSheet.contentBottomPad(120, 80));
-        equal(0, NotesSheet.contentBottomPad(36, 56, 92));
-        equal(164, NotesSheet.contentBottomPad(200, 56, 92));
+        equal(8, NotesSheet.contentBottomPad(36, 56, 92, 8));
+        equal(172, NotesSheet.contentBottomPad(200, 56, 92, 8));
         equal(72, NotesSheet.summaryMaxDp(true));
         equal(140, NotesSheet.summaryMaxDp(false));
         equal(48, NotesSheet.summaryMaxDp(false, true));

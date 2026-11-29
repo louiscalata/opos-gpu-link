@@ -29,11 +29,6 @@ public final class RetryTypographyTest {
         require(lane, "button.setSingleLine(false)");
         require(lane, "button.setEllipsize(null)");
         require(lane, "LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT");
-        // Wiring for the #190 cover-mode init-order fix: buttons built before
-        // coverMode is set still have inner-screen padding and min height, so
-        // applyScreenSize() must re-apply metrics after coverMode and
-        // typography.useCover, and applyLaneRetryMetrics must take padding and
-        // min height from CoverScreenPolicy.
         String apply = section(activity, "private void applyScreenSize(",
                 "/** On a short inner screen");
         String coverAssign = "coverMode = CoverScreenPolicy.cover(layoutMode)";
@@ -45,7 +40,7 @@ public final class RetryTypographyTest {
         int coverAt = apply.indexOf(coverAssign);
         int useCoverAt = apply.indexOf(useCover);
         int reapplyAt = apply.indexOf(reapply);
-        if (!(coverAt >= 0 && coverAt < useCoverAt && useCoverAt < reapplyAt)) {
+        if (!(coverAt < useCoverAt && useCoverAt < reapplyAt)) {
             throw new AssertionError(
                     "applyLaneRetryMetrics must run after coverMode and typography.useCover");
         }

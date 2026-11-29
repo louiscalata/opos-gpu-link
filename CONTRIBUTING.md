@@ -10,17 +10,18 @@ Thank you for looking. OPOS GPU Link is an early public demo. Issues are welcome
 
 ## Tests
 
-GitHub Actions on `ubuntu-latest` runs the public suites and a Ruff lint job (no secrets, no self-hosted runners). CI uses Python 3.12; the companion needs Python 3.10 or later, and the phone service and tools need 3.11 or later. Tests that need the private host app stay excluded, as [phone-service/README.md](phone-service/README.md) says.
+GitHub Actions on `ubuntu-latest` runs the public suites, a Ruff lint job and the debug APK build (no secrets, no self-hosted runners). CI uses Python 3.12; the companion needs Python 3.10 or later, and the phone service and tools need 3.11 or later. Tests that need the private host app stay excluded, as [phone-service/README.md](phone-service/README.md) says.
 
 From the checkout root:
 
 ```sh
 python3 -B -m unittest discover -s companion -p 'test_*.py' -v
+python3 -B -m unittest discover -s tools -p 'test_*.py' -v
 ```
 
 ```sh
 cd phone-service
-PYTHONPATH=src python3 -B -m unittest tests.test_run_link tests.test_link_api tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_ai_page_web_status tests.test_computer_words -v
+PYTHONPATH=src python3 -B -m unittest tests.test_ai_answers_ended tests.test_ai_answers_sentences tests.test_ai_page_web_status tests.test_ai_stream_budget tests.test_app_control tests.test_computer_words tests.test_decode_gate_stop tests.test_gpu_link_display_label tests.test_gpu_link_fallback_name tests.test_gpu_link_label_reconfirm tests.test_gpu_link_label_rename tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_link_api tests.test_run_link tests.test_sec01_e2e -v
 ```
 
 ```sh
@@ -43,7 +44,7 @@ This script needs JDK 17 and an Android SDK with platform `android-37.0` and bui
 JAVA_HOME=/path/to/jdk17 ANDROID_SDK_ROOT=/path/to/sdk android/scripts/build-debug-apk.sh
 ```
 
-Install the result from `android/app/build/outputs/apk/debug/app-debug.apk`. This build is not part of the hosted CI workflow.
+Install the result from `android/app/build/outputs/apk/debug/app-debug.apk`. CI runs the same build with a throwaway keystore set through `DEBUG_KEYSTORE`.
 
 ## Pull requests
 

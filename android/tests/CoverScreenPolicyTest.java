@@ -30,11 +30,16 @@ public final class CoverScreenPolicyTest {
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 1));
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 0));
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(360, 374, 1));
-        // Flip 6 inner: 1080x2640 px at 480 dpi, portrait 360x880 dp.
+        // Flip 6 inner: 1080x2640 px at 420 dpi.
+        eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(411, 1006, 0));
+        CoverScreenPolicy.Mode landscape = CoverScreenPolicy.select(1006, 411, 0);
+        eq(CoverScreenPolicy.Mode.WIDE, landscape);
+        check(!CoverScreenPolicy.cover(landscape));
+        // Smaller inner viewport in both orientations.
         eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(360, 880, 0));
-        // The same inner screen rotated to 2640x1080 px stays wide, not compact or cover.
-        eq(CoverScreenPolicy.Mode.WIDE, CoverScreenPolicy.select(880, 360, 0));
-        check(!CoverScreenPolicy.cover(CoverScreenPolicy.select(880, 360, 0)));
+        CoverScreenPolicy.Mode smallerLandscape = CoverScreenPolicy.select(880, 360, 0);
+        eq(CoverScreenPolicy.Mode.WIDE, smallerLandscape);
+        check(!CoverScreenPolicy.cover(smallerLandscape));
         eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(1200, 800, 0));
         // Inner screen in a short split window: compact, never the cover layout.
         eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(360, 520, 0));
@@ -51,6 +56,7 @@ public final class CoverScreenPolicyTest {
         check(CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COVER));
         check(!CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COMPACT));
         check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.Mode.COVER));
+        check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.Mode.FULL));
         check(!CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.Mode.COVER));
     }
 
@@ -102,6 +108,10 @@ public final class CoverScreenPolicyTest {
         eq(Arrays.asList("phone"), CoverScreenPolicy.visiblePanes(
                 ORDER, states("phone", "answering", "gpu", "waiting"),
                 Arrays.asList("phone"), CoverScreenPolicy.MAX_PANES));
+        List<String> stopped = CoverScreenPolicy.visiblePanes(
+                ORDER, states("phone", "cancelled", "gpu", "cancelled"),
+                Arrays.asList("phone"), CoverScreenPolicy.MAX_PANES);
+        eq(Arrays.asList("phone"), stopped);
         eq(Arrays.asList("phone", "gpu"), CoverScreenPolicy.visiblePanes(
                 Arrays.asList("phone", "gpu"), states(), new ArrayList<>(), 3));
         try {
@@ -186,17 +196,11 @@ public final class CoverScreenPolicyTest {
     }
 
     private static void retrySizes() {
-        // Named constants, then the cover/inner mapping. Construction uses the
-        // inner (false) values, so applyScreenSize() must re-apply padding and
-        // min height after coverMode is set; RetryTypographyTest checks that wiring.
-        // Space.S and Space.M are also pinned in SpacingAuditTest.
-        eq(8, Space.S);
-        eq(12, Space.M);
         eq(48, CoverScreenPolicy.MIN_ACTION_ROW_DP);
         eq(52, CoverScreenPolicy.COVER_RETRY_MIN_DP);
         for (CoverScreenPolicy.Mode mode : CoverScreenPolicy.Mode.values()) {
             boolean cover = CoverScreenPolicy.cover(mode);
-            eq(cover ? 12 : 8,
+            eq(cover ? Space.M : Space.S,
                     CoverScreenPolicy.laneRetryVerticalPaddingDp(cover));
             eq(cover ? CoverScreenPolicy.COVER_RETRY_MIN_DP
                             : CoverScreenPolicy.MIN_ACTION_ROW_DP,
@@ -253,9 +257,6 @@ public final class CoverScreenPolicyTest {
     }
 
     private static void foldedStopBudget() {
-        // 5:01 PM PST 28 Nov 2026 folded-cover uiautomator dump, 748 x 720 after Stop.
-        // Composer ended at y=410, dock spanned y=410–636 (226 px), inset below 636
-        // was about 84 px, and results_stage was absent.
         int height = 720;
         int inset = 84;
         int chrome = 410;
@@ -319,6 +320,8 @@ public final class CoverScreenPolicyTest {
         check(scrollTop > 220);
         check(scrollTop <= retryTop);
         check(scrollTop + viewport >= retryBottom);
+        check(CoverScreenPolicy.keepRetryRevealPending(
+                scrollTop <= retryTop && retryBottom <= scrollTop + viewport, true, true));
 
         // Synthetic offsets: open Notes leaves less room than the Retry button needs.
         int openViewport = CoverScreenPolicy.retryRevealViewportHeight(viewport, 40);
@@ -329,6 +332,21 @@ public final class CoverScreenPolicyTest {
         int closedViewport = CoverScreenPolicy.retryRevealViewportHeight(viewport, 160);
         eq(viewport, closedViewport);
         check(scrollTop + closedViewport >= retryBottom);
+
+        int footerTop = 560;
+        int footerBottom = 600;
+        int footerScroll = 508;
+        check(footerScroll <= footerTop && footerBottom <= footerScroll + viewport);
+        check(footerScroll > retryTop);
+        int afterFocus = CoverScreenPolicy.retryScrollTop(100, 220,
+                retryBottom, 460, viewport);
+        check(afterFocus <= retryTop);
+        check(afterFocus + viewport >= retryBottom);
+        check(afterFocus + viewport < footerBottom);
+        check(CoverScreenPolicy.keepRetryRevealPending(false, true, false));
+        check(!CoverScreenPolicy.keepRetryRevealPending(
+                afterFocus <= retryTop && retryBottom <= afterFocus + viewport, true, false));
+        check(!CoverScreenPolicy.keepRetryRevealPending(false, false, false));
     }
 
     private static void stoppedRetryWinsOverPageAnchor() {

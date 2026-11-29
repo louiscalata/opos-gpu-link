@@ -27,6 +27,8 @@ import java.util.concurrent.Executors;
 public final class LinkWatcherService extends Service {
     private static final String USB_STATE = "android.hardware.usb.action.USB_STATE";
     static final String ACTION_CABLE_CHANGED = "os.opos.launcher.action.CABLE_CHANGED";
+    /** Signature permission a sender must hold to reach MainActivity's cable receiver on API 29-32. */
+    static final String CABLE_PERMISSION = "os.opos.launcher.permission.CABLE_STATE";
     static final String EXTRA_CONNECTED = "connected";
     private static final String WATCH_CHANNEL = "usb_watcher";
     // Keep the existing high-importance channel for pairing requests only.

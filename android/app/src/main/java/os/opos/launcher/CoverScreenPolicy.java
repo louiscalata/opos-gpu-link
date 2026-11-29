@@ -215,6 +215,11 @@ final class CoverScreenPolicy {
         return Math.max(0, Math.min(resultsHeight, dockTop));
     }
 
+    static boolean keepRetryRevealPending(boolean fullyVisible, boolean scrollMoved,
+                                          boolean dockFocusPending) {
+        return dockFocusPending || (!fullyVisible && scrollMoved);
+    }
+
     /** Keep Retry in view even when the state row has to scroll off the top. */
     static int retryScrollTop(int cardTop, int stateTop, int retryBottom, int previewBottom,
                               int viewportHeight) {
