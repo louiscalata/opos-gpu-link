@@ -5,7 +5,8 @@ or hallucinations. They are starting points, not measured per-model quality
 results or vendor-recommended benchmark settings. Every pinned model in
 `gpu_link_pins.py`, including the RX 580 catalog, resolves to a named preset.
 Local models are matched by filename, case-insensitively; unknown files use
-`generic`. Parent directory names do not select a family.
+`generic`. Nemotron 3.5 Bolt and AceInstruct 1.5B also use `generic`.
+Parent directory names do not select a family.
 If a distilled filename names several families, the first family token wins
 (for example, `DeepSeek-R1-Distill-Llama-3.3` selects DeepSeek).
 

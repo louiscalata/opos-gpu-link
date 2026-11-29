@@ -24,7 +24,7 @@ def _env(**values):
 class SaladDefaultJudge(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.runtime = Path(self.tmp.name)
+        self.runtime = Path(self.tmp.name) / "runtime"
         bin_dir = self.runtime / "llama-b1-macos-arm64" / "llama-b1"
         bin_dir.mkdir(parents=True)
         self.binary = bin_dir / "llama-perplexity"
@@ -68,13 +68,13 @@ class SaladDefaultJudge(unittest.TestCase):
             self.assertIsNone(salad.PerplexityJudge.from_env(str(self.runtime)))
 
     def test_kill_switch_keeps_the_default_judge_off(self):
-        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD="0"), \
-                patch.object(salad, "RUNTIME_DIR", str(self.runtime)), patch.dict(salad._DEFAULT, {}, clear=True):
+        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD="0", OPOS_GPU_LINK_HOME=self.tmp.name), \
+                patch.dict(salad._DEFAULT, {}, clear=True):
             self.assertIsNone(salad.default_judge())
 
     def test_default_judge_uses_runtime_dir(self):
-        with self.pin(b"gguf judge"), _env(), \
-                patch.object(salad, "RUNTIME_DIR", str(self.runtime)), patch.dict(salad._DEFAULT, {}, clear=True):
+        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_HOME=self.tmp.name), \
+                patch.dict(salad._DEFAULT, {}, clear=True):
             self.assertEqual(salad.default_judge().model, str(self.model))
 
     def test_only_one_empty_env_var_keeps_that_part_off(self):

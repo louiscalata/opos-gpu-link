@@ -12,7 +12,7 @@ Using the answer's own opening as the baseline cancels topic/style difficulty.
 Reason code: ``word_salad``.  Disabled with OPOS_GPU_LINK_SALAD=0, and silently
 inactive (never an error, never a false alarm) when the binary/model are absent.
 
-On by default when the pinned judge model is in ``runtime/salad/`` next to this file
+On by default when the pinned judge model is in ``runtime/salad/`` under the GPU Link data folder
 (sha256 checked once per process; the worker warms it at start) and ``llama-perplexity`` is in ``runtime/``; the env vars
 OPOS_GPU_LINK_SALAD_BIN / OPOS_GPU_LINK_SALAD_MODEL still override both.  The judge
 runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0), so it never competes with the
@@ -33,7 +33,6 @@ _PPL_RE = re.compile(r"Final estimate: PPL = ([0-9.]+)")
 PINNED_MODEL = "SmolLM2-135M-Instruct-Q8_0.gguf"
 PINNED_SIZE = 144811360
 PINNED_SHA256 = "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83"
-RUNTIME_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime")
 
 
 def _ngl():
@@ -155,9 +154,11 @@ _DEFAULT_LOCK = threading.Lock()
 def default_judge():
     """Judge from OPOS_GPU_LINK_SALAD_BIN/MODEL, else the pinned model and llama-perplexity
     under runtime/ (None when neither is there)."""
+    from gpu_link_autosetup import data_dir
+
     with _DEFAULT_LOCK:  # one discovery and one model hash per process
         if "j" not in _DEFAULT:
-            _DEFAULT["j"] = PerplexityJudge.from_env(RUNTIME_DIR) if enabled() else None
+            _DEFAULT["j"] = PerplexityJudge.from_env(data_dir() / "runtime") if enabled() else None
         return _DEFAULT["j"]
 
 
