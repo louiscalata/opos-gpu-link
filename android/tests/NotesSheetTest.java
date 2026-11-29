@@ -72,6 +72,10 @@ public final class NotesSheetTest {
         equal(6, NotesSheet.summaryVisibleLines(184, lines, 180));
         // A budget under one line still shows the first line whole; it never cuts it.
         equal(1, NotesSheet.summaryVisibleLines(180, lines, 20));
+        // The heading counts the lines below the scrolled view: 3 at the top, none at the end.
+        equal(3, NotesSheet.summaryLinesBelow(lines, 90));
+        equal(1, NotesSheet.summaryLinesBelow(lines, 150));
+        equal(0, NotesSheet.summaryLinesBelow(lines, 180));
         // Louis 2026-11-28: the Notes handle and Summary were drawn over typed words. The dock
         // steps aside whenever words are typed outside it (inner and cover screens alike).
         // (c) The editor layer is showing (expanding, focused or closing): hidden and inert.

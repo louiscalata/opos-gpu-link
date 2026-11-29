@@ -14,6 +14,7 @@ public final class SummaryAccessibilityTest {
         String binding = source.substring(start, end);
         require(source, "summaryScroll.addView(summaryText");
         require(source, "summaryCard.addView(summaryScroll");
+        require(source, "summaryScroll.setOnScrollChangeListener(");
         require(source, "summaryCard.addView(summaryRow, 0,");
         require(binding, "summaryText.setOnClickListener(view -> showSummaryPage())");
         require(binding, "info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)");

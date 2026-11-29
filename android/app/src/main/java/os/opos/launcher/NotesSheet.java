@@ -14,7 +14,7 @@ final class NotesSheet {
     static final int TAB_SLOP_DP = TAB_TOUCH_DP - TAB_DP;
     /** Minimum height reserved for the pinned Summary bar under the Notes tab. */
     static final int SUMMARY_MIN_DP = 56;
-    /** Cap so a long report cannot grow the cover dock up over the Ask box. */
+    /** Cover cap; only a heading plus one line taller than this (large font) grows past it. */
     static final int SUMMARY_MAX_COVER_DP = 72;
     /** Inner cap: lines past it scroll and the heading counts them. */
     static final int SUMMARY_MAX_INNER_DP = 208;
@@ -78,13 +78,22 @@ final class NotesSheet {
 
     /**
      * Summary body lines shown whole: all of them when the text fits the budget, otherwise
-     * those whose bottom fits (at least the first). The rest scroll and the heading counts them.
+     * those whose bottom fits (at least the first). The rest scroll.
      */
     static int summaryVisibleLines(int textPx, int[] lineBottomsPx, int budgetPx) {
         if (textPx <= budgetPx || lineBottomsPx.length == 0) return lineBottomsPx.length;
         int fit = 1;
         while (fit < lineBottomsPx.length && lineBottomsPx[fit] <= budgetPx) fit++;
         return fit;
+    }
+
+    /** Summary body lines whose bottom is below the scrolled view; the heading counts them. */
+    static int summaryLinesBelow(int[] lineBottomsPx, int viewBottomPx) {
+        int below = 0;
+        for (int bottom : lineBottomsPx) {
+            if (bottom > viewBottomPx) below++;
+        }
+        return below;
     }
 
     /** Non-empty note blocks, split on blank lines. */

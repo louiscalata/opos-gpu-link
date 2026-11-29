@@ -1305,21 +1305,20 @@ public final class MainActivity extends Activity {
                     View above = summaryCard.getChildAt(i);
                     if (above.getVisibility() != GONE) budget -= above.getMeasuredHeight();
                 }
-                int[] lineBottoms = new int[layout.getLineCount()];
-                for (int i = 0; i < lineBottoms.length; i++) {
-                    lineBottoms[i] = summaryText.getTotalPaddingTop() + layout.getLineBottom(i);
-                }
+                int[] lineBottoms = summaryLineBottoms(layout);
                 int textPx = summaryText.getMeasuredHeight();
                 int shown = NotesSheet.summaryVisibleLines(textPx, lineBottoms, budget);
                 setMeasuredDimension(getMeasuredWidth(), pad
                         + (shown == lineBottoms.length ? textPx : lineBottoms[shown - 1]));
-                int hidden = lineBottoms.length - shown;
-                if (hidden != summaryHiddenLines) {
-                    summaryHiddenLines = hidden;
-                    post(() -> setSummaryHeadingCue(summaryExpanded));
-                }
+                countSummaryLinesBelow(lineBottoms, getScrollY() + getMeasuredHeight() - pad);
             }
         };
+        summaryScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
+            Layout layout = summaryText.getLayout();
+            if (layout == null) return;
+            countSummaryLinesBelow(summaryLineBottoms(layout), y + view.getHeight()
+                    - view.getPaddingTop() - view.getPaddingBottom());
+        });
         summaryText.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right - left != oldRight - oldLeft) view.post(this::fitSummaryRows);
@@ -4187,6 +4186,21 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private int[] summaryLineBottoms(Layout layout) {
+        int[] lineBottoms = new int[layout.getLineCount()];
+        for (int i = 0; i < lineBottoms.length; i++) {
+            lineBottoms[i] = summaryText.getTotalPaddingTop() + layout.getLineBottom(i);
+        }
+        return lineBottoms;
+    }
+
+    private void countSummaryLinesBelow(int[] lineBottoms, int viewBottomPx) {
+        int hidden = NotesSheet.summaryLinesBelow(lineBottoms, viewBottomPx);
+        if (hidden == summaryHiddenLines) return;
+        summaryHiddenLines = hidden;
+        summaryHeading.post(() -> setSummaryHeadingCue(summaryExpanded));
+    }
+
     private void setSummaryReport(String report) {
         summaryReport = report;
         fitSummaryRows();
@@ -4202,9 +4216,8 @@ public final class MainActivity extends Activity {
         paintSummaryReport(summaryText, dock.text, dock.ranges);
     }
 
-    private void paintSummaryReport(TextView view, String report, List<ErrorCopy.Range> ranges) {
+    private void paintSummaryReport(TextView view, String text, List<ErrorCopy.Range> ranges) {
         if (view == null) return;
-        String text = report == null ? "" : report;
         int ink = themeColor(R.color.newspaper_ink);
         int error = parseHex(palette.error());
         int bodySp = typography.bodySp();
@@ -7839,7 +7852,7 @@ public final class MainActivity extends Activity {
         }
         if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
                 && bottomDock != null && summaryCard.getParent() == bottomDock) {
-            summaryH = cappedSummaryHeight(summaryCard.getHeight());
+            summaryH = summaryReserveHeight(summaryCard.getHeight());
         }
         int bottom = NotesSheet.contentBottomPad(notesH, summaryH, collapsedDockReserve());
         if (content != null) {
@@ -7862,7 +7875,7 @@ public final class MainActivity extends Activity {
         return dp(NotesSheet.summaryMinDp(landscapeLayout));
     }
 
-    private int cappedSummaryHeight(int measured) {
+    private int summaryReserveHeight(int measured) {
         if (landscapeLayout) return summaryCapPx();
         return Math.max(summaryMinPx(), measured);
     }
@@ -7873,7 +7886,7 @@ public final class MainActivity extends Activity {
         int summaryH = 0;
         if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
                 && summaryCard.getParent() == bottomDock) {
-            summaryH = cappedSummaryHeight(summaryCard.getHeight());
+            summaryH = summaryReserveHeight(summaryCard.getHeight());
         } else {
             summaryH = summaryMinPx();
         }
@@ -8201,7 +8214,7 @@ public final class MainActivity extends Activity {
         int summaryH = 0;
         if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
                 && bottomDock != null && summaryCard.getParent() == bottomDock) {
-            summaryH = cappedSummaryHeight(summaryCard.getHeight());
+            summaryH = summaryReserveHeight(summaryCard.getHeight());
         } else {
             summaryH = summaryMinPx();
         }
