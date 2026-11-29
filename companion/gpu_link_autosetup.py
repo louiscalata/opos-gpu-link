@@ -68,6 +68,7 @@ LAUNCH_PORT_SPAN = 10
 MAX_LAUNCH_START_PORT = 65536 - LAUNCH_PORT_SPAN
 LLAMA_TAG = pins.LLAMA_TAG
 GITHUB_RELEASE = "https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{name}"
+NO_PHONE_READY = "Models ready. Phone link is off. Press Ctrl-C to stop."
 KEY_ENV = "OPOS_GPU_LINK_SERVER_KEY"
 OFFLINE_ENV = "OPOS_GPU_LINK_OFFLINE"  # 1/true/yes/on: refuse downloads (show-day / --offline)
 GPU_ENV = "OPOS_GPU_LINK_GPU"  # auto | nvidia | amd | intel | cpu: which GPU vendor to use (hides the others)
@@ -93,6 +94,10 @@ MAKERS = (("nemotron", "NVIDIA"), ("aceinstruct", "NVIDIA"), ("minitron", "NVIDI
 SKIP_GGUF = re.compile(r"(mmproj|embed|rerank|vocab|clip|whisper|-0000[2-9]-of-|dflash|draft|eagle|speculat)", re.I)
 # Coder / math / tool-tuned models are poor demo answerers for general questions.
 CODER = re.compile(r"(coder|codestral|codegemma|codellama|starcoder|devstral|[-_.]code[-_.]|math|prover)", re.I)
+
+
+def model_restart_line(pid: int, port: int) -> str:
+    return f"Model server restarted on port {port} (PID {pid})."
 
 
 def say(message: str) -> None:
@@ -3368,10 +3373,19 @@ def run(args) -> int:
             say(info["gpu"]["note"])
         rt = start_runtime(args, info)
         if args.no_phone:
-            say("Models ready. Phone link is off. Press Ctrl-C to stop.")
             stop = threading.Event()
             for sig in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(sig, lambda *_: stop.set())
+
+            def log_restart(event):
+                if event["status"] == "restarted":
+                    for server in rt.servers:
+                        if server.alias == event["lane"]:
+                            say(model_restart_line(server.process.pid, server.port))
+                            break
+
+            rt.listen(log_restart)
+            say(NO_PHONE_READY)
             stop.wait()
             code = 0
         else:

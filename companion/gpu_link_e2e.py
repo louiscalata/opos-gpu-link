@@ -4,7 +4,7 @@
 Brings up exactly what a real run would (runtime, models, servers), then:
  - proves the security settings (key required, CORS refused, loopback-only,
    key absent from logs/argv/disk),
- - runs every PC lane through the companion's own preflight and stream code
+ - runs every companion lane through the companion's own preflight and stream code
    (LazyServerSource, the class a phone lane uses), concurrently,
  - simulates a cable pull mid-answer and a replug that resumes from the saved
    partial text,
@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 import gpu_link_autosetup as a
@@ -165,6 +166,25 @@ def parallel(fn, lanes):
     return results, time.monotonic() - t0
 
 
+def stop_runtime(rt, receipt) -> bool:
+    """Freeze supervision, check owned children after teardown, and clear the companion key."""
+    servers = ()
+    try:
+        rt.stop_supervision()
+        servers = tuple(rt.servers) + tuple(server for server, _ in rt.failed_children)
+    except Exception as error:
+        receipt["snapshot_error"] = type(error).__name__
+    finally:
+        try:
+            rt.stop()
+        except Exception as error:
+            receipt["teardown_error"] = type(error).__name__
+        finally:
+            os.environ.pop(a.KEY_ENV, None)
+    receipt["servers_exited"] = bool(servers) and all(s.process.poll() is not None for s in servers)
+    return receipt["servers_exited"] and "teardown_error" not in receipt
+
+
 def run(args) -> int:
     import opos_gpu_link as link
     args.own_server = True
@@ -241,18 +261,21 @@ def run(args) -> int:
                 r"eval time =.*?([\d.]+) tokens per second", text)][-2:],
                 "offload": a.parse_offload_log(text)})
         receipt["servers"] = speeds
+    except Exception as error:
+        traceback.print_tb(error.__traceback__)
+        receipt["exercise_error"] = type(error).__name__
+        ok = False
     finally:
-        rt.stop()
-        os.environ.pop(a.KEY_ENV, None)
+        shutdown_ok = stop_runtime(rt, receipt)
+    if vram_before is not None:
         time.sleep(3)
-        receipt.setdefault("vram_mb", {})["after_stop"] = gpu_used_mb(info["gpu"])
-        receipt["vram_mb"]["gpu"] = info["gpu"].get("name")
-        receipt["servers_exited"] = all(s.process.poll() is not None for s in rt.servers)
+    receipt.setdefault("vram_mb", {})["after_stop"] = gpu_used_mb(info["gpu"])
+    receipt["vram_mb"]["gpu"] = info["gpu"].get("name")
     receipt["vram_measured"] = vram_before is not None and receipt["vram_mb"]["after_stop"] is not None
     tolerance = 300 if info["gpu"].get("integrated") else 50  # an iGPU's shared memory moves with the desktop
     receipt["vram_released"] = (not receipt["vram_measured"]
                                 or receipt["vram_mb"]["after_stop"] <= vram_before + tolerance)
-    receipt["pass"] = bool(ok and receipt["servers_exited"] and receipt["vram_released"])
+    receipt["pass"] = bool(ok and shutdown_ok and receipt["vram_released"])
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(receipt, indent=2, default=str))
     print(json.dumps(receipt, indent=2, default=str))
