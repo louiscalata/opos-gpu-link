@@ -50,21 +50,27 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
         self.assertEqual(2, preview.column_count(threshold, cover=False, lane_count=lane_count))
         self.assertEqual(1, preview.column_count(threshold, cover=False, lane_count=1))
         self.assertEqual(1, preview.column_count(threshold, cover=True, lane_count=lane_count))
-        self.assertEqual(1, preview.column_count(short_px / preview.INNER_PX_PER_DP, cover=False, lane_count=lane_count))
-        self.assertEqual(2, preview.column_count(long_px / preview.INNER_PX_PER_DP, cover=False, lane_count=lane_count))
+        self.assertEqual(1, preview.column_count(
+            short_px / preview.INNER_PX_PER_DP, cover=False, lane_count=lane_count))
+        self.assertEqual(2, preview.column_count(
+            long_px / preview.INNER_PX_PER_DP, cover=False, lane_count=lane_count))
         self.assertEqual((1.1, 0.9, 1.4), preview.band_weights())
+
+    def test_inner_masthead_uses_420_dpi(self):
+        for width, height in (preview.INNER_SIZE_PX, preview.INNER_SIZE_PX[::-1]):
+            with self.subTest(width=width, height=height):
+                scene = preview.inner_scene(width, height, landscape=width > height)
+                masthead_x = next(op.args[0] for op in scene.operations
+                                  if op.kind == "text" and op.args[2] == "GPU LINK")
+                self.assertEqual(12 * (420 / 160), masthead_x)
 
     def test_phone_is_left_and_machine_is_right(self):
         for scene in (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
                       preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True)):
             texts = [op.args for op in scene.operations if op.kind == "text"]
-            phone_x = next(args[0] for args in texts if args[2] == "PHONE")
-            machine_x = next(args[0] for args in texts
-                             if args[2] == "COMPUTER")
-            masthead = next(args for args in texts if args[2] == "GPU LINK")
-            self.assertEqual(31.5, masthead[0])
+            phone_x, band_y, *_ = next(args for args in texts if args[2] == "Phone")
+            machine_x = next(args[0] for args in texts if args[2] == "MacBook")
             self.assertLess(phone_x, machine_x)
-            band_y = next(args[1] for args in texts if args[2] == "PHONE")
             question_y = next(args[1] for args in texts if args[2] == "YOUR QUESTION")
             self.assertLess(band_y, question_y)
             self.assertIn("MOCK PREVIEW", scene.svg())

@@ -26,13 +26,16 @@ public final class CoverScreenPolicyTest {
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 1));
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 0));
         eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(360, 374, 1));
+        // Flip 6 inner: 1080x2640 px at 420 dpi.
         eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(411, 1006, 0));
         CoverScreenPolicy.Mode landscape = CoverScreenPolicy.select(1006, 411, 0);
         eq(CoverScreenPolicy.Mode.WIDE, landscape);
         check(!CoverScreenPolicy.cover(landscape));
+        // Smaller inner viewport in both orientations.
         eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(360, 880, 0));
-        eq(CoverScreenPolicy.Mode.WIDE, CoverScreenPolicy.select(880, 360, 0));
-        check(!CoverScreenPolicy.cover(CoverScreenPolicy.select(880, 360, 0)));
+        CoverScreenPolicy.Mode smallerLandscape = CoverScreenPolicy.select(880, 360, 0);
+        eq(CoverScreenPolicy.Mode.WIDE, smallerLandscape);
+        check(!CoverScreenPolicy.cover(smallerLandscape));
         eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(1200, 800, 0));
         // Inner screen in a short split window: compact, never the cover layout.
         eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(360, 520, 0));
