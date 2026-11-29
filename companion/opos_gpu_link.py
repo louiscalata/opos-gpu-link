@@ -363,6 +363,10 @@ class CompanionError(Exception):
     """A safe diagnostic that never includes a secret or subprocess output."""
 
 
+class ForwardOwnershipError(CompanionError):
+    pass
+
+
 class RetryLater(CompanionError):
     """A transport fault that should be retried while the phone is present.
 
@@ -636,12 +640,9 @@ class AdbBridge:
                         raise RetryLater("Waiting to clean up a reserved local port")
                     continue
                 if not self.owner_checker(port, self.adb):
-                    raise CompanionError(
-                        "Error: Could not verify that the adb forward is a loopback listener "
-                        "owned by the selected adb executable. "
-                        "If an adb server is already running, start GPU Link again so "
-                        "it can detect that server's executable, or pass --adb pointing "
-                        "at it. If inspection tools are unavailable, install them and retry."
+                    raise ForwardOwnershipError(
+                        "Could not verify the adb forward's owner. "
+                        "Restart GPU Link or pass --adb with the running server's adb executable."
                     )
                 self.port, self.provisional_port = port, None
                 return port
@@ -1156,6 +1157,7 @@ def join_within(threads, budget, skip=None, clock=time.monotonic):
         thread.join(max(0.0, deadline - clock()))
 
 
+USB_LINK_UNVERIFIED = "Could not verify the USB link. Retrying."
 MODEL_SERVER_UNAVAILABLE = "Error: Model server unavailable. Start it; GPU Link will retry."
 PHONE_PAUSED = "Phone paused. Replug or allow USB access to resume."
 RECOVERED_STATUSES = frozenset({"restarted", "fallback"})  # the runtime's own recovery proof
@@ -1198,6 +1200,8 @@ def presenter_error(error: Exception) -> str:
         return "Error: No USB phone is ready. Connect and allow the phone by USB, then retry."
     if "adb is unavailable" in message or "adb not found" in message:
         return "Error: USB tools are missing. Install Android platform tools, then retry."
+    if isinstance(error, ForwardOwnershipError):
+        return f"Error: {message}"
     if "adb" in message or "forward" in message:
         return "Error: USB link failed. Check the cable and USB approval, then retry."
     if "directory" in message or "key file" in message:
@@ -1347,7 +1351,7 @@ class Companion:
         if self.headless:
             return False  # A headless transient grant cannot silently renew.
         if not self.link_present():
-            raise RetryLater("USB link lost during pairing. Replug to retry.")
+            raise RetryLater(USB_LINK_UNVERIFIED)
         noun = computer_noun()
         top = self.tk.Toplevel(self.root)
         top.title(f"Let this phone use your {noun}'s GPU?")
@@ -1379,7 +1383,7 @@ class Companion:
             if lifetime.closed or (allowed and self.clock() < unblock):
                 return
             choice["link_lost"] = allowed and not self.link_present()
-            choice["allowed"] = allowed and not choice["link_lost"]
+            choice["allowed"] = allowed
             lifetime.close()
 
         def still_attached():
@@ -1408,7 +1412,7 @@ class Companion:
         lifetime.after(1000, still_attached)
         self.root.wait_window(top)
         if choice["link_lost"]:
-            raise RetryLater("USB link lost during pairing. Replug to retry.")
+            raise RetryLater(USB_LINK_UNVERIFIED)
         return choice["allowed"]
 
     def wait_for_phone_allow(self, pc: PC) -> bool:
@@ -2044,7 +2048,7 @@ class Companion:
             launch_failed = open_models_screen()
             self.ensure_permission()
         if not self.link_present():
-            raise RetryLater("USB link lost during pairing. Replug to retry.")
+            raise RetryLater(USB_LINK_UNVERIFIED)
         self.session_pc = pc
         self.session_launch_failed = launch_failed
         if not model_server_listening(self.args.server):

@@ -309,7 +309,7 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
     PENDING = HeldErrorsWithoutSession.PENDING
     GAVE_UP = HeldErrorsWithoutSession.GAVE_UP
     PAUSED = "Phone paused. Replug or allow USB access to resume."
-    USB_LOST = "USB link lost during pairing. Replug to retry."
+    USB_LOST = "Could not verify the USB link. Retrying."
 
     def noting_companion(self, rt):
         app = offline_companion(rt)
@@ -354,7 +354,7 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
         self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])
         self.assertEqual(app.status.lines, [link.MODEL_SERVER_UNAVAILABLE])
 
-    def test_usb_loss_during_pairing_stays_the_status_and_error_prints_separately(self):
+    def test_unverified_usb_link_stays_the_status_and_error_prints_separately(self):
         rt = runtime()
         gave_up_while_unlistened(rt)
         app = self.noting_companion(rt)

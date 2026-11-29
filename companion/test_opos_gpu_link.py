@@ -200,9 +200,13 @@ class CompanionTests(unittest.TestCase):
         fake.assigned = [18767]
         bridge = link.AdbBridge("fake-adb", "PHONE", runner=fake,
                                 owner_checker=lambda port, adb: False)
-        with self.assertRaisesRegex(link.CompanionError, "Could not verify.*pass --adb") as error:
+        with self.assertRaises(link.ForwardOwnershipError) as error:
             bridge.create_forward()
-        self.assertEqual(link.presenter_error(error.exception), str(error.exception))
+        self.assertEqual(
+            link.presenter_error(error.exception),
+            "Error: Could not verify the adb forward's owner. "
+            "Restart GPU Link or pass --adb with the running server's adb executable.",
+        )
         self.assertEqual(fake.forwards, {})
 
     def test_resolve_launch_adb_uses_the_running_server(self):
@@ -499,6 +503,27 @@ class CompanionTests(unittest.TestCase):
             self.assertEqual(app.starts, 2)
             self.assertEqual(launches(), 2)
             self.assertEqual(len(fake.forwards), 1)
+
+    def test_permission_link_check_failure_retries_without_declining(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            app = app_fixture(directory, fake, [100.0])
+            app.headless = False
+            app.granted = False
+            app.root = SimpleNamespace(after=lambda *args: None)
+            app.keys.save_first_allow(bytes(range(32)))
+            with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                    patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", return_value=True), \
+                    patch.object(app, "_deliver_app_control"), \
+                    patch.object(app.bridge, "forward_present", side_effect=link.RetryLater("adb timed out")):
+                app.tick()
+            self.assertEqual(app.lines[-1], "Could not verify the USB link. Retrying.")
+            self.assertFalse(app.granted)
+            self.assertFalse(app.blocked_until_detach)
+            self.assertEqual(app.next_try, 103.0)
+            self.assertEqual(fake.forwards, {})
 
     def test_forwards_cleared_while_device_stays_listed_are_rebuilt(self):
         """adbd restarted but the adb server never saw the device leave."""

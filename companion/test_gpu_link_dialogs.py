@@ -271,34 +271,38 @@ class DialogTests(unittest.TestCase):
                 patch.object(link, "computer_noun", return_value="MacBook"):
             self.assertFalse(link.Companion.permission(self.app(root, tk, [0.0], args=args)))
 
-    def test_allow_rechecks_attachment_and_escape_denies(self):
-        for action, attached_at_finish, expected in (("Allow", True, True),
-                                                      ("Allow", False, False),
-                                                      ("Escape", True, False)):
-            with self.subTest(action=action, attached=attached_at_finish):
-                now = [0.0]
-                attached = [True]
-                tk = FakeTk()
-                root = SimpleNamespace()
+    def test_permission_retries_before_opening_dialog_when_link_is_unverified(self):
+        tk = FakeTk()
+        app = self.app(SimpleNamespace(), tk, [0.0], attached=[False])
+        with self.assertRaises(link.RetryLater) as error:
+            link.Companion.permission(app)
+        self.assertEqual(str(error.exception), "Could not verify the USB link. Retrying.")
+        self.assertEqual(tk.labels, [])
 
-                def wait_window(top):
-                    now[0] = 0.8
-                    top.run_after(700)
-                    attached[0] = attached_at_finish
-                    if action == "Allow":
-                        tk.buttons[0].invoke()
-                    else:
-                        top.bindings["<Escape>"](None)
-                    self.assertTrue(top.destroyed)
+    def test_permission_retries_when_allow_finds_link_unverified(self):
+        self.check_permission_link_retry(lambda top, tk: tk.buttons[0].invoke())
 
-                root.wait_window = wait_window
-                with patch.object(link, "_dialog_fonts", return_value=self.FONTS):
-                    app = self.app(root, tk, now, attached=attached)
-                    if action == "Allow" and not attached_at_finish:
-                        with self.assertRaisesRegex(link.RetryLater, "USB link lost during pairing"):
-                            link.Companion.permission(app)
-                    else:
-                        self.assertEqual(link.Companion.permission(app), expected)
+    def test_permission_retries_when_poll_finds_link_unverified(self):
+        self.check_permission_link_retry(lambda top, tk: top.run_after(1000))
+
+    def check_permission_link_retry(self, action):
+        now = [0.0]
+        attached = [True]
+        tk = FakeTk()
+
+        def wait_window(top):
+            now[0] = 1.0
+            top.run_after(700)
+            attached[0] = False
+            action(top, tk)
+            self.assertTrue(top.destroyed)
+            self.assertEqual(top.pending_after_count(), 0)
+
+        app = self.app(SimpleNamespace(wait_window=wait_window), tk, now, attached=attached)
+        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                self.assertRaises(link.RetryLater) as error:
+            link.Companion.permission(app)
+        self.assertEqual(str(error.exception), "Could not verify the USB link. Retrying.")
 
     def test_permission_early_cancel_clears_both_timers(self):
         now = [0.0]
