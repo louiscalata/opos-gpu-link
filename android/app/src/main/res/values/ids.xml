@@ -2,6 +2,6 @@
 <resources>
     <item name="cover_inverted" type="id" />
     <item name="paused_chip" type="id" />
-    <item name="keeps_tone" type="id" />
+    <item name="keeps_color" type="id" />
     <item name="model_toggle_selected" type="id" />
 </resources>
