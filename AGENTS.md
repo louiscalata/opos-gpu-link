@@ -53,6 +53,7 @@ JAVA_HOME=/path/to/jdk17 ANDROID_SDK_ROOT=/path/to/sdk android/scripts/build-deb
 ## Pull request bodies
 
 - Use exactly these sections: What?, Why?, How?, Testing, Screenshots, Anything else? (`.github/pull_request_template.md`).
+- Write a title that says what the change does. Do not use "Restore" unless something is actually being restored.
 - For a change with no UI, write "No visual change." under Screenshots.
 - This repo is public: never mention sandboxes, orchestrators, agent tooling, or suite errors that are unrelated to the change.
 - List device checks you could not run under "Anything else?" as plain checks for a person with the phone.
