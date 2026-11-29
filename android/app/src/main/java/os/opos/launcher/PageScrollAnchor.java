@@ -22,9 +22,11 @@ final class PageScrollAnchor {
 
     /**
      * New scrollY after the anchored card's top moves by {@code newTop - oldTop}.
-     * A card growing below the anchor leaves the scroll position alone.
+     * A card growing below the anchor leaves the scroll position alone, and a reader
+     * at the top stays at the top so the device band above the cards stays in view.
      */
     static int adjust(int oldScrollY, int oldAnchorTop, int newAnchorTop, int maxScroll) {
+        if (oldScrollY <= 0) return 0;
         int next = oldScrollY + (newAnchorTop - oldAnchorTop);
         if (next < 0) return 0;
         if (maxScroll < 0) maxScroll = 0;

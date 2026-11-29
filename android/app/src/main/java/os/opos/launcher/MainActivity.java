@@ -3720,11 +3720,6 @@ public final class MainActivity extends Activity {
             deviceLink.setLayoutParams(linkParams);
             deviceComputer.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            for (TextView label : new TextView[]{devicePhoneKicker, devicePhoneName,
-                    deviceComputerKicker, deviceComputerName, deviceLink}) {
-                label.setSingleLine(true);
-                label.setEllipsize(TextUtils.TruncateAt.END);
-            }
         }
         devicePhoneKicker.setVisibility(coverMode ? View.GONE : View.VISIBLE);
         deviceComputerKicker.setVisibility(coverMode ? View.GONE : View.VISIBLE);
@@ -3765,8 +3760,7 @@ public final class MainActivity extends Activity {
         deviceComputerKicker.setTextColor(parseHex(palette.label()));
         devicePhoneName.setTextColor(parseHex(palette.ink()));
         deviceComputerName.setTextColor(parseHex(palette.ink()));
-        deviceLink.setTextColor(parseHex(deviceLinkState == DeviceLayoutPolicy.LinkState.CONNECTED
-                ? palette.ok() : deviceLinkState == DeviceLayoutPolicy.LinkState.ERROR
+        deviceLink.setTextColor(parseHex(deviceLinkState == DeviceLayoutPolicy.LinkState.ERROR
                 ? palette.error() : palette.ink()));
     }
 

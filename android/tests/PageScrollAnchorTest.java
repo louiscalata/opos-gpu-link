@@ -20,6 +20,8 @@ public final class PageScrollAnchorTest {
         // Never past the end.
         equal(500, PageScrollAnchor.adjust(400, 100, 300, 500));
         equal(0, PageScrollAnchor.adjust(0, 0, 0, 0));
+        // A reader at the top keeps the device band in view when the cards move down.
+        equal(0, PageScrollAnchor.adjust(0, 400, 480, 800));
         System.out.println("PageScrollAnchorTest: OK");
     }
 
