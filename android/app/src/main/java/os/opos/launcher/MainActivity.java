@@ -516,6 +516,8 @@ public final class MainActivity extends Activity {
             setMainStatus(getString(R.string.checking_connection));
             renderLinkBanner(false, hasVisiblePcWork());
             updateButtons();
+            int[] page = state == null ? null : state.getIntArray("page_anchor");
+            if (page != null) restorePageAnchor(new PageAnchor(page[0], page[1], page[2], new int[0]));
             foldRestored = true;
         } else {
             showWaiting();
@@ -2056,6 +2058,10 @@ public final class MainActivity extends Activity {
         if (composeFocus.editing() && focusEditor != null) copyFocusTextToPrompt();
         state.putString("prompt", prompt.getText().toString());
         state.putBoolean("compose_focus", composeFocus.editing());
+        PageAnchor page = capturePageAnchor();
+        if (page != null && page.scrollY > 0) {
+            state.putIntArray("page_anchor", new int[]{page.scrollY, page.index, page.anchorTop});
+        }
         super.onSaveInstanceState(state);
     }
 
@@ -3178,7 +3184,8 @@ public final class MainActivity extends Activity {
             int max = ScrollPolicy.maxScroll(contentHeight, resultsScroll.getHeight(),
                     resultsScroll.getPaddingTop(), resultsScroll.getPaddingBottom());
             int next = PageScrollAnchor.adjust(anchor.scrollY, anchor.anchorTop, newTop, max);
-            if (next != anchor.scrollY && deviceBand != null && deviceBand.getParent() == content) {
+            if (next != resultsScroll.getScrollY() && deviceBand != null
+                    && deviceBand.getParent() == content) {
                 next = PageScrollAnchor.clearOfBand(next,
                         yInScrollContent(deviceBand) + deviceBand.getHeight(), max);
             }

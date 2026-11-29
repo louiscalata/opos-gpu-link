@@ -3,6 +3,7 @@ package os.opos.launcher;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
@@ -71,6 +72,17 @@ public final class DeviceLayoutPolicyTest {
         eq("wrap_content", height(layout, "device_band"));
         eq("wrap_content", height(layout, "device_phone"));
         eq("wrap_content", height(layout, "device_computer"));
+
+        String activity = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        String mode = section(activity, "private void applyDeviceBandMode()",
+                "private void renderDeviceBand(");
+        reject(mode, "setSingleLine(true)");
+        reject(mode, "TruncateAt.END");
+        String style = section(activity, "private void styleDeviceBand()", "\n    }\n");
+        reject(style, "palette.ok()");
+        require(style, "deviceLink.setTextColor(parseHex(deviceLinkState == DeviceLayoutPolicy.LinkState.ERROR");
+        require(style, "? palette.error() : palette.ink()));");
         System.out.println("DeviceLayoutPolicyTest: OK");
     }
 
@@ -83,6 +95,22 @@ public final class DeviceLayoutPolicyTest {
             }
         }
         throw new AssertionError("Missing layout id: " + id);
+    }
+
+    private static String section(String source, String start, String end) {
+        int from = source.indexOf(start);
+        if (from < 0) throw new AssertionError("Missing: " + start);
+        int to = source.indexOf(end, from + start.length());
+        if (to < 0) throw new AssertionError("Missing end of: " + start);
+        return source.substring(from, to);
+    }
+
+    private static void require(String source, String needle) {
+        if (!source.contains(needle)) throw new AssertionError("Missing: " + needle);
+    }
+
+    private static void reject(String source, String needle) {
+        if (source.contains(needle)) throw new AssertionError("Unexpected: " + needle);
     }
 
     private static void eq(Object expected, Object actual) {

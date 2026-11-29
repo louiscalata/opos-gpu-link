@@ -1,7 +1,10 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 public final class PageScrollAnchorTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         int[] bottoms = {200, 500, 900};
         equal(0, PageScrollAnchor.pickAnchorIndex(0, bottoms));
         equal(0, PageScrollAnchor.pickAnchorIndex(199, bottoms));
@@ -33,9 +36,23 @@ public final class PageScrollAnchorTest {
         equal(500, PageScrollAnchor.clearOfBand(500, 240, 800));
         // A page too short to scroll the band away shows it whole.
         equal(0, PageScrollAnchor.clearOfBand(200, 240, 200));
-        // With the band outside the page (landscape top row) nothing moves.
+        // A page that scrolls exactly to the band's bottom can hide it.
+        equal(240, PageScrollAnchor.clearOfBand(120, 240, 240));
+        // A band bottom of 0 moves nothing.
         equal(30, PageScrollAnchor.clearOfBand(30, 0, 800));
+
+        // A rebuilt page returns to the reader's card, then clears the band.
+        String activity = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        require(activity, "state.putIntArray(\"page_anchor\", new int[]{page.scrollY, page.index, page.anchorTop})");
+        require(activity, "restorePageAnchor(new PageAnchor(page[0], page[1], page[2], new int[0]))");
+        require(activity, "if (next != resultsScroll.getScrollY() && deviceBand != null");
+        require(activity, "next = PageScrollAnchor.clearOfBand(next,");
         System.out.println("PageScrollAnchorTest: OK");
+    }
+
+    private static void require(String source, String needle) {
+        if (!source.contains(needle)) throw new AssertionError("Missing: " + needle);
     }
 
     private static void equal(int expected, int actual) {
