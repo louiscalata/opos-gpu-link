@@ -216,12 +216,18 @@ class ProtoTests(unittest.TestCase):
         for item in self.examples["ranges"]["valid"]:
             self.assertEqual(proto.parse_range(item["header"], total), (item["start"], item["end"]))
             self.assertEqual(proto.content_range(item["start"], item["end"], total), item["content_range"])
-        for value in self.examples["ranges"]["invalid"] + [None, b"bytes=0-1", [], "bytes=0-1\n"]:
+        for value in self.examples["ranges"]["invalid"] + [None, b"bytes=0-1", [], "bytes=0-1\n", "bytes=-1-1"]:
             self.assert_error("range", proto.parse_range, value, total)
         self.assert_error("range", proto.parse_range, "bytes=0-" + "9" * 100000, total)
         for bad_total in (0, -1, 1.5, True, None):
             self.assert_error("range", proto.parse_range, "bytes=0-0", bad_total)
         self.assertEqual(proto.parse_range("bytes=0-0", 1), (0, 0))
+
+    def test_app_control_body_accepts_only_lowercase_key_hex(self):
+        key = "ab" * proto.KEY_BYTES
+        self.assertEqual(proto.app_control_body(key), proto.dumps({"key": key}))
+        for bad in (None, key.encode(), key[:-2], key + "ab", key.upper(), key[:-2] + " a", key[:-1] + "g"):
+            self.assert_error("request", proto.app_control_body, bad)
 
     def test_request_mac_binds_each_input(self):
         inputs = [KEY, EPOCH, "POST", "/v1/status", "bytes=0-1", NONCE, b"{}"]

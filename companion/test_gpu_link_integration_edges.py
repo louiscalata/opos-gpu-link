@@ -14,7 +14,7 @@ class RecoveryLifecycleTests(unittest.TestCase):
     setUp = integration.RuntimeFixture.setUp
     terminal = integration.RuntimeFixture.terminal
 
-    def test_terminal_sources_drive_one_real_policy_swap_then_stop_on_candidate_failure(self):
+    def test_terminal_sources_drive_one_swap_and_keep_answering(self):
         replacement = integration.process(self.argv, 65002)
         with patch.object(setup.subprocess, "Popen", return_value=replacement) as spawn, \
                 patch.object(setup, "wait_healthy", return_value=True), \
@@ -35,13 +35,17 @@ class RecoveryLifecycleTests(unittest.TestCase):
             failed_candidate = link.RuntimeSource(lambda: self.terminal("server"), self.rt, self.alias,
                                                  dict(self.job, lease="candidate-attempt"))
             self.assertTrue(failed_candidate.snapshot()[-1])
-            self.assertEqual(failed_candidate.error_code, "fallback_failed")
-            another_factory = Mock()
-            later = link.RuntimeSource(another_factory, self.rt, self.alias,
-                                       dict(self.job, lease="later-attempt", question="Another question"))
-            self.assertTrue(later.snapshot()[-1])
-            self.assertEqual(later.error_code, "fallback_failed")
-            another_factory.assert_not_called()
+            self.assertEqual(failed_candidate.error_code, "server")
+            answer = (b"Answer", True, "stop", None, False)
+            source = Mock()
+            source.snapshot.return_value = answer
+            build = Mock(return_value=source)
+            for question in (self.job["question"], "Another question"):
+                later = link.RuntimeSource(build, self.rt, self.alias,
+                                           dict(self.job, lease="later-attempt", question=question))
+                self.assertEqual(later.snapshot(), answer)
+            self.assertEqual(build.call_count, 2)
+            self.assertEqual(self.rt.fallback_plan.status(self.alias), "swapped")
             spawn.assert_called_once()
 
     def test_supervisor_starts_by_default_ticks_owned_watchdog_and_joins(self):

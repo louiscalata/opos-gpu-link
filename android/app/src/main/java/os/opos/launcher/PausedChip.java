@@ -39,7 +39,7 @@ final class PausedChip {
                 view.setBackground(new ColorDrawable(ink));
             }
         }
-        // Paused chips draw paper-colored text on an ink background.
+        // The PAUSED tone color is ink, which would vanish on the ink chip.
         view.setTextColor(UiPalette.argb(paused ? palette.paper() : palette.colorForTone(tone)));
     }
 

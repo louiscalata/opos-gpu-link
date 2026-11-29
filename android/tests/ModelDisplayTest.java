@@ -16,6 +16,9 @@ public final class ModelDisplayTest {
         equal("Granite 4.1 3B", ModelDisplay.label("IBM Granite 4.1 3B"));
         equal("Granite 4.1 3B", ModelDisplay.firstNonBlank("   ", "Granite 4.1 3B"));
         equal("Qwen3.5-2B", ModelDisplay.firstNonBlank(null, " Qwen3.5-2B "));
+        equal("LFM2 2.6B (baseline) (fallback for Nemotron 3.5 Bolt)",
+                ModelDisplay.label("LFM2-2.6B (fallback for Nemotron-3.5-Bolt-E4B)"));
+        equal("Small (fallback for Original)", ModelDisplay.label("Small (fallback for Original)"));
         // The shipped companion still lists these as fallbacks; never silently rename them.
         equal("Nemotron Mini 4B", ModelDisplay.label("Nemotron Mini 4B"));
         equal("Qwen2.5 1.5B", ModelDisplay.label("Qwen2.5 1.5B"));

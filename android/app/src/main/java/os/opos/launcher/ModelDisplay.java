@@ -15,10 +15,17 @@ final class ModelDisplay {
     private static final Pattern GRANITE = Pattern.compile(
             "(?i)(?<![a-z0-9])granite[-_ ]4\\.1[-_ ]3b(?=$|[^a-z0-9])");
 
+    private static final String FALLBACK = " (fallback for ";
+
     private ModelDisplay() {}
 
     static String label(String reported) {
         String name = reported == null ? "" : reported.trim();
+        int suffix = name.indexOf(FALLBACK);
+        if (suffix >= 0 && name.endsWith(")")) {
+            return label(name.substring(0, suffix)) + FALLBACK
+                    + label(name.substring(suffix + FALLBACK.length(), name.length() - 1)) + ")";
+        }
         if (BOLT.matcher(name).find()) return "Nemotron 3.5 Bolt";
         Matcher lfm = LFM2.matcher(name);
         if (lfm.find()) {
@@ -33,6 +40,13 @@ final class ModelDisplay {
         if (QWEN.matcher(name).find()) return "Qwen3.5-2B";
         if (GRANITE.matcher(name).find()) return "Granite 4.1 3B";
         return name;
+    }
+
+    /** The model that is serving: a replacement's label without the model it stands in for. */
+    static String serving(String reported) {
+        String name = reported == null ? "" : reported.trim();
+        int suffix = name.indexOf(FALLBACK);
+        return suffix < 0 ? name : name.substring(0, suffix);
     }
 
     static String firstNonBlank(String preferred, String fallback) {
