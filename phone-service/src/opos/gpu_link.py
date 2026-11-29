@@ -265,8 +265,7 @@ class LinkService:
         self._extra_speeds: dict[str, dict] = {}
         self._ending_extra: dict[str, str] = {}
         self._ending_answer: str | None = None
-        self._storage_fault: str | None = None
-        self._reconciliation_fault = False
+        self._answer_write_faults: set[str] = set()
         self._model_cache_fault = False
         self._speed: dict | None = None
         self._history: OrderedDict[bytes, tuple[str, dict | None, int | None, bytes]] = OrderedDict()
@@ -444,16 +443,6 @@ class LinkService:
             except proto.ProtoError as err:
                 reply = _error(413 if err.code == "too_long" else 400, err.code)
             except OSError:
-                kind = route[0]
-                if auth is not None and kind in ("work", "status", "lane_work", "lane_status"):
-                    pane = route[1] if kind.startswith("lane_") else "gpu"
-                    try:
-                        answer = self._answers.current(pane)
-                    except OSError:
-                        self._reconciliation_fault = True
-                    else:
-                        if answer is not None:
-                            self._storage_fault = answer["id"]
                 # Work can release the lock while waiting. Never roll back tokens
                 # consumed by another request during that wait.
                 if method == "POST" and target.startswith("/v1/runs/"):
@@ -628,9 +617,9 @@ class LinkService:
                         try:
                             self._answers.fail(answer["id"], "model")
                         except OSError:
-                            self._storage_fault = answer["id"]
+                            self._answer_write_faults.add(answer["id"])
                             raise
-                        self._clear_storage_fault(answer["id"])
+                        self._answer_write_faults.discard(answer["id"])
                 self._extra_last_status.pop(pane, None)
                 self._extra_status.pop(pane, None)
         self._advertised = updated
@@ -710,9 +699,9 @@ class LinkService:
                 self._set_lease(pane, None)
             try:
                 answer = self._answers.cancel(answer_id)
-                self._clear_storage_fault(answer_id)
+                self._answer_write_faults.discard(answer_id)
             except Exception:
-                self._storage_fault = answer_id
+                self._answer_write_faults.add(answer_id)
                 if matching:
                     self._set_lease(pane, old)
                 raise
@@ -727,12 +716,12 @@ class LinkService:
         if old is not None:
             try:
                 self._answers.pause(old["answer"])
-                self._clear_storage_fault(old["answer"])
+                self._answer_write_faults.discard(old["answer"])
             except answers_api.StateError:
                 # The answer already left loading/answering outside this service.
                 pass
             except Exception:
-                self._storage_fault = old["answer"]
+                self._answer_write_faults.add(old["answer"])
                 self._set_lease(pane, old)
                 raise
             self._changed.notify_all()
@@ -755,8 +744,10 @@ class LinkService:
                     self._set_lease(pane, None)
                     try:
                         self._answers.fail(live["answer"], status["error"])
-                        self._clear_storage_fault(live["answer"])
-                    except (OSError, answers_api.AnswerError):
+                        self._answer_write_faults.discard(live["answer"])
+                    except (OSError, answers_api.AnswerError) as err:
+                        if isinstance(err, OSError):
+                            self._answer_write_faults.add(live["answer"])
                         self._set_lease(pane, live)
                         raise
                 values = {key: status[key] for key in ("tokens", "tps") if status[key] is not None}
@@ -861,16 +852,24 @@ class LinkService:
             if answer is None:
                 return None
             if answer["state"] in ("loading", "answering"):
-                answer = self._answers.pause(answer["id"])
-                self._clear_storage_fault(answer["id"])
+                try:
+                    answer = self._answers.pause(answer["id"])
+                except OSError:
+                    self._answer_write_faults.add(answer["id"])
+                    raise
+                self._answer_write_faults.discard(answer["id"])
             if answer["state"] not in ("waiting", "paused"):
                 return _error(400, "request")
         lease = self._rand(16)
         body = (proto.work_reply(lease, model_id, answer["question"], answer["text"])
                 if pane == "gpu" else proto.extra_work_reply(lease, model_id, answer["question"], answer["text"]))
         if old is None:
-            self._answers.begin(answer["id"])
-            self._clear_storage_fault(answer["id"])
+            try:
+                self._answers.begin(answer["id"])
+            except OSError:
+                self._answer_write_faults.add(answer["id"])
+                raise
+            self._answer_write_faults.discard(answer["id"])
         self._set_lease(pane, {
             "id": lease,
             "answer": answer["id"],
@@ -933,14 +932,14 @@ class LinkService:
             return _error(404, "lease")
         if post["done"] and live is not None and live["id"] == lease:
             self._set_lease(pane, None)
+        stored_bytes = self._answers.get(answer_id)["bytes"]
         try:
-            stored_bytes = self._answers.get(answer_id)["bytes"]
             answer = self._answers.append(answer_id, **post)
         except (OSError, answers_api.AnswerError) as err:
             if live is not None:
                 self._set_lease(pane, live)
             if isinstance(err, OSError):
-                self._storage_fault = answer_id
+                self._answer_write_faults.add(answer_id)
             if isinstance(err, answers_api.OffsetError):
                 return Reply(409, (), proto.stored_reply(err.stored))
             if isinstance(err, answers_api.TooLongError):
@@ -951,7 +950,7 @@ class LinkService:
         # Retry metadata without requiring optional speed fields from the PC.
         self._note_speed(answer_id, final=post["done"], pane=pane)
         if answer["bytes"] > stored_bytes or answer["state"] in answers_api.FINAL:
-            self._clear_storage_fault(answer_id)
+            self._answer_write_faults.discard(answer_id)
         if post["done"]:
             self._remember(lease, "done", post, answer["bytes"])
         self._changed.notify_all()
@@ -968,7 +967,6 @@ class LinkService:
                     self._end_pc_answer()
                 except OSError:
                     return
-            self._reconciliation_fault = False
             for pane in ("gpu", *self._extra_leases):
                 lease = self._get_lease(pane)
                 if pane != "gpu" and pane not in self._advertised and lease is None:
@@ -987,32 +985,24 @@ class LinkService:
                             # Retain this lease for a durable retry, but still pause the others.
                             continue
                 else:
-                    answer = None
-                    try:
-                        answer = self._answers.current(pane)
-                        if answer is not None and answer["state"] in ("loading", "answering"):
+                    answer = self._answers.current(pane)
+                    if answer is not None and answer["state"] in ("loading", "answering"):
+                        try:
                             self._answers.pause(answer["id"])
-                            self._clear_storage_fault(answer["id"])
-                    except OSError:
-                        if answer is None:
-                            self._reconciliation_fault = True
-                        else:
-                            self._storage_fault = answer["id"]
-                    except answers_api.StateError:
-                        pass
+                            self._answer_write_faults.discard(answer["id"])
+                        except OSError:
+                            self._answer_write_faults.add(answer["id"])
+                        except answers_api.StateError:
+                            pass
             self._check_model()
-
-    def _clear_storage_fault(self, answer_id: str) -> None:
-        if self._storage_fault == answer_id:
-            self._storage_fault = None
 
     def snapshot(self) -> dict:
         """Return copies of display-only data, never keys, nonces or leases."""
         with self._lock:
-            if self._storage_fault is not None:
-                answer = self._answers.get(self._storage_fault)
+            for answer_id in tuple(self._answer_write_faults):
+                answer = self._answers.get(answer_id)
                 if answer is None or answer["state"] in answers_api.FINAL:
-                    self._storage_fault = None
+                    self._answer_write_faults.discard(answer_id)
             pending = None
             if self._pending is not None:
                 label, key, since = self._pending
@@ -1050,7 +1040,7 @@ class LinkService:
                 )
                 if self._lead_label is not None:
                     pc["lead_label"] = display_model_name(self._lead_label)
-            storage_fault = self._storage_fault is not None or self._reconciliation_fault or self._model_cache_fault
+            storage_fault = bool(self._answer_write_faults) or self._model_cache_fault
             return {
                 "storage": "error" if storage_fault or self._answers.startup_notice else None,
                 "storage_notice": self._answers.startup_notice,
@@ -1065,11 +1055,11 @@ class LinkService:
     def _check_model(self) -> None:
         if self._model_path is None or self._closed:
             return
+        self._model_cache_fault = False
         try:
             identity = _identity(self._model_path)
         except OSError:
             self._model["state"] = "error"
-            self._model_cache_fault = False
             return
         if self._model_id == identity and self._model["state"] == "ready":
             return
@@ -1086,7 +1076,6 @@ class LinkService:
         except OSError:
             self._model_cache_fault = True
             return
-        self._model_cache_fault = False
         self._model.update(state="checking", size=identity["size"])
         if cached.get("identity") == identity and proto.unhex(cached.get("sha256"), 32) is not None:
             self._model_id, self._model_hash = identity, cached["sha256"]

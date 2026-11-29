@@ -854,6 +854,139 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual(self.answers.get(answer["id"])["state"], "paused")
         self.assertEqual(self.pc.work().status, 200)
 
+    def test_model_cache_read_fault_clears_when_ready_file_is_restored(self):
+        self.enrolled()
+        original = self.model.with_suffix(".original")
+        answer = self.answers.ask("gpu", "question")
+        with patch.object(self.store, "read_json", side_effect=OSError("unreadable")) as read:
+            with self.link._lock:
+                self.model.rename(original)
+                self.model.write_bytes(b"replacement")
+            for request in (self.pc.work, lambda: self.pc.model(self.sha)):
+                reply = request()
+                self.assertEqual((reply.status, self.pc.data(reply)), (500, {"error": "state"}))
+            self.link.tick()
+            self.assertEqual(self.link.snapshot()["storage"], "error")
+            self.assertEqual(self.answers.get(answer["id"])["state"], "waiting")
+            with self.link._lock:
+                original.replace(self.model)
+                read.reset_mock()
+                self.link.tick()
+            self.assertEqual(self.pc.model(self.sha).status, 200)
+            self.assertEqual(self.pc.work().status, 200)
+            read.assert_not_called()
+        self.assertFalse(self.link.snapshot()["storage_fault"])
+
+    def test_model_cache_fault_clears_during_hash_backoff(self):
+        self.enrolled()
+        failed = self.model.with_suffix(".failed")
+        open_path = Path.open
+
+        def refuse_model(path, *args, **kwargs):
+            if path == self.model:
+                raise OSError("unreadable")
+            return open_path(path, *args, **kwargs)
+
+        with patch.object(Path, "open", refuse_model):
+            with self.link._lock:
+                with open_path(self.model, "wb") as stream:
+                    stream.write(b"unreadable model")
+                self.link.tick()
+            self.link._hasher.join(2)
+            self.assertFalse(self.link._hasher.is_alive())
+        with patch.object(self.store, "read_json", side_effect=OSError("unreadable")) as read:
+            with self.link._lock:
+                self.model.rename(failed)
+                self.model.write_bytes(b"replacement")
+            self.assertEqual(self.pc.work().status, 500)
+            self.assertEqual(self.link.snapshot()["storage"], "error")
+            with self.link._lock:
+                failed.replace(self.model)
+                read.reset_mock()
+                self.link.tick()
+            self.assertEqual(self.pc.model(self.sha).status, 404)
+            read.assert_not_called()
+        self.assertIsNone(self.link.snapshot()["storage"])
+
+    def test_model_cache_read_recovers_on_tick(self):
+        self.enrolled()
+        with patch.object(self.store, "read_json", side_effect=OSError("unreadable")):
+            with self.link._lock:
+                self.model.write_bytes(b"replacement")
+            reply = self.pc.work()
+            self.assertEqual((reply.status, self.pc.data(reply)), (500, {"error": "state"}))
+            self.assertEqual(self.link.snapshot()["storage"], "error")
+        self.link.tick()
+        self.assertFalse(self.link.snapshot()["storage_fault"])
+
+    def test_extra_lane_write_faults_clear_independently(self):
+        self.enrolled()
+        models = [{"id": f"vendor/model{i}", "label": "Model", "maker": "Maker", "gpu": None} for i in (1, 2)]
+        self.assertEqual(self.pc.advertise(models).status, 200)
+        answers = [self.answers.ask(pane, "question") for pane in ("g1", "g2")]
+        leases = [self.pc.data(self.pc.lane_work(pane))["lease"] for pane in ("g1", "g2")]
+        with patch.object(self.store, "write_json", side_effect=OSError("full")):
+            for lease in leases:
+                self.assertEqual(self.pc.text(lease, 0, "text").status, 500)
+        self.assertEqual(self.link.snapshot()["storage"], "error")
+        for index in (1, 0):
+            self.assertEqual(self.pc.text(leases[index], 0, "text").status, 200)
+            self.assertEqual(self.answers.get(answers[index]["id"])["text"], "text")
+            self.assertEqual(self.link.snapshot()["storage"], "error" if index == 1 else None)
+
+    def test_extra_lane_work_status_and_advertise_retry_answer_writes(self):
+        self.enrolled()
+        model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        lead = self.answers.ask("gpu", "lead question")
+        answer = self.answers.ask("g1", "lane question")
+        with patch.object(self.store, "write_json", side_effect=OSError("full")):
+            self.assertEqual(self.pc.lane_work("g1").status, 500)
+        self.assertEqual(self.link.snapshot()["storage"], "error")
+        lease = self.pc.data(self.pc.lane_work("g1"))["lease"]
+        self.assertIsNone(self.link.snapshot()["storage"])
+        with patch.object(self.store, "write_json", side_effect=OSError("full")):
+            self.assertEqual(self.pc.lane_status("g1", "error", lease, error="model").status, 500)
+        self.assertEqual(self.link.snapshot()["storage"], "error")
+        self.assertEqual(self.pc.lane_status("g1", "error", lease, error="model").status, 200)
+        self.assertEqual(self.answers.get(answer["id"])["state"], "failed")
+        self.assertIsNone(self.link.snapshot()["storage"])
+
+        answer = self.answers.ask("g1", "next lane question")
+        self.answers.begin(answer["id"])
+        self.answers.pause(answer["id"])
+        replacement = dict(model, id="vendor/replacement")
+        with patch.object(self.store, "write_json", side_effect=OSError("full")):
+            self.assertEqual(self.pc.advertise([replacement]).status, 500)
+        self.assertEqual(self.link.snapshot()["storage"], "error")
+        self.assertEqual(self.answers.get(answer["id"])["state"], "paused")
+        self.assertEqual(self.pc.advertise([replacement]).status, 200)
+        self.assertEqual(self.answers.get(answer["id"])["state"], "failed")
+        self.assertEqual(self.answers.get(lead["id"])["state"], "waiting")
+        self.assertIsNone(self.link.snapshot()["storage"])
+
+    def test_tick_retries_failed_lane_cancellation_after_forget(self):
+        self.enrolled()
+        models = [{"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}]
+        self.assertEqual(self.pc.advertise(models).status, 200)
+        answer = self.answers.ask("g1", "question")
+        self.assertEqual(self.pc.lane_work("g1").status, 200)
+        write_json = self.store.write_json
+
+        def fail_answer_write(name, *args, **kwargs):
+            if name == f"ai-answer-{answer['id']}.json":
+                raise OSError("full")
+            return write_json(name, *args, **kwargs)
+
+        with patch.object(self.store, "write_json", side_effect=fail_answer_write):
+            self.assertTrue(self.link.forget())
+            self.link.tick()
+            self.assertEqual(self.link.snapshot()["storage"], "error")
+            self.assertEqual(self.answers.get(answer["id"])["state"], "loading")
+        self.link.tick()
+        self.assertEqual(self.answers.get(answer["id"])["state"], "cancelled")
+        self.assertIsNone(self.link.snapshot()["storage"])
+
     def test_model_changed_during_send_closes_short_and_checks_again(self):
         self.enrolled()
         # Exercise a change after headers, and after one complete data chunk.
@@ -1297,62 +1430,6 @@ class DrainTests(unittest.TestCase):
             handler.request.settimeout.assert_called_once_with(expected)
             handler.request.recv.assert_called_once_with(4096)
             self.assertEqual(handler.request.shutdown.call_args_list, [call(socket.SHUT_WR), call(socket.SHUT_RD)])
-
-
-class StorageRecoveryTests(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        root = Path(temp.name)
-        self.store = Store(root / "state")
-        self.answers = AnswerStore(self.store)
-        self.model = root / "model.gguf"
-        self.link = LinkService(self.answers, self.store, self.model)
-        self.addCleanup(self.link.close)
-
-    def test_reconciliation_recovers_on_tick(self):
-        with patch.object(self.answers, "current", side_effect=OSError("unreadable")):
-            self.link.tick()
-            self.link.tick()
-        self.assertEqual(self.link.snapshot()["storage"], "error")
-        self.answers.ask("phone", "unrelated")
-        self.assertTrue(self.link.snapshot()["storage_fault"])
-        self.link.tick()
-        self.assertIsNone(self.link.snapshot()["storage"])
-        self.assertFalse(self.link.snapshot()["storage_fault"])
-
-    def pair(self):
-        pc = FakePC(self.link)
-        self.assertEqual(pc.enrol().status, 202)
-        self.assertTrue(self.link.allow(pc.code))
-        self.assertEqual(pc.hello().status, 200)
-        return pc
-
-    def test_model_cache_read_recovers_on_tick(self):
-        pc = self.pair()
-        self.model.write_bytes(b"model")
-        with patch.object(self.store, "read_json", side_effect=OSError("unreadable")):
-            reply = pc.work()
-            self.assertEqual((reply.status, pc.data(reply)), (500, {"error": "state"}))
-            self.link.tick()
-        self.assertEqual(self.link.snapshot()["storage"], "error")
-        self.link.tick()
-        self.assertIsNone(self.link.snapshot()["storage"])
-        self.assertFalse(self.link.snapshot()["storage_fault"])
-
-    def test_extra_lane_write_fault_clears_after_text_is_saved(self):
-        pc = self.pair()
-        models = [{"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}]
-        self.assertEqual(pc.advertise(models).status, 200)
-        answer = self.answers.ask("g1", "question")
-        lease = pc.data(pc.lane_work("g1"))["lease"]
-        with patch.object(self.store, "write_json", side_effect=OSError("full")):
-            self.assertEqual(pc.text(lease, 0, "text").status, 500)
-            self.link.tick()
-            self.assertEqual(self.link.snapshot()["storage"], "error")
-        self.assertEqual(pc.text(lease, 0, "text").status, 200)
-        self.assertEqual(self.answers.get(answer["id"])["text"], "text")
-        self.assertFalse(self.link.snapshot()["storage_fault"])
 
 
 if __name__ == "__main__":
