@@ -11,18 +11,18 @@ public final class PairingFailureWiringTest {
     public static void main(String[] args) throws Exception {
         String source = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        String poll = between(source, "reconcileUncertain(data);", "renderAnswers();");
-        forbid(poll, "setIfChanged(error, \"\");");
-        forbid(poll, "error.setText(");
-        int pairing = poll.indexOf("renderPairing(link);");
-        int write = poll.indexOf("setIfChanged(error, pairingFailure.errorLine(");
+        String snapshot = between(source, "reconcileUncertain(data);", "renderAnswers();");
+        forbid(snapshot, "setIfChanged(error, \"\");");
+        forbid(snapshot, "error.setText(");
+        int pairing = snapshot.indexOf("renderPairing(link);");
+        int write = snapshot.indexOf("setIfChanged(error, pairingFailure.errorLine(");
         if (pairing < 0 || write < pairing) {
             throw new AssertionError("The error line must be written after renderPairing");
         }
 
         String render = between(source, "private void renderPairing(",
                 "private void applyPairingTypography(");
-        require(render, "PairingPrompt.lapsed(lastPairingSeconds, pairingDecided)");
+        require(render, "PairingPrompt.lapsed(lastPairingSeconds,");
         require(render, "pairingFailure.ended(finalProblem);");
         forbid(render, "setIfChanged(error,");
         require(between(source, "if (becamePending) {", "hideKeyboard();"),
@@ -31,13 +31,18 @@ public final class PairingFailureWiringTest {
                 "pairingFailure.clear();");
         require(between(source, "reconnect.setOnClickListener(", "reconnect.setEnabled(false);"),
                 "pairingFailure.clear();");
-        require(between(source, "private void pairingAction(", "sendAction(body, null, 0, false);"),
+        forbid(between(source, "private void pairingAction(", "sendAction(body, null, 0, false);"),
                 "pairingDecided = true;");
         String retry = between(source, "private void retryLane(", "network.execute(");
         require(retry, "if (!automatic) {");
         require(retry, "pairingFailure.clear();");
-        require(between(source, "private void sendAction(", "network.execute("),
-                "pairingFailure.clear();");
+        String send = between(source, "private void sendAction(", "network.execute(");
+        require(send, "pairingFailure.clear();");
+        int guard = send.indexOf("if (!visible || !reachable || acting || quitting) return;");
+        int decided = send.indexOf("pairingDecided = true;");
+        if (guard < 0 || decided < guard) {
+            throw new AssertionError("A decision must be marked after sendAction's guard");
+        }
         require(between(source, "private void postForget(", "network.execute("),
                 "pairingFailure.clear();");
         System.out.println("PairingFailureWiringTest: OK");

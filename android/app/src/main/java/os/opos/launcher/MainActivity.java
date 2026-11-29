@@ -244,6 +244,7 @@ public final class MainActivity extends Activity {
     private TextView status, error, question, pairingText, pairingCode, pairingCountdown;
     private int pairingSeconds = -1;
     private int lastPairingSeconds = -1;
+    private long lastPairingSecondsAtMs;
     private String lastPairingCode = "", rejectedPairingCode = "";
     private boolean pairingTimedOut;
     private boolean pairingDecided;
@@ -2932,6 +2933,7 @@ public final class MainActivity extends Activity {
                     ? getString(R.string.pairing_code_label) + " " + PairingPrompt.spokenCode(formatted)
                     : "");
             lastPairingSeconds = pairingSeconds;
+            lastPairingSecondsAtMs = SystemClock.elapsedRealtime();
             if (PairingPrompt.expired(pairingSeconds)) pairingTimedOut = true;
             boolean rejected = !rejectedPairingCode.isEmpty()
                     && rejectedPairingCode.equals(formatted);
@@ -2976,7 +2978,8 @@ public final class MainActivity extends Activity {
         }
         if (pending == null) {
             String finalProblem = pairingTimedOut
-                    || PairingPrompt.lapsed(lastPairingSeconds, pairingDecided)
+                    || PairingPrompt.lapsed(lastPairingSeconds,
+                            SystemClock.elapsedRealtime() - lastPairingSecondsAtMs, pairingDecided)
                     ? getString(R.string.pairing_expired)
                     : !rejectedPairingCode.isEmpty() ? getString(R.string.pairing_code_mismatch)
                     : pairingActionError ? pairingActionMessage : "";
@@ -5244,7 +5247,6 @@ public final class MainActivity extends Activity {
         }
         pairingActionMessage = "";
         pairingActionError = false;
-        pairingDecided = true;
         sendAction(body, null, 0, false);
     }
 
@@ -5447,6 +5449,9 @@ public final class MainActivity extends Activity {
         }
         acting = true;
         handler.removeCallbacks(poll);
+        if ("allow".equals(body.optString("action")) || "deny".equals(body.optString("action"))) {
+            pairingDecided = true;
+        }
         pairingFailure.clear();
         setIfChanged(error, "");
         if (sentQuestion != null) setMainStatus(getString(needsReconcile

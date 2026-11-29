@@ -100,10 +100,11 @@ final class PairingPrompt {
 
     /**
      * The phone drops a request at 0 s, usually between two polls. A request that disappears with
-     * at most 2 s left and no Allow or Not now has expired.
+     * at most 2 s left, counting the time since {@code lastSeconds} was seen, and no Allow or Not
+     * now has expired.
      */
-    static boolean lapsed(int lastSeconds, boolean decided) {
-        return !decided && hasCountdown(lastSeconds) && lastSeconds <= 2;
+    static boolean lapsed(int lastSeconds, long sinceSeenMs, boolean decided) {
+        return !decided && hasCountdown(lastSeconds) && lastSeconds * 1000L - sinceSeenMs <= 2000;
     }
 
     /** {@code expiredWord} is used at 0 s; otherwise {@code "%d s left"}. */
