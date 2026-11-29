@@ -33,18 +33,22 @@ class RuntimeReceiptTests(unittest.TestCase):
             self.assertFalse(path.exists())
 
     def test_shutdown_result_replaces_previous_receipt(self):
-        for backend, exit_code, stop_error, before, after_stop, released, expected in (
-            ("cuda", 0, None, 100, 150, True, True),
-            ("cuda", None, None, 100, 120, True, False),
-            ("cuda", 0, OSError("stop failed"), 100, 120, True, False),
-            ("cuda", 0, None, 100, None, False, False),
-            ("vulkan", 0, None, None, 120, False, False),
-            ("vulkan", 0, None, 100, 151, False, False),
-            ("metal", 0, None, None, None, False, True),
-            ("metal", None, None, None, None, False, False),
-            ("cpu", 0, None, None, None, False, True),
+        baseline = 100
+        for backend, vendor, integrated, exit_code, stop_error, before, after_stop, released, expected in (
+            ("cuda", "NVIDIA", False, 0, None, baseline, baseline + 50, True, True),
+            ("cuda", "NVIDIA", False, None, None, baseline, 120, True, False),
+            ("cuda", "NVIDIA", False, 0, OSError("stop failed"), baseline, 120, True, False),
+            ("cuda", "NVIDIA", False, 0, None, baseline, None, False, False),
+            ("vulkan", "AMD", False, 0, None, None, 120, False, False),
+            ("vulkan", "AMD", False, 0, None, baseline, baseline + 51, False, False),
+            ("vulkan", "AMD", True, 0, None, baseline, baseline + 300, True, True),
+            ("vulkan", "AMD", True, 0, None, baseline, baseline + 301, False, False),
+            ("vulkan", "Intel", True, 0, None, None, None, False, True),
+            ("metal", "Apple", True, 0, None, None, None, False, True),
+            ("metal", "Apple", True, None, None, None, None, False, False),
+            ("cpu", None, False, 0, None, None, None, False, True),
         ):
-            with self.subTest(backend=backend, exit_code=exit_code, stop_error=stop_error,
+            with self.subTest(backend=backend, vendor=vendor, integrated=integrated, exit_code=exit_code, stop_error=stop_error,
                               before=before, after_stop=after_stop), \
                  tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "receipt.json"
@@ -62,14 +66,15 @@ class RuntimeReceiptTests(unittest.TestCase):
                         raise stop_error
 
                 rt.stop.side_effect = stop
-                gpu = {"backend": backend, "vendor": {"cuda": "NVIDIA", "vulkan": "AMD", "metal": "Apple"}.get(backend)}
+                gpu = {"backend": backend, "vendor": vendor, "integrated": integrated}
                 info = dict(gpu=gpu, model={}, extras={}, runtime={})
                 measurement = (patch.object(e2e, "gpu_used_mb", side_effect=[before, 500, after_stop])
-                               if backend in ("cuda", "vulkan") else contextlib.nullcontext())
+                               if before is not None or after_stop is not None else contextlib.nullcontext())
                 with patch.multiple(e2e.a, plan=Mock(return_value=info), hide_nvidia=Mock(return_value=False),
                                     start_runtime=Mock(return_value=rt), companion_args=Mock(return_value=[])), \
                      patch("opos_gpu_link.arguments", return_value=SimpleNamespace(extra_models=[], model_servers={})), \
                      patch.object(e2e, "security_checks", return_value={"pass": True}), \
+                     patch.object(e2e.platform, "system", return_value="Darwin" if backend == "metal" else "Linux"), \
                      measurement, \
                      patch.object(e2e.time, "sleep") as sleep, \
                      contextlib.redirect_stdout(io.StringIO()):
@@ -250,7 +255,7 @@ class CrashReceiptTests(unittest.TestCase):
         self.assertFalse(receipt["forced_cleanup"])
         killpg.assert_called_once_with(100, 0)
 
-    def test_launcher_failure_removes_previous_crash_receipt(self):
+    def test_part_b_failure_removes_previous_crash_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "receipt.json"
             path.write_text('{"pass": true}')
