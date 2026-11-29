@@ -126,11 +126,16 @@ class PhoneModel:
         call.attach(connection)
         try:
             try:
+                if call.is_cancelled():
+                    return "cancelled"
+                connection.connect()
+                if call.is_cancelled():
+                    return "cancelled"
                 connection.request("POST", self.path, body, {"Content-Type": "application/json",
                                                              "Accept": "text/event-stream"})
                 response = connection.getresponse()
             except (ConnectionError, socket.timeout, TimeoutError, OSError) as err:
-                if call.cancelled.is_set():
+                if call.is_cancelled():
                     return "cancelled"
                 raise NoModel() from err
             if response.status != 200 or response.headers.get_content_type() != "text/event-stream":
@@ -138,7 +143,7 @@ class PhoneModel:
             finish = None
             while True:
                 raw = response.readline(MAX_LINE + 1)
-                if call.cancelled.is_set():
+                if call.is_cancelled():
                     return "cancelled"
                 if not raw:
                     break
@@ -161,13 +166,13 @@ class PhoneModel:
                     yield piece
                 if reason is not None:
                     finish = "length" if reason == "length" else "stop"
-            if call.cancelled.is_set():
+            if call.is_cancelled():
                 return "cancelled"
             if finish is None:
                 raise StreamError()  # the server stopped before saying it was done
             return finish
         except (ConnectionError, socket.timeout, TimeoutError, http.client.HTTPException, OSError) as err:
-            if call.cancelled.is_set():
+            if call.is_cancelled():
                 return "cancelled"
             raise StreamError() from err
         finally:
@@ -191,16 +196,20 @@ class PhoneCall:
         with self._lock:
             self._connection = None
 
+    def is_cancelled(self) -> bool:
+        with self._lock:
+            return self.cancelled.is_set()
+
     def cancel(self) -> None:
-        """Stop the answer and wake a blocked read so the server stops generating."""
-        self.cancelled.set()
+        """Stop the answer and interrupt socket I/O so the server stops generating."""
         with self._lock:
             sock = self._connection.sock if self._connection is not None else None
-        if sock is not None:
-            try:
-                sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+            if sock is not None:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            self.cancelled.set()
 
 
 class PhoneWorker:
