@@ -53,4 +53,3 @@ Use the pull request template: What? / Why? / How? / Testing / Screenshots / Any
 - One change per pull request.
 - Do not change app or companion behavior in a docs-only change.
 - Wait for CI to go green, then merge with a merge commit. No force-push, no admin bypass.
-- Do not merge Dependabot version bumps before 10 Dec 2026.

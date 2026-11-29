@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check local model answers against a fixed set of prompts."""
+"""Check local model answers against fixed prompts, without guaranteeing accuracy."""
 from __future__ import annotations
 
 import argparse

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Device-free checks for the read-only demo checklist."""
+"""Device-free checks for the read-only phone preflight checklist."""
 
 from __future__ import annotations
 

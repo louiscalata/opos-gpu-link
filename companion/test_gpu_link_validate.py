@@ -31,6 +31,15 @@ def prompt(**changes):
 
 
 class AnswerChecks(unittest.TestCase):
+    def test_markdown_report_names_the_check_and_its_limit(self):
+        report = {
+            "verdict": "PASS", "detector": "fixture", "models": [],
+            "phone": {"status": "NOT_RUN"},
+        }
+        markdown = v.markdown_report(report)
+        self.assertTrue(markdown.startswith("# GPU Link model validation\n\n"))
+        self.assertIn(v.MEANING, markdown)
+
     def test_expected_groups_require_every_group_but_allow_alternatives(self):
         item = prompt(expected_facts=[[r"eight", r"\b8\b"], [r"bits?"]],
                       forbidden_patterns=[])
@@ -226,7 +235,9 @@ class OpenAIIntegration(unittest.TestCase):
         self.assertEqual(report["phone"]["status"], "NOT_RUN")
         self.assertIn("fixture-model", output)
         self.assertIn("capital", output)
-        self.assertIn("PASS", self.md.read_text("utf-8"))
+        markdown = self.md.read_text("utf-8")
+        self.assertTrue(markdown.startswith("# GPU Link model validation\n\n"))
+        self.assertIn(v.MEANING, markdown)
         self.assertEqual(self.fake.requests[0]["path"], "/v1/chat/completions")
         body = self.fake.requests[0]["body"]
         self.assertEqual(body["model"], "fixture-model")

@@ -73,11 +73,12 @@ def _last_resort(model: Model) -> bool:
 
 
 class FallbackPlan:
-    """Two failures on a question permit one smaller-model swap per lane per companion run.
+    """Two failures on a question permit one smaller-model swap per lane per plan.
 
     Local inventory entries must be marked ``available``; absent candidates may
     come only from the caller's pinned, known-good catalog and only when online.
     Returning a candidate consumes the lane's sole swap, even if loading fails.
+    Create a new plan to reset the swap budget.
     """
 
     def __init__(self, models: Iterable[Model], catalog: Iterable[Model] = (),

@@ -7,7 +7,7 @@ Ask on your Android phone. A model on your computer and models on your phone can
 ## What you need
 
 - An Android phone, a computer with a GPU, and a USB-C data cable.
-- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The [published APK](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo) predates this checkout. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
+- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. An APK on the [Releases page](https://github.com/louiscalata/opos-gpu-link/releases) may have a different interface. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
 - [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on the computer, with USB debugging enabled on the phone.
 - A local model file and a local `llama-server` program on the computer before you start offline. See [computer setup](companion/SETUP.md). Offline startup cannot download missing files.
 
@@ -63,7 +63,7 @@ Once a computer is paired, Allow, Not now, Reopen and Forget require proof made 
 
 ## Recorded model files
 
-File sizes were measured on an M5 Pro MacBook Pro. Recorded hashes were computed with `shasum -a 256`. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
+File sizes were measured on an M5 Pro MacBook Pro on 27 Nov 2026 (America/Los_Angeles). Recorded hashes were computed with `shasum -a 256`. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
@@ -74,7 +74,7 @@ File sizes were measured on an M5 Pro MacBook Pro. Recorded hashes were computed
 
 ### Comparison model
 
-Only the Gemma file's size was recorded.
+Only the Gemma file's size was recorded in that inventory.
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |

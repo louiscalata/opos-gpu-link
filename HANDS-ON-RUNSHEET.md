@@ -16,16 +16,17 @@ Write local clock times. Mark each row **PASS**, **FAIL**, or **NOT_RUN** only a
 
 **Steps:**
 
-1. On the inner screen, inspect the front page and scroll through the cards. Tap **Info**, inspect its rows, then close it. Tap **Settings**, inspect its rows, then close it.
-2. Fold closed and wake the cover. Inspect the front page, its cards, and controls. Unfold.
+1. On the inner screen, inspect the front page and scroll through the cards. At 1.5× font size, open **Info** and check that About fits. With TalkBack, check that the USB-C requirement is read once and focus moves to Phone model. Save an Info screenshot. Close Info, then open **Settings** and inspect its rows.
+2. Fold closed and wake the cover. Inspect the front page, its cards, and controls. Repeat the Info fit, TalkBack, and screenshot checks on the cover. Unfold.
 3. If available, connect a genuinely unpaired computer with authorized ADB while the phone is unfolded. Start its companion from the quick start. USB debugging approval is separate from GPU Link pairing. Trigger the GPU Link pairing request while unfolded. Take the section 8 inner shot from this computer. Fold closed while the prompt is live. Check that the title, computer name, code, **Allow**, and **Not now** fit. Take the section 8 cover shot. Compare codes before any **Allow** tap. If this was a second computer, tap **Not now** and return to the test MacBook. If this was the first pairing for the test MacBook, tap **Allow** only after the codes match.
 
-**PASS:** Text and controls are readable, reachable, and not clipped. Info and Settings open and close. The new-computer prompt fits on the cover and matches the companion's code.
+**PASS:** Text and controls are readable, reachable, and not clipped. About fits on both displays at 1.5× font size. TalkBack reads the USB-C requirement once, then moves to Phone model. Info and Settings open and close. The new-computer prompt fits on the cover and matches the companion's code.
 
 | Check | Time | Result | Note |
 | --- | --- | --- | --- |
 | Inner front page | ____ | ____ | ____ |
-| Info | ____ | ____ | ____ |
+| Inner Info | ____ | ____ | screenshot: ____ |
+| Cover Info | ____ | ____ | screenshot: ____ |
 | Settings | ____ | ____ | ____ |
 | Closed cover front page | ____ | ____ | ____ |
 | New-computer cover prompt | ____ | ____ | ____ |
@@ -141,7 +142,7 @@ rmdir "$COPY_DIR"
 
 **Steps:**
 
-1. On the front page, ask a question and check that the selected cards stream text. Tap **Stop**, open Info and Settings, then fold the phone and check the cover screen. Record elapsed time and any stall.
+1. On the front page, ask a question and check that the selected cards stream text. Tap **Stop**, open Info and Settings, then fold the phone and check the cover screen. Record any stall.
 2. Return to idle and repeat the sequence once.
 3. Repeat the inner screen checks while recording. `screenrecord` records one display. Each file is limited to three minutes. Start the second clip as soon as the first command ends. Pull both files to the MacBook and play them. Finish the inner recording before folding. Record a separate cover clip with `--display-id <cover_id>`, or film the fold externally.
 
@@ -168,7 +169,7 @@ After playback, delete only the named phone files you made. If you made a cover 
 
 **PASS:** Both runs complete, with no stall, dropped lane, or crash. Both inner clips play, and the separate cover clip or external film shows the fold. Note any gap between clips.
 
-| Check | Start / end times | Result | Elapsed / file / note |
+| Check | Start / end times | Result | File / note |
 | --- | --- | --- | --- |
 | Run 1 | ____ / ____ | ____ | ____ |
 | Run 2 | ____ / ____ | ____ | ____ |
@@ -193,7 +194,3 @@ After playback, delete only the named phone files you made. If you made a cover 
 | --- | --- | --- | --- |
 | Inner prompt | ____ | ____ | ____ |
 | Cover prompt | ____ | ____ | ____ |
-
-## Live soak result
-
-On 26 Nov 2026, the Galaxy Z Flip 6 reached Thermal Status 4 (SKIN 47.1 °C) after 17 of 30 minutes. Two four-lane rounds finished with no failures or restarts and flat memory. The run ended before meeting the 30-minute pass requirement. Build not recorded.

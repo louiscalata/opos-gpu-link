@@ -23,7 +23,7 @@ The phone services listen on the phone itself (loopback, 127.0.0.1), so only app
 - If the paired computer is gone and the app never got its key, Forget on the phone cannot work. Recovery is an operator step on the phone: stop the phone service, delete `gpu-link-pc.json` and `app-control.json` from its state directory, start it again and pair the new computer.
 - The Mac companion checks the SHA-256 of every model it downloads. It reuses a saved check for a cached model only while the file's identity (device, inode, size, modified and changed times) is unchanged; any change makes it read and hash the file again.
 
-Pair your computer before running untrusted apps on the phone. Keep unknown apps off the phone.
+Keep unknown apps off the phone.
 
 Details: [pairing controls](phone-service/README.md#pairing-controls).
 
