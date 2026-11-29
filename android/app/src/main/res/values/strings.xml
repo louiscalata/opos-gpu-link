@@ -81,6 +81,7 @@
     <string name="action_failed">The phone did not accept that action. Try again.</string>
     <string name="answer_ack_uncertain">Checking whether the phone accepted your question…</string>
     <string name="answer_id_missing">No answer appeared. Tap Retry.</string>
+    <string name="answer_id_missing_no_retry">No answer appeared.</string>
     <string name="quit_confirm_title">Quit OPOS GPU Link?</string>
     <string name="quit_confirm_message">Answers in progress will stop.</string>
     <string name="quit_action">Quit</string>

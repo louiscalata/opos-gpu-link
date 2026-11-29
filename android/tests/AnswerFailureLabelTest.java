@@ -55,9 +55,14 @@ public final class AnswerFailureLabelTest {
         // The page-level Retry shows for an expired answer ID, so the message names its label.
         equal("No answer appeared. Tap " + string(strings, "lane_retry") + ".",
                 string(strings, "answer_id_missing"));
-        if (!Files.readString(Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"))
-                .contains("return failedForQuestion(pane, answer) || missingIdExpired(pane);"))
+        equal("No answer appeared.", string(strings, "answer_id_missing_no_retry"));
+        String activity = Files.readString(
+                Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
+        if (!activity.contains("return failedForQuestion(pane, answer) || missingIdExpired(pane);"))
             throw new AssertionError("the page-level Retry must show when no answer ID appeared");
+        if (!activity.contains("if (laneSelection.isOn(listed, ready, pane) && missingIdExpired(pane))")
+                || !activity.contains("RetryControls.missingAnswerMessage(selectedMissingIdExpired())"))
+            throw new AssertionError("Tap Retry must follow the lanes the page-level Retry covers");
         System.out.println("AnswerFailureLabelTest: OK");
     }
 

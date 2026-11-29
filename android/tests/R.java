@@ -10,5 +10,7 @@ final class R {
         static final int answer_garbled = 5;
         static final int pairing_key_missing = 6;
         static final int pairing_key_missing_paired = 7;
+        static final int answer_id_missing = 8;
+        static final int answer_id_missing_no_retry = 9;
     }
 }

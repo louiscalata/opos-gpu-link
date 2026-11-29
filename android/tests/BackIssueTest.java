@@ -62,8 +62,9 @@ public final class BackIssueTest {
         String activity = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         int page = activity.indexOf("private void showBackIssue(");
-        if (page < 0 || !activity.substring(page, activity.indexOf("LinearLayout.LayoutParams", page))
-                .contains("pageBar(getString(R.string.app_name), getString(R.string.close),"))
+        int bar = activity.indexOf(
+                "pageBar(getString(R.string.app_name), getString(R.string.close),", page);
+        if (page < 0 || bar < 0 || bar > activity.indexOf("LinearLayout.LayoutParams", page))
             throw new AssertionError("the back issue page bar closes with Close");
         System.out.println("BackIssueTest: OK");
     }

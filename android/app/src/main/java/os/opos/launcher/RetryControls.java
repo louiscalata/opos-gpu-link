@@ -9,4 +9,9 @@ final class RetryControls {
         return reachable && !acting && !quitting && laneReady
                 && (!PaneKeys.pc(pane) || !Boolean.FALSE.equals(cableConnected));
     }
+
+    /** Names Retry only while a selected lane with no answer ID keeps the page-level Retry shown. */
+    static int missingAnswerMessage(boolean selectedLaneMissing) {
+        return selectedLaneMissing ? R.string.answer_id_missing : R.string.answer_id_missing_no_retry;
+    }
 }

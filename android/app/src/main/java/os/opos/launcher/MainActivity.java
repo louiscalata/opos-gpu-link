@@ -2257,6 +2257,16 @@ public final class MainActivity extends Activity {
         return false;
     }
 
+    /** Matches the page-level Retry, which skips lanes that are turned off. */
+    private boolean selectedMissingIdExpired() {
+        List<String> listed = paneNames(snapshot);
+        Map<String, Boolean> ready = readyPanes(snapshot);
+        for (String pane : listed) {
+            if (laneSelection.isOn(listed, ready, pane) && missingIdExpired(pane)) return true;
+        }
+        return false;
+    }
+
     private boolean blockingOpen(String pane, JSONObject answer) {
         return askRecovery.blocksOpen(pane, open(answer),
                 answer == null ? "" : answer.optString("id"),
@@ -2412,7 +2422,9 @@ public final class MainActivity extends Activity {
         reconcileLatestRequest(data);
         if (!displayPinned) syncModelViews(data);
         if (askRecovery.unresolved()) error.setText(R.string.answer_ack_uncertain);
-        else if (anyMissingIdExpired()) error.setText(R.string.answer_id_missing);
+        else if (anyMissingIdExpired()) {
+            error.setText(RetryControls.missingAnswerMessage(selectedMissingIdExpired()));
+        }
         latestQuestion = latestRequestedPanes.isEmpty()
                 ? chooseQuestion(data) : lastSubmittedQuestion;
         latestQuestion = FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion);
@@ -7023,8 +7035,7 @@ public final class MainActivity extends Activity {
         });
         dialog.setContentView(R.layout.gpu_link_info);
         pcLabelStatic(dialog.getWindow().getDecorView(), new int[][]{
-                {R.id.info_forget_pc, R.string.forget_pc},
-                {R.id.info_replace_pc_steps, R.string.info_replace_pc_steps}});
+                {R.id.info_forget_pc, R.string.forget_pc}});
         pcLabelled(dialog.findViewById(R.id.info_pc_label_text), getString(R.string.pc));
         pcLabelled(dialog.findViewById(R.id.info_pc_id_label_text),
                 getString(R.string.info_pc_dynamic_id_label));
