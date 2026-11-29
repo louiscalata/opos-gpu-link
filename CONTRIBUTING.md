@@ -16,11 +16,12 @@ From the checkout root:
 
 ```sh
 python3 -B -m unittest discover -s companion -p 'test_*.py' -v
+python3 -B -m unittest discover -s tools -p 'test_*.py' -v
 ```
 
 ```sh
 cd phone-service
-PYTHONPATH=src python3 -B -m unittest tests.test_run_link tests.test_link_api tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_ai_page_web_status tests.test_computer_words -v
+PYTHONPATH=src python3 -B -m unittest tests.test_ai_answers_ended tests.test_ai_answers_sentences tests.test_ai_page_web_status tests.test_ai_stream_budget tests.test_app_control tests.test_computer_words tests.test_decode_gate_stop tests.test_gpu_link_display_label tests.test_gpu_link_fallback_name tests.test_gpu_link_label_reconfirm tests.test_gpu_link_label_rename tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_link_api tests.test_run_link tests.test_sec01_e2e -v
 ```
 
 ```sh
