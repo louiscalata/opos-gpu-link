@@ -88,7 +88,7 @@ class FallbackPlan:
         self.catalog = tuple(catalog)
         self.offline = offline
         self._failures: dict[tuple[str, str], int] = {}
-        self._swapped: dict[str, Model] = {}
+        self._swap_used: set[str] = set()
         self._status: dict[str, str] = {}
         self._refused: set[tuple[str, str]] = set()
         self._lock = threading.Lock()
@@ -97,20 +97,30 @@ class FallbackPlan:
         with self._lock:
             return self._failures.get((lane, question), 0)
 
-    def status(self, lane: str) -> str:
+    def status(self, lane: str, question: str | None = None) -> str:
         """``ready``, ``retry``, ``no_fallback``, ``swapped`` or ``fallback_failed``."""
         with self._lock:
+            if (lane, question) in self._refused:
+                return "fallback_failed"
             return self._status.get(lane, "ready")
 
     def refuses(self, lane: str, question: str) -> bool:
+        return self.status(lane, question) == "fallback_failed"
+
+    def adopted(self, lane: str) -> None:
         with self._lock:
-            return self._status.get(lane) == "fallback_failed" or (lane, question) in self._refused
+            self._status[lane] = "swapped"
+
+    def replacement_failed(self, lane: str, question: str, *, original_running: bool) -> None:
+        with self._lock:
+            self._refused.add((lane, question))
+            self._status[lane] = "ready" if original_running else "fallback_failed"
 
     def recovered(self, lane: str) -> None:
-        """The original serves again: new questions reach it, refused ones stay refused."""
+        """Reopen a restarted lane to new questions and keep failed questions refused."""
         with self._lock:
             if self._status.get(lane) == "fallback_failed":
-                self._status[lane] = "swapped"
+                self._status[lane] = "ready"
 
     def record_failure(self, lane: str, question: str, original: Model,
                        reason: str) -> tuple[Model, str] | None:
@@ -130,8 +140,9 @@ class FallbackPlan:
         with self._lock:
             key = lane, question
             self._failures[key] = count = self._failures.get(key, 0) + 1
-            if lane in self._swapped:
-                self._status[lane] = "fallback_failed"
+            if lane in self._swap_used:
+                if self._status.get(lane) == "swapped":
+                    self._status[lane] = "fallback_failed"
                 self._refused.add(key)
                 return None
             if count < 2:
@@ -151,8 +162,7 @@ class FallbackPlan:
             candidate = min(candidates, key=lambda m: (
                 _last_resort(m), not (family and _model_family(m) == family),
                 not m.available, -m.size, m.name.casefold()))
-            self._swapped[lane] = candidate
-            self._status[lane] = "swapped"
+            self._swap_used.add(lane)
             return candidate, f"{candidate.name} (fallback for {original.name})"
 
 # A watchdog owns process objects, never PID-only handles. No process discovery.

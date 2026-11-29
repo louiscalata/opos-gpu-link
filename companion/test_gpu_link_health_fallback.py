@@ -25,6 +25,7 @@ class FallbackTests(unittest.TestCase):
         self.assertEqual(replacement, self.small)
         self.assertEqual(label, "Qwen3 4B (fallback for Qwen3 8B)")
         self.assertEqual(plan.failure_count("g1", "q"), 2)
+        plan.adopted("g1")
         self.assertEqual(plan.status("g1"), "swapped")
 
     def test_first_failure_requests_retry(self):
@@ -50,6 +51,7 @@ class FallbackTests(unittest.TestCase):
     def test_failing_fallback_is_reported_without_reswap(self):
         plan = FallbackPlan([self.small, self.other, self.gemma])
         self.fail_twice(plan)
+        plan.adopted("g1")
         for question in ("q", "later"):
             for _ in range(3):
                 self.assertIsNone(plan.record_failure("g1", question, self.small, "crash"))
@@ -58,19 +60,21 @@ class FallbackTests(unittest.TestCase):
     def test_failed_fallback_launch_consumes_only_swap(self):
         plan = FallbackPlan([self.small, self.other])
         self.fail_twice(plan)
-        self.assertIsNone(plan.record_failure("g1", "q", self.large, "model_start"))
+        plan.replacement_failed("g1", "q", original_running=False)
         self.assertEqual(plan.status("g1"), "fallback_failed")
 
     def test_recovered_original_refuses_only_failed_questions(self):
         plan = FallbackPlan([self.small, self.other])
         self.fail_twice(plan)
-        plan.record_failure("g1", "q", self.small, "model_start")
+        plan.replacement_failed("g1", "q", original_running=False)
         self.assertTrue(plan.refuses("g1", "later"))
         plan.recovered("g1")
         self.assertTrue(plan.refuses("g1", "q"))
         self.assertFalse(plan.refuses("g1", "later"))
         self.assertIsNone(plan.record_failure("g1", "later", self.large, "crash"))
         self.assertTrue(plan.refuses("g1", "later"))
+        self.assertFalse(plan.refuses("g1", "third"))
+        self.assertEqual(plan.status("g1"), "ready")
 
     def test_recovered_leaves_unfailed_lane_alone(self):
         plan = FallbackPlan([self.small])

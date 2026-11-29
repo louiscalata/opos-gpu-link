@@ -819,6 +819,15 @@ def display_model_label(name: str) -> str:
     return name
 
 
+def _fallback_label_part(label: str) -> str:
+    if len(label) <= 23:
+        return label
+    prefix = label[:20]
+    if not label[20].isspace():
+        prefix = prefix.rpartition(" ")[0] or prefix
+    return prefix.rstrip() + "..."
+
+
 def display_maker(name: str, maker: str) -> str:
     """Show the agreed maker without changing model selection metadata."""
     shown = display_model_label(name)
@@ -2877,7 +2886,7 @@ class Runtime:
                 return None
             attempt = lane_id, job.get("lease"), job["question"]
             if attempt in self.failure_attempts:
-                return self.fallback_plan.status(lane_id)
+                return self.fallback_plan.status(lane_id, job["question"])
             self.failure_attempts.add(attempt)
             offer = self.fallback_plan.record_failure(lane_id, job["question"], self.models[lane_id], reason)
             if offer is not None:
@@ -2887,14 +2896,15 @@ class Runtime:
                                           name="opos-model-fallback", daemon=True)
                 self.fallback_threads.append(thread)
                 thread.start()
-            return self.fallback_plan.status(lane_id)
+            return self.fallback_plan.status(lane_id, job["question"])
 
     def _fallback(self, lane_id, question, candidate):
         if self.stopping.is_set():
             with self.state_lock:
                 self.pending.discard(lane_id)
             return
-        key_file = new_server = new_pid = released = None
+        key_file = new_server = new_pid = released = server = old = None
+        file_check = False
         try:
             with self.lock:
                 server = next(s for s in self.servers if s.alias == lane_id)
@@ -2902,6 +2912,7 @@ class Runtime:
                 original = self.models[lane_id]
                 if not self._owns(server, old):
                     raise ValueError("Refusing an unowned fallback target")
+            file_check = True
             row = self.catalog_entries[candidate.name]
             allow_download = not (self.args.no_download or is_offline())
             path = candidate.path
@@ -2910,6 +2921,7 @@ class Runtime:
             if (not path.is_file() or path.stat().st_size != candidate.size
                     or not verified_file(path, candidate.sha256)):
                 raise RuntimeError("Fallback file is missing or unverified")
+            file_check = False
             with self.lock:
                 if self.stopping.is_set():
                     raise RuntimeError("Runtime stopping")
@@ -2938,7 +2950,8 @@ class Runtime:
                           process=child, pid=child.pid)
             shown = display_model_label(candidate.name)
             fallback_label = (shown if shown != candidate.name else
-                              f"{candidate.name[:23]} (fallback for {display_model_label(original.name)[:23]})")
+                              f"{_fallback_label_part(shown)} (fallback for "
+                              f"{_fallback_label_part(display_model_label(original.name))})")
             maker = display_maker(candidate.name, maker_of(candidate.name))
             with self.state_lock:
                 lane = next(lane for lane in self.lanes if lane["id"] == lane_id)
@@ -2952,6 +2965,7 @@ class Runtime:
                 self.launches[server.port] = record
                 new_server = None
             with self.state_lock:
+                self.fallback_plan.adopted(lane_id)
                 self.models[lane_id] = candidate
                 replaced = lane.get("label")
                 lane.update(label=fallback_label, maker=maker, size_mb=candidate.size >> 20, on_gpu=None)
@@ -2966,19 +2980,22 @@ class Runtime:
         except (OSError, ValueError, RuntimeError, KeyError, StopIteration, subprocess.SubprocessError):
             if new_server is not None:
                 self._cleanup_child(new_server, new_pid)
-            self.fallback_plan.record_failure(lane_id, question, candidate, "model_start")
             event = {"lane": lane_id, "status": "fallback_failed", "revision": self.revision}
-            if released is not None:
-                try:
-                    with self.lock:
+            if file_check:
+                event["reason"] = "file"
+            try:
+                with self.lock:
+                    running = (not self.stopping.is_set() and old is not None
+                               and self._owns(server, old) and server.process.poll() is None)
+                    self.fallback_plan.replacement_failed(lane_id, question, original_running=running)
+                    if released is not None:
                         server.process, server.launch = released.process, old
                         if not self.stopping.is_set():
                             self.watchdog.restore(released)
-                            self._notify(event)
-                            return
-                except ValueError:
-                    self._notify({"lane": lane_id, "status": "supervisor_error", "revision": self.revision})
-            self._notify(event)
+                    self._notify(event)
+            except ValueError:
+                self._notify(event)
+                self._notify(dict(event, status="supervisor_error", reason="restore"))
         finally:
             if key_file is not None:
                 shutil.rmtree(key_file.parent, ignore_errors=True)

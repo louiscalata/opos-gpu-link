@@ -1254,6 +1254,10 @@ def runtime_event_line(event: dict) -> str | None:
     model = event.get("model")
     if not (isinstance(model, str) and proto.valid_model_label(model)):
         model = None
+    if event.get("status") == "fallback_failed" and event.get("reason") == "file":
+        return "Error: The replacement model file is missing or could not be verified."
+    if event.get("status") == "supervisor_error" and event.get("reason") == "restore":
+        return "Error: The original model server could not be put back under supervision."
     named = {
         "restart_pending": "Model server for {} stopped. Restarting it.",
         "restarted": "Model server for {} restarted.",
