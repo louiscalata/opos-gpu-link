@@ -570,6 +570,7 @@ public final class MainActivity extends Activity {
         compactLayout = layoutMode == CoverScreenPolicy.Mode.COMPACT || coverMode;
         typography.useCover(coverMode);
         typography.defaults(screen);
+        for (Button laneRetry : laneRetryButtons.values()) applyLaneRetryMetrics(laneRetry);
         applyComposerRowHeight(false);
         applyDeviceBandMode();
         if (landscapeLayout) {
@@ -4842,10 +4843,20 @@ public final class MainActivity extends Activity {
         return true;
     }
 
+
+    /** Cover Retry sizing depends on coverMode, which is set after setupNewspaper(). */
+    private void applyLaneRetryMetrics(Button button) {
+        typography.retry(button);
+        int verticalPadding = dp(CoverScreenPolicy.laneRetryVerticalPaddingDp(coverMode));
+        button.setPadding(dp(Space.S), verticalPadding, dp(Space.S), verticalPadding);
+        int minHeight = dp(CoverScreenPolicy.laneRetryMinHeightDp(coverMode));
+        button.setMinHeight(minHeight);
+        button.setMinimumHeight(minHeight);
+    }
+
     private void addLaneRetryButton(String pane, LinearLayout card, View stateRow) {
         Button button = outlineButton(getString(R.string.lane_retry)); // 0.5dp dark-gray frame
-        typography.retry(button);
-        button.setPadding(dp(Space.S), 0, dp(Space.S), 0);
+        applyLaneRetryMetrics(button);
         button.setSingleLine(false);
         button.setEllipsize(null);
         button.setVisibility(View.GONE);

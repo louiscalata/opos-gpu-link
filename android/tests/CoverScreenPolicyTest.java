@@ -17,6 +17,7 @@ public final class CoverScreenPolicyTest {
         stability();
         labels();
         sizes();
+        retrySizes();
         space();
         System.out.println("CoverScreenPolicyTest: OK");
     }
@@ -179,6 +180,14 @@ public final class CoverScreenPolicyTest {
         eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 32, false, true));
         eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 32, true, false));
         eq(0, CoverScreenPolicy.keepHeadlineVisible(-4, 32, true, true));
+    }
+
+    private static void retrySizes() {
+        for (CoverScreenPolicy.Mode mode : CoverScreenPolicy.Mode.values()) {
+            boolean cover = CoverScreenPolicy.cover(mode);
+            eq(cover ? 12 : 8, CoverScreenPolicy.laneRetryVerticalPaddingDp(cover));
+            eq(cover ? 52 : 48, CoverScreenPolicy.laneRetryMinHeightDp(cover));
+        }
     }
 
     private static void space() {
