@@ -363,6 +363,10 @@ class CompanionError(Exception):
     """A safe diagnostic that never includes a secret or subprocess output."""
 
 
+class ForwardOwnershipError(CompanionError):
+    """The adb forward could not be verified as a local listener owned by adb."""
+
+
 class RetryLater(CompanionError):
     """A transport fault that should be retried while the phone is present.
 
@@ -636,13 +640,11 @@ class AdbBridge:
                         raise RetryLater("Waiting to clean up a reserved local port")
                     continue
                 if not self.owner_checker(port, self.adb):
-                    raise CompanionError(
-                        "Could not verify that the adb forward is a loopback listener "
-                        "owned by the selected adb executable. "
-                        "This is a visible setup failure, not a queued computer answer. "
-                        "If an adb server is already running, start GPU Link again so "
-                        "it can detect that server's executable, or pass --adb pointing "
-                        "at it. If inspection tools are unavailable, install them and retry."
+                    raise ForwardOwnershipError(
+                        "Could not verify that the selected adb executable owns the forward "
+                        "and listens only on this computer. "
+                        "Check for lsof on Mac or Linux, or PowerShell on Windows. "
+                        "Restart GPU Link or use --adb with the running server's adb executable."
                     )
                 self.port, self.provisional_port = port, None
                 return port
@@ -1157,6 +1159,7 @@ def join_within(threads, budget, skip=None, clock=time.monotonic):
         thread.join(max(0.0, deadline - clock()))
 
 
+USB_LINK_UNVERIFIED = "Could not verify the USB link. Retrying. Reconnect the phone if unplugged."
 MODEL_SERVER_UNAVAILABLE = "Error: Model server unavailable. Start it; GPU Link will retry."
 PHONE_PAUSED = "Phone paused. Replug or allow USB access to resume."
 RECOVERED_STATUSES = frozenset({"restarted", "fallback"})  # the runtime's own recovery proof
@@ -1191,6 +1194,8 @@ def presenter_error(error: Exception) -> str:
         return "Error: GPU Link stopped. Restart it, then retry."
     if message.startswith("Error:"):
         return message
+    if isinstance(error, ForwardOwnershipError):
+        return f"Error: {message}"
     if "already running for this phone" in message:
         return "Error: GPU Link is already running for this phone. Stop the other copy, then retry."
     if "More than one authorized USB phone" in message:
@@ -1348,7 +1353,7 @@ class Companion:
         if self.headless:
             return False  # A headless transient grant cannot silently renew.
         if not self.link_present():
-            return False
+            raise RetryLater(USB_LINK_UNVERIFIED)
         noun = computer_noun()
         top = self.tk.Toplevel(self.root)
         top.title(f"Let this phone use your {noun}'s GPU?")
@@ -1372,18 +1377,20 @@ class Companion:
                       "Unplug to pause. Access ends after 2 minutes unplugged or when you choose Stop GPU Link.",
                       fonts["small"], color=DIALOG_SECONDARY).pack(
                           padx=24, pady=(8, 14), anchor="w")
-        choice = {"allowed": False}
+        choice = {"allowed": False, "link_lost": False}
         unblock = self.clock() + 0.7
         lifetime = _DialogLifetime(top)
 
         def finish(allowed=False):
             if lifetime.closed or (allowed and self.clock() < unblock):
                 return
-            choice["allowed"] = allowed and self.link_present()
+            choice["link_lost"] = allowed and not self.link_present()
+            choice["allowed"] = allowed
             lifetime.close()
 
         def still_attached():
             if not self.link_present():
+                choice["link_lost"] = True
                 lifetime.close()
             else:
                 lifetime.after(1000, still_attached)
@@ -1406,23 +1413,35 @@ class Companion:
         lifetime.after(700, lambda: allow.configure(state="normal"))
         lifetime.after(1000, still_attached)
         self.root.wait_window(top)
+        if choice["link_lost"]:
+            raise RetryLater(USB_LINK_UNVERIFIED)
         return choice["allowed"]
 
     def wait_for_phone_allow(self, pc: PC) -> bool:
         code = proto.code(pc.label, pc.key)
         deadline = self.clock() + 60
+
+        def approved() -> bool:
+            try:
+                return authenticated_idle(pc)
+            except (OSError, ToolError, CompanionError):
+                return False
+
         if self.headless:
             self.status.set(f"Compare code {code[:3]} {code[3:]} on the phone. Tap Allow there.")
             while self.running and self.clock() < deadline:
                 if not self.link_present():
-                    return False
-                try:
-                    if authenticated_idle(pc):
-                        return self.running and self.clock() < deadline and self.link_present()
-                except (OSError, ToolError, CompanionError):
-                    pass
+                    raise RetryLater(USB_LINK_UNVERIFIED)
+                if approved():
+                    if not self.running or self.clock() >= deadline:
+                        break
+                    if not self.link_present():
+                        raise RetryLater(USB_LINK_UNVERIFIED)
+                    return True
                 self.wake.wait(min(1, max(0, deadline - self.clock())))
                 self.wake.clear()
+            if self.running and not self.link_present():
+                raise RetryLater(USB_LINK_UNVERIFIED)
             return False
         top = self.tk.Toplevel(self.root)
         noun = computer_noun()
@@ -1449,17 +1468,18 @@ class Companion:
         note = _dialog_label(self.tk, top, f"On the phone, tap Allow this {noun}.",
                              fonts["small"], color=DIALOG_SECONDARY)
         note.pack(padx=24, pady=(0, 14), anchor="w")
-        accepted = {"yes": False}
+        accepted = False
+        link_lost = False
         lifetime = _DialogLifetime(top)
 
         def close():
             lifetime.close()
 
         def probe():
+            nonlocal accepted, link_lost
             if not self.link_present():
-                note.configure(text="Error: Phone not ready. Check the cable and USB access.", fg=DIALOG_ERROR)
-                countdown.configure(text="")
-                lifetime.after(5000, close)
+                link_lost = True
+                close()
                 return
             if self.clock() >= deadline:
                 note.configure(text="Error: Pairing expired. Wait for a new code on the phone.",
@@ -1468,13 +1488,12 @@ class Companion:
                 lifetime.after(5000, close)
                 return
             countdown.configure(text=f"{max(1, int(deadline - self.clock() + 0.999))} s left")
-            try:
-                if authenticated_idle(pc):
-                    accepted["yes"] = self.running and self.clock() < deadline and self.link_present()
-                    close()
-                    return
-            except (OSError, ToolError, CompanionError):
-                pass
+            if approved():
+                if self.running and self.clock() < deadline:
+                    link_lost = not self.link_present()
+                    accepted = not link_lost
+                close()
+                return
             lifetime.after(1000, probe)
 
         deny = _dialog_button(self.tk, top, "Not now", fonts["small"], command=close)
@@ -1485,7 +1504,9 @@ class Companion:
         top.protocol("WM_DELETE_WINDOW", close)
         lifetime.after(750, probe)
         self.root.wait_window(top)
-        return accepted["yes"]
+        if link_lost:
+            raise RetryLater(USB_LINK_UNVERIFIED)
+        return accepted
 
     def link_present(self) -> bool:
         try:
@@ -2041,7 +2062,7 @@ class Companion:
             launch_failed = open_models_screen()
             self.ensure_permission()
         if not self.link_present():
-            raise RetryLater("USB link lost during pairing. Replug to retry.")
+            raise RetryLater(USB_LINK_UNVERIFIED)
         self.session_pc = pc
         self.session_launch_failed = launch_failed
         if not model_server_listening(self.args.server):
