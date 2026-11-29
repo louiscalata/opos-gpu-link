@@ -26,7 +26,7 @@ import urllib.request
 from pathlib import Path
 
 import gpu_link_autosetup as a
-from gpu_link_e2e import stop_runtime
+from gpu_link_e2e import remove_receipt, stop_runtime
 
 HERE = Path(__file__).resolve().parent
 PROTECTED_PORTS = {1234, 1235, 1236, 1237, 8765, 8767, 11434, 41484, 56795, 56740, 24001}
@@ -160,23 +160,22 @@ def stop_launcher(proc, restarted_pid, out):
     except (OSError, subprocess.TimeoutExpired) as error:
         out["teardown_error"] = type(error).__name__
     try:
-        if launcher_group_stopped(proc.pid):
-            if restarted_pid is not None:
-                out["restarted_server_exited"] = True
-            return
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except PermissionError:
-            if sys.platform != "darwin":
-                raise
-            proc.wait(5)
-            if not launcher_group_stopped(proc.pid):
-                raise
-            if restarted_pid is not None:
-                out["restarted_server_exited"] = True
-            return
-        out["forced_cleanup"] = True
-        proc.wait(5)
+        stopped = launcher_group_stopped(proc.pid)
+        if not stopped:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except PermissionError:
+                if sys.platform != "darwin":
+                    raise
+                proc.wait(5)
+                stopped = launcher_group_stopped(proc.pid)
+                if not stopped:
+                    raise
+            else:
+                out["forced_cleanup"] = True
+                proc.wait(5)
+        if stopped and restarted_pid is not None:
+            out["restarted_server_exited"] = True
     except ProcessLookupError:
         pass
     except (OSError, subprocess.SubprocessError) as error:
@@ -243,7 +242,7 @@ def part_b(args) -> dict:
 def main(argv=None) -> int:
     args = a.arguments(argv)
     out_path = args.receipt or Path("crash-e2e.json")
-    out_path.unlink(missing_ok=True)
+    remove_receipt(out_path)
     receipt = {"started": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "listeners_before": listeners()}
     receipt["A"] = part_a(args)
     time.sleep(2)

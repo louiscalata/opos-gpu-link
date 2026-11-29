@@ -22,37 +22,53 @@ def runtime(**fields):
     return Mock(spec_set=e2e.a.Runtime(), **fields)
 
 
+PREVIOUS_RECEIPT = '{"started": "earlier run", "pass": true}'
+
+
 class RuntimeReceiptTests(unittest.TestCase):
     def test_planning_failure_removes_previous_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "receipt.json"
-            path.write_text('{"pass": true}')
+            path.write_text(PREVIOUS_RECEIPT)
             with patch.object(e2e.a, "plan", side_effect=RuntimeError("planning failed")):
                 with self.assertRaisesRegex(RuntimeError, "planning failed"):
                     e2e.run(SimpleNamespace(receipt=path))
             self.assertFalse(path.exists())
 
-    def test_shutdown_result_replaces_previous_receipt(self):
+    def test_receipt_path_holding_another_file_is_kept(self):
+        for content in (b"GGUF\x03\x00", b'{"pass": true}', b"[]"):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "model.gguf"
+                path.write_bytes(content)
+                with patch.object(e2e.a, "plan") as plan:
+                    with self.assertRaisesRegex(SystemExit, "not a GPU Link receipt"):
+                        e2e.run(SimpleNamespace(receipt=path))
+                plan.assert_not_called()
+                self.assertEqual(path.read_bytes(), content)
+
+    def test_vram_policy_decides_runtime_receipt(self):
         baseline = 100
-        for backend, vendor, integrated, exit_code, stop_error, before, after_stop, released, expected in (
-            ("cuda", "NVIDIA", False, 0, None, baseline, baseline + 50, True, True),
-            ("cuda", "NVIDIA", False, None, None, baseline, 120, True, False),
-            ("cuda", "NVIDIA", False, 0, OSError("stop failed"), baseline, 120, True, False),
-            ("cuda", "NVIDIA", False, 0, None, baseline, None, False, False),
-            ("vulkan", "AMD", False, 0, None, None, 120, False, False),
-            ("vulkan", "AMD", False, 0, None, baseline, baseline + 51, False, False),
-            ("vulkan", "AMD", True, 0, None, baseline, baseline + 300, True, True),
-            ("vulkan", "AMD", True, 0, None, baseline, baseline + 301, False, False),
-            ("vulkan", "Intel", True, 0, None, None, None, False, True),
-            ("metal", "Apple", True, 0, None, None, None, False, True),
-            ("metal", "Apple", True, None, None, None, None, False, False),
-            ("cpu", None, False, 0, None, None, None, False, True),
+        for backend, vendor, integrated, system, exit_code, stop_error, before, after_stop, released, expected in (
+            ("cuda", "NVIDIA", False, "Linux", 0, None, baseline, baseline + 50, True, True),
+            ("cuda", "NVIDIA", False, "Linux", None, None, baseline, 120, True, False),
+            ("cuda", "NVIDIA", False, "Linux", 0, OSError("stop failed"), baseline, 120, True, False),
+            ("cuda", "NVIDIA", False, "Linux", 0, None, baseline, None, None, False),
+            ("vulkan", "AMD", False, "Linux", 0, None, None, 120, None, False),
+            ("vulkan", "AMD", False, "Linux", 0, None, baseline, baseline + 51, False, False),
+            ("vulkan", "AMD", True, "Linux", 0, None, baseline, baseline + 300, True, True),
+            ("vulkan", "AMD", True, "Linux", 0, None, baseline, baseline + 301, False, False),
+            ("vulkan", "Intel", True, "Linux", 0, None, None, None, None, True),
+            ("vulkan", "Intel", True, "Windows", 0, None, None, None, None, False),
+            ("metal", "Apple", True, "Darwin", 0, None, None, None, None, True),
+            ("metal", "Apple", True, "Darwin", None, None, None, None, None, False),
+            ("cpu", None, False, "Linux", 0, None, None, None, None, True),
         ):
-            with self.subTest(backend=backend, vendor=vendor, integrated=integrated, exit_code=exit_code, stop_error=stop_error,
-                              before=before, after_stop=after_stop), \
+            with self.subTest(backend=backend, vendor=vendor, integrated=integrated, system=system, exit_code=exit_code,
+                              stop_error=stop_error, before=before, after_stop=after_stop, released=released,
+                              expected=expected), \
                  tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "receipt.json"
-                path.write_text('{"pass": true}')
+                path.write_text(PREVIOUS_RECEIPT)
                 log = path.with_suffix(".log")
                 log.touch()
                 rt = runtime(servers=[server(0, log_path=log, alias="fixture")],
@@ -68,14 +84,12 @@ class RuntimeReceiptTests(unittest.TestCase):
                 rt.stop.side_effect = stop
                 gpu = {"backend": backend, "vendor": vendor, "integrated": integrated}
                 info = dict(gpu=gpu, model={}, extras={}, runtime={})
-                measurement = (patch.object(e2e, "gpu_used_mb", side_effect=[before, 500, after_stop])
-                               if before is not None or after_stop is not None else contextlib.nullcontext())
                 with patch.multiple(e2e.a, plan=Mock(return_value=info), hide_nvidia=Mock(return_value=False),
                                     start_runtime=Mock(return_value=rt), companion_args=Mock(return_value=[])), \
                      patch("opos_gpu_link.arguments", return_value=SimpleNamespace(extra_models=[], model_servers={})), \
                      patch.object(e2e, "security_checks", return_value={"pass": True}), \
-                     patch.object(e2e.platform, "system", return_value="Darwin" if backend == "metal" else "Linux"), \
-                     measurement, \
+                     patch.object(e2e.platform, "system", return_value=system), \
+                     patch.object(e2e, "gpu_used_mb", side_effect=[before, 500, after_stop]), \
                      patch.object(e2e.time, "sleep") as sleep, \
                      contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(e2e.run(SimpleNamespace(receipt=path)), 0 if expected else 1)
@@ -258,7 +272,7 @@ class CrashReceiptTests(unittest.TestCase):
     def test_part_b_failure_removes_previous_crash_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "receipt.json"
-            path.write_text('{"pass": true}')
+            path.write_text(PREVIOUS_RECEIPT)
             with patch.object(crash.a, "arguments", return_value=SimpleNamespace(receipt=path)), \
                  patch.object(crash, "listeners", return_value=[]), \
                  patch.object(crash, "part_a", return_value={"pass": True}), \
@@ -267,6 +281,17 @@ class CrashReceiptTests(unittest.TestCase):
                 with self.assertRaisesRegex(OSError, "launch failed"):
                     crash.main([])
             self.assertFalse(path.exists())
+
+    def test_crash_receipt_path_holding_another_file_is_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.gguf"
+            path.write_bytes(b"GGUF\x03\x00")
+            with patch.object(crash.a, "arguments", return_value=SimpleNamespace(receipt=path)), \
+                 patch.object(crash, "part_a") as part_a:
+                with self.assertRaisesRegex(SystemExit, "not a GPU Link receipt"):
+                    crash.main([])
+            part_a.assert_not_called()
+            self.assertEqual(path.read_bytes(), b"GGUF\x03\x00")
 
     def test_restart_passes_only_after_clean_launcher_and_child_exit(self):
         for wait_result, child_exited, expected in (
