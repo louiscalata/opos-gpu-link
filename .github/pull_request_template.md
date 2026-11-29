@@ -14,7 +14,7 @@
      Edge cases you did not test, how likely they are, and the risk. -->
 
 ## Screenshots
-<!-- UI changes: before and after. Backend changes: a short command output. Delete if not relevant. -->
+<!-- UI changes: before and after. No UI change: write "No visual change." -->
 
 ## Anything else?
 <!-- Remaining work or other approaches you considered. -->

@@ -483,10 +483,14 @@ class ActionTests(Base):
         self.assertEqual((status, data["gpu"]["link"]["pc"]["label"]), (200, other.label))
         return data["gpu"]["link"]["pc"]["id"], other
 
+    def delete_state_files(self):
+        self.link.close()
+        (self.root / "state" / "gpu-link-pc.json").unlink()
+        self.file.unlink()
+
     def test_first_pairing_by_another_app_locks_the_owner_out(self):
         api = self.api()
         ident, other = self.pair_from_another_app(api)
-        self.clock.advance(61)  # past the enrol rate limit
         self.assertEqual(self.pc.enrol().status, 409)
         for body in ({"action": "forget", "expect": ident}, {"action": "reopen"}):
             with self.subTest(body=body):
@@ -506,9 +510,7 @@ class ActionTests(Base):
     def test_owner_recovers_from_another_apps_pairing_by_deleting_the_state_files(self):
         api = self.api()
         self.pair_from_another_app(api)
-        self.link.close()
-        (self.root / "state" / "gpu-link-pc.json").unlink()
-        self.file.unlink()
+        self.delete_state_files()
         self.link = self.service()
         self.pc.link = self.link
         self.assertEqual(self.pc.hello().status, 200)
@@ -519,9 +521,7 @@ class ActionTests(Base):
     def test_another_app_can_pair_again_after_state_file_recovery(self):
         api = self.api()
         _, other = self.pair_from_another_app(api)
-        self.link.close()
-        (self.root / "state" / "gpu-link-pc.json").unlink()
-        self.file.unlink()
+        self.delete_state_files()
         self.link = self.service()
         other.link = self.link
         self.pc.link = self.link
@@ -533,9 +533,7 @@ class ActionTests(Base):
     def test_strict_state_file_recovery_needs_a_temporary_override(self):
         api = self.api()
         self.pair_from_another_app(api)
-        self.link.close()
-        (self.root / "state" / "gpu-link-pc.json").unlink()
-        self.file.unlink()
+        self.delete_state_files()
         self.link = self.service(strict_first_pair=True)
         self.pc.link = self.link
         self.assertEqual(self.pc.enrol().status, 202)
