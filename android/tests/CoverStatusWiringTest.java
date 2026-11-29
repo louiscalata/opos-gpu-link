@@ -29,12 +29,24 @@ public final class CoverStatusWiringTest {
             throw new AssertionError("Cover text height depends on a previous view layout");
         }
         require(cover, "addOnGlobalLayoutListener(this::fitCoverAnswer)");
+        String fit = between(source, "private void fitCoverAnswer()",
+                "private void syncErrorVisibility()");
+        require(fit, "coverTextLayout(answer, Integer.MAX_VALUE)");
+        require(fit, "layout.getBottomPadding()");
+        if (fit.contains("getLineHeight()")) {
+            throw new AssertionError("Cover answer fit ignores the rendered line heights");
+        }
 
-        String headline = between(source, "if (TextUtils.isEmpty(latestQuestion)) {",
-                "renderAnswers();");
-        if (headline.indexOf("question.setVisibility(View.VISIBLE)")
-                > headline.indexOf("setQuestionHeadline(question")) {
-            throw new AssertionError("A first question is hidden when the cover rests at it");
+        String headline = between(source, "private void setQuestionHeadline(",
+                "private int questionSizeSp(");
+        require(headline, "if (view == question) coverRestPending = coverMode;");
+        String restore = between(source, "private void restorePageAnchor(",
+                "private void plainArticle(");
+        require(restore, "boolean newQuestion = coverRestPending;");
+        require(restore, "coverRestPending = false;");
+        require(restore, "coverMode, headlineShown, newQuestion)");
+        if (headline.contains(".post(") || headline.contains("scrollTo(")) {
+            throw new AssertionError("A second scroll can race the anchor restore on a new question");
         }
         System.out.println("CoverStatusWiringTest: OK");
     }

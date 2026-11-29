@@ -49,10 +49,9 @@ public final class NotesSheetTest {
         check(NotesSheet.tabInSummaryRow(true, false));
         check(NotesSheet.tabInSummaryRow(false, true));
         check(!NotesSheet.tabInSummaryRow(false, false));
-        boolean cover = CoverScreenPolicy.cover(CoverScreenPolicy.select(374, 360, 1));
-        boolean wide = CoverScreenPolicy.select(374, 360, 1) == CoverScreenPolicy.Mode.WIDE;
-        equal(0, NotesSheet.collapsedTabHeightPx(NotesSheet.tabInSummaryRow(cover, wide), 72, 48));
-        equal(48, NotesSheet.summaryMaxDp(NotesSheet.tabInSummaryRow(cover, wide), false));
+        equal(0, NotesSheet.collapsedTabHeightPx(NotesSheet.tabInSummaryRow(true, false), 72, 48));
+        equal(48, NotesSheet.summaryMaxDp(NotesSheet.tabInSummaryRow(true, false), false));
+        equal(NotesSheet.TAB_TOUCH_DP, NotesSheet.SUMMARY_WIDE_DP);
         check(NotesSheet.summaryOpensFullPage(false));
         check(!NotesSheet.summaryOpensFullPage(true));
         equal(48, NotesSheet.summaryMinDp(true));

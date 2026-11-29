@@ -52,8 +52,8 @@ final class NotesSheet {
         return cover || wide;
     }
 
-    static int summaryMaxDp(boolean row, boolean expanded) {
-        return row && !expanded ? SUMMARY_WIDE_DP : SUMMARY_MAX_INNER_DP;
+    static int summaryMaxDp(boolean tabInRow, boolean expanded) {
+        return tabInRow && !expanded ? SUMMARY_WIDE_DP : SUMMARY_MAX_INNER_DP;
     }
 
     /** Wide layout expands in place; portrait and the cover open the full report. */
@@ -61,13 +61,13 @@ final class NotesSheet {
         return !wide;
     }
 
-    static int summaryMinDp(boolean wide) {
-        return wide ? SUMMARY_WIDE_DP : SUMMARY_MIN_DP;
+    static int summaryMinDp(boolean tabInRow) {
+        return tabInRow ? SUMMARY_WIDE_DP : SUMMARY_MIN_DP;
     }
 
     /** Use the laid-out tab row when large text makes it taller than its touch floor. */
-    static int collapsedTabHeightPx(boolean wide, int measuredPx, int floorPx) {
-        return wide ? 0 : Math.max(Math.max(0, floorPx), measuredPx);
+    static int collapsedTabHeightPx(boolean tabInRow, int measuredPx, int floorPx) {
+        return tabInRow ? 0 : Math.max(Math.max(0, floorPx), measuredPx);
     }
 
     static int summaryHeight(int measuredPx, int minPx, int maxPx) {

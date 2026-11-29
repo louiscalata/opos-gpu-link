@@ -341,6 +341,8 @@ public final class MainActivity extends Activity {
     private CoverScreenPolicy.Mode layoutMode = CoverScreenPolicy.Mode.FULL;
     private boolean coverMode;
     private List<String> coverShown = new ArrayList<>();
+    /** A new cover question: the next page-anchor restore rests at its headline. */
+    private boolean coverRestPending;
     /** Lane cards mounted by the last arrangeArticles(): the cover's pick or the inner page. */
     private final List<String> mountedPanes = new ArrayList<>();
     private TextView coverMore;
@@ -730,21 +732,25 @@ public final class MainActivity extends Activity {
     }
 
     private int coverTextHeight(TextView view, int maxLines) {
-        CharSequence text = view.getText();
-        if (TextUtils.isEmpty(text)) {
+        if (TextUtils.isEmpty(view.getText())) {
             return view.getLineHeight() + view.getPaddingTop() + view.getPaddingBottom();
         }
+        return coverTextLayout(view, maxLines).getHeight()
+                + view.getPaddingTop() + view.getPaddingBottom();
+    }
+
+    private StaticLayout coverTextLayout(TextView view, int maxLines) {
+        CharSequence text = view.getText();
         int width = view.getWidth() > 0 ? view.getWidth()
                 : screen.getWidth() - screen.getPaddingLeft() - screen.getPaddingRight();
         int textWidth = Math.max(1, width - view.getPaddingLeft() - view.getPaddingRight());
-        StaticLayout lines = StaticLayout.Builder.obtain(text, 0, text.length(),
-                view.getPaint(), textWidth)
+        return StaticLayout.Builder.obtain(text, 0, text.length(), view.getPaint(), textWidth)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setIncludePad(view.getIncludeFontPadding())
                 .setLineSpacing(view.getLineSpacingExtra(), view.getLineSpacingMultiplier())
+                .setUseLineSpacingFromFallbacks(view.isFallbackLineSpacing())
                 .setMaxLines(maxLines)
                 .build();
-        return lines.getHeight() + view.getPaddingTop() + view.getPaddingBottom();
     }
 
     private void reserveCoverActionRow(int rowHeight) {
@@ -2421,8 +2427,8 @@ public final class MainActivity extends Activity {
             setIfChanged(question, "");
             question.setVisibility(View.GONE);
         } else {
-            question.setVisibility(View.VISIBLE);
             setQuestionHeadline(question, getString(R.string.you_asked, latestQuestion));
+            question.setVisibility(View.VISIBLE);
             if (!displayPinned) {
                 displayedPanes.clear();
                 displayedPanes.addAll(paneOrder);
@@ -3170,6 +3176,8 @@ public final class MainActivity extends Activity {
 
     private void restorePageAnchor(PageAnchor anchor) {
         if (anchor == null || resultsScroll == null) return;
+        boolean newQuestion = coverRestPending;
+        coverRestPending = false;
         Runnable apply = () -> {
             int[] newTops = pageCardEdges(false);
             if (newTops.length == 0) return;
@@ -3183,7 +3191,7 @@ public final class MainActivity extends Activity {
                     && !TextUtils.isEmpty(question.getText());
             int headlineTop = headlineShown ? yInScrollContent(question) : 0;
             next = CoverScreenPolicy.keepHeadlineVisible(next, anchor.scrollY, headlineTop,
-                    coverMode, headlineShown);
+                    coverMode, headlineShown, newQuestion);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
         };
@@ -4521,7 +4529,7 @@ public final class MainActivity extends Activity {
         view.setTextColor(themeColor(R.color.newspaper_ink));
         view.setText(styled);
         applyQuestionLayout(view);
-        if (view == question) restCoverAtHeadline();
+        if (view == question) coverRestPending = coverMode;
     }
 
     private int questionSizeSp() {
@@ -4624,35 +4632,31 @@ public final class MainActivity extends Activity {
         return Math.max(1, layout.getLineCount());
     }
 
-    /** A new question on the cover rests with its headline at the top and the lead card under it. */
-    private void restCoverAtHeadline() {
-        if (!coverMode || resultsScroll == null || question == null) return;
-        if (question.getVisibility() != View.VISIBLE || TextUtils.isEmpty(question.getText())) return;
-        resultsScroll.post(() -> {
-            resultsScroll.scrollTo(0, Math.max(0, yInScrollContent(question)));
-            setHeaderCollapse(resultsScroll.getScrollY());
-        });
-    }
-
     /** The lead card's answer shows the whole lines that fit above the dock on the cover. */
     private void fitCoverAnswer() {
-        if (coverShown.isEmpty()) return;
+        if (coverShown.isEmpty() || resultsScroll.getHeight() == 0) return;
         PaneViews lead = paneViews.get(coverShown.get(0));
         if (lead == null) return;
+        TextView answer = lead.answer;
         boolean headlineShown = question.getVisibility() == View.VISIBLE
                 && !TextUtils.isEmpty(question.getText());
         int restTop = headlineShown ? yInScrollContent(question) : 0;
-        int answerTop = yInScrollContent(lead.answer);
-        int lines = CoverScreenPolicy.answerLines(
-                resultsScroll.getHeight() - resultsScroll.getPaddingTop()
-                        - resultsScroll.getPaddingBottom(),
-                answerTop - restTop,
-                yInScrollContent(answers) + answers.getHeight() - answerTop
-                        - lead.answer.getHeight(),
-                lead.answer.getLineHeight());
-        if (lead.answer.getMaxLines() == lines) return;
-        lead.answer.setMaxLines(lines);
-        lead.answer.setEllipsize(TextUtils.TruncateAt.END);
+        int answerTop = yInScrollContent(answer);
+        int belowAnswer = yInScrollContent(answers) + answers.getHeight()
+                - answerTop - answer.getHeight();
+        int room = resultsScroll.getHeight() - resultsScroll.getPaddingTop()
+                - resultsScroll.getPaddingBottom() - (answerTop - restTop) - belowAnswer
+                - answer.getCompoundPaddingTop() - answer.getCompoundPaddingBottom();
+        StaticLayout layout = coverTextLayout(answer, Integer.MAX_VALUE);
+        int last = layout.getLineCount() - 1;
+        int[] bottoms = new int[last + 1];
+        for (int i = 0; i <= last; i++) {
+            bottoms[i] = layout.getLineBottom(i) + (i < last ? layout.getBottomPadding() : 0);
+        }
+        int lines = CoverScreenPolicy.answerLines(room, bottoms);
+        if (answer.getMaxLines() == lines) return;
+        answer.setMaxLines(lines);
+        answer.setEllipsize(TextUtils.TruncateAt.END);
     }
 
     private void syncErrorVisibility() {

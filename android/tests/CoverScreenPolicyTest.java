@@ -174,22 +174,29 @@ public final class CoverScreenPolicyTest {
         check(CoverScreenPolicy.KEYBOARD_COMPOSER_ROW_DP
                 == CoverLayoutPolicy.KEYBOARD_COMPOSER_ROW_DP);
         // A restore from the resting position never pushes the headline off the top.
-        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 32, 32, true, true));
-        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, true));
-        eq(10, CoverScreenPolicy.keepHeadlineVisible(10, 10, 32, true, true));
-        eq(0, CoverScreenPolicy.keepHeadlineVisible(0, 0, 32, true, true));
-        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, false, true));
-        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, false));
-        eq(0, CoverScreenPolicy.keepHeadlineVisible(-4, 0, 32, true, true));
-        // A reader scrolled into the answer is not pulled back by the 500 ms refresh.
-        eq(200, CoverScreenPolicy.keepHeadlineVisible(200, 200, 32, true, true));
-        eq(230, CoverScreenPolicy.keepHeadlineVisible(230, 200, 32, true, true));
-        // Whole answer lines under the headline: 186 px room at 30 px lines is 6, never cut.
-        eq(6, CoverScreenPolicy.answerLines(300, 90, 24, 30));
-        eq(5, CoverScreenPolicy.answerLines(300, 90, 31, 30));
+        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 32, 32, true, true, false));
+        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, true, false));
+        eq(10, CoverScreenPolicy.keepHeadlineVisible(10, 10, 32, true, true, false));
+        eq(0, CoverScreenPolicy.keepHeadlineVisible(0, 0, 32, true, true, false));
+        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, false, true, false));
+        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, false, false));
+        eq(0, CoverScreenPolicy.keepHeadlineVisible(-4, 0, 32, true, true, false));
+        // A reader scrolled into the answer is not pulled back by a refresh.
+        eq(200, CoverScreenPolicy.keepHeadlineVisible(200, 200, 32, true, true, false));
+        eq(230, CoverScreenPolicy.keepHeadlineVisible(230, 200, 32, true, true, false));
+        // A new question in the same snapshot rests at its headline, from the top or from deep
+        // in the last answer.
+        eq(32, CoverScreenPolicy.keepHeadlineVisible(0, 0, 32, true, true, true));
+        eq(32, CoverScreenPolicy.keepHeadlineVisible(400, 400, 32, true, true, true));
+        eq(400, CoverScreenPolicy.keepHeadlineVisible(400, 400, 32, false, true, true));
+        // Whole answer lines by their rendered bottoms, a taller fallback line included.
+        int[] bottoms = {34, 64, 94, 130, 160, 190};
+        eq(3, CoverScreenPolicy.answerLines(129, bottoms));
+        eq(4, CoverScreenPolicy.answerLines(130, bottoms));
+        eq(6, CoverScreenPolicy.answerLines(500, bottoms));
         // No room still shows the first line; the card opens the rest.
-        eq(1, CoverScreenPolicy.answerLines(100, 90, 24, 30));
-        eq(1, CoverScreenPolicy.answerLines(0, 90, 24, 30));
+        eq(1, CoverScreenPolicy.answerLines(10, bottoms));
+        eq(1, CoverScreenPolicy.answerLines(-40, bottoms));
     }
 
     private static void space() {

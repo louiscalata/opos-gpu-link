@@ -13,6 +13,12 @@ public final class SummaryAccessibilityTest {
         if (start < 0 || end < 0) throw new AssertionError("Summary binding missing");
         String binding = source.substring(start, end);
         require(source, "summaryCard.addView(summaryText");
+        String row = source.substring(source.indexOf("if (tabInSummaryRow()) {"), start);
+        require(row, "summaryRow.addView(summaryHeading, new LinearLayout.LayoutParams(0,\n"
+                + "                        LinearLayout.LayoutParams.MATCH_PARENT, 1f));");
+        require(row, "LinearLayout.LayoutParams.MATCH_PARENT, dp(NotesSheet.SUMMARY_WIDE_DP)));");
+        require(row, "LinearLayout.LayoutParams.WRAP_CONTENT, dp(NotesSheet.SUMMARY_WIDE_DP)));");
+        require(row, "notesTab.setMinimumWidth(dp(48))");
         require(binding, "summaryCard.setFocusable(false)");
         require(binding, "summaryCard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO)");
         require(binding, "setSummaryHeadingCue(false)");
