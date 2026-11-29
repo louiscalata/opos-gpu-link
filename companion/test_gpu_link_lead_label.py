@@ -128,7 +128,7 @@ class LabelWireTests(unittest.TestCase):
         phone = Phone(phone_version)
         self.addCleanup(patch.stopall)
         patch.object(worker.http.client, "HTTPConnection", side_effect=lambda *_a, **_k: Connection(phone)).start()
-        pc = (old_worker if old else worker).PC("127.0.0.1:38641", KEY, "Stand-in PC" if old else "Computer")
+        pc = (old_worker if old else worker).PC("127.0.0.1:38641", KEY, "Computer")
         return phone, pc
 
     def test_new_companion_old_phone_never_receives_new_field(self):

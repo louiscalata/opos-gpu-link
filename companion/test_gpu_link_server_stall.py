@@ -2,7 +2,6 @@
 """A model server that stalls or crashes mid-answer pauses the answer and resumes it, not fails it."""
 from __future__ import annotations
 
-import http.client
 import json
 import unittest
 from unittest.mock import patch
@@ -90,8 +89,8 @@ class ServerStallTests(unittest.TestCase):
             return Source(job["partial"] + REST, error=False)
 
         self.reactor = worker.AnswerWorker(self.phone, factory, rate=4, emit=lambda _line: None,
-                                      clock=lambda: self.clock[0], give_up_after=30,
-                                      server_ready=lambda: self.ready[0])
+                                           clock=lambda: self.clock[0], give_up_after=30,
+                                           server_ready=lambda: self.ready[0])
 
     def test_stall_pauses_then_resumes_from_the_acknowledged_text(self):
         self.assertTrue(drive(self.reactor, self.clock, lambda: self.phone.text == FIRST))
@@ -141,7 +140,7 @@ class ServerStallTests(unittest.TestCase):
 
             clock = [0.0]
             reactor = worker.AnswerWorker(phone, factory, emit=lambda _line: None, clock=lambda: clock[0],
-                                     server_ready=lambda: True)
+                                          server_ready=lambda: True)
             self.assertTrue(drive(reactor, clock, lambda: phone.state == "failed"), code)
             self.assertEqual(phone.errors, [code])
             self.assertEqual(phone.leases, 1, code)
@@ -171,7 +170,7 @@ class HoldBookkeepingTests(unittest.TestCase):
 
     def test_cancel_or_a_new_run_resets_the_budget(self):
         reactor = worker.AnswerWorker(Phone(), lambda job: Source(job["partial"], error=False, done=False),
-                                 emit=lambda _line: None, clock=lambda: 0.0)
+                                      emit=lambda _line: None, clock=lambda: 0.0)
         reactor.recovery = ("Q", worker.RECOVERY_TRIES, 50)
         reactor.pc.send = lambda *_args: (200, {"lease": "1" * 32, "partial": "", "question": "Q"})
         reactor._work()

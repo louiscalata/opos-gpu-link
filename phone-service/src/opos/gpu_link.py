@@ -40,8 +40,8 @@ def display_label(label: object) -> object:
 
     OPOS_GPU_LINK_PC_DISPLAY maps saved labels to what the phone shows. If the saved
     label is "Office computer", use "Office computer=M5 Pro MacBook Pro". Use a
-    semicolon between pairs.
-    Renaming the saved label would force owner recovery, so only the screen text is mapped.
+    semicolon between pairs. Renaming the saved label would force owner recovery, so
+    only the screen text is mapped.
     """
     if not isinstance(label, str):
         return label

@@ -228,8 +228,15 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
         fake.assigned = [18767]
         bridge = link.AdbBridge("fake-adb", "PHONE", runner=fake,
                                 owner_checker=lambda port, adb: False)
-        with self.assertRaisesRegex(link.CompanionError, "Could not verify.*not a queued computer answer"):
+        with self.assertRaises(link.ForwardOwnershipError) as error:
             bridge.create_forward()
+        self.assertEqual(
+            link.presenter_error(error.exception),
+            "Error: Could not verify that the selected adb executable owns the forward "
+            "and listens only on this computer. "
+            "Check for lsof on Mac or Linux, or PowerShell on Windows. "
+            "Restart GPU Link or use --adb with the running server's adb executable.",
+        )
         self.assertEqual(fake.forwards, {})
 
     def test_resolve_launch_adb_uses_the_running_server(self):
@@ -380,6 +387,41 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
             self.assertNotIn(TEST_CONTROL_KEY, output.getvalue())
 
+    def test_first_pair_retries_if_phone_approval_link_cannot_be_verified(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.assigned = [18767, 18768]
+            now = [100.0]
+            app = app_fixture(directory, fake, now)
+
+            def poll_approval(pc):
+                if sum("nc" in args for args, _ in fake.calls) < 2:
+                    return False
+                app.bridge.remove_own_forward()
+                return True
+
+            with patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", side_effect=poll_approval):
+                with patch.object(app.bridge, "forward_present", return_value=False):
+                    app.tick()
+                self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
+                self.assertFalse(app.blocked_until_detach)
+                self.assertEqual(app.next_try, 103.0)
+                self.assertEqual(fake.forwards, {})
+                self.assertIsNone(app.keys.load())
+                now[0] = 103.0
+
+                app.tick()
+                self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
+                self.assertFalse(app.blocked_until_detach)
+                self.assertEqual(app.next_try, 109.0)
+                self.assertEqual(fake.forwards, {})
+                self.assertIsNone(app.keys.load())
+
+            self.assertEqual(sum("nc" in args for args, _ in fake.calls), 2)
+            self.assertIsNotNone(app.pending_key)
+
     def test_headless_phone_allow_after_deadline_is_not_accepted(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()
@@ -394,6 +436,22 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
 
             with patch.object(link, "authenticated_idle", side_effect=slow_signed_status):
                 self.assertFalse(app.wait_for_phone_allow(pc))
+
+    def test_headless_phone_allow_rechecks_link_after_probe_spans_deadline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            now = [100.0]
+            app = app_fixture(directory, FakeAdb(), now)
+            app.link_present = lambda: now[0] < 160.0
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "fixture")
+
+            def slow_failed_probe(pc):
+                now[0] = 161.0
+                raise OSError("USB disconnected")
+
+            with patch.object(link, "authenticated_idle", side_effect=slow_failed_probe), \
+                    self.assertRaises(link.RetryLater) as error:
+                app.wait_for_phone_allow(pc)
+            self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
 
     def test_stop_during_first_pair_does_not_start_worker_or_save_key(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -515,6 +573,27 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             self.assertEqual(app.starts, 2)
             self.assertEqual(launches(), 2)
             self.assertEqual(len(fake.forwards), 1)
+
+    def test_permission_link_check_failure_retries_without_declining(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            app = app_fixture(directory, fake, [100.0])
+            app.headless = False
+            app.granted = False
+            app.root = SimpleNamespace(after=lambda *args: None)
+            app.keys.save_first_allow(bytes(range(32)))
+            with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                    patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", return_value=True), \
+                    patch.object(app, "_deliver_app_control"), \
+                    patch.object(app.bridge, "forward_present", return_value=False):
+                app.tick()
+            self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
+            self.assertFalse(app.granted)
+            self.assertFalse(app.blocked_until_detach)
+            self.assertEqual(app.next_try, 103.0)
+            self.assertEqual(fake.forwards, {})
 
     def test_forwards_cleared_while_device_stays_listed_are_rebuilt(self):
         """adbd restarted but the adb server never saw the device leave."""
@@ -1864,12 +1943,12 @@ class FanoutTests(unittest.TestCase):
         app.worker = app.worker_stop = None
         pc, rates = OldPC(), []
 
-        def standin(*_args, **kwargs):
+        def fake_worker(*_args, **kwargs):
             rates.append(kwargs["rate"])
             return SimpleNamespace(run=lambda _stop: None)
 
         with patch.object(link, "authenticated_idle", return_value=True) as trust, \
-                patch.object(link, "AnswerWorker", side_effect=standin):
+                patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertEqual(pc.calls, 2)
@@ -1909,7 +1988,7 @@ class FanoutTests(unittest.TestCase):
                 pass
 
         workers = [link.AnswerWorker(PC(str(index + 1), partial), Source, rate=1,
-                                emit=lambda _line: None, clock=lambda: 100)
+                                     emit=lambda _line: None, clock=lambda: 100)
                    for index, partial in enumerate(partials)]
         for worker in workers:
             worker._work()
@@ -2152,7 +2231,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         return app
 
     @staticmethod
-    def blocking_standin(*_args, **_kwargs):
+    def blocking_worker(*_args, **_kwargs):
         return SimpleNamespace(run=lambda stop: stop.wait(10))
 
     @staticmethod
@@ -2267,7 +2346,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
 
         sampler = real_thread(target=sample, daemon=True)
         with patch.object(link.threading, "Thread", SlowStart), \
-                patch.object(link, "AnswerWorker", side_effect=self.blocking_standin):
+                patch.object(link, "AnswerWorker", side_effect=self.blocking_worker):
             sampler.start()
             app._start_worker(pc)
             self.assertTrue(self.wait_for(lambda: len(app.lane_workers) == 3))
@@ -2294,10 +2373,10 @@ class R23WorkerLifecycleTests(unittest.TestCase):
 
         pc.send = gated_send
 
-        def standin(*_args, **_kwargs):
+        def fake_worker(*_args, **_kwargs):
             return SimpleNamespace(run=lambda stop: (entered.set(), stop.wait(10)))
 
-        with patch.object(link, "AnswerWorker", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             self.assertNotIn(dead, app.lane_workers)  # cleared synchronously, before any thread runs
             release.set()
@@ -2328,7 +2407,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         pc.send = gated_send
         with patch.object(link, "WORKER_STOP_BUDGET", 0.05), \
                 patch.object(link.threading, "Thread", Recording), \
-                patch.object(link, "AnswerWorker", side_effect=self.blocking_standin):
+                patch.object(link, "AnswerWorker", side_effect=self.blocking_worker):
             app._start_worker(pc)
             self.assertTrue(in_send.wait(3))
             worker = app.worker
@@ -2344,7 +2423,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
     def test_start_worker_forgets_previous_session_checks(self):
         app = self.companion()
         app.extra_checked, app.extra_checked_lock = {"m-one"}, threading.Lock()
-        with patch.object(link, "AnswerWorker", side_effect=self.blocking_standin):
+        with patch.object(link, "AnswerWorker", side_effect=self.blocking_worker):
             app._start_worker(self.AdvertisingPC())
             self.assertEqual(app.extra_checked, set())
         self.stop_everything(app)
@@ -2377,7 +2456,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         pc = self.AdvertisingPC()
         first, second, go = threading.Event(), threading.Event(), threading.Event()
 
-        def standin(client, _source, **_kwargs):
+        def fake_worker(client, _source, **_kwargs):
             if client is not pc:
                 return SimpleNamespace(run=lambda stop: stop.wait(10))
 
@@ -2390,7 +2469,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
-        with patch.object(link, "AnswerWorker", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             self.assertTrue(first.wait(3))
             self.assertEqual(pc.advertisements, 1)
@@ -2409,7 +2488,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         pc = self.AdvertisingPC()
         first, go = threading.Event(), threading.Event()
 
-        def standin(client, _source, **_kwargs):
+        def fake_worker(client, _source, **_kwargs):
             if client is not pc:
                 return SimpleNamespace(run=lambda stop: stop.wait(10))
 
@@ -2421,7 +2500,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
-        with patch.object(link, "AnswerWorker", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             self.assertTrue(first.wait(3))
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES
@@ -2450,7 +2529,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
 
         pc.send = send
 
-        def standin(client, _source, **_kwargs):
+        def fake_worker(client, _source, **_kwargs):
             if client is not pc:
                 return SimpleNamespace(run=lambda stop: stop.wait(10))
 
@@ -2462,7 +2541,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
-        with patch.object(link, "AnswerWorker", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
             self.assertTrue(first.wait(3))
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES

@@ -2,7 +2,6 @@
 """Bundled Windows/Linux llama.cpp archives: pick CUDA or Vulkan, unpack offline."""
 import hashlib
 import io
-import os
 import tarfile
 import tempfile
 import unittest
@@ -15,6 +14,7 @@ import gpu_link_autosetup as a
 
 CUDA_WIN = {"backend": "cuda", "cuda_variant": "win-cuda-13.5-x64"}
 CUDA_WIN_124 = {"backend": "cuda", "cuda_variant": "win-cuda-12.4-x64"}
+WINDOWS_CUDA_LIBRARIES = ("cudart64_13.dll", "cublas64_13.dll", "cublasLt64_13.dll")
 VULKAN_WIN = {"backend": "vulkan"}
 CUDA_LINUX = {"backend": "cuda", "cuda_variant": "ubuntu-cuda-12.8-x64"}
 VULKAN_LINUX = {"backend": "vulkan"}
@@ -104,19 +104,30 @@ class BundledUnpack(unittest.TestCase):
         llama = f"llama-{a.LLAMA_TAG}-bin-win-cuda-13.5-x64.zip"
         cudart = "cudart-llama-bin-win-cuda-13.5-x64.zip"
         self._add_zip(llama, {"llama-server.exe": self.server})
-        self._add_zip(cudart, {"cudart64_13.dll": b"cudart"})
+        self._add_zip(cudart, dict.fromkeys(WINDOWS_CUDA_LIBRARIES, b"library"))
         with self._patch_resources(), patch.object(a, "download") as dl:
             got = a.ensure_llama_server(self.rt, CUDA_WIN, "Windows", "AMD64", allow_download=False)
         dl.assert_not_called()
         self.assertEqual(got.name, "llama-server.exe")
         self.assertEqual(got.read_bytes(), self.server)
-        self.assertTrue((got.parent / "cudart64_13.dll").is_file())
+        for name in WINDOWS_CUDA_LIBRARIES:
+            self.assertTrue((got.parent / name).is_file())
         self.assertIn("win-cuda-13.5-x64", str(got))
+
+    def test_offline_windows_cuda_rejects_archive_missing_a_required_dll(self):
+        llama, cudart = a.llama_archive_names("Windows", "AMD64", CUDA_WIN)
+        self._add_zip(llama, {"llama-server.exe": self.server})
+        for missing in WINDOWS_CUDA_LIBRARIES:
+            with self.subTest(missing=missing), self._patch_resources():
+                self._add_zip(cudart, {name: b"library" for name in WINDOWS_CUDA_LIBRARIES if name != missing})
+                with self.assertRaisesRegex(RuntimeError, "bundled llama.cpp did not contain the required CUDA libraries"):
+                    a.ensure_llama_server(self.rt, CUDA_WIN, "Windows", "AMD64", allow_download=False)
+                self.assertFalse(any(self.rt.rglob("llama-server.exe")))
 
     def test_offline_windows_vulkan_is_chosen_instead_of_cuda(self):
         self._add_zip(f"llama-{a.LLAMA_TAG}-bin-win-vulkan-x64.zip", {"llama-server.exe": b"vulkan-bin"})
         self._add_zip(f"llama-{a.LLAMA_TAG}-bin-win-cuda-13.5-x64.zip", {"llama-server.exe": b"cuda-bin"})
-        self._add_zip("cudart-llama-bin-win-cuda-13.5-x64.zip", {"cudart64_13.dll": b"cudart"})
+        self._add_zip("cudart-llama-bin-win-cuda-13.5-x64.zip", dict.fromkeys(WINDOWS_CUDA_LIBRARIES, b"library"))
         with self._patch_resources():
             got = a.ensure_llama_server(self.rt, VULKAN_WIN, "Windows", "AMD64", allow_download=False)
         self.assertEqual(got.read_bytes(), b"vulkan-bin")
@@ -125,7 +136,7 @@ class BundledUnpack(unittest.TestCase):
 
     def test_cuda_12_4_is_not_silently_served_the_13_5_bundle(self):
         self._add_zip(f"llama-{a.LLAMA_TAG}-bin-win-cuda-13.5-x64.zip", {"llama-server.exe": self.server})
-        self._add_zip("cudart-llama-bin-win-cuda-13.5-x64.zip", {"cudart64_13.dll": b"cudart"})
+        self._add_zip("cudart-llama-bin-win-cuda-13.5-x64.zip", dict.fromkeys(WINDOWS_CUDA_LIBRARIES, b"library"))
         with self._patch_resources():
             with self.assertRaises(RuntimeError) as ctx:
                 a.ensure_llama_server(self.rt, CUDA_WIN_124, "Windows", "AMD64", allow_download=False)
@@ -156,14 +167,15 @@ class BundledUnpack(unittest.TestCase):
         llama = f"llama-{a.LLAMA_TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz"
         cudart = f"cudart-llama-{a.LLAMA_TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz"
         self._add_tar(llama, {"bin/llama-server": self.server})
-        self._add_tar(cudart, {"lib/libcudart.so": b"cudart"})
+        libraries = ("libcudart.so.12", "libcublas.so.12", "libcublasLt.so.12")
+        self._add_tar(cudart, {f"lib/{name}": b"library" for name in libraries})
         with self._patch_resources(), patch.object(a, "download") as dl:
             got = a.ensure_llama_server(self.rt, CUDA_LINUX, "Linux", "x86_64", allow_download=False)
         dl.assert_not_called()
         self.assertEqual(got.name, "llama-server")
         self.assertEqual(got.read_bytes(), self.server)
-        self.assertTrue((got.parent.parent / "lib" / "libcudart.so").is_file() or (got.parent / "libcudart.so").is_file()
-                        or any(p.name == "libcudart.so" for p in self.rt.rglob("libcudart.so")))
+        for name in libraries:
+            self.assertTrue((got.parent.parent / "lib" / name).is_file())
 
     def test_facts_list_present_archives(self):
         name = f"llama-{a.LLAMA_TAG}-bin-win-vulkan-x64.zip"
