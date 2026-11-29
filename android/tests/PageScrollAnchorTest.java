@@ -14,26 +14,26 @@ public final class PageScrollAnchorTest {
         equal(0, PageScrollAnchor.pickAnchorIndex(0, new int[0]));
 
         PageScrollAnchor.Position streaming = new PageScrollAnchor.Position("gpu", 100, 400, 300);
-        equal(100, streaming.target(100, 400, 300, 800, 0, false));
-        equal(180, streaming.target(100, 480, 300, 800, 0, false));
-        equal(0, streaming.target(100, 250, 300, 800, 0, false));
+        equal(100, streaming.target(400, 300, 800, 0, false));
+        equal(180, streaming.target(480, 300, 800, 0, false));
+        equal(0, streaming.target(250, 300, 800, 0, false));
 
         PageScrollAnchor.Position top = new PageScrollAnchor.Position("gpu", 0, 400, 300);
-        equal(0, top.target(0, 480, 300, 800, 240, false));
+        equal(0, top.target(480, 300, 800, 240, false));
 
         PageScrollAnchor.Position folded = new PageScrollAnchor.Position("gpu", 550, 400, 300);
         Map<String, Integer> coverTops = Map.of("phone", 270, "gpu", 500);
         equal(500, folded.resolve(coverTops::get).intValue());
         equal(true, folded.resolve(Map.of("phone", 270)::get) == null);
-        equal(800, folded.target(0, folded.resolve(coverTops::get), 600, 1200, 240, true));
-        equal(500, folded.target(0, 500, 600, 500, 240, true));
-        equal(650, folded.target(550, 500, 600, 1200, 240, false));
+        equal(800, folded.target(folded.resolve(coverTops::get), 600, 1200, 240, true));
+        equal(500, folded.target(500, 600, 500, 240, true));
+        equal(650, folded.target(500, 600, 1200, 240, false));
 
         PageScrollAnchor.Position inBand = new PageScrollAnchor.Position("gpu", 200, 310, 200);
-        equal(200, inBand.target(200, 310, 200, 800, 240, false));
-        equal(240, inBand.target(200, 320, 200, 800, 240, false));
-        equal(200, inBand.target(200, 320, 200, 200, 240, false));
-        equal(0, inBand.target(0, 320, 200, 200, 240, true));
+        equal(240, inBand.target(310, 200, 800, 240, false));
+        equal(240, inBand.target(320, 200, 800, 240, false));
+        equal(0, inBand.target(320, 200, 200, 240, false));
+        equal(0, inBand.target(320, 200, 200, 240, true));
 
         // The device band ends at 240 px: the page never stops part way through it.
         equal(0, PageScrollAnchor.clearOfBand(0, 240, 800));
@@ -49,6 +49,11 @@ public final class PageScrollAnchorTest {
         equal(240, PageScrollAnchor.clearOfBand(120, 240, 240));
         // A band bottom of 0 moves nothing.
         equal(30, PageScrollAnchor.clearOfBand(30, 0, 800));
+
+        equal(200, PageScrollAnchor.settledTarget(200, 240, 800, true));
+        equal(240, PageScrollAnchor.settledTarget(200, 240, 800, false));
+        equal(0, PageScrollAnchor.settledTarget(200, 240, 200, false));
+        equal(240, PageScrollAnchor.settledTarget(120, 240, 240, false));
 
         // A restore's later pass stands aside once the reader has moved the page from where it left it.
         PageScrollAnchor.Placement placement = new PageScrollAnchor.Placement();

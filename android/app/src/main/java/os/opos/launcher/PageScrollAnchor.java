@@ -2,10 +2,7 @@ package os.opos.launcher;
 
 import java.util.function.Function;
 
-/**
- * Keeps the page's visible content still while a lane card above the viewport grows
- * during streaming. Host-testable; no Android types.
- */
+/** Preserves a card position across page updates and keeps the device band whole. */
 final class PageScrollAnchor {
     private PageScrollAnchor() {}
 
@@ -34,6 +31,10 @@ final class PageScrollAnchor {
         return scrollY * 2 < bandBottom || bandBottom > maxScroll ? 0 : bandBottom;
     }
 
+    static int settledTarget(int scrollY, int bandBottom, int maxScroll, boolean touching) {
+        return touching ? scrollY : clearOfBand(scrollY, bandBottom, maxScroll);
+    }
+
     static final class Position {
         private final String key;
         private final int scrollY;
@@ -51,15 +52,14 @@ final class PageScrollAnchor {
             return key == null ? null : findCard.apply(key);
         }
 
-        int target(int current, int newTop, int newHeight, int max, int bandBottom, boolean reflow) {
+        /** Restores the card offset, scaling it when a new layout changes the card height. */
+        int target(int newTop, int newHeight, int max, int bandBottom, boolean reflow) {
             if (scrollY <= 0) return 0;
             int offset = scrollY - top;
             if (reflow && height > 0 && offset > 0 && offset <= height) {
                 offset = Math.round((float) offset / height * newHeight);
             }
             int next = Math.max(0, Math.min(max, newTop + offset));
-            if (next == current) return current;
-            if (!reflow && current > 0 && next > 0 && max < bandBottom) return current;
             return clearOfBand(next, bandBottom, max);
         }
     }

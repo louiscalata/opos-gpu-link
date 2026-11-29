@@ -109,6 +109,7 @@ public final class MainActivity extends Activity {
     private static final int BACK_ISSUE_TIMING_MIN_DP = 140;
     private static final int BACK_ISSUE_ARCHIVE_MIN_DP = 200;
     private static final int BACK_ISSUE_SUMMARY_MIN_DP = 100;
+    private static final long BAND_SETTLE_DELAY_MS = 120;
     // The newspaper masthead is a display mark, larger than card headings.
     private static final int MASTHEAD_DISPLAY_SP = 34;
     // The collapsed masthead remains a display mark within the narrow header.
@@ -186,6 +187,9 @@ public final class MainActivity extends Activity {
 
     private View screen, pairing, pairingClosed;
     private ScrollView resultsScroll, summaryScroll;
+    private final Runnable settleDeviceBand = this::clearDeviceBand;
+    private boolean pageTouching;
+    private int pageRestoreGeneration;
     private LinearLayout header, answers, leftColumn, rightColumn, summaryCard, summaryRow,
             noSelectionCard;
     private TextView noSelectionMessage;
@@ -329,6 +333,7 @@ public final class MainActivity extends Activity {
     private Boolean cableConnected;
     private String latestQuestion = "";
     private String lastSubmittedQuestion = "";
+    private boolean revealCoverRun;
     private double latestAskedSeconds;
     private long lastGoodPcAtMs;
     private long lastPcLiveAtMs;
@@ -507,6 +512,7 @@ public final class MainActivity extends Activity {
         PageScrollAnchor.Position carriedPosition = foldPosition;
         foldPosition = null;
         if (carried != null) {
+            foldRestored = true;
             cableConnected = LinkWatcherService.cableConnected(this);
             reachable = true;
             showSnapshot(carried);
@@ -518,10 +524,9 @@ public final class MainActivity extends Activity {
             }
             updateCompactLaneStatus();
             setMainStatus(getString(R.string.checking_connection));
-            renderLinkBanner(false, hasVisibleComputerWork());
+            renderLinkBanner(false, hasVisiblePcWork());
             updateButtons();
             restorePageAnchor(carriedPosition, true);
-            foldRestored = true;
         } else {
             showWaiting();
         }
@@ -1209,11 +1214,23 @@ public final class MainActivity extends Activity {
         applyPairingTypography();
         prompt.setMinLines(1);
         prompt.setMaxLines(3);
+        resultsScroll.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+                pageTouching = true;
+                resultsScroll.removeCallbacks(settleDeviceBand);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                pageTouching = false;
+                scheduleDeviceBandSettle();
+            }
+            return false;
+        });
         resultsScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
             coverInteractionMs = SystemClock.uptimeMillis();
             setHeaderCollapse(y);
             revealVisible(false);
             syncWorkingAnimation();
+            if (!pageTouching) scheduleDeviceBandSettle();
         });
         LinearLayout content = findViewById(R.id.content);
         setupDeviceBand();
@@ -1988,7 +2005,7 @@ public final class MainActivity extends Activity {
         LinkWatcherService.start(this);
         if (foldRestored) {
             foldRestored = false;
-            renderLinkBanner(false, hasVisibleComputerWork());
+            renderLinkBanner(false, hasVisiblePcWork());
             setMainStatus(getString(R.string.checking_connection));
             updateButtons();
         } else {
@@ -2039,6 +2056,8 @@ public final class MainActivity extends Activity {
         unregisterReceiver(cableReceiver);
         unregisterReceiver(batteryReceiver);
         handler.removeCallbacks(poll);
+        resultsScroll.removeCallbacks(settleDeviceBand);
+        pageRestoreGeneration++;
         // Keep measured start/duration so TONIGHT does not fall back to dashes
         // after a flip, cover switch, or brief background. elapsedRealtime
         // survives process death until reboot; it is persisted in saveLatestRequest.
@@ -2051,7 +2070,6 @@ public final class MainActivity extends Activity {
         pausedAfterFreshSnapshot = false;
         lastGoodPcAtMs = 0;
         lastPcLiveAtMs = 0;
-        latestQuestion = "";
         latestAskedSeconds = 0;
         setIfChanged(question, "");
         question.setVisibility(View.GONE);
@@ -2291,7 +2309,7 @@ public final class MainActivity extends Activity {
         hidePairingUi();
         applyComposerState();
         setIfChanged(error, "");
-        renderLinkBanner(false, hasVisibleComputerWork());
+        renderLinkBanner(false, hasVisiblePcWork());
         retry.setVisibility(View.GONE);
         updateButtons();
     }
@@ -2300,7 +2318,7 @@ public final class MainActivity extends Activity {
         offline = true;
         updateNoSelectionCard();
         stopWaitingForId = false;
-        boolean pcPaused = Boolean.FALSE.equals(cableConnected) && hasVisibleComputerWork();
+        boolean pcPaused = Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork();
         setMainStatus(getString(R.string.phone_unreachable));
         updateModelSelectionRows();
         if (infoDialog != null && infoDialog.isShowing()) {
@@ -2332,7 +2350,7 @@ public final class MainActivity extends Activity {
         setIfChanged(error, getString(failure instanceof AiClient.ApiException
                 && ((AiClient.ApiException) failure).status == 404
                 ? R.string.ai_unavailable : R.string.phone_unreachable_detail));
-        renderLinkBanner(false, hasVisibleComputerWork());
+        renderLinkBanner(false, hasVisiblePcWork());
         applyErrorView();
         updateButtons();
     }
@@ -2443,8 +2461,9 @@ public final class MainActivity extends Activity {
                 displayPinned = true;
             }
         }
-        boolean newCoverQuestion = coverMode && !latestQuestion.isEmpty()
-                && !latestQuestion.equals(previousQuestion);
+        boolean newCoverQuestion = CoverScreenPolicy.showNewQuestion(
+                coverMode, foldRestored, previousQuestion, latestQuestion, revealCoverRun);
+        revealCoverRun = false;
         renderAnswers(!newCoverQuestion);
         if (newCoverQuestion) keepCoverHeadlineOnScreen();
         updateModelSelectionRows();
@@ -3143,6 +3162,22 @@ public final class MainActivity extends Activity {
         return y;
     }
 
+    private void scheduleDeviceBandSettle() {
+        resultsScroll.removeCallbacks(settleDeviceBand);
+        resultsScroll.postDelayed(settleDeviceBand, BAND_SETTLE_DELAY_MS);
+    }
+
+    private void clearDeviceBand() {
+        View content = resultsScroll.getChildAt(0);
+        if (deviceBand == null || deviceBand.getParent() != content) return;
+        int current = resultsScroll.getScrollY();
+        int max = ScrollPolicy.maxScroll(content.getHeight(), resultsScroll.getHeight(),
+                resultsScroll.getPaddingTop(), resultsScroll.getPaddingBottom());
+        int bandBottom = yInScrollContent(deviceBand) + deviceBand.getHeight();
+        int next = PageScrollAnchor.settledTarget(current, bandBottom, max, pageTouching);
+        if (next != current) resultsScroll.scrollTo(0, next);
+    }
+
     private List<View> pageCards() {
         List<View> cards = new ArrayList<>();
         for (String pane : paneOrder) {
@@ -3181,9 +3216,11 @@ public final class MainActivity extends Activity {
     }
 
     private void restorePageAnchor(PageScrollAnchor.Position anchor, boolean reflow) {
+        int generation = ++pageRestoreGeneration;
         if (anchor == null || resultsScroll == null) return;
         PageScrollAnchor.Placement placement = new PageScrollAnchor.Placement();
         Runnable apply = () -> {
+            if (generation != pageRestoreGeneration) return;
             int current = resultsScroll.getScrollY();
             if (placement.positionChanged(current)) return;
             View card = anchor.resolve(this::pageCard);
@@ -3191,9 +3228,9 @@ public final class MainActivity extends Activity {
             View content = resultsScroll.getChildAt(0);
             int max = ScrollPolicy.maxScroll(content.getHeight(), resultsScroll.getHeight(),
                     resultsScroll.getPaddingTop(), resultsScroll.getPaddingBottom());
-            int bandBottom = deviceBand == null ? 0
+            int bandBottom = deviceBand == null || deviceBand.getParent() != content ? 0
                     : yInScrollContent(deviceBand) + deviceBand.getHeight();
-            int next = anchor.target(current, yInScrollContent(card), card.getHeight(),
+            int next = anchor.target(yInScrollContent(card), card.getHeight(),
                     max, bandBottom, reflow);
             if (next != current) resultsScroll.scrollTo(0, next);
             placement.placed(resultsScroll.getScrollY());
@@ -3610,7 +3647,7 @@ public final class MainActivity extends Activity {
     private void renderStatus() {
         if (!reachable || snapshot == null) {
             // No fresh snapshot: never claim CONNECTED, but keep the pause banner for work on screen.
-            renderLinkBanner(false, hasVisibleComputerWork());
+            renderLinkBanner(false, hasVisiblePcWork());
             return;
         }
         JSONObject phone = snapshot.optJSONObject("phone");
@@ -3649,7 +3686,7 @@ public final class MainActivity extends Activity {
         }
         String line;
         if (Boolean.FALSE.equals(cableConnected)) {
-            line = pcOpen || hasVisibleComputerWork() ? getString(R.string.paused_plug_cable)
+            line = pcOpen || hasVisiblePcWork() ? getString(R.string.paused_plug_cable)
                     : getString(R.string.info_usb_disconnected);
         } else if (awaitingReplugSnapshot) {
             line = pcWords(R.string.cable_checking);
@@ -3691,7 +3728,7 @@ public final class MainActivity extends Activity {
             line = pcWords(R.string.gpu_unavailable);
         }
         setMainStatus(line);
-        renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisibleComputerWork());
+        renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisiblePcWork());
         if (infoDialog != null && infoDialog.isShowing()) {
             updateInfoPcRows(infoDialog, gpu, connection);
         }
@@ -3956,7 +3993,7 @@ public final class MainActivity extends Activity {
             frame = DesignLab.belts(labTick, belts, width);
         } else {
             frame = DesignLab.schematic(labTick,
-                    DesignLab.link(cableConnected, hasVisibleComputerWork()),
+                    DesignLab.link(cableConnected, hasVisiblePcWork()),
                     ComputerWords.title(ComputerWords.current()),
                     getString(coverMode ? R.string.device_phone_name : R.string.phone_heading),
                     width);
@@ -3975,7 +4012,7 @@ public final class MainActivity extends Activity {
         return (int) Math.floor(inner / cell);
     }
 
-    private boolean hasVisibleComputerWork() {
+    private boolean hasVisiblePcWork() {
         for (String pane : paneOrder) {
             if (!PaneKeys.pc(pane)) continue;
             PaneViews article = paneViews.get(pane);
@@ -4069,14 +4106,14 @@ public final class MainActivity extends Activity {
     private void setTonightTiming(String timing, List<NewspaperSummary.Lane> lanes) {
         tonightLanes = lanes;
         setIfChanged(tonightTiming, timing);
-        fillTimingRows(tonightRows, timing, lanes);
+        fillTonightRows(tonightRows, timing, lanes);
     }
 
     /**
      * Label column on the left, tabular figures right-aligned on a shared edge. Rows with the
      * same shape are updated in place, so TalkBack focus stays on the row it was on.
      */
-    private void fillTimingRows(LinearLayout container, String timing,
+    private void fillTonightRows(LinearLayout container, String timing,
                                  List<NewspaperSummary.Lane> lanes) {
         int maxWords = RaceLine.maxWords(lanes);
         if (tonightLeader != null && container == tonightRows) {
@@ -4088,9 +4125,9 @@ public final class MainActivity extends Activity {
                     : lanes == null ? View.GONE : View.INVISIBLE);
             tonightLeader.setTextColor(parseHex(palette.ink()));
         }
-        List<TimingRows.Row> rows = TimingRows.parse(timing);
-        List<NewspaperSummary.Lane> rowLanes = TimingRows.matchingLanes(rows, lanes);
-        String shape = TimingRows.shape(rows, rowLanes);
+        List<TonightRows.Row> rows = TonightRows.parse(timing);
+        List<NewspaperSummary.Lane> rowLanes = TonightRows.matchingLanes(rows, lanes);
+        String shape = TonightRows.shape(rows, rowLanes);
         boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape));
         if (rebuild) {
             container.removeAllViews();
@@ -4098,7 +4135,7 @@ public final class MainActivity extends Activity {
         }
         int child = 0;
         for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
-            TimingRows.Row row = rows.get(rowIndex);
+            TonightRows.Row row = rows.get(rowIndex);
             if (row.note()) {
                 TextView note = rebuild ? addTimingNote(container)
                         : (TextView) container.getChildAt(child);
@@ -4109,19 +4146,19 @@ public final class MainActivity extends Activity {
                 continue;
             }
             NewspaperSummary.Lane lane = rowLanes.get(rowIndex);
-            LinearLayout line = rebuild ? addTimingLine(container, TimingRows.focusable(lane))
+            LinearLayout line = rebuild ? addTimingLine(container, TonightRows.focusable(lane))
                     : (LinearLayout) container.getChildAt(child);
             child++;
             TextView label = (TextView) line.getChildAt(0);
             TextView value = (TextView) line.getChildAt(1);
             setIfChanged(label, row.label);
             setIfChanged(value, row.value);
-            int color = parseHex(palette.colorForTone(TimingRows.tone(row, lane)));
+            int color = parseHex(palette.colorForTone(TonightRows.tone(row, lane)));
             label.setTextColor(color);
             value.setTextColor(color);
             keepColor(label);
             keepColor(value);
-            if (TimingRows.focusable(lane)) {
+            if (TonightRows.focusable(lane)) {
                 String description = RaceLine.rowDescription(row.label, row.value, lane.words);
                 if (!TextUtils.equals(description, line.getContentDescription())) {
                     line.setContentDescription(description);
@@ -4129,7 +4166,7 @@ public final class MainActivity extends Activity {
                 TextView bar = rebuild ? addTimingBar(container)
                         : (TextView) container.getChildAt(child);
                 child++;
-                boolean hasBar = TimingRows.hasBar(lane, maxWords);
+                boolean hasBar = TonightRows.hasBar(lane, maxWords);
                 bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);
                 if (hasBar) {
                     // Words so far against the longest lane, labelled in words so the bar is
@@ -5682,6 +5719,7 @@ public final class MainActivity extends Activity {
         questionStartedAtMs = startedAtMs;
         overallElapsedMs = -1;
         if (!retrying) {
+            revealCoverRun = true;
             laneHealth.reset();
             laneRetryRebind.clear();
             latestRequestIds.clear();
@@ -6923,7 +6961,7 @@ public final class MainActivity extends Activity {
         LinearLayout timingRows = new LinearLayout(this);
         timingRows.setOrientation(LinearLayout.VERTICAL);
         timingRows.setPadding(0, dp(Space.S), 0, 0);
-        fillTimingRows(timingRows, issue.timing, null);
+        fillTonightRows(timingRows, issue.timing, null);
         timing.addView(timingRows);
         timing.setMinimumHeight(dp(BACK_ISSUE_TIMING_MIN_DP));
         if (compactLayout) {
@@ -7306,7 +7344,7 @@ public final class MainActivity extends Activity {
         applyErrorView();
         showHeat(heatStatus); // the meter's heat color follows the new theme
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
-        renderLinkBanner(pcConnection(gpu) == Connection.CONNECTED, hasVisibleComputerWork());
+        renderLinkBanner(pcConnection(gpu) == Connection.CONNECTED, hasVisiblePcWork());
     }
 
     private void applySystemBars(Window window) {
@@ -7474,7 +7512,7 @@ public final class MainActivity extends Activity {
             setSummaryReport(summaryText.getText().toString());
         }
         if (tonightRows != null && tonightTiming != null) {
-            fillTimingRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
+            fillTonightRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
         }
         if (notesTab != null) styleNotesDock();
         for (PaneViews pane : paneViews.values()) {
@@ -7677,7 +7715,7 @@ public final class MainActivity extends Activity {
         if (tonightRows != null && tonightTiming != null) {
             // New type sizes need new views, so the rows rebuild.
             tonightRows.setTag(R.id.timing_rows_shape, null);
-            fillTimingRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
+            fillTonightRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
         }
         if (notes != null) typography.body(notes, typography.bodySp());
         if (noSelectionMessage != null) typography.body(noSelectionMessage, typography.bodySp());

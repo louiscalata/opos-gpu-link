@@ -1,5 +1,6 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
@@ -82,6 +83,11 @@ public final class DeviceLayoutPolicyTest {
                 eq("", label.getAttribute(limit));
             }
         }
+        String source = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        String bandMode = between(source, "private void applyDeviceBandMode()",
+                "private void renderDeviceBand(");
+        eq(false, bandMode.contains("setSingleLine(") || bandMode.contains("setEllipsize("));
 
         Element band = element(layout, "LinearLayout", "device_band");
         Element question = element(layout, "TextView", "question");
@@ -91,16 +97,28 @@ public final class DeviceLayoutPolicyTest {
                 & Node.DOCUMENT_POSITION_FOLLOWING) != 0);
         for (UiPalette.Theme theme : UiPalette.Theme.values()) {
             UiPalette palette = new UiPalette(theme);
-            for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
-                eq(state == DeviceLayoutPolicy.LinkState.ERROR ? palette.error() : palette.ink(),
-                        DeviceLayoutPolicy.linkColor(state, palette));
+            for (DeviceLayoutPolicy.LinkState state : new DeviceLayoutPolicy.LinkState[]{
+                    DeviceLayoutPolicy.LinkState.CONNECTED, DeviceLayoutPolicy.LinkState.PAUSED,
+                    DeviceLayoutPolicy.LinkState.CABLE_OUT, DeviceLayoutPolicy.LinkState.WAITING}) {
+                eq(palette.ink(), DeviceLayoutPolicy.linkColor(state, palette));
             }
+            eq(palette.error(), DeviceLayoutPolicy.linkColor(DeviceLayoutPolicy.LinkState.ERROR,
+                    palette));
+            eq(false, palette.ok().equals(DeviceLayoutPolicy.linkColor(
+                    DeviceLayoutPolicy.LinkState.CONNECTED, palette)));
         }
         System.out.println("DeviceLayoutPolicyTest: OK");
     }
 
     private static String height(Document layout, String id) {
         return element(layout, "LinearLayout", id).getAttribute("android:layout_height");
+    }
+
+    private static String between(String source, String start, String end) {
+        int from = source.indexOf(start);
+        int to = source.indexOf(end, from + start.length());
+        if (from < 0 || to < 0) throw new AssertionError("Missing method boundary: " + start);
+        return source.substring(from, to);
     }
 
     private static Element element(Document layout, String tag, String id) {

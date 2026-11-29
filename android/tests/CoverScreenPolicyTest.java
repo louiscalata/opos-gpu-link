@@ -19,6 +19,7 @@ public final class CoverScreenPolicyTest {
         sizes();
         retrySizes();
         space();
+        headline();
         System.out.println("CoverScreenPolicyTest: OK");
     }
 
@@ -54,6 +55,15 @@ public final class CoverScreenPolicyTest {
         check(!CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COMPACT));
         check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.Mode.COVER));
         check(!CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.Mode.COVER));
+    }
+
+    private static void headline() {
+        check(CoverScreenPolicy.showNewQuestion(true, false, "old", "new", false));
+        check(CoverScreenPolicy.showNewQuestion(true, false, "same", "same", true));
+        check(!CoverScreenPolicy.showNewQuestion(true, false, "same", "same", false));
+        check(!CoverScreenPolicy.showNewQuestion(true, true, "", "same", false));
+        check(!CoverScreenPolicy.showNewQuestion(false, false, "old", "new", true));
+        check(!CoverScreenPolicy.showNewQuestion(true, false, "old", "", true));
     }
 
     private static void priorities() {

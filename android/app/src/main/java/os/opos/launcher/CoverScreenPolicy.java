@@ -204,6 +204,12 @@ final class CoverScreenPolicy {
         return keyboardVisible ? 0 : MASTHEAD_DP;
     }
 
+    static boolean showNewQuestion(boolean cover, boolean restoring, String previous,
+                                   String current, boolean newRun) {
+        return cover && !restoring && !current.isEmpty()
+                && (newRun || !current.equals(previous));
+    }
+
     /**
      * Keeps a new question headline in the cover results viewport.
      */
