@@ -158,13 +158,27 @@ def finish_preflight(app):
 
 
 class CompanionTests(unittest.TestCase):
-    def test_help_does_not_load_autosetup(self):
-        result = subprocess.run(
-            [sys.executable, "-B", link.__file__, "--help"],
-            env={**os.environ, "OPOS_GPU_LINK_MAX_MODEL_MB": ""},
-            capture_output=True, text=True, check=True,
-        )
-        self.assertIn("usage:", result.stdout)
+    def test_one_shot_commands_do_not_load_autosetup(self):
+        script = """
+import sys
+from unittest.mock import patch
+
+import opos_gpu_link as link
+
+with patch.object(link.gpu_link_discover, "print_discovery") as discover:
+    assert link.main(["--discover"]) == 0
+    discover.assert_called_once()
+    assert "gpu_link_autosetup" not in sys.modules
+
+with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore") as keys:
+    assert link.main(["--reset-pairing", "--serial", "PHONE", "--label", "Computer"]) == 0
+    keys.return_value.reset.assert_called_once_with()
+    guard.return_value.close.assert_called_once_with()
+    assert "gpu_link_autosetup" not in sys.modules
+"""
+        result = subprocess.run([sys.executable, "-B", "-c", script],
+                                cwd=Path(link.__file__).parent, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_pc_fingerprint_is_stable_nonsecret_header_id(self):
         key = bytes(range(32))
@@ -1336,7 +1350,7 @@ class CompanionTests(unittest.TestCase):
                 calls.append("send")
                 return 204, {}
 
-        worker = link.StandIn(
+        worker = link.AnswerWorker(
             FakeWorkerPC(), lambda job: self.fail("unexpected work"), emit=lambda line: None, clock=lambda: 0,
         )
         worker.stop_event = stop
@@ -1855,7 +1869,7 @@ class FanoutTests(unittest.TestCase):
             return SimpleNamespace(run=lambda _stop: None)
 
         with patch.object(link, "authenticated_idle", return_value=True) as trust, \
-                patch.object(link, "StandIn", side_effect=standin):
+                patch.object(link, "AnswerWorker", side_effect=standin):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertEqual(pc.calls, 2)
@@ -1894,7 +1908,7 @@ class FanoutTests(unittest.TestCase):
             def close(self):
                 pass
 
-        workers = [link.StandIn(PC(str(index + 1), partial), Source, rate=1,
+        workers = [link.AnswerWorker(PC(str(index + 1), partial), Source, rate=1,
                                 emit=lambda _line: None, clock=lambda: 100)
                    for index, partial in enumerate(partials)]
         for worker in workers:
@@ -2253,7 +2267,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
 
         sampler = real_thread(target=sample, daemon=True)
         with patch.object(link.threading, "Thread", SlowStart), \
-                patch.object(link, "StandIn", side_effect=self.blocking_standin):
+                patch.object(link, "AnswerWorker", side_effect=self.blocking_standin):
             sampler.start()
             app._start_worker(pc)
             self.assertTrue(self.wait_for(lambda: len(app.lane_workers) == 3))
@@ -2283,7 +2297,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         def standin(*_args, **_kwargs):
             return SimpleNamespace(run=lambda stop: (entered.set(), stop.wait(10)))
 
-        with patch.object(link, "StandIn", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=standin):
             app._start_worker(pc)
             self.assertNotIn(dead, app.lane_workers)  # cleared synchronously, before any thread runs
             release.set()
@@ -2314,7 +2328,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         pc.send = gated_send
         with patch.object(link, "WORKER_STOP_BUDGET", 0.05), \
                 patch.object(link.threading, "Thread", Recording), \
-                patch.object(link, "StandIn", side_effect=self.blocking_standin):
+                patch.object(link, "AnswerWorker", side_effect=self.blocking_standin):
             app._start_worker(pc)
             self.assertTrue(in_send.wait(3))
             worker = app.worker
@@ -2330,7 +2344,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
     def test_start_worker_forgets_previous_session_checks(self):
         app = self.companion()
         app.extra_checked, app.extra_checked_lock = {"m-one"}, threading.Lock()
-        with patch.object(link, "StandIn", side_effect=self.blocking_standin):
+        with patch.object(link, "AnswerWorker", side_effect=self.blocking_standin):
             app._start_worker(self.AdvertisingPC())
             self.assertEqual(app.extra_checked, set())
         self.stop_everything(app)
@@ -2376,7 +2390,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
-        with patch.object(link, "StandIn", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=standin):
             app._start_worker(pc)
             self.assertTrue(first.wait(3))
             self.assertEqual(pc.advertisements, 1)
@@ -2407,7 +2421,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
-        with patch.object(link, "StandIn", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=standin):
             app._start_worker(pc)
             self.assertTrue(first.wait(3))
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES
@@ -2448,7 +2462,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
-        with patch.object(link, "StandIn", side_effect=standin):
+        with patch.object(link, "AnswerWorker", side_effect=standin):
             app._start_worker(pc)
             self.assertTrue(first.wait(3))
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES
@@ -2548,7 +2562,7 @@ class R23ReplugWithLanesTests(unittest.TestCase):
                     patch.object(link, "authenticated_idle", side_effect=idle), \
                     patch.object(link, "model_server_listening", return_value=True), \
                     patch.object(link, "model_server_preflight", return_value=True), \
-                    patch.object(link, "StandIn", side_effect=serve):
+                    patch.object(link, "AnswerWorker", side_effect=serve):
                 try:
                     app.tick()
                     finish_preflight(app)

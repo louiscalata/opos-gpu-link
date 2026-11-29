@@ -213,7 +213,7 @@ class LabelWireTests(unittest.TestCase):
         pc.status()
         phone.strip_opt_in = True
         with self.assertRaisesRegex(worker.ToolError, "status refused"):
-            worker.StandIn(pc, lambda job: self.fail("unexpected work"), emit=lambda _line: None)._status()
+            worker.AnswerWorker(pc, lambda job: self.fail("unexpected work"), emit=lambda _line: None)._status()
         self.assertIsNone(phone.stored_label)
 
     def test_signed_downgrade_after_confirmation_stops(self):
@@ -231,7 +231,7 @@ class LabelWireTests(unittest.TestCase):
         pc.status()
         pc.lead_label = LABEL
         phone.epoch = b"N" * 16
-        reactor = worker.StandIn(pc, lambda job: self.fail("unexpected work"), emit=lambda _line: None)
+        reactor = worker.AnswerWorker(pc, lambda job: self.fail("unexpected work"), emit=lambda _line: None)
         self.assertEqual(reactor._send_status()[0], 200)
         self.assertIn("lead_label", json.loads(phone.requests[-3][2]))
         self.assertEqual(phone.requests[-2][1], "/v1/hello")
@@ -298,7 +298,7 @@ class RuntimeLabelTests(unittest.TestCase):
         app = link.Companion.__new__(link.Companion)
         app.running, app.events = True, queue.SimpleQueue()
         app.args = SimpleNamespace(model=self.alias, runtime=self.rt, extra_models=[])
-        with patch.object(link, "StandIn"):
+        with patch.object(link, "AnswerWorker"):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertFalse(app.worker.is_alive())

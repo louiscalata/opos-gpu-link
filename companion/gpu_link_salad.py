@@ -161,11 +161,6 @@ def default_judge():
         return _DEFAULT["j"]
 
 
-def warm():
-    """Resolve the default judge in the background (the model hash takes about 0.3 s)."""
-    threading.Thread(target=default_judge, name="salad-warm", daemon=True).start()
-
-
 def set_default_judge(judge):
     with _DEFAULT_LOCK:
         _DEFAULT["j"] = judge

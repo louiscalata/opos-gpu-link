@@ -272,7 +272,7 @@ class RuntimeFixture(unittest.TestCase):
         app = link.Companion.__new__(link.Companion)
         app.running, app.events = True, queue.SimpleQueue()
         app.args = SimpleNamespace(model=self.alias, runtime=self.rt, extra_models=[])
-        with patch.object(link, "StandIn"):
+        with patch.object(link, "AnswerWorker"):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertFalse(app.worker.is_alive())
@@ -305,12 +305,12 @@ class RuntimeFixture(unittest.TestCase):
         app = link.Companion.__new__(link.Companion)
         app.running, app.events = True, queue.SimpleQueue()
         app.args = SimpleNamespace(model=self.alias, runtime=None, extra_models=[])
-        with patch.object(link, "StandIn"):
+        with patch.object(link, "AnswerWorker"):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertIsNone(pc.lead_label_source())
         app.args = SimpleNamespace(model="missing-lane", runtime=self.rt, extra_models=[])
-        with patch.object(link, "StandIn"):
+        with patch.object(link, "AnswerWorker"):
             app._start_worker(pc)
             app.worker.join(2)
         self.assertIsNone(pc.lead_label_source())

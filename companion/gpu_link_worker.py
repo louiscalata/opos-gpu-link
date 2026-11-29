@@ -690,7 +690,7 @@ RECOVERY_MAX_HOLD = 180.0     # then ask for the work again even if no readiness
 RECOVERY_TRIES = 3            # recoveries in a row with no new acknowledged text before failing
 
 
-class StandIn:
+class AnswerWorker:
     """Poll phone work and relay model output one step at a time."""
 
     def __init__(

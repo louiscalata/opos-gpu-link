@@ -37,7 +37,7 @@ from gpu_link_worker import (
     RejectedError,
     RetryError,
     ServerSource,
-    StandIn,
+    AnswerWorker,
     ToolError,
     endpoint,
     proto,
@@ -1917,7 +1917,7 @@ class Companion:
                         def lane_run(client=lane_pc, source_factory=factory, server_ready=lane_ready):
                             while not stop.is_set():
                                 try:
-                                    StandIn(client, source_factory, rate=1, emit=emit,
+                                    AnswerWorker(client, source_factory, rate=1, emit=emit,
                                             show_text=False, give_up_after=30,
                                             server_ready=server_ready).run(stop)
                                 except (OSError, ToolError, ValueError):
@@ -1931,7 +1931,7 @@ class Companion:
                         lane_threads.append(lane)
                     if self.generation == generation and not stop.is_set():
                         self.lane_workers = tuple(lane_threads)  # published whole, never half-built
-                StandIn(pc, source, rate=1 if enabled else 4, emit=emit, show_text=False,
+                AnswerWorker(pc, source, rate=1 if enabled else 4, emit=emit, show_text=False,
                         give_up_after=30, server_ready=main_ready).run(stop)
             except (OSError, ToolError, ValueError):
                 self.events.put((generation, "Answer stopped. Checking the phone and model server."))
