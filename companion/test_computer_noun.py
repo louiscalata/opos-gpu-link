@@ -126,7 +126,6 @@ class ScreenWordsTest(unittest.TestCase):
         self.assertIn("Wait until GPU Link says it is ready before asking.", lines)
         self.assertNotIn("Ask a question on the phone.", lines)
         self.assertIn("Unplug to pause. Replug while GPU Link is running to reconnect.", lines)
-        self.assertIn("Wireless: coming later.", lines)
         self.assertFalse([line for line in lines if "PC" in line.split()])
 
     def test_ready_banner_on_a_pc_still_says_pc(self):

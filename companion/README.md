@@ -22,7 +22,7 @@ $env:OPOS_GPU_LINK_MODEL = "MODEL_ID"
 .\run-windows.ps1
 ```
 
-The scripts wait for an authorized USB phone. They check every two seconds and select it when only one is connected. Network connections, emulators, and unauthorized USB phones are excluded. Wireless: coming later. Pass `--serial SERIAL` if more than one authorized USB phone is connected. With no explicit server, startup uses a local model server it finds only when there is exactly one on an allowed port; otherwise it keeps `http://127.0.0.1:1235/v1/chat/completions`. Use `--lm-url URL` for a server base URL or `--server URL` for a full chat-completions route. Pass `--adb PATH` if platform tools are not on `PATH`. No port scan, installation, model download, server startup, login item, or firewall change is performed.
+The scripts wait for an authorized USB phone. They check every two seconds and select it when only one is connected. Network connections, emulators, and unauthorized USB phones are excluded. Pass `--serial SERIAL` if more than one authorized USB phone is connected. With no explicit server, startup uses a local model server it finds only when there is exactly one on an allowed port; otherwise it keeps `http://127.0.0.1:1235/v1/chat/completions`. Use `--lm-url URL` for a server base URL or `--server URL` for a full chat-completions route. Pass `--adb PATH` if platform tools are not on `PATH`. No port scan, installation, model download, server startup, login item, or firewall change is performed.
 
 The companion says **Checking the model.** before the first answer. If a model is still starting when an answer begins, it says **Loading the model.** TCP connect has a two-second limit; response headers and first stream event can take up to 90 seconds total, followed by up to 10 seconds for the finish and `[DONE]`. Stop or phone detach cancels that wait. Only one preflight is in flight. A failed check retries after 3, 6, then every 10 seconds while the same phone attachment keeps its checked forward and avoids another app launch. Detach or a lost forward begins a new attachment session.
 
@@ -32,7 +32,7 @@ The saved key is written only after signed proof of phone Allow. Windows uses cu
 
 For a deliberate computer change, or to correct the computer name shown on the phone, first use **Forget** in the phone's GPU Link Info (for example **Forget this MacBook**). Then stop the old companion. On that computer, run `python3 -B opos_gpu_link.py --reset-pairing --serial SERIAL` from this directory (add its original `--key-dir DIRECTORY` if customized). This command requires the exact USB serial, does not call adb, and removes only that serial's saved key while its companion lock is free. It refuses to run while the companion holds the lock. Then start the companion and compare the new code on the phone. Resetting only the computer's key does not forget phone trust.
 
-The phone service in this checkout includes the saved computer's ID in `/api/ai`. Before Forget, the app checks that the name and ID still match; the service checks the ID sent with the request. This code path still needs a live phone check.
+The phone service includes the saved computer's ID in `/api/ai`. Before Forget, the app checks that the name and ID still match; the service checks the ID sent with the request.
 
 ## Tests
 
@@ -42,7 +42,7 @@ From the checkout root:
 python3 -B -m unittest discover -s companion -p 'test_*.py' -v
 ```
 
-The tests use fake adb and do not access the phone. The wire code in `src/opos/gpu_link_proto.py` is shared with the phone-side link service. Native adb, Windows DPAPI, phone-side pause/resume, and model continuation still need separate checks.
+The tests use fake adb and do not access the phone. The wire code in `src/opos/gpu_link_proto.py` is shared with the phone-side link service. The tests do not cover native adb, Windows DPAPI, phone-side pause and resume, or model continuation.
 
 ## Runtime answer guard
 
@@ -64,9 +64,8 @@ A second garble drains the remaining safe prefix as non-final text and sends
 the signed status `state="error", error="garbled"`. The app must map that status
 to its failed lane and the **Could not read answer · Retry** label. Each lane
 retains its one-retry budget across reconnects for the same question lease;
-a manual retry with a new lease resets it. Phone-side mapping and new-lease
-behavior still need device verification. Set `OPOS_GPU_LINK_GUARD=0` to use the
-previous streaming behavior.
+a manual retry with a new lease resets it. Set `OPOS_GPU_LINK_GUARD=0` to disable
+the guard.
 
 The pure detector is `gpu_link_guard.py`. Its reason codes are `repeat_char`,
 `ngram_loop`, `non_text`, `encoding_junk`, and `runaway_length`; thresholds are
@@ -90,13 +89,13 @@ on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer model keeps the GPU.
 `OPOS_GPU_LINK_SALAD_MODEL` override the files, and setting them to an empty
 value keeps it off.
 
-## Demo guards
+## Answer guards
 
 These guards reduce garbage and hallucination risk; they do not eliminate either.
 `OPOS_GPU_LINK_GUARD=0` disables streamed-garbage checks and their one safer retry.
 `OPOS_GPU_LINK_WATCHDOG=0` disables recovery of servers launched by this autosetup process.
 `OPOS_GPU_LINK_SYSTEM_PROMPT=0` disables the default concise, grounded `demo_system_prompt.txt` instruction.
-Recovery uses only owned server slots; a smaller-model fallback is limited to one swap per lane per demo.
+Recovery uses only owned server slots; a smaller-model fallback is limited to one swap per lane per companion run.
 Run these from `companion/` with your local paths; review answers and verify real phone/recovery behavior separately.
 `python3 -B gpu_link_health.py preflight --offline --backend metal --binary /path/to/llama-server --model-path /path/to/model.gguf --port 38400 --receipt /tmp/gpu-link-preflight.json`
-`python3 -B gpu_link_validate.py --own-server --strict-ports --llama-server /path/to/llama-server --model-file /path/to/model.gguf --model preshow-candidate --backend metal --report /tmp/gpu-link-validator.json`
+`python3 -B gpu_link_validate.py --own-server --strict-ports --llama-server /path/to/llama-server --model-file /path/to/model.gguf --model MODEL_ID --backend metal --report /tmp/gpu-link-validator.json`

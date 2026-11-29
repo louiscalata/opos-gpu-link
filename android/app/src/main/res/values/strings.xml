@@ -102,7 +102,7 @@
     <string name="info_title">Info</string>
     <string name="info_about_label">About</string>
     <string name="info_about">Compare answers from models on this phone with a model on a nearby computer\'s GPU. Connect them by USB-C. Everything runs offline.</string>
-    <string name="info_wireless_coming_later">Wireless: coming later.</string>
+    <string name="info_connection_type">USB-C only.</string>
     <string name="info_phone_model_label">Phone model</string>
     <string name="info_pc_label">Computer</string>
     <string name="info_pc_id_label">Computer ID</string>

@@ -2,7 +2,7 @@
 
 Please report vulnerabilities privately through [GitHub security advisories](https://github.com/louiscalata/opos-gpu-link/security/advisories/new). Do not open a public issue, pull request, or discussion with exploit details.
 
-This is an early demo. It has not been independently audited, and nothing here is a security certification.
+OPOS GPU Link has not been independently audited.
 
 ## Scope
 
@@ -17,13 +17,11 @@ Out of scope: third-party model servers and model files, `adb` itself, and the p
 The phone services listen on the phone itself (loopback, 127.0.0.1), so only apps on that phone can reach them. Pairing checks a six-digit code before saving a computer, and the computer signs every later request.
 
 - Once a computer is paired, pairing actions (Allow, Not now, Reopen, Forget) need a proof from the OPOS app, made with a key the paired computer's companion delivers over USB. The key is bound to the pairing: Forget, or pairing a different computer, makes a new key, so a former computer's copy is useless.
-- While no computer is paired, Allow, Not now and Reopen need no proof, so a fresh phone can pair and three refusals cannot close pairing until a restart. In that state any app on the phone could enrol and approve its own computer, or deny and reopen pairing, as before this protection. Forget and pairing a different computer clear the saved pairing before the key is replaced, so a failed write leaves either the old pairing with its old key or no pairing, never a paired computer without its key. The saved pairing, once there is one, is protected. `OPOS_GPU_LINK_FIRST_PAIR=0` closes this gap by requiring a proof for the first pairing too (strict mode, not the default).
-- Other apps on the phone can still fetch the local page token. With it they can read questions and answers, ask, stop and retry. A separate app token is planned.
+- While no computer is paired, Allow, Not now and Reopen need no proof, so a fresh phone can pair and three refusals cannot close pairing until a restart. In that state any app on the phone could enrol and approve its own computer, or deny and reopen pairing. Forget and pairing a different computer clear the saved pairing before the key is replaced, so a failed write leaves either the old pairing with its old key or no pairing, never a paired computer without its key. The saved pairing, once there is one, is protected. `OPOS_GPU_LINK_FIRST_PAIR=0` closes this gap by requiring a proof for the first pairing too (strict mode, not the default).
+- Other apps on the phone can still fetch the local page token. With it they can read questions and answers, ask, stop and retry.
 - `OPOS_GPU_LINK_APP_CONTROL=off` turns the proof check off. Use it only in an emergency.
 - If the paired computer is gone and the app never got its key, Forget on the phone cannot work. Recovery is an operator step on the phone: stop the phone service, delete `gpu-link-pc.json` and `app-control.json` from its state directory, start it again and pair the new computer.
 - The Mac companion checks the SHA-256 of every model it downloads. It reuses a saved check for a cached model only while the file's identity (device, inode, size, modified and changed times) is unchanged; any change makes it read and hash the file again.
-
-Keep unknown apps off the demo phone, and pair the demo Mac before the show so the phone is never unpaired in front of an audience.
 
 Details: [pairing controls](phone-service/README.md#pairing-controls).
 

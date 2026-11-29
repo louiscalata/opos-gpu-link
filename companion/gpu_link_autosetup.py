@@ -2379,7 +2379,6 @@ def ready_lines(gpu_name, lanes, noun):
             "If a pairing code appears, compare it on both screens and tap Allow on the phone.",
             "Wait until GPU Link says it is ready before asking.",
             "Unplug to pause. Replug while GPU Link is running to reconnect.",
-            "Wireless: coming later.",
             "Press Ctrl-C to stop."]
 
 
@@ -2526,7 +2525,7 @@ def arguments(argv=None):
                    help="pretend this computer has no NVIDIA GPU (tests the AMD/Intel/CPU fallback)")
     p.add_argument("--detect-only", action="store_true", help="print what would be used and exit")
     p.add_argument("--prefetch", action="store_true",
-                   help="download everything needed (runtime, adb, models) and exit; do this at home")
+                   help="download the runtime, adb and models while online, then exit")
     p.add_argument("--selftest", action="store_true", help="print platform/bundle facts and exit; loads nothing")
     p.add_argument("--e2e", action="store_true", help="headless end-to-end check with a fake phone lane")
     p.add_argument("--receipt", type=Path, help="where --e2e writes its JSON receipt")
@@ -2546,10 +2545,10 @@ def arguments(argv=None):
     p.add_argument("--no-download", action="store_true",
                    help="do not download llama.cpp, adb or models; fail if they are missing")
     p.add_argument("--offline", action="store_true",
-                   help="show-day mode: do not use the internet (sets --no-download and "
+                   help="offline mode: do not use the internet (sets --no-download and "
                         "refuses any download path). Frozen one-file apps default to this "
                         "unless --prefetch, --offline, or --no-download is already passed. "
-                        "Use --prefetch at home first")
+                        "Run --prefetch while online first")
     p.add_argument("--adb", help="adb executable")
     p.add_argument("--serial", help="phone USB serial")
     p.add_argument("--no-phone", action="store_true",
@@ -2569,7 +2568,7 @@ def arguments(argv=None):
     if args.offline or is_offline():
         if args.prefetch:
             p.error("--offline and --prefetch cannot be used together; "
-                    "run --prefetch at home, then start with --offline at the venue")
+                    "run --prefetch while online, then start with --offline")
         args.offline = True
         args.no_download = True
         os.environ[OFFLINE_ENV] = "1"

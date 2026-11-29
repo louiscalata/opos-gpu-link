@@ -2,7 +2,7 @@
 
 ## What people will see
 
-Ask on a Galaxy Z Flip 6. Each ready model writes on its own newspaper-style card. USB-C links the phone to an M5 Pro MacBook Pro. NVIDIA's Bolt runs on the MacBook's Apple GPU; check the GPU line below before every show. The [offline setup](../README.md#quick-start) uses local models. Wireless: coming later.
+Ask on a Galaxy Z Flip 6. Each ready model writes on its own newspaper-style card. USB-C links the phone to an M5 Pro MacBook Pro. NVIDIA's Bolt runs on the MacBook's Apple GPU; check the GPU line below before every show. The [offline setup](../README.md#quick-start) uses local models.
 
 | Card | Model | Maker |
 | --- | --- | --- |

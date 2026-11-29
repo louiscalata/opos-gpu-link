@@ -2,12 +2,12 @@
 
 **Put your phone to good use: private AI, right in your pocket.**
 
-Ask on your Android phone. A model on your computer and models on your phone can answer the same question. Each answer gets its own card and appears as it is written. The computer link uses a USB-C cable. Wireless: coming later.
+Ask on your Android phone. A model on your computer and models on your phone can answer the same question. Each answer gets its own card and appears as it is written. The computer link uses a USB-C cable.
 
 ## What you need
 
-- An Android phone, a computer with a GPU, and a USB-C data cable. The 10 Dec 2026 show uses a Galaxy Z Flip 6 and an M5 Pro MacBook Pro.
-- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The [Releases](https://github.com/louiscalata/opos-gpu-link/releases) APK is an earlier demo build. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
+- An Android phone, a computer with a GPU, and a USB-C data cable.
+- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
 - [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on the computer, with USB debugging enabled on the phone.
 - A local model file and a local `llama-server` program on the computer before you start offline. See [computer setup](companion/SETUP.md). Offline startup cannot download missing files.
 
@@ -28,7 +28,7 @@ The companion starts its own local model server and skips other model apps. `--o
 
 ## What you will see
 
-The 10 Dec 2026 show is a newspaper-style front page: one card for each model answer, with text appearing live. The demo phone and MacBook use these models today. The stand-alone phone service in this repo can show one phone answer from a local model server; the `m1`–`m4` cards need the full OPOS phone app and its local model files.
+The front page shows a card for each model answer as it streams. The table lists the models for the full OPOS setup. The stand-alone phone service in this repo can show one phone answer from a local model server; the `m1`–`m4` cards need the full OPOS phone app and its local model files.
 
 | Card | Model | Maker | Role |
 | --- | --- | --- | --- |
@@ -52,18 +52,18 @@ If you unplug the cable, the computer answer pauses and keeps the text already s
 - **Phone not found:** use a data cable, unlock the phone, and allow its USB debugging prompt. See [computer setup](companion/SETUP.md) if more than one phone is connected.
 - **Codes differ:** do not tap Allow. Check that you are comparing the same phone and computer, then start pairing again.
 - **Model will not start:** check that the local model file and server program are present. Offline mode will not download them. See [computer setup](companion/SETUP.md).
-- **App stays on Home after an update:** After replacing the app on a Samsung phone, the first start can leave the Home screen showing. Unlock the phone and open OPOS GPU Link from its icon. Check that the app is on screen before the demo; a finished start command does not confirm it opened.
+- **App stays on Home after an update:** After replacing the app on a Samsung phone, the first start can leave the Home screen showing. Unlock the phone and open OPOS GPU Link from its icon.
 - **Answer stays paused after replug:** leave the companion running and check the cable and USB debugging approval. See [unplugging and troubleshooting](companion/SETUP.md#unplugging-and-troubleshooting).
 
 ## Privacy
 
 Questions and answers are visible to your phone and your own computer. The computer model runs locally. With the offline quick start above, the companion does not download files or send your questions to a cloud service. The phone app talks to its own local service; the companion reaches the phone service through a USB-C `adb` forward. Requests after pairing are signed.
 
-Once a computer is paired, Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The paired computer's companion gives the app a pairing key over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works. While no computer is paired, any app on the phone could approve a pairing request, as before. Other apps on the phone can still read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
+Once a computer is paired, Allow, Not now, Reopen and Forget on the phone only work from the OPOS app. The paired computer's companion gives the app a pairing key over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works. While no computer is paired, any app on the phone can approve a pairing request. Other apps on the phone can still read questions and answers, ask, stop and retry. See [pairing controls](phone-service/README.md#pairing-controls).
 
-## Recorded model files (27 Nov 2026)
+## Recorded model files
 
-These file details were recorded on the demo MacBook on 27 Nov 2026 (America/Los_Angeles). Sizes and recorded SHA-256 values were computed with `shasum -a 256` from those files. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
+The table lists file sizes and SHA-256 values for the listed model builds. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
@@ -72,15 +72,11 @@ These file details were recorded on the demo MacBook on 27 Nov 2026 (America/Los
 | Phone `m1` | [NVIDIA Nemotron Mini 4B Instruct, Q4_K_M](https://huggingface.co/bartowski/Nemotron-Mini-4B-Instruct-GGUF) (community quant) | `Nemotron-Mini-4B-Instruct-Q4_K_M.gguf` | 2.70 GB (2,697,387,072 bytes) | `2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48` | NVIDIA Open Model License |
 | Phone `m3` (baseline) | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
 
-### Earlier lineup
-
-This comparison file was also recorded on 27 Nov 2026. It is not in the current demo lineup.
+### Comparison model
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
 | MacBook, comparison only | [Gemma 4 26B (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | Not recorded | Apache-2.0 |
-
-Gemma was a measured baseline and rollback. Gemma's SHA-256 was not recorded while LM Studio was serving it.
 
 ## Supported platforms
 
@@ -93,14 +89,12 @@ Gemma was a measured baseline and rollback. Gemma's SHA-256 was not recorded whi
 
 ## Status
 
-Early demo build. USB is the only link today. Wireless: coming later.
-
 - The APK is a debug build signed with a throwaway key. It is not on Google Play.
 - The phone side runs on its own with `phone-service/run_link.py`, including the `/api/ai` endpoint the app reads. To give a phone answer, it needs a local model server on the phone, such as `llama-server`. Without one, questions go to the computer.
 - Hands-on checks for a live Galaxy Z Flip 6 and MacBook (screens, Stop, cable pull, copy, soak, rehearsals, screenshots) are in [HANDS-ON-RUNSHEET.md](HANDS-ON-RUNSHEET.md).
 - For the audience-facing sequence, use the [one-page demo guide](docs/DEMO-DAY.md).
 
-OPOS GPU Link is part of the early Old Phone OS project, coming soon.
+OPOS GPU Link is part of Old Phone OS.
 
 ## License
 

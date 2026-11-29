@@ -128,8 +128,8 @@ Host tests and the public unit suites are documented in this repository ([compan
 
 ## LM Studio note: preload extra computer models
 
-LM Studio's just-in-time loading keeps only one auto-loaded model at a time. If two extra models are both cold when a question arrives, loading one can evict the other and one lane fails. Before a demo, load each extra model explicitly with `lms load EXTRA_ID`. Explicitly loaded models stay resident next to the lead model. Check with `lms ps`.
+LM Studio's just-in-time loading keeps only one auto-loaded model at a time. If two extra models are both cold when a question arrives, loading one can evict the other and one lane fails. Before asking a question, load each extra model explicitly with `lms load EXTRA_ID`. Explicitly loaded models stay resident next to the lead model. Check with `lms ps`.
 
 ## Demo guards
 
-See [Demo guards](README.md#demo-guards) in the companion guide.
+See [Answer guards](README.md#answer-guards) in the companion guide.

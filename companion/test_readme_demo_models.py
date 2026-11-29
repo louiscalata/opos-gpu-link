@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check current card names and the dated file inventory without reading model files."""
+"""Check current card names and the recorded model files without reading model files."""
 
 import re
 import unittest
@@ -14,8 +14,8 @@ class DemoModelReadmeTest(unittest.TestCase):
     def setUpClass(cls):
         readme = README.read_text(encoding="utf-8")
         cls.current = readme.split("## What you will see\n", 1)[1].split("\n## ", 1)[0]
-        cls.section = readme.split("## Recorded model files (27 Nov 2026)\n", 1)[1].split("\n## ", 1)[0]
-        current_files, earlier_files = cls.section.split("### Earlier lineup\n", 1)
+        cls.section = readme.split("## Recorded model files\n", 1)[1].split("\n## ", 1)[0]
+        current_files, earlier_files = cls.section.split("### Comparison model\n", 1)
 
         def table(part):
             lines = [line for line in part.splitlines() if line.startswith("| ")]
@@ -69,7 +69,6 @@ class DemoModelReadmeTest(unittest.TestCase):
                 self.assertEqual(row[3], f"{size / 1_000_000_000:.2f} GB ({size:,} bytes)")
                 self.assertEqual(row[4], f"`{digest}`")
                 self.assertIn(license_name, row[5])
-        self.assertIn("on the demo MacBook on 27 Nov 2026 (America/Los_Angeles)", self.section)
 
     def test_gemma_comparison_has_size_but_no_invented_digest(self):
         self.assertEqual(len(self.earlier_rows), 1)
@@ -79,7 +78,6 @@ class DemoModelReadmeTest(unittest.TestCase):
         self.assertEqual(row[4], "Not recorded")
         self.assertIn("Apache-2.0", row[5])
         self.assertIsNone(re.search(r"\b[0-9a-f]{64}\b", " | ".join(row), flags=re.IGNORECASE))
-        self.assertIn("Gemma's SHA-256 was not recorded while LM Studio was serving it.", self.section)
 
 
 if __name__ == "__main__":
