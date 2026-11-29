@@ -11,9 +11,6 @@ final class HeatMeter {
     /** A status Android actually reports; anything else hides the meter. */
     static boolean known(int status) { return status >= 0 && status <= 6; }
 
-    /** The two ordinary, cool statuses. */
-    static boolean cool(int status) { return status >= 0 && status <= 1; }
-
     /** Android reports hot or worse. */
     static boolean hot(int status) { return status >= 3 && status <= 6; }
 

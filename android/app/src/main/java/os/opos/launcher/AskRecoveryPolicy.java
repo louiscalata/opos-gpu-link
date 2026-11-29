@@ -103,6 +103,10 @@ final class AskRecoveryPolicy {
         unknownUncertain = true;
     }
 
+    void syncUnknownMarker(boolean markerPresent) {
+        if (uncertain == null) unknownUncertain = markerPresent;
+    }
+
     boolean unresolved() {
         return uncertain != null || unknownUncertain;
     }

@@ -63,6 +63,7 @@ public final class DeviceLayoutPolicyTest {
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("", "SM-F741U"));
         eq("Kitchen Flip", DeviceLayoutPolicy.phoneName("Kitchen Flip", "SM-F741U"));
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("Galaxy Z Flip6", "SM-F741U"));
+        eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("Galaxy\u00a0Z\u00a0Flip6", "SM-F741U"));
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("null", "SM-F741N"));
         eq("Pixel", DeviceLayoutPolicy.phoneName("", "Pixel"));
         eq("Phone", DeviceLayoutPolicy.phoneName(null, null));

@@ -32,7 +32,9 @@ final class PageScrollAnchor {
         return next;
     }
 
+    /** Holds the scroll target across one snapshot's immediate and delayed callbacks. */
     static final class Restore {
+        /** Leave the page where the reader moved it. */
         static final int SKIP = -1;
 
         private final int capturedY;
@@ -46,12 +48,14 @@ final class PageScrollAnchor {
             expectedY = capturedY;
         }
 
-        int next(int scrollY, int anchoredY, int headlineTop, boolean cover, boolean headlineShown) {
+        int next(int scrollY, int anchoredY, int maxScroll, int headlineTop,
+                 boolean cover, boolean headlineShown) {
             boolean reveal = revealHeadline && cover && headlineShown;
-            boolean moved = scrollY != expectedY;
             boolean revealNow = first && reveal;
+            boolean moved = scrollY != expectedY;
+            boolean layoutClamped = expectedY > maxScroll && scrollY == maxScroll;
             first = false;
-            if (moved && !revealNow) {
+            if (moved && !revealNow && !layoutClamped) {
                 expectedY = SKIP;
                 return SKIP;
             }

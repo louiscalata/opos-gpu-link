@@ -12,6 +12,7 @@ public final class AskRecoveryPolicyTest {
         partialAcceptanceAndReset();
         offlineAndLockedSnapshots();
         retryAndOrdinarySendShareTheGate();
+        unknownMarkerFollowsCompletion();
         System.out.println("AskRecoveryPolicyTest: OK");
     }
 
@@ -114,6 +115,18 @@ public final class AskRecoveryPolicyTest {
             equal(AskRecoveryPolicy.Next.POST,
                     policy.beforeAsk(kind, unchanged, true).next);
         }
+    }
+
+    private static void unknownMarkerFollowsCompletion() {
+        AskRecoveryPolicy replacement = new AskRecoveryPolicy();
+        replacement.syncUnknownMarker(true);
+        check(replacement.unresolved());
+        replacement.syncUnknownMarker(false);
+        check(!replacement.unresolved());
+
+        AskRecoveryPolicy known = pending("old", "same", 10, "answering");
+        known.syncUnknownMarker(false);
+        check(known.unresolved());
     }
 
     private static AskRecoveryPolicy pending(String id, String question,

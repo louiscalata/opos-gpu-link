@@ -116,6 +116,7 @@ public final class MainActivity extends Activity {
     // Elapsed time is the card's display number, kept large for a quick comparison.
     private static final int ELAPSED_DISPLAY_SP = 28;
     private static final String PREF_UNRESOLVED_ASK = "ask_post_unresolved";
+    private static final SendState.MarkerOwner askMarkerOwner = new SendState.MarkerOwner();
     private static volatile boolean resumed;
     /** Kept only across a layout-family recreate, so a fold does not blank the newspaper. */
     private static JSONObject foldSnapshot;
@@ -194,7 +195,7 @@ public final class MainActivity extends Activity {
     private LinearLayout columns;
     private LinearLayout timingCard, notesCard, notesDock, notesTabRow, notesTab, bottomDock;
     private List<NewspaperSummary.Lane> tonightLanes;
-    /** Race headline under the TONIGHT rows ("Fastest so far: MacBook · 28.4 s"). */
+    /** Race headline under the This Run rows ("Fastest so far: MacBook · 28.4 s"). */
     private TextView tonightLeader;
     /** Design lab (experimental, Settings): a monospace view above the lanes. Off by default. */
     private TextView labView;
@@ -309,7 +310,7 @@ public final class MainActivity extends Activity {
     private Dialog quitProgressDialog;
     private final List<Dialog> openAlerts = new ArrayList<>();
     private boolean revealQuestionHeadline;
-    private boolean sendSaveFailedWhileHidden;
+    private final SendState sendState = new SendState();
     private PopupWindow menuPopup;
     private LaneSelection laneSelection;
     private HistoryStore historyStore;
@@ -423,9 +424,7 @@ public final class MainActivity extends Activity {
         });
         suppressedIssueId = preferences.getString(HistoryStore.SUPPRESSED, "");
         restoreLatestIds();
-        if (preferences.getBoolean(PREF_UNRESOLVED_ASK, false)) {
-            askRecovery.restoreUnknownUncertain();
-        }
+        askRecovery.syncUnknownMarker(preferences.getBoolean(PREF_UNRESOLVED_ASK, false));
         screen = findViewById(R.id.screen);
         typography = new Typography(this);
         typography.useChoice(uiSettings.typography());
@@ -460,7 +459,10 @@ public final class MainActivity extends Activity {
         gpuHeading = findViewById(R.id.gpu_heading);
         gpuState = findViewById(R.id.gpu_state);
         gpuAnswer = findViewById(R.id.gpu_answer);
-        if (state != null) prompt.setText(state.getString("prompt", ""));
+        if (state != null) {
+            prompt.setText(state.getString("prompt", ""));
+            sendState.restore(state.getBoolean("not_sent", false));
+        }
         prompt.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
@@ -1965,10 +1967,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
-        if (pendingAsk == null && !askRecovery.unresolved()
-                && getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false)) {
-            askRecovery.restoreUnknownUncertain();
-        }
+        if (pendingAsk == null) askRecovery.syncUnknownMarker(
+                getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = true;
         IntentFilter filter = new IntentFilter(LinkWatcherService.ACTION_CABLE_CHANGED);
@@ -1993,10 +1993,6 @@ public final class MainActivity extends Activity {
             updateButtons();
         } else {
             showWaiting();
-        }
-        if (sendSaveFailedWhileHidden) {
-            sendSaveFailedWhileHidden = false;
-            Toast.makeText(this, R.string.compose_not_sent, Toast.LENGTH_LONG).show();
         }
         schedule(0);
     }
@@ -2043,7 +2039,7 @@ public final class MainActivity extends Activity {
         unregisterReceiver(cableReceiver);
         unregisterReceiver(batteryReceiver);
         handler.removeCallbacks(poll);
-        // Keep measured start/duration so TONIGHT does not fall back to dashes
+        // Keep measured start/duration so This Run does not fall back to dashes
         // after a flip, cover switch, or brief background. elapsedRealtime
         // survives process death until reboot; it is persisted in saveLatestRequest.
         snapshot = null;
@@ -2071,6 +2067,7 @@ public final class MainActivity extends Activity {
         if (composeFocus.editing() && focusEditor != null) copyFocusTextToPrompt();
         state.putString("prompt", prompt.getText().toString());
         state.putBoolean("compose_focus", composeFocus.editing());
+        state.putBoolean("not_sent", sendState.notSent());
         super.onSaveInstanceState(state);
     }
 
@@ -2344,6 +2341,8 @@ public final class MainActivity extends Activity {
     private void showSnapshot(JSONObject data) {
         offline = false;
         awaitingReplugSnapshot = false;
+        if (pendingAsk == null) askRecovery.syncUnknownMarker(
+                getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         if (data.optBoolean("locked")) {
             snapshot = null;
             updateNoSelectionCard();
@@ -2490,6 +2489,7 @@ public final class MainActivity extends Activity {
         if (decision.complete) {
             pendingAsk = null;
             askRecovery.resolve();
+            askMarkerOwner.reset();
             getPreferences(MODE_PRIVATE).edit()
                     .putBoolean(PREF_UNRESOLVED_ASK, false).apply();
         }
@@ -2499,6 +2499,7 @@ public final class MainActivity extends Activity {
         if (!askRecovery.unresolved() || acting || quitting) return;
         askRecovery.resetLocal();
         pendingAsk = null;
+        askMarkerOwner.reset();
         getPreferences(MODE_PRIVATE).edit()
                 .putBoolean(PREF_UNRESOLVED_ASK, false).apply();
         clearLatestRequest();
@@ -2782,7 +2783,7 @@ public final class MainActivity extends Activity {
                 if (!id.isEmpty()) into.put(id, values.optLong(id));
             }
         } catch (JSONException ignored) {
-            // Ignore a corrupt timing cache; TONIGHT will show unmeasured.
+            // Ignore a corrupt timing cache; This Run will show unmeasured.
         }
     }
 
@@ -3188,9 +3189,9 @@ public final class MainActivity extends Activity {
     }
 
     private void restorePageAnchor(PageAnchor anchor) {
+        if (anchor == null || resultsScroll == null) return;
         boolean revealHeadline = revealQuestionHeadline;
         revealQuestionHeadline = false;
-        if (anchor == null || resultsScroll == null) return;
         PageScrollAnchor.Restore restore = new PageScrollAnchor.Restore(anchor.scrollY, revealHeadline);
         Runnable apply = () -> {
             int[] newTops = pageCardEdges(false);
@@ -3205,7 +3206,8 @@ public final class MainActivity extends Activity {
             boolean headlineShown = question != null && question.getVisibility() == View.VISIBLE
                     && !TextUtils.isEmpty(question.getText());
             int headlineTop = headlineShown ? yInScrollContent(question) : 0;
-            next = restore.next(resultsScroll.getScrollY(), next, headlineTop, coverMode, headlineShown);
+            next = restore.next(resultsScroll.getScrollY(), next, max, headlineTop,
+                    coverMode, headlineShown);
             if (next == PageScrollAnchor.Restore.SKIP) return;
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
@@ -4097,10 +4099,10 @@ public final class MainActivity extends Activity {
      * same shape are updated in place, so TalkBack focus stays on the row it was on.
      */
     private void fillTimingRows(LinearLayout container, String timing,
-                                 List<NewspaperSummary.Lane> lanes) {
+                                List<NewspaperSummary.Lane> lanes) {
         int maxWords = RaceLine.maxWords(lanes);
         if (tonightLeader != null && container == tonightRows) {
-            // The leader belongs to the live TONIGHT card only. While a question runs its line
+            // The leader belongs to the live This Run card only. While a question runs its line
             // keeps its space (INVISIBLE), so the answers below do not jump when it appears.
             String leader = lanes == null ? "" : RaceLine.leader(lanes);
             setIfChanged(tonightLeader, leader.isEmpty() ? " " : leader);
@@ -4892,8 +4894,7 @@ public final class MainActivity extends Activity {
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }
-        sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly);
-        return true;
+        return sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly);
     }
 
 
@@ -5460,9 +5461,14 @@ public final class MainActivity extends Activity {
         return body;
     }
 
-    private void sendAction(JSONObject body, String sentQuestion, long startedAtMs,
+    private boolean sendAction(JSONObject body, String sentQuestion, long startedAtMs,
                             boolean retrying) {
-        if (!visible || !reachable || acting || quitting) return;
+        return sendAction(body, sentQuestion, startedAtMs, retrying, null);
+    }
+
+    private boolean sendAction(JSONObject body, String sentQuestion, long startedAtMs,
+                               boolean retrying, JSONObject retryChecked) {
+        if (!visible || !reachable || acting || quitting) return false;
         stopWaitingForId = false;
         String draftAtSubmission = sentQuestion != null && !retrying
                 ? prompt.getText().toString() : null;
@@ -5472,7 +5478,7 @@ public final class MainActivity extends Activity {
         boolean needsReconcile = sentQuestion != null && askRecovery.unresolved();
         Map<String, String> retryIds = new HashMap<>();
         Map<String, String> retryStates = new HashMap<>();
-        if (retrying && !needsReconcile && snapshot != null) {
+        if (retrying && !needsReconcile && retryChecked == null && snapshot != null) {
             JSONArray panes = body.optJSONArray("panes");
             for (int index = 0; panes != null && index < panes.length(); index++) {
                 String pane = panes.optString(index);
@@ -5481,6 +5487,67 @@ public final class MainActivity extends Activity {
                 retryStates.put(pane, answer == null ? "" : answer.optString("state"));
             }
         }
+        if (retrying && !needsReconcile && retryChecked == null) {
+            acting = true;
+            handler.removeCallbacks(poll);
+            setMainStatus(getString(R.string.thinking));
+            updateButtons();
+            network.execute(() -> {
+                try {
+                    JSONObject checked = client.getSnapshot();
+                    handler.post(() -> {
+                        acting = false;
+                        if (!visible || quitting || isDestroyed()) return;
+                        if (retryChanged(checked, body.optJSONArray("panes"), sentQuestion,
+                                retryIds, retryStates)) {
+                            reachable = true;
+                            showSnapshot(checked);
+                            schedule(0);
+                        } else {
+                            if (!sendAction(body, sentQuestion, startedAtMs, true, checked)) {
+                                schedule(0);
+                            }
+                        }
+                    });
+                } catch (IOException | JSONException failure) {
+                    handler.post(() -> {
+                        acting = false;
+                        if (!visible || quitting || isDestroyed()) return;
+                        reachable = false;
+                        showOffline(failure);
+                        schedule(2000);
+                    });
+                }
+            });
+            return true;
+        }
+        long attemptOwner = 0;
+        if (sentQuestion != null && !needsReconcile) {
+            SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+            SendState.Decision admission = sendState.admit(new SendState.Marker() {
+                @Override public boolean unresolved() {
+                    return preferences.getBoolean(PREF_UNRESOLVED_ASK, false);
+                }
+                @Override public boolean commitUnresolved() {
+                    return preferences.edit().putBoolean(PREF_UNRESOLVED_ASK, true).commit();
+                }
+                @Override public void restore(boolean previous) {
+                    preferences.edit().putBoolean(PREF_UNRESOLVED_ASK, previous).apply();
+                }
+            });
+            if (admission != SendState.Decision.ADMITTED) {
+                if (admission == SendState.Decision.ALREADY_UNRESOLVED) {
+                    askRecovery.restoreUnknownUncertain();
+                    error.setText(R.string.answer_ack_uncertain);
+                } else {
+                    error.setText(R.string.compose_not_sent);
+                }
+                updateButtons();
+                return false;
+            }
+            attemptOwner = askMarkerOwner.admitted();
+        }
+        final long markerOwner = attemptOwner;
         if (sentQuestion != null) {
             clearedDraftRevision = -1;
             clearedDraft = "";
@@ -5516,54 +5583,10 @@ public final class MainActivity extends Activity {
                 }
                 return; // Both Send and Try again stop at this reconciliation boundary.
             }
-            JSONObject prePost = beforeAtTap;
-            if (retrying) {
-                try {
-                    JSONObject checked = client.getSnapshot();
-                    if (retryChanged(checked, body.optJSONArray("panes"), sentQuestion,
-                            retryIds, retryStates)) {
-                        handler.post(() -> {
-                            acting = false;
-                            if (!visible || quitting) return;
-                            reachable = true;
-                            showSnapshot(checked);
-                            schedule(0);
-                        });
-                        return;
-                    }
-                    prePost = checked;
-                } catch (IOException | JSONException failure) {
-                    handler.post(() -> {
-                        acting = false;
-                        if (!visible || quitting) return;
-                        reachable = false;
-                        showOffline(failure);
-                        schedule(2000);
-                    });
-                    return;
-                }
-            }
+            JSONObject prePost = retryChecked == null ? beforeAtTap : retryChecked;
             PendingAsk submitted = sentQuestion == null ? null : new PendingAsk(
                     prePost, body.optJSONArray("panes"), sentQuestion, startedAtMs,
                     submittedAtWallMs, retrying, draftAtSubmission, submittedRevision);
-            if (submitted != null && !getPreferences(MODE_PRIVATE).edit()
-                    .putBoolean(PREF_UNRESOLVED_ASK, true).commit()) {
-                getPreferences(MODE_PRIVATE).edit()
-                        .putBoolean(PREF_UNRESOLVED_ASK, false).apply();
-                handler.post(() -> {
-                    acting = false;
-                    if (quitting || isDestroyed()) return;
-                    if (!visible) {
-                        sendSaveFailedWhileHidden = true;
-                        return;
-                    }
-                    error.setText(R.string.compose_not_sent);
-                    renderStatus();
-                    updateButtons();
-                    schedule(2000);
-                });
-                return;
-            }
             try {
                 String name = body.optString("action");
                 JSONObject updated = AppControl.controlled(name)
@@ -5572,6 +5595,7 @@ public final class MainActivity extends Activity {
                         : client.post(body);
                 handler.post(() -> {
                     acting = false;
+                    if (submitted != null && !askMarkerOwner.owns(markerOwner)) return;
                     if (submitted != null) {
                         pendingAsk = null;
                         askRecovery.resolve();
@@ -5605,6 +5629,7 @@ public final class MainActivity extends Activity {
                 JSONObject reconciled = refreshed;
                 handler.post(() -> {
                     acting = false;
+                    if (submitted != null && !askMarkerOwner.owns(markerOwner)) return;
                     boolean uncertain = sentQuestion != null
                             && !(failure instanceof AiClient.ApiException);
                     if (uncertain) {
@@ -5664,6 +5689,7 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+        return true;
     }
 
     private static boolean retryChanged(JSONObject checked, JSONArray requested,
@@ -6214,13 +6240,18 @@ public final class MainActivity extends Activity {
         prompt.getGlobalVisibleRect(focusSource);
         focusEditor.setText(prompt.getText());
         focusEditor.setSelection(focusEditor.length());
-        focusErrorWanted = false;
-        focusError.setVisibility(View.GONE);
+        focusErrorWanted = sendState.notSent() && !askRecovery.unresolved();
+        if (focusErrorWanted) focusError.setText(R.string.compose_not_sent);
+        focusError.setVisibility(focusErrorWanted ? View.VISIBLE : View.GONE);
         focusImeVisible = false;
         focusLayer.setVisibility(View.VISIBLE);
         focusLayer.bringToFront();
         focusLayer.requestApplyInsets();
         layoutFocusCard();
+        if (focusErrorWanted && ComposeFocusLayout.errorNotice(focusErrorLines)
+                == ComposeFocusLayout.ErrorNotice.TOAST) {
+            Toast.makeText(this, R.string.compose_not_sent, Toast.LENGTH_LONG).show();
+        }
         applyPageAccessibility();
         applyDockVisibility();
         registerFocusBack();
@@ -7431,6 +7462,9 @@ public final class MainActivity extends Activity {
 
     private void applyErrorView() {
         if (error == null) return;
+        if (sendState.notSent() && !askRecovery.unresolved()) {
+            setIfChanged(error, getString(R.string.compose_not_sent));
+        }
         syncErrorVisibility();
         boolean has = error.getText() != null && error.getText().length() > 0;
         error.setTextColor(parseHex(has ? palette.error() : palette.ink()));

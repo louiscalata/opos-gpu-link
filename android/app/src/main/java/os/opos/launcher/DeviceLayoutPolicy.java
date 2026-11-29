@@ -72,10 +72,10 @@ final class DeviceLayoutPolicy {
 
     static String phoneName(String configured, String model) {
         String name = configured == null ? "" : configured.trim();
-        // Samsung's stock name is "Galaxy Z Flip6"; the app spells it "Galaxy Z Flip 6".
-        if (name.replace(" ", "").equalsIgnoreCase("GalaxyZFlip6")) return "Galaxy Z Flip 6";
+        if (name.replaceAll("[\\p{Z}\\s]+", "").equalsIgnoreCase("GalaxyZFlip6")) {
+            return "Galaxy Z Flip 6";
+        }
         if (!name.isEmpty() && !"null".equalsIgnoreCase(name)) return name;
-        // Samsung's SM-F741 model numbers are the Galaxy Z Flip 6.
         if (model != null && model.trim().regionMatches(true, 0, "SM-F741", 0, 7)) {
             return "Galaxy Z Flip 6";
         }
