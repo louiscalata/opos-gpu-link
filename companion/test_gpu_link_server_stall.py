@@ -157,7 +157,10 @@ class HoldBookkeepingTests(unittest.TestCase):
             clock[0] += 1.5  # a hung server times the probe out
             return False
 
-        reactor = worker.StandIn(Phone(), lambda job: self.fail("unexpected work"), emit=lambda _line: None, clock=lambda: clock[0], server_ready=slow_probe)
+        reactor = worker.StandIn(
+            Phone(), lambda job: self.fail("unexpected work"), emit=lambda _line: None,
+            clock=lambda: clock[0], server_ready=slow_probe,
+        )
         reactor.holding_since = 0.0
         clock[0] = worker.RECOVERY_MIN_HOLD
         for _ in range(60):
@@ -179,7 +182,10 @@ class HoldBookkeepingTests(unittest.TestCase):
         self.assertIsNone(reactor.recovery)
 
     def test_a_final_error_resets_the_budget(self):
-        reactor = worker.StandIn(Phone(), lambda job: self.fail("unexpected work"), emit=lambda _line: None, clock=lambda: 0.0)
+        reactor = worker.StandIn(
+            Phone(), lambda job: self.fail("unexpected work"), emit=lambda _line: None,
+            clock=lambda: 0.0,
+        )
         reactor.job = {"lease": "2" * 32, "question": "Q", "partial": ""}
         failed = Source("", error=True)
         failed.error_code = "model"

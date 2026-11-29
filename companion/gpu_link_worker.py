@@ -20,8 +20,9 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from gpu_link_guard import GuardState
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from opos import gpu_link_proto as proto
 
 try:
@@ -493,7 +494,7 @@ class ServerSource:
         self.guard_reason = self.attempt_reason = None
         self.guard = None
         self.sock = None
-        self.worker = threading.Thread(target=self._run, name="standin-stream", daemon=True)
+        self.worker = threading.Thread(target=self._run, name="model-stream", daemon=True)
         self.worker.start()
 
     def snapshot(self):
@@ -690,7 +691,7 @@ RECOVERY_TRIES = 3            # recoveries in a row with no new acknowledged tex
 
 
 class StandIn:
-    """A single-step reactor; pausing calls to step simulates a pulled cable."""
+    """Poll phone work and relay model output one step at a time."""
 
     def __init__(
         self, pc, source, rate=4, emit=print, show_text=False, clock=time.monotonic, give_up_after=300,

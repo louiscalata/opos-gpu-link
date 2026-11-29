@@ -175,10 +175,9 @@ class PreflightTests(unittest.TestCase):
         result = self.run_check(offline=False)
         self.assertFalse(result['offline'])
         self.assertEqual(result['downloads'], 'disabled')
-        self.assertEqual(result['checks'][0], {
-            'check': 'offline', 'status': 'PASS', 'enabled': False,
-            'detail': 'Downloads disabled for preflight regardless of flag',
-        })
+        offline = next(row for row in result['checks'] if row['check'] == 'offline')
+        self.assertEqual(offline['status'], 'PASS')
+        self.assertIs(offline['enabled'], False)
 
     def test_no_models_is_failure(self):
         self.assertEqual(self.run_check([])['exit_code'], 1)

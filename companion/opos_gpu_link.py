@@ -28,7 +28,6 @@ import threading
 import time
 from pathlib import Path
 
-import gpu_link_autosetup as setup
 import gpu_link_discover
 from gpu_link_worker import (
     server_auth_headers,
@@ -2051,7 +2050,7 @@ class Companion:
         """Deliver once per connect; a failure never stops answers and is retried later."""
         self.app_control_failed = not self._push_app_control_once(pc)
         # A new session: any retry still running for the old one is ignored when it ends.
-        self.app_control_session = self.app_control_session + 1
+        self.app_control_session += 1
         self.app_control_attempts = 0
         self.app_control_next = self.clock() + APP_CONTROL_RETRY_DELAYS[0]
 
@@ -2636,6 +2635,8 @@ def resolve_launch_adb(adb: str, runner=subprocess.run, system=None) -> str:
     Homebrew binary could fail the forward owner check. Detection lives in
     gpu_link_autosetup so the launcher and these entry points share it.
     """
+    import gpu_link_autosetup as setup
+
     try:
         return str(setup.ensure_adb(Path("."), explicit=adb, allow_download=False,
                                     runner=runner, system=system))
@@ -2646,10 +2647,6 @@ def resolve_launch_adb(adb: str, runner=subprocess.run, system=None) -> str:
 def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
     args = arguments(argv)
     args.runtime = runtime
-    if data_dir is None:
-        data_dir = setup.data_dir()
-    args.data_dir = Path(data_dir)
-    args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
     if args.discover:
         gpu_link_discover.print_discovery(args.probe_url, args.allow_protected_port, args.json)
         return 0
@@ -2669,6 +2666,12 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
             return 2
         finally:
             guard.close()
+    if data_dir is None:
+        from gpu_link_autosetup import data_dir as default_data_dir
+
+        data_dir = default_data_dir()
+    args.data_dir = Path(data_dir)
+    args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
     computer_noun()  # one short local query now, never on the Tk thread or a worker later
     if args.auto_discover:
         backends = gpu_link_discover.discover(args.probe_url, args.allow_protected_port)

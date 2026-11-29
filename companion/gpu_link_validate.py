@@ -36,7 +36,6 @@ UNCERTAINTY = re.compile(
     r"not yet (?:happened|occurred|held|played|known|decided))\b", re.IGNORECASE)
 
 
-
 class ValidationError(RuntimeError):
     """A bounded, safe-to-display operational failure."""
 

@@ -26,11 +26,7 @@ import time
 from pathlib import Path
 
 import gpu_link_autosetup as a
-
-try:
-    from gpu_link_guard import garble_reason
-except ImportError:
-    garble_reason = None  # Optional until older companion copies are integrated.
+from gpu_link_guard import garble_reason
 
 QUESTION = "Explain how a GPU renders a frame, step by step."
 
@@ -129,7 +125,7 @@ def degenerate_text(text: str) -> str | None:
     Found on the Mac Pro RX 580: both lanes answered the first ~540 tokens correctly, then printed "@@@@" / "8888" /
     "asks8alion" until the length limit, and the e2e still passed because it only checked that words arrived.
     """
-    reason = garble_reason(text) if garble_reason is not None else None
+    reason = garble_reason(text)
     return {"repeat_char": "long run of one repeated character",
             "ngram_loop": "answer ends in a repeating loop"}.get(reason, reason)
 

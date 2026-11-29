@@ -9,6 +9,7 @@ import os
 import queue
 import signal
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -157,6 +158,14 @@ def finish_preflight(app):
 
 
 class CompanionTests(unittest.TestCase):
+    def test_help_does_not_load_autosetup(self):
+        result = subprocess.run(
+            [sys.executable, "-B", link.__file__, "--help"],
+            env={**os.environ, "OPOS_GPU_LINK_MAX_MODEL_MB": ""},
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("usage:", result.stdout)
+
     def test_pc_fingerprint_is_stable_nonsecret_header_id(self):
         key = bytes(range(32))
         fingerprint = link.proto.pc_id(key)
@@ -1327,7 +1336,9 @@ class CompanionTests(unittest.TestCase):
                 calls.append("send")
                 return 204, {}
 
-        worker = link.StandIn(FakeWorkerPC(), lambda job: self.fail("unexpected work"), emit=lambda line: None, clock=lambda: 0)
+        worker = link.StandIn(
+            FakeWorkerPC(), lambda job: self.fail("unexpected work"), emit=lambda line: None, clock=lambda: 0,
+        )
         worker.stop_event = stop
         with self.assertRaises(StopRequested):
             worker.step()
