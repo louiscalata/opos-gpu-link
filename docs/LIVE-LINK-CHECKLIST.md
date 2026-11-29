@@ -23,11 +23,8 @@ Ask on a Galaxy Z Flip 6. Each ready model writes on its own newspaper-style car
   - If a restart or fallback line names Bolt (`Model server for Nemotron 3.5 Bolt restarted.` or `A replacement for Nemotron 3.5 Bolt is ready after recovery.`), or a ready line ends with `GPU not rechecked after recovery.`, the earlier Bolt ready line no longer counts: a restart or fallback does not repeat the GPU check. Quit the companion with Ctrl-C, start it again, and wait for a fresh `GPU Link: Nemotron 3.5 Bolt is ready on the GPU.` before checking an answer. A line that names another model is about an extra MacBook model and needs no restart.
 - Approve the phone's USB debugging prompt. Use the [setup guide](../companion/SETUP.md#before-you-connect) to confirm the MacBook sees the phone as allowed. The companion does not start the phone link until this is approved.
 - Only if the phone asks for a new pairing, compare the six-digit codes and tap **Allow** only if they match. Do not remove the saved pairing to get this prompt.
-- Then wait for **`GPU Link: Ready for questions on the phone.`** (or `Ready. Open GPU Link from the phone notification.`). In **Info**, check that the MacBook shows as connected.
-
-## Check the link
-
-Ask a question and confirm the selected cards stream text. For the full device checks, use the [hands-on runsheet](../HANDS-ON-RUNSHEET.md).
+- Wait for **`GPU Link: Ready for questions on the phone.`** (or `Ready. Open GPU Link from the phone notification.`). In **Info**, check that the MacBook shows as connected.
+- Ask a question and confirm the selected cards stream text.
 
 ## If something goes wrong
 

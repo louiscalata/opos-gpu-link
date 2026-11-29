@@ -91,9 +91,15 @@ on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer model keeps the GPU.
 value keeps it off.
 
 ## Model recovery and validation
-`OPOS_GPU_LINK_WATCHDOG=0` disables recovery of servers launched by this autosetup process.
-`OPOS_GPU_LINK_SYSTEM_PROMPT=0` disables the default instruction to give concise, grounded answers.
-Recovery uses only owned server slots; a smaller-model fallback is limited to one swap per lane per companion run.
-Run these from `companion/` with your local paths; review answers and verify real phone/recovery behavior separately.
-`python3 -B gpu_link_health.py preflight --offline --backend metal --binary /path/to/llama-server --model-path /path/to/model.gguf --port 38400 --receipt /tmp/gpu-link-preflight.json`
-`python3 -B gpu_link_validate.py --own-server --strict-ports --llama-server /path/to/llama-server --model-file /path/to/model.gguf --model MODEL_ID --backend metal --report /tmp/gpu-link-validator.json`
+
+- `OPOS_GPU_LINK_WATCHDOG=0` disables recovery of servers launched by autosetup.
+- `OPOS_GPU_LINK_SYSTEM_PROMPT=0` disables the [default system prompt](demo_system_prompt.txt).
+
+Recovery applies to companion-owned servers and allows one smaller-model swap per lane per run.
+
+Run these from `companion/` with your local paths. Review answers and check recovery on the phone separately.
+
+```sh
+python3 -B gpu_link_health.py preflight --offline --backend metal --binary /path/to/llama-server --model-path /path/to/model.gguf --port 38400 --receipt /tmp/gpu-link-preflight.json
+python3 -B gpu_link_validate.py --own-server --strict-ports --llama-server /path/to/llama-server --model-file /path/to/model.gguf --model MODEL_ID --backend metal --report /tmp/gpu-link-validator.json
+```

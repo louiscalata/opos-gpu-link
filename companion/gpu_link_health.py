@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Show-day model health and recovery, restricted to companion-owned servers."""
+"""Model health checks and recovery for companion-owned servers."""
 from __future__ import annotations
 
 import argparse

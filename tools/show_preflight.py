@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Read-only adb checklist for a hands-on GPU Link demo sitting."""
+"""Read-only phone preflight checklist for GPU Link."""
 
 from __future__ import annotations
 

@@ -7,7 +7,7 @@ Ask on your Android phone. A model on your computer and models on your phone can
 ## What you need
 
 - An Android phone, a computer with a GPU, and a USB-C data cable.
-- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The published APK is tagged [`v0.1.0-demo`](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo). The phone-side service is described in [phone-service/README.md](phone-service/README.md).
+- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. The [published APK](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo) predates this checkout. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
 - [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on the computer, with USB debugging enabled on the phone.
 - A local model file and a local `llama-server` program on the computer before you start offline. See [computer setup](companion/SETUP.md). Offline startup cannot download missing files.
 
@@ -74,7 +74,7 @@ File sizes were measured on an M5 Pro MacBook Pro. Recorded hashes were computed
 
 ### Comparison model
 
-The Gemma file was measured while LM Studio was serving it. Only its size was recorded.
+Only the Gemma file's size was recorded.
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |

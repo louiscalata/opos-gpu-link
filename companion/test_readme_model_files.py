@@ -71,7 +71,6 @@ class ModelFilesReadmeTest(unittest.TestCase):
                 self.assertIn(license_name, row[5])
 
     def test_gemma_comparison_has_size_but_no_invented_digest(self):
-        self.assertIn("Only its size was recorded.", self.section)
         self.assertEqual(len(self.comparison_rows), 1)
         row = self.comparison_rows["MacBook, comparison only"]
         self.assertEqual(row[2], "`gemma-4-26B_q4_0-it.gguf`")

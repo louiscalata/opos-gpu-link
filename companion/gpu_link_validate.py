@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Bounded demo checks, not a guarantee that a model never hallucinates."""
+"""Check local model answers against a fixed set of prompts."""
 from __future__ import annotations
 
 import argparse
@@ -317,7 +317,7 @@ def _safe(value: Any, key: str | None = None) -> Any:
 def markdown_report(report: dict[str, Any]) -> str:
     def cell(value: Any) -> str:
         return str(value if value is not None else "unknown").replace("|", "\\|").replace("\n", " ").replace("\r", " ")
-    lines = ["# GPU Link demo validator", "", f"Verdict: **{report['verdict']}**", "", MEANING, "",
+    lines = ["# GPU Link model validation", "", f"Verdict: **{report['verdict']}**", "", MEANING, "",
              f"Detector: {report['detector']}", "", "Tokens/s = reported completion tokens / total request seconds (includes prompt processing).",
              "Missing usage is unknown, not zero. No first-token timing is measured.", ""]
     for target, models in [("server", report["models"]), ("phone", report["phone"].get("models", []))]:

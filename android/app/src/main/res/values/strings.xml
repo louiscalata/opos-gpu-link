@@ -218,9 +218,9 @@
     <string name="summary_cue_open">\u0020· Open</string>
     <string name="summary_cue_close">\u0020· Close</string>
     <string name="summary_empty">Ask the models to compare their answers.</string>
-    <string name="tonight_label">THIS RUN</string>
-    <string name="tonight_initial_time">0.0 s</string>
-    <string name="tonight_waiting">PC waiting\nPhone waiting</string>
+    <string name="timing_label">THIS RUN</string>
+    <string name="timing_initial_time">0.0 s</string>
+    <string name="timing_waiting">PC waiting\nPhone waiting</string>
     <string name="notes_saved">Saved to Notes</string>
     <string name="model_selection_title">Model Selection</string>
     <string name="model_selection_note">Phone models answer one at a time. Computer models can answer together.</string>

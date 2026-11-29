@@ -2,7 +2,6 @@
 """A model server that stalls or crashes mid-answer pauses the answer and resumes it, not fails it."""
 from __future__ import annotations
 
-import http.client
 import json
 import unittest
 from unittest.mock import patch

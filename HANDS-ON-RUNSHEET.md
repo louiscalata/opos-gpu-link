@@ -133,10 +133,6 @@ rmdir "$COPY_DIR"
 | Ask #____ (copy row as needed) | ____ | ____ | ____ |
 | End or thermal stop | ____ | ____ | ____ |
 
-### Prior run: thermal stop
-
-The build was not recorded in the original run note (`9b70e8d`). The Galaxy Z Flip 6 reached Thermal Status 4 (SKIN 47.1 °C) after 17 of 30 minutes. Two four-lane rounds finished with no failures or restarts and flat memory. The run ended before meeting the 30-minute pass requirement.
-
 ## 7. Inner and cover screen checks and recordings
 
 **Goal:** Check answer streaming, Stop, Info, Settings, and the cover screen on two runs, then record the inner and cover screens.
@@ -146,28 +142,28 @@ The build was not recorded in the original run note (`9b70e8d`). The Galaxy Z Fl
 **Steps:**
 
 1. On the front page, ask a question and check that the selected cards stream text. Tap **Stop**, open Info and Settings, then fold the phone and check the cover screen. Record elapsed time and any stall.
-2. Return to idle and repeat the same sequence and timing once more.
+2. Return to idle and repeat the sequence once.
 3. Repeat the inner screen checks while recording. `screenrecord` records one display. Each file is limited to three minutes. Start the second clip as soon as the first command ends. Pull both files to the MacBook and play them. Finish the inner recording before folding. Record a separate cover clip with `--display-id <cover_id>`, or film the fold externally.
 
 ```sh
-"$ADB" shell screenrecord --time-limit 180 /sdcard/Download/opos-backup-1.mp4
-"$ADB" shell screenrecord --time-limit 180 /sdcard/Download/opos-backup-2.mp4
-"$ADB" pull /sdcard/Download/opos-backup-1.mp4 .
-"$ADB" pull /sdcard/Download/opos-backup-2.mp4 .
+"$ADB" shell screenrecord --time-limit 180 /sdcard/Download/opos-screen-1.mp4
+"$ADB" shell screenrecord --time-limit 180 /sdcard/Download/opos-screen-2.mp4
+"$ADB" pull /sdcard/Download/opos-screen-1.mp4 .
+"$ADB" pull /sdcard/Download/opos-screen-2.mp4 .
 ```
 
 For a cover clip, fold closed and use the cover ID from section 8. If `screenrecord` refuses `--display-id` or the clip shows the inner screen, film the fold externally instead. Replace `<cover_id>` before running these commands. List display IDs as in section 8 if needed.
 
 ```sh
-"$ADB" shell screenrecord --display-id <cover_id> --time-limit 180 /sdcard/Download/opos-backup-cover.mp4
-"$ADB" pull /sdcard/Download/opos-backup-cover.mp4 .
+"$ADB" shell screenrecord --display-id <cover_id> --time-limit 180 /sdcard/Download/opos-screen-cover.mp4
+"$ADB" pull /sdcard/Download/opos-screen-cover.mp4 .
 ```
 
 After playback, delete only the named phone files you made. If you made a cover clip, delete that phone file too.
 
 ```sh
-"$ADB" shell rm -f /sdcard/Download/opos-backup-1.mp4 /sdcard/Download/opos-backup-2.mp4
-"$ADB" shell rm -f /sdcard/Download/opos-backup-cover.mp4
+"$ADB" shell rm -f /sdcard/Download/opos-screen-1.mp4 /sdcard/Download/opos-screen-2.mp4
+"$ADB" shell rm -f /sdcard/Download/opos-screen-cover.mp4
 ```
 
 **PASS:** Both runs complete, with no stall, dropped lane, or crash. Both inner clips play, and the separate cover clip or external film shows the fold. Note any gap between clips.
@@ -197,3 +193,7 @@ After playback, delete only the named phone files you made. If you made a cover 
 | --- | --- | --- | --- |
 | Inner prompt | ____ | ____ | ____ |
 | Cover prompt | ____ | ____ | ____ |
+
+## Live soak result
+
+On 26 Nov 2026, the Galaxy Z Flip 6 reached Thermal Status 4 (SKIN 47.1 °C) after 17 of 30 minutes. Two four-lane rounds finished with no failures or restarts and flat memory. The run ended before meeting the 30-minute pass requirement. Build not recorded.

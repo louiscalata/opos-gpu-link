@@ -173,6 +173,14 @@ final class CoverScreenPolicy {
         return keyboardVisible ? KEYBOARD_COMPOSER_ROW_DP : COMPOSER_ROW_DP;
     }
 
+    static int laneRetryVerticalPaddingDp(boolean cover) {
+        return cover ? Space.M : Space.S;
+    }
+
+    static int laneRetryMinHeightDp(boolean cover) {
+        return cover ? 52 : MIN_ACTION_ROW_DP;
+    }
+
     static final class Chrome {
         final int statusLines;
         final boolean heat;
