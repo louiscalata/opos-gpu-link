@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Splits current and saved timing rows ("Mac\u00a03.3\u00a0s") into label and value columns
- * for an aligned list with tabular numbers.
+ * Splits current and saved timing rows ("MacBook\u00a03.3\u00a0s") into label and value columns
+ * for aligned two-column lists with tabular numbers.
  */
 final class TimingRows {
     private static final char NBSP = '\u00a0';
