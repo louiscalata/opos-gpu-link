@@ -16,7 +16,7 @@ import gpu_link_autosetup as setup  # noqa: E402
 import opos_gpu_link as link  # noqa: E402
 
 # Wire labels for Windows or Linux computers keep "PC"; "PC" alone is computer_noun's answer there.
-ALLOWED = {"Stand-in PC", "PC"}
+ALLOWED = {"PC"}
 # safe_label builds "<GPU> PC" for non-Macs; only these two literals there are exempt.
 WIRE_LABEL_FUNCTION = "safe_label"
 WIRE_LABEL_PARTS = {" PC", "GPU PC"}

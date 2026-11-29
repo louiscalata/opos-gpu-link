@@ -27,6 +27,7 @@ from pathlib import Path
 
 import gpu_link_autosetup as a
 from gpu_link_e2e import remove_receipt, stop_runtime
+from gpu_link_guard import garble_reason
 
 HERE = Path(__file__).resolve().parent
 PROTECTED_PORTS = {1234, 1235, 1236, 1237, 8765, 8767, 11434, 41484, 56795, 56740, 24001}
@@ -117,11 +118,7 @@ def part_a(args) -> dict:
             out["resumed_finished"] = bool(done2)
             out["resumed_starts_with_partial"] = text2.startswith(partial)
             out["resumed_words"] = len(text2.split())
-            try:
-                import gpu_link_guard as g
-                out["resumed_garble_reason"] = g.garble_reason(text2, final=True)
-            except ImportError:
-                out["resumed_garble_reason"] = "guard-missing"
+            out["resumed_garble_reason"] = garble_reason(text2)
     except Exception as error:
         traceback.print_tb(error.__traceback__)
         out["exercise_error"] = type(error).__name__

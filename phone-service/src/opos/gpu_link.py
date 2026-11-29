@@ -36,11 +36,12 @@ from opos.store import DurabilityError, Store
 
 
 def display_label(label: object) -> object:
-    """Screen name for a paired PC; the saved pairing label itself never changes.
+    """Screen name for a paired computer; the saved pairing label itself never changes.
 
-    OPOS_GPU_LINK_PC_DISPLAY maps saved labels to what the phone shows, for example
-    "M5 Pro PC=M5 Pro MacBook Pro" (pairs separated by ";"). Renaming the saved label
-    would force owner recovery, so only the screen text is mapped.
+    OPOS_GPU_LINK_PC_DISPLAY maps saved labels to what the phone shows. If the saved
+    label is "Office computer", use "Office computer=M5 Pro MacBook Pro". Use a
+    semicolon between pairs. Renaming the saved label would force owner recovery, so
+    only the screen text is mapped.
     """
     if not isinstance(label, str):
         return label

@@ -50,14 +50,13 @@ RESOURCES = Path(getattr(sys, "_MEIPASS", HERE))  # where PyInstaller unpacks bu
 sys.path.insert(0, str(HERE))
 import gpu_link_discover  # noqa: E402
 import gpu_link_pins as pins  # noqa: E402
-
-try:
-    from gpu_link_health import FallbackPlan, Model, Watchdog, PROTECTED_PORTS, PROTECTED_PIDS, watchdog_enabled
-except ImportError:
-    FallbackPlan = Model = Watchdog = None
-    PROTECTED_PORTS = frozenset()
-    PROTECTED_PIDS = frozenset({41484, 10188, 24001})
-
+from gpu_link_health import (  # noqa: E402
+    PROTECTED_PIDS,
+    FallbackPlan,
+    Model,
+    Watchdog,
+    watchdog_enabled,
+)
 
 # We never *launch* on a protected port, nor on 1235 (LM Studio's usual port).
 LAUNCH_FORBIDDEN = frozenset(gpu_link_discover.PROTECTED_PORTS) | {1235, 1237, 41484, 56795, 56740, 24001}
@@ -2831,7 +2830,7 @@ class Runtime:
             self._notify({"lane": server.alias, "status": "cleanup_failed", "revision": self.revision})
 
     def start_guards(self, args, gpu):
-        if self.existing or FallbackPlan is None:
+        if self.existing:
             return
         if not any(isinstance(getattr(server, "launch", None), dict) for server in self.servers):
             return
@@ -2861,7 +2860,7 @@ class Runtime:
                                              known_good=False, available=True)
         self.fallback_plan = FallbackPlan(available, catalog,
                                          offline=args.no_download or is_offline())
-        if self.launches and Watchdog is not None and watchdog_enabled():
+        if self.launches and watchdog_enabled():
             self.watchdog = Watchdog(self, process_factory=self._restart_owned,
                                      allowed_ports=frozenset(self.launches),
                                      spawn_options={port: dict(row["options"], env=row["env"])

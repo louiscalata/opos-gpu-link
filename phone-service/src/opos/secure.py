@@ -4,9 +4,6 @@
 import hmac
 import json
 import secrets
-import threading
-import time
-import unicodedata
 from typing import Any, BinaryIO
 
 LOOPBACK = ("127.0.0.1", "::1")
@@ -145,53 +142,3 @@ def add_nonce(html: str, nonce: str) -> str:
     if not _nonce_ok(nonce):
         raise ValueError("bad nonce")
     return html.replace("<script>", f'<script nonce="{nonce}">').replace("<style>", f'<style nonce="{nonce}">')
-
-
-class RateLimiter:
-    """Per-key token bucket capped at 64 keys."""
-
-    def __init__(self, rate_per_s: float, burst: int, clock: Any = time.monotonic) -> None:
-        """Configure refill rate, burst, and clock."""
-        self._rate = rate_per_s
-        self._burst = burst
-        self._clock = clock
-        self._lock = threading.Lock()
-        self._state: dict[str, list[float]] = {}
-
-    def allow(self, key: str) -> bool:
-        """Consume one token when available."""
-        if not isinstance(key, str) or not key:
-            return False
-        now = self._clock()
-        with self._lock:
-            found = self._state.get(key)
-            if found is None:
-                if len(self._state) >= 64:
-                    return False
-                left = float(self._burst)
-                last = now
-            else:
-                left, last = found
-                left = min(float(self._burst), left + (now - last) * self._rate)
-                last = now
-            if left < 1.0:
-                self._state[key] = [left, last]
-                return False
-            self._state[key] = [left - 1.0, last]
-            return True
-
-
-def clean_text(s: str, max_len: int) -> str:
-    """Strip control/bidi/surrogate chars then truncate."""
-    if not isinstance(s, str):
-        return ""
-    if not isinstance(max_len, int) or max_len <= 0:
-        return ""
-    return "".join(c for c in s if c in ("\n", "\t") or unicodedata.category(c) not in ("Cc", "Cf", "Cs"))[:max_len]
-
-
-def mask_number(n: str) -> str:
-    """Hide all but the last two characters."""
-    if not isinstance(n, str):
-        return "***"
-    return "***" + n[-2:] if len(n) >= 2 else "***"

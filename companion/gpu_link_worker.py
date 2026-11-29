@@ -1,34 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Play the computer side of GPU Link through an existing loopback port forward.
-
-Enrol through the owner's developer command, then approve the code on the phone:
-  python3 -B tools/gpu-link-standin-pc.py --key-file ./pc.key --enrol-request | <phone enrolment command>
-The command is adb shell running nc to the phone's loopback link port, or ssh
-with strict host-key checking running the same. Then run practice mode:
-  python3 -B tools/gpu-link-standin-pc.py --key-file ./pc.key
-Existing chat-completions server example:
-  python3 -B tools/gpu-link-standin-pc.py --key-file ./pc.key --text server \
-    --server http://127.0.0.1:8080/v1/chat/completions --model local-model
-
-Developer tool only. Enrolment writes one HTTP request to a pipe and never opens
-a connection. The key travels only on the developer command's standard input.
-No window, permission grant, forward creation, model download or engine startup.
-Practice text is simulated; no speed or GPU hardware is claimed. Server
-resume includes the stored partial as an assistant message; continuation quality
-and prefix support depend on the server. Token counts fall back to word estimates.
-Use the full endpoint URL. HTTP and HTTPS loopback literals or localhost only;
-no proxies, redirects or compressed replies. Keys are raw 32-byte mode-0600 files.
-Questions and answers stay out of event lines unless --show-text is supplied.
-Ctrl-C stops the tool and closes its current stream. Physical phone checks remain
-NOT_RUN. The lead lane needs a ready phone model file; extra computer model lanes use
-their advertised model IDs through the same signed link.
-"""
+"""Run GPU Link answer workers over a signed loopback connection."""
 
 from __future__ import annotations
 
-import argparse
-import errno
 import http.client
 import io
 import ipaddress
@@ -38,7 +13,6 @@ import os
 import re
 import secrets
 import socket
-import stat
 import sys
 import threading
 import time
@@ -46,17 +20,11 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import gpu_link_salad
+from gpu_link_guard import GuardState
+
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from opos import gpu_link_proto as proto
-
-try:
-    from gpu_link_guard import GuardState
-except ImportError:  # Keep older partial companion copies usable during integration.
-    GuardState = None
-try:
-    import gpu_link_salad
-except ImportError:  # optional word-salad judge
-    gpu_link_salad = None
 
 GUARD_RETRY_TEMPERATURE = 0.4
 GUARD_RETRY_REPEAT_PENALTY = 1.1
@@ -111,13 +79,6 @@ class GuardRetryBudget:
             return self._seed()
 
 
-PRACTICE = (
-    "Practice text from a stand-in computer. This is simulated text, with no model or GPU work.\n"
-    + "A shared library starts with a room, a shelf and a list. Neighbours bring things and borrow them.\n" * 8
-)
-ENROL_REFUSED = "Enrolment request refused: stdout must be a pipe or socket to the phone enrolment command"
-
-
 class ToolError(ValueError):
     """A safe diagnostic that contains no wire text or secret values."""
 
@@ -169,35 +130,6 @@ def endpoint(value, phone=False):
         return host, port, url
     except (ValueError, TypeError) as err:
         raise ToolError("endpoint must name a loopback host and a valid port") from err
-
-
-def key_file(path):
-    """Create privately or read a regular, private file without following links."""
-    flags = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
-    getuid, fchmod = getattr(os, "getuid", None), getattr(os, "fchmod", None)
-    # Windows keeps regular-file and size checks; inherited access rules are not checked.
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | flags, 0o600)
-    except FileExistsError:
-        fd = os.open(path, os.O_RDONLY | flags)
-        with os.fdopen(fd, "rb") as handle:
-            info = os.fstat(handle.fileno())
-            if not stat.S_ISREG(info.st_mode) or (
-                getuid is not None and (stat.S_IMODE(info.st_mode) != 0o600 or info.st_uid != getuid())
-            ):
-                raise ToolError("key file must be a regular file owned by you with mode 0600") from None
-            key = handle.read(33)
-    else:
-        with os.fdopen(fd, "wb") as handle:
-            key = os.urandom(proto.KEY_BYTES)
-            if fchmod is not None:
-                fchmod(handle.fileno(), 0o600)
-            handle.write(key)
-            handle.flush()
-            os.fsync(handle.fileno())
-    if len(key) != proto.KEY_BYTES:
-        raise ToolError("key file must contain exactly 32 bytes")
-    return key
 
 
 def server_auth_headers():
@@ -367,7 +299,7 @@ class PC:
     known_epoch = None
     on_new_epoch = None
 
-    def __init__(self, phone, key, label="Stand-in PC", request_limit=1):
+    def __init__(self, phone, key, label, request_limit=1):
         self.host, self.port, _ = endpoint(phone, phone=True)
         if not proto.valid_label(label):
             raise ToolError("label must match the wire label rule (1 to 24 characters)")
@@ -522,24 +454,6 @@ class LanePC(PC):
         return self.send("POST", f"/v1/lanes/{self.pane}/status", proto.dumps(payload))
 
 
-class PracticeSource:
-    """Fixed, explicitly simulated text with a resumable prefix."""
-
-    def __init__(self, job):
-        partial = job["partial"].encode()
-        practice = clean(PRACTICE).encode()
-        self.data = practice if practice.startswith(partial) else partial + practice
-        self.finish = "length" if len(self.data) > proto.MAX_ANSWER_BYTES else "stop"
-        self.data = cut(self.data, proto.MAX_ANSWER_BYTES)
-
-    def snapshot(self):
-        """Return buffered text, completion, finish reason, token estimate and error."""
-        return self.data, True, self.finish, None, False
-
-    def close(self):
-        """There is no worker or socket in practice mode."""
-
-
 def _stall_seconds():
     """Seconds with no new stream bytes, after the first event, before the server counts as stalled.
 
@@ -570,13 +484,13 @@ class ServerSource:
         self.partial_bytes = len(self.data)
         self.done, self.finish, self.tokens, self.error = False, "stop", None, False
         self.error_code = "server"
-        self.guard_enabled = GuardState is not None and os.environ.get("OPOS_GPU_LINK_GUARD", "1") != "0"
+        self.guard_enabled = os.environ.get("OPOS_GPU_LINK_GUARD", "1") != "0"
         self.retry_budget = retry_budget if retry_budget is not None else GuardRetryBudget()
         self.seed, self.safer_sampling = self.retry_budget.begin(job)
         self.guard_reason = self.attempt_reason = None
         self.guard = None
         self.sock = None
-        self.worker = threading.Thread(target=self._run, name="standin-stream", daemon=True)
+        self.worker = threading.Thread(target=self._run, name="model-stream", daemon=True)
         self.worker.start()
 
     def snapshot(self):
@@ -705,8 +619,6 @@ class ServerSource:
     @staticmethod
     def _new_salad():
         """A fresh background word-salad judge, or None when unconfigured/disabled."""
-        if gpu_link_salad is None:
-            return None
         judge = gpu_link_salad.default_judge()
         return gpu_link_salad.BackgroundSalad(judge) if judge is not None else None
 
@@ -772,11 +684,11 @@ RECOVERY_MAX_HOLD = 180.0     # then ask for the work again even if no readiness
 RECOVERY_TRIES = 3            # recoveries in a row with no new acknowledged text before failing
 
 
-class StandIn:
-    """A single-step reactor; pausing calls to step simulates a pulled cable."""
+class AnswerWorker:
+    """Poll phone work and relay model output one step at a time."""
 
     def __init__(
-        self, pc, source=PracticeSource, rate=4, emit=print, show_text=False, clock=time.monotonic, give_up_after=300,
+        self, pc, source, rate=4, emit=print, show_text=False, clock=time.monotonic, give_up_after=300,
         server_ready=None,
     ):
         if not math.isfinite(rate) or not 0 < rate <= 4:
@@ -1047,107 +959,6 @@ class StandIn:
             pass
         finally:
             self.close()
-
-
-def arguments(argv=None):
-    """Parse and validate all connection options before touching key storage."""
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--phone", default="127.0.0.1:8767", help="forwarded loopback HOST:PORT (default: %(default)s)")
-    parser.add_argument(
-        "--label", default="Stand-in PC", help="wire label: letters, digits, spaces and hyphens; 1 to 24 chars"
-    )
-    parser.add_argument("--key-file", required=True, help="raw 32-byte key file; created with mode 0600 if missing")
-    parser.add_argument(
-        "--enrol-request", action="store_true", help="write enrolment HTTP request to a pipe or socket; never connect"
-    )
-    parser.add_argument(
-        "--text", choices=("practice", "server"), default="practice", help="text source (default: practice)"
-    )
-    parser.add_argument("--server", help="full loopback chat-completions endpoint URL; existing server only")
-    parser.add_argument("--model", help="model name for the existing chat-completions server")
-    parser.add_argument(
-        "--rate", type=float, default=4, help="text posts per second, greater than 0 and at most 4 (default: 4)"
-    )
-    parser.add_argument(
-        "--give-up-after", type=float, default=300, help="consecutive failure limit in seconds (default: 300; 0: never)"
-    )
-    parser.add_argument("--show-text", action="store_true", help="include questions and answer text in event lines")
-    args = parser.parse_args(argv)
-    endpoint(args.phone, phone=True)
-    if args.server:
-        endpoint(args.server)
-    if not proto.valid_label(args.label):
-        raise ToolError("invalid label; use 1 to 24 letters, digits, spaces or hyphens with alphanumeric ends")
-    if not math.isfinite(args.rate) or not 0 < args.rate <= 4:
-        raise ToolError("rate must be greater than zero and at most 4")
-    if not math.isfinite(args.give_up_after) or args.give_up_after < 0:
-        raise ToolError("give-up-after must be finite and nonnegative")
-    if args.text == "server" and (not args.server or not args.model):
-        raise ToolError("server text needs --server and --model")
-    return args
-
-
-def enrol_stdout():
-    """Require a pipe or socket where descriptor type checks are available."""
-    output = sys.stdout
-    if output is None or output.closed or output.isatty():
-        return False
-    try:
-        mode = os.fstat(output.fileno()).st_mode
-    except OSError as err:
-        return err.errno != errno.EBADF
-    except (AttributeError, ValueError):
-        return True  # Some platforms cannot identify the non-terminal descriptor type.
-    return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
-
-
-def main(argv=None):
-    """Run until interrupted and print only safe event diagnostics."""
-    try:
-        args = arguments(argv)
-        if args.enrol_request and not enrol_stdout():
-            print(ENROL_REFUSED, file=sys.stderr)
-            return 2
-        pc = PC(args.phone, key_file(args.key_file), args.label)
-        if gpu_link_salad is not None and not args.enrol_request:
-            gpu_link_salad.warm()  # hash the judge model now, not during the first answer
-
-        def emit(line):
-            print(line, flush=True)
-
-        if args.enrol_request:
-            code = proto.code(pc.label, pc.key)
-            print(f"Compare code on phone: {code[:3]} {code[3:]}", file=sys.stderr, flush=True)
-            try:
-                sys.stdout.buffer.write(pc.enrol_request())
-                sys.stdout.buffer.flush()
-            except (OSError, ValueError):
-                # Avoid a second failing flush changing the interpreter's exit status to 120.
-                fd = os.open(os.devnull, os.O_WRONLY)
-                try:
-                    os.dup2(fd, 1)
-                finally:
-                    os.close(fd)
-                print(ENROL_REFUSED, file=sys.stderr)
-                return 2
-            return 0
-        budget = GuardRetryBudget()
-        source = (PracticeSource if args.text == "practice" else
-                  lambda job: ServerSource(job, args.server, args.model, budget))
-        StandIn(pc, source, args.rate, emit, args.show_text, give_up_after=args.give_up_after).run(threading.Event())
-        return 0
-    except GiveUpError as err:
-        print(str(err), file=sys.stderr)
-        return 3
-    except KeyboardInterrupt:
-        print("Stand-in stopped")
-        return 0
-    except (ToolError, proto.ProtoError) as err:
-        print("Stand-in stopped: " + str(err), file=sys.stderr)
-        return 1
-    except (OSError, http.client.HTTPException):
-        print("Stand-in stopped: local file or connection error", file=sys.stderr)
-        return 1
 
 
 if __name__ == "__main__":

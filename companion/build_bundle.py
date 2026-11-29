@@ -12,7 +12,6 @@ adb (and llama.cpp) are fetched from the pinned, SHA-256-checked URLs in gpu_lin
 macOS: the result is ad-hoc signed only (no Developer ID, no notarization).
 """
 import argparse
-import os
 import platform
 import shutil
 import subprocess

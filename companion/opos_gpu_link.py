@@ -30,17 +30,17 @@ from pathlib import Path
 
 import gpu_link_discover
 from gpu_link_worker import (
-    server_auth_headers,
+    AnswerWorker,
     GuardRetryBudget,
-    PC,
     LanePC,
+    PC,
     RejectedError,
     RetryError,
     ServerSource,
-    StandIn,
     ToolError,
     endpoint,
     proto,
+    server_auth_headers,
     valid_app_control_key,
 )
 
@@ -1626,7 +1626,7 @@ class Companion:
                           if line.startswith("Error:") and self._lead_check_lane(lane)), None)
         if window:
             extras = self.window_extra_errors
-            seqs = self._extra_seqs()
+            seqs = self.window_extra_seqs
             for lane, line, event_status, seq in held:
                 if not line.startswith("Error:"):
                     if event_status in RECOVERED_STATUSES and not self._lead_check_lane(lane):
@@ -1673,7 +1673,7 @@ class Companion:
         self._show_held_runtime_errors(replace_status=False, mark=mark)
         held = self.window_held_error
         if held is not None and self._lead_check_lane(held[0]) and (
-                mark is None or (getattr(self, "window_held_seq", 0) or 0) <= mark[0]):
+                mark is None or self.window_held_seq <= mark[0]):
             self._show_next_extra_error()
 
     def _show_next_extra_error(self) -> None:
@@ -1681,14 +1681,14 @@ class Companion:
         if extras:
             lane, line = next(reversed(extras.items()))
             self.window_held_error = (lane, line)
-            self.window_held_seq = self._extra_seqs().get(lane, 0)
+            self.window_held_seq = self.window_extra_seqs.get(lane, 0)
         else:
             self.window_held_error = None
 
     def _drop_extra_error(self, lane) -> None:
         """An extra lane recovered: forget its error, and show the next one if it was shown."""
         self.window_extra_errors.pop(lane, None)
-        self._extra_seqs().pop(lane, None)
+        self.window_extra_seqs.pop(lane, None)
         held = self.window_held_error
         if held is not None and held[0] == lane:
             self._show_next_extra_error()
@@ -1696,13 +1696,7 @@ class Companion:
     def _clear_window_errors(self) -> None:
         self.window_held_error = None
         self.window_extra_errors.clear()
-        self._extra_seqs().clear()
-
-    def _extra_seqs(self) -> dict:
-        seqs = getattr(self, "window_extra_seqs", None)
-        if seqs is None:
-            seqs = self.window_extra_seqs = {}
-        return seqs
+        self.window_extra_seqs.clear()
 
     def _next_error_seq(self, event, mark) -> int:
         """The arrival sequence for an error taken from the runtime queue (Tk's thread).
@@ -1821,11 +1815,7 @@ class Companion:
             lane = runtime.lane(self.args.model) if runtime is not None else None
             if lane is None:
                 return None
-            try:
-                from gpu_link_autosetup import served_model_label
-            except ImportError:
-                label = lane.get("lead_label") or lane.get("label")
-                return label if proto.valid_model_label(label) else None
+            from gpu_link_autosetup import served_model_label
             return served_model_label(lane.get("lead_label"), lane.get("label"))
         pc.lead_label_source = lead_label
         def source(job):
@@ -1954,9 +1944,9 @@ class Companion:
                         def lane_run(client=lane_pc, source_factory=factory, server_ready=lane_ready):
                             while not stop.is_set():
                                 try:
-                                    StandIn(client, source_factory, rate=1, emit=emit,
-                                            show_text=False, give_up_after=30,
-                                            server_ready=server_ready).run(stop)
+                                    AnswerWorker(client, source_factory, rate=1, emit=emit,
+                                                 show_text=False, give_up_after=30,
+                                                 server_ready=server_ready).run(stop)
                                 except (OSError, ToolError, ValueError):
                                     self.events.put((generation, "A model stopped. Retrying."))
                                 if not stop.is_set():
@@ -1968,8 +1958,8 @@ class Companion:
                         lane_threads.append(lane)
                     if self.generation == generation and not stop.is_set():
                         self.lane_workers = tuple(lane_threads)  # published whole, never half-built
-                StandIn(pc, source, rate=1 if enabled else 4, emit=emit, show_text=False,
-                        give_up_after=30, server_ready=main_ready).run(stop)
+                AnswerWorker(pc, source, rate=1 if enabled else 4, emit=emit, show_text=False,
+                             give_up_after=30, server_ready=main_ready).run(stop)
             except (OSError, ToolError, ValueError):
                 self.events.put((generation, "Answer stopped. Checking the phone and model server."))
             finally:
@@ -2087,7 +2077,7 @@ class Companion:
         """Deliver once per connect; a failure never stops answers and is retried later."""
         self.app_control_failed = not self._push_app_control_once(pc)
         # A new session: any retry still running for the old one is ignored when it ends.
-        self.app_control_session = getattr(self, "app_control_session", 0) + 1
+        self.app_control_session += 1
         self.app_control_attempts = 0
         self.app_control_next = self.clock() + APP_CONTROL_RETRY_DELAYS[0]
 
@@ -2097,30 +2087,30 @@ class Companion:
         Each attempt uses its own PC so it never shares signing state with the answer
         worker. Attempts stop when the session ends; a reconnect delivers afresh.
         """
-        thread = getattr(self, "app_control_thread", None)
+        thread = self.app_control_thread
         if thread is not None:
             if not self.app_control_done.is_set():
                 return
             thread.join(0)
             session, ok = self.app_control_result or (None, False)
             self.app_control_thread = self.app_control_done = self.app_control_result = None
-            if session == getattr(self, "app_control_session", 0) and ok and self.app_control_failed:
+            if session == self.app_control_session and ok and self.app_control_failed:
                 self.app_control_failed = False
                 if self.online and self._status_text() == APP_CONTROL_WARNING:
                     self.status.set("Ready for questions on the phone.")
-        if not (self.running and self.online and getattr(self, "app_control_failed", False)
+        if not (self.running and self.online and self.app_control_failed
                 and self.session_pc is not None
-                and getattr(self, "session_endpoint", None) is not None):
+                and self.session_endpoint is not None):
             return
         now = self.clock()
-        if now < getattr(self, "app_control_next", 0.0):
+        if now < self.app_control_next:
             return
-        attempts = getattr(self, "app_control_attempts", 0)
+        attempts = self.app_control_attempts
         self.app_control_attempts = attempts + 1
         delays = APP_CONTROL_RETRY_DELAYS
         self.app_control_next = now + (delays[attempts + 1] if attempts + 1 < len(delays)
                                        else APP_CONTROL_RETRY_EVERY)
-        session, endpoint = getattr(self, "app_control_session", 0), self.session_endpoint
+        session, endpoint = self.app_control_session, self.session_endpoint
         key, label = self.session_pc.key, self.session_pc.label
         done = threading.Event()
         self.app_control_done = done
@@ -2672,25 +2662,8 @@ def resolve_launch_adb(adb: str, runner=subprocess.run, system=None) -> str:
     Homebrew binary could fail the forward owner check. Detection lives in
     gpu_link_autosetup so the launcher and these entry points share it.
     """
-    try:
-        import gpu_link_autosetup as setup
-    except ImportError as error:
-        bare = adb == Path(adb).name and not adb.startswith(".")
-        if bare:
-            found = shutil.which(adb)
-            if found:
-                try:
-                    return str(Path(found).resolve())
-                except OSError:
-                    return found
-        else:
-            path = Path(adb)
-            if path.is_file():
-                try:
-                    return str(path.resolve())
-                except OSError:
-                    return str(path.absolute())
-        raise CompanionError("adb is unavailable; install or select Android platform tools") from error
+    import gpu_link_autosetup as setup
+
     try:
         return str(setup.ensure_adb(Path("."), explicit=adb, allow_download=False,
                                     runner=runner, system=system))
@@ -2701,11 +2674,6 @@ def resolve_launch_adb(adb: str, runner=subprocess.run, system=None) -> str:
 def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
     args = arguments(argv)
     args.runtime = runtime
-    if data_dir is None:
-        from gpu_link_autosetup import data_dir as companion_data_dir
-        data_dir = companion_data_dir()
-    args.data_dir = Path(data_dir)
-    args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
     if args.discover:
         gpu_link_discover.print_discovery(args.probe_url, args.allow_protected_port, args.json)
         return 0
@@ -2725,6 +2693,12 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
             return 2
         finally:
             guard.close()
+    if data_dir is None:
+        from gpu_link_autosetup import data_dir as default_data_dir
+
+        data_dir = default_data_dir()
+    args.data_dir = Path(data_dir)
+    args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
     computer_noun()  # one short local query now, never on the Tk thread or a worker later
     if args.auto_discover:
         backends = gpu_link_discover.discover(args.probe_url, args.allow_protected_port)

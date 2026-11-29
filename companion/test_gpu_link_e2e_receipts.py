@@ -142,7 +142,7 @@ class CrashReceiptTests(unittest.TestCase):
                 first.snapshot.side_effect = [(partial, False, False), (partial, False, True)]
                 with patch.object(crash.a, "plan"), patch.object(crash.a, "start_runtime", return_value=rt), \
                      patch("opos_gpu_link.LazyServerSource", side_effect=[first, second]), \
-                     patch("gpu_link_guard.garble_reason", return_value=None), \
+                     patch.object(crash, "garble_reason", return_value=None), \
                      patch.object(crash.os, "kill", side_effect=crash_child) as kill, \
                      patch.object(crash, "health", return_value=True), patch.object(crash.time, "sleep"):
                     receipt = crash.part_a(SimpleNamespace())
