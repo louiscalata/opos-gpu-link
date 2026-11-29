@@ -2855,6 +2855,7 @@ class Runtime:
                     self.watchdog.adopt(server, dict(record["options"], env=record["env"]))
                     released = None
                 self.launches[server.port] = record
+                new_server = None
             with self.state_lock:
                 self.models[lane_id] = candidate
                 lane = next(lane for lane in self.lanes if lane["id"] == lane_id)
@@ -2876,16 +2877,19 @@ class Runtime:
         except (OSError, ValueError, RuntimeError, KeyError, StopIteration, subprocess.SubprocessError):
             if new_server is not None:
                 self._cleanup_child(new_server, new_pid)
+            self.fallback_plan.record_failure(lane_id, question, candidate, "model_start")
+            event = {"lane": lane_id, "status": "fallback_failed", "revision": self.revision}
             if released is not None:
                 try:
                     with self.lock:
                         server.process, server.launch = released.process, old
                         if not self.stopping.is_set():
                             self.watchdog.restore(released)
+                            self._notify(event)
+                            return
                 except ValueError:
                     self._notify({"lane": lane_id, "status": "supervisor_error", "revision": self.revision})
-            self.fallback_plan.record_failure(lane_id, question, candidate, "model_start")
-            self._notify({"lane": lane_id, "status": "fallback_failed", "revision": self.revision})
+            self._notify(event)
         finally:
             if key_file is not None:
                 shutil.rmtree(key_file.parent, ignore_errors=True)

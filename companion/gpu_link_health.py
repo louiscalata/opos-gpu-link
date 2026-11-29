@@ -362,7 +362,7 @@ class Watchdog:
         return server
 
     def restore(self, server: WatchedServer) -> None:
-        """Reattach a released entry with its restart state intact while holding Runtime.lock."""
+        """Reattach an entry with its restart state intact under the lock that guards this watchdog."""
         self._track(server)
 
     def owns(self, server: WatchedServer) -> bool:
