@@ -32,12 +32,11 @@ class GarbleReasonTests(unittest.TestCase):
         for text in GOOD:
             with self.subTest(text=text[:60]):
                 self.assertIsNone(guard.garble_reason(text))
-                self.assertIsNone(guard.garble_reason(text, final=True))
 
     def test_rx580_repeated_character_fixtures(self):
         for bad in ("-@" + "@" * 3551, "8" * 200):
             with self.subTest(bad=bad[:10]):
-                self.assertEqual(guard.garble_reason(PROSE + bad, final=True), "repeat_char")
+                self.assertEqual(guard.garble_reason(PROSE + bad), "repeat_char")
 
     def test_repeat_reason_takes_precedence_over_symbol_density(self):
         self.assertEqual(guard.garble_reason(PROSE + "-@" + "@" * 400), "repeat_char")
@@ -98,7 +97,7 @@ class GarbleReasonTests(unittest.TestCase):
         }
         for name, expected in cases.items():
             with self.subTest(name=name):
-                self.assertEqual(guard.garble_reason((directory / name).read_text(), final=True), expected)
+                self.assertEqual(guard.garble_reason((directory / name).read_text()), expected)
 
 
 class GuardStateTests(unittest.TestCase):

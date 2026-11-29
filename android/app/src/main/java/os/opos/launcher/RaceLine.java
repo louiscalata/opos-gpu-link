@@ -2,7 +2,7 @@ package os.opos.launcher;
 
 import java.util.List;
 
-/** Race figures for the THIS RUN card: the leader line and labelled word bars. */
+/** Race figures for the timing card: the leader line and labelled word bars. */
 final class RaceLine {
     static final int CELLS = 28;
 
@@ -10,9 +10,10 @@ final class RaceLine {
     }
 
     /**
-     * The race headline under THIS RUN, e.g. "Fastest so far: MacBook · 28.4 s". Only included
-     * lanes that are Done with a measured time count; ties go to the first lane. Same words
-     * as the Summary, so the two never disagree. Empty until a lane qualifies.
+     * The race headline under the rows of the timing card, e.g.
+     * "Fastest so far: MacBook · 28.4 s". Only included lanes that are Done with a measured
+     * time count; ties go to the first lane. Same words as the Summary, so the two never
+     * disagree. Empty until a lane qualifies.
      */
     static String leader(List<NewspaperSummary.Lane> lanes) {
         if (lanes == null || lanes.isEmpty()) {

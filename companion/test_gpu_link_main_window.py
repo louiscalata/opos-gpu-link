@@ -5,11 +5,16 @@ import http.client
 import threading
 import time
 import unittest
+from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import opos_gpu_link as link
+from tk_test_fakes import FakeTk as DialogTk
+from tk_test_fakes import FakeWindow
+
+FONTS = {"title": "H5", "small": "S5", "body": "B5"}
 
 
 class FakeVar:
@@ -73,6 +78,7 @@ class FakeRoot(FakeWidget):
     def __init__(self):
         super().__init__()
         self.scheduled = []
+        self.grab = None
         self.destroyed = False
 
     def after(self, delay, callback):
@@ -80,6 +86,9 @@ class FakeRoot(FakeWidget):
 
     def destroy(self):
         self.destroyed = True
+
+    def grab_current(self):
+        return self.grab
 
     def mainloop(self):
         return None
@@ -128,8 +137,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeRoot(), FakeTk()
         args = SimpleNamespace(adb="unused", serial="fixture", key_dir=Path("unused"),
                                always_allow=False, server="http://127.0.0.1:18090/v1/chat/completions")
-        with patch.object(link, "_dialog_fonts", return_value={
-                "title": "H5", "small": "S5", "body": "B5"}), \
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
                 patch.object(link, "computer_noun", return_value="MacBook"):
             app = link.Companion(args, root, tk)
         return app, root, tk
@@ -138,7 +146,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeWidget(), FakeTk()
         status = FakeVar("Waiting for the phone on USB.")
         window = link._build_main_window(
-            tk, root, status, "MacBook", {"title": "H5", "small": "S5", "body": "B5"},
+            tk, root, status, "MacBook", FONTS,
             lambda: None, lambda: None, lambda: None,
         )
         phone, computer = window["phone_panel"], window["computer_panel"]
@@ -213,7 +221,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeWidget(), FakeTk()
         status = FakeVar("Answer in progress")
         window = link._build_main_window(
-            tk, root, status, "MacBook", {"title": "H5", "small": "S5", "body": "B5"},
+            tk, root, status, "MacBook", FONTS,
             lambda: None, lambda: None, lambda: None,
         )
         app = link.Companion.__new__(link.Companion)
@@ -232,7 +240,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeWidget(), FakeTk()
         status = FakeVar(link.PHONE_PAUSED)
         window = link._build_main_window(
-            tk, root, status, "MacBook", {"title": "H5", "small": "S5", "body": "B5"},
+            tk, root, status, "MacBook", FONTS,
             lambda: None, lambda: None, lambda: None,
         )
         gave_up = "Error: Model server stopped. Check its log, then retry."
@@ -265,8 +273,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeWidget(), FakeTk()
         args = SimpleNamespace(adb="unused", serial="fixture", key_dir=Path("unused"),
                                always_allow=False)
-        with patch.object(link, "_dialog_fonts", return_value={
-                "title": "H5", "small": "S5", "body": "B5"}), \
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
                 patch.object(link, "computer_noun", return_value="MacBook"):
             app = link.Companion(args, root, tk)
         app.online = True
@@ -315,6 +322,548 @@ class MainWindowTests(unittest.TestCase):
         root.scheduled[-1][1]()
         self.assertTrue(root.destroyed)
         self.assertEqual(app.status.get(), "Stopped.")
+
+    def test_slow_connect_keeps_the_window_responsive_and_stop_waits_for_it(self):
+        app, root, _ = self.window_app()
+        entered, release = threading.Event(), threading.Event()
+
+        def slow_forward():
+            entered.set()
+            release.wait(2)
+            return 8768
+
+        with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                patch.object(app.bridge, "create_forward", side_effect=slow_forward), \
+                patch.object(app.bridge, "remove_own_forward"), \
+                patch.object(link, "PC") as phone:
+            try:
+                app.tick()
+                self.assertTrue(entered.wait(1))
+                self.assertEqual(app.status.get(), "Connecting to the phone.")
+                app.events.put("Checking the phone again.")
+                app.tick()
+                self.assertEqual(app.status.get(), "Checking the phone again.")
+                self.assertTrue(app.connect_thread.is_alive())
+                app.stop()
+                self.assertEqual(app.status.get(), "Stopping.")
+                self.assertTrue(app.window_stop_thread.is_alive())
+            finally:
+                release.set()
+                if app.window_stop_thread is not None:
+                    app.window_stop_thread.join(2)
+        phone.assert_not_called()
+        app._finish_window_stop()
+        self.assertTrue(root.destroyed)
+        self.assertEqual(app.status.get(), "Stopped.")
+
+    def test_stop_during_saved_pairing_check_skips_launcher_delivery(self):
+        app, _, _ = self.window_app()
+        app.args.label = "fixture"
+        entered, release = threading.Event(), threading.Event()
+
+        def authenticate(_pc):
+            entered.set()
+            release.wait(2)
+            return True
+
+        with patch.object(app.bridge, "create_forward", return_value=8768), \
+                patch.object(app.bridge, "remove_own_forward") as remove, \
+                patch.object(app.keys, "load", return_value=b"x" * link.proto.KEY_BYTES), \
+                patch.object(link, "authenticated_idle", side_effect=authenticate), \
+                patch.object(app, "_deliver_app_control") as deliver:
+            app._start_window_connect(False)
+            try:
+                self.assertTrue(entered.wait(1))
+                app.stop()
+            finally:
+                release.set()
+                app.connect_thread.join(2)
+                if app.window_stop_thread is not None:
+                    app.window_stop_thread.join(2)
+            deliver.assert_not_called()
+            remove.assert_called()
+
+    def test_stop_closes_registered_dialog_and_releases_window_call(self):
+        app, root, _ = self.window_app()
+        top = FakeWindow(root)
+        lifetime = link._DialogLifetime(top)
+        results = []
+
+        def wait_window(window):
+            self.assertIs(app.connect_dialog, lifetime)
+            app.stop()
+            self.assertTrue(window.destroyed)
+            self.assertEqual(window.pending_after_count(), 0)
+
+        def prompt():
+            lifetime.after(100, self.fail)
+            app._wait_connect_dialog(lifetime)
+            return True
+
+        root.wait_window = wait_window
+        with patch.object(app.bridge, "remove_own_forward"):
+            app.connect_thread = threading.Thread(
+                target=lambda: results.append(app._window_call(prompt)), daemon=True)
+            app.connect_thread.start()
+            app.events.get(timeout=1)()
+            app.window_stop_thread.join(2)
+        self.assertEqual(results, [None])
+        self.assertIsNone(app.connect_dialog)
+
+    def test_stop_waits_for_pairing_probe_before_removing_the_forward(self):
+        app, root, _ = self.window_app()
+        app.tk = DialogTk()
+        entered, release = threading.Event(), threading.Event()
+        pc = SimpleNamespace(label="fixture", key=b"x" * link.proto.KEY_BYTES)
+
+        def check_usb():
+            entered.set()
+            release.wait(2)
+            return True
+
+        def wait_window(window):
+            window.run_after(750)
+            self.assertTrue(entered.wait(1))
+            app.stop()
+            self.assertTrue(window.destroyed)
+            self.assertFalse(app.window_stop_done.wait(0.2))
+            self.assertEqual(app.status.get(), "Stopping.")
+            remove.assert_not_called()
+
+        root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
+                patch.object(app, "link_present", side_effect=check_usb), \
+                patch.object(link, "authenticated_idle") as authenticate, \
+                patch.object(app.bridge, "remove_own_forward") as remove, \
+                patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
+                    lambda: app.wait_for_phone_allow(pc, app.clock() + 60))):
+            app._start_window_connect(False)
+            try:
+                app.events.get(timeout=1)()
+            finally:
+                release.set()
+                app.connect_thread.join(2)
+                if app.window_stop_thread is not None:
+                    app.window_stop_thread.join(2)
+            authenticate.assert_not_called()
+            remove.assert_called_once_with()
+        app._finish_window_stop()
+        self.assertEqual(app.status.get(), "Stopped.")
+
+    def test_connection_prompt_waits_for_model_removal_dialog(self):
+        app, root, _ = self.window_app()
+        app.tk = DialogTk()
+        calls = []
+
+        def wait_window(window):
+            self.assertIs(root.grab_current(), window)
+            app.events.get(timeout=1)()
+            self.assertEqual(calls, [])
+            self.assertIs(root.grab_current(), window)
+            window.protocols["WM_DELETE_WINDOW"]()
+
+        root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
+                patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
+                    lambda: calls.append(root.grab_current()))):
+            app._start_window_connect(False)
+            try:
+                self.assertFalse(link._confirm_remove_model_copies(root, Path("models"), app.tk))
+                root.scheduled[-1][1]()
+            finally:
+                app.running = False
+                app.connect_thread.join(2)
+        self.assertEqual(calls, [None])
+
+    def test_pairing_expires_while_model_removal_dialog_holds_grab(self):
+        app, root, _ = self.window_app()
+        app.tk = DialogTk()
+        now = [100.0]
+        app.clock = lambda: now[0]
+        app.granted = True
+        app.args.no_launch = True
+        app.args.label = "fixture"
+
+        def wait_window(window):
+            if window.title_text == "Remove model copies?":
+                app.events.get(timeout=1)()
+                enrol.assert_called_once()
+                now[0] = 161.0
+                window.protocols["WM_DELETE_WINDOW"]()
+            else:
+                self.assertEqual(app.tk.labels[-3].options["text"], "Time ended")
+                self.assertIsNone(app.tk.labels[-4].pack_options)
+                self.assertIsNone(app.tk.labels[-5].pack_options)
+                self.assertEqual(window.pending_after_count(), 2)
+                window.run_after(750)
+                app.dialog_probes[-1].join(2)
+                window.run_after(100)
+                self.assertEqual(idle.call_count, 2)
+                self.assertEqual(window.pending_after_count(), 1)
+                window.run_after(5000)
+
+        root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
+                patch.object(link, "PC", return_value=SimpleNamespace(
+                    label="fixture", key=b"x" * link.proto.KEY_BYTES, hello=lambda: None)), \
+                patch.object(link, "authenticated_idle", return_value=False) as idle, \
+                patch.object(app, "link_present", return_value=True), \
+                patch.object(app.keys, "load", return_value=None), \
+                patch.object(app.bridge, "create_forward", return_value=18767), \
+                patch.object(app.bridge, "enrol", return_value=(202, "pending")) as enrol, \
+                patch.object(app.bridge, "remove_own_forward"):
+            app._start_window_connect(False)
+            try:
+                app.events.get(timeout=1)()
+                self.assertFalse(link._confirm_remove_model_copies(root, Path("models"), app.tk))
+                root.scheduled[-1][1]()
+                app.events.get(timeout=1)()
+                self.assertEqual(str(app.connect_result.result(timeout=1)), link.PAIRING_EXPIRED)
+            finally:
+                app.running = False
+                app.connect_thread.join(2)
+
+    def test_long_unplug_during_connection_setup_needs_fresh_permission(self):
+        app, _, _ = self.window_app()
+        now = [100.0]
+        app.clock = lambda: now[0]
+        app.granted = True
+        app.connect_thread = threading.current_thread()
+        app.connect_result = Future()
+        with patch.object(app, "_window_liveness", return_value=(False, False, False, None)):
+            app.tick()
+        self.assertEqual(app.detached_at, 100.0)
+        now[0] = 220.0
+        with patch.object(app, "_window_liveness", return_value=(True, True, False, None)):
+            app.tick()
+        self.assertFalse(app.granted)
+        self.assertIsNone(app.detached_at)
+        app.session_pc = object()
+        app.connect_result.set_result(None)
+        with patch.object(app.bridge, "remove_own_forward") as remove:
+            app.tick()
+        self.assertIsNone(app.session_pc)
+        remove.assert_called_once_with()
+        self.assertEqual(app.status.get(), "USB link lost. Reconnecting.")
+        self.assertEqual(app.next_try, 223.0)
+
+    def test_failed_usb_probe_does_not_start_the_unplug_timer(self):
+        app, _, _ = self.window_app()
+        now = [100.0]
+        app.clock = lambda: now[0]
+        app.granted = True
+        app.connect_thread = threading.current_thread()
+        app.connect_result = Future()
+        with patch.object(app, "_window_liveness", side_effect=[
+                (False, False, False, OSError("USB check failed")),
+                (True, False, False, None)]):
+            app.tick()
+            self.assertIsNone(app.detached_at)
+            now[0] = 221.0
+            app.tick()
+        self.assertTrue(app.granted)
+        self.assertIsNone(app.detached_at)
+
+    def test_setup_probe_cannot_remove_the_new_forward(self):
+        app, _, _ = self.window_app()
+        app.granted = True
+        app.next_try = float("inf")
+        app.connect_thread = threading.current_thread()
+        app.connect_result = Future()
+        started, release = threading.Event(), threading.Event()
+
+        def authorized():
+            started.set()
+            release.wait(2)
+            return True
+
+        with patch.object(app.bridge, "authorized", side_effect=authorized), \
+                patch.object(app.bridge, "forward_present", return_value=True) as forward, \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            try:
+                app.tick()
+                self.assertTrue(started.wait(1))
+                session = app.session_pc = object()
+                app.preflight_thread = SimpleNamespace(join=lambda timeout: None)
+                app.preflight_done = threading.Event()
+                app.preflight_cancel = threading.Event()
+                app.connect_result.set_result(None)
+                app.tick()
+                self.assertIs(app.session_pc, session)
+                release.set()
+                app.link_probe_thread.join(2)
+                app.tick()
+                app.link_probe_thread.join(2)
+                app.tick()
+            finally:
+                release.set()
+            self.assertIs(app.session_pc, session)
+            self.assertFalse(app.preflight_cancel.is_set())
+            remove.assert_not_called()
+            forward.assert_called_once_with()
+
+    def test_setup_detach_allows_retry_after_pairing_error(self):
+        app, _, _ = self.window_app()
+        app.granted = True
+        app.clock = lambda: 100.0
+        completed = threading.Thread(target=lambda: None)
+        completed.start()
+        completed.join()
+        app.connect_thread = completed
+        app.connect_result = Future()
+        app.connect_result.set_result(link.CompanionError("Pairing was not allowed."))
+        app.link_probe_thread = completed
+        app.link_probe_done = threading.Event()
+        app.link_probe_done.set()
+        app.link_probe_result = (False, False, False, None)
+
+        app.tick()
+        self.assertFalse(app.blocked_until_detach)
+        self.assertEqual(app.detached_at, 100.0)
+        with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                patch.object(app, "_start_window_connect") as connect:
+            app.tick()
+        connect.assert_called_once_with(False)
+
+    def test_earlier_setup_detach_does_not_override_a_later_decline(self):
+        for error in (link.GrantDeclined("Access declined."),
+                      link.CompanionError("Pairing was not allowed.")):
+            with self.subTest(error=error):
+                app, _, _ = self.window_app()
+                app.granted = True
+                app.connect_thread = threading.current_thread()
+                app.connect_result = Future()
+                with patch.object(app, "_window_liveness", return_value=(False, False, False, None)):
+                    app.tick()
+                app.connect_result.set_result(error)
+                app.tick()
+                self.assertTrue(app.blocked_until_detach)
+
+    def test_connect_probe_runs_at_most_once_a_second(self):
+        app, _, _ = self.window_app()
+        now = [100.0]
+        app.clock = lambda: now[0]
+        app.connect_thread = threading.current_thread()
+        app.connect_result = Future()
+        with patch.object(app, "_window_liveness", return_value=(True, False, False, None)) as probe:
+            app.tick()
+            now[0] = 100.1
+            app.tick()
+            now[0] = 101.0
+            app.tick()
+        self.assertEqual(probe.call_count, 2)
+
+    def test_cached_preflight_waiting_on_grab_does_not_use_expired_grant(self):
+        app, root, _ = self.window_app()
+        app.session_pc = object()
+        app.granted = True
+        app.detached_at = 100.0
+        app.clock = lambda: 220.0
+        root.grab = object()
+        with patch.object(link, "model_server_listening", return_value=True), \
+                patch.object(link, "model_server_preflight") as preflight, \
+                patch.object(app, "_window_liveness", return_value=(False, False, False, None)), \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            app._start_window_connect(True)
+            app.events.get(timeout=1)()
+            app.tick()
+            self.assertFalse(app.granted)
+            root.grab = None
+            root.scheduled[0][1]()
+            app.connect_thread.join(2)
+            self.assertIsNone(app.preflight_thread)
+            preflight.assert_not_called()
+            app.tick()
+        remove.assert_called_once_with()
+        self.assertIsNone(app.session_pc)
+        self.assertEqual(app.status.get(), link.USB_LINK_LOST)
+
+    def test_new_session_preflight_waiting_on_grab_rechecks_grant(self):
+        app, root, _ = self.window_app()
+        app.granted = True
+        app.args.no_launch = True
+        app.args.label = "fixture"
+        with patch.object(app.keys, "load", return_value=b"x" * link.proto.KEY_BYTES), \
+                patch.object(app.bridge, "create_forward", return_value=18767), \
+                patch.object(link, "authenticated_idle", return_value=True), \
+                patch.object(app, "_deliver_app_control"), \
+                patch.object(app, "link_present", return_value=True), \
+                patch.object(link, "model_server_listening", return_value=True), \
+                patch.object(link, "model_server_preflight") as preflight, \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            app._start_window_connect(False)
+            app.events.get(timeout=1)()
+            root.grab = object()
+            app.events.get(timeout=1)()
+            app.granted = False
+            root.grab = None
+            root.scheduled[-1][1]()
+            app.connect_thread.join(2)
+            self.assertIsNone(app.preflight_thread)
+            preflight.assert_not_called()
+            app.tick()
+        remove.assert_called_once_with()
+        self.assertIsNone(app.session_pc)
+        self.assertEqual(app.status.get(), link.USB_LINK_LOST)
+
+    def test_unknown_tk_grab_defers_connection_callback(self):
+        app, root, _ = self.window_app()
+        calls = []
+        with patch.object(root, "grab_current", side_effect=[KeyError(".native"), None]), \
+                patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
+                    lambda: calls.append("prompt"))):
+            app._start_window_connect(False)
+            try:
+                app.events.get(timeout=1)()
+                self.assertEqual(calls, [])
+                root.scheduled[-1][1]()
+                self.assertEqual(calls, ["prompt"])
+            finally:
+                app.running = False
+                app.connect_thread.join(2)
+
+    def test_lost_usb_after_saved_pairing_reports_connection_loss(self):
+        app, _, _ = self.window_app()
+        app.granted = True
+        app.args.no_launch = True
+        app.args.label = "fixture"
+        with patch.object(app.keys, "load", return_value=b"x" * link.proto.KEY_BYTES), \
+                patch.object(app.bridge, "create_forward", return_value=18767), \
+                patch.object(link, "authenticated_idle", return_value=True), \
+                patch.object(app, "_deliver_app_control"), \
+                patch.object(app, "link_present", return_value=False):
+            with self.assertRaisesRegex(link.RetryLater, link.USB_LINK_UNVERIFIED):
+                app._connect()
+
+    def test_window_prompt_error_returns_to_tick(self):
+        app, _, _ = self.window_app()
+        window_thread = threading.current_thread()
+
+        def decline():
+            self.assertIs(threading.current_thread(), window_thread)
+            raise link.GrantDeclined("Access declined.")
+
+        with patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(decline)), \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            app._start_window_connect(False)
+            app.events.get(timeout=1)()
+            app.connect_thread.join(2)
+            app.tick()
+            self.assertTrue(app.blocked_until_detach)
+            self.assertEqual(app.status.get(), "Access declined.")
+            remove.assert_called_once_with()
+
+    def test_connect_cleanup_failure_reports_retry(self):
+        app, _, _ = self.window_app()
+        with patch.object(app, "_connect", side_effect=OSError("Connect failed.")), \
+                patch.object(app.bridge, "remove_own_forward", side_effect=OSError("Cleanup failed.")):
+            app._start_window_connect(False)
+            app.connect_thread.join(2)
+            app.tick()
+        self.assertEqual(app.status.get(), "Error: Could not remove the USB forward. Retrying.")
+        self.assertGreater(app.next_try, app.clock())
+
+    def test_connection_interrupt_is_reported_as_retry(self):
+        app, _, _ = self.window_app()
+        with patch.object(app, "_connect", side_effect=KeyboardInterrupt), \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            app._start_window_connect(False)
+            app.connect_thread.join(2)
+            app.events.get(timeout=1)()
+            self.assertIsInstance(app.connect_result.result(timeout=0), link.RetryLater)
+            app.tick()
+        self.assertEqual(app.status.get(), "Connection check interrupted.")
+        remove.assert_called_once_with()
+
+    def test_connect_cleanup_failure_preserves_connection_error(self):
+        for error in (link.GrantDeclined("Access declined."),
+                      link.CompanionError("Pairing closed."),
+                      link.RetryLater("Model unavailable.", model_server=True)):
+            with self.subTest(error=error):
+                app, _, _ = self.window_app()
+                with patch.object(app, "_connect", side_effect=error), \
+                        patch.object(app.bridge, "remove_own_forward", side_effect=OSError("Cleanup failed.")), \
+                        patch.object(app, "_note") as note:
+                    app._start_window_connect(False)
+                    app.events.get(timeout=1)()
+                    app.connect_thread.join(2)
+                note.assert_called_once_with("Error: Could not remove the USB forward.")
+                self.assertIs(app.connect_result.result(timeout=0), error)
+                app.tick()
+                self.assertEqual(app.blocked_until_detach, not isinstance(error, link.RetryLater))
+
+    def test_tick_cleans_up_liveness_error_after_successful_connect(self):
+        app, _, _ = self.window_app()
+        app.granted = True
+        with patch.object(app, "_connect"), \
+                patch.object(app, "_window_liveness", return_value=(True, True, False, OSError())), \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            app._start_window_connect(False)
+            app.connect_thread.join(2)
+            app.tick()
+            remove.assert_called_once_with()
+        self.assertEqual(app.status.get(), "Error: Phone service unavailable. Check the phone; retrying.")
+
+    def test_exit_with_stuck_connect_reports_incomplete_cleanup(self):
+        app, _, _ = self.window_app()
+        app.connect_thread = threading.Thread()
+        app.worker = SimpleNamespace(is_alive=lambda: True, join=lambda timeout: None)
+        app.worker_stop = threading.Event()
+        with patch.object(app.connect_thread, "join") as join, \
+                patch.object(app.connect_thread, "is_alive", return_value=True), \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            app.run()
+            join.assert_called_once_with(link.WINDOW_STOP_JOIN_BUDGET)
+            self.assertFalse(app.cleanup_ok)
+            self.assertTrue(app.worker_stop.is_set())
+            remove.assert_not_called()
+
+    def test_late_connector_cleans_its_forward_after_stop(self):
+        app, _, _ = self.window_app()
+        app.session_pc = object()
+        app.granted = True
+        app.bridge.port = 18767
+        entered, release = threading.Event(), threading.Event()
+
+        def listening(_url):
+            entered.set()
+            release.wait(2)
+            return True
+
+        def remove():
+            app.bridge.port = None
+
+        with patch.object(link, "model_server_listening", side_effect=listening), \
+                patch.object(app.bridge, "remove_own_forward", side_effect=remove) as cleanup, \
+                patch.object(link, "WINDOW_STOP_JOIN_BUDGET", 0.01):
+            app._start_window_connect(True)
+            try:
+                self.assertTrue(entered.wait(1))
+                app.stop()
+                app.window_stop_thread.join(2)
+                self.assertFalse(app.cleanup_ok)
+                cleanup.assert_not_called()
+            finally:
+                release.set()
+                app.connect_thread.join(2)
+        cleanup.assert_called_once_with()
+        self.assertIsNone(app.bridge.port)
+
+    def test_window_call_leaves_a_hung_probe_visible_to_cleanup(self):
+        app, _, _ = self.window_app()
+        release = threading.Event()
+        probe = threading.Thread(target=lambda: release.wait(2), daemon=True)
+        probe.start()
+        app.dialog_probes.append(probe)
+        app.running = False
+        try:
+            with patch.object(link, "WORKER_STOP_BUDGET", 0.01):
+                self.assertIsNone(app._window_call(lambda: None))
+            self.assertEqual(app.dialog_probes, [probe])
+            self.assertFalse(app._cleanup_done())
+        finally:
+            release.set()
+            probe.join(2)
 
     def test_stopping_disables_actions_and_ignores_late_commands(self):
         app, root, tk = self.window_app()
@@ -505,10 +1054,12 @@ class MainWindowTests(unittest.TestCase):
                 patch.object(app.keys, "load", return_value=None), \
                 patch.object(link.PC, "hello", side_effect=http.client.BadStatusLine("bad reply")):
             app.tick()
+            app.connect_thread.join(2)
+            app.tick()
         remove.assert_called_once_with()
         self.assertEqual(app.next_try, 13)
         self.assertIn("Phone service unavailable", app.status.get())
-        self.assertEqual(root.scheduled, [(1000, app.tick)])
+        self.assertEqual(root.scheduled, [(100, app.tick), (1000, app.tick)])
 
     def test_http_error_during_model_advertisement_reschedules_tick(self):
         app, root, _ = self.window_app()

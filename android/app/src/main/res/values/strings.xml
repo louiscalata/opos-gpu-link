@@ -193,7 +193,7 @@
     <string name="lane_retry_description">Retry this model with the same question</string>
     <string name="stop_failed">Could not stop every answer. Try Stop again.</string>
     <string name="stop_not_ready">Still starting. Try Stop again.</string>
-    <string name="pairing_expired">Code expired. Wait for a new code.</string>
+    <string name="pairing_expired">Code expired. Replug the phone to try again.</string>
     <string name="you_asked">You asked: %1$s</string>
     <string name="settings">Settings</string>
     <string name="settings_description">Show display settings</string>
