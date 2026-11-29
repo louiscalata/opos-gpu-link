@@ -61,6 +61,7 @@ import android.view.TouchDelegate;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.Window;
@@ -7929,9 +7930,15 @@ public final class MainActivity extends Activity {
                 notesSheetState != NotesSheet.State.COLLAPSED || notesBodyVisible);
         ViewGroup parent = inline ? findViewById(R.id.content) : notesOverlayHost();
         if (bottomDock.getParent() == parent) return false;
-        View focused = hasAccessibilityFocus(summaryHeading) ? summaryHeading
-                : hasAccessibilityFocus(notes) ? notes
-                : hasAccessibilityFocus(notesTab) ? notesTab : null;
+        View focused = findDockAccessibilityFocus(bottomDock);
+        List<View> focusTargets = new ArrayList<>();
+        for (View view = focused; view != null && view != bottomDock;
+                view = (View) view.getParent()) {
+            focusTargets.add(view);
+            // Keep a readable target in the same section if its content disappears.
+            if (view == summaryCard) focusTargets.add(summaryHeading);
+            if (view == notesDock) focusTargets.add(notesTab);
+        }
         movingNotesDock = true;
         try {
             detach(bottomDock);
@@ -7948,8 +7955,20 @@ public final class MainActivity extends Activity {
             applyBottomDockInsets(insetLeft, insetRight, insetBottom);
             bringNotesDockToFront();
         }
-        if (focused != null) restoreDockAccessibilityFocus(focused);
+        if (!focusTargets.isEmpty()) restoreDockAccessibilityFocus(focusTargets);
         return true;
+    }
+
+    private static View findDockAccessibilityFocus(View view) {
+        if (hasAccessibilityFocus(view)) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View focused = findDockAccessibilityFocus(group.getChildAt(i));
+                if (focused != null) return focused;
+            }
+        }
+        return null;
     }
 
     private static boolean hasAccessibilityFocus(View view) {
@@ -7961,19 +7980,35 @@ public final class MainActivity extends Activity {
         return focused;
     }
 
-    private void restoreDockAccessibilityFocus(View focused) {
+    private boolean canRestoreDockAccessibilityFocus(View target) {
+        if (!target.isAttachedToWindow() || !target.isShown()
+                || !target.isImportantForAccessibility()) return false;
+        boolean inDock = false;
+        for (View view = target; view != null; ) {
+            if (view == bottomDock) inDock = true;
+            if (view.getWidth() == 0 || view.getHeight() == 0
+                    || view.getImportantForAccessibility()
+                    == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return false;
+            ViewParent parent = view.getParent();
+            view = parent instanceof View ? (View) parent : null;
+        }
+        return inDock;
+    }
+
+    private void restoreDockAccessibilityFocus(List<View> focusTargets) {
         ViewTreeObserver observer = bottomDock.getViewTreeObserver();
         observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
                 observer.removeOnPreDrawListener(this);
-                View target = focused == notes && notes.getHeight() == 0 ? notesTab : focused;
-                if (target.isShown()) {
+                for (View target : focusTargets) {
+                    if (!canRestoreDockAccessibilityFocus(target)) continue;
                     Rect bounds = new Rect();
                     target.getDrawingRect(bounds);
                     target.requestRectangleOnScreen(bounds, true);
                     target.performAccessibilityAction(
                             AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+                    break;
                 }
                 return true;
             }
@@ -8614,7 +8649,6 @@ public final class MainActivity extends Activity {
         // The dock can be below a long answer. Keep a target outside the results scroll.
         if (coverNotesDropTarget == null) {
             coverNotesDropTarget = labelText(getString(R.string.save_to_notes));
-            typography.kicker(coverNotesDropTarget);
             coverNotesDropTarget.setGravity(Gravity.CENTER);
             coverNotesDropTarget.setPadding(dp(Space.L), 0, dp(Space.L), 0);
             coverNotesDropTarget.setMinimumHeight(notesCollapsedH());

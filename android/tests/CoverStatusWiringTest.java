@@ -64,15 +64,33 @@ public final class CoverStatusWiringTest {
         require(mounted, "bottomDock.getParent() == content");
 
         String move = between(source, "private boolean updateCoverDockParent(",
-                "private static boolean hasAccessibilityFocus(");
+                "private static View findDockAccessibilityFocus(");
         before(move, "notesSheetVelocity != null", "detach(bottomDock)");
-        before(move, "hasAccessibilityFocus(summaryHeading) ? summaryHeading", "detach(bottomDock)");
-        before(move, "hasAccessibilityFocus(notes) ? notes", "detach(bottomDock)");
-        before(move, "hasAccessibilityFocus(notesTab) ? notesTab", "detach(bottomDock)");
-        before(move, "parent.addView(bottomDock", "restoreDockAccessibilityFocus(focused)");
+        before(move, "findDockAccessibilityFocus(bottomDock)", "detach(bottomDock)");
+        before(move, "focusTargets.add(view)", "detach(bottomDock)");
+        require(move, "if (view == summaryCard) focusTargets.add(summaryHeading)");
+        require(move, "if (view == notesDock) focusTargets.add(notesTab)");
+        before(move, "parent.addView(bottomDock", "restoreDockAccessibilityFocus(focusTargets)");
+        String capture = between(source, "private static View findDockAccessibilityFocus(",
+                "private static boolean hasAccessibilityFocus(");
+        require(capture, "hasAccessibilityFocus(view)");
+        require(capture, "i < group.getChildCount()");
+        require(capture, "findDockAccessibilityFocus(group.getChildAt(i))");
+        require(source, "summaryCard.addView(summaryText,");
+        String eligible = between(source, "private boolean canRestoreDockAccessibilityFocus(",
+                "private void restoreDockAccessibilityFocus(");
+        require(eligible, "target.isAttachedToWindow()");
+        require(eligible, "target.isShown()");
+        require(eligible, "if (view == bottomDock) inDock = true");
+        require(eligible, "view.getHeight() == 0");
+        require(eligible, "View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS");
+        require(eligible, "return inDock");
         String focus = between(source, "private void restoreDockAccessibilityFocus(",
                 "private int summaryCapPx()");
         require(focus, "onPreDraw()");
+        require(focus, "for (View target : focusTargets)");
+        before(focus, "canRestoreDockAccessibilityFocus(target)",
+                "target.requestRectangleOnScreen(bounds, true)");
         before(focus, "target.requestRectangleOnScreen(bounds, true)",
                 "AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS");
 
