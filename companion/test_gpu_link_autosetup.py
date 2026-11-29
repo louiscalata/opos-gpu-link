@@ -206,6 +206,45 @@ class ExistingServers(unittest.TestCase):
 
 
 class RuntimeAndGpuVerify(unittest.TestCase):
+    def test_interrupted_cuda_install_is_hidden_and_can_be_retried(self):
+        gpu = {"backend": "cuda"}
+        platform_args = {"gpu": gpu, "system": "Windows", "machine": "x86_64"}
+        names = a.llama_archive_names("Windows", "x86_64", gpu)
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(a, "RESOURCES", Path(d)),
+            patch.dict(os.environ, {"OPOS_LLAMA_SERVER": ""}),
+            patch.object(a.shutil, "which", return_value=None),
+            patch.object(a, "download", side_effect=lambda url, dest, *args: dest),
+            patch.object(a, "extract") as extract,
+        ):
+            runtime = Path(d) / "runtime"
+            target = runtime / f"llama-{a.LLAMA_TAG}-win-cuda-12.4-x64"
+            interrupted = True
+
+            def unpack(archive, destination):
+                destination.mkdir(parents=True, exist_ok=True)
+                if archive.name == names[0]:
+                    (destination / "llama-server.exe").touch()
+                else:
+                    self.assertFalse(target.exists())
+                    self.assertIsNone(a.find_llama_server(runtime, **platform_args))
+                    self.assertIsNone(a.find_llama_server(runtime, system="Windows", which=lambda _: None))
+                    if interrupted:
+                        raise KeyboardInterrupt
+                    (destination / "cudart64_12.dll").touch()
+
+            extract.side_effect = unpack
+            with self.assertRaises(KeyboardInterrupt):
+                a.ensure_llama_server(runtime, **platform_args)
+            self.assertEqual(list(runtime.iterdir()), [])
+
+            interrupted = False
+            binary = a.ensure_llama_server(runtime, **platform_args)
+            self.assertEqual(binary, target / "llama-server.exe")
+            self.assertTrue((binary.parent / "cudart64_12.dll").is_file())
+            self.assertEqual(a.ensure_llama_server(runtime, allow_download=False, **platform_args), binary)
+
     def test_ld_library_path_includes_runtime_and_cudart(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d) / "llama-b1-ubuntu-cuda-12"

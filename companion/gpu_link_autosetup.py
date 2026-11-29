@@ -1360,7 +1360,8 @@ def find_llama_server(runtime_dir: Path, which=shutil.which, gpu=None, system=No
     if env and Path(env).is_file():
         return Path(env)
     if runtime_dir.is_dir():
-        hits = sorted(h for name in _llama_server_names(system) for h in runtime_dir.rglob(name))
+        hits = sorted(h for name in _llama_server_names(system) for h in runtime_dir.rglob(name)
+                      if not h.relative_to(runtime_dir).parts[0].startswith(".unpack-"))
         if gpu is not None:
             try:
                 suffix = llama_asset(system or platform.system(), machine or platform.machine(), gpu)[0]
@@ -1564,19 +1565,23 @@ def ensure_llama_server(runtime_dir: Path, gpu, system=None, machine=None, allow
     suffix, cudart = llama_asset(system, machine, gpu)
     target = runtime_dir / f"llama-{LLAMA_TAG}-{re.sub(r'[.](tar[.]gz|zip)$', '', suffix)}"
     names = [f"llama-{LLAMA_TAG}-bin-{suffix}"] + ([cudart.format(tag=LLAMA_TAG)] if cudart else [])
-    for name in names:
-        pin = pins.LLAMA.get(name)
-        if not pin:
-            raise RuntimeError(f"{name}: no pinned checksum for this platform; use OPOS_LLAMA_SERVER")
-        archive = download(GITHUB_RELEASE.format(tag=LLAMA_TAG, name=name), runtime_dir / name, name,
-                           pin["sha256"], pin["size"])
-        extract(archive, target)
-        archive.unlink(missing_ok=True)
-        _sidecar(archive).unlink(missing_ok=True)
-    binary = find_llama_server(runtime_dir, gpu=gpu, system=system, machine=machine)
-    if binary is None:
-        raise RuntimeError("llama.cpp download did not contain llama-server")
-    return binary
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".unpack-llama-", dir=runtime_dir) as staging:
+        unpacked = Path(staging) / target.name
+        for name in names:
+            pin = pins.LLAMA.get(name)
+            if not pin:
+                raise RuntimeError(f"{name}: no pinned checksum for this platform; use OPOS_LLAMA_SERVER")
+            archive = download(GITHUB_RELEASE.format(tag=LLAMA_TAG, name=name), Path(staging) / name, name,
+                               pin["sha256"], pin["size"])
+            extract(archive, unpacked)
+            archive.unlink(missing_ok=True)
+            _sidecar(archive).unlink(missing_ok=True)
+        binaries = sorted(h for name in _llama_server_names(system) for h in unpacked.rglob(name) if h.is_file())
+        if not binaries:
+            raise RuntimeError("llama.cpp download did not contain llama-server")
+        unpacked.replace(target)
+        return target / binaries[-1].relative_to(unpacked)
 
 
 def extract(archive: Path, target: Path) -> None:
