@@ -2,7 +2,6 @@
 """Bundled Windows/Linux llama.cpp archives: pick CUDA or Vulkan, unpack offline."""
 import hashlib
 import io
-import os
 import tarfile
 import tempfile
 import unittest
