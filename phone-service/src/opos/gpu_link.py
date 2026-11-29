@@ -266,6 +266,8 @@ class LinkService:
         self._ending_extra: dict[str, str] = {}
         self._ending_answer: str | None = None
         self._storage_fault: str | None = None
+        self._reconciliation_fault = False
+        self._model_cache_fault = False
         self._speed: dict | None = None
         self._history: OrderedDict[bytes, tuple[str, dict | None, int | None, bytes]] = OrderedDict()
         self._poll = 0
@@ -442,12 +444,16 @@ class LinkService:
             except proto.ProtoError as err:
                 reply = _error(413 if err.code == "too_long" else 400, err.code)
             except OSError:
-                if auth is not None:
+                kind = route[0]
+                if auth is not None and kind in ("work", "status", "lane_work", "lane_status"):
+                    pane = route[1] if kind.startswith("lane_") else "gpu"
                     try:
-                        answer = self._answers.current("gpu") if route[0] in ("work", "text", "status") else None
+                        answer = self._answers.current(pane)
                     except OSError:
-                        answer = None
-                    self._storage_fault = answer["id"] if answer is not None else ""
+                        self._reconciliation_fault = True
+                    else:
+                        if answer is not None:
+                            self._storage_fault = answer["id"]
                 # Work can release the lock while waiting. Never roll back tokens
                 # consumed by another request during that wait.
                 if method == "POST" and target.startswith("/v1/runs/"):
@@ -619,7 +625,12 @@ class LinkService:
                 if pane in updated:
                     answer = self._answers.current(pane)
                     if answer is not None and answer["state"] in ("paused", "loading", "answering"):
-                        self._answers.fail(answer["id"], "model")
+                        try:
+                            self._answers.fail(answer["id"], "model")
+                        except OSError:
+                            self._storage_fault = answer["id"]
+                            raise
+                        self._clear_storage_fault(answer["id"])
                 self._extra_last_status.pop(pane, None)
                 self._extra_status.pop(pane, None)
         self._advertised = updated
@@ -824,6 +835,8 @@ class LinkService:
         while not self._closed and generation == (self._poll if pane == "gpu" else self._extra_polls[pane]) and self._pc is not None:
             if pane == "gpu":
                 self._check_model()
+                if self._model_cache_fault:
+                    return _error(500, "state")
             if (pane == "gpu" and self._model["state"] == "ready") or (pane != "gpu" and pane in self._advertised):
                 reply = self._offer(pane)
                 if reply is not None:
@@ -920,12 +933,14 @@ class LinkService:
             return _error(404, "lease")
         if post["done"] and live is not None and live["id"] == lease:
             self._set_lease(pane, None)
-        stored_bytes = self._answers.get(answer_id)["bytes"]
         try:
+            stored_bytes = self._answers.get(answer_id)["bytes"]
             answer = self._answers.append(answer_id, **post)
         except (OSError, answers_api.AnswerError) as err:
             if live is not None:
                 self._set_lease(pane, live)
+            if isinstance(err, OSError):
+                self._storage_fault = answer_id
             if isinstance(err, answers_api.OffsetError):
                 return Reply(409, (), proto.stored_reply(err.stored))
             if isinstance(err, answers_api.TooLongError):
@@ -952,8 +967,8 @@ class LinkService:
                 try:
                     self._end_pc_answer()
                 except OSError:
-                    self._storage_fault = self._ending_answer or ""
                     return
+            self._reconciliation_fault = False
             for pane in ("gpu", *self._extra_leases):
                 lease = self._get_lease(pane)
                 if pane != "gpu" and pane not in self._advertised and lease is None:
@@ -979,14 +994,13 @@ class LinkService:
                             self._answers.pause(answer["id"])
                             self._clear_storage_fault(answer["id"])
                     except OSError:
-                        self._storage_fault = answer["id"] if answer is not None else ""
+                        if answer is None:
+                            self._reconciliation_fault = True
+                        else:
+                            self._storage_fault = answer["id"]
                     except answers_api.StateError:
                         pass
-            try:
-                self._check_model()
-            except OSError:
-                # A cache read failed. Retry on the next tick without publishing it.
-                return
+            self._check_model()
 
     def _clear_storage_fault(self, answer_id: str) -> None:
         if self._storage_fault == answer_id:
@@ -995,7 +1009,7 @@ class LinkService:
     def snapshot(self) -> dict:
         """Return copies of display-only data, never keys, nonces or leases."""
         with self._lock:
-            if self._storage_fault:
+            if self._storage_fault is not None:
                 answer = self._answers.get(self._storage_fault)
                 if answer is None or answer["state"] in answers_api.FINAL:
                     self._storage_fault = None
@@ -1036,10 +1050,11 @@ class LinkService:
                 )
                 if self._lead_label is not None:
                     pc["lead_label"] = display_model_name(self._lead_label)
+            storage_fault = self._storage_fault is not None or self._reconciliation_fault or self._model_cache_fault
             return {
-                "storage": "error" if self._storage_fault is not None or self._answers.startup_notice else None,
+                "storage": "error" if storage_fault or self._answers.startup_notice else None,
                 "storage_notice": self._answers.startup_notice,
-                "storage_fault": self._storage_fault is not None,
+                "storage_fault": storage_fault,
                 "model": {**self._model, "name": display_model_name(self._fallback_name())},
                 "pc": pc,
                 "pending": pending,
@@ -1054,6 +1069,7 @@ class LinkService:
             identity = _identity(self._model_path)
         except OSError:
             self._model["state"] = "error"
+            self._model_cache_fault = False
             return
         if self._model_id == identity and self._model["state"] == "ready":
             return
@@ -1065,8 +1081,12 @@ class LinkService:
             if failed_identity == identity and self._clock() < retry_at:
                 self._model["state"] = "error"
                 return
-        # A Store failure propagates to handle as signed 500 before state changes.
-        cached, _ = self._store.read_json("gpu-link-model.json", {})
+        try:
+            cached, _ = self._store.read_json("gpu-link-model.json", {})
+        except OSError:
+            self._model_cache_fault = True
+            return
+        self._model_cache_fault = False
         self._model.update(state="checking", size=identity["size"])
         if cached.get("identity") == identity and proto.unhex(cached.get("sha256"), 32) is not None:
             self._model_id, self._model_hash = identity, cached["sha256"]
@@ -1105,6 +1125,8 @@ class LinkService:
 
     def _model_reply(self, value: str, range_value: str | None) -> Reply:
         self._check_model()
+        if self._model_cache_fault:
+            return _error(500, "state")
         if self._model["state"] != "ready" or value != self._model_hash:
             return _error(404, "model")
         size = self._model["size"]

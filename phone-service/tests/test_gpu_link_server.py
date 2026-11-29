@@ -1299,5 +1299,61 @@ class DrainTests(unittest.TestCase):
             self.assertEqual(handler.request.shutdown.call_args_list, [call(socket.SHUT_WR), call(socket.SHUT_RD)])
 
 
+class StorageRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.store = Store(root / "state")
+        self.answers = AnswerStore(self.store)
+        self.model = root / "model.gguf"
+        self.link = LinkService(self.answers, self.store, self.model)
+        self.addCleanup(self.link.close)
+
+    def test_reconciliation_recovers_on_tick(self):
+        with patch.object(self.answers, "current", side_effect=OSError("unreadable")):
+            self.link.tick()
+            self.link.tick()
+        self.assertEqual(self.link.snapshot()["storage"], "error")
+        self.answers.ask("phone", "unrelated")
+        self.assertTrue(self.link.snapshot()["storage_fault"])
+        self.link.tick()
+        self.assertIsNone(self.link.snapshot()["storage"])
+        self.assertFalse(self.link.snapshot()["storage_fault"])
+
+    def pair(self):
+        pc = FakePC(self.link)
+        self.assertEqual(pc.enrol().status, 202)
+        self.assertTrue(self.link.allow(pc.code))
+        self.assertEqual(pc.hello().status, 200)
+        return pc
+
+    def test_model_cache_read_recovers_on_tick(self):
+        pc = self.pair()
+        self.model.write_bytes(b"model")
+        with patch.object(self.store, "read_json", side_effect=OSError("unreadable")):
+            reply = pc.work()
+            self.assertEqual((reply.status, pc.data(reply)), (500, {"error": "state"}))
+            self.link.tick()
+        self.assertEqual(self.link.snapshot()["storage"], "error")
+        self.link.tick()
+        self.assertIsNone(self.link.snapshot()["storage"])
+        self.assertFalse(self.link.snapshot()["storage_fault"])
+
+    def test_extra_lane_write_fault_clears_after_text_is_saved(self):
+        pc = self.pair()
+        models = [{"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}]
+        self.assertEqual(pc.advertise(models).status, 200)
+        answer = self.answers.ask("g1", "question")
+        lease = pc.data(pc.lane_work("g1"))["lease"]
+        with patch.object(self.store, "write_json", side_effect=OSError("full")):
+            self.assertEqual(pc.text(lease, 0, "text").status, 500)
+            self.link.tick()
+            self.assertEqual(self.link.snapshot()["storage"], "error")
+        self.assertEqual(pc.text(lease, 0, "text").status, 200)
+        self.assertEqual(self.answers.get(answer["id"])["text"], "text")
+        self.assertFalse(self.link.snapshot()["storage_fault"])
+
+
 if __name__ == "__main__":
     unittest.main()

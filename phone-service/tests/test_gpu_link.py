@@ -639,8 +639,6 @@ class LinkTests(unittest.TestCase):
         # A terminal transition outside LinkService is noticed lazily.
         self.answers.cancel(answer["id"])
         self.assertIsNone(self.link.snapshot()["storage"])
-        self.link._storage_fault = ""
-        self.assertEqual(self.link.snapshot()["storage"], "error")
         self.link._storage_fault = "0" * 12
         self.assertIsNone(self.link.snapshot()["storage"])
 
@@ -657,7 +655,6 @@ class LinkTests(unittest.TestCase):
     def test_reconciliation_failure_without_answer_sets_storage_error(self):
         with patch.object(self.answers, "current", side_effect=OSError(errno.EIO, "unreadable")):
             self.link.tick()
-        self.assertEqual(self.link._storage_fault, "")
         self.assertEqual(self.link.snapshot()["storage"], "error")
         self.enrolled()
         self.answers.ask("phone", "unrelated")
