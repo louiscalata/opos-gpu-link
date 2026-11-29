@@ -348,9 +348,9 @@ final class AnswerMarkdownParser {
 
             int close = findClose(line, marker, i + marker.length(), end);
             if (close < 0) {
-                // A streaming answer may not have received its closing marker yet.
-                text.append(line, i, end);
-                return;
+                text.append(marker);
+                i += marker.length();
+                continue;
             }
             int start = text.length();
             if (kind == CODE) {

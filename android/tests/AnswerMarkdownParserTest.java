@@ -17,6 +17,13 @@ public final class AnswerMarkdownParserTest {
         AnswerMarkdownParser.Result closed = AnswerMarkdownParser.parse("First **Vertex**");
         equal("First Vertex", closed.text);
         mark(closed, "Vertex", AnswerMarkdownParser.BOLD);
+        AnswerMarkdownParser.Result unmatched = AnswerMarkdownParser.parse(
+                "Use *open then **bold** and `code` then ` and **end**");
+        equal("Use *open then bold and code then ` and end", unmatched.text);
+        mark(unmatched, "end", AnswerMarkdownParser.BOLD);
+        mark(unmatched, "bold", AnswerMarkdownParser.BOLD);
+        mark(unmatched, "code", AnswerMarkdownParser.CODE);
+        equal(3, unmatched.marks.size());
 
         AnswerMarkdownParser.Result blocks = AnswerMarkdownParser.parse(
                 "# Stages\n\n- **first** item that wraps\n12. next item\n<b>raw</b> [link](x)");
