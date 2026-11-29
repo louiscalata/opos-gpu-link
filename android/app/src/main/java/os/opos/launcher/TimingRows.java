@@ -4,13 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Splits the TONIGHT timing text ("PC\u00a03.3\u00a0s" per line) into a label column and
+ * Splits the THIS RUN timing text ("PC\u00a03.3\u00a0s" per line) into a label column and
  * a value column, so the card can show an aligned two-column list with tabular numbers.
  */
-final class TonightRows {
+final class TimingRows {
     private static final char NBSP = '\u00a0';
 
-    private TonightRows() {}
+    private TimingRows() {}
 
     static final class Row {
         final String label;
@@ -64,15 +64,36 @@ final class TonightRows {
     }
 
     /**
-     * The views the rows need, one letter per row: n note, l line, f focusable line and its
-     * words bar view, hidden until a lane has words.
+     * The views the rows need, one line per row: n note, l line, f focusable line and its
+     * words bar view, hidden until a lane has words. Lines carry their label, so lanes that
+     * change places get new views and TalkBack focus does not move to another lane.
      */
     static String shape(List<Row> rows, List<NewspaperSummary.Lane> rowLanes) {
-        StringBuilder shape = new StringBuilder(rows.size());
+        StringBuilder shape = new StringBuilder();
         for (int i = 0; i < rows.size(); i++) {
-            shape.append(rows.get(i).note() ? 'n' : focusable(rowLanes.get(i)) ? 'f' : 'l');
+            Row row = rows.get(i);
+            if (row.note()) shape.append('n');
+            else shape.append(focusable(rowLanes.get(i)) ? 'f' : 'l').append(row.label);
+            shape.append('\n');
         }
         return shape.toString();
+    }
+
+    /** Child views the rows fill: one per row, plus a words bar under each focusable row. */
+    static int viewCount(List<Row> rows, List<NewspaperSummary.Lane> rowLanes) {
+        int views = rows.size();
+        for (int i = 0; i < rows.size(); i++) {
+            if (!rows.get(i).note() && focusable(rowLanes.get(i))) views++;
+        }
+        return views;
+    }
+
+    /**
+     * The row TalkBack reads. Its word count is left out while the row has focus, so each
+     * streamed word does not make TalkBack read the row again.
+     */
+    static String description(Row row, NewspaperSummary.Lane lane, boolean focused) {
+        return RaceLine.rowDescription(row.label, row.value, focused ? -1 : lane.words);
     }
 
     /** The lane state owns the row color; a timing value cannot turn a Stop into an error. */
