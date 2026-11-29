@@ -22,9 +22,15 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "android/app/src/main/java/os/opos/launcher/DeviceLayoutPolicy.java"
+NOTES_SHEET = POLICY.with_name("NotesSheet.java")
 HEAT_METER = ROOT / "android/app/src/main/java/os/opos/launcher/HeatMeter.java"
 MODELS_XML = ROOT / "android/app/src/main/res/layout/models.xml"
 FONTS = ROOT / "android/app/src/main/res/font"
+
+INNER_SIZE_PX = (1080, 2640)
+INNER_PX_PER_DP = 420 / 160
+COVER_SIZE_PX = (748, 720)
+COVER_PX_PER_DP = 320 / 160
 
 BLACK = "#000000"
 WHITE = "#FFFFFF"
@@ -33,14 +39,18 @@ GREEN = "#3DDC84"  # UiPalette.OK_DARK; only a working link or live answer uses 
 
 
 def column_threshold() -> int:
-    source = POLICY.read_text(encoding="utf-8")
-    match = re.search(r"\bTWO_COLUMN_MIN_WIDTH_DP\s*=\s*(\d+)\s*;", source)
+    return android_int_constant(POLICY, "TWO_COLUMN_MIN_WIDTH_DP")
+
+
+def android_int_constant(path: Path, name: str) -> int:
+    source = path.read_text(encoding="utf-8")
+    match = re.search(rf"\b{name}\s*=\s*(\d+)\s*;", source)
     if not match:
-        raise RuntimeError("DeviceLayoutPolicy.TWO_COLUMN_MIN_WIDTH_DP is missing")
+        raise RuntimeError(f"{path.stem}.{name} is missing")
     return int(match.group(1))
 
 
-def column_count(width_dp: int, *, cover: bool, lane_count: int) -> int:
+def column_count(width_dp: float, *, cover: bool, lane_count: int) -> int:
     # Match DeviceLayoutPolicy.columns, including its one-lane case.
     return 2 if not cover and width_dp >= column_threshold() and lane_count > 1 else 1
 
@@ -61,10 +71,10 @@ def band_weights() -> tuple[float, float, float]:
     return tuple(weights[name] for name in wanted)
 
 
-def place_demo_lanes() -> dict[str, str]:
-    """Mirror DeviceLayoutPolicy.column for the five current demo cards."""
+def place_preview_lanes() -> dict[str, str]:
+    """Mirror DeviceLayoutPolicy.column for the preview cards."""
     return {name: "left" if side == "phone" else "right"
-            for name, _, _, _, _, _, side in DEMO_CARDS}
+            for name, _, _, _, _, _, side in PREVIEW_CARDS}
 
 
 def cool_heat_label(*, compact: bool) -> str:
@@ -163,7 +173,8 @@ class Scene:
 
 SHORT_ANSWER = "Words appear here as they arrive."
 
-DEMO_CARDS = (
+PREVIEW_CARDS = (
+    ("AceInstruct 1.5B", "NVIDIA", "PHONE", False, True, SHORT_ANSWER, "phone"),
     ("Nemotron 3.5 Bolt", "NVIDIA", "MACBOOK GPU", False, True, SHORT_ANSWER, "computer"),
     ("Nemotron Mini 4B", "NVIDIA", "PHONE · m1", False, True, SHORT_ANSWER, "phone"),
     ("Qwen3.5-2B", "Qwen (Alibaba)", "PHONE · m2", False, True, SHORT_ANSWER, "phone"),
@@ -249,8 +260,8 @@ def scroll_cue(scene: Scene, scale: float, margin: float) -> None:
 
 def inner_scene(width: int, height: int, *, landscape: bool) -> Scene:
     scene = Scene(width, height)
-    width_dp = 880 if landscape else 360
-    scale = width / width_dp
+    scale = INNER_PX_PER_DP
+    width_dp = width / scale
     margin = 12 * scale
     small = 11 * scale
     head = 21 * scale
@@ -265,18 +276,18 @@ def inner_scene(width: int, height: int, *, landscape: bool) -> Scene:
     question_y = bottom_band + 10 * scale
     scene.text(margin, question_y, "YOUR QUESTION", size=small, color=WHITE,
                face="small")
-    scene.text(margin, question_y + 18 * scale, "What can this setup do?",
-               size=head, face="head")
-    top = question_y + 52 * scale
-    count = column_count(width_dp, cover=False, lane_count=len(DEMO_CARDS))
+    prompt_y = question_y + 18 * scale
+    scene.text(margin, prompt_y, "What can this setup do?", size=head, face="head")
+    top = prompt_y + head + 5 * scale
+    count = column_count(width_dp, cover=False, lane_count=len(PREVIEW_CARDS))
     gap = 6 * scale
     if count == 2:
         col_width = (width - margin * 2 - gap) / 2
         left_x, right_x = margin, margin + col_width + gap
         next_y = {"left": top, "right": top}
         x_for = {"left": left_x, "right": right_x}
-        placements = place_demo_lanes()
-        for name, maker, where, baseline, live, sample, _side in DEMO_CARDS:
+        placements = place_preview_lanes()
+        for name, maker, where, baseline, live, sample, _side in PREVIEW_CARDS:
             column = placements[name]
             next_y[column] = article(scene, x_for[column], next_y[column], col_width,
                                      scale=scale, name=name, maker=maker, where=where,
@@ -285,7 +296,7 @@ def inner_scene(width: int, height: int, *, landscape: bool) -> Scene:
         final_bottom = max(next_y.values()) - gap
     else:
         card_width = width - 2 * margin
-        for name, maker, where, baseline, live, sample, _side in DEMO_CARDS:
+        for name, maker, where, baseline, live, sample, _side in PREVIEW_CARDS:
             top = article(scene, margin, top, card_width, scale=scale,
                           name=name, maker=maker, where=where, paragraphs=1,
                           baseline=baseline, live=live, body_text=sample) + gap
@@ -296,43 +307,46 @@ def inner_scene(width: int, height: int, *, landscape: bool) -> Scene:
 
 
 def cover_scene() -> Scene:
-    width, height = 720, 748
+    width, height = COVER_SIZE_PX
     scene = Scene(width, height)
-    margin = 24
-    scene.text(margin, 5, "MOCK PREVIEW · COVER", size=22, color=WHITE, face="small")
-    scene.text(margin, 27, "GPU LINK", size=48, face="head")
-    heat_bottom = heat_row(scene, 80, margin=margin, scale=2, compact=True)
-    # CoverScreenPolicy: a 52 dp composer row above the results at 2 px per dp.
-    prompt_x, composer_y, composer_h = margin, heat_bottom + 10, 104
-    button_w, button_gap = 168, 12  # 84 dp action and 6 dp margin.
+    scale = COVER_PX_PER_DP
+    margin = 12 * scale
+    gap = 2 * scale
+    scene.text(margin, 2 * scale, "MOCK PREVIEW · COVER",
+               size=11 * scale, color=WHITE, face="small")
+    scene.text(margin, 14 * scale, "GPU LINK", size=24 * scale, face="head")
+    heat_bottom = heat_row(scene, 40 * scale, margin=margin, scale=scale, compact=True)
+    composer_y, composer_h = heat_bottom + gap, 52 * scale
+    button_w, button_gap = 84 * scale, 6 * scale
     prompt_w = width - 2 * margin - button_w - button_gap
-    scene.rect(prompt_x, composer_y, prompt_w, composer_h, stroke=STROKE)
-    scene.text(prompt_x + 20, composer_y + 33, "Ask the models…",
-               size=28, color=WHITE, face="body")
-    button_x = prompt_x + prompt_w + button_gap
+    scene.rect(margin, composer_y, prompt_w, composer_h, stroke=STROKE)
+    scene.text(margin + 10 * scale, composer_y + 16 * scale, "Ask the models…",
+               size=14 * scale, color=WHITE, face="body")
+    button_x = margin + prompt_w + button_gap
     scene.rect(button_x, composer_y, button_w, composer_h, fill=WHITE)
-    scene.text(button_x + button_w / 2, composer_y + 34, "Send", size=34,
+    scene.text(button_x + button_w / 2, composer_y + 17 * scale, "Send", size=17 * scale,
                color=BLACK, face="head", anchor="middle")
 
-    band_bottom = device_band(scene, composer_y + composer_h + 10,
-                              margin=margin, scale=2, compact=True)
-    # One compact answer fits between the band and the pinned bottom dock.
-    article(scene, margin, band_bottom + 16, width - 2 * margin, scale=2,
+    band_bottom = device_band(scene, composer_y + composer_h + gap,
+                              margin=margin, scale=scale, compact=True)
+    article(scene, margin, band_bottom + gap, width - 2 * margin, scale=scale,
             name="Nemotron 3.5 Bolt", maker="NVIDIA", where="MACBOOK GPU",
             paragraphs=1, body_text="Words arrive here.", live=True, cover=True)
 
-    # NotesSheet: 48 dp notes touch row and a 72 dp cover summary cap.
-    notes_top, summary_top = 508, 604
+    summary_top = height - android_int_constant(NOTES_SHEET, "SUMMARY_MAX_COVER_DP") * scale
+    notes_top = summary_top - android_int_constant(NOTES_SHEET, "TAB_TOUCH_DP") * scale
     scene.line(margin, notes_top, width - margin, notes_top, color=STROKE)
-    scene.text(width / 2, notes_top + 32, "NOTES", size=20, color=WHITE,
+    scene.text(width / 2, notes_top + 16 * scale, "NOTES", size=10 * scale,
                face="small", anchor="middle")
-    scene.rect(margin, summary_top, width - 2 * margin, height - summary_top,
+    bottom_stroke_y = height - 1
+    scene.rect(margin, summary_top, width - 2 * margin, bottom_stroke_y - summary_top,
                stroke=STROKE)
-    scene.text(margin + 16, summary_top + 12, "SUMMARY", size=20,
-               color=WHITE, face="small")
-    scene.text_block(margin + 16, summary_top + 43,
+    summary_inset = 8 * scale
+    scene.text(margin + summary_inset, summary_top + 6 * scale,
+               "SUMMARY", size=10 * scale, face="small")
+    scene.text_block(margin + summary_inset, summary_top + 22 * scale,
                      "Ask the models to compare their answers.",
-                     width=width - 2 * margin - 32, size=28, face="body")
+                     width=width - 2 * (margin + summary_inset), size=14 * scale, face="body")
     return scene
 
 
@@ -490,8 +504,8 @@ def save(scene: Scene, output: Path) -> str:
 
 def generate(output_dir: Path) -> list[tuple[Path, str]]:
     scenes = {
-        "mock-inner-portrait.png": inner_scene(1080, 2640, landscape=False),
-        "mock-inner-landscape.png": inner_scene(2640, 1080, landscape=True),
+        "mock-inner-portrait.png": inner_scene(*INNER_SIZE_PX, landscape=False),
+        "mock-inner-landscape.png": inner_scene(*reversed(INNER_SIZE_PX), landscape=True),
         "mock-cover.png": cover_scene(),
         "mock-mac-companion.png": tk_scene(),
     }

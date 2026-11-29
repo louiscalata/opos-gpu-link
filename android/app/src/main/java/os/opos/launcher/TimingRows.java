@@ -7,10 +7,10 @@ import java.util.List;
  * Splits the timing card text ("PC\u00a03.3\u00a0s" per line) into a label column and
  * a value column, so the card can show an aligned two-column list with tabular numbers.
  */
-final class TonightRows {
+final class TimingRows {
     private static final char NBSP = '\u00a0';
 
-    private TonightRows() {}
+    private TimingRows() {}
 
     static final class Row {
         final String label;
@@ -53,9 +53,51 @@ final class TonightRows {
         return matches;
     }
 
-    /** The lane state owns the row color; a timing value cannot turn a Stop into an error. */
+    /** An included lane's row is one TalkBack stop that reads its description. */
+    static boolean focusable(NewspaperSummary.Lane lane) {
+        return lane != null && lane.included;
+    }
+
+    /** A focusable row shows its words bar once any lane has words. */
+    static boolean hasBar(NewspaperSummary.Lane lane, int maxWords) {
+        return focusable(lane) && maxWords > 0;
+    }
+
+    /**
+     * The views the rows need, one entry per row: n for a note, l for a line, f for a focusable
+     * line and its words bar, hidden until a lane has words. Lane rows carry their pane, so
+     * lanes that change places get new views and TalkBack focus does not move to another lane,
+     * while a lane whose label changes keeps its row.
+     */
+    static String shape(List<Row> rows, List<NewspaperSummary.Lane> rowLanes) {
+        StringBuilder shape = new StringBuilder();
+        for (int i = 0; i < rows.size(); i++) {
+            NewspaperSummary.Lane lane = rowLanes.get(i);
+            if (rows.get(i).note()) shape.append('n');
+            else {
+                shape.append(focusable(lane) ? 'f' : 'l');
+                if (lane != null && lane.pane != null) shape.append(lane.pane);
+            }
+            shape.append('\n');
+        }
+        return shape.toString();
+    }
+
+    /**
+     * The view's content description stays stable as words stream in. The accessibility node
+     * gets the latest count separately when queried.
+     */
+    static String viewDescription(Row row, NewspaperSummary.Lane lane) {
+        return lane.pending ? RaceLine.rowDescription(row.label, row.value)
+                : RaceLine.rowDescription(row.label, row.value, lane.words);
+    }
+
+    /**
+     * The lane state owns the row color; a timing value cannot turn a Stop into an error.
+     * Without a lane only the value counts, so a model name cannot color its row.
+     */
     static UiPalette.Tone tone(Row row, NewspaperSummary.Lane lane) {
-        return UiPalette.tone(lane == null ? row.label + " " + row.value : lane.state);
+        return UiPalette.tone(lane == null ? row.value : lane.state);
     }
 
     private static Row parseLine(String line) {
