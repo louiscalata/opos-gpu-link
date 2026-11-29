@@ -1312,7 +1312,7 @@ public final class MainActivity extends Activity {
                 int textPx = summaryText.getMeasuredHeight();
                 int shown = NotesSheet.summaryVisibleLines(textPx, lineBottoms, budget);
                 setMeasuredDimension(getMeasuredWidth(), pad
-                        + (textPx <= budget || shown == 0 ? textPx : lineBottoms[shown - 1]));
+                        + (shown == lineBottoms.length ? textPx : lineBottoms[shown - 1]));
                 int hidden = lineBottoms.length - shown;
                 if (hidden != summaryHiddenLines) {
                     summaryHiddenLines = hidden;
@@ -4225,7 +4225,7 @@ public final class MainActivity extends Activity {
         summaryPaints.put(view, new SummaryPaintPolicy.Paint(text, ink, error, bodySp));
     }
 
-    /** The pinned preview can clip a five-model report; this page shows every line. */
+    /** The pinned preview scrolls past its whole lines; this page shows the full report. */
     private void showSummaryPage() {
         if (summaryDialog != null && summaryDialog.isShowing()) return;
         if (isFinishing() || isDestroyed()) return;

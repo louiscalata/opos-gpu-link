@@ -16,7 +16,7 @@ final class NotesSheet {
     static final int SUMMARY_MIN_DP = 56;
     /** Cap so a long report cannot grow the cover dock up over the Ask box. */
     static final int SUMMARY_MAX_COVER_DP = 72;
-    /** Inner cap: six model lines at the phone's usual text size, then the heading counts the rest. */
+    /** Inner cap: lines past it scroll and the heading counts them. */
     static final int SUMMARY_MAX_INNER_DP = 208;
     /** An expanded wide Summary stops here so the answers keep most of the short window. */
     static final int SUMMARY_MAX_WIDE_OPEN_DP = 140;
