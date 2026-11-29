@@ -232,10 +232,13 @@ _T = TypeVar("_T")
 def _complete_future(result: Future[_T], work: Callable[[], _T]) -> None:
     try:
         value = work()
-    except BaseException as error:
+    except Exception as error:
         result.set_exception(error)
     else:
         result.set_result(value)
+    finally:
+        if not result.done():
+            result.set_exception(RetryLater("Connection check interrupted."))
 
 
 class _DialogLifetime:
@@ -245,7 +248,7 @@ class _DialogLifetime:
         self.top = top
         self.pending = set()
         self.closed = False
-        self.error: BaseException | None = None
+        self.error: Exception | None = None
 
     def after(self, delay, callback):
         if self.closed:
@@ -1360,6 +1363,7 @@ class Companion:
         self.connect_thread: threading.Thread | None = None
         self.connect_result: Future | None = None
         self.connect_dialog: _DialogLifetime | None = None
+        self.dialog_probes: list[threading.Thread] = []
         self.window_stop_thread: threading.Thread | None = None
         self.window_stop_done: threading.Event | None = None
         self.window_stop_timed_out = False
@@ -1376,14 +1380,17 @@ class Companion:
     def _dialog_probe(self, lifetime: _DialogLifetime, probe: Callable[[], _T],
                       completed: Callable[[_T], None]) -> None:
         result = Future()
-        threading.Thread(target=_complete_future, args=(result, probe),
-                         name="opos-dialog-probe", daemon=True).start()
+        worker = threading.Thread(target=_complete_future, args=(result, probe),
+                                  name="opos-dialog-probe", daemon=True)
+        self.dialog_probes[:] = [thread for thread in self.dialog_probes if thread.is_alive()]
+        self.dialog_probes.append(worker)
+        worker.start()
 
         def poll():
             if result.done():
                 try:
                     value = result.result()
-                except BaseException as error:
+                except Exception as error:
                     lifetime.error = error
                     lifetime.close()
                 else:
@@ -1496,9 +1503,9 @@ class Companion:
             padx=24, pady=(22, 8), anchor="w")
         _dialog_label(self.tk, top, "Compare this code with the phone before you allow.",
                       fonts["body"]).pack(padx=24, pady=(0, 12), anchor="w")
-        _dialog_label(self.tk, top, "Pairing code", fonts["small"],
-                      color=DIALOG_SECONDARY).pack(
-            padx=24, pady=(0, 4), anchor="w")
+        code_caption = _dialog_label(self.tk, top, "Pairing code", fonts["small"],
+                                     color=DIALOG_SECONDARY)
+        code_caption.pack(padx=24, pady=(0, 4), anchor="w")
         code_label = _dialog_label(self.tk, top, f"{code[:3]} {code[3:]}", fonts["title"])
         code_label.pack(padx=24, pady=(0, 6), anchor="w")
         countdown = _dialog_label(self.tk, top, "60 s left", fonts["small"],
@@ -1517,17 +1524,21 @@ class Companion:
             lifetime.close()
 
         def check_phone():
-            if not self.link_present():
+            if not self.link_present() or not self.running or lifetime.closed:
                 return False, False
             try:
                 if authenticated_idle(pc):
-                    present = self.link_present()
+                    present = self.running and not lifetime.closed and self.link_present()
                     return present, present
             except (OSError, ToolError, CompanionError):
                 pass
             return True, False
 
         finished = False
+
+        def hide_code():
+            code_caption.pack_forget()
+            code_label.pack_forget()
 
         def update_countdown():
             nonlocal finished
@@ -1536,7 +1547,7 @@ class Companion:
             remaining = deadline - self.clock()
             if remaining <= 0:
                 finished = True
-                code_label.configure(text="")
+                hide_code()
                 note.configure(text="Error: Pairing expired. Wait for a new code on the phone.", fg=DIALOG_ERROR)
                 countdown.configure(text="Expired", fg=DIALOG_ERROR)
                 lifetime.after(5000, close)
@@ -1551,6 +1562,8 @@ class Companion:
             present, approved = result
             if not present:
                 finished = True
+                hide_code()
+                lifetime.error = RetryLater("USB link lost during pairing. Replug to retry.")
                 note.configure(text="Error: Phone not ready. Check the cable and USB access.", fg=DIALOG_ERROR)
                 countdown.configure(text="")
                 lifetime.after(5000, close)
@@ -2052,30 +2065,43 @@ class Companion:
                 self.worker = None
                 self.worker_stop = None
 
-    def _window_call(self, work: Callable[[], _T]) -> _T | bool:
+    def _window_call(self, work: Callable[[], _T]) -> _T | None:
         result = Future()
 
         def respond():
-            if self.running:
+            if not self.running:
+                return
+            if self.root.grab_current() is None:
                 _complete_future(result, work)
+            else:
+                self.root.after(100, respond)
 
         self.events.put(respond)
-        while self.running:
-            if wait((result,), timeout=0.1).done and self.running:
-                return result.result()
-        return False
+        try:
+            while self.running:
+                if wait((result,), timeout=0.1).done and self.running:
+                    return result.result()
+            return None
+        finally:
+            for probe in self.dialog_probes:
+                probe.join()
+            self.dialog_probes.clear()
 
-    def _start_window_connect(self, forward_ok):
+    def _start_window_connect(self, forward_ok: bool) -> None:
         result = self.connect_result = Future()
 
         def run():
             error = None
             try:
                 self._connect(forward_ok, on_window=self._window_call)
-            except BaseException as caught:
+            except Exception as caught:
                 error = caught
                 if not isinstance(error, RetryLater) or self.session_pc is None:
-                    self.bridge.remove_own_forward()
+                    try:
+                        self.bridge.remove_own_forward()
+                    except Exception as cleanup_error:
+                        error = RetryLater("Error: Could not remove the USB forward. Retrying.")
+                        error.__cause__ = cleanup_error
             finally:
                 self.events.put(lambda: result.set_result(error))
 
@@ -2122,7 +2148,7 @@ class Companion:
                 self.pending_key = secrets.token_bytes(proto.KEY_BYTES)
             key = self.pending_key
             pc = PC(f"127.0.0.1:{port}", key, self.args.label)
-            pc.hello()  # Verify the app service before asking for PC permission.
+            pc.hello()
             launch_failed = open_models_screen()
             self._check_connection_permission(on_window)
             if not self.running:
@@ -2510,6 +2536,7 @@ class Companion:
                     if self.headless:
                         self._connect()
                     else:
+                        self.status.set("Connecting to the phone.")
                         self._start_window_connect(probe[1])
         except GrantDeclined as error:
             self._stop_worker()

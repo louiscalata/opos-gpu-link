@@ -890,7 +890,8 @@ class HeldErrorAfterReplug(unittest.TestCase):
             self.assertEqual(app.status.lines[-1], self.GAVE_UP)
         self.assertNotIn(link.MODEL_SERVER_UNAVAILABLE, app.status.lines)
         self.assertEqual(self.printed(printed), ["GPU Link: " + self.PENDING, "GPU Link: " + self.GAVE_UP])
-        self.assertEqual(app.root.after.call_args_list[0].args[0], 100)  # probe pending: poll soon
+        self.assertEqual([call.args[0] for call in app.root.after.call_args_list],
+                         [100, 1000, 1000, 1000, 100, 1000])
         self.assertEqual(rt.held_events, [])
 
 

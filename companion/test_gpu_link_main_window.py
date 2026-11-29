@@ -9,7 +9,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import opos_gpu_link as link
-from test_gpu_link_dialogs import FakeWindow
+from tk_test_fakes import FakeTk as DialogTk
+from tk_test_fakes import FakeWindow
 
 
 class FakeVar:
@@ -73,6 +74,7 @@ class FakeRoot(FakeWidget):
     def __init__(self):
         super().__init__()
         self.scheduled = []
+        self.grab = None
         self.destroyed = False
 
     def after(self, delay, callback):
@@ -80,6 +82,9 @@ class FakeRoot(FakeWidget):
 
     def destroy(self):
         self.destroyed = True
+
+    def grab_current(self):
+        return self.grab
 
     def mainloop(self):
         return None
@@ -332,6 +337,7 @@ class MainWindowTests(unittest.TestCase):
             try:
                 app.tick()
                 self.assertTrue(entered.wait(1))
+                self.assertEqual(app.status.get(), "Connecting to the phone.")
                 app.events.put("Checking the phone again.")
                 app.tick()
                 self.assertEqual(app.status.get(), "Checking the phone again.")
@@ -399,8 +405,73 @@ class MainWindowTests(unittest.TestCase):
             app.connect_thread.start()
             app.events.get(timeout=1)()
             app.window_stop_thread.join(2)
-        self.assertEqual(results, [False])
+        self.assertEqual(results, [None])
         self.assertIsNone(app.connect_dialog)
+
+    def test_stop_waits_for_pairing_probe_before_removing_the_forward(self):
+        app, root, _ = self.window_app()
+        app.tk = DialogTk()
+        entered, release = threading.Event(), threading.Event()
+        pc = SimpleNamespace(label="fixture", key=b"x" * link.proto.KEY_BYTES)
+
+        def check_usb():
+            entered.set()
+            release.wait(2)
+            return True
+
+        def wait_window(window):
+            window.run_after(750)
+            self.assertTrue(entered.wait(1))
+            app.stop()
+            self.assertTrue(window.destroyed)
+            self.assertFalse(app.window_stop_done.wait(0.2))
+            self.assertEqual(app.status.get(), "Stopping.")
+            remove.assert_not_called()
+
+        root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value={"title": "H5", "small": "S5", "body": "B5"}), \
+                patch.object(app, "link_present", side_effect=check_usb), \
+                patch.object(link, "authenticated_idle") as authenticate, \
+                patch.object(app.bridge, "remove_own_forward") as remove, \
+                patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
+                    lambda: app.wait_for_phone_allow(pc))):
+            app._start_window_connect(False)
+            try:
+                app.events.get(timeout=1)()
+            finally:
+                release.set()
+                app.connect_thread.join(2)
+                if app.window_stop_thread is not None:
+                    app.window_stop_thread.join(2)
+            authenticate.assert_not_called()
+            remove.assert_called_once_with()
+        app._finish_window_stop()
+        self.assertEqual(app.status.get(), "Stopped.")
+
+    def test_connection_prompt_waits_for_model_removal_dialog(self):
+        app, root, _ = self.window_app()
+        app.tk = DialogTk()
+        calls = []
+
+        def wait_window(window):
+            self.assertIs(root.grab_current(), window)
+            app.events.get(timeout=1)()
+            self.assertEqual(calls, [])
+            self.assertIs(root.grab_current(), window)
+            window.protocols["WM_DELETE_WINDOW"]()
+
+        root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value={"title": "H5", "small": "S5", "body": "B5"}), \
+                patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
+                    lambda: calls.append(root.grab_current()))):
+            app._start_window_connect(False)
+            try:
+                self.assertFalse(link._confirm_remove_model_copies(root, Path("models"), app.tk))
+                root.scheduled[-1][1]()
+            finally:
+                app.running = False
+                app.connect_thread.join(2)
+        self.assertEqual(calls, [None])
 
     def test_lost_usb_before_permission_retries_without_opening_dialog(self):
         app, _, _ = self.window_app()
@@ -427,6 +498,16 @@ class MainWindowTests(unittest.TestCase):
             self.assertTrue(app.blocked_until_detach)
             self.assertEqual(app.status.get(), "Access declined.")
             remove.assert_called_once_with()
+
+    def test_connect_cleanup_failure_reports_retry(self):
+        app, _, _ = self.window_app()
+        with patch.object(app, "_connect", side_effect=OSError("Connect failed.")), \
+                patch.object(app.bridge, "remove_own_forward", side_effect=OSError("Cleanup failed.")):
+            app._start_window_connect(False)
+            app.connect_thread.join(2)
+            app.tick()
+        self.assertEqual(app.status.get(), "Error: Could not remove the USB forward. Retrying.")
+        self.assertGreater(app.next_try, app.clock())
 
     def test_tick_cleans_up_liveness_error_after_successful_connect(self):
         app, _, _ = self.window_app()
