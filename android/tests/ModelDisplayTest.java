@@ -25,11 +25,16 @@ public final class ModelDisplayTest {
         for (String row : Files.readAllLines(Paths.get("../docs/fallback-labels.tsv"), StandardCharsets.UTF_8)) {
             if (row.isEmpty() || row.startsWith("#")) continue;
             String[] cell = row.split("\t", -1);
+            if (cell.length != 3) throw new AssertionError("fallback label row must have three cells");
             equal(cell[1], ModelDisplay.label(cell[0]));
             equal(cell[2], ModelDisplay.serving(cell[0]));
             rows++;
         }
         if (rows == 0) throw new AssertionError("no fallback label rows were read");
+        equal("Small (fallback for Original)", ModelDisplay.label(" Small (fallback for Original) "));
+        equal("Small", ModelDisplay.serving(" Small (fallback for Original) "));
+        equal("Small", ModelDisplay.label(" Small (fallback for Original "));
+        equal("Small", ModelDisplay.serving(" Small (fallback for Original "));
         // The shipped companion still lists these as fallbacks; never silently rename them.
         equal("Nemotron Mini 4B", ModelDisplay.label("Nemotron Mini 4B"));
         equal("Qwen2.5 1.5B", ModelDisplay.label("Qwen2.5 1.5B"));

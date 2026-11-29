@@ -115,7 +115,9 @@ def display_model_name(name: object) -> object:
     candidate, separator, failed = name.partition(" (fallback for ")
     if separator:
         shown = display_model_name(candidate)
-        return f"{shown} (fallback for {display_model_name(failed[:-1])})" if failed.endswith(")") else shown
+        if not failed.endswith(")"):
+            return shown
+        return f"{shown} (fallback for {display_model_name(failed[:-1])})"
     shown = candidate
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         shown = "Nemotron 3.5 Bolt"

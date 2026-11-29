@@ -89,6 +89,10 @@ class DisplayLabelTest(unittest.TestCase):
             with self.subTest(reported=reported):
                 self.assertEqual(gpu_link.display_model_name(reported), shown)
                 self.assertEqual(gpu_link.serving_model_name(reported), serving)
+        for reported, shown in ((" Small (fallback for Original) ", "Small (fallback for Original)"),
+                                (" Small (fallback for Original ", "Small")):
+            self.assertEqual(gpu_link.display_model_name(reported), shown)
+            self.assertEqual(gpu_link.serving_model_name(reported), "Small")
 
     def test_model_row_keeps_engine_id_and_source_metadata(self):
         source = {"id": "lfm2-1.2b", "label": "LFM2 1.2B", "maker": "Liquid AI", "gpu": None}

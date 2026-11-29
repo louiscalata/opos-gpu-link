@@ -806,7 +806,9 @@ def display_model_label(name: str) -> str:
     candidate, separator, failed = name.partition(" (fallback for ")
     if separator:
         shown = display_model_label(candidate)
-        return f"{shown} (fallback for {display_model_label(failed[:-1])})" if failed.endswith(")") else shown
+        if not failed.endswith(")"):
+            return shown
+        return f"{shown} (fallback for {display_model_label(failed[:-1])})"
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         return "Nemotron 3.5 Bolt"
     lfm = _LFM2_DISPLAY.search(candidate)
@@ -2923,9 +2925,12 @@ class Runtime:
                     raise ValueError("Refusing an unowned fallback target")
             path = candidate.path
             if path is None:
-                reason = "download" if candidate.name in self.catalog_entries else "catalog"
+                if candidate.name not in self.catalog_entries:
+                    reason = "catalog"
+                    raise KeyError(candidate.name)
                 row = self.catalog_entries[candidate.name]
                 allow_download = not (self.args.no_download or is_offline())
+                reason = "download" if allow_download else "downloads_disabled"
                 path, _ = ensure_model("download", row, self.args.models_dir, allow_download)
             reason = "file"
             if (not path.is_file() or path.stat().st_size != candidate.size

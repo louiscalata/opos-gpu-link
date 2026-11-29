@@ -483,7 +483,14 @@ class Watchdog:
                 continue
             # Signal only the owned Popen. If someone else took the port after
             # exit, leave their listener alone and stop supervising this slot.
-            self.stop(server)
+            try:
+                self.stop(server)
+            except (OSError, subprocess.SubprocessError):
+                server.attempts.append(now)
+                server.deliberately_stopped = False
+                server.next_restart = now + self.backoff * (2 ** len(server.attempts))
+                events.append(self._event(server, 'restart_failed'))
+                continue
             if not self.free(server.port):
                 server.gave_up = True
                 server.deliberately_stopped = False

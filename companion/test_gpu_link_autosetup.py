@@ -1530,6 +1530,10 @@ class DataDirAndBundle(unittest.TestCase):
             with self.subTest(reported=reported):
                 self.assertEqual(a.display_model_label(reported), shown)
                 self.assertEqual(a.serving_model_name(reported), serving)
+        for reported, shown in ((" Small (fallback for Original) ", "Small (fallback for Original)"),
+                                (" Small (fallback for Original ", "Small")):
+            self.assertEqual(a.display_model_label(reported), shown)
+            self.assertEqual(a.serving_model_name(reported), "Small")
 
 
 class GpuOutputCheck(unittest.TestCase):
