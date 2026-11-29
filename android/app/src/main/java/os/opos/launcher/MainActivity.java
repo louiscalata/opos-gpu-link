@@ -5556,7 +5556,7 @@ public final class MainActivity extends Activity {
                     preferences.edit().putBoolean(PREF_UNRESOLVED_ASK, false).apply();
                 }
             };
-            SendState.Decision admission = sendState.admit(marker, draftAtSubmission);
+            SendState.Decision admission = sendState.admit(marker, prompt.getText().toString());
             if (admission != SendState.Decision.ADMITTED) {
                 if (admission == SendState.Decision.ALREADY_UNRESOLVED) {
                     askRecovery.restoreUnknownUncertain();

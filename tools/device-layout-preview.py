@@ -77,7 +77,28 @@ def place_preview_lanes() -> dict[str, str]:
             for name, _, _, _, _, _, side in PREVIEW_CARDS}
 
 
-def connected_device_labels() -> tuple[str, str, str, str, str]:
+@dataclass
+class ConnectedDeviceLabels:
+    phone_name: str
+    link_line: str
+    link_detail: str
+    phone_kicker: str
+    computer_kicker: str
+
+
+def decode_android_string(value: str) -> str:
+    def decode(match: re.Match[str]) -> str:
+        token = match[0]
+        if token == '"':
+            return ""
+        if len(token) == 6:
+            return chr(int(token[2:], 16))
+        return {"n": "\n", "t": "\t"}.get(token[1], token[1])
+
+    return re.sub(r'\\(?:u[0-9a-fA-F]{4}|[\s\S])|"', decode, value)
+
+
+def connected_device_labels() -> ConnectedDeviceLabels:
     strings = ET.parse(STRINGS_XML).getroot()
     names = ("device_phone_name", "device_link_connected",
              "device_phone_kicker", "device_computer_kicker")
@@ -86,12 +107,19 @@ def connected_device_labels() -> tuple[str, str, str, str, str]:
         element = strings.find(f"string[@name='{name}']")
         if element is None:
             raise RuntimeError(f"{name} is missing from strings.xml")
-        labels[name] = "".join(element.itertext()).replace(r"\'", "'")
-    lines = labels["device_link_connected"].split(r"\n")
-    if len(lines) > 2 or not all(lines):
+        labels[name] = decode_android_string("".join(element.itertext()))
+        if name != "device_link_connected" and not labels[name].strip():
+            raise RuntimeError(f"{name} must not be blank")
+    lines = labels["device_link_connected"].split("\n")
+    if len(lines) > 2 or not all(line.strip() for line in lines):
         raise RuntimeError("device_link_connected must have one or two lines")
-    return (labels["device_phone_name"], lines[0], lines[1] if len(lines) == 2 else "",
-            labels["device_phone_kicker"], labels["device_computer_kicker"])
+    return ConnectedDeviceLabels(
+        phone_name=labels["device_phone_name"],
+        link_line=lines[0],
+        link_detail=lines[1] if len(lines) == 2 else "",
+        phone_kicker=labels["device_phone_kicker"],
+        computer_kicker=labels["device_computer_kicker"],
+    )
 
 
 def cool_heat_label(*, compact: bool) -> str:
@@ -201,7 +229,7 @@ PREVIEW_CARDS = (
 def device_band(scene: Scene, y: float, *, margin: float, scale: float,
                 compact: bool = False) -> float:
     """Phone panel stays left; connected computer stays right at every size."""
-    phone, transport, status, phone_kicker, computer_kicker = connected_device_labels()
+    labels = connected_device_labels()
     phone_weight, link_weight, computer_weight = band_weights()
     unit = (scene.width - 2 * margin) / sum((phone_weight, link_weight, computer_weight))
     width = phone_weight * unit
@@ -215,21 +243,21 @@ def device_band(scene: Scene, y: float, *, margin: float, scale: float,
     small = (10 if compact else 11) * scale
     head = (17 if compact else 21) * scale
     if not compact:
-        scene.text(left_x + 8 * scale, y + 6 * scale, phone_kicker, size=small,
+        scene.text(left_x + 8 * scale, y + 6 * scale, labels.phone_kicker, size=small,
                    color=WHITE, face="small")
-        scene.text(right_x + 8 * scale, y + 6 * scale, computer_kicker, size=small,
+        scene.text(right_x + 8 * scale, y + 6 * scale, labels.computer_kicker, size=small,
                    color=WHITE, face="small")
     name_y = y + (24 if not compact else 10) * scale
-    scene.text(left_x + 8 * scale, name_y, phone, size=head, face="head")
+    scene.text(left_x + 8 * scale, name_y, labels.phone_name, size=head, face="head")
     # The actual UI resolves the connected label. MacBook is source-derived from
     # computer_noun(); the mock makes no claim about the live machine name.
     scene.text(right_x + 8 * scale, name_y, "MacBook", size=head, face="head")
     center_y = y + height / 2
     link_center = left_x + width + gap / 2
-    scene.text(link_center, center_y - (12 if status else 5) * scale, transport,
+    scene.text(link_center, center_y - (12 if labels.link_detail else 5) * scale, labels.link_line,
                size=small, color=GREEN, face="small", anchor="middle")
-    if status:
-        scene.text(link_center, center_y + 2 * scale, status,
+    if labels.link_detail:
+        scene.text(link_center, center_y + 2 * scale, labels.link_detail,
                    size=small, color=GREEN, face="small", anchor="middle")
     return y + height
 

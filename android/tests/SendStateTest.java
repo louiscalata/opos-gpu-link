@@ -4,9 +4,7 @@ public final class SendStateTest {
     public static void main(String[] args) {
         FakeMarker failed = new FakeMarker(false, false);
         SendState outgoing = new SendState();
-        int[] posts = {0};
-        equal(SendState.Decision.SAVE_FAILED, attempt(outgoing, failed, "Why is it hot?", posts));
-        equal(0, posts[0]);
+        equal(SendState.Decision.SAVE_FAILED, outgoing.admit(failed, "Why is it hot?"));
         equal(false, failed.value);
         equal(1, failed.commits);
         equal(1, failed.clears);
@@ -29,26 +27,25 @@ public final class SendStateTest {
         equal(true, emptied.draftChanged(""));
         equal(false, emptied.notSent());
 
-        // Try again has no draft of its own, so its refusal holds no notice.
+        // A refused Try again keeps its notice across refreshes until the composer is edited.
         SendState retry = new SendState();
-        equal(SendState.Decision.SAVE_FAILED,
-                attempt(retry, new FakeMarker(false, false), null, posts));
-        equal(0, posts[0]);
+        equal(SendState.Decision.SAVE_FAILED, retry.admit(new FakeMarker(false, false), ""));
+        equal(true, retry.notSent());
+        equal(false, retry.draftChanged(""));
+        equal(true, retry.notSent());
+        equal(true, retry.draftChanged("And now?"));
         equal(false, retry.notSent());
 
         SendState resent = new SendState();
         resent.admit(new FakeMarker(false, false), "Why is it hot?");
         FakeMarker saved = new FakeMarker(false, true);
-        equal(SendState.Decision.ADMITTED, attempt(resent, saved, "Why is it hot?", posts));
-        equal(1, posts[0]);
+        equal(SendState.Decision.ADMITTED, resent.admit(saved, "Why is it hot?"));
         equal(true, saved.value);
         equal(false, resent.notSent());
 
         FakeMarker previous = new FakeMarker(true, false);
         resent.admit(new FakeMarker(false, false), "Why is it hot?");
-        equal(SendState.Decision.ALREADY_UNRESOLVED,
-                attempt(resent, previous, "Why is it hot?", posts));
-        equal(1, posts[0]);
+        equal(SendState.Decision.ALREADY_UNRESOLVED, resent.admit(previous, "Why is it hot?"));
         equal(true, previous.value);
         equal(0, previous.commits);
         equal(0, previous.clears);
@@ -63,13 +60,6 @@ public final class SendStateTest {
         equal(false, owner.owns(oldAttempt));
         equal(true, owner.owns(replacementAttempt));
         System.out.println("SendStateTest: OK");
-    }
-
-    private static SendState.Decision attempt(SendState state, FakeMarker marker, String draft,
-                                              int[] posts) {
-        SendState.Decision decision = state.admit(marker, draft);
-        if (decision == SendState.Decision.ADMITTED) posts[0]++;
-        return decision;
     }
 
     private static final class FakeMarker implements SendState.Marker {
