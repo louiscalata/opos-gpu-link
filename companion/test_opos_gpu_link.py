@@ -200,8 +200,9 @@ class CompanionTests(unittest.TestCase):
         fake.assigned = [18767]
         bridge = link.AdbBridge("fake-adb", "PHONE", runner=fake,
                                 owner_checker=lambda port, adb: False)
-        with self.assertRaisesRegex(link.CompanionError, "Could not verify.*not a queued computer answer"):
+        with self.assertRaisesRegex(link.CompanionError, "Could not verify.*pass --adb") as error:
             bridge.create_forward()
+        self.assertEqual(link.presenter_error(error.exception), str(error.exception))
         self.assertEqual(fake.forwards, {})
 
     def test_resolve_launch_adb_uses_the_running_server(self):

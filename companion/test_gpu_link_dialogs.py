@@ -293,8 +293,12 @@ class DialogTests(unittest.TestCase):
 
                 root.wait_window = wait_window
                 with patch.object(link, "_dialog_fonts", return_value=self.FONTS):
-                    self.assertEqual(link.Companion.permission(
-                        self.app(root, tk, now, attached=attached)), expected)
+                    app = self.app(root, tk, now, attached=attached)
+                    if action == "Allow" and not attached_at_finish:
+                        with self.assertRaisesRegex(link.RetryLater, "USB link lost during pairing"):
+                            link.Companion.permission(app)
+                    else:
+                        self.assertEqual(link.Companion.permission(app), expected)
 
     def test_permission_early_cancel_clears_both_timers(self):
         now = [0.0]

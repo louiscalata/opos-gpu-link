@@ -637,9 +637,8 @@ class AdbBridge:
                     continue
                 if not self.owner_checker(port, self.adb):
                     raise CompanionError(
-                        "Could not verify that the adb forward is a loopback listener "
+                        "Error: Could not verify that the adb forward is a loopback listener "
                         "owned by the selected adb executable. "
-                        "This is a visible setup failure, not a queued computer answer. "
                         "If an adb server is already running, start GPU Link again so "
                         "it can detect that server's executable, or pass --adb pointing "
                         "at it. If inspection tools are unavailable, install them and retry."
@@ -1348,7 +1347,7 @@ class Companion:
         if self.headless:
             return False  # A headless transient grant cannot silently renew.
         if not self.link_present():
-            return False
+            raise RetryLater("USB link lost during pairing. Replug to retry.")
         noun = computer_noun()
         top = self.tk.Toplevel(self.root)
         top.title(f"Let this phone use your {noun}'s GPU?")
@@ -1372,18 +1371,20 @@ class Companion:
                       "Unplug to pause. Access ends after 2 minutes unplugged or when you choose Stop GPU Link.",
                       fonts["small"], color=DIALOG_SECONDARY).pack(
                           padx=24, pady=(8, 14), anchor="w")
-        choice = {"allowed": False}
+        choice = {"allowed": False, "link_lost": False}
         unblock = self.clock() + 0.7
         lifetime = _DialogLifetime(top)
 
         def finish(allowed=False):
             if lifetime.closed or (allowed and self.clock() < unblock):
                 return
-            choice["allowed"] = allowed and self.link_present()
+            choice["link_lost"] = allowed and not self.link_present()
+            choice["allowed"] = allowed and not choice["link_lost"]
             lifetime.close()
 
         def still_attached():
             if not self.link_present():
+                choice["link_lost"] = True
                 lifetime.close()
             else:
                 lifetime.after(1000, still_attached)
@@ -1406,6 +1407,8 @@ class Companion:
         lifetime.after(700, lambda: allow.configure(state="normal"))
         lifetime.after(1000, still_attached)
         self.root.wait_window(top)
+        if choice["link_lost"]:
+            raise RetryLater("USB link lost during pairing. Replug to retry.")
         return choice["allowed"]
 
     def wait_for_phone_allow(self, pc: PC) -> bool:
