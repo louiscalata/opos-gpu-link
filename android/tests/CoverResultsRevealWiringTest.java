@@ -3,7 +3,7 @@ package os.opos.launcher;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Host audit that compact result cards are revealed after the keyboard hides. */
+/** Host audit that every results height change runs the compact results step. */
 public final class CoverResultsRevealWiringTest {
     public static void main(String[] args) throws Exception {
         String source = Files.readString(Path.of(
@@ -11,38 +11,26 @@ public final class CoverResultsRevealWiringTest {
 
         String listener = between(source, "resultsScroll.addOnLayoutChangeListener(",
                 "view.post(coverResultsCheck);");
+        require(listener, "if (bottom - top != oldBottom - oldTop) {");
         forbid(listener, "compactImeVisible");
 
-        String ensure = between(source, "private void ensureCoverResultsArea()",
-                "private void applyComposerState()");
-        String guard = ensure.substring(0, ensure.indexOf('\n'));
-        String body = ensure.substring(guard.length());
-        String early = body.substring(0, body.indexOf('\n', 1));
-        forbid(early, "compactImeVisible");
-        String imeOpen = "if (compactImeVisible) {";
-        int imeBlockEnd = blockEnd(body, body.indexOf(imeOpen) + imeOpen.length() - 1);
-        if (body.indexOf("revealVisible(false)", imeBlockEnd) < 0) {
-            throw new AssertionError("Results reveal runs only while the keyboard is open");
-        }
+        String ensure = between(source, "private void ensureCoverResultsArea() {",
+                "\n    }\n");
+        require(ensure, "\n        if (!compactLayout) return;\n");
+        require(ensure, "CoverLayoutPolicy.resultsStep(compactImeVisible, resultsDp, titleShown)");
         System.out.println("CoverResultsRevealWiringTest: OK");
-    }
-
-    private static int blockEnd(String source, int open) {
-        if (open < 0 || source.charAt(open) != '{') throw new AssertionError("Missing keyboard block");
-        int depth = 0;
-        for (int i = open; i < source.length(); i++) {
-            char c = source.charAt(i);
-            if (c == '{') depth++;
-            if (c == '}' && --depth == 0) return i;
-        }
-        throw new AssertionError("Unclosed keyboard block");
     }
 
     private static String between(String source, String start, String end) {
         int from = source.indexOf(start);
+        if (from < 0) throw new AssertionError("Missing " + start);
         int to = source.indexOf(end, from + start.length());
-        if (from < 0 || to < 0) throw new AssertionError("Method boundary missing: " + start);
+        if (to < 0) throw new AssertionError("Missing end after " + start);
         return source.substring(from, to);
+    }
+
+    private static void require(String source, String text) {
+        if (!source.contains(text)) throw new AssertionError("Missing " + text);
     }
 
     private static void forbid(String source, String text) {

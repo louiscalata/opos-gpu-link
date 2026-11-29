@@ -930,17 +930,19 @@ public final class MainActivity extends Activity {
 
     private void ensureCoverResultsArea() {
         if (!compactLayout) return;
-        if (compactImeVisible) {
-            int resultsDp = (int) (resultsScroll.getHeight()
-                    / getResources().getDisplayMetrics().density);
-            int target = CoverLayoutPolicy.showTitleRow(resultsDp,
-                    header.getVisibility() == View.VISIBLE) ? View.VISIBLE : View.GONE;
-            if (header.getVisibility() != target) {
-                header.setVisibility(target);
-                return;
-            }
+        boolean titleShown = header.getVisibility() == View.VISIBLE;
+        int resultsDp = (int) (resultsScroll.getHeight()
+                / getResources().getDisplayMetrics().density);
+        switch (CoverLayoutPolicy.resultsStep(compactImeVisible, resultsDp, titleShown)) {
+            case TOGGLE_TITLE:
+                header.setVisibility(titleShown ? View.GONE : View.VISIBLE);
+                break;
+            case REVEAL:
+                revealVisible(false);
+                break;
+            default:
+                break;
         }
-        if (resultsScroll.getHeight() > 0) revealVisible(false);
     }
 
     private void applyComposerState() {
