@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -22,6 +23,9 @@ public final class AppDataProtectionTest {
                 Path.of("app/src/main/java/os/opos/launcher/LinkWatcherService.java"));
         check(service.contains("CABLE_PERMISSION = \"" + PERMISSION + "\""),
                 "service names the manifest permission");
+        check(Pattern.compile("sendBroadcast\\(new Intent\\(ACTION_CABLE_CHANGED\\)\\s*"
+                + "\\.setPackage\\(getPackageName\\(\\)\\)").matcher(service).find(),
+                "cable broadcast is sent only to this app");
         String activity = Files.readString(
                 Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
         check(activity.contains(
@@ -51,8 +55,9 @@ public final class AppDataProtectionTest {
         // files/opos-control.key and the History entries in shared preferences.
         check(excluded.contains("file"), "pairing key is not transferred");
         check(excluded.contains("sharedpref"), "History is not transferred");
-        check(excluded.contains("root") && excluded.contains("database")
-                && excluded.contains("external"), "no app data is transferred");
+        check(excluded.containsAll(Set.of("root", "database", "external", "device_root",
+                "device_file", "device_database", "device_sharedpref")),
+                "no app data is transferred");
         System.out.println("AppDataProtectionTest: OK");
     }
 
