@@ -7,16 +7,16 @@ import java.nio.file.Path;
 public final class ResolvedCopyWiringTest {
     public static void main(String[] args) throws Exception {
         String source = Files.readString(Path.of(
-                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+                "app/src/main/java/os/opos/launcher/MainActivity.java")).replaceAll("\\s+", " ");
         String setup = between(source, "private void setupDeviceBand(",
                 "private void applyDeviceBandMode(");
-        require(setup, "getString(DeviceLayoutPolicy.description(deviceLinkState),\n"
-                + "                devicePhoneName.getText().toString(),\n"
-                + "                ComputerWords.title(ComputerWords.current()))");
+        require(setup, "getString(DeviceLayoutPolicy.description(deviceLinkState), "
+                + "devicePhoneName.getText().toString(), "
+                + "ComputerWords.title(ComputerWords.current()))");
         String render = between(source, "private void renderDeviceBand(",
                 "styleDeviceBand();");
-        require(render, "getString(DeviceLayoutPolicy.description(deviceLinkState),\n"
-                + "                devicePhoneName.getText().toString(), name)");
+        require(render, "getString(DeviceLayoutPolicy.description(deviceLinkState), "
+                + "devicePhoneName.getText().toString(), name)");
 
         String heat = between(source, "private void showHeat(", "private void showBattery(");
         int guard = heat.indexOf("if (!HeatMeter.known(status)) {");
@@ -25,6 +25,9 @@ public final class ResolvedCopyWiringTest {
         if (guard < 0 || hidden < 0 || word < hidden) {
             throw new AssertionError("Unknown heat status is formatted before it is hidden");
         }
+        require(heat, "boolean compactHeat = coverMode || compactLayout;");
+        require(heat, "setIfChanged(heatMeter, getString(HeatMeter.label(compactHeat), word));");
+        require(heat, "heatMeter.setContentDescription(getString(R.string.heat_description, word));");
         System.out.println("ResolvedCopyWiringTest: OK");
     }
 

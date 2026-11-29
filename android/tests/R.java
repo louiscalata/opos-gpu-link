@@ -26,5 +26,7 @@ final class R {
         static final int settings_design_lab_off = 21;
         static final int settings_design_lab_schematic = 22;
         static final int settings_design_lab_belts = 23;
+        static final int heat_label = 24;
+        static final int heat_label_compact = 25;
     }
 }

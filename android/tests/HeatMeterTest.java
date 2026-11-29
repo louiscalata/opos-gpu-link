@@ -30,6 +30,8 @@ public final class HeatMeterTest {
         }
         String[] words = TestStrings.array("heat_words");
         equal(5, words.length);
+        equal(R.string.heat_label, HeatMeter.label(false));
+        equal(R.string.heat_label_compact, HeatMeter.label(true));
         String label = TestStrings.string("heat_label");
         String compact = TestStrings.string("heat_label_compact");
         equal("● Phone cool", String.format(label, HeatMeter.word(0, words)));

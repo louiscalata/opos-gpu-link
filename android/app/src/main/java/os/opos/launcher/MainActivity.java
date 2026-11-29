@@ -3880,8 +3880,7 @@ public final class MainActivity extends Activity {
         boolean compactHeat = coverMode || compactLayout;
         typography.body(heatMeter, typography.bodySp());
         String word = HeatMeter.word(status, getResources().getStringArray(R.array.heat_words));
-        setIfChanged(heatMeter, getString(
-                compactHeat ? R.string.heat_label_compact : R.string.heat_label, word));
+        setIfChanged(heatMeter, getString(HeatMeter.label(compactHeat), word));
         heatMeter.setTextColor(parseHex(palette.colorForTone(HeatMeter.tone(status))));
         heatMeter.setContentDescription(getString(R.string.heat_description, word));
         heatMeter.setVisibility(View.VISIBLE);
