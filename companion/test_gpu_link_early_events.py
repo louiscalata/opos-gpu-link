@@ -29,7 +29,7 @@ def companion_lines(rt):
     app.running, app.events = True, queue.SimpleQueue()
     app.args = SimpleNamespace(model=LEAD, runtime=rt, extra_models=[])
     with patch.object(link, "StandIn"):
-        app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32))))
+        app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
         app.worker.join(2)
     return app, drain(app)
 
@@ -146,7 +146,7 @@ class EarlyRuntimeEvents(unittest.TestCase):
                 release.wait(5)  # hold run() before its finally can unlisten
 
         with patch.object(link, "StandIn", Blocking):
-            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32))))
+            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
             self.assertTrue(listening.wait(2))
             app.generation += 1  # what _stop_worker does first, before the worker unlistens
             rt._watch_event({"port": 18090, "status": "restarted"})
@@ -157,7 +157,7 @@ class EarlyRuntimeEvents(unittest.TestCase):
         self.assertNotIn("Model server for Nemotron 3.5 Bolt restarted.", drain(app))
         app.generation += 1  # leave the stale generation behind before the next session
         with patch.object(link, "StandIn"):
-            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32))))
+            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
             app.worker.join(2)
         self.assertEqual(drain(app), ["Model server for Nemotron 3.5 Bolt restarted.",
                                       "Reconnecting if the phone is ready."])
@@ -179,7 +179,7 @@ class EarlyRuntimeEvents(unittest.TestCase):
                 release.wait(5)
 
         with patch.object(link, "StandIn", Blocking):
-            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32))))
+            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
             self.assertTrue(listening.wait(2))
             rt._watch_event({"port": 18090, "status": "restarted"})  # accepted while current
             app.generation += 1  # then the session is invalidated before tick() shows it
@@ -1064,7 +1064,7 @@ class ReplayedFallbackAdvertisement(unittest.TestCase):
         app, sent, listening, release, advertise, blocking = self.session(rt, accepted)
         with patch.object(link, "advertise_runtime_models", advertise), \
                 patch.object(link, "StandIn", blocking), patch.object(link, "LanePC"):
-            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32))))
+            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
             self.assertTrue(listening.wait(2))
             app._refresh_advertisement()  # what tick() does once the session runs
             during(app)

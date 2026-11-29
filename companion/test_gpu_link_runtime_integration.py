@@ -278,7 +278,7 @@ class RuntimeFixture(unittest.TestCase):
         self.assertFalse(app.worker.is_alive())
 
     def test_startup_lane_label_is_published_before_fallback(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         self.start_companion_worker(pc)
         self.assertNotIn("lead_label", self.rt.lanes[0])
         self.assertEqual(pc.lead_label_source(), "Original")
@@ -288,7 +288,7 @@ class RuntimeFixture(unittest.TestCase):
         self.assertEqual(pc.lead_label_source(), "Original")
 
     def test_failed_fallback_keeps_the_served_startup_label(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         self.start_companion_worker(pc)
         replacement = process(self.argv, 65002)
         def not_ready(*_args, **_kwargs):
@@ -301,7 +301,7 @@ class RuntimeFixture(unittest.TestCase):
         self.assertEqual(pc.lead_label_source(), "Original")
 
     def test_lead_label_is_absent_without_runtime_or_matching_lane(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         app = link.Companion.__new__(link.Companion)
         app.running, app.events = True, queue.SimpleQueue()
         app.args = SimpleNamespace(model=self.alias, runtime=None, extra_models=[])
@@ -316,7 +316,7 @@ class RuntimeFixture(unittest.TestCase):
         self.assertIsNone(pc.lead_label_source())
 
     def test_successful_fallback_replaces_the_startup_label_and_survives_reconnect(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         self.start_companion_worker(pc)
         self.assertEqual(pc.lead_label_source(), "Original")
         replacement = process(self.argv, 65002)
@@ -331,7 +331,7 @@ class RuntimeFixture(unittest.TestCase):
         self.assertEqual(pc.lead_label_source(), "Small (fallback for Original)")
 
     def test_invalid_lane_label_is_not_published(self):
-        pc = worker.PC("127.0.0.1:38641", bytes(range(32)))
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         self.rt.lanes[0]["label"] = "bad\nlabel"
         self.rt.lanes[0]["lead_label"] = None
         self.start_companion_worker(pc)

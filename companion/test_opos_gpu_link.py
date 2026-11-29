@@ -248,7 +248,7 @@ class CompanionTests(unittest.TestCase):
             try:
                 os.chdir(d)
                 with patch.object(setup, "running_adb_server_executable", return_value=None), \
-                        patch.object(link.shutil, "which", return_value=None), \
+                        patch.object(setup.shutil, "which", return_value=None), \
                         self.assertRaises(link.CompanionError):
                     link.resolve_launch_adb("adb")
             finally:
@@ -1327,7 +1327,7 @@ class CompanionTests(unittest.TestCase):
                 calls.append("send")
                 return 204, {}
 
-        worker = link.StandIn(FakeWorkerPC(), emit=lambda line: None, clock=lambda: 0)
+        worker = link.StandIn(FakeWorkerPC(), lambda job: self.fail("unexpected work"), emit=lambda line: None, clock=lambda: 0)
         worker.stop_event = stop
         with self.assertRaises(StopRequested):
             worker.step()

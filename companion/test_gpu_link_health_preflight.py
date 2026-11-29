@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from gpu_link_health import (Model, Preflight, headroom, memory_headroom,
-                             preflight_garble_reason, preflight_port_free,
+                             preflight_port_free,
                              _http_deadline, warmup_text, server_healthy)
 
 
@@ -175,6 +175,10 @@ class PreflightTests(unittest.TestCase):
         result = self.run_check(offline=False)
         self.assertFalse(result['offline'])
         self.assertEqual(result['downloads'], 'disabled')
+        self.assertEqual(result['checks'][0], {
+            'check': 'offline', 'status': 'PASS', 'enabled': False,
+            'detail': 'Downloads disabled for preflight regardless of flag',
+        })
 
     def test_no_models_is_failure(self):
         self.assertEqual(self.run_check([])['exit_code'], 1)
@@ -239,11 +243,6 @@ class MemoryCounterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             result = memory_headroom('vulkan', system='Linux', sysfs=Path(root))
             self.assertEqual(result['status'], 'UNKNOWN')
-
-    def test_guard_import_is_preferred_when_available(self):
-        fake = SimpleNamespace(garble_reason=lambda text: 'repeat_char')
-        with patch.dict('sys.modules', {'gpu_link_guard': fake}):
-            self.assertEqual(preflight_garble_reason('anything'), 'repeat_char')
 
 
 class HttpDeadlineTests(unittest.TestCase):

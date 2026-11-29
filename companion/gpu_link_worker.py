@@ -82,12 +82,6 @@ class GuardRetryBudget:
             return self._seed()
 
 
-PRACTICE = (
-    "Practice text from a stand-in computer. This is simulated text, with no model or GPU work.\n"
-    + "A shared library starts with a room, a shelf and a list. Neighbours bring things and borrow them.\n" * 8
-)
-
-
 class ToolError(ValueError):
     """A safe diagnostic that contains no wire text or secret values."""
 
@@ -308,7 +302,7 @@ class PC:
     known_epoch = None
     on_new_epoch = None
 
-    def __init__(self, phone, key, label="Computer", request_limit=1):
+    def __init__(self, phone, key, label, request_limit=1):
         self.host, self.port, _ = endpoint(phone, phone=True)
         if not proto.valid_label(label):
             raise ToolError("label must match the wire label rule (1 to 24 characters)")
@@ -461,24 +455,6 @@ class LanePC(PC):
             "tokens": tokens, "tps": tps, "error": error,
         }
         return self.send("POST", f"/v1/lanes/{self.pane}/status", proto.dumps(payload))
-
-
-class PracticeSource:
-    """Fixed, explicitly simulated text with a resumable prefix."""
-
-    def __init__(self, job):
-        partial = job["partial"].encode()
-        practice = clean(PRACTICE).encode()
-        self.data = practice if practice.startswith(partial) else partial + practice
-        self.finish = "length" if len(self.data) > proto.MAX_ANSWER_BYTES else "stop"
-        self.data = cut(self.data, proto.MAX_ANSWER_BYTES)
-
-    def snapshot(self):
-        """Return buffered text, completion, finish reason, token estimate and error."""
-        return self.data, True, self.finish, None, False
-
-    def close(self):
-        """There is no worker or socket in practice mode."""
 
 
 def _stall_seconds():
@@ -717,7 +693,7 @@ class StandIn:
     """A single-step reactor; pausing calls to step simulates a pulled cable."""
 
     def __init__(
-        self, pc, source=PracticeSource, rate=4, emit=print, show_text=False, clock=time.monotonic, give_up_after=300,
+        self, pc, source, rate=4, emit=print, show_text=False, clock=time.monotonic, give_up_after=300,
         server_ready=None,
     ):
         if not math.isfinite(rate) or not 0 < rate <= 4:

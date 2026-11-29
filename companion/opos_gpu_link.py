@@ -28,6 +28,7 @@ import threading
 import time
 from pathlib import Path
 
+import gpu_link_autosetup as setup
 import gpu_link_discover
 from gpu_link_worker import (
     server_auth_headers,
@@ -2635,8 +2636,6 @@ def resolve_launch_adb(adb: str, runner=subprocess.run, system=None) -> str:
     Homebrew binary could fail the forward owner check. Detection lives in
     gpu_link_autosetup so the launcher and these entry points share it.
     """
-    import gpu_link_autosetup as setup
-
     try:
         return str(setup.ensure_adb(Path("."), explicit=adb, allow_download=False,
                                     runner=runner, system=system))
@@ -2648,8 +2647,7 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
     args = arguments(argv)
     args.runtime = runtime
     if data_dir is None:
-        from gpu_link_autosetup import data_dir as companion_data_dir
-        data_dir = companion_data_dir()
+        data_dir = setup.data_dir()
     args.data_dir = Path(data_dir)
     args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
     if args.discover:

@@ -267,7 +267,7 @@ class GuardStatusTests(unittest.TestCase):
             def close(self):
                 events.append(("close", None))
 
-        reactor = worker.StandIn(Phone(), emit=lambda _line: None)
+        reactor = worker.StandIn(Phone(), lambda job: self.fail("unexpected work"), emit=lambda _line: None)
         reactor.job = job()
         reactor.source = Failed()
         reactor._status()  # Error must wait until the bounded text posts are acknowledged.

@@ -129,7 +129,7 @@ def degenerate_text(text: str) -> str | None:
     Found on the Mac Pro RX 580: both lanes answered the first ~540 tokens correctly, then printed "@@@@" / "8888" /
     "asks8alion" until the length limit, and the e2e still passed because it only checked that words arrived.
     """
-    reason = garble_reason(text, final=True) if garble_reason is not None else None
+    reason = garble_reason(text) if garble_reason is not None else None
     return {"repeat_char": "long run of one repeated character",
             "ngram_loop": "answer ends in a repeating loop"}.get(reason, reason)
 

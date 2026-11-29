@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from gpu_link_guard import garble_reason
+
 
 @dataclass(frozen=True)
 class Model:
@@ -585,12 +587,6 @@ def preflight_healthy(server, timeout: float) -> bool:
     return False
 
 
-def preflight_garble_reason(text: str) -> str | None:
-    from gpu_link_guard import garble_reason
-
-    return garble_reason(text)
-
-
 class Preflight:
     """Verify configured model files and briefly load each on a server we launch.
 
@@ -604,7 +600,7 @@ class Preflight:
                  health: Callable = preflight_healthy, warmup: Callable = warmup_text,
                  memory: Callable | None = None, disk: Callable = shutil.disk_usage,
                  free: Callable = preflight_port_free, clock: Callable = time.monotonic,
-                 garble: Callable = preflight_garble_reason, profile=None, device=None):
+                 garble: Callable = garble_reason, profile=None, device=None):
         if not safe_port(port):
             raise ValueError("preflight port must be in 38400-38499")
         if not math.isfinite(timeout) or timeout <= 0:
@@ -624,7 +620,8 @@ class Preflight:
                                          self.backend, key_file, profile=self.profile, device=self.device)
 
     def run(self) -> dict:
-        checks = []
+        checks = [{"check": "offline", "status": "PASS", "enabled": self.offline,
+                   "detail": "Downloads disabled for preflight regardless of flag"}]
         rows = []
         receipt = {"offline": self.offline, "downloads": "disabled", "checks": checks,
                    "models": rows, "memory_thresholds_percent": {"warn_below": 15, "fail_below": 5},

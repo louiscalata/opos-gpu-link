@@ -116,7 +116,7 @@ def part_a(args) -> dict:
             out["resumed_words"] = len(text2.split())
             try:
                 import gpu_link_guard as g
-                out["resumed_garble_reason"] = g.garble_reason(text2, final=True)
+                out["resumed_garble_reason"] = g.garble_reason(text2)
             except ImportError:
                 out["resumed_garble_reason"] = "guard-missing"
     finally:

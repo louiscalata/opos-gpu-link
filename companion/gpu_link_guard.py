@@ -96,7 +96,7 @@ def _finding(tail: str) -> tuple[str, int] | None:
     return reason, min(finding[0] for finding in findings)
 
 
-def garble_reason(text: str, final: bool = False, max_chars: int = DEFAULT_MAX_CHARS) -> str | None:
+def garble_reason(text: str, *, max_chars: int = DEFAULT_MAX_CHARS) -> str | None:
     """Classify a bounded tail, or a total length over the configured answer cap.
 
     This is suitable for repeated calls with a cumulative answer. To inspect
