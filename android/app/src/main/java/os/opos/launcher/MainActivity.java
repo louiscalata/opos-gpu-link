@@ -7330,8 +7330,8 @@ public final class MainActivity extends Activity {
         }
         if (paused) {
             int ink = parseHex(palette.ink());
-            if (!(view.getBackground() instanceof android.graphics.drawable.ColorDrawable)
-                    || ((android.graphics.drawable.ColorDrawable) view.getBackground()).getColor() != ink) {
+            if (!(view.getBackground() instanceof ColorDrawable)
+                    || ((ColorDrawable) view.getBackground()).getColor() != ink) {
                 view.setBackground(new ColorDrawable(ink));
             }
         }
@@ -7341,7 +7341,7 @@ public final class MainActivity extends Activity {
     /** What a status view looked like before it became a paused chip. */
     private static final class PausedChip {
         final int left, top, right, bottom;
-        /** Status lines have no background of their own today; any other is kept as is. */
+        /** Put back as is; the chip draws on its own drawable so this one keeps its colour. */
         final android.graphics.drawable.Drawable background;
 
         PausedChip(TextView view) {
