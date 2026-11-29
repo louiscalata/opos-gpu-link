@@ -608,7 +608,7 @@ public final class MainActivity extends Activity {
             updateCompactLaneStatus();
             resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                     oldLeft, oldTop, oldRight, oldBottom) -> {
-                if (compactImeVisible && bottom - top != oldBottom - oldTop) {
+                if (bottom - top != oldBottom - oldTop) {
                     view.removeCallbacks(coverResultsCheck);
                     view.post(coverResultsCheck);
                 }
@@ -929,16 +929,20 @@ public final class MainActivity extends Activity {
     }
 
     private void ensureCoverResultsArea() {
-        if (!compactLayout || !compactImeVisible) return;
+        if (!compactLayout) return;
+        boolean titleShown = header.getVisibility() == View.VISIBLE;
         int resultsDp = (int) (resultsScroll.getHeight()
                 / getResources().getDisplayMetrics().density);
-        int target = CoverLayoutPolicy.showTitleRow(resultsDp,
-                header.getVisibility() == View.VISIBLE) ? View.VISIBLE : View.GONE;
-        if (header.getVisibility() != target) {
-            header.setVisibility(target);
-            return;
+        switch (CoverLayoutPolicy.resultsStep(compactImeVisible, resultsDp, titleShown)) {
+            case TOGGLE_TITLE:
+                header.setVisibility(titleShown ? View.GONE : View.VISIBLE);
+                break;
+            case REVEAL:
+                revealVisible(false);
+                break;
+            default:
+                break;
         }
-        if (resultsScroll.getHeight() > 0) revealVisible(false);
     }
 
     private void applyComposerState() {
