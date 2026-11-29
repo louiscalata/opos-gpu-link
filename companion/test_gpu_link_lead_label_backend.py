@@ -15,6 +15,20 @@ import tempfile
 import unittest
 
 
+FILE_LOAD = r'''
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    saved = list(sys.path)
+    try:
+        sys.path.insert(0, str(path.parent))
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = saved
+    return module
+'''
+
+
 CHILD = r'''
 import contextlib
 from email.message import Message
@@ -34,17 +48,7 @@ from opos import ai_answers, ai_page, assist, muse, gpu_link_proto as phone_prot
 from opos.ai_answers import AnswerStore
 from opos.gpu_link import LinkService
 from opos.store import Store
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    saved = list(sys.path)
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.path[:] = saved
-    return module
-
+''' + FILE_LOAD + r'''
 old = pair == "old-new"
 worker_root = companion.parent / "companion-r21-base" if old else companion
 worker = load("compat_worker", worker_root / "gpu_link_worker.py")
@@ -189,6 +193,21 @@ with contextlib.ExitStack() as stack:
         assert page.snapshot()["gpu"]["answer"]["model"] == "Original"
 print("COMPAT_PAIR=" + pair + " PASSED (actual PC, LinkService, PageState; fake HTTP)")
 '''
+
+
+class WorkerFileImport(unittest.TestCase):
+    def test_worker_resolves_local_modules_from_foreign_directory(self):
+        worker = Path(__file__).with_name("gpu_link_worker.py")
+        script = ("import importlib.util\nfrom pathlib import Path\nimport sys\n" + FILE_LOAD +
+                  "before = list(sys.path)\n"
+                  "worker = load('compat_worker', Path(sys.argv[1]))\n"
+                  "assert Path(worker.gpu_link_salad.__file__) == Path(sys.argv[1]).parent / 'gpu_link_salad.py'\n"
+                  "assert worker.GuardState.__module__ == 'gpu_link_guard'\n"
+                  "assert sys.path == before\n")
+        with tempfile.TemporaryDirectory(prefix="gpu-link-file-import-") as directory:
+            result = subprocess.run([sys.executable, "-B", "-c", script, str(worker)],
+                                    cwd=directory, capture_output=True, text=True, timeout=20, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class BackendCompatibility(unittest.TestCase):

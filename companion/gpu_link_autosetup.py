@@ -50,14 +50,13 @@ RESOURCES = Path(getattr(sys, "_MEIPASS", HERE))  # where PyInstaller unpacks bu
 sys.path.insert(0, str(HERE))
 import gpu_link_discover  # noqa: E402
 import gpu_link_pins as pins  # noqa: E402
-
-try:
-    from gpu_link_health import FallbackPlan, Model, Watchdog, PROTECTED_PORTS, PROTECTED_PIDS, watchdog_enabled
-except ImportError:
-    FallbackPlan = Model = Watchdog = None
-    PROTECTED_PORTS = frozenset()
-    PROTECTED_PIDS = frozenset({41484, 10188, 24001})
-
+from gpu_link_health import (  # noqa: E402
+    PROTECTED_PIDS,
+    FallbackPlan,
+    Model,
+    Watchdog,
+    watchdog_enabled,
+)
 
 # We never *launch* on a protected port, nor on 1235 (LM Studio's usual port).
 LAUNCH_FORBIDDEN = frozenset(gpu_link_discover.PROTECTED_PORTS) | {1235, 1237, 41484, 56795, 56740, 24001}
@@ -799,6 +798,8 @@ _LFM2_DISPLAY = re.compile(
 def display_model_label(name: str) -> str:
     """Use the show names for known files; leave every other model alone."""
     candidate, separator, failed = name.partition(" (fallback for ")
+    if separator and failed.endswith(")"):
+        return f"{display_model_label(candidate)} (fallback for {display_model_label(failed[:-1])})"
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         return "Nemotron 3.5 Bolt"
     lfm = _LFM2_DISPLAY.search(candidate)
@@ -811,11 +812,6 @@ def display_model_label(name: str) -> str:
         return "Qwen3.5-2B"
     if re.search(r"(?i)(?<![a-z0-9])granite[-_. ]*4[._ ]1[-_. ]*3b(?![a-z0-9])", candidate):
         return "Granite 4.1 3B"
-    if separator and failed.endswith(")"):
-        original = failed[:-1]
-        shown = display_model_label(original)
-        if shown != original:
-            return f"{candidate} (fallback for {shown})"
     return name
 
 
@@ -830,10 +826,10 @@ def _fallback_label_part(label: str) -> str:
 
 def display_maker(name: str, maker: str) -> str:
     """Show the agreed maker without changing model selection metadata."""
-    shown = display_model_label(name)
+    primary = name.split(" (fallback for ", 1)[0]
+    shown = display_model_label(primary)
     if shown == "Nemotron 3.5 Bolt":
         return "NVIDIA"
-    primary = name.split(" (fallback for ", 1)[0]
     if _LFM2_DISPLAY.search(primary):
         return "Liquid AI"
     if shown == "Qwen3.5-2B":
@@ -2778,8 +2774,14 @@ class Runtime:
                             lane["on_gpu"] = None
                     if self.lanes and self.lanes[0]["id"] == alias:
                         self.on_gpu, self.evidence = None, ["restarted; GPU use not measured"]
-                if self.fallback_plan is not None:
-                    self.fallback_plan.recovered(alias)
+            if event["status"] != "restart_pending":
+                with self.state_lock:
+                    if self.fallback_plan is not None:
+                        restarting = self.fallback_plan.status(alias) == "restarting"
+                        if event["status"] == "restarted" or restarting:
+                            self.fallback_plan.recovered(alias, running=event["status"] == "restarted")
+                        if restarting:
+                            self.pending.discard(alias)
             self._notify({"lane": alias, "status": event["status"], "revision": self.revision})
 
     def _restart_owned(self, argv, **_options):
@@ -2828,7 +2830,7 @@ class Runtime:
             self._notify({"lane": server.alias, "status": "cleanup_failed", "revision": self.revision})
 
     def start_guards(self, args, gpu):
-        if self.existing or FallbackPlan is None:
+        if self.existing:
             return
         if not any(isinstance(getattr(server, "launch", None), dict) for server in self.servers):
             return
@@ -2858,7 +2860,7 @@ class Runtime:
                                              known_good=False, available=True)
         self.fallback_plan = FallbackPlan(available, catalog,
                                          offline=args.no_download or is_offline())
-        if self.launches and Watchdog is not None and watchdog_enabled():
+        if self.launches and watchdog_enabled():
             self.watchdog = Watchdog(self, process_factory=self._restart_owned,
                                      allowed_ports=frozenset(self.launches),
                                      spawn_options={port: dict(row["options"], env=row["env"])
@@ -2904,7 +2906,8 @@ class Runtime:
                 self.pending.discard(lane_id)
             return
         key_file = new_server = new_pid = released = server = old = None
-        file_check = False
+        reason = None
+        stopped_original = restarting = False
         try:
             with self.lock:
                 server = next(s for s in self.servers if s.alias == lane_id)
@@ -2912,16 +2915,17 @@ class Runtime:
                 original = self.models[lane_id]
                 if not self._owns(server, old):
                     raise ValueError("Refusing an unowned fallback target")
-            file_check = True
-            row = self.catalog_entries[candidate.name]
-            allow_download = not (self.args.no_download or is_offline())
             path = candidate.path
             if path is None:
+                reason = "download"
+                row = self.catalog_entries[candidate.name]
+                allow_download = not (self.args.no_download or is_offline())
                 path, _ = ensure_model("download", row, self.args.models_dir, allow_download)
+            reason = "file"
             if (not path.is_file() or path.stat().st_size != candidate.size
                     or not verified_file(path, candidate.sha256)):
                 raise RuntimeError("Fallback file is missing or unverified")
-            file_check = False
+            reason = None
             with self.lock:
                 if self.stopping.is_set():
                     raise RuntimeError("Runtime stopping")
@@ -2929,6 +2933,7 @@ class Runtime:
                     raise ValueError("Refusing an unowned fallback target")
                 if self.watchdog is not None:
                     released = self.watchdog.release(server)
+            stopped_original = server.process.poll() is None
             server.stop(quiet=True)
             from gpu_link_health import port_available
             if not port_available(server.port, allowed_ports=frozenset(self.launches)):
@@ -2949,8 +2954,7 @@ class Runtime:
             record = dict(old, argv=tuple(canonical), model_path=path, size=candidate.size,
                           process=child, pid=child.pid)
             shown = display_model_label(candidate.name)
-            fallback_label = (shown if shown != candidate.name else
-                              f"{_fallback_label_part(shown)} (fallback for "
+            fallback_label = (f"{_fallback_label_part(shown)} (fallback for "
                               f"{_fallback_label_part(display_model_label(original.name))})")
             maker = display_maker(candidate.name, maker_of(candidate.name))
             with self.state_lock:
@@ -2981,26 +2985,44 @@ class Runtime:
             if new_server is not None:
                 self._cleanup_child(new_server, new_pid)
             event = {"lane": lane_id, "status": "fallback_failed", "revision": self.revision}
-            if file_check:
-                event["reason"] = "file"
+            if reason is not None:
+                event["reason"] = reason
             try:
                 with self.lock:
-                    running = (not self.stopping.is_set() and old is not None
-                               and self._owns(server, old) and server.process.poll() is None)
-                    self.fallback_plan.replacement_failed(lane_id, question, original_running=running)
                     if released is not None:
                         server.process, server.launch = released.process, old
-                        if not self.stopping.is_set():
-                            self.watchdog.restore(released)
+                    active = not self.stopping.is_set()
+                    running = (active and old is not None and self._owns(server, old)
+                               and server.process.poll() is None)
+                    restart_announced = True
+                    if released is not None and active:
+                        restart_announced = released.next_restart is not None
+                        self.watchdog.restore(released, deliberately_stopped=stopped_original and not running)
+                        restarting = not running and not released.gave_up
+                        if restarting and not restart_announced and released.next_restart is None:
+                            released.next_restart = self.watchdog.clock()
+                    elif active and old is not None and self.watchdog is not None:
+                        restarting = server.process.poll() is not None and any(
+                            watched.target is server and not watched.gave_up
+                            for watched in self.watchdog.servers)
+                    with self.state_lock:
+                        self.fallback_plan.replacement_failed(lane_id, question, original_running=running,
+                                                              restarting=restarting)
+                        if restarting:
+                            self.pending.add(lane_id)
                     self._notify(event)
+                    if restarting and not restart_announced:
+                        self._notify(dict(event, status="restart_pending"))
             except ValueError:
+                self.fallback_plan.replacement_failed(lane_id, question, original_running=running)
                 self._notify(event)
                 self._notify(dict(event, status="supervisor_error", reason="restore"))
         finally:
             if key_file is not None:
                 shutil.rmtree(key_file.parent, ignore_errors=True)
-            with self.state_lock:
-                self.pending.discard(lane_id)
+            if not restarting:
+                with self.state_lock:
+                    self.pending.discard(lane_id)
 
     def stop(self):
         gpu = self.gpu if self.servers and not self.existing else None

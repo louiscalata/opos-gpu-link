@@ -88,7 +88,7 @@ def connected_device_labels() -> tuple[str, str, str, str, str]:
             raise RuntimeError(f"{name} is missing from strings.xml")
         labels[name] = "".join(element.itertext()).replace(r"\'", "'")
     lines = labels["device_link_connected"].split(r"\n")
-    if len(lines) > 2:
+    if len(lines) > 2 or not all(lines):
         raise RuntimeError("device_link_connected must have one or two lines")
     return (labels["device_phone_name"], lines[0], lines[1] if len(lines) == 2 else "",
             labels["device_phone_kicker"], labels["device_computer_kicker"])
@@ -221,6 +221,8 @@ def device_band(scene: Scene, y: float, *, margin: float, scale: float,
                    color=WHITE, face="small")
     name_y = y + (24 if not compact else 10) * scale
     scene.text(left_x + 8 * scale, name_y, phone, size=head, face="head")
+    # The actual UI resolves the connected label. MacBook is source-derived from
+    # computer_noun(); the mock makes no claim about the live machine name.
     scene.text(right_x + 8 * scale, name_y, "MacBook", size=head, face="head")
     center_y = y + height / 2
     link_center = left_x + width + gap / 2
