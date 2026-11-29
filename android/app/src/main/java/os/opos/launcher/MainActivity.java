@@ -4104,6 +4104,7 @@ public final class MainActivity extends Activity {
                 child++;
                 setIfChanged(note, row.label);
                 applyTone(note);
+                keepColor(note);
                 continue;
             }
             NewspaperSummary.Lane lane = rowLanes.get(rowIndex);
@@ -4117,11 +4118,15 @@ public final class MainActivity extends Activity {
             int color = parseHex(palette.colorForTone(TimingRows.tone(row, lane)));
             label.setTextColor(color);
             value.setTextColor(color);
+            keepColor(label);
+            keepColor(value);
             if (TimingRows.focusable(lane)) {
                 String description = TimingRows.description(row, lane);
                 if (!TextUtils.equals(description, line.getContentDescription())) {
                     line.setContentDescription(description);
                 }
+                line.setTag(R.id.timing_row_on_focus,
+                        RaceLine.rowDescription(row.label, row.value, lane.words));
                 TextView bar = rebuild ? addTimingBar(container)
                         : (TextView) container.getChildAt(child);
                 child++;
@@ -4168,6 +4173,14 @@ public final class MainActivity extends Activity {
         if (focusable) {
             // One TalkBack stop per row that reads the description, not label and time apart.
             line.setScreenReaderFocusable(true);
+            // Read the latest word count on focus without changing the description per word.
+            line.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host,
+                        AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setContentDescription((CharSequence) host.getTag(R.id.timing_row_on_focus));
+                }
+            });
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
@@ -6849,6 +6862,7 @@ public final class MainActivity extends Activity {
         TextView stateView = stateText(lane.state);
         typography.tabular(stateView);
         applyTone(stateView);
+        keepColor(stateView);
         card.addView(stateView);
         if (lane.truncated) {
             TextView excerpt = stateText(getString(R.string.history_answer_shortened));
@@ -6893,6 +6907,7 @@ public final class MainActivity extends Activity {
         if (!saved.sourceId.isEmpty()) {
             TextView linked = stateText(getString(R.string.history_linked_refresh));
             linked.setTextColor(themeColor(R.color.you_asked_label));
+            keepColor(linked);
             page.addView(linked);
         }
         Button refresh = outlineButton(getString(R.string.history_refresh));
@@ -7056,6 +7071,7 @@ public final class MainActivity extends Activity {
         TextView stateView = stateText(state);
         typography.tabular(stateView);
         stateView.setTextColor(parseHex(palette.colorForTone(tone)));
+        keepColor(stateView);
         block.addView(stateView);
         if (!body.isEmpty()) {
             TextView answer = bodyText("");
@@ -7552,6 +7568,7 @@ public final class MainActivity extends Activity {
         if (view instanceof TextView
                 && view != status && view != error && view != runProvenance
                 && view != pairingCountdown
+                && view.getTag(R.id.keeps_color) == null
                 && (paneViews == null || !isPaneStateOrKicker(view))) {
             ((TextView) view).setTextColor(ink);
         }
@@ -7561,6 +7578,10 @@ public final class MainActivity extends Activity {
                 recolorChrome(group.getChildAt(i), paper, ink, label);
             }
         }
+    }
+
+    private static void keepColor(TextView view) {
+        view.setTag(R.id.keeps_color, Boolean.TRUE);
     }
 
     private boolean isPaneStateOrKicker(View view) {

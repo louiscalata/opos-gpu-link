@@ -73,6 +73,10 @@ public final class TimingRowsTest {
         equal(false, TimingRows.hasBar(skipped, 2));
         List<TimingRows.Row> saved = TimingRows.parse(NewspaperSummary.timingRow("Mac", "2.0 s"));
         equal("l\n", TimingRows.shape(saved, TimingRows.matchingLanes(saved, null)));
+        equal(UiPalette.Tone.NEUTRAL, TimingRows.tone(
+                TimingRows.parse(NewspaperSummary.timingRow("Ready Model", "waiting")).get(0), null));
+        equal(UiPalette.Tone.ERROR, TimingRows.tone(
+                TimingRows.parse(NewspaperSummary.timingRow("Mac", "failed")).get(0), null));
         // A lane still answering keeps one description while words stream in.
         TimingRows.Row macRow = TimingRows.parse(NewspaperSummary.timing(
                 Arrays.asList(early))).get(0);

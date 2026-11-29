@@ -29,6 +29,11 @@ public final class TimingRowsWiringTest {
                 "Rows must take their description from TimingRows");
         require(reused, "line.setContentDescription(description);",
                 "Reused rows must update their description");
+        require(reused, "line.setTag(R.id.timing_row_on_focus, RaceLine.rowDescription(row.label,"
+                + " row.value, lane.words));", "Rows must keep their word count for focus");
+        require(between(source, "private LinearLayout addTimingLine(", "private TextView addTimingBar("),
+                "info.setContentDescription((CharSequence) host.getTag(R.id.timing_row_on_focus));",
+                "Focused rows must read their word count");
         require(reused, "bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);",
                 "Reused rows must update their words bar");
         require(source, "included, article.words, pending, marker, interrupted, pane));",

@@ -81,7 +81,7 @@ final class TimingRows {
     }
 
     /**
-     * The row TalkBack reads. A lane that is still answering leaves out its word count, so
+     * The row's description. A lane that is still answering leaves out its word count, so
      * each streamed word does not make TalkBack read a focused row again.
      */
     static String description(Row row, NewspaperSummary.Lane lane) {
@@ -89,9 +89,12 @@ final class TimingRows {
                 : RaceLine.rowDescription(row.label, row.value, lane.words);
     }
 
-    /** The lane state owns the row color; a timing value cannot turn a Stop into an error. */
+    /**
+     * The lane state owns the row color; a timing value cannot turn a Stop into an error.
+     * Without a lane only the value counts, so a model name cannot color its row.
+     */
     static UiPalette.Tone tone(Row row, NewspaperSummary.Lane lane) {
-        return UiPalette.tone(lane == null ? row.label + " " + row.value : lane.state);
+        return UiPalette.tone(lane == null ? row.value : lane.state);
     }
 
     private static Row parseLine(String line) {
