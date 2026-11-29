@@ -212,7 +212,7 @@ final class CoverScreenPolicy {
         return keepHeadlineVisible(scrollY, 0, headlineTop, cover, headlineShown);
     }
 
-    /** As above, unless the reader was already scrolled past the headline. */
+    /** As above, unless the reader was scrolled past the headline before this render. */
     static int keepHeadlineVisible(int scrollY, int readerScrollY, int headlineTop,
                                    boolean cover, boolean headlineShown) {
         int y = Math.max(0, scrollY);

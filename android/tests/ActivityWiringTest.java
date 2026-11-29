@@ -11,7 +11,7 @@ public final class ActivityWiringTest {
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         String destroy = between(source, "protected void onDestroy()", "super.onDestroy();");
         require(destroy, "if (settingsDialog != null) settingsDialog.dismiss();");
-        require(destroy, "for (Dialog alert : openAlerts) alert.dismiss();");
+        require(destroy, "for (Dialog alert : new ArrayList<>(openAlerts)) alert.dismiss();");
         String alert = between(source, "private AlertDialog showAlert(", "dialog.show();");
         require(alert, "openAlerts.add(dialog);");
         require(alert, "openAlerts.remove(dialog)");
@@ -28,8 +28,11 @@ public final class ActivityWiringTest {
             throw new AssertionError("Send continues to the POST after its state was not saved");
         }
         String restore = between(source, "private void restorePageAnchor(", "resultsScroll.post(apply);");
-        require(restore, "keepHeadlineVisible(next, anchor.scrollY,");
-        require(restore, "if (PageScrollAnchor.readerMoved(restoredY[0], resultsScroll.getScrollY())) return;");
+        require(restore, "new PageScrollAnchor.Restore(anchor.scrollY, headlineChanged);");
+        require(restore, "next = restore.next(resultsScroll.getScrollY(), next, headlineTop, coverMode, headlineShown);");
+        require(restore, "if (next < 0) return;");
+        String headline = between(source, "private void setQuestionHeadline(", "keepCoverHeadlineOnScreen();");
+        require(headline, "if (view == question) headlineChanged = true;");
         System.out.println("ActivityWiringTest: OK");
     }
 

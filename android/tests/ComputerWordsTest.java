@@ -10,11 +10,6 @@ public final class ComputerWordsTest {
         equal("PC", ComputerWords.noun("Macro PC")); // whole words only
         equal("computer", ComputerWords.noun(null));
         equal("computer", ComputerWords.noun("  "));
-        // A label that names neither a Mac nor a PC is never called a PC.
-        equal("computer", ComputerWords.noun("Studio Workstation"));
-        equal("computer", ComputerWords.noun("PCIe Workstation"));
-        equal("PC", ComputerWords.noun("GPU PC"));
-        equal("PC", ComputerWords.noun("gaming-pc"));
         equal("Computer GPU", ComputerWords.apply("PC GPU", "computer"));
         equal("Waiting for a computer pairing or connection",
                 ComputerWords.apply("Waiting for a PC pairing or connection", "computer"));

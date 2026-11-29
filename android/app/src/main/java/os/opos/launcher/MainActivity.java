@@ -308,6 +308,7 @@ public final class MainActivity extends Activity {
     private TextView fullSummaryText;
     private Dialog quitProgressDialog;
     private final List<Dialog> openAlerts = new ArrayList<>();
+    private boolean headlineChanged;
     private PopupWindow menuPopup;
     private LaneSelection laneSelection;
     private HistoryStore historyStore;
@@ -576,7 +577,6 @@ public final class MainActivity extends Activity {
         applyDeviceBandMode();
         if (landscapeLayout) {
             detach(heatMeter);
-            heatMeter.setPadding(dp(8), dp(4), dp(8), dp(4));
             header.addView(heatMeter, header.indexOfChild(info), new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             arrangeLandscapeTopRow();
@@ -2080,7 +2080,7 @@ public final class MainActivity extends Activity {
         if (backIssueDialog != null) backIssueDialog.dismiss();
         if (summaryDialog != null) summaryDialog.dismiss();
         if (settingsDialog != null) settingsDialog.dismiss();
-        for (Dialog alert : openAlerts) alert.dismiss();
+        for (Dialog alert : new ArrayList<>(openAlerts)) alert.dismiss();
         openAlerts.clear();
         if (infoDialog != null) {
             infoDialog.dismiss();
@@ -3178,9 +3178,9 @@ public final class MainActivity extends Activity {
 
     private void restorePageAnchor(PageAnchor anchor) {
         if (anchor == null || resultsScroll == null) return;
-        int[] restoredY = {-1};
+        PageScrollAnchor.Restore restore = new PageScrollAnchor.Restore(anchor.scrollY, headlineChanged);
+        headlineChanged = false;
         Runnable apply = () -> {
-            if (PageScrollAnchor.readerMoved(restoredY[0], resultsScroll.getScrollY())) return;
             int[] newTops = pageCardEdges(false);
             if (newTops.length == 0) return;
             int newTop = anchor.index < newTops.length ? newTops[anchor.index] : newTops[0];
@@ -3192,11 +3192,10 @@ public final class MainActivity extends Activity {
             boolean headlineShown = question != null && question.getVisibility() == View.VISIBLE
                     && !TextUtils.isEmpty(question.getText());
             int headlineTop = headlineShown ? yInScrollContent(question) : 0;
-            next = CoverScreenPolicy.keepHeadlineVisible(next, anchor.scrollY,
-                    headlineTop, coverMode, headlineShown);
+            next = restore.next(resultsScroll.getScrollY(), next, headlineTop, coverMode, headlineShown);
+            if (next < 0) return;
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
-            restoredY[0] = resultsScroll.getScrollY();
         };
         resultsScroll.post(apply);
         if (!reduceMotionEnabled) {
@@ -4534,6 +4533,7 @@ public final class MainActivity extends Activity {
         view.setTextColor(themeColor(R.color.newspaper_ink));
         view.setText(styled);
         applyQuestionLayout(view);
+        if (view == question) headlineChanged = true;
         keepCoverHeadlineOnScreen();
     }
 

@@ -21,16 +21,28 @@ public final class PageScrollAnchorTest {
         equal(500, PageScrollAnchor.adjust(400, 100, 300, 500));
         equal(0, PageScrollAnchor.adjust(0, 0, 0, 0));
 
-        // Snapshot captured at 0; the first restore leaves the page at 0.
-        check(!PageScrollAnchor.readerMoved(-1, 0));
-        // The reader scrolls to 120 before the delayed restore runs: it does not pull them back.
-        check(PageScrollAnchor.readerMoved(0, 120));
-        check(!PageScrollAnchor.readerMoved(120, 120));
-        System.out.println("PageScrollAnchorTest: OK");
-    }
+        // Snapshot at 0: the first restore puts the page at 0. The reader then scrolls to 120,
+        // and the delayed restore leaves them there.
+        PageScrollAnchor.Restore moved = new PageScrollAnchor.Restore(0, false);
+        equal(0, moved.next(0, 0, 32, true, true));
+        equal(-1, moved.next(120, 0, 32, true, true));
 
-    private static void check(boolean value) {
-        if (!value) throw new AssertionError("check failed");
+        // Nobody scrolls between the two restores: both apply the anchored position.
+        PageScrollAnchor.Restore still = new PageScrollAnchor.Restore(300, false);
+        equal(340, still.next(300, 340, 32, true, true));
+        equal(360, still.next(340, 360, 32, true, true));
+
+        // A reader at 300 past an unchanged headline at 32 keeps their place on the cover.
+        equal(300, new PageScrollAnchor.Restore(300, false).next(32, 300, 32, true, true));
+
+        // A new headline was scrolled into view (32) before the restore: the restore keeps it
+        // there instead of returning to the old position 300.
+        PageScrollAnchor.Restore asked = new PageScrollAnchor.Restore(300, true);
+        equal(32, asked.next(32, 300, 32, true, true));
+        equal(32, asked.next(32, 300, 32, true, true));
+        // Off the cover, nothing is pinned to the headline.
+        equal(300, new PageScrollAnchor.Restore(300, true).next(32, 300, 32, false, true));
+        System.out.println("PageScrollAnchorTest: OK");
     }
 
     private static void equal(int expected, int actual) {
