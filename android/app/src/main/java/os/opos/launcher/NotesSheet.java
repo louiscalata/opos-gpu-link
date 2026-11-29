@@ -38,12 +38,13 @@ final class NotesSheet {
     }
 
     /**
-     * Extra results padding when the collapsed dock is already reserved as
-     * padding on the screen itself (so the Ask box stays clear of the tab).
+     * Results padding when the collapsed dock is already reserved as padding on the screen
+     * itself (so the Ask box stays clear of the tab): whatever the open sheet adds above that
+     * reserve, plus the card gap, so the last card ends clear of the dock instead of on its edge.
      */
-    static int contentBottomPad(int notesHeightPx, int summaryHeightPx, int reservedPx) {
+    static int contentBottomPad(int notesHeightPx, int summaryHeightPx, int reservedPx, int gapPx) {
         return Math.max(0, contentBottomPad(notesHeightPx, summaryHeightPx)
-                - Math.max(0, reservedPx));
+                - Math.max(0, reservedPx)) + Math.max(0, gapPx);
     }
 
     static int summaryMaxDp(boolean coverMode) {
