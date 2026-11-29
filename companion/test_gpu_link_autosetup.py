@@ -1433,7 +1433,7 @@ class GpuOutputCheck(unittest.TestCase):
         self.assertTrue(seen["closed"])
 
 
-class StopReportTests(unittest.TestCase):
+class NoPhoneTests(unittest.TestCase):
     def test_no_phone_announces_readiness_after_installing_stop_handlers(self):
         args = SimpleNamespace(detect_only=False, prefetch=False, no_phone=True, keep_server=False)
         steps = Mock()
@@ -1448,6 +1448,24 @@ class StopReportTests(unittest.TestCase):
                          [a.signal.SIGINT, a.signal.SIGTERM])
         steps.say.assert_called_once_with(a.NO_PHONE_READY)
 
+    def test_no_phone_logs_adopted_server_identity(self):
+        args = SimpleNamespace(detect_only=False, prefetch=False, no_phone=True, keep_server=False)
+        server = SimpleNamespace(alias="g1", process=SimpleNamespace(pid=102), port=38620)
+        rt = a.Runtime()
+        rt.servers.append(server)
+        rt.launches[server.port] = {"alias": server.alias}
+        stop = Mock()
+        stop.wait.side_effect = lambda: rt._watch_event({"port": server.port, "status": "restarted"})
+        with patch.object(a, "install_term_handler"), patch.object(a, "plan", return_value={"gpu": {}}), \
+             patch.object(a, "start_runtime", return_value=rt), patch.object(rt, "stop"), \
+             patch.object(a.threading, "Event", return_value=stop), patch.object(a.signal, "signal"), \
+             patch.object(a, "say") as say:
+            self.assertEqual(a.run(args), 0)
+        self.assertEqual([entry.args[0] for entry in say.call_args_list],
+                         [a.NO_PHONE_READY, "Model server restarted on port 38620 (PID 102)."])
+
+
+class StopReportTests(unittest.TestCase):
     def test_owned_server_stop_failure_changes_the_exit_code(self):
         import opos_gpu_link as link
 

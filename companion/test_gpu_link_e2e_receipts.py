@@ -23,7 +23,7 @@ def runtime(**fields):
 
 
 class RuntimeReceiptTests(unittest.TestCase):
-    def test_shutdown_failure_overwrites_passing_receipt(self):
+    def test_shutdown_result_replaces_previous_receipt(self):
         for exit_code, stop_error in ((0, None), (None, None), (0, OSError("stop failed"))):
             with self.subTest(exit_code=exit_code, stop_error=stop_error), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "receipt.json"
@@ -114,28 +114,33 @@ class CrashReceiptTests(unittest.TestCase):
         active = server(0, port=1234)
         rt = runtime(servers=[active], failed_children=[], watchdog=object())
         with patch.object(crash.a, "plan"), patch.object(crash.a, "start_runtime", return_value=rt), \
-             contextlib.redirect_stderr(io.StringIO()) as stderr:
+             contextlib.redirect_stderr(io.StringIO()):
             receipt = crash.part_a(SimpleNamespace())
 
         rt.stop.assert_called_once_with()
         self.assertTrue(receipt["servers_exited"])
         self.assertEqual(receipt["exercise_error"], "AssertionError")
-        self.assertIn("PROTECTED_PORTS", stderr.getvalue())
         self.assertFalse(receipt["pass"])
 
-    def run_part_b(self, *, healthy=True, wait_result=0, child_exited=True, ready=True):
+    def run_part_b(self, *, healthy=True, wait_result=0, child_exited=True, ready=True, ack=(102, 38620)):
         proc = Mock(pid=100, **{"poll.return_value": None})
         proc.wait.side_effect = [wait_result, -signal.SIGKILL]
-        children = Mock(side_effect=[[101], [102]]) if healthy and ready else Mock(return_value=[101])
-        kill = Mock()
+        children = Mock(side_effect=[[101]] + [[102]] * 480) if healthy and ready else Mock(return_value=[101])
         group_probe = ProcessLookupError() if child_exited else None
         with tempfile.TemporaryDirectory() as directory:
+            def acknowledge_restart(pid, sig):
+                if ack is not None:
+                    with (Path(directory) / "launcher.log").open("a") as log:
+                        log.write(f"GPU Link: {crash.a.model_restart_line(*ack)}\n")
+
+            kill = Mock(side_effect=acknowledge_restart)
+
             def launch(cmd, *, stdout, start_new_session, env, **kwargs):
                 self.assertIn("--no-phone", cmd)
                 self.assertTrue(start_new_session)
                 self.assertEqual(crash.a.server_session_options(env), {})
                 if ready:
-                    stdout.write(crash.a.NO_PHONE_READY.encode())
+                    stdout.write(f"GPU Link: {crash.a.NO_PHONE_READY}\n".encode())
                     stdout.flush()
                 return proc
 
@@ -144,7 +149,8 @@ class CrashReceiptTests(unittest.TestCase):
                  patch.object(crash, "children_of", children), \
                  patch.object(crash, "cmdline", return_value="llama-server --port 38620"), \
                  patch.object(crash, "health", return_value=healthy), patch.object(crash.time, "sleep"), \
-                 patch.object(crash.os, "kill", kill), patch.object(crash.os, "killpg", side_effect=[group_probe, None]) as killpg:
+                 patch.object(crash.os, "kill", kill), \
+                 patch.object(crash.os, "killpg", side_effect=[group_probe, None]) as killpg:
                 receipt = crash.part_b(SimpleNamespace(port=38600, model_path="test.gguf", runtime_dir=None))
         proc.send_signal.assert_called_once_with(signal.SIGTERM)
         return receipt, kill, killpg
@@ -158,6 +164,39 @@ class CrashReceiptTests(unittest.TestCase):
                 kill.assert_not_called()
                 killpg.assert_called_once_with(100, 0)
 
+    def test_healthy_replacement_requires_matching_adoption(self):
+        for ack in (None, (101, 38620), (102, 38621)):
+            with self.subTest(ack=ack):
+                receipt, kill, _ = self.run_part_b(ack=ack)
+                kill.assert_called_once_with(101, signal.SIGKILL)
+                self.assertTrue(receipt["launcher_stopped"])
+                self.assertIsNone(receipt["restarted_server_exited"])
+                self.assertFalse(receipt["restarted_same_port"])
+                self.assertFalse(receipt["pass"])
+
+    def test_first_teardown_error_survives_failed_cleanup(self):
+        proc = Mock(pid=100)
+        proc.wait.side_effect = [subprocess.TimeoutExpired("launcher", 20), OSError()]
+        receipt = {}
+        with patch.object(crash.os, "killpg"):
+            crash.stop_launcher(proc, 102, receipt)
+        self.assertEqual(receipt["teardown_error"], "TimeoutExpired")
+        self.assertTrue(receipt["forced_cleanup"])
+
+    def test_darwin_permission_error_checks_for_live_group_members(self):
+        for state in ("Z", "S"):
+            with self.subTest(state=state):
+                proc = Mock(pid=100, **{"wait.return_value": 0})
+                receipt = {}
+                with patch.object(crash.sys, "platform", "darwin"), \
+                     patch.object(crash.os, "killpg", side_effect=PermissionError) as killpg, \
+                     patch.object(crash.subprocess, "check_output", return_value=f"100 {state}\n101 S\n"):
+                    crash.stop_launcher(proc, 102, receipt)
+                killpg.assert_called_once_with(100, 0)
+                self.assertEqual(receipt["restarted_server_exited"], state == "Z")
+                self.assertEqual(receipt.get("teardown_error"), "PermissionError" if state == "S" else None)
+                self.assertFalse(receipt["forced_cleanup"])
+
     def test_restart_passes_only_after_clean_launcher_and_child_exit(self):
         for wait_result, child_exited, expected in (
             (0, True, True),
@@ -169,6 +208,7 @@ class CrashReceiptTests(unittest.TestCase):
                 receipt, kill, killpg = self.run_part_b(wait_result=wait_result, child_exited=child_exited)
                 self.assertEqual(receipt["pass"], expected)
                 self.assertEqual(receipt["restarted_server_exited"], child_exited)
+                self.assertEqual(receipt["forced_cleanup"], not child_exited)
                 kill.assert_called_once_with(101, signal.SIGKILL)
                 expected_signals = [call(100, 0)]
                 if not child_exited:

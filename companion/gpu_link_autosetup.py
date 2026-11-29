@@ -94,6 +94,10 @@ SKIP_GGUF = re.compile(r"(mmproj|embed|rerank|vocab|clip|whisper|-0000[2-9]-of-|
 CODER = re.compile(r"(coder|codestral|codegemma|codellama|starcoder|devstral|[-_.]code[-_.]|math|prover)", re.I)
 
 
+def model_restart_line(pid: int, port: int) -> str:
+    return f"Model server restarted on port {port} (PID {pid})."
+
+
 def say(message: str) -> None:
     print("GPU Link: " + message, flush=True)
 
@@ -3290,6 +3294,15 @@ def run(args) -> int:
             stop = threading.Event()
             for sig in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(sig, lambda *_: stop.set())
+
+            def log_restart(event):
+                if event["status"] == "restarted":
+                    for server in rt.servers:
+                        if server.alias == event["lane"]:
+                            say(model_restart_line(server.process.pid, server.port))
+                            break
+
+            rt.listen(log_restart)
             say(NO_PHONE_READY)
             stop.wait()
             code = 0

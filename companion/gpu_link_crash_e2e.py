@@ -6,7 +6,8 @@ Part A (in-process, same Runtime + watchdog supervisor thread the launcher start
 and check that (1) the stream fails visibly, (2) the watchdog restarts the same slot on the same port, (3) the
 restarted server answers a resumed request that starts with the saved partial text, (4) nothing else changed.
 Part B (subprocess): run the real launcher `gpu_link_autosetup.py --no-phone --own-server --strict-ports`, SIGKILL only
-its direct llama-server child, and check that the launcher itself restarts it on the same port.
+its direct llama-server child, and require the launcher to confirm the watchdog adopted the replacement on the
+same port. Then require the launcher to exit with code 0 and its process group to have no live members before forced cleanup.
 Only PIDs this script's own runtime/launcher spawned are ever signalled; protected ports and PIDs are refused.
 Usage: python3 gpu_link_crash_e2e.py --model-path GGUF --port 38600 --receipt out.json [--runtime-dir D]
 """
@@ -132,22 +133,43 @@ def part_a(args) -> dict:
     return out
 
 
+def launcher_group_stopped(pgid):
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        if sys.platform != "darwin":
+            raise
+        listing = subprocess.check_output(["ps", "-axo", "pgid=,state="], text=True, timeout=5)
+        for group, state in (line.split() for line in listing.splitlines()):
+            if group == str(pgid) and not state.startswith("Z"):
+                raise
+        return True
+    return False
+
+
 def stop_launcher(proc, restarted_pid, out):
     out["launcher_stopped"] = False
-    out["restarted_server_exited"] = False
+    out["restarted_server_exited"] = None if restarted_pid is None else False
+    out["forced_cleanup"] = False
     try:
         proc.send_signal(signal.SIGTERM)
         out["launcher_stopped"] = proc.wait(20) == 0
     except (OSError, subprocess.TimeoutExpired) as error:
         out["teardown_error"] = type(error).__name__
     try:
-        os.killpg(proc.pid, 0)
+        if launcher_group_stopped(proc.pid):
+            if restarted_pid is not None:
+                out["restarted_server_exited"] = True
+            return
         os.killpg(proc.pid, signal.SIGKILL)
+        out["forced_cleanup"] = True
         proc.wait(5)
     except ProcessLookupError:
-        out["restarted_server_exited"] = restarted_pid is not None
-    except (OSError, subprocess.TimeoutExpired) as error:
-        out["teardown_error"] = type(error).__name__
+        pass
+    except (OSError, subprocess.SubprocessError) as error:
+        out.setdefault("teardown_error", type(error).__name__)
 
 
 def part_b(args) -> dict:
@@ -185,8 +207,10 @@ def part_b(args) -> dict:
             t0 = time.monotonic()
             for _ in range(480):
                 kids = [k for k in children_of(proc.pid) if "llama-server" in cmdline(k) and k != kid]
-                if kids and health(port):
-                    new = kids[0]
+                lines = log.read_text("utf-8", "replace").splitlines()
+                adopted = next((pid for pid in kids if f"GPU Link: {a.model_restart_line(pid, port)}" in lines), None)
+                if adopted is not None and health(port):
+                    new = adopted
                     break
                 time.sleep(0.5)
             out["server_pid_after"] = new
