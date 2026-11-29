@@ -11,6 +11,7 @@ public final class PausedChipTest {
             UiPalette palette = new UiPalette(theme);
             pauseAndResume(palette, "g1", "Computer GPU · PAUSED");
             pauseAndResume(palette, "m1", "PHONE · PAUSED");
+            pauseOverPlainDrawable(palette);
         }
         System.out.println("PausedChipTest: OK");
     }
@@ -47,6 +48,28 @@ public final class PausedChipTest {
         }
         if (kicker.getTag(R.id.paused_chip + 1) != unrelatedTag) {
             throw new AssertionError("Unrelated keyed tag changed");
+        }
+    }
+
+    private static void pauseOverPlainDrawable(UiPalette palette) {
+        TextView view = new TextView();
+        Drawable plain = new Drawable();
+        int inset = Space.S;
+        int ink = UiPalette.argb(palette.ink());
+        view.setBackground(plain);
+        view.setPadding(inset, Space.XS, inset, Space.XS);
+        view.setText(CoverScreenPolicy.kicker("g1", "paused"));
+
+        PausedChip.apply(view, palette, inset);
+        PausedChip.apply(view, palette, inset);
+        expectStyle("plain drawable paused", view, UiPalette.argb(palette.paper()), ink,
+                2 * inset, Space.XS);
+
+        view.setText(CoverScreenPolicy.kicker("g1", "answering"));
+        PausedChip.apply(view, palette, inset);
+        if (view.getBackground() != plain || view.getPaddingLeft() != inset
+                || view.getPaddingRight() != inset) {
+            throw new AssertionError("Resume must restore the plain drawable and padding");
         }
     }
 
