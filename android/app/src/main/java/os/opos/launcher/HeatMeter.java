@@ -2,8 +2,8 @@ package os.opos.launcher;
 
 /**
  * The phone heat meter in the masthead, from Android's thermal status (PowerManager 0..6:
- * none, light, moderate, severe, critical, emergency, shutdown). Host-testable; no Android
- * types. Cool (0–1) and warm (2) use ink; hot (3–6) uses error red.
+ * none, light, moderate, severe, critical, emergency, shutdown).
+ * Cool (0–1) and warm (2) use ink; hot (3–6) uses error red.
  */
 final class HeatMeter {
     private HeatMeter() {}
@@ -28,18 +28,14 @@ final class HeatMeter {
         return compact ? R.string.heat_label_compact : R.string.heat_label;
     }
 
-    /**
-     * The heat word for a status from {@code words}, ordered cool, warm, hot, very hot,
-     * too hot. Unknown: "".
-     */
-    static String word(int status, String[] words) {
+    static int word(int status) {
         switch (status) {
-            case 0: case 1: return words[0];
-            case 2: return words[1];
-            case 3: return words[2];
-            case 4: return words[3];
-            case 5: case 6: return words[4];
-            default: return "";
+            case 0: case 1: return R.string.heat_cool;
+            case 2: return R.string.heat_warm;
+            case 3: return R.string.heat_hot;
+            case 4: return R.string.heat_very_hot;
+            case 5: case 6: return R.string.heat_too_hot;
+            default: return 0;
         }
     }
 }

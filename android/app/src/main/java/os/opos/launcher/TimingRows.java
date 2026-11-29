@@ -7,10 +7,10 @@ import java.util.List;
  * Splits the TONIGHT timing text ("PC\u00a03.3\u00a0s" per line) into a label column and
  * a value column, so the card can show an aligned two-column list with tabular numbers.
  */
-final class TonightRows {
+final class TimingRows {
     private static final char NBSP = '\u00a0';
 
-    private TonightRows() {}
+    private TimingRows() {}
 
     static final class Row {
         final String label;
@@ -53,9 +53,34 @@ final class TonightRows {
         return matches;
     }
 
-    /** The lane state owns the row color; a timing value cannot turn a Stop into an error. */
+    /** An included lane's row is one TalkBack stop that reads its description. */
+    static boolean focusable(NewspaperSummary.Lane lane) {
+        return lane != null && lane.included;
+    }
+
+    /** A focusable row shows its words bar once any lane has words. */
+    static boolean hasBar(NewspaperSummary.Lane lane, int maxWords) {
+        return focusable(lane) && maxWords > 0;
+    }
+
+    /**
+     * The views the rows need, one letter per row: n note, l line, f focusable line and its
+     * words bar view, hidden until a lane has words.
+     */
+    static String shape(List<Row> rows, List<NewspaperSummary.Lane> rowLanes) {
+        StringBuilder shape = new StringBuilder(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            shape.append(rows.get(i).note() ? 'n' : focusable(rowLanes.get(i)) ? 'f' : 'l');
+        }
+        return shape.toString();
+    }
+
+    /**
+     * The lane state owns the row color; a timing value cannot turn a Stop into an error.
+     * Without a lane only the value counts, so a model name cannot color its row.
+     */
     static UiPalette.Tone tone(Row row, NewspaperSummary.Lane lane) {
-        return UiPalette.tone(lane == null ? row.label + " " + row.value : lane.state);
+        return UiPalette.tone(lane == null ? row.value : lane.state);
     }
 
     private static Row parseLine(String line) {

@@ -61,8 +61,7 @@ public final class DeviceLayoutPolicyTest {
                 DeviceLayoutPolicy.phoneName(" Galaxy Z Flip 6 ", "SM-F741U", "Phone"));
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("", "SM-F741U", "Phone"));
         eq("Pixel", DeviceLayoutPolicy.phoneName("", "Pixel", "Phone"));
-        eq("Phone", DeviceLayoutPolicy.phoneName(null, null, "Phone"));
-        eq("Phone", TestStrings.string("device_phone_name"));
+        eq("Phone", DeviceLayoutPolicy.phoneName(null, null, TestStrings.string("device_phone_name")));
         DeviceLayoutPolicy.LinkState[] states = {
             DeviceLayoutPolicy.LinkState.CONNECTED, DeviceLayoutPolicy.LinkState.CABLE_OUT,
             DeviceLayoutPolicy.LinkState.PAUSED, DeviceLayoutPolicy.LinkState.ERROR,

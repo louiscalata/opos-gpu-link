@@ -28,5 +28,10 @@ final class R {
         static final int settings_design_lab_belts = 23;
         static final int heat_label = 24;
         static final int heat_label_compact = 25;
+        static final int heat_cool = 26;
+        static final int heat_warm = 27;
+        static final int heat_hot = 28;
+        static final int heat_very_hot = 29;
+        static final int heat_too_hot = 30;
     }
 }

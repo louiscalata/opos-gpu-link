@@ -315,6 +315,7 @@ final class AnswerMarkdownParser {
             return;
         }
         int i = from;
+        int unclosed = 0;
         while (i < end) {
             char ch = line.charAt(i);
             if (ch == '\\' && i + 1 < end && escapable(line.charAt(i + 1))) {
@@ -346,11 +347,20 @@ final class AnswerMarkdownParser {
                 continue;
             }
 
-            int close = findClose(line, marker, i + marker.length(), end);
+            // An unmatched backtick ends the text findClose skipped as code, so earlier
+            // failed searches no longer hold after one.
+            int close = (unclosed & (1 << kind)) != 0
+                    ? -1 : findClose(line, marker, i + marker.length(), end);
             if (close < 0) {
-                // A streaming answer may not have received its closing marker yet.
-                text.append(line, i, end);
-                return;
+                unclosed = kind == CODE ? 0 : unclosed | (1 << kind);
+                text.append(marker);
+                i += marker.length();
+                continue;
+            }
+            if (kind == CODE && close == i + 1) {
+                text.append("``");
+                i += 2;
+                continue;
             }
             int start = text.length();
             if (kind == CODE) {

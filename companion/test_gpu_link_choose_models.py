@@ -2,7 +2,6 @@
 """choose_models scan roots and offline local-over-catalog fallback."""
 from __future__ import annotations
 
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -95,6 +94,20 @@ class ChooseModelsOffline(unittest.TestCase):
         self.assertEqual(model["choice"], "local")
         self.assertEqual(model["name"], "LFM3-1.7B-Q8_0.gguf")
         self.assertEqual(model["local_found"], 1)
+
+    def test_offline_extras_use_only_local_files(self):
+        local = [
+            {"path": "/extra/gemma-3-4b.gguf", "name": "gemma-3-4b.gguf",
+             "size_mb": 2375, "maker": "Google"},
+            {"path": "/extra/lfm2-1.2b.gguf", "name": "lfm2-1.2b.gguf",
+             "size_mb": 700, "maker": "Liquid AI"},
+        ]
+        args = _args(offline=True, no_download=True, no_extras=False, extras=2)
+        with patch.object(a, "scan_roots", return_value=[Path("/extra")]), \
+                patch.object(a, "scan_local_ggufs", return_value=local):
+            _, extras = a.choose_models(args, _gpu(12000), None)
+        self.assertEqual([(extra["choice"], extra.get("path")) for extra in extras],
+                         [("local", local[1]["path"])])
 
     def test_no_download_alone_still_prefers_much_bigger_catalog(self):
         # --no-download refuses the fetch later; only --offline changes the pick.

@@ -16,13 +16,11 @@
     <string name="device_band_error">%1$s and %2$s: connection error</string>
     <string name="device_computer_kicker">COMPUTER</string>
     <string name="device_computer_name">Computer</string>
-    <string-array name="heat_words">
-        <item>cool</item>
-        <item>warm</item>
-        <item>hot</item>
-        <item>very hot</item>
-        <item>too hot</item>
-    </string-array>
+    <string name="heat_cool">cool</string>
+    <string name="heat_warm">warm</string>
+    <string name="heat_hot">hot</string>
+    <string name="heat_very_hot">very hot</string>
+    <string name="heat_too_hot">too hot</string>
     <string name="heat_label">● Phone %1$s</string>
     <string name="heat_label_compact">● %1$s</string>
     <string name="heat_description">Phone is %1$s</string>

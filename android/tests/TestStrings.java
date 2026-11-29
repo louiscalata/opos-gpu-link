@@ -21,19 +21,6 @@ final class TestStrings {
         throw new AssertionError("Missing string: " + name);
     }
 
-    static String[] array(String name) throws Exception {
-        NodeList arrays = document().getElementsByTagName("string-array");
-        for (int i = 0; i < arrays.getLength(); i++) {
-            Element element = (Element) arrays.item(i);
-            if (!name.equals(element.getAttribute("name"))) continue;
-            NodeList items = element.getElementsByTagName("item");
-            String[] values = new String[items.getLength()];
-            for (int j = 0; j < values.length; j++) values[j] = items.item(j).getTextContent();
-            return values;
-        }
-        throw new AssertionError("Missing string-array: " + name);
-    }
-
     private static Document document() throws Exception {
         if (document == null) {
             document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
