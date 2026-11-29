@@ -66,6 +66,7 @@ LAUNCH_PORT_SPAN = 10
 MAX_LAUNCH_START_PORT = 65536 - LAUNCH_PORT_SPAN
 LLAMA_TAG = pins.LLAMA_TAG
 GITHUB_RELEASE = "https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{name}"
+NO_PHONE_READY = "Models ready. Phone link is off. Press Ctrl-C to stop."
 KEY_ENV = "OPOS_GPU_LINK_SERVER_KEY"
 OFFLINE_ENV = "OPOS_GPU_LINK_OFFLINE"  # 1/true/yes/on: refuse downloads (show-day / --offline)
 GPU_ENV = "OPOS_GPU_LINK_GPU"  # auto | nvidia | amd | intel | cpu: which GPU vendor to use (hides the others)
@@ -3286,10 +3287,10 @@ def run(args) -> int:
             say(info["gpu"]["note"])
         rt = start_runtime(args, info)
         if args.no_phone:
-            say("Models ready. Phone link is off. Press Ctrl-C to stop.")
             stop = threading.Event()
             for sig in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(sig, lambda *_: stop.set())
+            say(NO_PHONE_READY)
             stop.wait()
             code = 0
         else:
