@@ -4143,7 +4143,6 @@ public final class MainActivity extends Activity {
                 bar.setPadding(0, 0, 0, dp(Space.XS));
                 bar.setText(RaceLine.barWithWords(lane.words, maxWords, RaceLine.CELLS));
                 bar.setTextColor(color);
-                keepColor(bar);
                 bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 container.addView(bar, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,

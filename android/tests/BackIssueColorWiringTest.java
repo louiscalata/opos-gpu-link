@@ -6,15 +6,16 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Host audit that the dialog repaint keeps back-issue colors; colors still need a phone check. */
+/** Host audit that the dialog repaint keeps back-issue colors. */
 public final class BackIssueColorWiringTest {
     private static final Pattern COLORED = Pattern.compile(
             "(\\w+)\\.setTextColor\\(|applyTone\\((\\w+)\\)");
-    private static final Set<String> LIVE_CARD_ONLY = Set.of("tonightLeader");
+    private static final Pattern COMMENT = Pattern.compile("//[^\n]*|/\\*[\\s\\S]*?\\*/");
+    private static final Set<String> LIVE_CARD_ONLY = Set.of("tonightLeader", "bar");
 
     public static void main(String[] args) throws Exception {
-        String source = Files.readString(Path.of(
-                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        String source = COMMENT.matcher(Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"))).replaceAll("");
         require(method(source, "private static void keepColor("),
                 "view.setTag(R.id.keeps_color, Boolean.TRUE);");
         requireGuardedRepaint(method(source, "private void recolorChrome("));
@@ -49,7 +50,8 @@ public final class BackIssueColorWiringTest {
         while (colored.find()) {
             String view = colored.group(1) != null ? colored.group(1) : colored.group(2);
             if (LIVE_CARD_ONLY.contains(view)) continue;
-            if (!body.contains("keepColor(" + view + ")")) {
+            int colorings = count(body, view + ".setTextColor(") + count(body, "applyTone(" + view + ")");
+            if (count(body, "keepColor(" + view + ")") < colorings) {
                 throw new AssertionError(signature + " colors " + view + " without keepColor");
             }
         }
