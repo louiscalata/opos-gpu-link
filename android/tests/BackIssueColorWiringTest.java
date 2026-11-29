@@ -11,7 +11,7 @@ public final class BackIssueColorWiringTest {
     private static final Pattern COLORED = Pattern.compile(
             "(\\w+)\\.setTextColor\\(|applyTone\\((\\w+)\\)");
     private static final Pattern COMMENT = Pattern.compile("//[^\n]*|/\\*[\\s\\S]*?\\*/");
-    private static final Set<String> LIVE_CARD_ONLY = Set.of("tonightLeader", "bar");
+    private static final Set<String> LIVE_CARD_ONLY = Set.of("timingLeader", "bar");
 
     public static void main(String[] args) throws Exception {
         String source = COMMENT.matcher(Files.readString(Path.of(
@@ -22,7 +22,7 @@ public final class BackIssueColorWiringTest {
         for (String signature : new String[]{
                 "private void showBackIssue(", "private LinearLayout savedArticle(",
                 "private void addThenVersusNow(", "private LinearLayout thenNowCard(",
-                "private LinearLayout thenNowBlock(", "private void fillTonightRows("}) {
+                "private LinearLayout thenNowBlock(", "private void fillTimingRows("}) {
             requireColoredViewsKept(signature, method(source, signature));
         }
         System.out.println("BackIssueColorWiringTest: OK");
