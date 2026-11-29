@@ -2435,9 +2435,8 @@ def choose_models(args, gpu, profile):
         local = profile_local_ok(profile, local)  # --model-path still lets you pick anything
     max_mb = None if args.budget_mb is not None else DEMO_MAX_MB
     catalog = profile_catalog(profile, "main")
-    # Offline / --no-download cannot fetch the catalog. If any scanned local exists,
-    # pass an empty catalog so pick_model will not prefer a download over that file.
-    if _offline_choice(args) and local:
+    offline = _offline_choice(args)
+    if offline and local:
         catalog = ()
     choice, entry = pick_model(gpu["budget_mb"], local, catalog=catalog,
                                prefer=args.model_path, max_mb=max_mb)
@@ -2448,8 +2447,8 @@ def choose_models(args, gpu, profile):
     extras = []
     if gpu["backend"] != "cpu" and not args.no_extras:
         left = gpu["budget_mb"] - need_mb(entry["size_mb"])
-        for extra in pick_extras(left, model, local, catalog=profile_catalog(profile, "extra"),
-                                 limit=args.extras):
+        extra_catalog = () if offline else profile_catalog(profile, "extra")
+        for extra in pick_extras(left, model, local, catalog=extra_catalog, limit=args.extras):
             extras.append({k: extra[k] for k in extra if k in keep + ("choice",)} |
                           {"need_mb": need_mb(extra["size_mb"])})
     return model, extras
