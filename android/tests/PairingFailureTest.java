@@ -5,28 +5,47 @@ public final class PairingFailureTest {
         PairingFailure failure = new PairingFailure();
         check(failure.errorLine(""), "");
 
-        failure.ended(false, false, "", "Pairing expired");
+        failure.ended(false, "", "Pairing expired");
         check(failure.errorLine(""), "Pairing expired");
-        failure.ended(false, false, "", "");
+        failure.ended(false, "", "");
         check(failure.errorLine(""), "Pairing expired");
         check(failure.errorLine("Checking the answer"), "Checking the answer");
-        check(failure.errorLine(""), "Pairing expired");
-        check(failure.retryErrorLine(""), "Pairing expired");
-        check(failure.retryErrorLine("Retry failed"), "Pairing expired");
+        check(failure.errorLine("Checking the answer", "Retry failed"), "Checking the answer");
+        check(failure.errorLine("No answer appeared", "Retry failed"), "No answer appeared");
+        check(failure.errorLine("", ""), "Pairing expired");
+        check(failure.errorLine("", "Retry failed"), "Pairing expired");
 
-        failure.ended(false, false, "Code did not match", "Pairing expired");
-        check(failure.errorLine(""), "Code did not match");
         failure.clear();
-        check(failure.retryErrorLine(""), "");
-        check(failure.retryErrorLine("Retry failed"), "Retry failed");
+        check(failure.errorLine("", "Retry failed"), "Retry failed");
 
-        String expiry = PairingPrompt.lapsed(1, 3000, true) ? "Pairing expired" : "";
-        failure.ended(true, true, "Could not confirm pairing", expiry);
+        check(PairingPrompt.oldRequest("That request is no longer waiting."));
+        check(PairingPrompt.lapsed(1, 0));
+        failure.ended(false, "Code did not match or timed out", "Pairing expired");
+        check(failure.errorLine(""), "Code did not match or timed out");
+        failure.ended(false, "", "");
+        check(failure.errorLine(""), "Code did not match or timed out");
+
+        failure.clear();
+        failure.ended(false, "Code did not match", "Pairing expired");
+        check(failure.errorLine(""), "Code did not match");
+
+        failure.clear();
+        failure.responseLost(true);
+        failure.ended(false, "Could not confirm", "");
+        check(failure.errorLine(""), "Could not confirm");
+        failure.ended(true, "", "");
         check(failure.errorLine(""), "");
-        failure.ended(true, false, "Could not confirm pairing", expiry);
-        check(failure.errorLine(""), "Could not confirm pairing");
-        failure.ended(false, true, "Could not confirm pairing", expiry);
-        check(failure.errorLine(""), "Could not confirm pairing");
+
+        failure.responseLost(false);
+        failure.ended(false, "Could not confirm", "");
+        check(failure.errorLine(""), "");
+
+        failure.responseLost(true);
+        failure.ended(false, "Could not confirm", "");
+        failure.clear();
+        failure.ended(true, "", "");
+        check(failure.errorLine(""), "");
+
         System.out.println("PairingFailureTest: OK");
     }
 
@@ -34,5 +53,9 @@ public final class PairingFailureTest {
         if (!expected.equals(actual)) {
             throw new AssertionError("Expected \"" + expected + "\" but got \"" + actual + "\"");
         }
+    }
+
+    private static void check(boolean value) {
+        if (!value) throw new AssertionError();
     }
 }
