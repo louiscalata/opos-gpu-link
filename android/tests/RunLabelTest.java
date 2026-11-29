@@ -12,21 +12,32 @@ public final class RunLabelTest {
     public static void main(String[] args) throws Exception {
         String strings = Files.readString(Path.of("app/src/main/res/values/strings.xml"));
         equal("THIS RUN", string(strings, "run_label"));
-        if (strings.toLowerCase(Locale.ROOT).contains("tonight")) {
-            throw new AssertionError("strings.xml still says TONIGHT");
+        try (Stream<Path> files = Files.walk(Path.of("app/src/main/res"))) {
+            for (Path f : files.filter(f -> f.toString().endsWith(".xml")).toList()) {
+                if (Files.readString(f).toLowerCase(Locale.ROOT).contains("tonight")) {
+                    throw new AssertionError(f + " still says \"tonight\"");
+                }
+            }
         }
 
         String activity = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        equal(2, count(activity,
-                "\\w+Kicker = labelText\\(getString\\(R\\.string\\.run_label\\)\\)"));
-        equal(1, count(activity, "timingCard\\.addView\\(tonightKicker\\)"));
-        equal(1, count(activity, "timing\\.addView\\(timingKicker\\)"));
+        Matcher kickers = Pattern.compile(
+                "(\\w+Kicker) = labelText\\(getString\\(R\\.string\\.run_label\\)\\)")
+                .matcher(activity);
+        int cards = 0;
+        while (kickers.find()) {
+            String kicker = kickers.group(1);
+            equal(1, count(activity, "\\w+\\.addView\\(" + kicker + "\\)"));
+            equal(0, count(activity, "\\b" + kicker + "\\.setText\\("));
+            cards++;
+        }
+        equal(2, cards);
 
         StringBuilder code = new StringBuilder();
         try (Stream<Path> files = Files.walk(Path.of("app/src/main/java"))) {
             for (Path f : files.filter(f -> f.toString().endsWith(".java")).toList()) {
-                code.append(Files.readString(f));
+                code.append(Files.readString(f).replaceAll("(?s)/\\*.*?\\*/|//[^\\n]*", ""));
             }
         }
         int uses = count(code.toString(), "R\\.string\\.run_waiting\\b");
