@@ -516,8 +516,11 @@ public final class MainActivity extends Activity {
             setMainStatus(getString(R.string.checking_connection));
             renderLinkBanner(false, hasVisiblePcWork());
             updateButtons();
-            int[] page = state == null ? null : state.getIntArray("page_anchor");
-            if (page != null) restorePageAnchor(new PageAnchor(page[0], page[1], page[2], new int[0]));
+            View card = pageCard(state.getString("page_card"));
+            if (card != null) {
+                restorePageAnchor(new PageAnchor(state.getInt("page_scroll"), card,
+                        state.getInt("page_card_top")));
+            }
             foldRestored = true;
         } else {
             showWaiting();
@@ -2060,7 +2063,9 @@ public final class MainActivity extends Activity {
         state.putBoolean("compose_focus", composeFocus.editing());
         PageAnchor page = capturePageAnchor();
         if (page != null && page.scrollY > 0) {
-            state.putIntArray("page_anchor", new int[]{page.scrollY, page.index, page.anchorTop});
+            state.putString("page_card", pageCardKey(page.card));
+            state.putInt("page_scroll", page.scrollY);
+            state.putInt("page_card_top", page.anchorTop);
         }
         super.onSaveInstanceState(state);
     }
@@ -3121,15 +3126,13 @@ public final class MainActivity extends Activity {
 
     private static final class PageAnchor {
         final int scrollY;
-        final int index;
+        final View card;
         final int anchorTop;
-        final int[] tops;
 
-        PageAnchor(int scrollY, int index, int anchorTop, int[] tops) {
+        PageAnchor(int scrollY, View card, int anchorTop) {
             this.scrollY = scrollY;
-            this.index = index;
+            this.card = card;
             this.anchorTop = anchorTop;
-            this.tops = tops;
         }
     }
 
@@ -3144,7 +3147,7 @@ public final class MainActivity extends Activity {
         return y;
     }
 
-    private int[] pageCardEdges(boolean bottoms) {
+    private List<View> pageCards() {
         java.util.ArrayList<View> cards = new java.util.ArrayList<>();
         for (String pane : paneOrder) {
             PaneViews article = paneViews.get(pane);
@@ -3154,31 +3157,42 @@ public final class MainActivity extends Activity {
         if (notesCard != null && notesCard.getParent() != null) cards.add(notesCard);
         if (summaryCard != null && summaryCard.getParent() != null) cards.add(summaryCard);
         cards.sort((left, right) -> Integer.compare(yInScrollContent(left), yInScrollContent(right)));
-        int[] edges = new int[cards.size()];
-        for (int i = 0; i < cards.size(); i++) {
-            View card = cards.get(i);
-            int top = yInScrollContent(card);
-            edges[i] = bottoms ? top + card.getHeight() : top;
+        return cards;
+    }
+
+    private String pageCardKey(View card) {
+        for (Map.Entry<String, PaneViews> entry : paneViews.entrySet()) {
+            if (entry.getValue().card == card) return entry.getKey();
         }
-        return edges;
+        return card == timingCard ? "timing" : card == notesCard ? "notes" : "summary";
+    }
+
+    private View pageCard(String key) {
+        PaneViews article = paneViews.get(key);
+        return article != null ? article.card
+                : "timing".equals(key) ? timingCard
+                : "notes".equals(key) ? notesCard
+                : "summary".equals(key) ? summaryCard : null;
     }
 
     private PageAnchor capturePageAnchor() {
         if (resultsScroll == null) return null;
-        int[] bottoms = pageCardEdges(true);
-        int[] tops = pageCardEdges(false);
+        List<View> cards = pageCards();
+        if (cards.isEmpty()) return null;
+        int[] bottoms = new int[cards.size()];
+        for (int i = 0; i < bottoms.length; i++) {
+            bottoms[i] = yInScrollContent(cards.get(i)) + cards.get(i).getHeight();
+        }
         int scrollY = resultsScroll.getScrollY();
-        int index = PageScrollAnchor.pickAnchorIndex(scrollY, bottoms);
-        int anchorTop = (index >= 0 && index < tops.length) ? tops[index] : 0;
-        return new PageAnchor(scrollY, index, anchorTop, tops);
+        View card = cards.get(PageScrollAnchor.pickAnchorIndex(scrollY, bottoms));
+        return new PageAnchor(scrollY, card, yInScrollContent(card));
     }
 
     private void restorePageAnchor(PageAnchor anchor) {
         if (anchor == null || resultsScroll == null) return;
         Runnable apply = () -> {
-            int[] newTops = pageCardEdges(false);
-            if (newTops.length == 0) return;
-            int newTop = anchor.index < newTops.length ? newTops[anchor.index] : newTops[0];
+            if (anchor.card.getParent() == null) return;
+            int newTop = yInScrollContent(anchor.card);
             View content = resultsScroll.getChildCount() > 0 ? resultsScroll.getChildAt(0) : null;
             int contentHeight = content == null ? 0 : content.getHeight();
             int max = ScrollPolicy.maxScroll(contentHeight, resultsScroll.getHeight(),

@@ -1,10 +1,10 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -72,6 +72,14 @@ public final class DeviceLayoutPolicyTest {
         eq("wrap_content", height(layout, "device_band"));
         eq("wrap_content", height(layout, "device_phone"));
         eq("wrap_content", height(layout, "device_computer"));
+        for (String id : new String[]{"device_phone_kicker", "device_phone_name", "device_link",
+                "device_computer_kicker", "device_computer_name"}) {
+            Element label = element(layout, "TextView", id);
+            for (String limit : new String[]{"android:singleLine", "android:maxLines",
+                    "android:lines", "android:ellipsize"}) {
+                eq("", label.getAttribute(limit));
+            }
+        }
 
         String activity = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
@@ -79,7 +87,8 @@ public final class DeviceLayoutPolicyTest {
                 "private void renderDeviceBand(");
         reject(mode, "setSingleLine(true)");
         reject(mode, "TruncateAt.END");
-        String style = section(activity, "private void styleDeviceBand()", "\n    }\n");
+        String style = section(activity, "private void styleDeviceBand()",
+                "private AnswerOutcome.Result currentAnswerOutcome()");
         reject(style, "palette.ok()");
         require(style, "deviceLink.setTextColor(parseHex(deviceLinkState == DeviceLayoutPolicy.LinkState.ERROR");
         require(style, "? palette.error() : palette.ink()));");
@@ -87,12 +96,14 @@ public final class DeviceLayoutPolicyTest {
     }
 
     private static String height(Document layout, String id) {
-        NodeList nodes = layout.getElementsByTagName("LinearLayout");
+        return element(layout, "LinearLayout", id).getAttribute("android:layout_height");
+    }
+
+    private static Element element(Document layout, String tag, String id) {
+        NodeList nodes = layout.getElementsByTagName(tag);
         for (int i = 0; i < nodes.getLength(); i++) {
             Element element = (Element) nodes.item(i);
-            if (("@+id/" + id).equals(element.getAttribute("android:id"))) {
-                return element.getAttribute("android:layout_height");
-            }
+            if (("@+id/" + id).equals(element.getAttribute("android:id"))) return element;
         }
         throw new AssertionError("Missing layout id: " + id);
     }

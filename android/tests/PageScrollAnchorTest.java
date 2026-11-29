@@ -41,11 +41,13 @@ public final class PageScrollAnchorTest {
         // A band bottom of 0 moves nothing.
         equal(30, PageScrollAnchor.clearOfBand(30, 0, 800));
 
-        // A rebuilt page returns to the reader's card, then clears the band.
+        // A rebuilt page returns to the reader's card by its name, not its place in the old layout.
         String activity = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        require(activity, "state.putIntArray(\"page_anchor\", new int[]{page.scrollY, page.index, page.anchorTop})");
-        require(activity, "restorePageAnchor(new PageAnchor(page[0], page[1], page[2], new int[0]))");
+        require(activity, "state.putString(\"page_card\", pageCardKey(page.card));");
+        require(activity, "View card = pageCard(state.getString(\"page_card\"));");
+        require(activity, "if (anchor.card.getParent() == null) return;");
+        reject(activity, "anchor.index");
         require(activity, "if (next != resultsScroll.getScrollY() && deviceBand != null");
         require(activity, "next = PageScrollAnchor.clearOfBand(next,");
         System.out.println("PageScrollAnchorTest: OK");
@@ -53,6 +55,10 @@ public final class PageScrollAnchorTest {
 
     private static void require(String source, String needle) {
         if (!source.contains(needle)) throw new AssertionError("Missing: " + needle);
+    }
+
+    private static void reject(String source, String needle) {
+        if (source.contains(needle)) throw new AssertionError("Unexpected: " + needle);
     }
 
     private static void equal(int expected, int actual) {
