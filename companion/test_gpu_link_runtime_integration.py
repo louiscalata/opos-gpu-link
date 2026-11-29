@@ -258,6 +258,7 @@ class RuntimeFixture(unittest.TestCase):
         with patch.object(setup.os, "name", "posix"):
             self.server.stop(quiet=True)
         self.child.send_signal.assert_called_once_with(signal.SIGTERM)
+        self.child.wait.assert_not_called()
         self.child.kill.assert_not_called()
 
     def test_shutdown_attempts_remaining_children_and_drops_key_after_error(self):

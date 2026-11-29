@@ -22,6 +22,7 @@ max-complexity = 15
 # Existing findings are scoped to exact files; new files receive all selected rules.
 # B: Review loop bindings and zip length handling before changing behavior.
 # C90: Review control flow separately before splitting complex functions.
+# E4, I: Preserve import order and module initialization in this change.
 # E7: Preserve existing statement structure, lambdas, and names for separate review.
 # F: Review unused bindings for side effects before removing them.
 # N: Review names and their callers before renaming functions, classes, or attributes.
