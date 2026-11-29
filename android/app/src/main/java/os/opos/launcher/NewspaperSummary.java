@@ -1,10 +1,15 @@
 package os.opos.launcher;
 
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.List;
+import java.util.function.ToDoubleFunction;
+import java.util.regex.Pattern;
 
 /** Local-only figures derived from the already displayed answer and elapsed time. */
 final class NewspaperSummary {
+    private static final Pattern WORDS = Pattern.compile(" · [0-9]+ words?(?= · )");
+
     private NewspaperSummary() {}
 
     static int wordCount(String text) {
@@ -162,6 +167,30 @@ final class NewspaperSummary {
         if (state.startsWith("Stopped")) return false;
         if (state.toLowerCase(Locale.US).contains("paused")) return true;
         return !ErrorCopy.errorLine(state);
+    }
+
+    /**
+     * The report as Summary dock rows that each fit {@code widthPx}: a row too wide drops its
+     * word count, and one still too wide breaks at its " · " joins, never inside a value.
+     */
+    static String dockReport(String report, float widthPx, ToDoubleFunction<String> measure) {
+        List<String> rows = new ArrayList<>();
+        for (String line : report.split("\n", -1)) {
+            if (measure.applyAsDouble(line) > widthPx) line = WORDS.matcher(line).replaceFirst("");
+            String[] parts = line.split(" · ", -1);
+            String row = parts[0];
+            for (int i = 1; i < parts.length; i++) {
+                String joined = row + " · " + parts[i];
+                if (measure.applyAsDouble(joined) <= widthPx) {
+                    row = joined;
+                } else {
+                    rows.add(row);
+                    row = parts[i];
+                }
+            }
+            rows.add(row);
+        }
+        return String.join("\n", rows);
     }
 
     static String report(List<Lane> lanes) {

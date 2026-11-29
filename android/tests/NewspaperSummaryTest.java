@@ -23,6 +23,18 @@ public final class NewspaperSummaryTest {
                                 null, false),
                         new NewspaperSummary.Lane("Granite", "answer", "Done", 7000L))));
         String report = NewspaperSummary.report(lanes);
+        // Dock rows: one character per unit of width. A row that fits stays whole; a wider lane
+        // row drops its word count; a row still too wide breaks at a " · " join, never mid-value.
+        String lane = "Nemotron 3.5 Bolt · 116 words · Done · 3.5 s";
+        equal(lane, NewspaperSummary.dockReport(lane, lane.length(), String::length));
+        equal("Nemotron 3.5 Bolt · Done · 3.5 s",
+                NewspaperSummary.dockReport(lane, 40, String::length));
+        equal("Nemotron 3.5 Bolt · Done\n3.5 s",
+                NewspaperSummary.dockReport(lane, 26, String::length));
+        equal("Fastest: Phone (1.6 s)\nSlowest: Qwen (7.0 s)\nLongest answer: MacBook (3 words)",
+                NewspaperSummary.dockReport("Fastest: Phone (1.6 s) · Slowest: Qwen (7.0 s)"
+                        + "\nLongest answer: MacBook (3 words)", 36, String::length));
+        equal("", NewspaperSummary.dockReport("", 10, String::length));
         contains(report, "MacBook · 3 words · Done · 4.8 s");
         contains(report, "Fastest: Phone (1.6 s) · Slowest: Qwen (7.0 s)");
         contains(report, "Longest answer: MacBook (3 words)");

@@ -42,7 +42,7 @@ public final class NotesSheetTest {
         equal(0, NotesSheet.contentBottomPad(36, 56, 92));
         equal(164, NotesSheet.contentBottomPad(200, 56, 92));
         equal(72, NotesSheet.summaryMaxDp(true));
-        equal(140, NotesSheet.summaryMaxDp(false));
+        equal(208, NotesSheet.summaryMaxDp(false));
         equal(104, NotesSheet.summaryMaxDp(false, true));
         equal(104, NotesSheet.summaryMaxDp(false, true, false));
         equal(140, NotesSheet.summaryMaxDp(false, true, true));
@@ -63,14 +63,15 @@ public final class NotesSheetTest {
         equal(48, NotesSheet.collapsedTabHeightPx(false, 36, 48));
         equal(72, NotesSheet.collapsedTabHeightPx(false, 72, 48));
         equal(56, NotesSheet.summaryMinDp(false));
-        // Summary body: whole lines only. Six 30 px lines (180 px) in a 100 px budget show 3.
+        // Summary body: whole lines only. Six 30 px lines (180 px) in a 100 px budget show 3;
+        // the heading counts the other 3.
         int[] lines = {30, 60, 90, 120, 150, 180};
-        equal(90, NotesSheet.summaryBodyPx(180, lines, 100));
-        equal(180, NotesSheet.summaryBodyPx(180, lines, 180));
-        equal(120, NotesSheet.summaryBodyPx(184, lines, 120));
+        equal(3, NotesSheet.summaryVisibleLines(180, lines, 100));
+        equal(6, NotesSheet.summaryVisibleLines(180, lines, 180));
+        // Only the text's bottom padding is past the budget: every line still shows whole.
+        equal(6, NotesSheet.summaryVisibleLines(184, lines, 180));
         // A budget under one line still shows the first line whole; it never cuts it.
-        equal(30, NotesSheet.summaryBodyPx(180, lines, 20));
-        equal(0, NotesSheet.summaryBodyPx(0, new int[0], 100));
+        equal(1, NotesSheet.summaryVisibleLines(180, lines, 20));
         // Louis 2026-11-28: the Notes handle and Summary were drawn over typed words. The dock
         // steps aside whenever words are typed outside it (inner and cover screens alike).
         // (c) The editor layer is showing (expanding, focused or closing): hidden and inert.

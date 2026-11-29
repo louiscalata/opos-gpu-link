@@ -218,6 +218,11 @@
     <string name="summary_label">SUMMARY</string>
     <string name="summary_cue_open">\u0020· Open</string>
     <string name="summary_cue_close">\u0020· Close</string>
+    <string name="summary_cue_more">\u0020· %1$d more</string>
+    <plurals name="summary_more_lines">
+        <item quantity="one">%1$s. %2$d more line</item>
+        <item quantity="other">%1$s. %2$d more lines</item>
+    </plurals>
     <string name="summary_empty">Ask the models to compare their answers.</string>
     <string name="tonight_label">TONIGHT</string>
     <string name="tonight_initial_time">0.0 s</string>

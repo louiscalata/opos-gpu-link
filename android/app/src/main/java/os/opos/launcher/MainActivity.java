@@ -224,6 +224,10 @@ public final class MainActivity extends Activity {
     private TextView notesTabLabel;
     private NotesSheet.State notesSheetState = NotesSheet.State.COLLAPSED;
     private boolean summaryExpanded;
+    /** The full report; the dock shows it as rows fitted to its width. */
+    private String summaryReport = "";
+    /** Dock rows below the whole lines shown, counted in the heading. */
+    private int summaryHiddenLines;
     private ValueAnimator notesSheetAnimator;
     private Choreographer.FrameCallback notesSpringCallback;
     private float notesSpringPos;
@@ -1304,10 +1308,21 @@ public final class MainActivity extends Activity {
                 for (int i = 0; i < lineBottoms.length; i++) {
                     lineBottoms[i] = summaryText.getTotalPaddingTop() + layout.getLineBottom(i);
                 }
-                setMeasuredDimension(getMeasuredWidth(), pad + NotesSheet.summaryBodyPx(
-                        summaryText.getMeasuredHeight(), lineBottoms, budget));
+                int textPx = summaryText.getMeasuredHeight();
+                int shown = NotesSheet.summaryVisibleLines(textPx, lineBottoms, budget);
+                setMeasuredDimension(getMeasuredWidth(), pad
+                        + (textPx <= budget || shown == 0 ? textPx : lineBottoms[shown - 1]));
+                int hidden = lineBottoms.length - shown;
+                if (hidden != summaryHiddenLines) {
+                    summaryHiddenLines = hidden;
+                    post(() -> setSummaryHeadingCue(summaryExpanded));
+                }
             }
         };
+        summaryText.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft) view.post(this::fitSummaryRows);
+        });
         summaryScroll.setVerticalScrollBarEnabled(true);
         summaryScroll.addView(summaryText, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
@@ -4172,8 +4187,17 @@ public final class MainActivity extends Activity {
     }
 
     private void setSummaryReport(String report) {
-        paintSummaryReport(summaryText, report);
+        summaryReport = report;
+        fitSummaryRows();
         paintSummaryReport(fullSummaryText, report);
+    }
+
+    /** One dock row per report line where it fits, so a model line never wraps mid-value. */
+    private void fitSummaryRows() {
+        int width = summaryText.getWidth() - summaryText.getTotalPaddingLeft()
+                - summaryText.getTotalPaddingRight();
+        paintSummaryReport(summaryText, width <= 0 ? summaryReport : NewspaperSummary.dockReport(
+                summaryReport, width, summaryText.getPaint()::measureText));
     }
 
     private void paintSummaryReport(TextView view, String report) {
@@ -4222,7 +4246,7 @@ public final class MainActivity extends Activity {
         scroll.addView(fullSummaryText);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        paintSummaryReport(fullSummaryText, summaryText == null ? "" : summaryText.getText().toString());
+        paintSummaryReport(fullSummaryText, summaryReport);
         showFullPage(dialog, root);
         applyPaletteToDialog(dialog);
         syncWorkingAnimation();
@@ -7436,7 +7460,7 @@ public final class MainActivity extends Activity {
                     themeColor(R.color.you_asked_label));
         }
         if (summaryText != null) {
-            setSummaryReport(summaryText.getText().toString());
+            setSummaryReport(summaryReport);
         }
         if (tonightRows != null && tonightTiming != null) {
             fillTonightRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
@@ -7603,7 +7627,11 @@ public final class MainActivity extends Activity {
         if (question != null) applyQuestionLayout(question);
         if (notesTabLabel != null) typography.kicker(notesTabLabel);
         if (summaryHeading != null) typography.headline(summaryHeading, typography.headingSp());
-        if (summaryText != null) setSummaryReport(summaryText.getText().toString());
+        if (summaryText != null) {
+            // Rows are fitted with this paint, so it takes the new body type first.
+            typography.body(summaryText, typography.bodySp());
+            setSummaryReport(summaryReport);
+        }
         if (tonightKicker != null) typography.kicker(tonightKicker);
         if (tonightCount != null) {
             typography.headline(tonightCount, ELAPSED_DISPLAY_SP);
@@ -7859,7 +7887,9 @@ public final class MainActivity extends Activity {
 
     private void setSummaryHeadingCue(boolean expanded) {
         String title = getString(R.string.summary_label);
-        String cue = getString(expanded ? R.string.summary_cue_close : R.string.summary_cue_open);
+        String cue = (summaryHiddenLines > 0
+                ? getString(R.string.summary_cue_more, summaryHiddenLines) : "")
+                + getString(expanded ? R.string.summary_cue_close : R.string.summary_cue_open);
         SpannableStringBuilder heading = new SpannableStringBuilder(title + cue);
         heading.setSpan(new TypefaceSpan(typography.interMedium), title.length(), heading.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -7868,8 +7898,11 @@ public final class MainActivity extends Activity {
         heading.setSpan(new AbsoluteSizeSpan(cuePx, false), title.length(),
                 heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         summaryHeading.setText(heading);
-        summaryHeading.setContentDescription(getString(expanded
-                ? R.string.summary_close : R.string.summary_open));
+        String action = getString(expanded ? R.string.summary_close : R.string.summary_open);
+        summaryHeading.setContentDescription(summaryHiddenLines > 0
+                ? getResources().getQuantityString(R.plurals.summary_more_lines,
+                        summaryHiddenLines, action, summaryHiddenLines)
+                : action);
     }
 
     private void pinSummaryBar() {

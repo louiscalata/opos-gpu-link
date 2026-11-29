@@ -16,7 +16,8 @@ public final class SummaryTypographyTest {
         String typography = section(source, "private void applyTypographyToPage()",
                 "private void showSettings()");
         require(typography, "typography.headline(summaryHeading, typography.headingSp())");
-        require(typography, "setSummaryReport(summaryText.getText().toString())");
+        require(typography, "typography.body(summaryText, typography.bodySp())");
+        require(typography, "setSummaryReport(summaryReport)");
 
         String cue = section(source, "private void setSummaryHeadingCue(boolean expanded)",
                 "private void pinSummaryBar()");
