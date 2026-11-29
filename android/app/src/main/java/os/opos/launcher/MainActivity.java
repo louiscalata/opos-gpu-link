@@ -4104,6 +4104,7 @@ public final class MainActivity extends Activity {
                 child++;
                 setIfChanged(note, row.label);
                 applyTone(note);
+                keepColor(note);
                 continue;
             }
             NewspaperSummary.Lane lane = rowLanes.get(rowIndex);
@@ -4117,6 +4118,8 @@ public final class MainActivity extends Activity {
             int color = parseHex(palette.colorForTone(TonightRows.tone(row, lane)));
             label.setTextColor(color);
             value.setTextColor(color);
+            keepColor(label);
+            keepColor(value);
             if (TonightRows.focusable(lane)) {
                 String description = RaceLine.rowDescription(row.label, row.value, lane.words);
                 if (!TextUtils.equals(description, line.getContentDescription())) {
@@ -6849,6 +6852,7 @@ public final class MainActivity extends Activity {
         TextView stateView = stateText(lane.state);
         typography.tabular(stateView);
         applyTone(stateView);
+        keepColor(stateView);
         card.addView(stateView);
         if (lane.truncated) {
             TextView excerpt = stateText(getString(R.string.history_answer_shortened));
@@ -6893,6 +6897,7 @@ public final class MainActivity extends Activity {
         if (!saved.sourceId.isEmpty()) {
             TextView linked = stateText(getString(R.string.history_linked_refresh));
             linked.setTextColor(themeColor(R.color.you_asked_label));
+            keepColor(linked);
             page.addView(linked);
         }
         Button refresh = outlineButton(getString(R.string.history_refresh));
@@ -7056,6 +7061,7 @@ public final class MainActivity extends Activity {
         TextView stateView = stateText(state);
         typography.tabular(stateView);
         stateView.setTextColor(parseHex(palette.colorForTone(tone)));
+        keepColor(stateView);
         block.addView(stateView);
         if (!body.isEmpty()) {
             TextView answer = bodyText("");
@@ -7552,6 +7558,7 @@ public final class MainActivity extends Activity {
         if (view instanceof TextView
                 && view != status && view != error && view != tonightProvenance
                 && view != pairingCountdown
+                && view.getTag(R.id.keeps_color) == null
                 && (paneViews == null || !isPaneStateOrKicker(view))) {
             ((TextView) view).setTextColor(ink);
         }
@@ -7561,6 +7568,10 @@ public final class MainActivity extends Activity {
                 recolorChrome(group.getChildAt(i), paper, ink, label);
             }
         }
+    }
+
+    private static void keepColor(TextView view) {
+        view.setTag(R.id.keeps_color, Boolean.TRUE);
     }
 
     private boolean isPaneStateOrKicker(View view) {
