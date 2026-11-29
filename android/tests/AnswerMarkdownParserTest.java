@@ -17,6 +17,32 @@ public final class AnswerMarkdownParserTest {
         AnswerMarkdownParser.Result closed = AnswerMarkdownParser.parse("First **Vertex**");
         equal("First Vertex", closed.text);
         mark(closed, "Vertex", AnswerMarkdownParser.BOLD);
+        AnswerMarkdownParser.Result unmatched = AnswerMarkdownParser.parse(
+                "Use *open then **bold** and `code` then ` and **end**");
+        equal("Use *open then bold and code then ` and end", unmatched.text);
+        mark(unmatched, "end", AnswerMarkdownParser.BOLD);
+        mark(unmatched, "bold", AnswerMarkdownParser.BOLD);
+        mark(unmatched, "code", AnswerMarkdownParser.CODE);
+        equal(3, unmatched.marks.size());
+        AnswerMarkdownParser.Result unmatchedBold = AnswerMarkdownParser.parse(
+                "**open then *it* and `a **b**");
+        equal("**open then it and `a b", unmatchedBold.text);
+        mark(unmatchedBold, "it", AnswerMarkdownParser.ITALIC);
+        mark(unmatchedBold, "b", AnswerMarkdownParser.BOLD);
+        equal(2, unmatchedBold.marks.size());
+        AnswerMarkdownParser.Result repeated = AnswerMarkdownParser.parse("*a *b **c** *d");
+        equal("*a *b c *d", repeated.text);
+        mark(repeated, "c", AnswerMarkdownParser.BOLD);
+        equal(1, repeated.marks.size());
+        AnswerMarkdownParser.Result unmatchedInside = AnswerMarkdownParser.parse("**a *b c**");
+        equal("a *b c", unmatchedInside.text);
+        mark(unmatchedInside, "a *b c", AnswerMarkdownParser.BOLD);
+        equal(1, unmatchedInside.marks.size());
+        AnswerMarkdownParser.Result emptyCode = AnswerMarkdownParser.parse(
+                "*unfinished then `` and **bold**");
+        equal("*unfinished then `` and bold", emptyCode.text);
+        mark(emptyCode, "bold", AnswerMarkdownParser.BOLD);
+        equal(1, emptyCode.marks.size());
 
         AnswerMarkdownParser.Result blocks = AnswerMarkdownParser.parse(
                 "# Stages\n\n- **first** item that wraps\n12. next item\n<b>raw</b> [link](x)");
