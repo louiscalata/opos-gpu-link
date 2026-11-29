@@ -240,6 +240,36 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(len(self.factory.calls), 1)
         self.assertEqual(server.process.terminated + server.process.killed, 0)
 
+    def test_deliberate_restore_clears_flag_when_port_is_busy(self):
+        server = self.spawn()
+        target = SimpleNamespace(process=server.process, port=PORT)
+        server.target = target
+        self.watchdog.runtime = SimpleNamespace(servers=[target])
+        server.attempts.extend([self.clock()] * 3)
+        released = self.watchdog.release(target)
+        self.watchdog.restore(released, deliberately_stopped=True)
+        self.available = False
+
+        self.assertEqual(self.watchdog.tick()[-1]["status"], "port_busy")
+        self.assertTrue(server.gave_up)
+        self.assertFalse(server.deliberately_stopped)
+        self.assertEqual(len(server.attempts), 3)
+        self.assertEqual(len(self.factory.calls), 1)
+
+    def test_restore_without_deliberate_stop_clears_old_flag(self):
+        server = self.spawn()
+        target = SimpleNamespace(process=server.process, port=PORT)
+        server.target = target
+        self.watchdog.runtime = SimpleNamespace(servers=[target])
+        released = self.watchdog.release(target)
+        self.watchdog.restore(released, deliberately_stopped=True)
+        released = self.watchdog.release(target)
+
+        self.watchdog.restore(released)
+
+        self.assertFalse(server.deliberately_stopped)
+        self.assertTrue(self.watchdog.owns(server))
+
     def test_duplicate_tracked_port_prevents_spawn(self):
         self.spawn()
         with self.assertRaisesRegex(ValueError, "already listening"):

@@ -106,26 +106,23 @@ def display_model_name(name: object) -> object:
     if not isinstance(name, str):
         return name
     candidate, separator, failed = name.partition(" (fallback for ")
+    shown = candidate
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
-        return "Nemotron 3.5 Bolt"
-    lfm = _LFM2_DISPLAY.search(candidate)
-    if lfm:
+        shown = "Nemotron 3.5 Bolt"
+    elif lfm := _LFM2_DISPLAY.search(candidate):
         size = lfm.group(1)
-        return f"LFM2 {size.replace('_', '.').upper()} (baseline)" if size else "LFM2 (baseline)"
-    if re.search(r"(?i)(?<![a-z0-9])qwen[-_. ]*3[._ ]5[-_. ]*2b(?![a-z0-9])", candidate):
-        return "Qwen3.5-2B"
-    if re.search(r"(?i)(?<![a-z0-9])granite[-_. ]*4[._ ]1[-_. ]*3b(?![a-z0-9])", candidate):
-        return "Granite 4.1 3B"
+        shown = f"LFM2 {size.replace('_', '.').upper()} (baseline)" if size else "LFM2 (baseline)"
+    elif re.search(r"(?i)(?<![a-z0-9])qwen[-_. ]*3[._ ]5[-_. ]*2b(?![a-z0-9])", candidate):
+        shown = "Qwen3.5-2B"
+    elif re.search(r"(?i)(?<![a-z0-9])granite[-_. ]*4[._ ]1[-_. ]*3b(?![a-z0-9])", candidate):
+        shown = "Granite 4.1 3B"
     if separator and failed.endswith(")"):
-        original = failed[:-1]
-        shown = display_model_name(original)
-        if shown != original:
-            return f"{candidate} (fallback for {shown})"
-    return name
+        return f"{shown} (fallback for {display_model_name(failed[:-1])})"
+    return shown if shown != candidate else name
 
 
 def display_model_maker(name: object, maker: object) -> object:
-    shown = display_model_name(name)
+    shown = display_model_name(name.split(" (fallback for ", 1)[0] if isinstance(name, str) else name)
     if shown == "Nemotron 3.5 Bolt":
         return "NVIDIA"
     if isinstance(name, str) and _LFM2_DISPLAY.search(name.split(" (fallback for ", 1)[0]):

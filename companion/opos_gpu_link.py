@@ -1109,13 +1109,13 @@ class RuntimeSource:
 
     def snapshot(self):
         if self.source is None:
+            if self.closed or self.runtime.stopping.is_set() or self.lane_id in self.runtime.pending:
+                return self.job["partial"].encode(), False, "stop", None, False
             plan = self.runtime.fallback_plan
             if plan is not None and plan.refuses(self.lane_id, self.job["question"]):
                 self.code = "fallback_failed"
                 return self.job["partial"].encode(), True, "stop", None, True
-            if self.closed or self.runtime.stopping.is_set():
-                return self.job["partial"].encode(), False, "stop", None, False
-            if self.lane_id in self.runtime.pending or not self.ready():
+            if not self.ready():
                 return self.job["partial"].encode(), False, "stop", None, False
             try:
                 self.source = self.factory()
@@ -1256,6 +1256,8 @@ def runtime_event_line(event: dict) -> str | None:
         model = None
     if event.get("status") == "fallback_failed" and event.get("reason") == "file":
         return "Error: The replacement model file is missing or could not be verified."
+    if event.get("status") == "fallback_failed" and event.get("reason") == "download":
+        return "Error: Could not get the replacement model from the catalog."
     if event.get("status") == "supervisor_error" and event.get("reason") == "restore":
         return "Error: The original model server could not be put back under supervision."
     named = {

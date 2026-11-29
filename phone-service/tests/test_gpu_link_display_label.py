@@ -66,7 +66,16 @@ class DisplayLabelTest(unittest.TestCase):
         self.assertEqual(shown, "Qwen3-4B-Q4_K_M.gguf (fallback for Nemotron 3.5 Bolt)")
         self.assertEqual(gpu_link.display_model_maker(source, "Qwen"), "Qwen (Alibaba)")
         self.assertEqual(gpu_link.display_model_name(
-            "Qwen3.5-2B_Q4_K_M.gguf (fallback for LFM2-1.2B)"), "Qwen3.5-2B")
+            "Qwen3.5-2B_Q4_K_M.gguf (fallback for LFM2-1.2B)"),
+            "Qwen3.5-2B (fallback for LFM2 1.2B (baseline))")
+        self.assertEqual(gpu_link.display_model_name(
+            "LFM2 2.6B (baseline) (fallback for Original)"),
+            "LFM2 2.6B (baseline) (fallback for Original)")
+        self.assertEqual(gpu_link.display_model_name(
+            "Nemotron-3.5-Bolt-E4B (fallback for Granite-4.1-3B)"),
+            "Nemotron 3.5 Bolt (fallback for Granite 4.1 3B)")
+        self.assertEqual(gpu_link.display_model_maker(
+            "Nemotron-3.5-Bolt-E4B (fallback for Granite-4.1-3B)", "Local"), "NVIDIA")
         self.assertEqual(gpu_link.display_model_maker(
             "Other.gguf (fallback for Granite-4.1-3B)", "Local"), "Local")
         self.assertEqual(gpu_link.display_model_maker("granite_other.gguf", "Local"), "IBM")

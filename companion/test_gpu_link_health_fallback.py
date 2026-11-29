@@ -48,14 +48,15 @@ class FallbackTests(unittest.TestCase):
         self.fail_twice(plan, lane="g1")
         self.assertEqual(self.fail_twice(plan, lane="g2")[0], self.small)
 
-    def test_failing_fallback_is_reported_without_reswap(self):
+    def test_failing_fallback_keeps_serving_without_reswap(self):
         plan = FallbackPlan([self.small, self.other, self.gemma])
         self.fail_twice(plan)
         plan.adopted("g1")
         for question in ("q", "later"):
             for _ in range(3):
                 self.assertIsNone(plan.record_failure("g1", question, self.small, "crash"))
-        self.assertEqual(plan.status("g1"), "fallback_failed")
+            self.assertFalse(plan.refuses("g1", question))
+        self.assertEqual(plan.status("g1"), "swapped")
 
     def test_failed_fallback_launch_consumes_only_swap(self):
         plan = FallbackPlan([self.small, self.other])
@@ -82,6 +83,16 @@ class FallbackTests(unittest.TestCase):
         plan.recovered("g1")
         self.assertEqual(plan.status("g1"), "retry")
         self.assertFalse(plan.refuses("g1", "q"))
+
+    def test_failed_restart_closes_restarting_lane(self):
+        plan = FallbackPlan([self.small])
+        self.fail_twice(plan)
+        plan.replacement_failed("g1", "q", original_running=False, restarting=True)
+        self.assertEqual(plan.status("g1", "later"), "restarting")
+
+        plan.recovered("g1", running=False)
+
+        self.assertEqual(plan.status("g1", "later"), "fallback_failed")
 
     def test_prefer_same_family_over_larger_other_family(self):
         alternative = Model("Llama 3.1 7B", 7000, available=True)

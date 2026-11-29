@@ -23,7 +23,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import run_link  # noqa: E402
-from opos import ai_answers, app_control, gpu_link_server, link_api  # noqa: E402
+from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, link_api  # noqa: E402
 from opos.ai_answers import AnswerStore  # noqa: E402
 from opos.gpu_link import LinkService  # noqa: E402
 from opos.store import Store  # noqa: E402
@@ -160,6 +160,19 @@ class SnapshotTests(Base):
         data = api.snapshot()
         self.assertTrue(data["gpu"]["ready"])
         self.assertEqual(data["gpu"]["link"]["pc"]["label"], "Test PC")
+
+    def test_api_keeps_known_replacement_fallback_label(self):
+        api = self.api()
+        self.enrolled(ready=False)
+        label = "LFM2 2.6B (baseline) (fallback for Original)"
+        body = gpu_link_proto.dumps(dict(state="ready", lease=None, copied=None, total=None,
+                                         gpu=None, tokens=None, tps=None, error=None, lead_label=label))
+        request = self.pc.prepare("POST", "/v1/status", body)
+        request[2]["X-Link-Proto"] = "2"
+        self.assertEqual(self.pc.send(*request).status, 200)
+        gpu = api.snapshot()["gpu"]
+        self.assertEqual(gpu["model"], label)
+        self.assertEqual(gpu["link"]["pc"]["lead_label"], label)
 
     def test_advertised_pc_models_become_pc_lanes(self):
         api = self.api()
