@@ -3,7 +3,8 @@ package os.opos.launcher;
 /**
  * The phone heat meter in the masthead, from Android's thermal status (PowerManager 0..6:
  * none, light, moderate, severe, critical, emergency, shutdown). Host-testable; no Android
- * types. Cool (0–1) and warm (2) use ink; hot (3–6) uses error red.
+ * types. Cool (0–1) and warm (2) are ink text; hot (3–6) is an inverted ink chip, like a
+ * pause: a warning to act on, not an error.
  */
 final class HeatMeter {
     private HeatMeter() {}
@@ -14,12 +15,12 @@ final class HeatMeter {
     /** The two ordinary, cool statuses. */
     static boolean cool(int status) { return status >= 0 && status <= 1; }
 
-    /** Red only when Android reports hot or worse. */
+    /** Android reports hot or worse. */
     static boolean hot(int status) { return status >= 3 && status <= 6; }
 
     /** The same heat state uses the same palette tone in every layout and theme. */
     static UiPalette.Tone tone(int status) {
-        if (hot(status)) return UiPalette.Tone.ERROR;
+        if (hot(status)) return UiPalette.Tone.PAUSED;
         return UiPalette.Tone.NEUTRAL;
     }
 

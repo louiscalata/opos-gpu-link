@@ -6,7 +6,7 @@ public final class HeatMeterTest {
         check(!HeatMeter.cool(2) && !HeatMeter.hot(2), "warm stays neutral");
         for (int s = 3; s <= 6; s++) {
             check(!HeatMeter.cool(s), "hot is not cool: " + s);
-            check(HeatMeter.hot(s), "hot is red: " + s);
+            check(HeatMeter.hot(s), "hot: " + s);
         }
         for (int s : new int[] {-1, 0, 1, 2, 7}) {
             check(!HeatMeter.hot(s), "only 3 through 6 are hot: " + s);
@@ -21,8 +21,9 @@ public final class HeatMeterTest {
             equal(UiPalette.Tone.NEUTRAL, HeatMeter.tone(2));
             equal(palette.ink(), palette.colorForTone(HeatMeter.tone(2)));
             for (int status = 3; status <= 6; status++) {
-                equal(UiPalette.Tone.ERROR, HeatMeter.tone(status));
-                equal(palette.error(), palette.colorForTone(HeatMeter.tone(status)));
+                // A hot phone is a warning chip in ink, never error red.
+                equal(UiPalette.Tone.PAUSED, HeatMeter.tone(status));
+                equal(palette.ink(), palette.colorForTone(HeatMeter.tone(status)));
             }
             for (int status : new int[] {-1, 7}) {
                 equal(UiPalette.Tone.NEUTRAL, HeatMeter.tone(status));

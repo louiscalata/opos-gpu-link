@@ -7,13 +7,15 @@ import java.util.regex.Pattern;
 /**
  * Names the paired computer the way its owner would: a Mac is never called a "PC" on screen.
  * The noun follows the paired computer's display label, so a Windows or Linux PC still reads "PC".
- * With no paired computer the neutral "computer" is used, capitalised where it starts a line.
+ * With no paired computer, or a label that names neither, the neutral "computer" is used,
+ * capitalised where it starts a line.
  */
 final class ComputerWords {
     static final String PC = "PC";
     static final String COMPUTER = "computer";
     private static final Pattern MACBOOK = Pattern.compile("(?i)\\b(MacBook|MBP(?![A-Za-z]))");
     private static final Pattern MAC = Pattern.compile("(?i)\\b(iMac|Mac(?:intosh|mini|Studio|Pro)?)(?![A-Za-z])");
+    private static final Pattern PC_LABEL = Pattern.compile("(?i)\\bPC\\b");
     private static final Pattern PC_WORD = Pattern.compile("\\bPC('s)?\\b");
     private static final Pattern PC_UPPER = Pattern.compile("\\bPC GPU EDITION\\b");
     private static final Pattern SENTENCE_END = Pattern.compile("(^[\\s\u00a0]*|[.!?:][\\s\u00a0]+|[\u00b7\u2014(][\\s\u00a0]*|\\n[\\s\u00a0]*)$");
@@ -22,12 +24,16 @@ final class ComputerWords {
 
     private ComputerWords() {}
 
-    /** The noun for a computer label: "MacBook", "Mac", "PC", or "computer" when there is no label. */
+    /**
+     * The noun for a computer label: "MacBook", "Mac", "PC" when the label says PC (the companion
+     * names Windows and Linux computers "<GPU> PC"), or "computer" when the label does not say.
+     */
     static String noun(String label) {
         if (label == null || label.trim().isEmpty()) return COMPUTER;
         if (MACBOOK.matcher(label).find()) return "MacBook";
         if (MAC.matcher(label).find()) return "Mac";
-        return PC;
+        if (PC_LABEL.matcher(label).find()) return PC;
+        return COMPUTER;
     }
 
     static String current() {

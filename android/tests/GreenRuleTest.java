@@ -11,7 +11,7 @@ public final class GreenRuleTest {
             for (int status = 0; status <= 6; status++) {
                 String color = palette.colorForTone(HeatMeter.tone(status));
                 check(!color.equals(palette.ok()), "heat status " + status + " is not success");
-                check(color.equals(status >= 3 ? palette.error() : palette.ink()),
+                check(color.equals(palette.ink()),
                         "heat status " + status + " uses the active palette");
             }
             check(palette.colorForTone(UiPalette.tone("Done")).equals(palette.ok()),
@@ -26,7 +26,7 @@ public final class GreenRuleTest {
         check(tonight.contains("tonightLeader.setTextColor(parseHex(palette.ink()));"),
                 "fastest line uses ink");
         check(!tonight.contains("palette.ok()"), "fastest line never uses success green");
-        check(activity.contains("heatMeter.setTextColor(parseHex(palette.colorForTone(HeatMeter.tone(status))));"),
+        check(activity.contains("boolean chip = HeatMeter.tone(status) == UiPalette.Tone.PAUSED;"),
                 "heat meter uses its tested tone");
         String working = between(activity, "private void setWorkingText(",
                 "/** Shows or hides one lane's working line;");

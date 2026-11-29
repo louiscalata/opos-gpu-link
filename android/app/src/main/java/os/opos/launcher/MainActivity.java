@@ -307,6 +307,7 @@ public final class MainActivity extends Activity {
     private Dialog modelSelectionDialog, historyDialog, backIssueDialog, summaryDialog;
     private TextView fullSummaryText;
     private Dialog quitProgressDialog;
+    private final List<Dialog> openAlerts = new ArrayList<>();
     private PopupWindow menuPopup;
     private LaneSelection laneSelection;
     private HistoryStore historyStore;
@@ -1073,6 +1074,8 @@ public final class MainActivity extends Activity {
 
     private AlertDialog showAlert(AlertDialog.Builder builder) {
         AlertDialog dialog = builder.create();
+        openAlerts.add(dialog);
+        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
         dialog.show();
         typography.defaults(dialog.getWindow().getDecorView());
         applyPaletteToAlert(dialog);
@@ -2074,6 +2077,9 @@ public final class MainActivity extends Activity {
         if (historyDialog != null) historyDialog.dismiss();
         if (backIssueDialog != null) backIssueDialog.dismiss();
         if (summaryDialog != null) summaryDialog.dismiss();
+        if (settingsDialog != null) settingsDialog.dismiss();
+        for (Dialog alert : openAlerts) alert.dismiss();
+        openAlerts.clear();
         if (infoDialog != null) {
             infoDialog.dismiss();
             infoDialog = null;
@@ -3182,7 +3188,8 @@ public final class MainActivity extends Activity {
             boolean headlineShown = question != null && question.getVisibility() == View.VISIBLE
                     && !TextUtils.isEmpty(question.getText());
             int headlineTop = headlineShown ? yInScrollContent(question) : 0;
-            next = CoverScreenPolicy.keepHeadlineVisible(next, headlineTop, coverMode, headlineShown);
+            next = CoverScreenPolicy.keepHeadlineVisible(next, anchor.scrollY, headlineTop,
+                    coverMode, headlineShown);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
         };
@@ -3867,7 +3874,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Ink while cool or warm, red while hot; hidden for an unknown status. */
+    /** Ink while cool or warm, an inverted ink chip while hot; hidden for an unknown status. */
     private void showHeat(int status) {
         heatStatus = status;
         if (heatMeter == null) return;
@@ -3879,7 +3886,9 @@ public final class MainActivity extends Activity {
         boolean compactHeat = coverMode || compactLayout;
         typography.body(heatMeter, typography.bodySp());
         setIfChanged(heatMeter, HeatMeter.label(status, compactHeat));
-        heatMeter.setTextColor(parseHex(palette.colorForTone(HeatMeter.tone(status))));
+        boolean chip = HeatMeter.tone(status) == UiPalette.Tone.PAUSED;
+        heatMeter.setTextColor(parseHex(chip ? palette.paper() : palette.ink()));
+        heatMeter.setBackgroundColor(chip ? parseHex(palette.ink()) : Color.TRANSPARENT);
         heatMeter.setContentDescription(HeatMeter.description(status));
         heatMeter.setVisibility(View.VISIBLE);
         if (coverMode) applyCoverSpacePolicy();
@@ -4628,8 +4637,9 @@ public final class MainActivity extends Activity {
         if (question.getVisibility() != View.VISIBLE || TextUtils.isEmpty(question.getText())) return;
         resultsScroll.post(() -> {
             int top = Math.max(0, yInScrollContent(question));
+            // A changed headline comes into view wherever the reader was.
             int next = CoverScreenPolicy.keepHeadlineVisible(
-                    resultsScroll.getScrollY(), top, true, true);
+                    resultsScroll.getScrollY(), 0, top, true, true);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
         });
@@ -5492,11 +5502,19 @@ public final class MainActivity extends Activity {
             PendingAsk submitted = sentQuestion == null ? null : new PendingAsk(
                     prePost, body.optJSONArray("panes"), sentQuestion, startedAtMs,
                     submittedAtWallMs, retrying, draftAtSubmission, submittedRevision);
+            if (submitted != null && !getPreferences(MODE_PRIVATE).edit()
+                    .putBoolean(PREF_UNRESOLVED_ASK, true).commit()) {
+                handler.post(() -> {
+                    acting = false;
+                    if (!visible || quitting) return;
+                    error.setText(R.string.compose_not_sent);
+                    renderStatus();
+                    updateButtons();
+                    schedule(2000);
+                });
+                return;
+            }
             try {
-                if (submitted != null && !getPreferences(MODE_PRIVATE).edit()
-                        .putBoolean(PREF_UNRESOLVED_ASK, true).commit()) {
-                    throw new IOException("Could not save Send state");
-                }
                 String name = body.optString("action");
                 JSONObject updated = AppControl.controlled(name)
                         ? postControl(name, AppControl.argument(name, body.optString("code"), ""),

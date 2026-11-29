@@ -206,11 +206,13 @@ final class CoverScreenPolicy {
 
     /**
      * On the cover, a page-anchor restore must not scroll the "You asked" headline
-     * off the top of the short results viewport.
+     * off the top of the short results viewport. A reader who had already scrolled
+     * past the headline keeps their place.
      */
-    static int keepHeadlineVisible(int scrollY, int headlineTop, boolean cover, boolean headlineShown) {
+    static int keepHeadlineVisible(int scrollY, int readerScrollY, int headlineTop,
+                                   boolean cover, boolean headlineShown) {
         int y = Math.max(0, scrollY);
-        if (!cover || !headlineShown) return y;
+        if (!cover || !headlineShown || readerScrollY > headlineTop) return y;
         return Math.min(y, Math.max(0, headlineTop));
     }
 }

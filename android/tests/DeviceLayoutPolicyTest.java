@@ -61,6 +61,8 @@ public final class DeviceLayoutPolicyTest {
                 DeviceLayoutPolicy.description("MacBook Pro", DeviceLayoutPolicy.LinkState.CONNECTED));
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName(" Galaxy Z Flip 6 ", "SM-F741U"));
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("", "SM-F741U"));
+        eq("Kitchen Flip", DeviceLayoutPolicy.phoneName("Kitchen Flip", "SM-F741U"));
+        eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("null", "SM-F741N"));
         eq("Pixel", DeviceLayoutPolicy.phoneName("", "Pixel"));
         eq("Phone", DeviceLayoutPolicy.phoneName(null, null));
         eq("Galaxy Z Flip 6 connected to MacBook Pro by USB-C",
