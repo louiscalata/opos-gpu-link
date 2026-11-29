@@ -12,11 +12,11 @@ Using the answer's own opening as the baseline cancels topic/style difficulty.
 Reason code: ``word_salad``.  Disabled with OPOS_GPU_LINK_SALAD=0, and silently
 inactive (never an error, never a false alarm) when the binary/model are absent.
 
-On by default when the pinned judge model is in ``runtime/salad/`` under the GPU Link data folder
-(sha256 checked once per process; the worker warms it at start) and ``llama-perplexity`` is in ``runtime/``; the env vars
-OPOS_GPU_LINK_SALAD_BIN / OPOS_GPU_LINK_SALAD_MODEL still override both.  The judge
-runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0), so it never competes with the
-answer model for the GPU.
+On by default when the selected runtime contains the pinned judge model in
+``salad/`` and a ``llama-perplexity`` executable. The runtime defaults to
+``runtime/`` under the GPU Link data folder. The model hash is checked once
+per runtime. OPOS_GPU_LINK_SALAD_BIN and OPOS_GPU_LINK_SALAD_MODEL override the
+files. The judge runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0).
 Stdlib only.  Pure function of text + judge; the judge is injectable for tests.
 """
 import hashlib, os, re, subprocess, tempfile, threading
@@ -49,10 +49,11 @@ def _threads():
 
 def _find_binary(runtime_dir):
     """First executable llama-perplexity under runtime_dir, in sorted (stable) order."""
+    name = "llama-perplexity.exe" if os.name == "nt" else "llama-perplexity"
     for root, dirs, files in os.walk(runtime_dir):
         dirs.sort()
-        path = os.path.join(root, "llama-perplexity")
-        if "llama-perplexity" in files and os.access(path, os.X_OK):
+        path = os.path.join(root, name)
+        if name in files and os.access(path, os.X_OK):
             return path
     return None
 
@@ -152,18 +153,28 @@ _DEFAULT_LOCK = threading.Lock()
 
 
 def default_judge():
-    """Judge from OPOS_GPU_LINK_SALAD_BIN/MODEL, else the pinned model and llama-perplexity
-    under runtime/ (None when neither is there)."""
-    from gpu_link_autosetup import data_dir
-
-    with _DEFAULT_LOCK:  # one discovery and one model hash per process
+    """Find the judge in the selected runtime or GPU Link data folder's runtime."""
+    with _DEFAULT_LOCK:
         if "j" not in _DEFAULT:
-            _DEFAULT["j"] = PerplexityJudge.from_env(data_dir() / "runtime") if enabled() else None
+            judge = None
+            if enabled():
+                runtime_dir = _DEFAULT.get("runtime_dir")
+                if runtime_dir is None:
+                    from gpu_link_autosetup import data_dir
+
+                    runtime_dir = data_dir() / "runtime"
+                judge = PerplexityJudge.from_env(runtime_dir)
+            _DEFAULT["j"] = judge
         return _DEFAULT["j"]
 
 
-def warm():
-    """Resolve the default judge in the background (the model hash takes about 0.3 s)."""
+def warm(runtime_dir=None):
+    """Resolve the default judge in the background."""
+    if runtime_dir is not None:
+        with _DEFAULT_LOCK:
+            if _DEFAULT.get("runtime_dir") != runtime_dir:
+                _DEFAULT.clear()
+                _DEFAULT["runtime_dir"] = runtime_dir
     threading.Thread(target=default_judge, name="salad-warm", daemon=True).start()
 
 

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import gpu_link_autosetup as setup
 import gpu_link_salad as salad
 
 
@@ -68,7 +69,7 @@ class SaladDefaultJudge(unittest.TestCase):
             self.assertIsNone(salad.PerplexityJudge.from_env(str(self.runtime)))
 
     def test_kill_switch_keeps_the_default_judge_off(self):
-        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD="0", OPOS_GPU_LINK_HOME=self.tmp.name), \
+        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD="0"), \
                 patch.dict(salad._DEFAULT, {}, clear=True):
             self.assertIsNone(salad.default_judge())
 
@@ -76,6 +77,23 @@ class SaladDefaultJudge(unittest.TestCase):
         with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_HOME=self.tmp.name), \
                 patch.dict(salad._DEFAULT, {}, clear=True):
             self.assertEqual(salad.default_judge().model, str(self.model))
+
+    def test_runtime_flags_select_the_judge_files(self):
+        for argv in (["--data-dir", self.tmp.name],
+                     ["--data-dir", "/unused/data", "--runtime-dir", str(self.runtime)]):
+            with self.subTest(argv=argv), self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_HOME="/unused/home"), \
+                    patch.dict(salad._DEFAULT, {}, clear=True), patch.object(salad.threading, "Thread"):
+                salad.warm(setup.arguments(argv).runtime_dir)
+                judge = salad.default_judge()
+                self.assertEqual(judge.model, str(self.model))
+                self.assertEqual(judge.binary, str(self.binary))
+
+    def test_windows_runtime_finds_the_exe(self):
+        binary = self.binary.with_suffix(".exe")
+        self.binary.rename(binary)
+        with self.pin(b"gguf judge"), _env(), patch.object(salad.os, "name", "nt"):
+            judge = salad.PerplexityJudge.from_env(self.runtime)
+        self.assertEqual(judge.binary, str(binary))
 
     def test_only_one_empty_env_var_keeps_that_part_off(self):
         with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD_BIN=""):

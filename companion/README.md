@@ -79,13 +79,16 @@ Fluent-looking nonsense (real words, no meaning) passes those checks, so
 `gpu_link_salad.py` adds a word-salad judge with reason `word_salad`. It scores
 the answer's last 300 characters against its own first 600 with a tiny local
 model, and only answers of 1,000 characters or more are judged. It turns on by
-itself when both of these are present:
-`runtime/salad/SmolLM2-135M-Instruct-Q8_0.gguf` (from
+itself when the selected runtime contains
+`salad/SmolLM2-135M-Instruct-Q8_0.gguf` (from
 [bartowski/SmolLM2-135M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF),
 revision `09816acd`, Apache-2.0; size and sha256
 `5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83` are checked
-once at start) and `llama-perplexity` from the llama.cpp runtime. The judge runs
-on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer model keeps the GPU.
+once per runtime) and the llama.cpp `llama-perplexity` executable.
+The default runtime is `runtime/` under the GPU Link data folder. On a bundled
+Mac install, that is `~/Library/Application Support/OPOS GPU Link/runtime/`.
+`--data-dir` changes the data folder, and `--runtime-dir` selects the runtime
+directly. The judge runs on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer model keeps the GPU.
 `OPOS_GPU_LINK_SALAD=0` turns it off; `OPOS_GPU_LINK_SALAD_BIN` and
 `OPOS_GPU_LINK_SALAD_MODEL` override the files, and setting them to an empty
 value keeps it off.

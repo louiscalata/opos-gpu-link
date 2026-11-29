@@ -70,6 +70,13 @@ class Profiles(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(g.generation_profile(name, environ={}), g.GENERATION_PROFILES["generic"])
 
+    def test_documented_local_models_use_generic(self):
+        for name in ("Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf",
+                     "nvidia_AceInstruct-1.5B-Q4_K_M.gguf",
+                     "Nemotron-Mini-4B-Instruct-Q4_K_M.gguf"):
+            with self.subTest(name=name):
+                self.assertEqual(g.generation_profile(name, environ={}).family, "generic")
+
     def test_distilled_names_follow_the_first_family_token(self):
         for model in ("DeepSeek-R1-Distill-Llama-3.3-8B.gguf", "DeepSeek-R1-Distill-Qwen3-8B.gguf"):
             for prefix in ("", "bartowski-"):

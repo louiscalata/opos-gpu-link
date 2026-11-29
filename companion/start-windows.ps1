@@ -1,15 +1,22 @@
 # Plug-and-play launcher for Windows. Ctrl-C stops it and unloads the model.
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
+function Test-Python($command, $commandArgs) {
+  $ErrorActionPreference = "Continue"
+  if (-not (Get-Command $command -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
+  & $command @commandArgs -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>&1 | Out-Null
+  return ($LASTEXITCODE -eq 0)
+}
+
 $py = $env:OPOS_GPU_LINK_PYTHON
 $pyArgs = @()
-if (-not $py) {
-  if (Get-Command py -ErrorAction SilentlyContinue) { $py = "py"; $pyArgs = @("-3") }
-  elseif (Get-Command python -ErrorAction SilentlyContinue) { $py = "python" }
-}
 if ($py) {
-  & $py @pyArgs -c "import sys; sys.exit(sys.version_info < (3, 10))"
-  if ($LASTEXITCODE -ne 0) { $py = $null }
+  if (-not (Test-Python $py $pyArgs)) { $py = $null }
+} elseif (Test-Python "py" @("-3")) {
+  $py = "py"
+  $pyArgs = @("-3")
+} elseif (Test-Python "python" @()) {
+  $py = "python"
 }
 if (-not $py) {
   Write-Host "GPU Link needs Python 3.10 or newer."

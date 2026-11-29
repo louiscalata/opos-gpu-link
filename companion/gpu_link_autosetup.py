@@ -3298,9 +3298,11 @@ def run(args) -> int:
             say("USB tools ready.")
             stage = "phone"
             serial = args.serial or wait_for_phone(adb)
+            import gpu_link_salad
             import opos_gpu_link
             banner(ready_lines(info["gpu"]["name"], rt.lanes, opos_gpu_link.computer_noun()))
             stage = "link"
+            gpu_link_salad.warm(args.runtime_dir)
             code = opos_gpu_link.main(companion_args(args, rt, info, adb, serial), runtime=rt,
                                       data_dir=args.data_dir, models_dir=args.models_dir)
     except Terminated:

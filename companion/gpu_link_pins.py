@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Pinned SHA-256 checksums for the launcher's runtime, platform-tools, and model catalog.
+"""SHA-256 checksums for launcher downloads.
 
 Local models such as Nemotron 3.5 Bolt are supplied separately.
 
