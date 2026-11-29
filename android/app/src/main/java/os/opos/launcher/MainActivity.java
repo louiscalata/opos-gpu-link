@@ -608,7 +608,7 @@ public final class MainActivity extends Activity {
             updateCompactLaneStatus();
             resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                     oldLeft, oldTop, oldRight, oldBottom) -> {
-                if (compactImeVisible && bottom - top != oldBottom - oldTop) {
+                if (bottom - top != oldBottom - oldTop) {
                     view.removeCallbacks(coverResultsCheck);
                     view.post(coverResultsCheck);
                 }
@@ -929,16 +929,20 @@ public final class MainActivity extends Activity {
     }
 
     private void ensureCoverResultsArea() {
-        if (!compactLayout || !compactImeVisible) return;
+        if (!compactLayout) return;
+        boolean titleShown = header.getVisibility() == View.VISIBLE;
         int resultsDp = (int) (resultsScroll.getHeight()
                 / getResources().getDisplayMetrics().density);
-        int target = CoverLayoutPolicy.showTitleRow(resultsDp,
-                header.getVisibility() == View.VISIBLE) ? View.VISIBLE : View.GONE;
-        if (header.getVisibility() != target) {
-            header.setVisibility(target);
-            return;
+        switch (CoverLayoutPolicy.resultsStep(compactImeVisible, resultsDp, titleShown)) {
+            case TOGGLE_TITLE:
+                header.setVisibility(titleShown ? View.GONE : View.VISIBLE);
+                break;
+            case REVEAL:
+                revealVisible(false);
+                break;
+            default:
+                break;
         }
-        if (resultsScroll.getHeight() > 0) revealVisible(false);
     }
 
     private void applyComposerState() {
@@ -1965,7 +1969,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(cableReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
-            registerReceiver(cableReceiver, filter);
+            registerReceiver(cableReceiver, filter, LinkWatcherService.CABLE_PERMISSION, null);
         }
         cableConnected = LinkWatcherService.cableConnected(this);
         Intent battery = Build.VERSION.SDK_INT >= 33
@@ -2667,6 +2671,7 @@ public final class MainActivity extends Activity {
                 latestRequestIds.put(pane, id);
                 answerStarts.put(id, SystemClock.elapsedRealtime());
                 laneHealth.markRetried(pane);
+                archivedIssueId = "";
                 expected = id;
                 changed = true;
             }
@@ -4055,25 +4060,23 @@ public final class MainActivity extends Activity {
         forgetPc.setEnabled(rows.canForget && !acting);
     }
 
-    /** Keep the plain timing text for History and redraw the aligned two-column list. */
+    /** Keep the plain timing text for History and update the aligned two-column list. */
     private void setTonightTiming(String timing) {
         setTonightTiming(timing, null);
     }
 
     private void setTonightTiming(String timing, List<NewspaperSummary.Lane> lanes) {
-        if (timing.contentEquals(tonightTiming.getText()) && tonightRows.getChildCount() > 0
-                && lanes == tonightLanes) {
-            return;
-        }
         tonightLanes = lanes;
-        tonightTiming.setText(timing);
+        setIfChanged(tonightTiming, timing);
         fillTonightRows(tonightRows, timing, lanes);
     }
 
-    /** Label column on the left, tabular figures right-aligned on a shared edge. */
+    /**
+     * Label column on the left, tabular figures right-aligned on a shared edge. Rows with the
+     * same shape are updated in place, so TalkBack focus stays on the row it was on.
+     */
     private void fillTonightRows(LinearLayout container, String timing,
                                  List<NewspaperSummary.Lane> lanes) {
-        container.removeAllViews();
         int maxWords = RaceLine.maxWords(lanes);
         if (tonightLeader != null && container == tonightRows) {
             // The leader belongs to the live TONIGHT card only. While a question runs its line
@@ -4086,69 +4089,107 @@ public final class MainActivity extends Activity {
         }
         List<TonightRows.Row> rows = TonightRows.parse(timing);
         List<NewspaperSummary.Lane> rowLanes = TonightRows.matchingLanes(rows, lanes);
+        String shape = TonightRows.shape(rows, rowLanes);
+        boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape));
+        if (rebuild) {
+            container.removeAllViews();
+            container.setTag(R.id.timing_rows_shape, shape);
+        }
+        int child = 0;
         for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
             TonightRows.Row row = rows.get(rowIndex);
             if (row.note()) {
-                TextView note = stateText(row.label);
-                typography.tabular(note);
-                note.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+                TextView note = rebuild ? addTimingNote(container)
+                        : (TextView) container.getChildAt(child);
+                child++;
+                setIfChanged(note, row.label);
                 applyTone(note);
                 keepColor(note);
-                container.addView(note, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
                 continue;
             }
-            LinearLayout line = new LinearLayout(this);
-            line.setOrientation(LinearLayout.HORIZONTAL);
-            line.setGravity(Gravity.BOTTOM);
-            line.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
-            TextView label = bodyText(row.label);
-            label.setSingleLine(false);
-            TextView value = bodyText(row.value);
-            typography.tabular(value);
-            value.setGravity(Gravity.END);
-            value.setMinWidth(dp(56));
             NewspaperSummary.Lane lane = rowLanes.get(rowIndex);
+            LinearLayout line = rebuild ? addTimingLine(container, TonightRows.focusable(lane))
+                    : (LinearLayout) container.getChildAt(child);
+            child++;
+            TextView label = (TextView) line.getChildAt(0);
+            TextView value = (TextView) line.getChildAt(1);
+            setIfChanged(label, row.label);
+            setIfChanged(value, row.value);
             int color = parseHex(palette.colorForTone(TonightRows.tone(row, lane)));
             label.setTextColor(color);
             value.setTextColor(color);
             keepColor(label);
             keepColor(value);
-            line.addView(label, new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            valueParams.leftMargin = dp(12);
-            line.addView(value, valueParams);
-            container.addView(line, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            if (lane != null && lane.included) {
-                line.setContentDescription(RaceLine.rowDescription(row.label, row.value, lane.words));
-                // One TalkBack stop per row that reads the description, not label and time apart.
-                line.setScreenReaderFocusable(true);
-                label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            }
-            if (lane != null && lane.included && maxWords > 0) {
-                // Words so far against the longest lane, labelled in words so the bar is never
-                // read as the time printed on the row above.
-                TextView bar = new TextView(this);
-                bar.setTypeface(typography.jetbrainsMonoMedium);
-                // dp, not sp: the bar is decorative (hidden from TalkBack) and must stay one
-                // line at large font scales; the row above it carries the words.
-                bar.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-                bar.setIncludeFontPadding(false);
-                bar.setMaxLines(1);
-                bar.setPadding(0, 0, 0, dp(Space.XS));
-                bar.setText(RaceLine.barWithWords(lane.words, maxWords, RaceLine.CELLS));
-                bar.setTextColor(color);
-                bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                container.addView(bar, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            if (TonightRows.focusable(lane)) {
+                String description = RaceLine.rowDescription(row.label, row.value, lane.words);
+                if (!TextUtils.equals(description, line.getContentDescription())) {
+                    line.setContentDescription(description);
+                }
+                TextView bar = rebuild ? addTimingBar(container)
+                        : (TextView) container.getChildAt(child);
+                child++;
+                boolean hasBar = TonightRows.hasBar(lane, maxWords);
+                bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);
+                if (hasBar) {
+                    // Words so far against the longest lane, labelled in words so the bar is
+                    // never read as the time printed on the row above.
+                    setIfChanged(bar, RaceLine.barWithWords(lane.words, maxWords, RaceLine.CELLS));
+                    bar.setTextColor(color);
+                }
             }
         }
+    }
+
+    private TextView addTimingNote(LinearLayout container) {
+        TextView note = stateText("");
+        typography.tabular(note);
+        note.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+        container.addView(note, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return note;
+    }
+
+    private LinearLayout addTimingLine(LinearLayout container, boolean focusable) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.BOTTOM);
+        line.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+        TextView label = bodyText("");
+        label.setSingleLine(false);
+        TextView value = bodyText("");
+        typography.tabular(value);
+        value.setGravity(Gravity.END);
+        value.setMinWidth(dp(56));
+        line.addView(label, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        valueParams.leftMargin = dp(12);
+        line.addView(value, valueParams);
+        container.addView(line, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        if (focusable) {
+            // One TalkBack stop per row that reads the description, not label and time apart.
+            line.setScreenReaderFocusable(true);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        return line;
+    }
+
+    private TextView addTimingBar(LinearLayout container) {
+        TextView bar = new TextView(this);
+        bar.setTypeface(typography.jetbrainsMonoMedium);
+        // dp, not sp: the bar is decorative (hidden from TalkBack) and must stay one
+        // line at large font scales; the row above it carries the words.
+        bar.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        bar.setIncludeFontPadding(false);
+        bar.setMaxLines(1);
+        bar.setPadding(0, 0, 0, dp(Space.XS));
+        bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        container.addView(bar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return bar;
     }
 
     private void setSummaryReport(String report) {
@@ -4990,6 +5031,7 @@ public final class MainActivity extends Activity {
                 || !latestRequestedPanes.contains(pane)) return;
         latestRequestIds.put(pane, fresh.optString("id"));
         answerStarts.put(fresh.optString("id"), SystemClock.elapsedRealtime());
+        archivedIssueId = "";
         saveLatestRequest();
     }
 
@@ -7633,6 +7675,8 @@ public final class MainActivity extends Activity {
             }
         }
         if (tonightRows != null && tonightTiming != null) {
+            // New type sizes need new views, so the rows rebuild.
+            tonightRows.setTag(R.id.timing_rows_shape, null);
             fillTonightRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
         }
         if (notes != null) typography.body(notes, typography.bodySp());
@@ -7668,7 +7712,7 @@ public final class MainActivity extends Activity {
         TextView section = labelText(getString(R.string.settings_ui));
         section.setPadding(0, dp(coverMode ? 8 : 16), 0, dp(coverMode ? 4 : 8));
         page.addView(section);
-        // Theme first so Dark / Light / Follow system are on-screen on a 720x748 cover.
+        // Theme first so Dark / Light / Follow system are on-screen on a 748x720 cover.
         TextView themeHeading = headingText(getString(R.string.settings_theme));
         themeHeading.setPadding(0, dp(coverMode ? 4 : 8), 0, dp(coverMode ? 4 : 8));
         page.addView(themeHeading);
@@ -7796,7 +7840,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Reserve the Notes tab height at the bottom of the results so Summary is not covered. */
+    /** Reserve the Notes tab height plus the card gap at the bottom of the results. */
     private void applyResultsContentPadding() {
         View content = findViewById(R.id.content);
         int notesH = 0;
@@ -7809,7 +7853,8 @@ public final class MainActivity extends Activity {
                 && bottomDock != null && summaryCard.getParent() == bottomDock) {
             summaryH = cappedSummaryHeight(summaryCard.getHeight());
         }
-        int bottom = NotesSheet.contentBottomPad(notesH, summaryH, collapsedDockReserve());
+        int bottom = NotesSheet.contentBottomPad(notesH, summaryH, collapsedDockReserve(),
+                dp(LaneCardLayout.CARD_GAP_DP));
         if (content != null) {
             content.setPadding(dp(12), dp(4), dp(12), bottom);
         }
