@@ -227,11 +227,26 @@ class RuntimeFixture(unittest.TestCase):
         self.assertFalse(ensure.call_args.args[-1])
         spawn.assert_not_called()
 
+    def test_unverified_fallback_leaves_original_under_watch(self):
+        self.rt.watchdog = Mock()
+        self.small.write_bytes(b"bad!")
+        self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.rt.watchdog.release.assert_not_called()
+        self.child.send_signal.assert_not_called()
+
     def test_failed_replacement_is_terminal_without_new_source(self):
+        self.rt.watchdog = Mock()
         self.rt.fallback_plan.record_failure(self.alias, "q", self.original, "garbled")
         self.rt.fallback_plan.record_failure(self.alias, "q", self.original, "garbled")
-        with patch.object(setup, "wait_healthy", return_value=False), patch.object(setup.subprocess, "Popen", return_value=process(self.argv, 65002)), patch.object(health, "port_available", return_value=True):
+        replacement = process(self.argv, 65002)
+        with patch.object(setup, "wait_healthy", return_value=False), patch.object(setup.subprocess, "Popen", return_value=replacement), patch.object(health, "port_available", return_value=True):
             self.rt._fallback(self.alias, "q", self.candidate)
+        replacement.send_signal.assert_called_once()
+        self.rt.watchdog.release.assert_called_once_with(self.server)
+        self.rt.watchdog.adopt.assert_called_once_with(
+            self.server, {"cwd": str(self.root), "env": {"SLOT": "preserved"}},
+        )
+        self.assertIs(self.server.process, self.child)
         build = Mock()
         source = link.RuntimeSource(build, self.rt, self.alias, self.job)
         self.assertTrue(source.snapshot()[-1])
