@@ -2,5 +2,6 @@
 <resources>
     <item name="cover_inverted" type="id" />
     <item name="paused_chip" type="id" />
+    <item name="timing_rows_shape" type="id" />
     <item name="model_toggle_selected" type="id" />
 </resources>
