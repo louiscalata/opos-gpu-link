@@ -1133,7 +1133,7 @@ class RuntimeSource:
     def snapshot(self):
         if self.source is None:
             plan = self.runtime.fallback_plan
-            if plan is not None and plan.status(self.lane_id) == "fallback_failed":
+            if plan is not None and plan.refuses(self.lane_id, self.job["question"]):
                 self.code = "fallback_failed"
                 return self.job["partial"].encode(), True, "stop", None, True
             if self.closed or self.runtime.stopping.is_set():
@@ -1184,6 +1184,8 @@ def join_within(threads, budget, skip=None, clock=time.monotonic):
 
 USB_LINK_UNVERIFIED = "Could not verify the USB link. Retrying. Reconnect the phone if unplugged."
 PAIRING_EXPIRED = "Error: Pairing expired. Replug to try again."
+USB_LINK_LOST = "USB link lost. Reconnecting."
+WAITING_FOR_PHONE = "Waiting for the phone on USB."
 MODEL_SERVER_UNAVAILABLE = "Error: Model server unavailable. Start it; GPU Link will retry."
 PHONE_PAUSED = "Phone paused. Replug or allow USB access to resume."
 RECOVERED_STATUSES = frozenset({"restarted", "fallback"})  # the runtime's own recovery proof
@@ -1278,6 +1280,10 @@ def runtime_event_line(event: dict) -> str | None:
     model = event.get("model")
     if not (isinstance(model, str) and proto.valid_model_label(model)):
         model = None
+    if event.get("status") == "fallback_failed" and event.get("reason") == "file":
+        return "Error: The replacement model file is missing or could not be verified."
+    if event.get("status") == "supervisor_error" and event.get("reason") == "restore":
+        return "Error: The original model server could not be put back under supervision."
     named = {
         "restart_pending": "Model server for {} stopped. Restarting it.",
         "restarted": "Model server for {} restarted.",
@@ -1319,9 +1325,9 @@ class Companion:
         self.window_extra_seqs: dict[str, int] = {}
         if headless:
             self.status = ConsoleStatus()
-            self.status.set("Waiting for the phone on USB.")
+            self.status.set(WAITING_FOR_PHONE)
         else:
-            self.status = tk.StringVar(value="Waiting for the phone on USB.")
+            self.status = tk.StringVar(value=WAITING_FOR_PHONE)
             self.main_window = _build_main_window(
                 tk, root, self.status, computer_noun(), _dialog_fonts(root),
                 self.retry, self.remove_model_copies, self.stop,
@@ -1371,6 +1377,7 @@ class Companion:
         self.link_probe_result = None
         self.connect_thread: threading.Thread | None = None
         self.connect_result: Future | None = None
+        self.next_connect_probe = 0.0
         self.connect_dialog: _DialogLifetime | None = None
         self.dialog_probes: list[threading.Thread] = []
         self.window_stop_thread: threading.Thread | None = None
@@ -1589,10 +1596,7 @@ class Companion:
             present, phone_approved = result
             if not present:
                 lifetime.error = RetryLater(USB_LINK_UNVERIFIED)
-                if expired:
-                    show_expired()
-                else:
-                    close()
+                close()
             elif phone_approved:
                 accepted = self.running
                 close()
@@ -2123,12 +2127,12 @@ class Companion:
                     return result.result()
             return None
         finally:
-            for probe in self.dialog_probes:
-                probe.join()
-            self.dialog_probes.clear()
+            join_within(self.dialog_probes, WORKER_STOP_BUDGET)
+            self.dialog_probes[:] = [probe for probe in self.dialog_probes if probe.is_alive()]
 
     def _start_window_connect(self, forward_ok: bool) -> None:
         result = self.connect_result = Future()
+        self.next_connect_probe = 0.0
 
         def run():
             error = None
@@ -2151,7 +2155,12 @@ class Companion:
                             error = RetryLater("Error: Could not remove the USB forward. Retrying.")
                             error.__cause__ = cleanup_error
             finally:
-                self.events.put(lambda: result.set_result(error))
+                try:
+                    if not self.running and (self.bridge.port is not None
+                                             or self.bridge.provisional_port is not None):
+                        self.bridge.remove_own_forward()
+                finally:
+                    self.events.put(lambda: result.set_result(error))
 
         self.connect_thread = threading.Thread(target=run, name="opos-link-connect", daemon=True)
         self.connect_thread.start()
@@ -2334,6 +2343,8 @@ class Companion:
         return getter() if callable(getter) else getattr(self.status, "last", None)
 
     def _start_preflight(self) -> None:
+        if not self.running or not self.granted:
+            return
         if self.preflight_thread is not None:
             return  # One in-flight request per attachment session.
         cancel = threading.Event()
@@ -2400,7 +2411,7 @@ class Companion:
         """
         self.session_pc = None
         self.bridge.remove_own_forward()
-        self.status.set("USB link lost. Reconnecting.")
+        self.status.set(USB_LINK_LOST)
         losses = getattr(self, "preflight_link_losses", 0) + 1
         self.preflight_link_losses = losses
         if losses == 1:
@@ -2513,12 +2524,16 @@ class Companion:
         if not self.running:
             return
         connecting = not self.headless and self.connect_thread is not None
+        completed_probe_detached = False
         try:
             if connecting:
                 if not self.connect_result.done():
-                    probe = self._window_liveness()
-                    if probe is not None and probe[3] is None:
-                        self._track_detachment(probe[0])
+                    probe = (self._window_liveness() if self.link_probe_thread is not None
+                             or self.clock() >= self.next_connect_probe else None)
+                    if probe is not None:
+                        self.next_connect_probe = self.clock() + 1
+                        if probe[3] is None:
+                            self._track_detachment(probe[0])
                     self._refresh_main_window()
                     self.root.after(100, self.tick)
                     return
@@ -2527,8 +2542,10 @@ class Companion:
                         self._refresh_main_window()
                         self.root.after(100, self.tick)
                         return
-                    self.link_probe_thread.join(0)
-                    self.link_probe_thread = self.link_probe_done = self.link_probe_result = None
+                    probe = self._window_liveness()
+                    if probe[3] is None:
+                        self._track_detachment(probe[0])
+                        completed_probe_detached = not probe[0]
                 error = self.connect_result.result()
                 self.connect_thread = self.connect_result = None
                 if error is not None:
@@ -2537,7 +2554,7 @@ class Companion:
                 if not self.granted:
                     self._cancel_preflight()
                     self.session_pc = None
-                    raise RetryLater("USB link lost. Reconnecting.")
+                    raise RetryLater(USB_LINK_LOST)
             probe = None if self.headless else self._window_liveness()
             if not self.headless and probe is None:
                 self._refresh_main_window()
@@ -2579,7 +2596,7 @@ class Companion:
                 if not present:
                     self.status.set(PHONE_PAUSED)
                 elif not forward_ok:
-                    self.status.set("USB link lost. Reconnecting.")
+                    self.status.set(USB_LINK_LOST)
                 elif not server_ok:
                     self.status.set(MODEL_SERVER_UNAVAILABLE)
                 else:
@@ -2603,7 +2620,7 @@ class Companion:
                     if self.headless:
                         self._connect()
                     else:
-                        if self._status_text() == "Waiting for the phone on USB.":
+                        if self._status_text() == WAITING_FOR_PHONE:
                             self.status.set("Connecting to the phone.")
                         self._start_window_connect(probe[1])
         except GrantDeclined as error:
@@ -2630,7 +2647,7 @@ class Companion:
                 self.bridge.remove_own_forward()
             self.session_pc = None
             self.status.set(presenter_error(error))
-            self.blocked_until_detach = True
+            self.blocked_until_detach = not completed_probe_detached
         except (OSError, ToolError, ValueError, http.client.HTTPException):
             self._stop_worker()
             self._cancel_preflight()
@@ -2736,6 +2753,7 @@ class Companion:
             self.connect_thread.join(WINDOW_STOP_JOIN_BUDGET)
             if self.connect_thread.is_alive():
                 self.cleanup_ok = False
+                self._stop_worker()
                 return
         if self.preflight_thread is not None:
             self.preflight_thread.join(2)
@@ -2761,6 +2779,7 @@ class Companion:
     def _cleanup_done(self) -> bool:
         return ((self.worker is None or not self.worker.is_alive())
                 and not any(lane.is_alive() for lane in getattr(self, "lane_workers", []))
+                and (self.headless or not any(probe.is_alive() for probe in self.dialog_probes))
                 and (self.preflight_thread is None or not self.preflight_thread.is_alive())
                 and self.bridge.port is None and self.bridge.provisional_port is None)
 

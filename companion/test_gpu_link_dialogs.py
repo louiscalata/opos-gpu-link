@@ -449,15 +449,10 @@ class DialogTests(unittest.TestCase):
                     self.assertEqual(tk.labels[4].options["text"], "1 s left")
                     now[0] = 60.0
                     top.run_after(500)
-                    self.assertEqual(tk.labels[4].options["text"],
-                                     "Expired" if drops_usb else "Time ended")
-                    self.assertEqual(top.destroyed, not drops_usb)
+                    self.assertEqual(tk.labels[4].options["text"], "Time ended")
+                    self.assertTrue(top.destroyed)
                     if drops_usb:
-                        top.run_after(1000)
-                        self.assertEqual(tk.labels[6].options["text"],
-                                         link.PAIRING_EXPIRED)
-                        top.run_after(5000)
-                        self.assertTrue(top.destroyed)
+                        self.assertEqual(tk.labels[6].options["text"], "Checking the phone.")
                     self.assertEqual(top.pending_after_count(), 0)
 
                 app = self.app(SimpleNamespace(wait_window=wait_window), tk, now, attached=attached)
