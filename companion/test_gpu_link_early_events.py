@@ -882,15 +882,15 @@ class HeldErrorAfterReplug(unittest.TestCase):
             app.next_try = 0
             probes[:] = [back]
             app.tick()  # replugged; the server is still down
+            app.root.after.assert_called_with(100, app.tick)
             app.connect_thread.join(2)
             app.tick()
+            app.root.after.assert_called_with(1000, app.tick)
             connect.assert_called_once_with(True, on_window=app._window_call)
             self.assertEqual(app.status.lines[-1], self.GAVE_UP)
         self.assertNotIn(link.MODEL_SERVER_UNAVAILABLE, app.status.lines)
         self.assertEqual(self.printed(printed), ["GPU Link: " + self.PENDING, "GPU Link: " + self.GAVE_UP])
         self.assertEqual(app.root.after.call_args_list[0].args[0], 100)  # probe pending: poll soon
-        self.assertEqual([c.args[0] for c in app.root.after.call_args_list[1:]],
-                         [1000, 1000, 1000, 100, 1000])
         self.assertEqual(rt.held_events, [])
 
 

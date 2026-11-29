@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import opos_gpu_link as link
+from test_gpu_link_dialogs import FakeWindow
 
 
 class FakeVar:
@@ -326,7 +327,8 @@ class MainWindowTests(unittest.TestCase):
 
         with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
                 patch.object(app.bridge, "create_forward", side_effect=slow_forward), \
-                patch.object(app.bridge, "remove_own_forward"):
+                patch.object(app.bridge, "remove_own_forward"), \
+                patch.object(link, "PC") as phone:
             try:
                 app.tick()
                 self.assertTrue(entered.wait(1))
@@ -341,9 +343,111 @@ class MainWindowTests(unittest.TestCase):
                 release.set()
                 if app.window_stop_thread is not None:
                     app.window_stop_thread.join(2)
+        phone.assert_not_called()
         app._finish_window_stop()
         self.assertTrue(root.destroyed)
         self.assertEqual(app.status.get(), "Stopped.")
+
+    def test_stop_during_saved_pairing_check_skips_launcher_delivery(self):
+        app, _, _ = self.window_app()
+        app.args.label = "fixture"
+        entered, release = threading.Event(), threading.Event()
+
+        def authenticate(_pc):
+            entered.set()
+            release.wait(2)
+            return True
+
+        with patch.object(app.bridge, "create_forward", return_value=8768), \
+                patch.object(app.bridge, "remove_own_forward") as remove, \
+                patch.object(app.keys, "load", return_value=b"x" * link.proto.KEY_BYTES), \
+                patch.object(link, "authenticated_idle", side_effect=authenticate), \
+                patch.object(app, "_deliver_app_control") as deliver:
+            app._start_window_connect(False)
+            try:
+                self.assertTrue(entered.wait(1))
+                app.stop()
+            finally:
+                release.set()
+                app.connect_thread.join(2)
+                if app.window_stop_thread is not None:
+                    app.window_stop_thread.join(2)
+            deliver.assert_not_called()
+            remove.assert_called()
+
+    def test_stop_closes_registered_dialog_and_releases_window_call(self):
+        app, root, _ = self.window_app()
+        top = FakeWindow(root)
+        lifetime = link._DialogLifetime(top)
+        results = []
+
+        def wait_window(window):
+            self.assertIs(app.connect_dialog, lifetime)
+            app.stop()
+            self.assertTrue(window.destroyed)
+            self.assertEqual(window.pending_after_count(), 0)
+
+        def prompt():
+            lifetime.after(100, self.fail)
+            app._wait_connect_dialog(lifetime)
+            return True
+
+        root.wait_window = wait_window
+        with patch.object(app.bridge, "remove_own_forward"):
+            app.connect_thread = threading.Thread(
+                target=lambda: results.append(app._window_call(prompt)), daemon=True)
+            app.connect_thread.start()
+            app.events.get(timeout=1)()
+            app.window_stop_thread.join(2)
+        self.assertEqual(results, [False])
+        self.assertIsNone(app.connect_dialog)
+
+    def test_lost_usb_before_permission_retries_without_opening_dialog(self):
+        app, _, _ = self.window_app()
+        with patch.object(app, "link_present", return_value=False), \
+                patch.object(app, "_window_call") as prompt:
+            with self.assertRaisesRegex(link.RetryLater, r"USB link lost\. Replug to retry\."):
+                app._check_connection_permission(prompt)
+        prompt.assert_not_called()
+
+    def test_window_prompt_error_returns_to_tick(self):
+        app, _, _ = self.window_app()
+        window_thread = threading.current_thread()
+
+        def decline():
+            self.assertIs(threading.current_thread(), window_thread)
+            raise link.GrantDeclined("Access declined.")
+
+        with patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(decline)), \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            app._start_window_connect(False)
+            app.events.get(timeout=1)()
+            app.connect_thread.join(2)
+            app.tick()
+            self.assertTrue(app.blocked_until_detach)
+            self.assertEqual(app.status.get(), "Access declined.")
+            remove.assert_called_once_with()
+
+    def test_tick_cleans_up_liveness_error_after_successful_connect(self):
+        app, _, _ = self.window_app()
+        with patch.object(app, "_connect"), \
+                patch.object(app, "_window_liveness", return_value=(True, True, False, OSError())), \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            app._start_window_connect(False)
+            app.connect_thread.join(2)
+            app.tick()
+            remove.assert_called_once_with()
+
+    def test_exit_with_stuck_connect_reports_incomplete_cleanup(self):
+        app, _, _ = self.window_app()
+        app.connect_thread = threading.Thread()
+        with patch.object(app.connect_thread, "join") as join, \
+                patch.object(app.connect_thread, "is_alive", return_value=True), \
+                patch.object(app.bridge, "remove_own_forward") as remove:
+            app.run()
+            join.assert_called_once_with(link.WINDOW_STOP_JOIN_BUDGET)
+            self.assertFalse(app.cleanup_ok)
+            remove.assert_not_called()
 
     def test_stopping_disables_actions_and_ignores_late_commands(self):
         app, root, tk = self.window_app()
