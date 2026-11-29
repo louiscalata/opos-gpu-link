@@ -56,7 +56,7 @@ class RuntimeReceiptTests(unittest.TestCase):
                 self.assertEqual(json.loads(path.read_text()), {"gpu_link_receipt": "incomplete"})
 
     def test_receipt_path_holding_another_file_is_kept(self):
-        for content in (b"", b"GGUF\x03\x00", b'{"pass": true}', b'{"started": "earlier run", "pass": true}', b"[]"):
+        for content in (b"GGUF\x03\x00", b'{"pass": true}', b'{"started": "earlier run", "pass": true}', b"[]"):
             with self.subTest(content=content), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "model.gguf"
                 path.write_bytes(content)
@@ -129,6 +129,25 @@ class RuntimeReceiptTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 e2e.clear_receipt(path)
             self.assertEqual(target.read_bytes(), b"GGUF\x03\x00")
+
+    def test_interrupted_prepare_is_accepted_by_next_run(self):
+        fdopen = os.fdopen
+
+        def full_disk(*args, **kwargs):
+            return Mock(wraps=fdopen(*args, **kwargs), **{"write.side_effect": OSError(28, "No space left on device")})
+
+        for previous in (False, True):
+            with self.subTest(previous=previous), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "receipt.json"
+                if previous:
+                    path.write_text(json.dumps(RUNTIME_RECEIPT))
+                with patch.object(e2e.os, "fdopen", side_effect=full_disk):
+                    with self.assertRaisesRegex(SystemExit, "No space left on device"):
+                        e2e.clear_receipt(path)
+                self.assertEqual(path.read_bytes(), b"")
+                with e2e.clear_receipt(path):
+                    pass
+                self.assertEqual(path.read_bytes(), e2e.INCOMPLETE_RECEIPT)
 
     def test_incomplete_receipt_is_accepted_by_next_run(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -236,9 +255,11 @@ class RuntimeReceiptTests(unittest.TestCase):
 
                     with patch.multiple(e2e.a, plan=Mock(return_value=info), hide_nvidia=Mock(return_value=False),
                                         start_runtime=Mock(side_effect=fail_start)), \
-                         patch.object(e2e, "gpu_used_mb", return_value=None):
+                         patch.object(e2e, "gpu_used_mb", return_value=None), \
+                         contextlib.redirect_stdout(io.StringIO()) as stdout:
                         with self.assertRaisesRegex(SystemExit, "receipt path changed"):
                             e2e.run(SimpleNamespace(receipt=path))
+                    self.assertEqual(json.loads(stdout.getvalue())["failed_at"], "start_runtime")
                     self.assertEqual(path.read_text(), "replacement")
 
     def test_runtime_final_publish_keeps_replacement(self):
@@ -259,9 +280,11 @@ class RuntimeReceiptTests(unittest.TestCase):
                      patch("opos_gpu_link.arguments", return_value=SimpleNamespace(extra_models=[], model_servers={})), \
                      patch.object(e2e, "security_checks", return_value={"pass": True}), \
                      patch.object(e2e, "gpu_used_mb", return_value=None), \
-                     patch.object(e2e, "stop_runtime", side_effect=stop), patch.object(e2e.time, "sleep"):
+                     patch.object(e2e, "stop_runtime", side_effect=stop), patch.object(e2e.time, "sleep"), \
+                     contextlib.redirect_stdout(io.StringIO()) as stdout:
                     with self.assertRaisesRegex(SystemExit, "receipt path changed"):
                         e2e.run(SimpleNamespace(receipt=path))
+                self.assertIn("pass", json.loads(stdout.getvalue()))
                 self.assertEqual(path.read_text(), "replacement")
 
     def test_runtime_receipt_pass_requires_shutdown_and_vram_release_when_measurable(self):
@@ -533,9 +556,11 @@ class CrashReceiptTests(unittest.TestCase):
                 with patch.object(crash.a, "arguments", return_value=SimpleNamespace(receipt=path)), \
                      patch.object(crash, "listeners", return_value=[]), \
                      patch.object(crash, "part_a", return_value={"pass": True}), \
-                     patch.object(crash, "part_b", side_effect=part_b), patch.object(crash.time, "sleep"):
+                     patch.object(crash, "part_b", side_effect=part_b), patch.object(crash.time, "sleep"), \
+                     contextlib.redirect_stdout(io.StringIO()) as stdout:
                     with self.assertRaisesRegex(SystemExit, "receipt path changed"):
                         crash.main([])
+                self.assertTrue(json.loads(stdout.getvalue())["pass"])
                 self.assertEqual(path.read_text(), "replacement")
 
     def test_crash_receipt_path_holding_another_file_is_kept(self):

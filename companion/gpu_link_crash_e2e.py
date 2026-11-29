@@ -260,8 +260,8 @@ def _run(args, out_path, receipt_file) -> int:
     receipt["listeners_after"] = listeners()
     receipt["listeners_unchanged"] = receipt["listeners_before"] == receipt["listeners_after"]
     receipt["pass"] = bool(receipt["A"].get("pass") and receipt["B"].get("pass") and receipt["listeners_unchanged"])
-    write_receipt(out_path, receipt_file, receipt)
     print(json.dumps({k: v for k, v in receipt.items() if k not in ("listeners_before", "listeners_after")}, indent=2, default=str))
+    write_receipt(out_path, receipt_file, receipt)
     return 0 if receipt["pass"] else 1
 
 

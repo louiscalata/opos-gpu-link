@@ -89,7 +89,7 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
                 self.assertAlmostEqual(band[1] + band[3] / 2, y + size / 2, delta=size / 4)
 
     def test_unsupported_connected_copy_reports_layout_limit(self):
-        for copy in (r"USB-C\nConnected\nNow", r"\nConnected", ""):
+        for copy in (r"USB-C\nConnected\nNow", r"\nConnected", r"USB-C\n\t", ""):
             with self.subTest(copy=copy), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "strings.xml"
                 strings = ET.parse(preview.STRINGS_XML)
@@ -105,15 +105,49 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
             path = Path(directory) / "strings.xml"
             strings = ET.parse(preview.STRINGS_XML)
             phone = strings.find("string[@name='device_phone_name']")
-            phone.text = r"Galaxy\'s "
+            phone.text = r'''"Galaxy\'s \"'''
             model = ET.SubElement(phone, "{urn:oasis:names:tc:xliff:document:1.2}g")
             model.text = "Flip"
-            model.tail = " 6"
+            model.tail = r'''\" \u0036 \\"'''
             strings.write(path, encoding="utf-8")
             with patch.object(preview, "STRINGS_XML", path):
                 labels = {op.args[2] for op in preview.cover_scene().operations
                           if op.kind == "text"}
-            self.assertIn("Galaxy's Flip 6", labels)
+            self.assertIn('Galaxy\'s "Flip" 6 \\', labels)
+
+    def test_connected_copy_splits_decoded_newlines(self):
+        for separator in (r"\n", "&#10;", r"\u000a"):
+            with self.subTest(separator=separator), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "strings.xml"
+                source = preview.STRINGS_XML.read_text(encoding="utf-8")
+                path.write_text(source.replace(
+                    r"USB-C\nConnected", rf'"USB-C \\n{separator}Linked"'), encoding="utf-8")
+                with patch.object(preview, "STRINGS_XML", path):
+                    labels = [op.args[2] for op in preview.cover_scene().operations
+                              if op.kind == "text" and op.args[4] == preview.GREEN
+                              and op.args[6] == "middle"]
+                self.assertEqual([r"USB-C \n", "Linked"], labels)
+
+    def test_blank_device_labels_report_the_resource_name(self):
+        for name in ("device_phone_name", "device_phone_kicker", "device_computer_kicker"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "strings.xml"
+                strings = ET.parse(preview.STRINGS_XML)
+                strings.find(f"string[@name='{name}']").text = r'" \t "'
+                strings.write(path, encoding="utf-8")
+                with patch.object(preview, "STRINGS_XML", path):
+                    with self.assertRaisesRegex(RuntimeError, f"{name} must not be blank"):
+                        preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False)
+
+    def test_missing_device_label_reports_the_resource_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "strings.xml"
+            strings = ET.parse(preview.STRINGS_XML)
+            strings.getroot().remove(strings.find("string[@name='device_phone_name']"))
+            strings.write(path, encoding="utf-8")
+            with patch.object(preview, "STRINGS_XML", path):
+                with self.assertRaisesRegex(RuntimeError, "device_phone_name is missing from strings.xml"):
+                    preview.cover_scene()
 
     def test_preview_uses_only_black_white_and_working_green(self):
         for scene in (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
@@ -156,7 +190,7 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
                 self.assertEqual(12 * (420 / 160), masthead_x)
 
     def test_phone_is_left_and_machine_is_right(self):
-        phone_label = preview.connected_device_labels()[0]
+        phone_label = preview.connected_device_labels().phone_name
         for scene in (preview.inner_scene(*preview.INNER_SIZE_PX, landscape=False),
                       preview.inner_scene(*reversed(preview.INNER_SIZE_PX), landscape=True)):
             texts = [op.args for op in scene.operations if op.kind == "text"]

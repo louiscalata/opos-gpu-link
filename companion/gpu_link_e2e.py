@@ -50,19 +50,19 @@ def gpu_used_mb(gpu=None):
 
 def is_receipt(data):
     try:
-        previous = json.loads(data)
+        receipt = json.loads(data)
     except ValueError:
         return False
     runtime_fields = {"frozen": bool, "phone": str, "python": str, "gpu_hidden_nvidia": bool,
                       "backend": str, "detect": dict}
     crash_fields = {"A": dict, "B": dict, "listeners_before": list,
                     "listeners_after": list, "listeners_unchanged": bool}
-    return (isinstance(previous, dict) and isinstance(previous.get("started"), str)
-            and isinstance(previous.get("pass"), bool)
-            and (all(isinstance(previous.get(field), kind) for field, kind in runtime_fields.items())
-                 or (all(isinstance(previous.get(field), kind) for field, kind in crash_fields.items())
-                     and isinstance(previous["A"].get("pass"), bool)
-                     and isinstance(previous["B"].get("pass"), bool))))
+    return (isinstance(receipt, dict) and isinstance(receipt.get("started"), str)
+            and isinstance(receipt.get("pass"), bool)
+            and (all(isinstance(receipt.get(field), kind) for field, kind in runtime_fields.items())
+                 or (all(isinstance(receipt.get(field), kind) for field, kind in crash_fields.items())
+                     and isinstance(receipt["A"].get("pass"), bool)
+                     and isinstance(receipt["B"].get("pass"), bool))))
 
 
 def clear_receipt(path):
@@ -72,7 +72,7 @@ def clear_receipt(path):
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            fd = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o666)
             created = True
         except FileExistsError:
             fd = os.open(path, flags)
@@ -84,7 +84,7 @@ def clear_receipt(path):
                 raise SystemExit(f"{path} must be a regular file without links. Choose another --receipt path.")
             if not created:
                 data = file.read(limit + 1)
-                if data != INCOMPLETE_RECEIPT and (len(data) > limit or not is_receipt(data)):
+                if data not in (b"", INCOMPLETE_RECEIPT) and (len(data) > limit or not is_receipt(data)):
                     raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
             file.seek(0)
             os.ftruncate(fd, 0)
@@ -107,7 +107,7 @@ def write_receipt(path, file, receipt):
     opened = os.fstat(file.fileno())
     if (current is None or not stat.S_ISREG(current.st_mode) or opened.st_nlink != 1
             or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
-        raise SystemExit(f"GPU Link receipt path changed during the run: {path}")
+        raise SystemExit(f"GPU Link receipt path changed during the run: {path}. Choose another --receipt path.")
     file.seek(0)
     file.write(json.dumps(receipt, indent=2, default=str).encode())
     file.truncate()
@@ -275,8 +275,8 @@ def _run(args, out_path, receipt_file) -> int:
     except RuntimeError as error:
         receipt["backend"] = info["gpu"]["backend"]
         receipt.update({"pass": False, "failed_at": "start_runtime", "error": str(error)[:600]})
-        write_receipt(out_path, receipt_file, receipt)
         print(json.dumps(receipt, indent=2, default=str))
+        write_receipt(out_path, receipt_file, receipt)
         return 2
     receipt["backend"] = info["gpu"]["backend"]
     receipt["setup_seconds"] = round(time.monotonic() - t0, 1)
@@ -351,6 +351,6 @@ def _run(args, out_path, receipt_file) -> int:
             and platform.system() == "Linux")
     )
     receipt["pass"] = bool(ok and shutdown_ok and (receipt["vram_released"] or vram_optional))
-    write_receipt(out_path, receipt_file, receipt)
     print(json.dumps(receipt, indent=2, default=str))
+    write_receipt(out_path, receipt_file, receipt)
     return 0 if receipt["pass"] else 1
