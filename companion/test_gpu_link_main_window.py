@@ -315,6 +315,36 @@ class MainWindowTests(unittest.TestCase):
         self.assertTrue(root.destroyed)
         self.assertEqual(app.status.get(), "Stopped.")
 
+    def test_slow_connect_keeps_the_window_responsive_and_stop_waits_for_it(self):
+        app, root, _ = self.window_app()
+        entered, release = threading.Event(), threading.Event()
+
+        def slow_forward():
+            entered.set()
+            release.wait(2)
+            return 8768
+
+        with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                patch.object(app.bridge, "create_forward", side_effect=slow_forward), \
+                patch.object(app.bridge, "remove_own_forward"):
+            try:
+                app.tick()
+                self.assertTrue(entered.wait(1))
+                app.events.put("Checking the phone again.")
+                app.tick()
+                self.assertEqual(app.status.get(), "Checking the phone again.")
+                self.assertTrue(app.connect_thread.is_alive())
+                app.stop()
+                self.assertEqual(app.status.get(), "Stopping.")
+                self.assertTrue(app.window_stop_thread.is_alive())
+            finally:
+                release.set()
+                if app.window_stop_thread is not None:
+                    app.window_stop_thread.join(2)
+        app._finish_window_stop()
+        self.assertTrue(root.destroyed)
+        self.assertEqual(app.status.get(), "Stopped.")
+
     def test_stopping_disables_actions_and_ignores_late_commands(self):
         app, root, tk = self.window_app()
         with patch.object(link, "_confirm_remove_model_copies") as confirm:

@@ -139,7 +139,9 @@ class DialogTests(unittest.TestCase):
     def app(self, root, tk, now, args=None, attached=None):
         return SimpleNamespace(headless=False, root=root, tk=tk,
                                args=args or SimpleNamespace(), clock=lambda: now[0],
-                               link_present=lambda: attached[0] if attached else True)
+                               link_present=lambda: attached[0] if attached else True,
+                               _dialog_probe=lambda lifetime, probe, completed: completed(probe()),
+                               _wait_connect_dialog=lambda lifetime: root.wait_window(lifetime.top))
 
     def test_h5_s5_b5_tokens_and_installed_font_preference(self):
         self.assertEqual((link.TK_H5_PT, link.TK_S5_PT, link.TK_B5_PT), (21, 11, 17))

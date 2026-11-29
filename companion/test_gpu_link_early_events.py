@@ -859,6 +859,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
         rt = runtime()
         app = offline_companion(rt)
         app.headless = False  # the window's tick: liveness comes from the off-thread probe
+        app.connect_thread = app.connect_result = None
         app.root = MagicMock()
         app.bridge.authorized.side_effect = AssertionError("the window probes off Tk's thread")
         app.bridge.forward_present.side_effect = AssertionError("the window probes off Tk's thread")
@@ -881,12 +882,15 @@ class HeldErrorAfterReplug(unittest.TestCase):
             app.next_try = 0
             probes[:] = [back]
             app.tick()  # replugged; the server is still down
-            connect.assert_called_once_with(True)
+            app.connect_thread.join(2)
+            app.tick()
+            connect.assert_called_once_with(True, on_window=app._window_call)
             self.assertEqual(app.status.lines[-1], self.GAVE_UP)
         self.assertNotIn(link.MODEL_SERVER_UNAVAILABLE, app.status.lines)
         self.assertEqual(self.printed(printed), ["GPU Link: " + self.PENDING, "GPU Link: " + self.GAVE_UP])
         self.assertEqual(app.root.after.call_args_list[0].args[0], 100)  # probe pending: poll soon
-        self.assertTrue(all(c.args[0] == 1000 for c in app.root.after.call_args_list[1:]))
+        self.assertEqual([c.args[0] for c in app.root.after.call_args_list[1:]],
+                         [1000, 1000, 1000, 100, 1000])
         self.assertEqual(rt.held_events, [])
 
 
