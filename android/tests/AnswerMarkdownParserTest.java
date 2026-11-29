@@ -38,6 +38,11 @@ public final class AnswerMarkdownParserTest {
         equal("a *b c", unmatchedInside.text);
         mark(unmatchedInside, "a *b c", AnswerMarkdownParser.BOLD);
         equal(1, unmatchedInside.marks.size());
+        AnswerMarkdownParser.Result emptyCode = AnswerMarkdownParser.parse(
+                "*unfinished then `` and **bold**");
+        equal("*unfinished then `` and bold", emptyCode.text);
+        mark(emptyCode, "bold", AnswerMarkdownParser.BOLD);
+        equal(1, emptyCode.marks.size());
 
         AnswerMarkdownParser.Result blocks = AnswerMarkdownParser.parse(
                 "# Stages\n\n- **first** item that wraps\n12. next item\n<b>raw</b> [link](x)");

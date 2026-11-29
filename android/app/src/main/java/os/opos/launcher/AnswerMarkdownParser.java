@@ -347,14 +347,19 @@ final class AnswerMarkdownParser {
                 continue;
             }
 
-            // A failed search stays failed for later markers of the same kind until an
-            // unmatched backtick changes which text findClose treats as code.
-            int close = (unclosed & 1 << kind) != 0
+            // An unmatched backtick ends the text findClose skipped as code, so earlier
+            // failed searches no longer hold after one.
+            int close = (unclosed & (1 << kind)) != 0
                     ? -1 : findClose(line, marker, i + marker.length(), end);
             if (close < 0) {
-                unclosed = kind == CODE ? 0 : unclosed | 1 << kind;
+                unclosed = kind == CODE ? 0 : unclosed | (1 << kind);
                 text.append(marker);
                 i += marker.length();
+                continue;
+            }
+            if (kind == CODE && close == i + 1) {
+                text.append("``");
+                i += 2;
                 continue;
             }
             int start = text.length();
