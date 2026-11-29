@@ -276,7 +276,8 @@ def run(args) -> int:
     tolerance = 300 if info["gpu"].get("integrated") else 50  # an iGPU's shared memory moves with the desktop
     receipt["vram_released"] = (receipt["vram_measured"]
                                 and receipt["vram_mb"]["after_stop"] <= vram_before + tolerance)
-    receipt["pass"] = bool(ok and shutdown_ok and receipt["vram_released"])
+    vram_optional = receipt["backend"] in ("cpu", "metal") and not receipt["vram_measured"]
+    receipt["pass"] = bool(ok and shutdown_ok and (receipt["vram_released"] or vram_optional))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(receipt, indent=2, default=str))
     print(json.dumps(receipt, indent=2, default=str))

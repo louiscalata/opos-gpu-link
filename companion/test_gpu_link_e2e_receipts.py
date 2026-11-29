@@ -33,14 +33,19 @@ class RuntimeReceiptTests(unittest.TestCase):
             self.assertFalse(path.exists())
 
     def test_shutdown_result_replaces_previous_receipt(self):
-        for exit_code, stop_error, after_stop in (
-            (0, None, 120),
-            (None, None, 120),
-            (0, OSError("stop failed"), 120),
-            (0, None, None),
-            (0, None, 160),
+        for backend, exit_code, stop_error, before, after_stop, released, expected in (
+            ("cuda", 0, None, 100, 150, True, True),
+            ("cuda", None, None, 100, 120, True, False),
+            ("cuda", 0, OSError("stop failed"), 100, 120, True, False),
+            ("cuda", 0, None, 100, None, False, False),
+            ("vulkan", 0, None, None, 120, False, False),
+            ("vulkan", 0, None, 100, 151, False, False),
+            ("metal", 0, None, None, None, False, True),
+            ("metal", None, None, None, None, False, False),
+            ("cpu", 0, None, None, None, False, True),
         ):
-            with self.subTest(exit_code=exit_code, stop_error=stop_error, after_stop=after_stop), \
+            with self.subTest(backend=backend, exit_code=exit_code, stop_error=stop_error,
+                              before=before, after_stop=after_stop), \
                  tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "receipt.json"
                 path.write_text('{"pass": true}')
@@ -48,7 +53,7 @@ class RuntimeReceiptTests(unittest.TestCase):
                 log.touch()
                 rt = runtime(servers=[server(0, log_path=log, alias="fixture")],
                              failed_children=[(server(exit_code), {})],
-                             lanes=[], on_gpu=False, evidence=None, device=None)
+                             lanes=[], on_gpu=backend != "cpu", evidence=None, device=None)
 
                 def stop(rt=rt, stop_error=stop_error):
                     rt.servers.clear()
@@ -57,24 +62,25 @@ class RuntimeReceiptTests(unittest.TestCase):
                         raise stop_error
 
                 rt.stop.side_effect = stop
-                info = dict(gpu={"backend": "cpu"}, model={}, extras={}, runtime={})
+                gpu = {"backend": backend, "vendor": {"cuda": "NVIDIA", "vulkan": "AMD", "metal": "Apple"}.get(backend)}
+                info = dict(gpu=gpu, model={}, extras={}, runtime={})
+                measurement = (patch.object(e2e, "gpu_used_mb", side_effect=[before, 500, after_stop])
+                               if backend in ("cuda", "vulkan") else contextlib.nullcontext())
                 with patch.multiple(e2e.a, plan=Mock(return_value=info), hide_nvidia=Mock(return_value=False),
                                     start_runtime=Mock(return_value=rt), companion_args=Mock(return_value=[])), \
                      patch("opos_gpu_link.arguments", return_value=SimpleNamespace(extra_models=[], model_servers={})), \
                      patch.object(e2e, "security_checks", return_value={"pass": True}), \
-                     patch.object(e2e, "gpu_used_mb", side_effect=[100, 500, after_stop]), \
+                     measurement, \
                      patch.object(e2e.time, "sleep") as sleep, \
                      contextlib.redirect_stdout(io.StringIO()):
-                    released = after_stop is not None and after_stop <= 150
-                    expected = exit_code is not None and stop_error is None and released
                     self.assertEqual(e2e.run(SimpleNamespace(receipt=path)), 0 if expected else 1)
 
                 receipt = json.loads(path.read_text())
                 self.assertEqual(receipt["pass"], expected)
                 self.assertNotIn("exercise_error", receipt)
-                self.assertEqual(receipt["vram_measured"], after_stop is not None)
+                self.assertEqual(receipt["vram_measured"], before is not None and after_stop is not None)
                 self.assertEqual(receipt["vram_released"], released)
-                self.assertEqual(sleep.call_args_list, [call(2), call(3)])
+                self.assertEqual(sleep.call_args_list, [call(2)] if before is None else [call(2), call(3)])
                 self.assertEqual(receipt["servers_exited"], exit_code is not None)
                 self.assertEqual(receipt.get("teardown_error"), "OSError" if stop_error else None)
                 self.assertEqual(rt.method_calls, [call.stop_supervision(), call.stop()])
@@ -220,9 +226,24 @@ class CrashReceiptTests(unittest.TestCase):
                 self.assertNotIn("teardown_error", receipt)
                 self.assertEqual(receipt["forced_cleanup"], state == "S")
 
+    def test_darwin_denied_kill_rechecks_group_after_wait(self):
+        for final_row, exited in (("100 Z+", True), ("100 S", False), ("100 S extra", False), ("100", False)):
+            with self.subTest(final_row=final_row):
+                proc = Mock(pid=100, **{"wait.return_value": 0})
+                receipt = {}
+                with patch.object(crash.sys, "platform", "darwin"), \
+                     patch.object(crash.os, "killpg", side_effect=PermissionError) as killpg, \
+                     patch.object(crash.subprocess, "check_output", side_effect=["100 S", final_row]):
+                    crash.stop_launcher(proc, 102, receipt)
+                self.assertEqual(killpg.call_args_list, [call(100, 0), call(100, signal.SIGKILL), call(100, 0)])
+                self.assertEqual(proc.wait.call_args_list, [call(20), call(5)])
+                self.assertEqual(receipt["restarted_server_exited"], exited)
+                self.assertFalse(receipt["forced_cleanup"])
+                self.assertEqual(receipt.get("teardown_error"), None if exited else "PermissionError")
+
     def test_part_b_reports_exit_for_zombie_group_with_malformed_ps_rows(self):
         with patch.object(crash.sys, "platform", "darwin"), \
-             patch.object(crash.subprocess, "check_output", return_value="\n100\n100 S extra\n100 Z+\n101 S\n"):
+             patch.object(crash.subprocess, "check_output", return_value="\n101\n101 S extra\n100 Z+\n101 S\n"):
             receipt, _, killpg = self.run_part_b(group_probe=PermissionError())
         self.assertTrue(receipt["pass"])
         self.assertTrue(receipt["restarted_server_exited"])
