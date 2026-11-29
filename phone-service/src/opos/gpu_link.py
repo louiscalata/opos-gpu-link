@@ -594,6 +594,7 @@ class LinkService:
     def reopen(self) -> bool:
         """Clear refusals without extending a pending request."""
         with self._lock:
+            self._expire()
             if not self._denials:
                 return False
             self._denials = 0

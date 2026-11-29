@@ -305,35 +305,77 @@ assert callable(worker.gpu_link_salad.default_judge)
             got = link.resolve_launch_adb(str(path_adb), runner=runner, system="linux")
             self.assertEqual(Path(got).resolve(), server_adb.resolve())
 
-    def test_launch_adb_recovers_without_autosetup(self):
+    def test_launch_adb_uses_selected_tool_without_autosetup(self):
         unavailable = link.CompanionError("Stopped USB check")
         with tempfile.TemporaryDirectory() as directory:
             adb = Path(directory) / "test-adb"
-            adb.touch()
-            adb.chmod(0o755)
             with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
-                    patch.dict(os.environ, {"PATH": directory}), \
+                    patch.object(link.shutil, "which", return_value=str(adb)) as which, \
                     patch.object(link, "computer_noun"), \
                     patch.object(link, "select_serial", side_effect=unavailable) as select, \
-                    contextlib.redirect_stderr(io.StringIO()) as output:
+                    contextlib.redirect_stderr(io.StringIO()):
                 args = ["--label", "Computer", "--model", "test", "--server", link.DEFAULT_SERVER]
                 for choice in (str(adb), adb.name):
                     with self.subTest(choice=choice):
                         self.assertEqual(link.main([*args, "--adb", choice], data_dir=directory), 2)
                         select.assert_called_once_with(str(adb.resolve()))
+                        which.assert_called_with(choice)
                         select.reset_mock()
-                with patch.object(Path, "resolve", side_effect=PermissionError("denied")):
-                    self.assertEqual(link.resolve_launch_adb(str(adb)), str(adb))
-                plain = Path(directory) / "plain-file"
-                plain.touch(mode=0o644)
-                for choice in ("missing-adb", str(plain)):
-                    with self.subTest(choice=choice):
-                        self.assertEqual(link.main([*args, "--adb", choice], data_dir=directory), 2)
-                        select.assert_not_called()
-                        self.assertIn("USB tools are missing", output.getvalue())
-                        output.truncate(0)
 
-    def test_data_folder_without_autosetup_matches_autosetup(self):
+    def test_launch_adb_fallback_requires_an_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adb = Path(directory) / ("test-adb.exe" if os.name == "nt" else "test-adb")
+            adb.touch()
+            if os.name != "nt":
+                adb.chmod(0o755)
+            with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                    patch.dict(os.environ, {"PATH": directory, "PATHEXT": ".EXE"}):
+                self.assertEqual(link.resolve_launch_adb(adb.name), str(adb.resolve()))
+                if os.name != "nt":
+                    adb.chmod(0o644)
+                    with self.assertRaises(link.CompanionError):
+                        link.resolve_launch_adb(adb.name)
+
+    def test_launch_adb_uses_absolute_path_when_resolution_fails(self):
+        with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                patch.object(link.shutil, "which", return_value="test-adb"), \
+                patch.object(Path, "resolve", side_effect=PermissionError("denied")):
+            self.assertEqual(link.resolve_launch_adb("test-adb"), str(Path("test-adb").absolute()))
+
+    def test_launch_adb_reports_missing_tool_without_autosetup(self):
+        args = ["--label", "Computer", "--model", "test", "--server", link.DEFAULT_SERVER]
+        with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                patch.object(link.shutil, "which", return_value=None), \
+                patch.object(link, "computer_noun"), \
+                patch.object(link, "select_serial") as select:
+            for choice in ("missing-adb", "plain-file"):
+                with self.subTest(choice=choice), contextlib.redirect_stderr(io.StringIO()) as output:
+                    self.assertEqual(link.main([*args, "--adb", choice], data_dir="."), 2)
+                    select.assert_not_called()
+                self.assertIn("USB tools are missing", output.getvalue())
+
+    def test_autosetup_dependency_failure_does_not_use_fallback(self):
+        original_import = __import__
+        args = ["--label", "Computer", "--model", "test", "--server", link.DEFAULT_SERVER]
+        for failure in (ModuleNotFoundError("missing setup dependency", name="gpu_link_pins"),
+                        ImportError("broken setup import")):
+            with self.subTest(failure=type(failure).__name__):
+                def broken_import(name, *args, _failure=failure, **kwargs):
+                    if name == "gpu_link_autosetup":
+                        raise _failure
+                    return original_import(name, *args, **kwargs)
+
+                with patch("builtins.__import__", side_effect=broken_import), \
+                        patch.object(link.shutil, "which") as which:
+                    with self.assertRaises(type(failure)) as caught:
+                        link.resolve_launch_adb("adb")
+                    self.assertIs(caught.exception, failure)
+                    with self.assertRaises(type(failure)) as caught:
+                        link.main(args)
+                    self.assertIs(caught.exception, failure)
+                    which.assert_not_called()
+
+    def test_source_data_folder_without_autosetup_matches_autosetup(self):
         import gpu_link_autosetup
 
         with tempfile.TemporaryDirectory() as directory:
@@ -345,6 +387,36 @@ assert callable(worker.gpu_link_salad.default_judge)
                         os.environ["OPOS_GPU_LINK_HOME"] = home
                     expected = gpu_link_autosetup.data_dir()
                     self.assertEqual(expected, Path(home or Path(link.__file__).resolve().parent))
+                    args = link.arguments(["--label", "Computer", "--model", "test",
+                                           "--server", link.DEFAULT_SERVER, "--adb", "missing-adb"])
+                    with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                            patch.object(link, "arguments", return_value=args):
+                        self.assertEqual(link.main([]), 2)
+                    self.assertEqual((args.data_dir, args.models_dir), (expected, expected / "models"))
+
+    def test_frozen_data_folder_without_autosetup_matches_platform_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            cases = (
+                ("Darwin", None, home / "Library" / "Application Support" / "OPOS GPU Link"),
+                ("Windows", None, home / "OPOS" / "GPU Link"),
+                ("Linux", None, home / ".local" / "share" / "opos-gpu-link"),
+                ("Darwin", str(home / "chosen"), home / "chosen"),
+            )
+            for system, override, expected in cases:
+                with self.subTest(system=system, override=override), patch.dict(os.environ, {}), \
+                        patch.object(setup, "FROZEN", True), \
+                        patch.object(link.sys, "frozen", True, create=True), \
+                        patch.object(setup.platform, "system", return_value=system), \
+                        patch.object(Path, "home", return_value=home), \
+                        patch.object(link, "computer_noun"), \
+                        patch.object(link.shutil, "which", return_value=None), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    for name in ("OPOS_GPU_LINK_HOME", "LOCALAPPDATA", "XDG_DATA_HOME"):
+                        os.environ.pop(name, None)
+                    if override:
+                        os.environ["OPOS_GPU_LINK_HOME"] = override
+                    self.assertEqual(setup.data_dir(), expected)
                     args = link.arguments(["--label", "Computer", "--model", "test",
                                            "--server", link.DEFAULT_SERVER, "--adb", "missing-adb"])
                     with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \

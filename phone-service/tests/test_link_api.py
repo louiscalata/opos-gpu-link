@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import http.client
+import importlib.util
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import ModuleType
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +25,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import run_link  # noqa: E402
+import opos  # noqa: E402
 from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, link_api  # noqa: E402
 from opos.ai_answers import AnswerStore  # noqa: E402
 from opos.gpu_link import LinkService  # noqa: E402
@@ -335,6 +338,19 @@ class ActionTests(Base):
         state = api.snapshot()["gpu"]["link"]
         self.assertEqual((state["enrol"], state["pending"]["code"]), ("open", self.pc.code))
 
+    def test_reopen_clears_an_expired_pending_refusal(self):
+        api = self.api()
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.clock.advance(60)
+        status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
+        self.assertEqual((status, data["gpu"]["link"]["pending"], data["gpu"]["link"]["enrol"]),
+                         (200, None, "open"))
+        for _ in range(2):
+            self.clock.advance(61)
+            self.assertEqual(self.pc.enrol().status, 202)
+            self.assertTrue(self.link.deny(self.pc.code))
+        self.assertEqual(self.link.snapshot()["enrol"], "open")
+
     def test_storage_failure_is_a_500(self):
         api = self.api()
         self.enrolled()
@@ -342,6 +358,42 @@ class ActionTests(Base):
             self.assertEqual(api.post({"action": "ask", "question": "Hi", "panes": ["gpu"]}),
                              (500, {"error": "The phone could not save the answer."}))
 
+
+class AiPageReopenTests(Base):
+    def host_page(self):
+        names = ("ai_model_pool", "appdoc", "apps", "assist", "muse")
+        stubs = {f"opos.{name}": ModuleType(f"opos.{name}") for name in names}
+        stubs["opos.apps"].App = lambda *args: object()
+        stubs["opos.apps"].register = lambda app: app
+        spec = importlib.util.spec_from_file_location(
+            "opos._ai_page_reopen_test", Path(__file__).resolve().parents[1] / "src" / "opos" / "ai_page.py")
+        page = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, stubs), \
+                mock.patch.dict(vars(opos), {name: stubs[f"opos.{name}"] for name in names}):
+            spec.loader.exec_module(page)
+        return page
+
+    def test_host_page_reopen_refuses_noop_and_clears_three_refusals(self):
+        page = self.host_page()
+        with mock.patch.object(page, "_service", return_value=self.link), \
+                mock.patch.object(page, "snapshot", side_effect=self.link.snapshot):
+            challenge = self.link.snapshot()["control"]["challenge"]
+            self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
+                             (400, {"error": ALREADY_OPEN}))
+            self.assertNotEqual(self.link.snapshot()["control"]["challenge"], challenge)
+            self.assertEqual(self.pc.enrol().status, 202)
+            pending = self.link.snapshot()["pending"]
+            self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
+                             (400, {"error": ALREADY_OPEN}))
+            self.assertEqual(self.link.snapshot()["pending"], pending)
+            for attempt in range(3):
+                if attempt:
+                    self.clock.advance(61)
+                    self.assertEqual(self.pc.enrol().status, 202)
+                self.assertTrue(self.link.deny(self.pc.code))
+            self.assertEqual(self.link.snapshot()["enrol"], "closed")
+            status, data = page.post({"action": "reopen", "proof": self.proof("reopen")})
+            self.assertEqual((status, data["enrol"]), (200, "open"))
 
 class PhoneLaneTests(Base):
     def test_stop_before_or_during_connect_sends_no_request(self):
