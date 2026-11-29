@@ -7,7 +7,6 @@ package os.opos.launcher;
 final class NotesDrop {
     /** About one second, longer than a tap and the usual 400–500 ms long-press. */
     static final int LONG_PRESS_MS = 1000;
-    static final String ACTION_LABEL = "Save to Notes";
     static final String MIME = "text/plain";
 
     private NotesDrop() {}
