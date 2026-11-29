@@ -10,7 +10,7 @@ public final class TimingRowsWiringTest {
                 "app/src/main/java/os/opos/launcher/MainActivity.java")).replaceAll("\\s+", " ");
         String set = between(source, "private void setTimingRows(String timing, List<",
                 "private void fillTimingRows(");
-        if (set.contains("lanes == runLanes")) {
+        if (set.contains("lanes == timingLanes")) {
             throw new AssertionError("Timing rows still compare a new lane list by identity");
         }
         String fill = between(source, "private void fillTimingRows(",
@@ -25,20 +25,22 @@ public final class TimingRowsWiringTest {
             throw new AssertionError("Timing rows are cleared outside the shape-change branch");
         }
         String reused = after(fill, "if (TimingRows.focusable(lane)) {");
-        require(reused, "TimingRows.description(row, lane);",
-                "Rows must take their description from TimingRows");
-        require(reused, "line.setContentDescription(description);",
-                "Reused rows must update their description");
-        require(reused, "line.setTag(R.id.timing_row_on_focus, RaceLine.rowDescription(row.label,"
-                + " row.value, lane.words));", "Rows must keep their word count for focus");
+        String tag = "line.setTag(R.id.timing_row_on_focus, RaceLine.rowDescription(row.label,"
+                + " row.value, lane.words));";
+        String afterTag = after(reused, tag);
+        require(afterTag, "TimingRows.viewDescription(row, lane);",
+                "Rows must take their view description from TimingRows");
+        require(afterTag, "line.setContentDescription(description);",
+                "Rows must store the latest count before updating the view description");
         require(between(source, "private LinearLayout addTimingLine(", "private TextView addTimingBar("),
-                "info.setContentDescription((CharSequence) host.getTag(R.id.timing_row_on_focus));",
-                "Focused rows must read their word count");
+                "CharSequence description = (CharSequence) host.getTag(R.id.timing_row_on_focus);"
+                        + " if (description != null) info.setContentDescription(description);",
+                "The accessibility node must use the tagged description when available");
         require(reused, "bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);",
                 "Reused rows must update their words bar");
         require(source, "included, article.words, pending, marker, interrupted, pane));",
                 "Lanes must carry their pane so rows follow it");
-        require(source, "runRows.setTag(R.id.timing_rows_shape, null); fillTimingRows(runRows,",
+        require(source, "timingRows.setTag(R.id.timing_rows_shape, null); fillTimingRows(timingRows,",
                 "A type size change must rebuild the rows");
         System.out.println("TimingRowsWiringTest: OK");
     }

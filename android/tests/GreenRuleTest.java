@@ -23,7 +23,7 @@ public final class GreenRuleTest {
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         String fill = between(activity, "private void fillTimingRows(",
                 "List<TimingRows.Row> rows = TimingRows.parse(timing);");
-        check(fill.contains("runLeader.setTextColor(parseHex(palette.ink()));"),
+        check(fill.contains("timingLeader.setTextColor(parseHex(palette.ink()));"),
                 "fastest line uses ink");
         check(!fill.contains("palette.ok()"), "fastest line never uses success green");
         check(activity.contains("heatMeter.setTextColor(parseHex(palette.colorForTone(HeatMeter.tone(status))));"),

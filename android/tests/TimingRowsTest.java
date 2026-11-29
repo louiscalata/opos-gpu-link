@@ -73,6 +73,7 @@ public final class TimingRowsTest {
         equal(false, TimingRows.hasBar(skipped, 2));
         List<TimingRows.Row> saved = TimingRows.parse(NewspaperSummary.timingRow("Mac", "2.0 s"));
         equal("l\n", TimingRows.shape(saved, TimingRows.matchingLanes(saved, null)));
+        equal("f\n", shapeOf("", Arrays.asList(first)));
         equal(UiPalette.Tone.NEUTRAL, TimingRows.tone(
                 TimingRows.parse(NewspaperSummary.timingRow("Ready Model", "waiting")).get(0), null));
         equal(UiPalette.Tone.ERROR, TimingRows.tone(
@@ -80,14 +81,14 @@ public final class TimingRowsTest {
         // A lane still answering keeps one description while words stream in.
         TimingRows.Row macRow = TimingRows.parse(NewspaperSummary.timing(
                 Arrays.asList(early))).get(0);
-        equal("Mac, working", TimingRows.description(macRow, early));
-        equal("Mac, working", TimingRows.description(macRow, later));
-        // A finished lane reads its final word count.
+        equal("Mac, working", TimingRows.viewDescription(macRow, early));
+        equal("Mac, working", TimingRows.viewDescription(macRow, later));
+        // A finished lane includes its final word count in the view description.
         NewspaperSummary.Lane done = new NewspaperSummary.Lane("Mac", "one two three",
                 "Done · 3.3 s", 3300L, 3300L, true, 3, false, null, false, "gpu");
         TimingRows.Row doneRow = TimingRows.parse(NewspaperSummary.timing(
                 Arrays.asList(done))).get(0);
-        equal("Mac, 3.3 s, 3 words", TimingRows.description(doneRow, done));
+        equal("Mac, 3.3 s, 3 words", TimingRows.viewDescription(doneRow, done));
         equal(0, TimingRows.parse("").size());
         equal(0, TimingRows.parse(null).size());
         System.out.println("TimingRowsTest: OK");

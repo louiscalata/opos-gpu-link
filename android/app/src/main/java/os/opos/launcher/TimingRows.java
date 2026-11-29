@@ -74,17 +74,20 @@ final class TimingRows {
         for (int i = 0; i < rows.size(); i++) {
             NewspaperSummary.Lane lane = rowLanes.get(i);
             if (rows.get(i).note()) shape.append('n');
-            else shape.append(focusable(lane) ? 'f' : 'l').append(lane == null ? "" : lane.pane);
+            else {
+                shape.append(focusable(lane) ? 'f' : 'l');
+                if (lane != null && lane.pane != null) shape.append(lane.pane);
+            }
             shape.append('\n');
         }
         return shape.toString();
     }
 
     /**
-     * The row's description. A lane that is still answering leaves out its word count, so
-     * each streamed word does not make TalkBack read a focused row again.
+     * The view's content description stays stable as words stream in. The accessibility node
+     * gets the latest count separately when queried.
      */
-    static String description(Row row, NewspaperSummary.Lane lane) {
+    static String viewDescription(Row row, NewspaperSummary.Lane lane) {
         return lane.pending ? RaceLine.rowDescription(row.label, row.value)
                 : RaceLine.rowDescription(row.label, row.value, lane.words);
     }

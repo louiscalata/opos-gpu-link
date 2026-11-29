@@ -193,9 +193,9 @@ public final class MainActivity extends Activity {
     private int expandedMastheadHeightPx;
     private LinearLayout columns;
     private LinearLayout timingCard, notesCard, notesDock, notesTabRow, notesTab, bottomDock;
-    private List<NewspaperSummary.Lane> runLanes;
+    private List<NewspaperSummary.Lane> timingLanes;
     /** Race headline under the THIS RUN rows ("Fastest so far: MacBook · 28.4 s"). */
-    private TextView runLeader;
+    private TextView timingLeader;
     /** Design lab (experimental, Settings): a monospace view above the lanes. Off by default. */
     private TextView labView;
     private int labTick;
@@ -250,8 +250,8 @@ public final class MainActivity extends Activity {
     private boolean pairingActionError;
     private int lastPairingProblem;
     private TextView phoneState, phoneAnswer, gpuHeading, gpuState, gpuAnswer;
-    private LinearLayout runRows;
-    private TextView runKicker, runCount, runProvenance, runTiming,
+    private LinearLayout timingRows;
+    private TextView timingKicker, timingCount, timingProvenance, timingText,
             summaryHeading, summaryText,
             expandedState, expandedWorkingCount, expandedAnswer,
             expandedStatus, expandedTitle, expandedByline;
@@ -1244,28 +1244,28 @@ public final class MainActivity extends Activity {
         chooseModelParams.topMargin = dp(8);
         noSelectionCard.addView(noSelectionButton, chooseModelParams);
         timingCard = box();
-        runKicker = labelText(getString(R.string.run_label));
-        timingCard.addView(runKicker);
-        runCount = elapsedText(getString(R.string.run_initial_time));
-        timingCard.addView(runCount);
-        runProvenance = stateText("");
-        typography.tabular(runProvenance);
-        timingCard.addView(runProvenance);
-        // runTiming keeps the plain text for History; runRows is what the card shows.
-        runTiming = stateText("");
-        runTiming.setVisibility(View.GONE);
-        timingCard.addView(runTiming);
-        runRows = new LinearLayout(this);
-        runRows.setOrientation(LinearLayout.VERTICAL);
-        runRows.setPadding(0, dp(Space.S), 0, 0);
-        timingCard.addView(runRows, new LinearLayout.LayoutParams(
+        timingKicker = labelText(getString(R.string.timing_label));
+        timingCard.addView(timingKicker);
+        timingCount = elapsedText(getString(R.string.timing_initial_time));
+        timingCard.addView(timingCount);
+        timingProvenance = stateText("");
+        typography.tabular(timingProvenance);
+        timingCard.addView(timingProvenance);
+        // timingText keeps the plain text for History; timingRows is what the card shows.
+        timingText = stateText("");
+        timingText.setVisibility(View.GONE);
+        timingCard.addView(timingText);
+        timingRows = new LinearLayout(this);
+        timingRows.setOrientation(LinearLayout.VERTICAL);
+        timingRows.setPadding(0, dp(Space.S), 0, 0);
+        timingCard.addView(timingRows, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        runLeader = headingText("");
-        typography.tabular(runLeader);
-        runLeader.setPadding(0, dp(Space.S), 0, 0);
-        runLeader.setVisibility(View.GONE);
-        timingCard.addView(runLeader);
-        setTimingRows(pcWords(R.string.run_waiting));
+        timingLeader = headingText("");
+        typography.tabular(timingLeader);
+        timingLeader.setPadding(0, dp(Space.S), 0, 0);
+        timingLeader.setVisibility(View.GONE);
+        timingCard.addView(timingLeader);
+        setTimingRows(pcWords(R.string.timing_waiting));
         notesCard = box();
         notes = new LinedNotesEditText(this);
         notes.setTextColor(themeColor(R.color.newspaper_ink));
@@ -3246,8 +3246,8 @@ public final class MainActivity extends Activity {
         }
         setSummaryReport("");
         setTimingRows("");
-        setIfChanged(runCount, "—");
-        setIfChanged(runProvenance, "");
+        setIfChanged(timingCount, "—");
+        setIfChanged(timingProvenance, "");
     }
 
     /**
@@ -3500,9 +3500,9 @@ public final class MainActivity extends Activity {
             if (pendingId || pendingAnswer) allClosed = false;
         }
         setTimingRows(NewspaperSummary.timing(lanes), lanes);
-        setIfChanged(runProvenance, AnswerTimingPolicy.overallLabel(anyInterrupted));
-        applyTone(runProvenance);
-        if (questionStartedAtMs <= 0) setIfChanged(runCount, "—");
+        setIfChanged(timingProvenance, AnswerTimingPolicy.overallLabel(anyInterrupted));
+        applyTone(timingProvenance);
+        if (questionStartedAtMs <= 0) setIfChanged(timingCount, "—");
         else {
             long elapsed = allClosed && overallElapsedMs >= 0 ? overallElapsedMs
                     : Math.max(0, SystemClock.elapsedRealtime() - questionStartedAtMs);
@@ -3519,7 +3519,7 @@ public final class MainActivity extends Activity {
                 }
                 elapsed = overallElapsedMs;
             }
-            setIfChanged(runCount, NewspaperSummary.seconds(elapsed));
+            setIfChanged(timingCount, NewspaperSummary.seconds(elapsed));
         }
         setSummaryReport(NewspaperSummary.report(lanes));
     }
@@ -3587,8 +3587,8 @@ public final class MainActivity extends Activity {
         }
         try {
             historyStore.upsert(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
-                    lastSubmittedQuestion, runTiming.getText().toString(),
-                    runCount.getText().toString(), lanes, anyInterrupted, sourceId));
+                    lastSubmittedQuestion, timingText.getText().toString(),
+                    timingCount.getText().toString(), lanes, anyInterrupted, sourceId));
         } catch (IllegalArgumentException failure) {
             error.setText(R.string.history_save_failed);
         }
@@ -3945,8 +3945,8 @@ public final class MainActivity extends Activity {
         String frame;
         if (DesignLab.BELTS.equals(mode)) {
             List<DesignLab.Lane> belts = new ArrayList<>();
-            if (runLanes != null) {
-                for (NewspaperSummary.Lane lane : runLanes) {
+            if (timingLanes != null) {
+                for (NewspaperSummary.Lane lane : timingLanes) {
                     if (!lane.included) continue;
                     belts.add(new DesignLab.Lane(lane.label, lane.words,
                             DesignLab.beltFor(lane.state)));
@@ -4066,9 +4066,9 @@ public final class MainActivity extends Activity {
     }
 
     private void setTimingRows(String timing, List<NewspaperSummary.Lane> lanes) {
-        runLanes = lanes;
-        setIfChanged(runTiming, timing);
-        fillTimingRows(runRows, timing, lanes);
+        timingLanes = lanes;
+        setIfChanged(timingText, timing);
+        fillTimingRows(timingRows, timing, lanes);
     }
 
     /**
@@ -4078,14 +4078,14 @@ public final class MainActivity extends Activity {
     private void fillTimingRows(LinearLayout container, String timing,
                                 List<NewspaperSummary.Lane> lanes) {
         int maxWords = RaceLine.maxWords(lanes);
-        if (runLeader != null && container == runRows) {
+        if (timingLeader != null && container == timingRows) {
             // The leader belongs to the live THIS RUN card only. While a question runs its line
             // keeps its space (INVISIBLE), so the answers below do not jump when it appears.
             String leader = lanes == null ? "" : RaceLine.leader(lanes);
-            setIfChanged(runLeader, leader.isEmpty() ? " " : leader);
-            runLeader.setVisibility(!leader.isEmpty() ? View.VISIBLE
+            setIfChanged(timingLeader, leader.isEmpty() ? " " : leader);
+            timingLeader.setVisibility(!leader.isEmpty() ? View.VISIBLE
                     : lanes == null ? View.GONE : View.INVISIBLE);
-            runLeader.setTextColor(parseHex(palette.ink()));
+            timingLeader.setTextColor(parseHex(palette.ink()));
         }
         List<TimingRows.Row> rows = TimingRows.parse(timing);
         List<NewspaperSummary.Lane> rowLanes = TimingRows.matchingLanes(rows, lanes);
@@ -4121,12 +4121,12 @@ public final class MainActivity extends Activity {
             keepColor(label);
             keepColor(value);
             if (TimingRows.focusable(lane)) {
-                String description = TimingRows.description(row, lane);
+                line.setTag(R.id.timing_row_on_focus,
+                        RaceLine.rowDescription(row.label, row.value, lane.words));
+                String description = TimingRows.viewDescription(row, lane);
                 if (!TextUtils.equals(description, line.getContentDescription())) {
                     line.setContentDescription(description);
                 }
-                line.setTag(R.id.timing_row_on_focus,
-                        RaceLine.rowDescription(row.label, row.value, lane.words));
                 TextView bar = rebuild ? addTimingBar(container)
                         : (TextView) container.getChildAt(child);
                 child++;
@@ -4178,7 +4178,8 @@ public final class MainActivity extends Activity {
                 @Override public void onInitializeAccessibilityNodeInfo(View host,
                         AccessibilityNodeInfo info) {
                     super.onInitializeAccessibilityNodeInfo(host, info);
-                    info.setContentDescription((CharSequence) host.getTag(R.id.timing_row_on_focus));
+                    CharSequence description = (CharSequence) host.getTag(R.id.timing_row_on_focus);
+                    if (description != null) info.setContentDescription(description);
                 }
             });
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -6923,7 +6924,7 @@ public final class MainActivity extends Activity {
         page.addView(refresh, refreshParams);
         addThenVersusNow(page, saved);
         LinearLayout timing = savedBox();
-        TextView timingKicker = labelText(getString(R.string.run_label));
+        TextView timingKicker = labelText(getString(R.string.timing_label));
         timing.addView(timingKicker);
         TextView timingCount = elapsedText(issue.elapsed);
         timing.addView(timingCount);
@@ -7483,8 +7484,8 @@ public final class MainActivity extends Activity {
         if (summaryText != null) {
             setSummaryReport(summaryText.getText().toString());
         }
-        if (runRows != null && runTiming != null) {
-            fillTimingRows(runRows, runTiming.getText().toString(), runLanes);
+        if (timingRows != null && timingText != null) {
+            fillTimingRows(timingRows, timingText.getText().toString(), timingLanes);
         }
         if (notesTab != null) styleNotesDock();
         for (PaneViews pane : paneViews.values()) {
@@ -7493,7 +7494,7 @@ public final class MainActivity extends Activity {
             applyTone(pane.kicker);
         }
         applyTone(status);
-        if (runProvenance != null) applyTone(runProvenance);
+        if (timingProvenance != null) applyTone(timingProvenance);
         applyErrorView();
         styleErrorButton(retry, retry != null && retry.getVisibility() == View.VISIBLE);
         if (send != null) stylePrimaryButton(send);
@@ -7566,7 +7567,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (view instanceof TextView
-                && view != status && view != error && view != runProvenance
+                && view != status && view != error && view != timingProvenance
                 && view != pairingCountdown
                 && view.getTag(R.id.keeps_color) == null
                 && (paneViews == null || !isPaneStateOrKicker(view))) {
@@ -7654,16 +7655,16 @@ public final class MainActivity extends Activity {
         if (notesTabLabel != null) typography.kicker(notesTabLabel);
         if (summaryHeading != null) typography.headline(summaryHeading, typography.headingSp());
         if (summaryText != null) setSummaryReport(summaryText.getText().toString());
-        if (runKicker != null) typography.kicker(runKicker);
-        if (runCount != null) {
-            typography.headline(runCount, ELAPSED_DISPLAY_SP);
-            typography.tabular(runCount);
+        if (timingKicker != null) typography.kicker(timingKicker);
+        if (timingCount != null) {
+            typography.headline(timingCount, ELAPSED_DISPLAY_SP);
+            typography.tabular(timingCount);
         }
-        if (runProvenance != null) typography.state(runProvenance);
-        if (runTiming != null) typography.state(runTiming);
-        if (runLeader != null) {
-            typography.headline(runLeader, typography.headingSp());
-            typography.tabular(runLeader);
+        if (timingProvenance != null) typography.state(timingProvenance);
+        if (timingText != null) typography.state(timingText);
+        if (timingLeader != null) {
+            typography.headline(timingLeader, typography.headingSp());
+            typography.tabular(timingLeader);
         }
         if (cableBannerTitle != null) typography.headline(cableBannerTitle, typography.headingSp());
         if (cableBannerBody != null) typography.body(cableBannerBody, typography.bodySp());
@@ -7684,10 +7685,10 @@ public final class MainActivity extends Activity {
                 updateWorking(pane);
             }
         }
-        if (runRows != null && runTiming != null) {
+        if (timingRows != null && timingText != null) {
             // New type sizes need new views, so the rows rebuild.
-            runRows.setTag(R.id.timing_rows_shape, null);
-            fillTimingRows(runRows, runTiming.getText().toString(), runLanes);
+            timingRows.setTag(R.id.timing_rows_shape, null);
+            fillTimingRows(timingRows, timingText.getText().toString(), timingLanes);
         }
         if (notes != null) typography.body(notes, typography.bodySp());
         if (noSelectionMessage != null) typography.body(noSelectionMessage, typography.bodySp());

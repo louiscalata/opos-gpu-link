@@ -103,7 +103,8 @@ final class RaceLine {
 
     /** TalkBack for one race row: "MacBook, 9.0 s, 361 words". */
     static String rowDescription(String label, String value, int words) {
-        return rowDescription(label, value) + ", " + wordCount(words);
+        String description = rowDescription(label, value);
+        return words < 0 ? description : description + ", " + wordCount(words);
     }
 
     /** TalkBack for one race row without its word count: "MacBook, working". */
