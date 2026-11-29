@@ -7660,6 +7660,7 @@ public final class MainActivity extends Activity {
             }
         }
         if (tonightRows != null && tonightTiming != null) {
+            // New type sizes need new views, so the rows rebuild.
             tonightRows.setTag(R.id.timing_rows_shape, null);
             fillTonightRows(tonightRows, tonightTiming.getText().toString(), tonightLanes);
         }

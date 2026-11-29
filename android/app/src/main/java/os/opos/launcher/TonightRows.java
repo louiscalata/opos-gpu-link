@@ -64,8 +64,8 @@ final class TonightRows {
     }
 
     /**
-     * The views the rows need, one letter per row: n note, l line, f focusable line with its
-     * words bar. Rows with the same shape are updated in place.
+     * The views the rows need, one letter per row: n note, l line, f focusable line and its
+     * words bar view, hidden until a lane has words.
      */
     static String shape(List<Row> rows, List<NewspaperSummary.Lane> rowLanes) {
         StringBuilder shape = new StringBuilder(rows.size());

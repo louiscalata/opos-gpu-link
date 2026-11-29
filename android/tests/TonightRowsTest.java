@@ -53,6 +53,8 @@ public final class TonightRowsTest {
         equal(UiPalette.Tone.ERROR, TonightRows.tone(failedRow, failed));
         NewspaperSummary.Lane waiting = new NewspaperSummary.Lane(
                 "Mac", "", "Streaming…", null, null, true, 0);
+        NewspaperSummary.Lane phoneWaiting = new NewspaperSummary.Lane(
+                "Phone", "", "Streaming…", null, null, true, 0);
         NewspaperSummary.Lane early = new NewspaperSummary.Lane(
                 "Mac", "one two", "Streaming…", null, null, true, 2);
         NewspaperSummary.Lane phoneEarly = new NewspaperSummary.Lane(
@@ -61,8 +63,8 @@ public final class TonightRowsTest {
                 "Mac", "one two three four", "Streaming…", null, null, true, 4);
         NewspaperSummary.Lane phoneLater = new NewspaperSummary.Lane(
                 "Phone", "one two", "Streaming…", null, null, true, 2);
-        // The first words and every snapshot after keep the same views, so TalkBack focus stays.
-        equal("ff", shapeOf("", Arrays.asList(waiting, waiting)));
+        // The shape is the same before the first word, after it, and as word counts grow.
+        equal("ff", shapeOf("", Arrays.asList(waiting, phoneWaiting)));
         equal("ff", shapeOf("", Arrays.asList(early, phoneEarly)));
         equal("ff", shapeOf("", Arrays.asList(later, phoneLater)));
         equal(false, TonightRows.hasBar(waiting, 0));
