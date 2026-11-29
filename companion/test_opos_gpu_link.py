@@ -138,6 +138,7 @@ def app_fixture(directory, fake, now):
     app.preflight_done = None
     app.preflight_cancel = None
     app.preflight_result = False
+    app.link_probe_thread = None
     app.retry_delay = 3
     app.starts = 0
 
@@ -424,13 +425,20 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             now = [100.0]
             app = app_fixture(directory, fake, now)
 
+            enrolled_keys = []
+
             def poll_approval(pc):
                 if sum("nc" in args for args, _ in fake.calls) < 2:
                     return False
                 app.bridge.remove_own_forward()
                 return True
 
+            def enrol_request(pc):
+                enrolled_keys.append(pc.key)
+                return b"fake enrolment request"
+
             with patch.object(link, "PC", FakePC), \
+                    patch.object(FakePC, "enrol_request", enrol_request), \
                     patch.object(link, "authenticated_idle", side_effect=poll_approval):
                 with patch.object(app.bridge, "forward_present", return_value=False):
                     app.tick()
@@ -450,21 +458,75 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
 
             self.assertEqual(sum("nc" in args for args, _ in fake.calls), 2)
             self.assertIsNotNone(app.pending_key)
+            self.assertEqual(enrolled_keys, [app.pending_key] * 2)
 
-    def test_headless_phone_allow_after_deadline_is_not_accepted(self):
+    def test_pairing_deadline_starts_when_the_phone_accepts_enrolment(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()
+            fake.state = "device"
+            fake.assigned = [18767]
             now = [100.0]
             app = app_fixture(directory, fake, now)
+            deadlines = []
+
+            def slow_enrol(pc):
+                now[0] = 103.0
+                return 202, "pending"
+
+            app.wait_for_phone_allow = lambda pc, deadline: deadlines.append(deadline) or False
+            with patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", return_value=False), \
+                    patch.object(app.bridge, "enrol", side_effect=slow_enrol), \
+                    self.assertRaises(link.CompanionError) as error:
+                app._connect()
+            self.assertEqual(deadlines, [163.0])
+            self.assertEqual(str(error.exception), "Error: Pairing was not allowed. Replug to try again.")
+
+    def test_headless_phone_approval_found_after_deadline_still_pairs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            now = [100.0]
+            app = app_fixture(directory, FakeAdb(), now)
             app.link_present = lambda: True
-            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU PC")
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU Mac")
 
             def slow_signed_status(pc):
                 now[0] = 161.0
                 return True
 
             with patch.object(link, "authenticated_idle", side_effect=slow_signed_status):
-                self.assertFalse(app.wait_for_phone_allow(pc))
+                self.assertTrue(app.wait_for_phone_allow(pc, 160.0))
+
+    def check_headless_allow_after_deadline(self, approved_late):
+        with tempfile.TemporaryDirectory() as directory:
+            now = [100.0]
+            app = app_fixture(directory, FakeAdb(), now)
+            links = []
+
+            def link_present():
+                links.append(now[0])
+                return not (approved_late and len(links) == 3)
+
+            def signed_status(pc):
+                now[0] = 160.0
+                return approved_late and len(links) == 2
+
+            app.link_present = link_present
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU Mac")
+            with patch.object(link, "authenticated_idle", side_effect=signed_status) as idle:
+                if approved_late:
+                    with self.assertRaises(link.RetryLater) as error:
+                        app.wait_for_phone_allow(pc, 160.0)
+                    self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+                else:
+                    self.assertFalse(app.wait_for_phone_allow(pc, 160.0))
+            self.assertEqual(idle.call_count, 2)
+            self.assertEqual(links, [100.0, 160.0] + [160.0] * approved_late)
+
+    def test_headless_phone_allow_checks_once_after_deadline(self):
+        self.check_headless_allow_after_deadline(approved_late=False)
+
+    def test_headless_late_approval_rechecks_the_link(self):
+        self.check_headless_allow_after_deadline(approved_late=True)
 
     def test_headless_phone_allow_rechecks_link_after_probe_spans_deadline(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -479,7 +541,7 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
 
             with patch.object(link, "authenticated_idle", side_effect=slow_failed_probe), \
                     self.assertRaises(link.RetryLater) as error:
-                app.wait_for_phone_allow(pc)
+                app.wait_for_phone_allow(pc, 160.0)
             self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
 
     def test_stop_during_first_pair_does_not_start_worker_or_save_key(self):
@@ -488,7 +550,7 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             fake.state = "device"
             fake.assigned = [18767]
             app = app_fixture(directory, fake, [100.0])
-            app.wait_for_phone_allow = lambda pc: (app.stop() or True)
+            app.wait_for_phone_allow = lambda pc, deadline: (app.stop() or True)
             with patch.object(link, "PC", FakePC), \
                     patch.object(link, "authenticated_idle", return_value=False):
                 app._connect()
@@ -611,12 +673,16 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             app.headless = False
             app.granted = False
             app.root = SimpleNamespace(after=lambda *args: None)
+            app.connect_thread = None
+            app.dialog_probes = []
             app.keys.save_first_allow(bytes(range(32)))
             with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
                     patch.object(link, "PC", FakePC), \
                     patch.object(link, "authenticated_idle", return_value=True), \
                     patch.object(app, "_deliver_app_control"), \
                     patch.object(app.bridge, "forward_present", return_value=False):
+                app.tick()
+                app.connect_thread.join(2)
                 app.tick()
             self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
             self.assertFalse(app.granted)
