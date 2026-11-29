@@ -5,10 +5,8 @@ final class NotesCompact {
     /** Card minimum height. The card used to reserve 160 dp even with nothing in it. */
     static final int CARD_MIN_EMPTY_DP = 0;
     static final int CARD_MIN_FILLED_DP = 0;
-    /** One writing line (16 sp at 1.6 leading plus padding) so the empty card stays tappable. */
-    static final int EDITOR_MIN_EMPTY_DP = 40;
-    static final int EDITOR_MIN_FILLED_DP = 40;
-    static final String EMPTY_HINT = "Tap to add a note";
+    static final int EDITOR_MIN_EMPTY_DP = 48;
+    static final int EDITOR_MIN_FILLED_DP = 48;
 
     private NotesCompact() {}
 

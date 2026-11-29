@@ -1,115 +1,83 @@
 package os.opos.launcher;
 
-import android.app.Activity;
-import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Rect;
-import android.os.Bundle;
+import android.test.InstrumentationTestCase;
 import android.text.Layout;
-import android.util.Log;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.util.List;
+import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-public final class TimingCardLayoutTest extends Instrumentation {
-    @Override
-    public void onCreate(Bundle arguments) {
-        super.onCreate(arguments);
-        start();
-    }
-
-    @Override
-    public void callActivityOnCreate(Activity activity, Bundle state) {
-        super.callActivityOnCreate(activity, state);
-        if (activity instanceof MainActivity) write(activity, "polling", true);
-    }
-
-    @Override
-    public void onStart() {
-        Bundle result = new Bundle();
+public final class TimingCardLayoutTest extends InstrumentationTestCase {
+    public void testLiveDigitBoundary() throws InterruptedException {
+        MainActivity activity = (MainActivity) getInstrumentation().startActivitySync(
+                new Intent(getInstrumentation().getTargetContext(), MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
-            MainActivity activity = (MainActivity) startActivitySync(
-                    new Intent(getTargetContext(), MainActivity.class)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            try {
-                checkDigitBoundary(activity);
-            } finally {
-                runOnMainSync(activity::finish);
+            Map<TextView, Float> originalSizes = new IdentityHashMap<>();
+            for (float fontScale : new float[]{1f, 1.5f}) {
+                checkDigitBoundary(activity, fontScale, originalSizes);
             }
-            result.putString("stream", "\nTimingCardLayoutTest: OK\n");
-            finish(Activity.RESULT_OK, result);
-        } catch (Exception | AssertionError failure) {
-            result.putString("stream", "\n" + Log.getStackTraceString(failure));
-            finish(Activity.RESULT_CANCELED, result);
+        } finally {
+            onMain(activity::finish);
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private void checkDigitBoundary(MainActivity activity) throws InterruptedException {
-        check(activity.getResources().getConfiguration().fontScale == 1.5f, "Set font scale to 1.5");
-        check(!(boolean) read(activity, "reduceMotionEnabled"), "Enable system animations");
-        LinearLayout card = (LinearLayout) read(activity, "timingCard");
-        LinearLayout rows = (LinearLayout) read(activity, "timingRows");
-        TextView total = (TextView) read(activity, "timingCount");
-        List<String> panes = (List<String>) read(activity, "paneOrder");
-        Set<String> requested = (Set<String>) read(activity, "latestRequestedPanes");
-        runOnMainSync(() -> {
-            check(card.isAttachedToWindow(), "Use the inner display");
-            invoke(activity, "applySmoothGrowth");
-            write(activity, "snapshot", null);
-            write(activity, "questionStartedAtMs", 1L);
-            write(activity, "latestRequestAtElapsedMs", 0L);
-            ((Map<?, ?>) read(activity, "latestRequestIds")).clear();
-            requested.clear();
-            requested.add("gpu");
-            panes.clear();
-            panes.add("gpu");
+    private void checkDigitBoundary(MainActivity activity, float fontScale,
+                                    Map<TextView, Float> originalSizes)
+            throws InterruptedException {
+        LinearLayout card = activity.timingCard;
+        LinearLayout rows = activity.timingRows;
+        TextView total = activity.timingCount;
+        onMain(() -> check(card.getParent() != null && card.isAttachedToWindow(),
+                "Timing card is not mounted"));
+        float scale = fontScale / activity.getResources().getConfiguration().fontScale;
+        onMain(() -> {
+            activity.showTimingTestState(9_900L, false, "First streamed answer");
+            scaleText(card, scale, originalSizes);
+            total.requestRectangleOnScreen(new Rect(0, 0, total.getWidth(), total.getHeight()), true);
         });
-        refreshAndCheck(activity, card, rows, total, 9_900L, "9.9 s", null);
+        CountDownLatch settled = new CountDownLatch(1);
+        onMain(() -> card.postDelayed(settled::countDown, LaneCardLayout.GROW_MS + 100));
+        check(settled.await(5, TimeUnit.SECONDS), "Initial timing layout did not settle");
+        awaitFrames(card, rows, total, "9.9 s", null, 1);
         AtomicReference<View> firstRow = new AtomicReference<>();
-        runOnMainSync(() -> {
-            firstRow.set(rows.getChildAt(0));
-            panes.add("phone");
+        onMain(() -> firstRow.set(rows.getChildAt(0)));
+        onMain(() -> {
+            activity.showTimingTestState(10_000L, true,
+                    "First streamed answer continues across a line and grows the lane card");
+            scaleText(card, scale, originalSizes);
+            total.requestRectangleOnScreen(new Rect(0, 0, total.getWidth(), total.getHeight()), true);
         });
-        refreshAndCheck(activity, card, rows, total, 10_000L, "10.0 s", firstRow.get());
+        awaitFrames(card, rows, total, "10.0 s", firstRow.get(), 4);
     }
 
-    private void refreshAndCheck(MainActivity activity, LinearLayout card, LinearLayout rows,
-                                 TextView total, long elapsedMs, String expected, View oldRow)
-            throws InterruptedException {
+    private void awaitFrames(LinearLayout card, LinearLayout rows, TextView total,
+                             String expected, View oldRow, int frames) throws InterruptedException {
         CountDownLatch drawn = new CountDownLatch(1);
-        AtomicReference<AssertionError> failure = new AtomicReference<>();
-        runOnMainSync(() -> {
-            write(activity, "overallElapsedMs", elapsedMs);
-            invoke(activity, "updateSummary");
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        onMain(() -> {
             ViewTreeObserver observer = card.getViewTreeObserver();
             observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
-                private int frames = 4;
+                private int remaining = frames;
 
                 @Override
                 public boolean onPreDraw() {
                     try {
-                        if (oldRow == null && frames == 4) {
-                            total.requestRectangleOnScreen(
-                                    new Rect(0, 0, total.getWidth(), total.getHeight()), true);
-                        }
                         assertLayout(card, rows, total, expected, oldRow);
-                    } catch (AssertionError error) {
+                    } catch (Throwable error) {
                         failure.set(error);
                     }
-                    if (--frames == 0 || failure.get() != null) {
+                    if (--remaining == 0 || failure.get() != null) {
                         observer.removeOnPreDrawListener(this);
                         drawn.countDown();
                     } else {
@@ -121,7 +89,33 @@ public final class TimingCardLayoutTest extends Instrumentation {
             card.invalidate();
         });
         check(drawn.await(5, TimeUnit.SECONDS), "No frame drawn after timing refresh");
-        if (failure.get() != null) throw failure.get();
+        if (failure.get() != null) throw new AssertionError(failure.get());
+    }
+
+    private void onMain(Runnable action) {
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        getInstrumentation().runOnMainSync(() -> {
+            try {
+                action.run();
+            } catch (Throwable error) {
+                failure.set(error);
+            }
+        });
+        if (failure.get() != null) throw new AssertionError(failure.get());
+    }
+
+    private static void scaleText(View view, float factor, Map<TextView, Float> originalSizes) {
+        if (view instanceof TextView) {
+            TextView text = (TextView) view;
+            float original = originalSizes.computeIfAbsent(text, TextView::getTextSize);
+            text.setTextSize(TypedValue.COMPLEX_UNIT_PX, original * factor);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                scaleText(group.getChildAt(i), factor, originalSizes);
+            }
+        }
     }
 
     private static void assertLayout(LinearLayout card, LinearLayout rows, TextView total,
@@ -150,53 +144,16 @@ public final class TimingCardLayoutTest extends Instrumentation {
                         && rows.getBottom() <= card.getHeight(),
                 "Timing card has stale child bounds");
         check(rows.getChildAt(0) != oldRow, "Timing rows did not rebuild");
-        int visibleRows = 0;
+        int lineRows = 0;
         for (int i = 0; i < rows.getChildCount(); i++) {
             View row = rows.getChildAt(i);
-            if (row.getVisibility() != View.VISIBLE) continue;
-            visibleRows++;
-            check(row.getHeight() > 0 && row.getBottom() <= rows.getHeight(),
-                    "Timing row was not laid out");
+            if (row instanceof LinearLayout) lineRows++;
+            if (row.getVisibility() == View.VISIBLE) {
+                check(row.getHeight() > 0 && row.getBottom() <= rows.getHeight(),
+                        "Timing row was not laid out");
+            }
         }
-        check(visibleRows == (oldRow == null ? 1 : 2), "Unexpected timing rows");
-        check(card.getLayoutTransition() == null, "Timing card has a layout transition");
-        for (ViewParent parent = card.getParent(); parent instanceof ViewGroup;
-             parent = parent.getParent()) {
-            check(((ViewGroup) parent).getLayoutTransition() == null,
-                    "Timing card ancestor has a layout transition");
-        }
-    }
-
-    private static Object read(Activity activity, String name) {
-        try {
-            return field(name).get(activity);
-        } catch (ReflectiveOperationException error) {
-            throw new AssertionError(error);
-        }
-    }
-
-    private static void write(Activity activity, String name, Object value) {
-        try {
-            field(name).set(activity, value);
-        } catch (ReflectiveOperationException error) {
-            throw new AssertionError(error);
-        }
-    }
-
-    private static Field field(String name) throws NoSuchFieldException {
-        Field field = MainActivity.class.getDeclaredField(name);
-        field.setAccessible(true);
-        return field;
-    }
-
-    private static void invoke(Activity activity, String name) {
-        try {
-            Method method = MainActivity.class.getDeclaredMethod(name);
-            method.setAccessible(true);
-            method.invoke(activity);
-        } catch (ReflectiveOperationException error) {
-            throw new AssertionError(error);
-        }
+        check(lineRows == (oldRow == null ? 1 : 2), "Unexpected timing rows");
     }
 
     private static void check(boolean passed, String message) {

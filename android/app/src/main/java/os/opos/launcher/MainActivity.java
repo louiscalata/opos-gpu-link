@@ -192,7 +192,8 @@ public final class MainActivity extends Activity {
     private LinearLayout mastheadBlock;
     private int expandedMastheadHeightPx;
     private LinearLayout columns;
-    private LinearLayout timingCard, notesCard, notesDock, notesTabRow, notesTab, bottomDock;
+    LinearLayout timingCard;
+    private LinearLayout notesCard, notesDock, notesTabRow, notesTab, bottomDock;
     private List<NewspaperSummary.Lane> timingLanes;
     /** Race headline under the THIS RUN rows ("Fastest so far: MacBook · 28.4 s"). */
     private TextView timingLeader;
@@ -250,8 +251,9 @@ public final class MainActivity extends Activity {
     private boolean pairingActionError;
     private int lastPairingProblem;
     private TextView phoneState, phoneAnswer, gpuHeading, gpuState, gpuAnswer;
-    private LinearLayout timingRows;
-    private TextView timingKicker, timingCount, timingProvenance, timingText,
+    LinearLayout timingRows;
+    TextView timingCount;
+    private TextView timingKicker, timingProvenance, timingText,
             summaryHeading, summaryText,
             expandedState, expandedWorkingCount, expandedAnswer,
             expandedStatus, expandedTitle, expandedByline;
@@ -335,7 +337,8 @@ public final class MainActivity extends Activity {
     private long draftRevision;
     private long clearedDraftRevision = -1;
     private String clearedDraft = "";
-    private boolean visible, polling, acting, reachable, offline, compactLayout, compactImeVisible,
+    boolean polling;
+    private boolean visible, acting, reachable, offline, compactLayout, compactImeVisible,
             landscapeLayout;
     // Galaxy Z Flip cover screen (748x720 px, about 374x360 dp): see CoverScreenPolicy.
     private CoverScreenPolicy.Mode layoutMode = CoverScreenPolicy.Mode.FULL;
@@ -1102,13 +1105,13 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private LinearLayout box(boolean smoothGrowth) {
+    private LinearLayout box() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(LaneCardLayout.CARD_PADDING_DP);
         card.setPadding(pad, pad, pad, pad);
         card.setBackground(panelDrawable(palette.stroke()));
-        if (smoothGrowth) enableSmoothGrowth(card);
+        enableSmoothGrowth(card);
         addReveal(card);
         return card;
     }
@@ -1234,7 +1237,7 @@ public final class MainActivity extends Activity {
         leftColumn.setOrientation(LinearLayout.VERTICAL);
         rightColumn = new LinearLayout(this);
         rightColumn.setOrientation(LinearLayout.VERTICAL);
-        noSelectionCard = box(true);
+        noSelectionCard = box();
         noSelectionMessage = bodyText(getString(R.string.turn_on_model_to_send));
         noSelectionMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         noSelectionCard.addView(noSelectionMessage);
@@ -1245,7 +1248,8 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         chooseModelParams.topMargin = dp(8);
         noSelectionCard.addView(noSelectionButton, chooseModelParams);
-        timingCard = box(false);
+        timingCard = box();
+        timingCard.setLayoutTransition(null);
         timingKicker = labelText(getString(R.string.timing_label));
         timingCard.addView(timingKicker);
         timingCount = elapsedText(getString(R.string.timing_initial_time));
@@ -1268,12 +1272,12 @@ public final class MainActivity extends Activity {
         timingLeader.setVisibility(View.GONE);
         timingCard.addView(timingLeader);
         setTimingRows(pcWords(R.string.timing_waiting));
-        notesCard = box(true);
+        notesCard = box();
         notes = new LinedNotesEditText(this);
         notes.setTextColor(themeColor(R.color.newspaper_ink));
         notes.setHintTextColor(themeColor(R.color.you_asked_label));
         typography.body(notes, typography.bodySp());
-        notes.setHint(NotesCompact.EMPTY_HINT);
+        notes.setHint(R.string.notes_empty_hint);
         notes.setGravity(Gravity.TOP | Gravity.START);
         notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
         notes.setText(getPreferences(MODE_PRIVATE).getString("local_newspaper_notes", ""));
@@ -1290,7 +1294,7 @@ public final class MainActivity extends Activity {
         notesCard.addView(notes, notesParams);
         notesCard.setOnDragListener(notesTargetListener());
         applyNotesCompact();
-        summaryCard = box(true);
+        summaryCard = box();
         summaryHeading = headingText(getString(R.string.summary_label));
         summaryCard.addView(summaryHeading);
         summaryText = bodyText(getString(R.string.summary_empty));
@@ -3526,6 +3530,32 @@ public final class MainActivity extends Activity {
         setSummaryReport(NewspaperSummary.report(lanes));
     }
 
+    void showTimingTestState(long elapsedMs, boolean withPhone, String streamedAnswer) {
+        reduceMotionEnabled = false;
+        applySmoothGrowth();
+        snapshot = null;
+        long now = SystemClock.elapsedRealtime();
+        questionStartedAtMs = now - elapsedMs;
+        latestRequestAtElapsedMs = now;
+        overallElapsedMs = -1;
+        latestRequestIds.clear();
+        latestRequestedPanes.clear();
+        latestRequestedPanes.add("gpu");
+        paneOrder.clear();
+        paneOrder.add("gpu");
+        if (withPhone) {
+            latestRequestedPanes.add("phone");
+            paneOrder.add("phone");
+        }
+        PaneViews gpu = paneViews.get("gpu");
+        gpu.rawAnswer = streamedAnswer;
+        gpu.words = NewspaperSummary.wordCount(streamedAnswer);
+        setPlainAnswer(gpu.answer, streamedAnswer);
+        setLaneState(gpu.state, gpu.card, getString(R.string.streaming));
+        arrangeArticles();
+        updateSummary();
+    }
+
     private void archiveCompletedQuestion() {
         if (snapshot == null || latestRequestAtWallMs <= 0 || lastSubmittedQuestion.isEmpty()
                 || latestRequestedPanes.isEmpty()) return;
@@ -3707,10 +3737,11 @@ public final class MainActivity extends Activity {
         } catch (RuntimeException ignored) {
             // The model still identifies the phone when its saved device name is unavailable.
         }
-        setIfChanged(devicePhoneName, DeviceLayoutPolicy.phoneName(configuredName, Build.MODEL));
-        deviceBand.setContentDescription(DeviceLayoutPolicy.description(
+        setIfChanged(devicePhoneName, DeviceLayoutPolicy.phoneName(configuredName, Build.MODEL,
+                getString(R.string.device_phone_name)));
+        deviceBand.setContentDescription(getString(DeviceLayoutPolicy.description(deviceLinkState),
                 devicePhoneName.getText().toString(),
-                ComputerWords.title(ComputerWords.current()), deviceLinkState));
+                ComputerWords.title(ComputerWords.current())));
     }
 
     private void applyDeviceBandMode() {
@@ -3756,9 +3787,9 @@ public final class MainActivity extends Activity {
         deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected,
                 pausedAfterFreshSnapshot, errorState);
         setIfChanged(deviceComputerName, name);
-        setIfChanged(deviceLink, DeviceLayoutPolicy.linkLabel(deviceLinkState));
-        String description = DeviceLayoutPolicy.description(
-                devicePhoneName.getText().toString(), name, deviceLinkState);
+        setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
+        String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
+                devicePhoneName.getText().toString(), name);
         if (!TextUtils.equals(deviceBand.getContentDescription(), description)) {
             deviceBand.setContentDescription(description);
         }
@@ -3885,9 +3916,10 @@ public final class MainActivity extends Activity {
         }
         boolean compactHeat = coverMode || compactLayout;
         typography.body(heatMeter, typography.bodySp());
-        setIfChanged(heatMeter, HeatMeter.label(status, compactHeat));
+        String word = getString(HeatMeter.word(status));
+        setIfChanged(heatMeter, getString(HeatMeter.label(compactHeat), word));
         heatMeter.setTextColor(parseHex(palette.colorForTone(HeatMeter.tone(status))));
-        heatMeter.setContentDescription(HeatMeter.description(status));
+        heatMeter.setContentDescription(getString(R.string.heat_description, word));
         heatMeter.setVisibility(View.VISIBLE);
         if (coverMode) applyCoverSpacePolicy();
     }
@@ -7767,7 +7799,7 @@ public final class MainActivity extends Activity {
         String[] themes = {UiSettings.THEME_DARK, UiSettings.THEME_LIGHT, UiSettings.THEME_SYSTEM};
         for (String id : themes) {
             boolean selected = id.equals(currentTheme);
-            LinearLayout row = optionRow(UiSettings.themeCaption(id), "", selected);
+            LinearLayout row = optionRow(getString(UiSettings.themeCaption(id)), "", selected);
             final String choice = id;
             row.setOnClickListener(view -> {
                 if (!uiSettings.setTheme(choice)) return;
@@ -7791,7 +7823,7 @@ public final class MainActivity extends Activity {
         labList.removeAllViews();
         String current = uiSettings.designLab();
         for (String id : DesignLab.MODES) {
-            LinearLayout row = optionRow(DesignLab.caption(id), "", id.equals(current));
+            LinearLayout row = optionRow(getString(DesignLab.caption(id)), "", id.equals(current));
             final String choice = id;
             row.setOnClickListener(view -> {
                 if (!uiSettings.setDesignLab(choice)) return;
@@ -8470,7 +8502,7 @@ public final class MainActivity extends Activity {
         if (article == null || !NotesDrop.available(notesVisible())) return;
         origin.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         String block = noteFromArticle(article);
-        ClipData clip = ClipData.newPlainText(NotesDrop.ACTION_LABEL, block);
+        ClipData clip = ClipData.newPlainText(getString(R.string.save_to_notes), block);
         notesDragActive = true;
         suppressArticleClick = pane;
         origin.startDragAndDrop(clip, notesDragShadow(article.card), block, 0);
