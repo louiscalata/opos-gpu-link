@@ -61,6 +61,24 @@ class FallbackTests(unittest.TestCase):
         self.assertIsNone(plan.record_failure("g1", "q", self.large, "model_start"))
         self.assertEqual(plan.status("g1"), "fallback_failed")
 
+    def test_recovered_original_refuses_only_failed_questions(self):
+        plan = FallbackPlan([self.small, self.other])
+        self.fail_twice(plan)
+        plan.record_failure("g1", "q", self.small, "model_start")
+        self.assertTrue(plan.refuses("g1", "later"))
+        plan.recovered("g1")
+        self.assertTrue(plan.refuses("g1", "q"))
+        self.assertFalse(plan.refuses("g1", "later"))
+        self.assertIsNone(plan.record_failure("g1", "later", self.large, "crash"))
+        self.assertTrue(plan.refuses("g1", "later"))
+
+    def test_recovered_leaves_unfailed_lane_alone(self):
+        plan = FallbackPlan([self.small])
+        plan.record_failure("g1", "q", self.large, "crash")
+        plan.recovered("g1")
+        self.assertEqual(plan.status("g1"), "retry")
+        self.assertFalse(plan.refuses("g1", "q"))
+
     def test_prefer_same_family_over_larger_other_family(self):
         alternative = Model("Llama 3.1 7B", 7000, available=True)
         plan = FallbackPlan([alternative, self.small])

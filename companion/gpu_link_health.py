@@ -90,6 +90,7 @@ class FallbackPlan:
         self._failures: dict[tuple[str, str], int] = {}
         self._swapped: dict[str, Model] = {}
         self._status: dict[str, str] = {}
+        self._refused: set[tuple[str, str]] = set()
         self._lock = threading.Lock()
 
     def failure_count(self, lane: str, question: str) -> int:
@@ -100,6 +101,16 @@ class FallbackPlan:
         """``ready``, ``retry``, ``no_fallback``, ``swapped`` or ``fallback_failed``."""
         with self._lock:
             return self._status.get(lane, "ready")
+
+    def refuses(self, lane: str, question: str) -> bool:
+        with self._lock:
+            return self._status.get(lane) == "fallback_failed" or (lane, question) in self._refused
+
+    def recovered(self, lane: str) -> None:
+        """The original serves again: new questions reach it, refused ones stay refused."""
+        with self._lock:
+            if self._status.get(lane) == "fallback_failed":
+                self._status[lane] = "swapped"
 
     def record_failure(self, lane: str, question: str, original: Model,
                        reason: str) -> tuple[Model, str] | None:
@@ -121,6 +132,7 @@ class FallbackPlan:
             self._failures[key] = count = self._failures.get(key, 0) + 1
             if lane in self._swapped:
                 self._status[lane] = "fallback_failed"
+                self._refused.add(key)
                 return None
             if count < 2:
                 self._status[lane] = "retry"
@@ -362,7 +374,7 @@ class Watchdog:
         return server
 
     def restore(self, server: WatchedServer) -> None:
-        """Reattach an entry with its restart state intact under the lock that guards this watchdog."""
+        """Reattach a released entry with its restart state; caller holds the runtime lock."""
         self._track(server)
 
     def owns(self, server: WatchedServer) -> bool:

@@ -10,7 +10,7 @@ Thank you for looking. OPOS GPU Link is an early public demo. Issues are welcome
 
 ## Tests
 
-GitHub Actions on `ubuntu-latest` runs the public suites and a Ruff lint job (no secrets, no self-hosted runners). CI uses Python 3.12; the companion needs Python 3.10 or later, and the phone service and tools need 3.11 or later. Tests that need the private host app stay excluded, as [phone-service/README.md](phone-service/README.md) says.
+GitHub Actions on `ubuntu-latest` runs the public suites, a Ruff lint job and the debug APK build (no secrets, no self-hosted runners). CI uses Python 3.12; the companion needs Python 3.10 or later, and the phone service and tools need 3.11 or later. Tests that need the private host app stay excluded, as [phone-service/README.md](phone-service/README.md) says.
 
 From the checkout root:
 
@@ -44,7 +44,7 @@ This script needs JDK 17 and an Android SDK with platform `android-37.0` and bui
 JAVA_HOME=/path/to/jdk17 ANDROID_SDK_ROOT=/path/to/sdk android/scripts/build-debug-apk.sh
 ```
 
-Install the result from `android/app/build/outputs/apk/debug/app-debug.apk`. This build is not part of the hosted CI workflow.
+Install the result from `android/app/build/outputs/apk/debug/app-debug.apk`. CI runs the same build with a throwaway keystore set through `DEBUG_KEYSTORE`.
 
 ## Pull requests
 
