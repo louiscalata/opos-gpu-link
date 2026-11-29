@@ -129,10 +129,8 @@ class PhoneModel:
                 if call.cancelled.is_set():
                     return "cancelled"
                 connection.connect()
-                if call.cancelled.is_set():
+                if not call.start_request(connection, self.path, body):
                     return "cancelled"
-                connection.request("POST", self.path, body, {"Content-Type": "application/json",
-                                                             "Accept": "text/event-stream"})
                 response = connection.getresponse()
             except (ConnectionError, socket.timeout, TimeoutError, OSError) as err:
                 if call.cancelled.is_set():
@@ -196,10 +194,18 @@ class PhoneCall:
         with self._lock:
             self._connection = None
 
+    def start_request(self, connection: http.client.HTTPConnection, path: str, body: bytes) -> bool:
+        with self._lock:
+            if self.cancelled.is_set():
+                return False
+            connection.request("POST", path, body, {"Content-Type": "application/json",
+                                                   "Accept": "text/event-stream"})
+            return True
+
     def cancel(self) -> None:
         """Stop the answer and wake a blocked read so the server stops generating."""
-        self.cancelled.set()
         with self._lock:
+            self.cancelled.set()
             sock = self._connection.sock if self._connection is not None else None
         if sock is not None:
             try:

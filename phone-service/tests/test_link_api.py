@@ -336,6 +336,44 @@ class PhoneLaneTests(Base):
                 connection.request.assert_not_called()
                 connection.close.assert_called_once()
 
+    def test_stop_during_request_send_is_ordered_after_the_post(self):
+        model = link_api.PhoneModel("http://127.0.0.1:8080/v1", "tiny.gguf")
+        call = link_api.PhoneCall()
+        cancel_waiting = threading.Event()
+        stopper = threading.Thread(target=call.cancel)
+        lock = call._lock
+
+        def acquire():
+            if threading.current_thread() is stopper:
+                cancel_waiting.set()
+            lock.acquire()
+
+        def sendall(data):
+            if data.startswith(b"POST "):
+                stopper.start()
+                self.addCleanup(stopper.join, 5)
+                self.assertTrue(cancel_waiting.wait(5))
+            self.assertFalse(call.cancelled.is_set())
+
+        def getresponse():
+            stopper.join(5)
+            self.assertFalse(stopper.is_alive())
+            raise OSError("socket shut down")
+
+        connection = http.client.HTTPConnection(model.host, model.port)
+        sock = mock.Mock()
+        sock.sendall.side_effect = sendall
+        with mock.patch.object(call, "_lock") as observed_lock, \
+                mock.patch.object(connection, "connect", side_effect=lambda: setattr(connection, "sock", sock)), \
+                mock.patch.object(connection, "getresponse", side_effect=getresponse), \
+                mock.patch.object(http.client, "HTTPConnection", return_value=connection):
+            observed_lock.__enter__.side_effect = acquire
+            observed_lock.__exit__.side_effect = lambda *_: lock.release()
+            with self.assertRaises(StopIteration) as stopped:
+                next(model.stream("Why is the sky blue?", call))
+        self.assertEqual(stopped.exception.value, "cancelled")
+        sock.shutdown.assert_called_once()
+
     def test_phone_model_url_must_be_loopback_http(self):
         for url in ("https://127.0.0.1:8080/v1", "http://example.com:8080/v1", "http://127.0.0.1/v1",
                     "http://user:pw@127.0.0.1:8080/v1", "http://203.0.113.5:8080/v1"):
