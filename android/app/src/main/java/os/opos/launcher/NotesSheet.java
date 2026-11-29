@@ -121,6 +121,14 @@ final class NotesSheet {
         return collapsed;
     }
 
+    static int openHeight(int requested, int collapsed, int minBody) {
+        return Math.max(requested, collapsed + minBody);
+    }
+
+    static boolean editorVisible(int body, int minBody) {
+        return body >= minBody;
+    }
+
     static int halfHeight(int available, int collapsed) {
         return Math.max(collapsed, available / 2);
     }

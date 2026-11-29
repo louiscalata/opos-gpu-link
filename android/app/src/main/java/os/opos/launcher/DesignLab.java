@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Black-and-white monospace frames for Connection view. Host-testable:
+ * Black-and-white monospace frames for the Connection view. Host-testable:
  * no Android imports. Every line of a frame is exactly {@code width} characters, so a
  * monospace TextView can redraw it in place without the layout jumping.
  */
@@ -45,10 +45,10 @@ final class DesignLab {
         return OFF.equals(parseMode(mode)) ? OFF : SCHEMATIC;
     }
 
-    static String caption(String mode) {
-        if (SCHEMATIC.equals(mode)) return "Connection diagram";
-        if (BELTS.equals(mode)) return "Answer progress";
-        return "Off (default)";
+    static int caption(String mode) {
+        if (SCHEMATIC.equals(mode)) return R.string.settings_design_lab_schematic;
+        if (BELTS.equals(mode)) return R.string.settings_design_lab_belts;
+        return R.string.settings_design_lab_off;
     }
 
     /** A pulled cable only pauses the link while the computer still has work open. */

@@ -18,6 +18,12 @@ public final class NotesSheetTest {
         equal(36, NotesSheet.height(NotesSheet.State.COLLAPSED, 36, 200, 400));
         equal(200, NotesSheet.height(NotesSheet.State.HALF, 36, 200, 400));
         equal(400, NotesSheet.height(NotesSheet.State.FULL, 36, 200, 400));
+        int minBody = NotesCompact.EDITOR_MIN_DP + 16;
+        equal(112, NotesSheet.openHeight(49, 48, minBody));
+        equal(200, NotesSheet.openHeight(200, 48, minBody));
+        check(!NotesSheet.editorVisible(0, minBody));
+        check(!NotesSheet.editorVisible(minBody - 1, minBody));
+        check(NotesSheet.editorVisible(minBody, minBody));
         equal(200, NotesSheet.halfHeight(400, 36));
         equal(400, NotesSheet.fullHeight(400, 36));
         equal(NotesSheet.State.COLLAPSED, NotesSheet.snap(40, 36, 200, 400, 0));

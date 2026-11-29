@@ -59,9 +59,9 @@ final class UiSettings {
         return new UiPalette(resolvedTheme(systemDark));
     }
 
-    static String themeCaption(String id) {
-        if (THEME_LIGHT.equals(id)) return "Light";
-        if (THEME_SYSTEM.equals(id)) return "Follow system";
-        return "Dark (default)";
+    static int themeCaption(String id) {
+        if (THEME_LIGHT.equals(id)) return R.string.settings_theme_light;
+        if (THEME_SYSTEM.equals(id)) return R.string.settings_theme_system;
+        return R.string.settings_theme_dark;
     }
 }

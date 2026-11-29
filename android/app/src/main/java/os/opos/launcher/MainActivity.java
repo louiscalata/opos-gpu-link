@@ -1262,7 +1262,7 @@ public final class MainActivity extends Activity {
         notes.setTextColor(themeColor(R.color.newspaper_ink));
         notes.setHintTextColor(themeColor(R.color.you_asked_label));
         typography.body(notes, typography.bodySp());
-        notes.setHint(NotesCompact.EMPTY_HINT);
+        notes.setHint(R.string.notes_empty_hint);
         notes.setGravity(Gravity.TOP | Gravity.START);
         notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
         notes.setText(getPreferences(MODE_PRIVATE).getString("local_newspaper_notes", ""));
@@ -3589,10 +3589,11 @@ public final class MainActivity extends Activity {
         } catch (RuntimeException ignored) {
             // The model still identifies the phone when its saved device name is unavailable.
         }
-        setIfChanged(devicePhoneName, DeviceLayoutPolicy.phoneName(configuredName, Build.MODEL));
-        deviceBand.setContentDescription(DeviceLayoutPolicy.description(
+        setIfChanged(devicePhoneName, DeviceLayoutPolicy.phoneName(configuredName, Build.MODEL,
+                getString(R.string.device_phone_name)));
+        deviceBand.setContentDescription(getString(DeviceLayoutPolicy.description(deviceLinkState),
                 devicePhoneName.getText().toString(),
-                ComputerWords.title(ComputerWords.current()), deviceLinkState));
+                ComputerWords.title(ComputerWords.current())));
     }
 
     private void applyDeviceBandMode() {
@@ -3638,9 +3639,9 @@ public final class MainActivity extends Activity {
         deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected,
                 pausedAfterFreshSnapshot, errorState);
         setIfChanged(deviceComputerName, name);
-        setIfChanged(deviceLink, DeviceLayoutPolicy.linkLabel(deviceLinkState));
-        String description = DeviceLayoutPolicy.description(
-                devicePhoneName.getText().toString(), name, deviceLinkState);
+        setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
+        String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
+                devicePhoneName.getText().toString(), name);
         if (!TextUtils.equals(deviceBand.getContentDescription(), description)) {
             deviceBand.setContentDescription(description);
         }
@@ -3767,9 +3768,10 @@ public final class MainActivity extends Activity {
         }
         boolean compactHeat = coverMode || compactLayout;
         typography.body(heatMeter, typography.bodySp());
-        setIfChanged(heatMeter, HeatMeter.label(status, compactHeat));
+        String word = getString(HeatMeter.word(status));
+        setIfChanged(heatMeter, getString(HeatMeter.label(compactHeat), word));
         heatMeter.setTextColor(parseHex(palette.colorForTone(HeatMeter.tone(status))));
-        heatMeter.setContentDescription(HeatMeter.description(status));
+        heatMeter.setContentDescription(getString(R.string.heat_description, word));
         heatMeter.setVisibility(View.VISIBLE);
         if (coverMode) applyCoverSpacePolicy();
     }
@@ -7652,7 +7654,7 @@ public final class MainActivity extends Activity {
         String[] themes = {UiSettings.THEME_DARK, UiSettings.THEME_LIGHT, UiSettings.THEME_SYSTEM};
         for (String id : themes) {
             boolean selected = id.equals(currentTheme);
-            LinearLayout row = optionRow(UiSettings.themeCaption(id), "", selected);
+            LinearLayout row = optionRow(getString(UiSettings.themeCaption(id)), "", selected);
             final String choice = id;
             row.setOnClickListener(view -> {
                 if (!uiSettings.setTheme(choice)) return;
@@ -7676,7 +7678,7 @@ public final class MainActivity extends Activity {
         labList.removeAllViews();
         String current = uiSettings.designLab();
         for (String id : DesignLab.MODES) {
-            LinearLayout row = optionRow(DesignLab.caption(id), "", id.equals(current));
+            LinearLayout row = optionRow(getString(DesignLab.caption(id)), "", id.equals(current));
             final String choice = id;
             row.setOnClickListener(view -> {
                 if (!uiSettings.setDesignLab(choice)) return;
@@ -8118,11 +8120,20 @@ public final class MainActivity extends Activity {
     }
 
     private int notesHalfH() {
-        return NotesSheet.halfHeight(notesSheetAvailable(), notesCollapsedH());
+        int collapsed = notesCollapsedH();
+        return NotesSheet.openHeight(NotesSheet.halfHeight(notesSheetAvailable(), collapsed),
+                collapsed, notesMinBodyH());
     }
 
     private int notesFullH() {
-        return NotesSheet.fullHeight(notesSheetAvailable(), notesCollapsedH());
+        int collapsed = notesCollapsedH();
+        return NotesSheet.openHeight(NotesSheet.fullHeight(notesSheetAvailable(), collapsed),
+                collapsed, notesMinBodyH());
+    }
+
+    private int notesMinBodyH() {
+        return dp(NotesCompact.EDITOR_MIN_DP)
+                + notesCard.getPaddingTop() + notesCard.getPaddingBottom();
     }
 
     private int currentNotesSheetHeight() {
@@ -8153,7 +8164,8 @@ public final class MainActivity extends Activity {
                 editorParams.height = body > 0 ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
                 notes.setLayoutParams(editorParams);
             }
-            notes.setVisibility(View.VISIBLE);
+            notes.setVisibility(NotesSheet.editorVisible(body, notesMinBodyH())
+                    ? View.VISIBLE : View.INVISIBLE);
             notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
         }
         if (bottomDock != null) {
@@ -8348,7 +8360,7 @@ public final class MainActivity extends Activity {
         if (article == null || !NotesDrop.available(notesVisible())) return;
         origin.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         String block = noteFromArticle(article);
-        ClipData clip = ClipData.newPlainText(NotesDrop.ACTION_LABEL, block);
+        ClipData clip = ClipData.newPlainText(getString(R.string.save_to_notes), block);
         notesDragActive = true;
         suppressArticleClick = pane;
         origin.startDragAndDrop(clip, notesDragShadow(article.card), block, 0);

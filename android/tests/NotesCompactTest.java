@@ -1,15 +1,14 @@
 package os.opos.launcher;
 
 public final class NotesCompactTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         check(NotesCompact.empty(null));
         check(NotesCompact.empty(""));
         check(NotesCompact.empty("  \n "));
         check(!NotesCompact.empty("buy cables"));
         check(!NotesCompact.drawFillerRules(""));
         check(NotesCompact.drawFillerRules("a note"));
-        check(NotesCompact.EDITOR_MIN_DP >= 48);
-        equal("Tap to add a note", NotesCompact.EMPTY_HINT);
+        equal("Tap to add a note", TestStrings.string("notes_empty_hint"));
         System.out.println("NotesCompactTest: OK");
     }
 

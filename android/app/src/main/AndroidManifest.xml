@@ -37,6 +37,7 @@
             android:launchMode="singleTop"
             android:taskAffinity="os.opos.launcher.prompt"
             android:showWhenLocked="true"
+            android:turnScreenOn="true"
             android:theme="@style/OposTheme" />
         <service
             android:name=".LinkWatcherService"

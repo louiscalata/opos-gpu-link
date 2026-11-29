@@ -15,6 +15,11 @@ public final class AppDataProtectionTest {
 
     public static void main(String[] args) throws Exception {
         Document manifest = xml("app/src/main/AndroidManifest.xml");
+        equal("adjustResize", named(manifest, "activity", ".MainActivity")
+                .getAttribute("android:windowSoftInputMode"));
+        Element prompt = named(manifest, "activity", ".GpuLinkActivity");
+        equal("true", prompt.getAttribute("android:showWhenLocked"));
+        equal("true", prompt.getAttribute("android:turnScreenOn"));
         Element permission = named(manifest, "permission", PERMISSION);
         equal("signature", permission.getAttribute("android:protectionLevel"));
         named(manifest, "uses-permission", PERMISSION);
