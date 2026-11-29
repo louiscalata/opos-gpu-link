@@ -1,6 +1,5 @@
 package os.opos.launcher;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
@@ -8,6 +7,7 @@ import java.util.HashMap;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 public final class DeviceLayoutPolicyTest {
@@ -83,17 +83,19 @@ public final class DeviceLayoutPolicyTest {
             }
         }
 
-        String activity = Files.readString(Path.of(
-                "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        String mode = section(activity, "private void applyDeviceBandMode()",
-                "private void renderDeviceBand(");
-        reject(mode, "setSingleLine(true)");
-        reject(mode, "TruncateAt.END");
-        String style = section(activity, "private void styleDeviceBand()",
-                "private AnswerOutcome.Result currentAnswerOutcome()");
-        reject(style, "palette.ok()");
-        require(style, "deviceLink.setTextColor(parseHex(deviceLinkState == DeviceLayoutPolicy.LinkState.ERROR");
-        require(style, "? palette.error() : palette.ink()));");
+        Element band = element(layout, "LinearLayout", "device_band");
+        Element question = element(layout, "TextView", "question");
+        eq(element(layout, "LinearLayout", "content"), band.getParentNode());
+        eq(band.getParentNode(), question.getParentNode());
+        eq(true, (band.compareDocumentPosition(question)
+                & Node.DOCUMENT_POSITION_FOLLOWING) != 0);
+        for (UiPalette.Theme theme : UiPalette.Theme.values()) {
+            UiPalette palette = new UiPalette(theme);
+            for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
+                eq(state == DeviceLayoutPolicy.LinkState.ERROR ? palette.error() : palette.ink(),
+                        DeviceLayoutPolicy.linkColor(state, palette));
+            }
+        }
         System.out.println("DeviceLayoutPolicyTest: OK");
     }
 
@@ -108,22 +110,6 @@ public final class DeviceLayoutPolicyTest {
             if (("@+id/" + id).equals(element.getAttribute("android:id"))) return element;
         }
         throw new AssertionError("Missing layout id: " + id);
-    }
-
-    private static String section(String source, String start, String end) {
-        int from = source.indexOf(start);
-        if (from < 0) throw new AssertionError("Missing: " + start);
-        int to = source.indexOf(end, from + start.length());
-        if (to < 0) throw new AssertionError("Missing end of: " + start);
-        return source.substring(from, to);
-    }
-
-    private static void require(String source, String needle) {
-        if (!source.contains(needle)) throw new AssertionError("Missing: " + needle);
-    }
-
-    private static void reject(String source, String needle) {
-        if (source.contains(needle)) throw new AssertionError("Unexpected: " + needle);
     }
 
     private static void eq(Object expected, Object actual) {

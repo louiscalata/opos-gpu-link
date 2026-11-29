@@ -14,6 +14,10 @@ final class DeviceLayoutPolicy {
 
     private DeviceLayoutPolicy() {}
 
+    static String linkColor(LinkState state, UiPalette palette) {
+        return state == LinkState.ERROR ? palette.error() : palette.ink();
+    }
+
     static int columns(int widthDp, boolean cover, int laneCount) {
         return !cover && widthDp >= TWO_COLUMN_MIN_WIDTH_DP && laneCount > 1 ? 2 : 1;
     }

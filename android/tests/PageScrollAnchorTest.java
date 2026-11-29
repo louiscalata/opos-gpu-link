@@ -1,10 +1,9 @@
 package os.opos.launcher;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.Map;
 
 public final class PageScrollAnchorTest {
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
         int[] bottoms = {200, 500, 900};
         equal(0, PageScrollAnchor.pickAnchorIndex(0, bottoms));
         equal(0, PageScrollAnchor.pickAnchorIndex(199, bottoms));
@@ -14,17 +13,27 @@ public final class PageScrollAnchorTest {
         equal(2, PageScrollAnchor.pickAnchorIndex(2000, bottoms));
         equal(0, PageScrollAnchor.pickAnchorIndex(0, new int[0]));
 
-        // Growing a card below the viewport top does not move the page.
-        equal(100, PageScrollAnchor.adjust(100, 400, 400, 800));
-        // A card above the anchor growing by 80 px keeps the same line in view.
-        equal(180, PageScrollAnchor.adjust(100, 400, 480, 800));
-        // Shrinking a card above pulls the page up, but not past the top.
-        equal(0, PageScrollAnchor.adjust(20, 400, 300, 800));
-        // Never past the end.
-        equal(500, PageScrollAnchor.adjust(400, 100, 300, 500));
-        equal(0, PageScrollAnchor.adjust(0, 0, 0, 0));
-        // A reader at the top keeps the device band in view when the cards move down.
-        equal(0, PageScrollAnchor.adjust(0, 400, 480, 800));
+        PageScrollAnchor.Position streaming = new PageScrollAnchor.Position("gpu", 100, 400, 300);
+        equal(100, streaming.target(100, 400, 300, 800, 0, false));
+        equal(180, streaming.target(100, 480, 300, 800, 0, false));
+        equal(0, streaming.target(100, 250, 300, 800, 0, false));
+
+        PageScrollAnchor.Position top = new PageScrollAnchor.Position("gpu", 0, 400, 300);
+        equal(0, top.target(0, 480, 300, 800, 240, false));
+
+        PageScrollAnchor.Position folded = new PageScrollAnchor.Position("gpu", 550, 400, 300);
+        Map<String, Integer> coverTops = Map.of("phone", 270, "gpu", 500);
+        equal(500, folded.resolve(coverTops::get).intValue());
+        equal(true, folded.resolve(Map.of("phone", 270)::get) == null);
+        equal(800, folded.target(0, folded.resolve(coverTops::get), 600, 1200, 240, true));
+        equal(500, folded.target(0, 500, 600, 500, 240, true));
+        equal(650, folded.target(550, 500, 600, 1200, 240, false));
+
+        PageScrollAnchor.Position inBand = new PageScrollAnchor.Position("gpu", 200, 310, 200);
+        equal(200, inBand.target(200, 310, 200, 800, 240, false));
+        equal(240, inBand.target(200, 320, 200, 800, 240, false));
+        equal(200, inBand.target(200, 320, 200, 200, 240, false));
+        equal(0, inBand.target(0, 320, 200, 200, 240, true));
 
         // The device band ends at 240 px: the page never stops part way through it.
         equal(0, PageScrollAnchor.clearOfBand(0, 240, 800));
@@ -43,38 +52,16 @@ public final class PageScrollAnchorTest {
 
         // A restore's later pass stands aside once the reader has moved the page from where it left it.
         PageScrollAnchor.Placement placement = new PageScrollAnchor.Placement();
-        equal(false, placement.readerMoved(0));
-        equal(false, placement.readerMoved(400));
+        equal(false, placement.positionChanged(0));
+        equal(false, placement.positionChanged(400));
         placement.placed(0);
-        equal(false, placement.readerMoved(0));
-        equal(true, placement.readerMoved(150));
+        equal(false, placement.positionChanged(0));
+        equal(true, placement.positionChanged(150));
         placement.placed(240);
-        equal(false, placement.readerMoved(240));
-        equal(true, placement.readerMoved(0));
+        equal(false, placement.positionChanged(240));
+        equal(true, placement.positionChanged(0));
 
-        // A rebuilt page returns to the reader's card by its name, not its place in the old layout.
-        String activity = Files.readString(Path.of(
-                "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        require(activity, "state.putString(\"page_card\", pageCardKey(page.card));");
-        require(activity, "View card = pageCard(state.getString(\"page_card\"));");
-        require(activity, "if (anchor.card.getParent() == null");
-        reject(activity, "anchor.index");
-        require(activity, "if (next != resultsScroll.getScrollY() && deviceBand != null");
-        require(activity, "next = PageScrollAnchor.clearOfBand(next,");
-        require(activity, "|| placement.readerMoved(resultsScroll.getScrollY())) return;");
-        require(activity, "placement.placed(resultsScroll.getScrollY());");
-        // Notes and Summary sit in the dock outside the page scroll, so they are never the page's anchor.
-        reject(activity, "cards.add(notesCard)");
-        reject(activity, "cards.add(summaryCard)");
         System.out.println("PageScrollAnchorTest: OK");
-    }
-
-    private static void require(String source, String needle) {
-        if (!source.contains(needle)) throw new AssertionError("Missing: " + needle);
-    }
-
-    private static void reject(String source, String needle) {
-        if (source.contains(needle)) throw new AssertionError("Unexpected: " + needle);
     }
 
     private static void equal(boolean expected, boolean actual) {

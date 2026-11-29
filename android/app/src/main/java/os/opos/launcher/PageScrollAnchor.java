@@ -1,5 +1,7 @@
 package os.opos.launcher;
 
+import java.util.function.Function;
+
 /**
  * Keeps the page's visible content still while a lane card above the viewport grows
  * during streaming. Host-testable; no Android types.
@@ -21,20 +23,6 @@ final class PageScrollAnchor {
     }
 
     /**
-     * New scrollY after the anchored card's top moves by {@code newTop - oldTop}.
-     * A card growing below the anchor leaves the scroll position alone, and a reader
-     * at the top stays at the top.
-     */
-    static int adjust(int oldScrollY, int oldAnchorTop, int newAnchorTop, int maxScroll) {
-        if (oldScrollY <= 0) return 0;
-        int next = oldScrollY + (newAnchorTop - oldAnchorTop);
-        if (next < 0) return 0;
-        if (maxScroll < 0) maxScroll = 0;
-        if (next > maxScroll) return maxScroll;
-        return next;
-    }
-
-    /**
      * A page position that would cut through the device band at the top of the page moves
      * to the nearer of the page top and the band's bottom, so the band is shown whole or not at all.
      * Halfway through the band goes to the bottom. The bottom is used only when the page
@@ -46,11 +34,41 @@ final class PageScrollAnchor {
         return scrollY * 2 < bandBottom || bandBottom > maxScroll ? 0 : bandBottom;
     }
 
-    /** The page position a restore left, so its later passes stand aside once the reader moves the page. */
+    static final class Position {
+        private final String key;
+        private final int scrollY;
+        private final int top;
+        private final int height;
+
+        Position(String key, int scrollY, int top, int height) {
+            this.key = key;
+            this.scrollY = scrollY;
+            this.top = top;
+            this.height = height;
+        }
+
+        <T> T resolve(Function<String, T> findCard) {
+            return key == null ? null : findCard.apply(key);
+        }
+
+        int target(int current, int newTop, int newHeight, int max, int bandBottom, boolean reflow) {
+            if (scrollY <= 0) return 0;
+            int offset = scrollY - top;
+            if (reflow && height > 0 && offset > 0 && offset <= height) {
+                offset = Math.round((float) offset / height * newHeight);
+            }
+            int next = Math.max(0, Math.min(max, newTop + offset));
+            if (next == current) return current;
+            if (!reflow && current > 0 && next > 0 && max < bandBottom) return current;
+            return clearOfBand(next, bandBottom, max);
+        }
+    }
+
+    /** Skips a later restore pass if the scroll position has changed. */
     static final class Placement {
         private int placed = -1;
 
-        boolean readerMoved(int scrollY) {
+        boolean positionChanged(int scrollY) {
             return placed >= 0 && scrollY != placed;
         }
 

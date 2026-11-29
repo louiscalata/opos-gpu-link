@@ -173,6 +173,14 @@ final class CoverScreenPolicy {
         return keyboardVisible ? KEYBOARD_COMPOSER_ROW_DP : COMPOSER_ROW_DP;
     }
 
+    static int laneRetryVerticalPaddingDp(boolean cover) {
+        return cover ? Space.M : Space.S;
+    }
+
+    static int laneRetryMinHeightDp(boolean cover) {
+        return cover ? 52 : MIN_ACTION_ROW_DP;
+    }
+
     static final class Chrome {
         final int statusLines;
         final boolean heat;
@@ -197,8 +205,7 @@ final class CoverScreenPolicy {
     }
 
     /**
-     * On the cover, a page-anchor restore must not scroll the "You asked" headline
-     * off the top of the short results viewport.
+     * Keeps a new question headline in the cover results viewport.
      */
     static int keepHeadlineVisible(int scrollY, int headlineTop, boolean cover, boolean headlineShown) {
         int y = Math.max(0, scrollY);
