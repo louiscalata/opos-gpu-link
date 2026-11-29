@@ -174,7 +174,7 @@ public final class NewspaperSummaryTest {
         String cleanReport = NewspaperSummary.report(Arrays.asList(cleanPcDone, phoneDone));
         contains(cleanReport, "PC finished first by 76.0 s");
         check(!cleanReport.contains("includes pause"));
-        // THIS RUN total after an app restart: last finish stamp minus the question start.
+        // Timing card total after an app restart: last finish stamp minus the question start.
         long start = 221_000_000L;
         equal(305400L, NewspaperSummary.totalFromFinishes(Arrays.asList(
                 new NewspaperSummary.Lane("PC", "a", "Done · 7.0 s", 7000L, start + 7000L, true),
