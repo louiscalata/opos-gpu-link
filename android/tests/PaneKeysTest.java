@@ -13,6 +13,8 @@ public final class PaneKeysTest {
             equal("latest_" + pane + "_requested", PaneKeys.pref(pane, "requested"));
             equal("previous_" + pane + "_id", PaneKeys.pref(pane, "previous_id"));
         }
+        equal(Arrays.asList("phone", "gpu", "m1", "m2", "m3", "m4", "g1", "g2", "g3"),
+                PaneKeys.knownPanes());
         check(!PaneKeys.valid("m5"));
         check(!PaneKeys.extra("gpu"));
         check(PaneKeys.extra("m4"));

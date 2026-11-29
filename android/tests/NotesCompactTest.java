@@ -18,10 +18,6 @@ public final class NotesCompactTest {
         if (!value) throw new AssertionError();
     }
 
-    private static void equal(int expected, int actual) {
-        if (expected != actual) throw new AssertionError(expected + " != " + actual);
-    }
-
     private static void equal(Object expected, Object actual) {
         if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
     }
