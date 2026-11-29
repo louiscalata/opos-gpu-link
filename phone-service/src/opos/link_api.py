@@ -126,6 +126,11 @@ class PhoneModel:
         call.attach(connection)
         try:
             try:
+                if call.cancelled.is_set():
+                    return "cancelled"
+                connection.connect()
+                if call.cancelled.is_set():
+                    return "cancelled"
                 connection.request("POST", self.path, body, {"Content-Type": "application/json",
                                                              "Accept": "text/event-stream"})
                 response = connection.getresponse()

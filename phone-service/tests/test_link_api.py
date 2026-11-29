@@ -314,6 +314,28 @@ class ActionTests(Base):
 
 
 class PhoneLaneTests(Base):
+    def test_stop_before_or_during_connect_sends_no_request(self):
+        model = link_api.PhoneModel("http://127.0.0.1:8080/v1", "tiny.gguf")
+        for before_connect in (True, False):
+            with self.subTest(before_connect=before_connect):
+                call = link_api.PhoneCall()
+                connection = mock.Mock(sock=None)
+
+                def connect():
+                    call.cancel()
+                    connection.sock = mock.Mock()
+
+                connection.connect.side_effect = connect
+                if before_connect:
+                    call.cancel()
+                with mock.patch.object(http.client, "HTTPConnection", return_value=connection):
+                    with self.assertRaises(StopIteration) as stopped:
+                        next(model.stream("Why is the sky blue?", call))
+                self.assertEqual(stopped.exception.value, "cancelled")
+                self.assertEqual(connection.connect.call_count, int(not before_connect))
+                connection.request.assert_not_called()
+                connection.close.assert_called_once()
+
     def test_phone_model_url_must_be_loopback_http(self):
         for url in ("https://127.0.0.1:8080/v1", "http://example.com:8080/v1", "http://127.0.0.1/v1",
                     "http://user:pw@127.0.0.1:8080/v1", "http://203.0.113.5:8080/v1"):
