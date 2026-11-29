@@ -2667,6 +2667,7 @@ public final class MainActivity extends Activity {
                 latestRequestIds.put(pane, id);
                 answerStarts.put(id, SystemClock.elapsedRealtime());
                 laneHealth.markRetried(pane);
+                archivedIssueId = "";
                 expected = id;
                 changed = true;
             }
@@ -4987,6 +4988,7 @@ public final class MainActivity extends Activity {
                 || !latestRequestedPanes.contains(pane)) return;
         latestRequestIds.put(pane, fresh.optString("id"));
         answerStarts.put(fresh.optString("id"), SystemClock.elapsedRealtime());
+        archivedIssueId = "";
         saveLatestRequest();
     }
 
