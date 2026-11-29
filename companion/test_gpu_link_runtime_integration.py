@@ -287,9 +287,9 @@ class RuntimeFixture(unittest.TestCase):
 
     def test_catalog_miss_and_download_failure_have_their_own_errors(self):
         candidate = health.Model("Small", 4, sha256=self.candidate.sha256)
-        for entries, line in (
-            ({}, "Error: The replacement model is not in the model catalog."),
-            (self.rt.catalog_entries, "Error: Could not download the replacement model."),
+        for entries, line, downloads in (
+            ({}, "Error: The replacement model is not in the model catalog.", 0),
+            (self.rt.catalog_entries, "Error: Could not download the replacement model.", 1),
         ):
             with (
                 self.subTest(catalog_present=bool(entries)),
@@ -300,7 +300,7 @@ class RuntimeFixture(unittest.TestCase):
             ):
                 self.rt._fallback(self.alias, self.job["question"], candidate)
                 self.assertEqual(link.runtime_event_line(self.rt.held_events[-1]), line)
-                self.assertEqual(ensure.call_count, int(bool(entries)))
+                self.assertEqual(ensure.call_count, downloads)
         self.child.send_signal.assert_not_called()
 
     def test_unverified_fallback_leaves_original_under_watch(self):
@@ -693,6 +693,9 @@ class RuntimeFixture(unittest.TestCase):
             self.assertIn(self.alias, self.rt.pending)
         self.rt.watchdog.clock = lambda: 115
         self.assertEqual(self.rt.watchdog.tick()[-1]["status"], "gave_up")
+        self.assertEqual([event["status"] for event in self.rt.held_events],
+                         ["restart_pending", "fallback_failed", "gave_up"])
+        self.assertTrue(link.runtime_event_line(self.rt.held_events[-1]).startswith("Error: Model server"))
         self.assertNotIn(self.alias, self.rt.pending)
         self.assertEqual(self.rt.fallback_plan.status(self.alias), "fallback_failed")
         build = Mock()

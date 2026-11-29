@@ -2925,9 +2925,7 @@ class Runtime:
                     raise ValueError("Refusing an unowned fallback target")
             path = candidate.path
             if path is None:
-                if candidate.name not in self.catalog_entries:
-                    reason = "catalog"
-                    raise KeyError(candidate.name)
+                reason = "catalog"
                 row = self.catalog_entries[candidate.name]
                 allow_download = not (self.args.no_download or is_offline())
                 reason = "download" if allow_download else "downloads_disabled"
