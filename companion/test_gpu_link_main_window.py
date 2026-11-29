@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Main-window layout checks without opening a display or contacting a phone."""
 
+import http.client
 import threading
 import time
 import unittest
+from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -11,6 +13,8 @@ from unittest.mock import patch
 import opos_gpu_link as link
 from tk_test_fakes import FakeTk as DialogTk
 from tk_test_fakes import FakeWindow
+
+FONTS = {"title": "H5", "small": "S5", "body": "B5"}
 
 
 class FakeVar:
@@ -133,8 +137,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeRoot(), FakeTk()
         args = SimpleNamespace(adb="unused", serial="fixture", key_dir=Path("unused"),
                                always_allow=False, server="http://127.0.0.1:18090/v1/chat/completions")
-        with patch.object(link, "_dialog_fonts", return_value={
-                "title": "H5", "small": "S5", "body": "B5"}), \
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
                 patch.object(link, "computer_noun", return_value="MacBook"):
             app = link.Companion(args, root, tk)
         return app, root, tk
@@ -143,7 +146,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeWidget(), FakeTk()
         status = FakeVar("Waiting for the phone on USB.")
         window = link._build_main_window(
-            tk, root, status, "MacBook", {"title": "H5", "small": "S5", "body": "B5"},
+            tk, root, status, "MacBook", FONTS,
             lambda: None, lambda: None, lambda: None,
         )
         phone, computer = window["phone_panel"], window["computer_panel"]
@@ -218,7 +221,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeWidget(), FakeTk()
         status = FakeVar("Answer in progress")
         window = link._build_main_window(
-            tk, root, status, "MacBook", {"title": "H5", "small": "S5", "body": "B5"},
+            tk, root, status, "MacBook", FONTS,
             lambda: None, lambda: None, lambda: None,
         )
         app = link.Companion.__new__(link.Companion)
@@ -237,7 +240,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeWidget(), FakeTk()
         status = FakeVar(link.PHONE_PAUSED)
         window = link._build_main_window(
-            tk, root, status, "MacBook", {"title": "H5", "small": "S5", "body": "B5"},
+            tk, root, status, "MacBook", FONTS,
             lambda: None, lambda: None, lambda: None,
         )
         gave_up = "Error: Model server stopped. Check its log, then retry."
@@ -270,8 +273,7 @@ class MainWindowTests(unittest.TestCase):
         root, tk = FakeWidget(), FakeTk()
         args = SimpleNamespace(adb="unused", serial="fixture", key_dir=Path("unused"),
                                always_allow=False)
-        with patch.object(link, "_dialog_fonts", return_value={
-                "title": "H5", "small": "S5", "body": "B5"}), \
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
                 patch.object(link, "computer_noun", return_value="MacBook"):
             app = link.Companion(args, root, tk)
         app.online = True
@@ -429,7 +431,7 @@ class MainWindowTests(unittest.TestCase):
             remove.assert_not_called()
 
         root.wait_window = wait_window
-        with patch.object(link, "_dialog_fonts", return_value={"title": "H5", "small": "S5", "body": "B5"}), \
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
                 patch.object(app, "link_present", side_effect=check_usb), \
                 patch.object(link, "authenticated_idle") as authenticate, \
                 patch.object(app.bridge, "remove_own_forward") as remove, \
@@ -461,7 +463,7 @@ class MainWindowTests(unittest.TestCase):
             window.protocols["WM_DELETE_WINDOW"]()
 
         root.wait_window = wait_window
-        with patch.object(link, "_dialog_fonts", return_value={"title": "H5", "small": "S5", "body": "B5"}), \
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
                 patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
                     lambda: calls.append(root.grab_current()))):
             app._start_window_connect(False)
@@ -492,14 +494,20 @@ class MainWindowTests(unittest.TestCase):
                 self.assertEqual(app.tk.labels[-3].options["text"], "Expired")
                 self.assertIsNone(app.tk.labels[-4].pack_options)
                 self.assertIsNone(app.tk.labels[-5].pack_options)
+                self.assertEqual(window.pending_after_count(), 2)
+                window.run_after(750)
+                app.dialog_probes[-1].join(2)
+                window.run_after(100)
+                self.assertEqual(idle.call_count, 2)
                 self.assertEqual(window.pending_after_count(), 1)
                 window.run_after(5000)
 
         root.wait_window = wait_window
-        with patch.object(link, "_dialog_fonts", return_value={"title": "H5", "small": "S5", "body": "B5"}), \
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
                 patch.object(link, "PC", return_value=SimpleNamespace(
                     label="fixture", key=b"x" * link.proto.KEY_BYTES, hello=lambda: None)), \
-                patch.object(link, "authenticated_idle", return_value=False), \
+                patch.object(link, "authenticated_idle", return_value=False) as idle, \
+                patch.object(app, "link_present", return_value=True), \
                 patch.object(app.keys, "load", return_value=None), \
                 patch.object(app.bridge, "create_forward", return_value=18767), \
                 patch.object(app.bridge, "enrol", return_value=(202, "pending")) as enrol, \
@@ -510,10 +518,34 @@ class MainWindowTests(unittest.TestCase):
                 self.assertFalse(link._confirm_remove_model_copies(root, Path("models"), app.tk))
                 root.scheduled[-1][1]()
                 app.events.get(timeout=1)()
-                self.assertIsInstance(app.connect_result.result(timeout=1), link.CompanionError)
+                self.assertEqual(str(app.connect_result.result(timeout=1)), link.PAIRING_EXPIRED)
             finally:
                 app.running = False
                 app.connect_thread.join(2)
+
+    def test_long_unplug_during_connection_setup_needs_fresh_permission(self):
+        app, _, _ = self.window_app()
+        now = [100.0]
+        app.clock = lambda: now[0]
+        app.granted = True
+        app.connect_thread = threading.current_thread()
+        app.connect_result = Future()
+        with patch.object(app, "_window_liveness", return_value=(False, False, False, None)):
+            app.tick()
+        self.assertEqual(app.detached_at, 100.0)
+        now[0] = 220.0
+        with patch.object(app, "_window_liveness", return_value=(True, True, False, None)):
+            app.tick()
+        self.assertFalse(app.granted)
+        self.assertIsNone(app.detached_at)
+        app.session_pc = object()
+        app.connect_result.set_result(None)
+        with patch.object(app.bridge, "remove_own_forward") as remove:
+            app.tick()
+        self.assertIsNone(app.session_pc)
+        remove.assert_called_once_with()
+        self.assertEqual(app.status.get(), "USB link lost. Reconnecting.")
+        self.assertEqual(app.next_try, 223.0)
 
     def test_unknown_tk_grab_defers_connection_callback(self):
         app, root, _ = self.window_app()
@@ -535,7 +567,7 @@ class MainWindowTests(unittest.TestCase):
         app, _, _ = self.window_app()
         with patch.object(app, "link_present", return_value=False), \
                 patch.object(app, "_window_call") as prompt:
-            with self.assertRaisesRegex(link.RetryLater, r"USB link lost\. Replug to retry\."):
+            with self.assertRaisesRegex(link.RetryLater, link.USB_LINK_UNVERIFIED):
                 app._check_connection_permission(prompt)
         prompt.assert_not_called()
 
@@ -549,7 +581,7 @@ class MainWindowTests(unittest.TestCase):
                 patch.object(link, "authenticated_idle", return_value=True), \
                 patch.object(app, "_deliver_app_control"), \
                 patch.object(app, "link_present", return_value=False):
-            with self.assertRaisesRegex(link.RetryLater, r"USB link lost\. Replug to retry\."):
+            with self.assertRaisesRegex(link.RetryLater, link.USB_LINK_UNVERIFIED):
                 app._connect()
 
     def test_window_prompt_error_returns_to_tick(self):
@@ -794,6 +826,37 @@ class MainWindowTests(unittest.TestCase):
         self.assertEqual(len(threads), 1)
         self.assertIsNot(threads[0], threading.current_thread())
         self.assertEqual(root.scheduled[-1][0], 1000)
+
+    def test_http_error_during_phone_greeting_retries_and_reschedules_tick(self):
+        app, root, _ = self.window_app()
+        app.clock = lambda: 10
+        app.args.label = "MacBook"
+        with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                patch.object(app.bridge, "create_forward", return_value=18767), \
+                patch.object(app.bridge, "remove_own_forward") as remove, \
+                patch.object(app.keys, "load", return_value=None), \
+                patch.object(link.PC, "hello", side_effect=http.client.BadStatusLine("bad reply")):
+            app.tick()
+            app.connect_thread.join(2)
+            app.tick()
+        remove.assert_called_once_with()
+        self.assertEqual(app.next_try, 13)
+        self.assertIn("Phone service unavailable", app.status.get())
+        self.assertEqual(root.scheduled, [(100, app.tick), (1000, app.tick)])
+
+    def test_http_error_during_model_advertisement_reschedules_tick(self):
+        app, root, _ = self.window_app()
+        app.guard_refresh = threading.Event()
+        app.guard_refresh.set()
+        app.guard_sent_revision = 0
+        app.guard_wanted_revision = 1
+        app.worker_stop = threading.Event()
+        with patch.object(app, "guard_advertise", create=True,
+                          side_effect=http.client.BadStatusLine("bad reply")), \
+                patch.object(app, "_window_liveness", return_value=None):
+            app.tick()
+        self.assertTrue(app.worker_stop.is_set())
+        self.assertEqual(root.scheduled, [(100, app.tick)])
 
     def test_finished_model_check_uses_the_background_usb_result(self):
         app, _, _ = self.window_app()

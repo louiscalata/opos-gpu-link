@@ -200,8 +200,15 @@ class CompanionTests(unittest.TestCase):
         fake.assigned = [18767]
         bridge = link.AdbBridge("fake-adb", "PHONE", runner=fake,
                                 owner_checker=lambda port, adb: False)
-        with self.assertRaisesRegex(link.CompanionError, "Could not verify.*not a queued computer answer"):
+        with self.assertRaises(link.ForwardOwnershipError) as error:
             bridge.create_forward()
+        self.assertEqual(
+            link.presenter_error(error.exception),
+            "Error: Could not verify that the selected adb executable owns the forward "
+            "and listens only on this computer. "
+            "Check for lsof on Mac or Linux, or PowerShell on Windows. "
+            "Restart GPU Link or use --adb with the running server's adb executable.",
+        )
         self.assertEqual(fake.forwards, {})
 
     def test_resolve_launch_adb_uses_the_running_server(self):
@@ -363,11 +370,74 @@ class CompanionTests(unittest.TestCase):
             self.assertEqual(fake.pushed, [(TEST_CONTROL_KEY + "\n").encode()])
             self.assertNotIn(TEST_CONTROL_KEY, output.getvalue())
 
-    def test_headless_phone_allow_after_deadline_is_not_accepted(self):
+    def test_first_pair_retries_if_phone_approval_link_cannot_be_verified(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()
+            fake.state = "device"
+            fake.assigned = [18767, 18768]
             now = [100.0]
             app = app_fixture(directory, fake, now)
+
+            enrolled_keys = []
+
+            def poll_approval(pc):
+                if sum("nc" in args for args, _ in fake.calls) < 2:
+                    return False
+                app.bridge.remove_own_forward()
+                return True
+
+            def enrol_request(pc):
+                enrolled_keys.append(pc.key)
+                return b"fake enrolment request"
+
+            with patch.object(link, "PC", FakePC), \
+                    patch.object(FakePC, "enrol_request", enrol_request), \
+                    patch.object(link, "authenticated_idle", side_effect=poll_approval):
+                with patch.object(app.bridge, "forward_present", return_value=False):
+                    app.tick()
+                self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
+                self.assertFalse(app.blocked_until_detach)
+                self.assertEqual(app.next_try, 103.0)
+                self.assertEqual(fake.forwards, {})
+                self.assertIsNone(app.keys.load())
+                now[0] = 103.0
+
+                app.tick()
+                self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
+                self.assertFalse(app.blocked_until_detach)
+                self.assertEqual(app.next_try, 109.0)
+                self.assertEqual(fake.forwards, {})
+                self.assertIsNone(app.keys.load())
+
+            self.assertEqual(sum("nc" in args for args, _ in fake.calls), 2)
+            self.assertIsNotNone(app.pending_key)
+            self.assertEqual(enrolled_keys, [app.pending_key] * 2)
+
+    def test_pairing_deadline_starts_when_the_phone_accepts_enrolment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.assigned = [18767]
+            now = [100.0]
+            app = app_fixture(directory, fake, now)
+            deadlines = []
+
+            def slow_enrol(pc):
+                now[0] = 103.0
+                return 202, "pending"
+
+            app.wait_for_phone_allow = lambda pc, deadline: deadlines.append(deadline) or False
+            with patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", return_value=False), \
+                    patch.object(app.bridge, "enrol", side_effect=slow_enrol), \
+                    self.assertRaisesRegex(link.CompanionError, "not allowed"):
+                app._connect()
+            self.assertEqual(deadlines, [163.0])
+
+    def test_headless_phone_approval_found_after_deadline_still_pairs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            now = [100.0]
+            app = app_fixture(directory, FakeAdb(), now)
             app.link_present = lambda: True
             pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU PC")
 
@@ -376,7 +446,55 @@ class CompanionTests(unittest.TestCase):
                 return True
 
             with patch.object(link, "authenticated_idle", side_effect=slow_signed_status):
-                self.assertFalse(app.wait_for_phone_allow(pc, 160.0))
+                self.assertTrue(app.wait_for_phone_allow(pc, 160.0))
+
+    def check_headless_allow_after_deadline(self, approved_late):
+        with tempfile.TemporaryDirectory() as directory:
+            now = [100.0]
+            app = app_fixture(directory, FakeAdb(), now)
+            links = []
+
+            def link_present():
+                links.append(now[0])
+                return not (approved_late and len(links) == 3)
+
+            def signed_status(pc):
+                now[0] = 160.0
+                return approved_late and len(links) == 2
+
+            app.link_present = link_present
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU PC")
+            with patch.object(link, "authenticated_idle", side_effect=signed_status) as idle:
+                if approved_late:
+                    with self.assertRaises(link.RetryLater) as error:
+                        app.wait_for_phone_allow(pc, 160.0)
+                    self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+                else:
+                    self.assertFalse(app.wait_for_phone_allow(pc, 160.0))
+            self.assertEqual(idle.call_count, 2)
+            self.assertEqual(links, [100.0, 160.0] + [160.0] * approved_late)
+
+    def test_headless_phone_allow_checks_once_after_deadline(self):
+        self.check_headless_allow_after_deadline(approved_late=False)
+
+    def test_headless_late_approval_rechecks_the_link(self):
+        self.check_headless_allow_after_deadline(approved_late=True)
+
+    def test_headless_phone_allow_rechecks_link_after_probe_spans_deadline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            now = [100.0]
+            app = app_fixture(directory, FakeAdb(), now)
+            app.link_present = lambda: now[0] < 160.0
+            pc = FakePC("127.0.0.1:18767", bytes(range(32)), "fixture")
+
+            def slow_failed_probe(pc):
+                now[0] = 161.0
+                raise OSError("USB disconnected")
+
+            with patch.object(link, "authenticated_idle", side_effect=slow_failed_probe), \
+                    self.assertRaises(link.RetryLater) as error:
+                app.wait_for_phone_allow(pc, 160.0)
+            self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
 
     def test_stop_during_first_pair_does_not_start_worker_or_save_key(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -498,6 +616,31 @@ class CompanionTests(unittest.TestCase):
             self.assertEqual(app.starts, 2)
             self.assertEqual(launches(), 2)
             self.assertEqual(len(fake.forwards), 1)
+
+    def test_permission_link_check_failure_retries_without_declining(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            app = app_fixture(directory, fake, [100.0])
+            app.headless = False
+            app.granted = False
+            app.root = SimpleNamespace(after=lambda *args: None)
+            app.connect_thread = None
+            app.dialog_probes = []
+            app.keys.save_first_allow(bytes(range(32)))
+            with patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                    patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", return_value=True), \
+                    patch.object(app, "_deliver_app_control"), \
+                    patch.object(app.bridge, "forward_present", return_value=False):
+                app.tick()
+                app.connect_thread.join(2)
+                app.tick()
+            self.assertEqual(app.lines[-1], link.USB_LINK_UNVERIFIED)
+            self.assertFalse(app.granted)
+            self.assertFalse(app.blocked_until_detach)
+            self.assertEqual(app.next_try, 103.0)
+            self.assertEqual(fake.forwards, {})
 
     def test_forwards_cleared_while_device_stays_listed_are_rebuilt(self):
         """adbd restarted but the adb server never saw the device leave."""

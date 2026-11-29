@@ -7,7 +7,7 @@ import unittest
 from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import opos_gpu_link as link
 from tk_test_fakes import FakeTk
@@ -49,6 +49,26 @@ class DialogTests(unittest.TestCase):
         )
         app._wait_connect_dialog = link.Companion._wait_connect_dialog.__get__(app)
         return app
+
+    def check_permission_link_retry(self, action):
+        now = [0.0]
+        attached = [True]
+        tk = FakeTk()
+
+        def wait_window(top):
+            now[0] = 1.0
+            top.run_after(700)
+            attached[0] = False
+            action(top, tk)
+            self.assertTrue(top.destroyed)
+            self.assertEqual(top.pending_after_count(), 0)
+
+        app = self.app(SimpleNamespace(wait_window=wait_window), tk, now, attached=attached)
+        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                patch.object(link, "computer_noun", return_value="MacBook"), \
+                self.assertRaises(link.RetryLater) as error:
+            link.Companion.permission(app)
+        self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
 
     def test_h5_s5_b5_tokens_and_installed_font_preference(self):
         self.assertEqual((link.TK_H5_PT, link.TK_S5_PT, link.TK_B5_PT), (21, 11, 17))
@@ -180,30 +200,19 @@ class DialogTests(unittest.TestCase):
                 patch.object(link, "computer_noun", return_value="MacBook"):
             self.assertFalse(link.Companion.permission(self.app(root, tk, [0.0], args=args)))
 
-    def test_allow_rechecks_attachment_and_escape_denies(self):
-        for action, attached_at_finish, expected in (("Allow", True, True),
-                                                      ("Allow", False, False),
-                                                      ("Escape", True, False)):
-            with self.subTest(action=action, attached=attached_at_finish):
-                now = [0.0]
-                attached = [True]
-                tk = FakeTk()
-                root = SimpleNamespace()
+    def test_connection_permission_retries_before_dialog_when_link_is_unverified(self):
+        app = SimpleNamespace(running=True, granted=False, headless=False, link_present=lambda: False)
+        on_window = Mock()
+        with self.assertRaises(link.RetryLater) as error:
+            link.Companion._check_connection_permission(app, on_window)
+        self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+        on_window.assert_not_called()
 
-                def wait_window(top):
-                    now[0] = 0.8
-                    top.run_after(700)
-                    attached[0] = attached_at_finish
-                    if action == "Allow":
-                        tk.buttons[0].invoke()
-                    else:
-                        top.bindings["<Escape>"](None)
-                    self.assertTrue(top.destroyed)
+    def test_permission_retries_when_allow_finds_link_unverified(self):
+        self.check_permission_link_retry(lambda top, tk: tk.buttons[0].invoke())
 
-                root.wait_window = wait_window
-                with patch.object(link, "_dialog_fonts", return_value=self.FONTS):
-                    self.assertEqual(link.Companion.permission(
-                        self.app(root, tk, now, attached=attached)), expected)
+    def test_permission_retries_when_poll_finds_link_unverified(self):
+        self.check_permission_link_retry(lambda top, tk: top.run_after(1000))
 
     def test_allow_supersedes_pending_periodic_attachment_check(self):
         for stale in (False, OSError("USB check failed")):
@@ -244,13 +253,15 @@ class DialogTests(unittest.TestCase):
                         patch.object(app, "link_present", side_effect=lambda: next(checks)()):
                     self.assertTrue(link.Companion.permission(app))
 
-    def test_permission_early_cancel_clears_both_timers(self):
+    def test_permission_escape_clears_both_timers_after_link_drops(self):
         now = [0.0]
+        attached = [True]
         tk = FakeTk()
         root = SimpleNamespace()
 
         def wait_window(top):
             self.assertEqual(top.pending_after_count(), 2)
+            attached[0] = False
             top.bindings["<Escape>"](None)
             self.assertTrue(top.destroyed)
             self.assertEqual(top.pending_after_count(), 0)
@@ -258,25 +269,30 @@ class DialogTests(unittest.TestCase):
         root.wait_window = wait_window
         with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
                 patch.object(link, "computer_noun", return_value="MacBook"):
-            self.assertFalse(link.Companion.permission(self.app(root, tk, now)))
+            self.assertFalse(link.Companion.permission(self.app(root, tk, now, attached=attached)))
 
-    def test_permission_return_accepts_focused_allow_after_guard(self):
-        now = [0.0]
-        tk = FakeTk()
-        root = SimpleNamespace()
+    def test_permission_accepts_allow_after_guard(self):
+        for activation in ("click", "return"):
+            with self.subTest(activation=activation):
+                now = [0.0]
+                tk = FakeTk()
 
-        def wait_window(top):
-            now[0] = 0.8
-            top.run_after(700)
-            tk.buttons[0].focus_set()
-            self.assertEqual(top.bindings["<Return>"](None), "break")
-            self.assertTrue(top.destroyed)
-            self.assertEqual(top.pending_after_count(), 0)
+                def wait_window(top):
+                    now[0] = 0.8
+                    top.run_after(700)
+                    allow = tk.buttons[0]
+                    if activation == "click":
+                        allow.invoke()
+                    else:
+                        allow.focus_set()
+                        self.assertEqual(top.bindings["<Return>"](None), "break")
+                    self.assertTrue(top.destroyed)
+                    self.assertEqual(top.pending_after_count(), 0)
 
-        root.wait_window = wait_window
-        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
-                patch.object(link, "computer_noun", return_value="MacBook"):
-            self.assertTrue(link.Companion.permission(self.app(root, tk, now)))
+                root = SimpleNamespace(wait_window=wait_window)
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link, "computer_noun", return_value="MacBook"):
+                    self.assertTrue(link.Companion.permission(self.app(root, tk, now)))
 
     def test_pairing_dialog_uses_same_fonts_and_red_timeout(self):
         now = [0.0]
@@ -305,7 +321,7 @@ class DialogTests(unittest.TestCase):
             now[0] = 61.0
             top.run_after(1000)
             self.assertEqual(tk.labels[6].options["text"],
-                             "Error: Pairing expired. Wait for a new code on the phone.")
+                             link.PAIRING_EXPIRED)
             self.assertEqual(tk.labels[6].options["fg"], link.DIALOG_ERROR)
             self.assertEqual(tk.labels[4].options["text"], "Expired")
             self.assertEqual(tk.labels[4].options["fg"], link.DIALOG_ERROR)
@@ -340,37 +356,32 @@ class DialogTests(unittest.TestCase):
             self.assertFalse(link.Companion.wait_for_phone_allow(
                 self.app(root, tk, now), SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
 
-    def test_pairing_disconnect_clears_countdown_and_keeps_red_error_readable(self):
-        now = [0.0]
-        attached = [True]
-        tk = FakeTk()
-        root = SimpleNamespace()
+    def test_pairing_retries_when_link_cannot_be_verified(self):
+        for phone_approved in (False, True):
+            with self.subTest(phone_approved=phone_approved):
+                attached = [phone_approved]
+                tk = FakeTk()
 
-        def wait_window(top):
-            attached[0] = False
-            top.run_after(750)
-            self.assertEqual(tk.labels[4].options["text"], "")
-            self.assertIsNone(tk.labels[2].pack_options)
-            self.assertIsNone(tk.labels[3].pack_options)
-            self.assertEqual(tk.labels[6].options["text"],
-                             "Error: Phone not ready. Check the cable and USB access.")
-            self.assertEqual(tk.labels[6].options["fg"], link.DIALOG_ERROR)
-            top.run_after(1000)
-            self.assertEqual(top.pending_after_count(), 1)
-            top.run_after(5000)
-            self.assertTrue(top.destroyed)
-            self.assertEqual(top.pending_after_count(), 0)
+                def signed_idle(pc):
+                    attached[0] = False
+                    return True
 
-        root.wait_window = wait_window
-        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
-                patch.object(link, "computer_noun", return_value="MacBook"), \
-                patch.object(link.proto, "code", return_value="123456"):
-            with self.assertRaisesRegex(link.RetryLater, "USB link lost during pairing"):
-                link.Companion.wait_for_phone_allow(
-                    self.app(root, tk, now, attached=attached),
-                    SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
+                def wait_window(top):
+                    top.run_after(750)
+                    self.assertTrue(top.destroyed)
+                    self.assertEqual(top.pending_after_count(), 0)
 
-    def test_slow_pairing_probe_cannot_approve_after_expiry(self):
+                app = self.app(SimpleNamespace(wait_window=wait_window), tk, [0.0], attached=attached)
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link, "computer_noun", return_value="MacBook"), \
+                        patch.object(link.proto, "code", return_value="123456"), \
+                        patch.object(link, "authenticated_idle", side_effect=signed_idle) as idle, \
+                        self.assertRaises(link.RetryLater) as error:
+                    link.Companion.wait_for_phone_allow(app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
+                self.assertEqual(idle.call_count, int(phone_approved))
+                self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+
+    def test_slow_pairing_probe_that_finds_approval_after_expiry_pairs(self):
         now = [0.0]
         tk = FakeTk()
         started, release = threading.Event(), threading.Event()
@@ -401,18 +412,60 @@ class DialogTests(unittest.TestCase):
                 release.set()
                 worker.join(2)
             top.run_after(100)
-            self.assertFalse(top.destroyed)
-            self.assertEqual(tk.labels[4].options["text"], "Expired")
-            top.run_after(5000)
             self.assertTrue(top.destroyed)
+            self.assertEqual(top.pending_after_count(), 0)
 
         app.root.wait_window = wait_window
         with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
                 patch.object(link.proto, "code", return_value="123456"), \
                 patch.object(link, "authenticated_idle", side_effect=authenticate):
-            self.assertFalse(link.Companion.wait_for_phone_allow(
+            self.assertTrue(link.Companion.wait_for_phone_allow(
                 app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
         self.assertIsNone(app.connect_dialog)
+
+    def test_pairing_checks_the_phone_once_after_expiry(self):
+        for drops_usb in (False, True):
+            with self.subTest(drops_usb=drops_usb):
+                now = [0.0]
+                attached = [True]
+                tk = FakeTk()
+
+                def authenticate(_pc):
+                    if now[0] < 60:
+                        return False
+                    attached[0] = not drops_usb
+                    return True
+
+                def wait_window(top):
+                    now[0] = 59.5
+                    top.run_after(750)
+                    top.run_after(1000)
+                    self.assertEqual(tk.labels[4].options["text"], "1 s left")
+                    now[0] = 60.0
+                    top.run_after(500)
+                    self.assertEqual(tk.labels[4].options["text"], "Expired")
+                    top.run_after(1000)
+                    self.assertEqual(top.destroyed, not drops_usb)
+                    if drops_usb:
+                        self.assertEqual(tk.labels[6].options["text"],
+                                         link.PAIRING_EXPIRED)
+                        top.run_after(5000)
+                        self.assertTrue(top.destroyed)
+                    self.assertEqual(top.pending_after_count(), 0)
+
+                app = self.app(SimpleNamespace(wait_window=wait_window), tk, now, attached=attached)
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link.proto, "code", return_value="123456"), \
+                        patch.object(link, "authenticated_idle", side_effect=authenticate) as idle:
+                    if drops_usb:
+                        with self.assertRaises(link.RetryLater) as error:
+                            link.Companion.wait_for_phone_allow(
+                                app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
+                        self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+                    else:
+                        self.assertTrue(link.Companion.wait_for_phone_allow(
+                            app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
+                self.assertEqual(idle.call_count, 2)
 
     def test_pending_permission_check_ignores_repeat_allow_and_can_be_cancelled(self):
         now = [0.0]
