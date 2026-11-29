@@ -72,6 +72,8 @@ public final class DeviceLayoutPolicyTest {
         eq("wrap_content", height(layout, "device_band"));
         eq("wrap_content", height(layout, "device_phone"));
         eq("wrap_content", height(layout, "device_computer"));
+        // The page restores the reader's card itself, so the scroll view keeps no pixel position.
+        eq("false", element(layout, "ScrollView", "results_scroll").getAttribute("android:saveEnabled"));
         for (String id : new String[]{"device_phone_kicker", "device_phone_name", "device_link",
                 "device_computer_kicker", "device_computer_name"}) {
             Element label = element(layout, "TextView", id);

@@ -41,15 +41,31 @@ public final class PageScrollAnchorTest {
         // A band bottom of 0 moves nothing.
         equal(30, PageScrollAnchor.clearOfBand(30, 0, 800));
 
+        // A restore's later pass stands aside once the reader has moved the page from where it left it.
+        PageScrollAnchor.Placement placement = new PageScrollAnchor.Placement();
+        equal(false, placement.readerMoved(0));
+        equal(false, placement.readerMoved(400));
+        placement.placed(0);
+        equal(false, placement.readerMoved(0));
+        equal(true, placement.readerMoved(150));
+        placement.placed(240);
+        equal(false, placement.readerMoved(240));
+        equal(true, placement.readerMoved(0));
+
         // A rebuilt page returns to the reader's card by its name, not its place in the old layout.
         String activity = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         require(activity, "state.putString(\"page_card\", pageCardKey(page.card));");
         require(activity, "View card = pageCard(state.getString(\"page_card\"));");
-        require(activity, "if (anchor.card.getParent() == null) return;");
+        require(activity, "if (anchor.card.getParent() == null");
         reject(activity, "anchor.index");
         require(activity, "if (next != resultsScroll.getScrollY() && deviceBand != null");
         require(activity, "next = PageScrollAnchor.clearOfBand(next,");
+        require(activity, "|| placement.readerMoved(resultsScroll.getScrollY())) return;");
+        require(activity, "placement.placed(resultsScroll.getScrollY());");
+        // Notes and Summary sit in the dock outside the page scroll, so they are never the page's anchor.
+        reject(activity, "cards.add(notesCard)");
+        reject(activity, "cards.add(summaryCard)");
         System.out.println("PageScrollAnchorTest: OK");
     }
 
@@ -59,6 +75,10 @@ public final class PageScrollAnchorTest {
 
     private static void reject(String source, String needle) {
         if (source.contains(needle)) throw new AssertionError("Unexpected: " + needle);
+    }
+
+    private static void equal(boolean expected, boolean actual) {
+        if (expected != actual) throw new AssertionError(expected + " != " + actual);
     }
 
     private static void equal(int expected, int actual) {

@@ -23,7 +23,7 @@ final class PageScrollAnchor {
     /**
      * New scrollY after the anchored card's top moves by {@code newTop - oldTop}.
      * A card growing below the anchor leaves the scroll position alone, and a reader
-     * at the top stays at the top so the device band above the cards stays in view.
+     * at the top stays at the top.
      */
     static int adjust(int oldScrollY, int oldAnchorTop, int newAnchorTop, int maxScroll) {
         if (oldScrollY <= 0) return 0;
@@ -37,11 +37,25 @@ final class PageScrollAnchor {
     /**
      * A page position that would cut through the device band at the top of the page moves
      * to the nearer of the page top and the band's bottom, so the band is shown whole or not at all.
-     * The bottom is used only when the page can scroll that far.
+     * Halfway through the band goes to the bottom. The bottom is used only when the page
+     * can scroll that far.
      */
     static int clearOfBand(int scrollY, int bandBottom, int maxScroll) {
         if (scrollY <= 0) return 0;
         if (scrollY >= bandBottom) return scrollY;
         return scrollY * 2 < bandBottom || bandBottom > maxScroll ? 0 : bandBottom;
+    }
+
+    /** The page position a restore left, so its later passes stand aside once the reader moves the page. */
+    static final class Placement {
+        private int placed = -1;
+
+        boolean readerMoved(int scrollY) {
+            return placed >= 0 && scrollY != placed;
+        }
+
+        void placed(int scrollY) {
+            placed = scrollY;
+        }
     }
 }

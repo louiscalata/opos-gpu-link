@@ -3154,8 +3154,6 @@ public final class MainActivity extends Activity {
             if (article != null && article.card.getParent() != null) cards.add(article.card);
         }
         if (timingCard != null && timingCard.getParent() != null) cards.add(timingCard);
-        if (notesCard != null && notesCard.getParent() != null) cards.add(notesCard);
-        if (summaryCard != null && summaryCard.getParent() != null) cards.add(summaryCard);
         cards.sort((left, right) -> Integer.compare(yInScrollContent(left), yInScrollContent(right)));
         return cards;
     }
@@ -3164,15 +3162,12 @@ public final class MainActivity extends Activity {
         for (Map.Entry<String, PaneViews> entry : paneViews.entrySet()) {
             if (entry.getValue().card == card) return entry.getKey();
         }
-        return card == timingCard ? "timing" : card == notesCard ? "notes" : "summary";
+        return card == timingCard ? "timing" : null;
     }
 
     private View pageCard(String key) {
         PaneViews article = paneViews.get(key);
-        return article != null ? article.card
-                : "timing".equals(key) ? timingCard
-                : "notes".equals(key) ? notesCard
-                : "summary".equals(key) ? summaryCard : null;
+        return article != null ? article.card : "timing".equals(key) ? timingCard : null;
     }
 
     private PageAnchor capturePageAnchor() {
@@ -3190,8 +3185,10 @@ public final class MainActivity extends Activity {
 
     private void restorePageAnchor(PageAnchor anchor) {
         if (anchor == null || resultsScroll == null) return;
+        PageScrollAnchor.Placement placement = new PageScrollAnchor.Placement();
         Runnable apply = () -> {
-            if (anchor.card.getParent() == null) return;
+            if (anchor.card.getParent() == null
+                    || placement.readerMoved(resultsScroll.getScrollY())) return;
             int newTop = yInScrollContent(anchor.card);
             View content = resultsScroll.getChildCount() > 0 ? resultsScroll.getChildAt(0) : null;
             int contentHeight = content == null ? 0 : content.getHeight();
@@ -3208,6 +3205,7 @@ public final class MainActivity extends Activity {
             int headlineTop = headlineShown ? yInScrollContent(question) : 0;
             next = CoverScreenPolicy.keepHeadlineVisible(next, headlineTop, coverMode, headlineShown);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
+            placement.placed(resultsScroll.getScrollY());
             setHeaderCollapse(resultsScroll.getScrollY());
         };
         resultsScroll.post(apply);
