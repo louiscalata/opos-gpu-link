@@ -19,7 +19,7 @@ final class NotesSheet {
     /** Inner cap: six model lines at the phone's usual text size, then the heading counts the rest. */
     static final int SUMMARY_MAX_INNER_DP = 208;
     /** An expanded wide Summary stops here so the answers keep most of the short window. */
-    static final int SUMMARY_OPEN_WIDE_DP = 140;
+    static final int SUMMARY_MAX_WIDE_OPEN_DP = 140;
     /** One touch-height row for Summary and Notes in a short wide window. */
     static final int SUMMARY_WIDE_DP = 48;
     /** Wide cap: that row plus room for whole model lines under it. */
@@ -59,7 +59,7 @@ final class NotesSheet {
     }
 
     static int summaryMaxDp(boolean coverMode, boolean wide, boolean expanded) {
-        return wide && expanded ? SUMMARY_OPEN_WIDE_DP : summaryMaxDp(coverMode, wide);
+        return wide && expanded ? SUMMARY_MAX_WIDE_OPEN_DP : summaryMaxDp(coverMode, wide);
     }
 
     /** Wide layout expands in place; a short portrait or cover preview opens the full report. */

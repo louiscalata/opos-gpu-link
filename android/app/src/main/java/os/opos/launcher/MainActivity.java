@@ -1290,7 +1290,8 @@ public final class MainActivity extends Activity {
         summaryCard = box();
         summaryHeading = headingText(getString(R.string.summary_label));
         summaryCard.addView(summaryHeading);
-        summaryText = bodyText(getString(R.string.summary_empty));
+        summaryReport = getString(R.string.summary_empty);
+        summaryText = bodyText(summaryReport);
         summaryScroll = new ScrollView(this) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -4189,18 +4190,19 @@ public final class MainActivity extends Activity {
     private void setSummaryReport(String report) {
         summaryReport = report;
         fitSummaryRows();
-        paintSummaryReport(fullSummaryText, report);
+        paintSummaryReport(fullSummaryText, report, ErrorCopy.lineRanges(report));
     }
 
-    /** One dock row per report line where it fits, so a model line never wraps mid-value. */
+    /** One dock row per report line where it fits; a longer line breaks between its values. */
     private void fitSummaryRows() {
         int width = summaryText.getWidth() - summaryText.getTotalPaddingLeft()
                 - summaryText.getTotalPaddingRight();
-        paintSummaryReport(summaryText, width <= 0 ? summaryReport : NewspaperSummary.dockReport(
-                summaryReport, width, summaryText.getPaint()::measureText));
+        NewspaperSummary.Dock dock = NewspaperSummary.dockReport(summaryReport,
+                width <= 0 ? Float.MAX_VALUE : width, summaryText.getPaint()::measureText);
+        paintSummaryReport(summaryText, dock.text, dock.ranges);
     }
 
-    private void paintSummaryReport(TextView view, String report) {
+    private void paintSummaryReport(TextView view, String report, List<ErrorCopy.Range> ranges) {
         if (view == null) return;
         String text = report == null ? "" : report;
         int ink = themeColor(R.color.newspaper_ink);
@@ -4213,7 +4215,7 @@ public final class MainActivity extends Activity {
             styled.setSpan(new ForegroundColorSpan(ink), 0, styled.length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        for (ErrorCopy.Range range : ErrorCopy.lineRanges(text)) {
+        for (ErrorCopy.Range range : ranges) {
             if (!range.error) continue;
             styled.setSpan(new ForegroundColorSpan(error), range.start, range.end,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -4246,7 +4248,7 @@ public final class MainActivity extends Activity {
         scroll.addView(fullSummaryText);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        paintSummaryReport(fullSummaryText, summaryReport);
+        paintSummaryReport(fullSummaryText, summaryReport, ErrorCopy.lineRanges(summaryReport));
         showFullPage(dialog, root);
         applyPaletteToDialog(dialog);
         syncWorkingAnimation();
@@ -7968,6 +7970,16 @@ public final class MainActivity extends Activity {
             summaryCard.setOnClickListener(view -> showSummaryPage());
             // The body scroll takes touches, so a tap on a model line opens the report too.
             summaryText.setOnClickListener(view -> showSummaryPage());
+            // TalkBack reads the lines; the heading stays the one open action.
+            summaryText.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(View host,
+                        AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClickable(false);
+                    info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+                }
+            });
             summaryHeading.setFocusable(true);
             summaryHeading.setMinimumHeight(dp(coverMode ? 0 : 48));
             summaryHeading.setGravity(Gravity.CENTER_VERTICAL);

@@ -15,6 +15,7 @@ public final class SummaryAccessibilityTest {
         require(source, "summaryScroll.addView(summaryText");
         require(source, "summaryCard.addView(summaryScroll");
         require(binding, "summaryText.setOnClickListener(view -> showSummaryPage())");
+        require(binding, "info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)");
         require(binding, "summaryCard.setFocusable(false)");
         require(binding, "summaryCard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO)");
         require(binding, "setSummaryHeadingCue(false)");

@@ -169,13 +169,29 @@ final class NewspaperSummary {
         return !ErrorCopy.errorLine(state);
     }
 
+    /** Summary dock rows, with each report line's error tone kept across its rows. */
+    static final class Dock {
+        final String text;
+        final List<ErrorCopy.Range> ranges;
+
+        Dock(String text, List<ErrorCopy.Range> ranges) {
+            this.text = text;
+            this.ranges = ranges;
+        }
+    }
+
     /**
      * The report as Summary dock rows that each fit {@code widthPx}: a row too wide drops its
-     * word count, and one still too wide breaks at its " · " joins, never inside a value.
+     * word count, and one still too wide breaks at its " · " joins. A single value wider than
+     * the dock wraps on its own row.
      */
-    static String dockReport(String report, float widthPx, ToDoubleFunction<String> measure) {
+    static Dock dockReport(String report, float widthPx, ToDoubleFunction<String> measure) {
         List<String> rows = new ArrayList<>();
+        List<ErrorCopy.Range> ranges = new ArrayList<>();
+        int at = 0;
         for (String line : report.split("\n", -1)) {
+            boolean error = ErrorCopy.errorLine(line);
+            int first = rows.size();
             if (measure.applyAsDouble(line) > widthPx) line = WORDS.matcher(line).replaceFirst("");
             String[] parts = line.split(" · ", -1);
             String row = parts[0];
@@ -189,8 +205,11 @@ final class NewspaperSummary {
                 }
             }
             rows.add(row);
+            int length = String.join("\n", rows.subList(first, rows.size())).length();
+            if (length > 0) ranges.add(new ErrorCopy.Range(at, at + length, error));
+            at += length + 1;
         }
-        return String.join("\n", rows);
+        return new Dock(String.join("\n", rows), ranges);
     }
 
     static String report(List<Lane> lanes) {
