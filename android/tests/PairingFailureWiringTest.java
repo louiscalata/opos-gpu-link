@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Host audit: MainActivity routes every pairing failure event through PairingFailure, whose rules
+ * Host audit: MainActivity records each ended pairing request in PairingFailure, whose rules
  * PairingFailureTest checks. The snapshot writes the error line once, after renderPairing.
  */
 public final class PairingFailureWiringTest {
@@ -20,16 +20,22 @@ public final class PairingFailureWiringTest {
             throw new AssertionError("The error line must be written after renderPairing");
         }
 
-        String render = between(source, "private void renderPairing(", "private void applyPairingTypography(");
+        String render = between(source, "private void renderPairing(",
+                "private void applyPairingTypography(");
+        require(render, "PairingPrompt.lapsed(lastPairingSeconds, pairingDecided)");
         require(render, "pairingFailure.ended(finalProblem);");
         forbid(render, "setIfChanged(error,");
-        require(between(source, "if (becamePending) {", "hideKeyboard();"), "pairingFailure.clear();");
+        require(between(source, "if (becamePending) {", "hideKeyboard();"),
+                "pairingFailure.clear();");
         require(between(source, "private void hidePairingUi(", "private void renderPairing("),
                 "pairingFailure.clear();");
         require(between(source, "reconnect.setOnClickListener(", "reconnect.setEnabled(false);"),
                 "pairingFailure.clear();");
-        require(between(source, "private void retryLane(", "network.execute("),
-                "pairingFailure.retried(automatic);");
+        require(between(source, "private void pairingAction(", "sendAction(body, null, 0, false);"),
+                "pairingDecided = true;");
+        String retry = between(source, "private void retryLane(", "network.execute(");
+        require(retry, "if (!automatic) {");
+        require(retry, "pairingFailure.clear();");
         require(between(source, "private void sendAction(", "network.execute("),
                 "pairingFailure.clear();");
         require(between(source, "private void postForget(", "network.execute("),
@@ -40,7 +46,9 @@ public final class PairingFailureWiringTest {
     private static String between(String source, String start, String end) {
         int from = source.indexOf(start);
         if (from < 0) throw new AssertionError("Start marker missing: " + start);
-        if (source.indexOf(start, from + 1) >= 0) throw new AssertionError("Start marker repeats: " + start);
+        if (source.indexOf(start, from + 1) >= 0) {
+            throw new AssertionError("Start marker repeats: " + start);
+        }
         int to = source.indexOf(end, from + start.length());
         if (to < 0) throw new AssertionError("End marker missing after " + start + ": " + end);
         return source.substring(from, to);

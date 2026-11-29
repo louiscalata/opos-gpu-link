@@ -98,6 +98,14 @@ final class PairingPrompt {
         return hasCountdown(seconds) && seconds <= 0;
     }
 
+    /**
+     * The phone drops a request at 0 s, usually between two polls. A request that disappears with
+     * at most 2 s left and no Allow or Not now has expired.
+     */
+    static boolean lapsed(int lastSeconds, boolean decided) {
+        return !decided && hasCountdown(lastSeconds) && lastSeconds <= 2;
+    }
+
     /** {@code expiredWord} is used at 0 s; otherwise {@code "%d s left"}. */
     static String countdownText(int seconds, String remainingTemplate, String expiredWord) {
         if (!hasCountdown(seconds)) return "";

@@ -37,6 +37,12 @@ public final class PairingPromptTest {
         check(PairingPrompt.expired(0));
         check(!PairingPrompt.expired(-1));
         check(!PairingPrompt.expired(1));
+        check(PairingPrompt.lapsed(1, false));
+        check(PairingPrompt.lapsed(2, false));
+        check(PairingPrompt.lapsed(0, false));
+        check(!PairingPrompt.lapsed(3, false));
+        check(!PairingPrompt.lapsed(-1, false));
+        check(!PairingPrompt.lapsed(1, true));
 
         equal("45 s left", PairingPrompt.countdownText(45, "%d s left", "Expired"));
         equal("1 s left", PairingPrompt.countdownText(1, "%d s left", "Expired"));
