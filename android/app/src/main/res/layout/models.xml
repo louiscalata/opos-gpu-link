@@ -171,7 +171,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:fillViewport="false">
+        android:fillViewport="false"
+        android:saveEnabled="false">
 
         <LinearLayout
             android:id="@+id/content"

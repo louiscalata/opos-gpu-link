@@ -33,4 +33,15 @@ final class PageScrollAnchor {
         if (next > maxScroll) return maxScroll;
         return next;
     }
+
+    /**
+     * A page position that would cut through the device band at the top of the page moves
+     * to the nearer of the band's top and bottom, so the band is shown whole or not at all.
+     * The bottom is used only when the page can scroll that far.
+     */
+    static int clearOfBand(int scrollY, int bandBottom, int maxScroll) {
+        if (scrollY <= 0) return 0;
+        if (scrollY >= bandBottom) return scrollY;
+        return scrollY * 2 < bandBottom || bandBottom > maxScroll ? 0 : bandBottom;
+    }
 }

@@ -3178,6 +3178,10 @@ public final class MainActivity extends Activity {
             int max = ScrollPolicy.maxScroll(contentHeight, resultsScroll.getHeight(),
                     resultsScroll.getPaddingTop(), resultsScroll.getPaddingBottom());
             int next = PageScrollAnchor.adjust(anchor.scrollY, anchor.anchorTop, newTop, max);
+            if (next != anchor.scrollY && deviceBand != null && deviceBand.getParent() == content) {
+                next = PageScrollAnchor.clearOfBand(next,
+                        yInScrollContent(deviceBand) + deviceBand.getHeight(), max);
+            }
             boolean headlineShown = question != null && question.getVisibility() == View.VISIBLE
                     && !TextUtils.isEmpty(question.getText());
             int headlineTop = headlineShown ? yInScrollContent(question) : 0;

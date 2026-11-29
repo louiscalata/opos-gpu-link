@@ -22,6 +22,19 @@ public final class PageScrollAnchorTest {
         equal(0, PageScrollAnchor.adjust(0, 0, 0, 0));
         // A reader at the top keeps the device band in view when the cards move down.
         equal(0, PageScrollAnchor.adjust(0, 400, 480, 800));
+
+        // The device band ends at 240 px: the page never stops part way through it.
+        equal(0, PageScrollAnchor.clearOfBand(0, 240, 800));
+        equal(0, PageScrollAnchor.clearOfBand(-10, 240, 800));
+        equal(0, PageScrollAnchor.clearOfBand(100, 240, 800));
+        equal(240, PageScrollAnchor.clearOfBand(120, 240, 800));
+        equal(240, PageScrollAnchor.clearOfBand(220, 240, 800));
+        equal(240, PageScrollAnchor.clearOfBand(240, 240, 800));
+        equal(500, PageScrollAnchor.clearOfBand(500, 240, 800));
+        // A page too short to scroll the band away shows it whole.
+        equal(0, PageScrollAnchor.clearOfBand(200, 240, 200));
+        // With the band outside the page (landscape top row) nothing moves.
+        equal(30, PageScrollAnchor.clearOfBand(30, 0, 800));
         System.out.println("PageScrollAnchorTest: OK");
     }
 
