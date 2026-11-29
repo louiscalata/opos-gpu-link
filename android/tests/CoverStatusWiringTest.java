@@ -40,9 +40,13 @@ public final class CoverStatusWiringTest {
         require(restore, "Runnable apply = () ->");
         require(restore, "if (!allowPageAnchorRestore()) return;");
         require(restore, "resultsScroll.postDelayed(apply,");
-        String headline = between(source, "private void keepCoverHeadlineOnScreen()",
+        String headline = between(source, "private void revealCoverQuestion()",
                 "private void syncErrorVisibility()");
-        require(headline, "if (!allowPageAnchorRestore()) return;");
+        require(headline, "!coverCancelledAnswerId.isEmpty()");
+        if (headline.contains("allowPageAnchorRestore()") || headline.contains("coverDockInResults()")) {
+            throw new AssertionError("An inline Notes dock must allow new question scrolling");
+        }
+        require(source, "updateLaneRetry(data);\n        if (revealQuestion) revealCoverQuestion();");
         System.out.println("CoverStatusWiringTest: OK");
     }
 

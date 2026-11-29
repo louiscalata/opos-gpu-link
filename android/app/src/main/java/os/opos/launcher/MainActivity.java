@@ -61,6 +61,7 @@ import android.view.TouchDelegate;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.Window;
 import android.view.WindowManager;
@@ -232,6 +233,7 @@ public final class MainActivity extends Activity {
     private long notesSpringLastFrameNs;
     private int insetLeft, insetTop, insetRight, insetBottom;
     private boolean notesSheetDragging;
+    private boolean movingNotesDock;
     private boolean notesConfirming;
     private float notesSheetDownY;
     private int notesSheetStartHeight;
@@ -326,6 +328,7 @@ public final class MainActivity extends Activity {
     private String suppressedIssueId = "";
     private Boolean cableConnected;
     private String latestQuestion = "";
+    private boolean revealSubmittedQuestion;
     private String lastSubmittedQuestion = "";
     private double latestAskedSeconds;
     private long lastGoodPcAtMs;
@@ -2476,11 +2479,15 @@ public final class MainActivity extends Activity {
         latestQuestion = latestRequestedPanes.isEmpty()
                 ? chooseQuestion(data) : lastSubmittedQuestion;
         latestQuestion = FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion);
+        boolean revealQuestion = false;
         if (TextUtils.isEmpty(latestQuestion)) {
             setIfChanged(question, "");
             question.setVisibility(View.GONE);
         } else {
-            setQuestionHeadline(question, getString(R.string.you_asked, latestQuestion));
+            boolean changed = setQuestionHeadline(
+                    question, getString(R.string.you_asked, latestQuestion));
+            revealQuestion = changed || revealSubmittedQuestion;
+            revealSubmittedQuestion = false;
             question.setVisibility(View.VISIBLE);
             if (!displayPinned) {
                 displayedPanes.clear();
@@ -2491,6 +2498,7 @@ public final class MainActivity extends Activity {
         renderAnswers();
         updateModelSelectionRows();
         updateLaneRetry(data);
+        if (revealQuestion) revealCoverQuestion();
         archiveCompletedQuestion();
         restoreFailedDraftIfUntouched();
         renderStatus();
@@ -2521,6 +2529,7 @@ public final class MainActivity extends Activity {
         if (decision.next != AskRecoveryPolicy.Next.BIND) return;
         if (!pendingAsk.bound) {
             lastSubmittedQuestion = pendingAsk.question;
+            revealSubmittedQuestion = !pendingAsk.retrying;
             rememberStarts(data, pendingAsk.requested, pendingAsk.question,
                     pendingAsk.startedAtMs, pendingAsk.submittedAtWallMs,
                     pendingAsk.retrying, pendingAsk.before,
@@ -4567,13 +4576,13 @@ public final class MainActivity extends Activity {
         if (!workingAnimator.isRunning()) workingAnimator.start();
     }
 
-    private void setQuestionHeadline(TextView view, String fullText) {
-        if (view == null) return;
+    private boolean setQuestionHeadline(TextView view, String fullText) {
+        if (view == null) return false;
         String prefix = getString(R.string.you_asked, "");
         String formatted = QuestionHeadline.formatHeadline(fullText, prefix);
         if (formatted.contentEquals(view.getText()) && view.getText() instanceof Spanned) {
             applyQuestionLayout(view);
-            return;
+            return false;
         }
         SpannableStringBuilder styled = new SpannableStringBuilder(formatted);
         int prefixEnd = QuestionHeadline.prefixLength(formatted, prefix);
@@ -4586,7 +4595,7 @@ public final class MainActivity extends Activity {
         view.setTextColor(themeColor(R.color.newspaper_ink));
         view.setText(styled);
         applyQuestionLayout(view);
-        keepCoverHeadlineOnScreen();
+        return true;
     }
 
     private int questionSizeSp() {
@@ -4689,11 +4698,13 @@ public final class MainActivity extends Activity {
         return Math.max(1, layout.getLineCount());
     }
 
-    private void keepCoverHeadlineOnScreen() {
-        if (!coverMode || resultsScroll == null || question == null) return;
-        if (question.getVisibility() != View.VISIBLE || TextUtils.isEmpty(question.getText())) return;
+    private void revealCoverQuestion() {
+        if (!coverMode || resultsScroll == null) return;
+        String requestedHeadline = latestQuestion;
         resultsScroll.post(() -> {
-            if (!allowPageAnchorRestore()) return;
+            if (!requestedHeadline.equals(latestQuestion)
+                    || question.getVisibility() != View.VISIBLE
+                    || !coverCancelledAnswerId.isEmpty()) return;
             int top = Math.max(0, yInScrollContent(question));
             int next = CoverScreenPolicy.keepHeadlineVisible(
                     resultsScroll.getScrollY(), top, true, true);
@@ -5589,6 +5600,7 @@ public final class MainActivity extends Activity {
                     boolean bound = sentQuestion != null && !updated.optBoolean("locked");
                     if (bound) {
                         lastSubmittedQuestion = sentQuestion;
+                        revealSubmittedQuestion = !retrying;
                         rememberStarts(updated, body.optJSONArray("panes"), sentQuestion,
                                 startedAtMs, submittedAtWallMs, retrying, submitted.before,
                                 null);
@@ -7910,7 +7922,14 @@ public final class MainActivity extends Activity {
         boolean inline = CoverScreenPolicy.inlineDock(coverPinnedSummaryPx,
                 notesSheetState != NotesSheet.State.COLLAPSED || notesBodyVisible);
         if (inline == coverDockInResults()) return false;
-        detach(bottomDock);
+        View tab = notesTab;
+        boolean restoreFocus = hasAccessibilityFocus(tab) || hasAccessibilityFocus(notes);
+        movingNotesDock = true;
+        try {
+            detach(bottomDock);
+        } finally {
+            movingNotesDock = false;
+        }
         if (inline) {
             ViewGroup content = findViewById(R.id.content);
             content.addView(bottomDock, new LinearLayout.LayoutParams(
@@ -7921,7 +7940,34 @@ public final class MainActivity extends Activity {
                     Gravity.BOTTOM));
             applyBottomDockInsets(insetLeft, insetRight, insetBottom);
         }
+        if (restoreFocus && tab != null) restoreNotesTabAccessibilityFocus(tab);
         return true;
+    }
+
+    private static boolean hasAccessibilityFocus(View view) {
+        if (view == null) return false;
+        AccessibilityNodeInfo node = view.createAccessibilityNodeInfo();
+        if (node == null) return false;
+        boolean focused = node.isAccessibilityFocused();
+        node.recycle();
+        return focused;
+    }
+
+    private void restoreNotesTabAccessibilityFocus(View tab) {
+        ViewTreeObserver observer = tab.getViewTreeObserver();
+        observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                observer.removeOnPreDrawListener(this);
+                if (tab == notesTab && tab.isShown()) {
+                    Rect bounds = new Rect();
+                    tab.getDrawingRect(bounds);
+                    tab.requestRectangleOnScreen(bounds, true);
+                    tab.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+                }
+                return true;
+            }
+        });
     }
 
     /** Keep the Ask box and results above the collapsed Notes tab + Summary bar. */
@@ -8453,10 +8499,9 @@ public final class MainActivity extends Activity {
                     notesSheetDragging = false;
                     if (!dragged && event.getActionMasked() == MotionEvent.ACTION_UP) {
                         view.performClick();
-                    } else {
+                    } else if (NotesSheet.shouldSettleDrag(dragged, movingNotesDock)) {
                         int height = currentNotesSheetHeight();
-                        if (dragged && coverDockInResults()
-                                && event.getActionMasked() == MotionEvent.ACTION_UP) {
+                        if (coverDockInResults() && event.getActionMasked() == MotionEvent.ACTION_UP) {
                             height = Math.max(notesCollapsedH(), Math.min(notesFullH(),
                                     notesSheetStartHeight - Math.round(event.getRawY() - notesSheetDownY)));
                         }

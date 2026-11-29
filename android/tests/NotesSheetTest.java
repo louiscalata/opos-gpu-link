@@ -15,6 +15,10 @@ public final class NotesSheetTest {
         equal(NotesSheet.State.HALF, NotesSheet.onTabTap(NotesSheet.State.COLLAPSED));
         equal(NotesSheet.State.COLLAPSED, NotesSheet.onTabTap(NotesSheet.State.HALF));
         equal(NotesSheet.State.COLLAPSED, NotesSheet.onTabTap(NotesSheet.State.FULL));
+        check(NotesSheet.shouldSettleDrag(true, false));
+        check(!NotesSheet.shouldSettleDrag(true, true));
+        check(!NotesSheet.shouldSettleDrag(false, true));
+        check(!NotesSheet.shouldSettleDrag(false, false));
         equal(36, NotesSheet.height(NotesSheet.State.COLLAPSED, 36, 200, 400));
         equal(200, NotesSheet.height(NotesSheet.State.HALF, 36, 200, 400));
         equal(400, NotesSheet.height(NotesSheet.State.FULL, 36, 200, 400));
