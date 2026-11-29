@@ -26,9 +26,6 @@ public final class RetryTypographyTest {
                 "/** Show Retry on a lane");
         require(lane, "applyLaneRetryMetrics(button)");
         require(lane, "LaneCardLayout.retryInsertIndex(");
-        require(lane, "button.setSingleLine(false)");
-        require(lane, "button.setEllipsize(null)");
-        require(lane, "LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT");
         String apply = section(activity, "private void applyScreenSize(",
                 "/** On a short inner screen");
         String coverAssign = "coverMode = CoverScreenPolicy.cover(layoutMode)";
@@ -52,6 +49,9 @@ public final class RetryTypographyTest {
         require(metrics, "dp(CoverScreenPolicy.laneRetryMinHeightDp(coverMode))");
         require(metrics, "button.setMinHeight(minHeight)");
         require(metrics, "button.setMinimumHeight(minHeight)");
+        require(lane, "button.setSingleLine(false)");
+        require(lane, "button.setEllipsize(null)");
+        require(lane, "LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT");
         String outline = section(activity, "private Button outlineButton(",
                 "private LinearLayout pageBar(");
         require(outline, "button.setMinHeight(dp(48))");

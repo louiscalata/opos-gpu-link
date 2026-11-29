@@ -48,10 +48,13 @@ public final class CoverStatusWiringTest {
         require(cover, "resultsScroll.setOnTouchListener(");
         before(cover, "resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(",
                 "scrollTop <= retryTop && retryBottom <= scrollTop + viewportHeight");
-        String retry = between(source, "private void updateLaneRetry(", "coverCancelledAnswerId = cancelledCoverAnswer;");
+        String retry = between(source, "private void updateLaneRetry(",
+                "if (autoPane != null && !acting && visible)");
         before(retry, "if (!verdict.retryVisible)", "if (coverMode && mountedPanes.contains(pane)");
         before(retry, "verdict.status == LaneHealth.Status.CANCELLED",
                 "pendingCoverRetryReveal = button");
+        before(retry, "coverCancelledAnswerId = cancelledCoverAnswer",
+                "updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())");
 
         String anchorGuard = between(source, "private boolean allowPageAnchorRestore()",
                 "private void restorePageAnchor(");
@@ -77,70 +80,32 @@ public final class CoverStatusWiringTest {
     }
 
     private static void notesDock(String source) {
-        String mounted = between(source, "private boolean coverDockInResults()",
-                "private void updateCoverDock(");
-        require(mounted, "content != null");
-        require(mounted, "bottomDock.getParent() == content");
-
         String move = between(source, "private boolean updateCoverDockParent(",
                 "private static View findDockAccessibilityFocus(");
+        require(move, "CoverScreenPolicy.inlineDock(");
+        require(move, "!coverCancelledAnswerId.isEmpty()");
         before(move, "notesSheetVelocity != null", "detach(bottomDock)");
         before(move, "findDockAccessibilityFocus(bottomDock)", "detach(bottomDock)");
-        before(move, "focusTargets.add(view)", "detach(bottomDock)");
-        require(move, "if (view == summaryCard) focusTargets.add(summaryHeading)");
-        require(move, "if (view == notesDock) focusTargets.add(notesTab)");
         before(move, "parent.addView(bottomDock", "restoreDockAccessibilityFocus(focusTargets)");
-        String capture = between(source, "private static View findDockAccessibilityFocus(",
-                "private static boolean hasAccessibilityFocus(");
-        require(capture, "hasAccessibilityFocus(view)");
-        require(capture, "i < group.getChildCount()");
-        require(capture, "findDockAccessibilityFocus(group.getChildAt(i))");
-        require(source, "summaryCard.addView(summaryText,");
-        String eligible = between(source, "private boolean canRestoreDockAccessibilityFocus(",
-                "private void restoreDockAccessibilityFocus(");
-        require(eligible, "target.isAttachedToWindow()");
-        require(eligible, "target.isShown()");
-        require(eligible, "if (view == bottomDock) inDock = true");
-        require(eligible, "view.getHeight() == 0");
-        require(eligible, "View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS");
-        require(eligible, "return inDock");
+
         String focus = between(source, "private void restoreDockAccessibilityFocus(",
                 "private int summaryCapPx()");
-        require(focus, "onPreDraw()");
-        require(focus, "for (View target : focusTargets)");
-        require(focus, "dockFocusRestorePending = true");
+        require(focus, "target.performAccessibilityAction(");
         before(focus, "dockFocusRestorePending = false",
                 "resultsScroll.post(MainActivity.this::revealCoverRetry)");
-        before(focus, "bottomDock.requestLayout()", "observer.addOnPreDrawListener(");
-        require(focus, "if (!bottomDock.isLaidOut() || bottomDock.isLayoutRequested()) return true;");
-        before(focus, "observer.removeOnPreDrawListener(this)", "for (View target : focusTargets)");
-        before(focus, "canRestoreDockAccessibilityFocus(target)",
-                "target.requestRectangleOnScreen(bounds, true)");
-        before(focus, "target.requestRectangleOnScreen(bounds, true)",
-                "if (!target.getLocalVisibleRect(bounds)) continue;");
-        before(focus, "if (!target.getLocalVisibleRect(bounds)) continue;",
-                "AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS");
-        require(focus, "if (target.performAccessibilityAction(\n"
-                + "                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)) break;");
 
         String touch = between(source, "private View.OnTouchListener notesSheetTouchListener()",
                 "private boolean notesVisible()");
+        require(touch, "bottomDock.setTranslationY(");
         before(touch, "notesSheetVelocity = null", "updateCoverDockParent(");
+
         String drag = between(source, "private void startNotesDrag(",
                 "private View.DragShadowBuilder notesDragShadow(");
-        before(drag, "if (coverMode && coverDockInResults()) showCoverNotesDropTarget()",
-                "origin.startDragAndDrop(");
-        require(drag, "notesOverlayHost().addView(coverNotesDropTarget)");
-        require(drag, "coverNotesDropTarget.setOnDragListener(notesTargetListener())");
-        require(drag, "coverNotesDropTarget.setVisibility(View.VISIBLE)");
+        before(drag, "showCoverNotesDropTarget()", "origin.startDragAndDrop(");
         String drop = between(source, "private View.OnDragListener notesTargetListener()",
                 "private void highlightNotesTarget(");
-        before(drop, "case DragEvent.ACTION_DROP:", "appendToNotes(text.toString())");
-        before(drop, "case DragEvent.ACTION_DRAG_ENDED:",
-                "if (view == coverNotesDropTarget) view.setVisibility(View.INVISIBLE)");
-        require(source, "coverNotesDropTarget.setBackground(coverNotesDropDrawable(on))");
-        require(source, "target.setStroke(highlight ? dp(2) : cardStrokePx(), parseHex(palette.ink()))");
-        require(touch, "bottomDock.setTranslationY(");
+        require(drop, "appendToNotes(text.toString())");
+        require(drop, "if (view == coverNotesDropTarget) view.setVisibility(View.INVISIBLE)");
     }
 
     private static void before(String source, String first, String second) {

@@ -98,11 +98,6 @@ final class NotesSheet {
         return current == State.COLLAPSED ? State.HALF : State.COLLAPSED;
     }
 
-    static boolean shouldSettleDrag(boolean dragged, boolean movingDock) {
-        // Detaching the dock can synchronously cancel a touch during a state transition.
-        return dragged && !movingDock;
-    }
-
     static State snap(float height, float collapsed, float half, float full, float velocityY) {
         if (velocityY <= -FLING_PX_S) {
             if (height >= (half + full) / 2f) return State.FULL;

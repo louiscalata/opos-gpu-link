@@ -20,7 +20,7 @@ final class CoverScreenPolicy {
     static final int KEYBOARD_COMPOSER_ROW_DP = 48;
     static final int MIN_ACTION_ROW_DP = 48;
     /** Minimum height of a lane's Retry button on the cover screen. The inner screen uses MIN_ACTION_ROW_DP. */
-    static final int COVER_RETRY_MIN_DP = 52;
+    static final int COVER_RETRY_MIN_DP = MIN_ACTION_ROW_DP + Space.XS;
     static final int RETRY_TOP_MARGIN_DP = Space.S;
     static final int LANE_WITH_RETRY_MIN_DP =
             LaneCardLayout.MIN_LANE_DP + RETRY_TOP_MARGIN_DP + COVER_RETRY_MIN_DP;
@@ -190,13 +190,13 @@ final class CoverScreenPolicy {
         return retryVisible ? LANE_WITH_RETRY_MIN_DP : LaneCardLayout.MIN_LANE_DP;
     }
 
-    static boolean inlineDock(int pinnedSummaryPx, boolean notesOpen) {
-        return pinnedSummaryPx == 0 && !notesOpen;
+    static boolean inlineDock(int pinnedSummaryPx, boolean notesOpen, boolean stoppedRetry) {
+        return pinnedSummaryPx == 0 && !notesOpen && !stoppedRetry;
     }
 
-    static boolean allowPageAnchorRestore(boolean cover, boolean stoppedRetry, boolean inlineDock) {
-        // A stopped lane has its own reveal. An inline dock must stay reachable by scrolling.
-        return !cover || (!stoppedRetry && !inlineDock);
+    static boolean allowPageAnchorRestore(boolean cover, boolean stoppedRetry,
+                                          boolean focusedInlineDock) {
+        return !cover || (!stoppedRetry && !focusedInlineDock);
     }
 
     static boolean compactMastheadForLane(int availablePx, int fullChromePx, int resultsMinPx) {
@@ -208,6 +208,12 @@ final class CoverScreenPolicy {
                                    int notesPx, int summaryMinPx, int summaryMaxPx) {
         int room = availablePx - chromePx - resultsMinPx - notesPx;
         return room < summaryMinPx ? 0 : Math.min(room, summaryMaxPx);
+    }
+
+    static int summaryCapPx(int pinnedSummaryPx, int minimumPx, int maximumPx,
+                            boolean stoppedRetry) {
+        if (pinnedSummaryPx > 0) return pinnedSummaryPx;
+        return pinnedSummaryPx == 0 && stoppedRetry ? minimumPx : maximumPx;
     }
 
     /** The overlay dock covers everything below its top, measured from the results top. */

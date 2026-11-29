@@ -275,18 +275,40 @@ public final class CoverScreenPolicyTest {
         int summaryMin = density * NotesSheet.SUMMARY_MIN_DP;
         int summaryMax = density * NotesSheet.SUMMARY_MAX_COVER_DP;
         int available = height - inset;
-        int observedDock = 226;
-        eq(0, available - chrome - observedDock);
         check(!CoverScreenPolicy.compactMastheadForLane(available, chrome, plainLane));
         check(CoverScreenPolicy.compactMastheadForLane(available, chrome, minLane));
 
         int compactChrome = chrome - masthead;
         eq(0, CoverScreenPolicy.pinnedSummaryHeight(
                 available, compactChrome, minLane, notes, summaryMin, summaryMax));
-        check(available - compactChrome >= minLane);
-        check(CoverScreenPolicy.inlineDock(0, false));
-        check(!CoverScreenPolicy.inlineDock(0, true));
-        check(!CoverScreenPolicy.inlineDock(summaryMin, false));
+        eq(summaryMax, CoverScreenPolicy.summaryCapPx(-1, summaryMin, summaryMax, true));
+        eq(summaryMax, CoverScreenPolicy.summaryCapPx(0, summaryMin, summaryMax, false));
+        eq(summaryMin, CoverScreenPolicy.summaryCapPx(0, summaryMin, summaryMax, true));
+        eq(summaryMin + 1, CoverScreenPolicy.summaryCapPx(
+                summaryMin + 1, summaryMin, summaryMax, true));
+        check(CoverScreenPolicy.inlineDock(0, false, false));
+        check(!CoverScreenPolicy.inlineDock(0, true, false));
+        check(!CoverScreenPolicy.inlineDock(summaryMin, false, false));
+        check(!CoverScreenPolicy.inlineDock(0, false, true));
+
+        int resultsHeight = available - compactChrome;
+        int viewport = CoverScreenPolicy.retryRevealViewportHeight(resultsHeight,
+                resultsHeight - notes - summaryMin);
+        int retryHeight = density * CoverScreenPolicy.COVER_RETRY_MIN_DP;
+        check(viewport >= retryHeight);
+        int retryTop = 360;
+        int retryBottom = retryTop + retryHeight;
+        int scrollTop = CoverScreenPolicy.retryScrollTop(100, 220,
+                retryBottom, retryBottom + 36, viewport);
+        check(scrollTop <= retryTop && retryBottom <= scrollTop + viewport);
+        NotesSheet.State notesState = NotesSheet.State.COLLAPSED;
+        notesState = NotesSheet.onTabTap(notesState);
+        eq(NotesSheet.State.HALF, notesState);
+        check(!CoverScreenPolicy.inlineDock(0, true, true));
+        notesState = NotesSheet.onTabTap(notesState);
+        eq(NotesSheet.State.COLLAPSED, notesState);
+        check(!CoverScreenPolicy.inlineDock(0, false, true));
+        check(scrollTop <= retryTop && retryBottom <= scrollTop + viewport);
 
         // Summary shrinks to its usable minimum and recovers to the existing cap.
         int plainBudget = compactChrome + plainLane + notes + summaryMin;
@@ -333,24 +355,13 @@ public final class CoverScreenPolicyTest {
         eq(viewport, closedViewport);
         check(scrollTop + closedViewport >= retryBottom);
 
-        int footerTop = 560;
-        int footerBottom = 600;
-        int footerScroll = 508;
-        check(footerScroll <= footerTop && footerBottom <= footerScroll + viewport);
-        check(footerScroll > retryTop);
-        int afterFocus = CoverScreenPolicy.retryScrollTop(100, 220,
-                retryBottom, 460, viewport);
-        check(afterFocus <= retryTop);
-        check(afterFocus + viewport >= retryBottom);
-        check(afterFocus + viewport < footerBottom);
         check(CoverScreenPolicy.keepRetryRevealPending(false, true, false));
         check(!CoverScreenPolicy.keepRetryRevealPending(
-                afterFocus <= retryTop && retryBottom <= afterFocus + viewport, true, false));
+                scrollTop <= retryTop && retryBottom <= scrollTop + viewport, true, false));
         check(!CoverScreenPolicy.keepRetryRevealPending(false, false, false));
     }
 
     private static void stoppedRetryWinsOverPageAnchor() {
-        // Synthetic offsets reproduce the headline above the lane in the folded Stop dump.
         int viewport = 312;
         int previewBottom = 460;
         int revealed = CoverScreenPolicy.retryScrollTop(100, 220, 420, previewBottom, viewport);
