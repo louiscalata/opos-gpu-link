@@ -315,7 +315,7 @@ class Watchdog:
         self._track(watched)
         return watched
 
-    def _track(self, server: WatchedServer):
+    def _track(self, server: WatchedServer) -> None:
         if server.pid in self._owned or any(s.port == server.port for s in self.servers):
             raise ValueError('Process or port already tracked')
         self._owned[server.pid] = server.process
@@ -361,8 +361,8 @@ class Watchdog:
         self._owned.pop(server.pid, None)
         return server
 
-    def restore(self, server: WatchedServer):
-        """Reattach a released entry with its restart state intact. Serialize with tick."""
+    def restore(self, server: WatchedServer) -> None:
+        """Reattach a released entry with its restart state intact while holding Runtime.lock."""
         self._track(server)
 
     def owns(self, server: WatchedServer) -> bool:

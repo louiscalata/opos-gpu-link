@@ -2805,8 +2805,7 @@ class Runtime:
             with self.state_lock:
                 self.pending.discard(lane_id)
             return
-        key_file = new_server = new_pid = None
-        released = None
+        key_file = new_server = new_pid = released = None
         try:
             with self.lock:
                 server = next(s for s in self.servers if s.alias == lane_id)
@@ -2878,13 +2877,13 @@ class Runtime:
             if new_server is not None:
                 self._cleanup_child(new_server, new_pid)
             if released is not None:
-                with self.lock:
-                    server.process, server.launch = released.process, old
-                    if not self.stopping.is_set():
-                        try:
+                try:
+                    with self.lock:
+                        server.process, server.launch = released.process, old
+                        if not self.stopping.is_set():
                             self.watchdog.restore(released)
-                        except ValueError:
-                            self._notify({"status": "supervisor_error", "revision": self.revision})
+                except ValueError:
+                    self._notify({"lane": lane_id, "status": "supervisor_error", "revision": self.revision})
             self.fallback_plan.record_failure(lane_id, question, candidate, "model_start")
             self._notify({"lane": lane_id, "status": "fallback_failed", "revision": self.revision})
         finally:

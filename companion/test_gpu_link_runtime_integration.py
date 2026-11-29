@@ -235,23 +235,33 @@ class RuntimeFixture(unittest.TestCase):
         self.child.send_signal.assert_not_called()
         self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
 
-    def test_verified_fallback_rechecks_shutdown_and_ownership(self):
+    def test_verified_fallback_rechecks_shutdown(self):
         self.rt.watchdog = Mock()
 
         def verify(*_args):
-            if stopping:
-                self.rt.stopping.set()
-            else:
-                self.server.process = process(self.argv, 65002)
+            self.rt.stopping.set()
             return True
 
-        for stopping in (True, False):
-            with self.subTest(stopping=stopping), patch.object(setup, "verified_file", side_effect=verify):
-                self.rt._fallback(self.alias, self.job["question"], self.candidate)
-                self.rt.watchdog.release.assert_not_called()
-                self.child.send_signal.assert_not_called()
-                self.assertEqual(self.rt.held_events.pop()["status"], "fallback_failed")
-                self.rt.stopping.clear()
+        with patch.object(setup, "verified_file", side_effect=verify):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.rt.watchdog.release.assert_not_called()
+        self.child.send_signal.assert_not_called()
+        self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
+
+    def test_verified_fallback_rechecks_ownership(self):
+        self.rt.watchdog = Mock()
+        foreign = process(self.argv, 65002)
+
+        def verify(*_args):
+            self.server.process = foreign
+            return True
+
+        with patch.object(setup, "verified_file", side_effect=verify):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.rt.watchdog.release.assert_not_called()
+        self.child.send_signal.assert_not_called()
+        foreign.send_signal.assert_not_called()
+        self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
 
     def watch_original(self):
         record = self.server.launch
@@ -261,6 +271,40 @@ class RuntimeFixture(unittest.TestCase):
             enabled=True, clock=lambda: 100, backoff=0, free=lambda _port: True,
         )
         return self.rt.watchdog.servers[0]
+
+    def test_fallback_replaces_original_restarted_during_verification(self):
+        self.watch_original()
+        restarted = process(self.argv, 65002)
+        replacement = process(self.argv, 65003)
+        original_launch = self.server.launch
+        verify_file = setup.verified_file
+        fake_subprocess = SimpleNamespace(**(vars(subprocess) | {
+            "Popen": Mock(side_effect=[restarted, replacement]),
+        }))
+
+        def verify(*args):
+            self.child.poll.return_value = 1
+            with self.rt.lock:
+                events = self.rt.watchdog.tick()
+            self.assertEqual([event["status"] for event in events], ["restart_pending", "restarted"])
+            self.assertIs(self.server.process, restarted)
+            self.assertIs(original_launch["process"], restarted)
+            return verify_file(*args)
+
+        with (
+            patch.object(setup, "verified_file", side_effect=verify),
+            patch.object(setup, "subprocess", fake_subprocess),
+            patch.object(setup, "wait_healthy", return_value=True),
+            patch.object(health, "port_available", return_value=True),
+        ):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.child.send_signal.assert_not_called()
+        restarted.send_signal.assert_called_once()
+        self.assertIs(self.rt.launches[self.server.port]["process"], replacement)
+        watched, = self.rt.watchdog.servers
+        self.assertIs(watched.process, replacement)
+        self.assertTrue(self.rt.watchdog.owns(watched))
+        self.assertEqual(self.rt.held_events[-1]["status"], "fallback")
 
     def test_failed_replacement_restores_original_watchdog_budget(self):
         watched = self.watch_original()
@@ -309,13 +353,36 @@ class RuntimeFixture(unittest.TestCase):
         self.assertTrue(self.rt.watchdog.owns(watched))
         replacement.send_signal.assert_called_once()
 
-    def test_shutdown_during_replacement_skips_watchdog_restore(self):
+    def test_restore_rejection_reports_supervisor_error_for_lane(self):
         self.watch_original()
         replacement = process(self.argv, 65002)
+        events = []
+        locks_held = []
+
+        def listen(event):
+            events.append((event["lane"], event["status"]))
+            locks_held.append(self.rt.lock._is_owned())
+
+        self.rt.listen(listen)
+        with (
+            patch.object(setup.subprocess, "Popen", return_value=replacement),
+            patch.object(setup, "wait_healthy", return_value=False),
+            patch.object(health, "port_available", return_value=True),
+            patch.object(self.rt.watchdog, "restore", side_effect=ValueError("Process or port already tracked")),
+        ):
+            self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.assertEqual(events, [(self.alias, "supervisor_error"), (self.alias, "fallback_failed")])
+        self.assertEqual(locks_held, [False, False])
+        replacement.send_signal.assert_called_once()
+
+    def test_shutdown_before_replacement_commit_skips_watchdog_restore(self):
+        self.watch_original()
+        replacement = process(self.argv, 65002)
+        original_launch = self.server.launch
 
         def stop_during_readiness(*_args, **_kwargs):
             self.rt.stopping.set()
-            return False
+            return True
 
         with (
             patch.object(setup.subprocess, "Popen", return_value=replacement),
@@ -324,6 +391,7 @@ class RuntimeFixture(unittest.TestCase):
         ):
             self.rt._fallback(self.alias, self.job["question"], self.candidate)
         self.assertEqual(self.rt.watchdog.servers, [])
+        self.assertIs(self.rt.launches[self.server.port], original_launch)
         replacement.send_signal.assert_called_once()
         self.assertEqual(self.rt.held_events[-1]["status"], "fallback_failed")
 
