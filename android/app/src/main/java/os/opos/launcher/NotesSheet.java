@@ -20,6 +20,8 @@ final class NotesSheet {
     static final int SUMMARY_MAX_INNER_DP = 140;
     /** One touch-height row for Summary and Notes in a short wide window. */
     static final int SUMMARY_WIDE_DP = 48;
+    /** Wide cap: that row plus room for whole model lines under it. */
+    static final int SUMMARY_MAX_WIDE_DP = 104;
     /** Fallback bottom padding (tab + summary) when the dock has not been measured. */
     static final int CONTENT_BOTTOM_PAD_DP = TAB_TOUCH_DP + SUMMARY_MIN_DP;
     static final int FLING_PX_S = 600;
@@ -51,7 +53,7 @@ final class NotesSheet {
     }
 
     static int summaryMaxDp(boolean coverMode, boolean wide) {
-        return wide ? SUMMARY_WIDE_DP : summaryMaxDp(coverMode);
+        return wide ? SUMMARY_MAX_WIDE_DP : summaryMaxDp(coverMode);
     }
 
     static int summaryMaxDp(boolean coverMode, boolean wide, boolean expanded) {
@@ -72,9 +74,19 @@ final class NotesSheet {
         return wide ? 0 : Math.max(Math.max(0, floorPx), measuredPx);
     }
 
-    static int summaryHeight(int measuredPx, int minPx, int maxPx) {
-        if (measuredPx <= 0) return minPx;
-        return Math.max(minPx, Math.min(maxPx, measuredPx));
+    /**
+     * Height of the Summary body viewport: all of the text when it fits the budget, otherwise
+     * down to the last whole model line that fits (at least the first), so the body scrolls
+     * instead of cutting a line mid-glyph.
+     */
+    static int summaryBodyPx(int textPx, int[] lineBottomsPx, int budgetPx) {
+        if (textPx <= budgetPx || lineBottomsPx.length == 0) return textPx;
+        int fit = lineBottomsPx[0];
+        for (int bottom : lineBottomsPx) {
+            if (bottom > budgetPx) break;
+            fit = bottom;
+        }
+        return fit;
     }
 
     /** Non-empty note blocks, split on blank lines. */

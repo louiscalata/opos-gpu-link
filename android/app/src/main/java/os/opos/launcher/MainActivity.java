@@ -1287,7 +1287,31 @@ public final class MainActivity extends Activity {
         summaryHeading = headingText(getString(R.string.summary_label));
         summaryCard.addView(summaryHeading);
         summaryText = bodyText(getString(R.string.summary_empty));
-        summaryCard.addView(summaryText, new LinearLayout.LayoutParams(
+        summaryScroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                Layout layout = summaryText.getLayout();
+                if (layout == null) return;
+                int pad = getPaddingTop() + getPaddingBottom();
+                int budget = summaryCapPx() - summaryCard.getPaddingTop()
+                        - summaryCard.getPaddingBottom() - pad;
+                for (int i = 0; i < summaryCard.indexOfChild(this); i++) {
+                    View above = summaryCard.getChildAt(i);
+                    if (above.getVisibility() != GONE) budget -= above.getMeasuredHeight();
+                }
+                int[] lineBottoms = new int[layout.getLineCount()];
+                for (int i = 0; i < lineBottoms.length; i++) {
+                    lineBottoms[i] = summaryText.getTotalPaddingTop() + layout.getLineBottom(i);
+                }
+                setMeasuredDimension(getMeasuredWidth(), pad + NotesSheet.summaryBodyPx(
+                        summaryText.getMeasuredHeight(), lineBottoms, budget));
+            }
+        };
+        summaryScroll.setVerticalScrollBarEnabled(true);
+        summaryScroll.addView(summaryText, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        summaryCard.addView(summaryScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         resultsScroll.post(() -> {
             revealVisible(true);
@@ -7810,7 +7834,7 @@ public final class MainActivity extends Activity {
 
     private int cappedSummaryHeight(int measured) {
         if (landscapeLayout) return summaryCapPx();
-        return NotesSheet.summaryHeight(measured, summaryMinPx(), summaryCapPx());
+        return Math.max(summaryMinPx(), measured);
     }
 
     private int collapsedDockReserve() {
@@ -7876,14 +7900,8 @@ public final class MainActivity extends Activity {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(NotesSheet.SUMMARY_WIDE_DP)));
                 summaryRow.addView(summaryHeading, new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-                detach(summaryText);
-                summaryScroll = new ScrollView(this);
-                summaryScroll.setVerticalScrollBarEnabled(true);
                 summaryScroll.setPadding(0, 0, dp(8), dp(8));
-                summaryScroll.addView(summaryText, new ScrollView.LayoutParams(
-                        ScrollView.LayoutParams.MATCH_PARENT,
-                        ScrollView.LayoutParams.WRAP_CONTENT));
-                summaryCard.addView(summaryScroll, new LinearLayout.LayoutParams(
+                summaryScroll.setLayoutParams(new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         0, 1f));
                 summaryHeading.setGravity(Gravity.CENTER_VERTICAL);
@@ -7909,13 +7927,14 @@ public final class MainActivity extends Activity {
                 notes.setAccessibilityTraversalAfter(notesTab.getId());
             }
             setSummaryHeadingCue(summaryExpanded);
-            summaryScroll.setVisibility(summaryExpanded ? View.VISIBLE : View.GONE);
         } else if (NotesSheet.summaryOpensFullPage(landscapeLayout)) {
             summaryCard.setClickable(true);
             summaryCard.setFocusable(false);
             // Keep the preview readable on its own after the open action.
             summaryCard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             summaryCard.setOnClickListener(view -> showSummaryPage());
+            // The body scroll takes touches, so a tap on a model line opens the report too.
+            summaryText.setOnClickListener(view -> showSummaryPage());
             summaryHeading.setFocusable(true);
             summaryHeading.setMinimumHeight(dp(coverMode ? 0 : 48));
             summaryHeading.setGravity(Gravity.CENTER_VERTICAL);
@@ -7923,19 +7942,9 @@ public final class MainActivity extends Activity {
             summaryHeading.setAccessibilityDelegate(mastheadButtonRole());
             summaryHeading.setOnClickListener(view -> showSummaryPage());
         }
-        if (summaryText != null) {
-            if (landscapeLayout) {
-                summaryText.setMaxLines(Integer.MAX_VALUE);
-                summaryText.setEllipsize(null);
-            } else {
-                summaryText.setMaxLines(coverMode ? 3 : 8);
-                summaryText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                summaryText.setMaxHeight(summaryCapPx());
-            }
-        }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                summaryCapPx());
+                landscapeLayout ? summaryCapPx() : LinearLayout.LayoutParams.WRAP_CONTENT);
         if (landscapeLayout && summaryCard.getParent() == bottomDock) {
             summaryCard.setLayoutParams(params);
         } else {

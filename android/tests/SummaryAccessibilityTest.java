@@ -9,10 +9,12 @@ public final class SummaryAccessibilityTest {
         String source = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         int start = source.indexOf("} else if (NotesSheet.summaryOpensFullPage(landscapeLayout)) {");
-        int end = source.indexOf("if (summaryText != null)", start);
+        int end = source.indexOf("LinearLayout.LayoutParams params", start);
         if (start < 0 || end < 0) throw new AssertionError("Summary binding missing");
         String binding = source.substring(start, end);
-        require(source, "summaryCard.addView(summaryText");
+        require(source, "summaryScroll.addView(summaryText");
+        require(source, "summaryCard.addView(summaryScroll");
+        require(binding, "summaryText.setOnClickListener(view -> showSummaryPage())");
         require(binding, "summaryCard.setFocusable(false)");
         require(binding, "summaryCard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO)");
         require(binding, "setSummaryHeadingCue(false)");
