@@ -98,11 +98,12 @@ class FallbackPlan:
             return self._failures.get((lane, question), 0)
 
     def status(self, lane: str, question: str | None = None) -> str:
-        """``ready``, ``retry``, ``no_fallback``, ``swapped`` or ``fallback_failed``."""
+        """Return the lane status or a recorded refusal for this question."""
         with self._lock:
-            if (lane, question) in self._refused:
+            status = self._status.get(lane, "ready")
+            if status != "restarting" and (lane, question) in self._refused:
                 return "fallback_failed"
-            return self._status.get(lane, "ready")
+            return status
 
     def refuses(self, lane: str, question: str) -> bool:
         return self.status(lane, question) == "fallback_failed"
@@ -111,25 +112,25 @@ class FallbackPlan:
         with self._lock:
             self._status[lane] = "swapped"
 
-    def replacement_failed(self, lane: str, question: str, *, original_running: bool) -> None:
+    def replacement_failed(self, lane: str, question: str, *, original_running: bool,
+                           restarting: bool = False) -> None:
         with self._lock:
             self._refused.add((lane, question))
-            self._status[lane] = "ready" if original_running else "fallback_failed"
+            self._status[lane] = ("restarting" if restarting else
+                                  "ready" if original_running else "fallback_failed")
 
-    def recovered(self, lane: str) -> None:
+    def recovered(self, lane: str, *, running: bool = True) -> None:
         """Reopen a restarted lane to new questions and keep failed questions refused."""
         with self._lock:
-            if self._status.get(lane) == "fallback_failed":
-                self._status[lane] = "ready"
+            if self._status.get(lane) in {"fallback_failed", "restarting"}:
+                self._status[lane] = "ready" if running else "fallback_failed"
 
     def record_failure(self, lane: str, question: str, original: Model,
                        reason: str) -> tuple[Model, str] | None:
         """Count one failed attempt and return an honest replacement offer, if any.
 
-        ``original`` is the currently failing model. Every failure after a swap
-        is reported as ``fallback_failed`` and cannot trigger another swap,
-        including on a later question. Failure reasons are lane-layer strings
-        such as ``garbled``, ``stream_error``, ``model_start`` and ``crash``.
+        ``original`` is the currently failing model. A verified swap leaves
+        later failures to the answer and watchdog paths.
         """
         if not isinstance(lane, str) or not lane:
             raise ValueError("lane must be non-empty")
@@ -141,9 +142,8 @@ class FallbackPlan:
             key = lane, question
             self._failures[key] = count = self._failures.get(key, 0) + 1
             if lane in self._swap_used:
-                if self._status.get(lane) == "swapped":
-                    self._status[lane] = "fallback_failed"
-                self._refused.add(key)
+                if self._status.get(lane) != "swapped":
+                    self._refused.add(key)
                 return None
             if count < 2:
                 self._status[lane] = "retry"
@@ -266,6 +266,7 @@ class WatchedServer:
     ready_after: float = 0
     attempts: Any = field(default_factory=collections.deque)
     gave_up: bool = False
+    deliberately_stopped: bool = False
 
 
 class Watchdog:
@@ -383,9 +384,12 @@ class Watchdog:
         self._owned.pop(server.pid, None)
         return server
 
-    def restore(self, server: WatchedServer) -> None:
+    def restore(self, server: WatchedServer, *, deliberately_stopped: bool = False) -> None:
         """Reattach a released entry with its restart state; caller holds the runtime lock."""
         self._track(server)
+        if deliberately_stopped and not server.gave_up:
+            server.deliberately_stopped = True
+            server.next_restart = self.clock()
 
     def owns(self, server: WatchedServer) -> bool:
         return (any(server is tracked for tracked in self.servers)
@@ -466,7 +470,7 @@ class Watchdog:
                 events.append(self._event(server, 'restart_pending'))
             if now < server.next_restart:
                 continue
-            if len(server.attempts) >= 3:
+            if not server.deliberately_stopped and len(server.attempts) >= 3:
                 server.gave_up = True
                 events.append(self._event(server, 'gave_up'))
                 continue
@@ -477,7 +481,9 @@ class Watchdog:
                 server.gave_up = True
                 events.append(self._event(server, 'port_busy'))
                 continue
-            server.attempts.append(now)  # unsuccessful spawn attempts count too
+            if not server.deliberately_stopped:
+                server.attempts.append(now)  # unsuccessful crash restarts count too
+            server.deliberately_stopped = False
             old_pid = server.pid
             try:
                 self._validate_command(server.command, server.port)
