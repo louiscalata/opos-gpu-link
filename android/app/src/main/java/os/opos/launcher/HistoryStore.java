@@ -116,11 +116,8 @@ final class HistoryStore {
     HistoryStore(Store store) { this.store = store; }
 
     void upsert(Issue issue) {
-        if (issue.sourceId.isEmpty()) {
-            Issue saved = read(issue.id);
-            if (saved != null) issue = issue.withSourceId(saved.sourceId);
-        }
-        Issue fitted = fit(issue);
+        Issue saved = issue.sourceId.isEmpty() ? read(issue.id) : null;
+        Issue fitted = fit(saved == null ? issue : issue.withSourceId(saved.sourceId));
         byte[] bytes = encode(fitted);
         String payload = Base64.getEncoder().encodeToString(bytes);
         if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_ISSUE_BYTES) {
@@ -158,7 +155,7 @@ final class HistoryStore {
             Issue issue = decode(bytes);
             return id.equals(issue.id) ? issue : null;
         } catch (IllegalArgumentException | IOException ignored) {
-            // A damaged local record does not hide the remaining issues.
+            // A damaged local record reads as missing, so it does not hide the remaining issues.
             return null;
         }
     }

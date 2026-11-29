@@ -27,7 +27,7 @@ public final class LaneRetryArchiveWiringTest {
 
     private static void requireBetween(String text, String start, String end) {
         String block = between(text, start, end);
-        if (!block.contains("archivedIssueId = \"\";")) {
+        if (block.lines().noneMatch(line -> line.trim().equals("archivedIssueId = \"\";"))) {
             throw new AssertionError("Missing archive reset between " + start + " and " + end);
         }
     }

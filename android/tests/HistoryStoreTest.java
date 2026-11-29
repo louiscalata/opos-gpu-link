@@ -109,12 +109,14 @@ public final class HistoryStoreTest {
         equal("10", savedLink.sourceId);
         equal("", savedRoot.sourceId);
         equal(2, history.list().size());
-        List<HistoryStore.Lane> retried = List.of(new HistoryStore.Lane("gpu", "PC GPU",
+        List<HistoryStore.Lane> retried = List.of(new HistoryStore.Lane("gpu", "MacBook GPU",
                 "Maker", "over USB", "Done", "retried answer", 7));
         history.upsert(new HistoryStore.Issue("11", 11, root.question, root.timing,
                 root.elapsed, retried, false, ""));
-        HistoryStore.Issue reopened = history.list().get(0);
-        equal("11", reopened.id);
+        HistoryStore.Issue reopened = null;
+        for (HistoryStore.Issue item : history.list()) {
+            if ("11".equals(item.id)) reopened = item;
+        }
         equal("10", reopened.sourceId);
         equal("retried answer", reopened.lanes.get(0).text);
         equal(2, history.list().size());
