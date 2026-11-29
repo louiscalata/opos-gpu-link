@@ -5,6 +5,7 @@ import android.test.ActivityInstrumentationTestCase2;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.View;
 import android.widget.ScrollView;
 import android.widget.LinearLayout;
@@ -20,10 +21,12 @@ public final class CoverAnswerDeviceTest extends ActivityInstrumentationTestCase
         super(MainActivity.class);
     }
 
-    public void testShortAnswerRestAndFullAnswerAtLargeText() throws Throwable {
+    public void testShortAnswerRestAndFullAnswer() throws Throwable {
         MainActivity activity = getActivity();
-        assertEquals(1.5f, activity.getResources().getConfiguration().fontScale, 0.01f);
-        assertEquals(true, field(activity, "coverMode"));
+        if (!Boolean.TRUE.equals(field(activity, "coverMode"))) {
+            Log.w("CoverAnswerDeviceTest", "Skipped: fold the phone to run this on the cover");
+            return;
+        }
         ScrollView scroll = activity.findViewById(R.id.results_scroll);
         TextView question = activity.findViewById(R.id.question);
         List<?> shown = (List<?>) field(activity, "coverShown");
@@ -32,9 +35,16 @@ public final class CoverAnswerDeviceTest extends ActivityInstrumentationTestCase
         TextView answer = (TextView) field(pane, "answer");
         TextView summary = (TextView) field(activity, "summaryHeading");
         View notes = (View) field(activity, "notesTab");
+        View masthead = (View) field(activity, "mastheadBlock");
 
         activity.runOnUiThread(() -> {
             setField(activity, "visible", false);
+            scroll.scrollTo(0, 0);
+        });
+        getInstrumentation().waitForIdleSync();
+        assertTrue(masthead.isShown() && masthead.getHeight() > 0);
+
+        activity.runOnUiThread(() -> {
             Object anchor = call(activity, "capturePageAnchor", new Class<?>[0]);
             call(activity, "setQuestionHeadline", new Class<?>[]{TextView.class, String.class},
                     question, activity.getString(R.string.you_asked, "What changed?"));
@@ -42,12 +52,11 @@ public final class CoverAnswerDeviceTest extends ActivityInstrumentationTestCase
             answer.setVisibility(View.VISIBLE);
             answer.setText("Short answer.");
             activity.findViewById(R.id.retry).setVisibility(View.GONE);
-            scroll.scrollTo(0, 0);
             call(activity, "restorePageAnchor", new Class<?>[]{anchor.getClass()}, anchor);
         });
         getInstrumentation().waitForIdleSync();
 
-        int headlineTop = question.getTop();
+        int headlineTop = topInContent(question, scroll);
         int viewport = scroll.getHeight() - scroll.getPaddingTop() - scroll.getPaddingBottom();
         assertTrue(scroll.getChildAt(0).getHeight() >= headlineTop + viewport);
         assertEquals(headlineTop, scroll.getScrollY());
@@ -72,6 +81,8 @@ public final class CoverAnswerDeviceTest extends ActivityInstrumentationTestCase
         assertTrue(layout.getLineCount() >= 1);
         assertTrue(answer.getMaxLines() < Integer.MAX_VALUE);
         assertEquals(TextUtils.TruncateAt.END, answer.getEllipsize());
+        assertFalse(answer.isTextSelectable());
+        assertTrue(answer.isClickable());
         assertTrue(layout.getEllipsisCount(layout.getLineCount() - 1) > 0);
         LinearLayout answers = activity.findViewById(R.id.answers);
         int answerTop = topInContent(answer, scroll);

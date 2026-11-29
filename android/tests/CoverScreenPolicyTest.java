@@ -20,6 +20,7 @@ public final class CoverScreenPolicyTest {
         headlineRestore();
         answerFit();
         largeTextShortAnswerRest();
+        restFrameHold();
         retrySizes();
         space();
         System.out.println("CoverScreenPolicyTest: OK");
@@ -239,8 +240,9 @@ public final class CoverScreenPolicyTest {
         int shortContent = answerTop + lineBottoms[visibleLines - 1]
                 + belowAnswer + answerPadding;
         check(ScrollPolicy.maxScroll(shortContent, viewport, 0, 0) < headlineTop);
+        int masthead = 80;
         int laidOutContent = Math.max(shortContent,
-                CoverScreenPolicy.minimumContentHeight(headlineTop, viewport));
+                CoverScreenPolicy.minimumContentHeight(headlineTop, viewport, masthead));
         int maxScroll = ScrollPolicy.maxScroll(laidOutContent, viewport, 0, 0);
         for (int previousScroll : new int[]{0, 420}) {
             int restored = PageScrollAnchor.adjust(previousScroll, answerTop,
@@ -249,6 +251,28 @@ public final class CoverScreenPolicyTest {
                     headlineTop, true, true, true);
             eq(headlineTop, Math.min(target, maxScroll));
         }
+        // Resting there collapses the masthead. The taller viewport must not clamp the scroll
+        // back above the headline before the next layout, at any stage of the collapse.
+        for (int collapsed : new int[]{0, 28, masthead}) {
+            int grownViewport = viewport + collapsed;
+            eq(laidOutContent, Math.max(shortContent, CoverScreenPolicy.minimumContentHeight(
+                    headlineTop, grownViewport, masthead - collapsed)));
+            check(ScrollPolicy.maxScroll(laidOutContent, grownViewport, 0, 0) >= headlineTop);
+        }
+        check(ScrollPolicy.maxScroll(Math.max(shortContent, headlineTop + viewport),
+                viewport + masthead, 0, 0) < headlineTop);
+        // A headline already at the top collapses nothing, so nothing extra scrolls.
+        eq(viewport, CoverScreenPolicy.minimumContentHeight(0, viewport, masthead));
+    }
+
+    private static void restFrameHold() {
+        int required = CoverScreenPolicy.minimumContentHeight(164, 360, 80);
+        check(CoverScreenPolicy.awaitsScrollRange(required - 1, required, 0));
+        check(!CoverScreenPolicy.awaitsScrollRange(required, required, 0));
+        // Content that never reaches the range stops holding frames and the restore runs.
+        int held = 0;
+        while (CoverScreenPolicy.awaitsScrollRange(0, required, held)) held++;
+        eq(CoverScreenPolicy.REST_LAYOUT_PASSES, held);
     }
 
     private static void retrySizes() {

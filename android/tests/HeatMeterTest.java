@@ -1,7 +1,7 @@
 package os.opos.launcher;
 
 public final class HeatMeterTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         check(HeatMeter.cool(0) && HeatMeter.cool(1), "0 and 1 are cool");
         check(!HeatMeter.cool(2) && !HeatMeter.hot(2), "warm stays neutral");
         for (int s = 3; s <= 6; s++) {
@@ -28,23 +28,25 @@ public final class HeatMeterTest {
                 equal(UiPalette.Tone.NEUTRAL, HeatMeter.tone(status));
             }
         }
-        equal("● Phone cool", HeatMeter.label(0, false));
-        equal("● Phone cool", HeatMeter.label(1, false));
-        equal("● Phone warm", HeatMeter.label(2, false));
-        equal("● Phone hot", HeatMeter.label(3, false));
-        equal("● Phone very hot", HeatMeter.label(4, false));
-        equal("● Phone too hot", HeatMeter.label(5, false));
-        equal("● Phone too hot", HeatMeter.label(6, false));
-        equal("● too hot", HeatMeter.label(5, true));
-        equal("● warm", HeatMeter.label(2, true));
-        equal("● cool", HeatMeter.label(0, true));
+        equal(R.string.heat_label, HeatMeter.label(false));
+        equal(R.string.heat_label_compact, HeatMeter.label(true));
+        String label = TestStrings.string("heat_label");
+        String compact = TestStrings.string("heat_label_compact");
+        String[] words = {"cool", "cool", "warm", "hot", "very hot", "too hot", "too hot"};
+        for (int status = 0; status < words.length; status++) {
+            String resource = "heat_" + words[status].replace(' ', '_');
+            equal(R.string.class.getDeclaredField(resource).getInt(null), HeatMeter.word(status));
+            String word = TestStrings.string(resource);
+            equal("● Phone " + words[status], String.format(label, word));
+            equal("● " + words[status], String.format(compact, word));
+            equal("Phone is " + words[status],
+                    String.format(TestStrings.string("heat_description"), word));
+        }
         check(TypeConfig.body().size(false) > TypeConfig.subheader().size(false)
                 && TypeConfig.body().size(true) > TypeConfig.subheader().size(true),
                 "meter reads bigger than status");
-        equal("", HeatMeter.label(-1, false));
-        equal("", HeatMeter.label(9, true));
-        equal("Phone is hot", HeatMeter.description(3));
-        equal("", HeatMeter.description(-2));
+        equal(0, HeatMeter.word(-1));
+        equal(0, HeatMeter.word(9));
         System.out.println("HeatMeterTest OK");
     }
 

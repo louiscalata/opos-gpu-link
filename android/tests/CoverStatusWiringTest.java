@@ -56,7 +56,7 @@ public final class CoverStatusWiringTest {
         require(restore, "generation != pageAnchorRestoreGeneration");
         require(restore, "resultsScroll.getScrollY() != restedY[0]");
         require(restore, "addOnPreDrawListener(");
-        require(restore, "content.getHeight() < required");
+        require(restore, "CoverScreenPolicy.awaitsScrollRange(");
         require(restore, "apply.run()");
         require(between(source, "private void reconcileUncertain(", "private void resetAskTracking("),
                 "rememberStarts(");
@@ -70,12 +70,27 @@ public final class CoverStatusWiringTest {
                 "private void watchArticleLabels(");
         require(article, "expandArticle(pane)");
         require(article, "answerView.setOnClickListener(open)");
+        String arrange = between(source, "private void arrangeCoverArticles()",
+                "private void setCompactKeyboardMode(");
+        require(arrange, "pane.answer.setTextIsSelectable(false)");
+        if (arrange.indexOf("pane.answer.setClickable(true)")
+                < arrange.indexOf("pane.answer.setTextIsSelectable(false)")) {
+            throw new AssertionError("The cover answer preview lost its tap target");
+        }
         require(between(source, "private int ensureCoverScrollRange()",
                 "private StaticLayout coverAnswerLayout("), "content.setMinimumHeight(minimum)");
         require(between(source, "private StaticLayout coverAnswerLayout(",
                 "private void fitCoverAnswer()"), "end = Math.min(text.length(), end * 2)");
         if (headline.contains(".post(") || headline.contains("scrollTo(")) {
             throw new AssertionError("A second scroll can race the anchor restore on a new question");
+        }
+        String refresh = between(source, "private void refreshCover()", "private void updateCoverMore()");
+        String update = "PausedChip.applyCoverKicker(article.kicker, CoverScreenPolicy.kicker(pane, state),";
+        require(refresh, update);
+        String afterUpdate = refresh.substring(refresh.indexOf(update) + update.length());
+        int end = afterUpdate.indexOf(");");
+        if (end < 0 || afterUpdate.substring(end + 2).contains("article.kicker")) {
+            throw new AssertionError("Cover refresh changes the kicker after applying its final style");
         }
         System.out.println("CoverStatusWiringTest: OK");
     }

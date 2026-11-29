@@ -14,9 +14,12 @@ import java.util.function.IntUnaryOperator;
 final class CoverScreenPolicy {
     enum Mode { FULL, COMPACT, COVER, WIDE }
 
-    /** One full answer at a time; the rest are available when the phone is opened. */
+    /** One answer preview at a time; the rest are available when the phone is opened. */
     static final int MAX_PANES = 1;
     static final int MASTHEAD_DP = 40;
+    static final int REST_LAYOUT_PASSES = 2;
+    /** First slice of a long answer laid out for the preview; it doubles until the room is full. */
+    static final int ANSWER_FIT_CHARS = 256;
     static final int COMPOSER_ROW_DP = 52;
     static final int KEYBOARD_COMPOSER_ROW_DP = 48;
     static final int MIN_ACTION_ROW_DP = 48;
@@ -219,8 +222,18 @@ final class CoverScreenPolicy {
         return readerScrollY > top ? y : Math.min(y, top);
     }
 
-    static int minimumContentHeight(int headlineTopPx, int viewportPx) {
-        return Math.max(0, headlineTopPx) + Math.max(0, viewportPx);
+    /**
+     * Content height that lets the page rest at the headline. Scrolling down to it collapses
+     * the masthead and the viewport grows by that height, so it is reserved as well.
+     */
+    static int minimumContentHeight(int headlineTopPx, int viewportPx, int mastheadPx) {
+        int top = Math.max(0, headlineTopPx);
+        return top + Math.max(0, viewportPx) + (top > 0 ? Math.max(0, mastheadPx) : 0);
+    }
+
+    /** Hold a frame for the reserved scroll range, but never more than REST_LAYOUT_PASSES. */
+    static boolean awaitsScrollRange(int contentPx, int requiredPx, int heldFrames) {
+        return contentPx < requiredPx && heldFrames < REST_LAYOUT_PASSES;
     }
 
     /**

@@ -23,7 +23,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "android/app/src/main/java/os/opos/launcher/DeviceLayoutPolicy.java"
 NOTES_SHEET = POLICY.with_name("NotesSheet.java")
-HEAT_METER = ROOT / "android/app/src/main/java/os/opos/launcher/HeatMeter.java"
+STRINGS_XML = ROOT / "android/app/src/main/res/values/strings.xml"
 MODELS_XML = ROOT / "android/app/src/main/res/layout/models.xml"
 FONTS = ROOT / "android/app/src/main/res/font"
 
@@ -78,15 +78,13 @@ def place_preview_lanes() -> dict[str, str]:
 
 
 def cool_heat_label(*, compact: bool) -> str:
-    """Read the cool word and both label prefixes from Android's HeatMeter."""
-    source = HEAT_METER.read_text(encoding="utf-8")
-    cool = re.search(r'case 0:\s*case 1:\s*return "([^"]+)";', source)
-    labels = re.search(
-        r'return compact \? "([^"]+)" \+ word\(status\)\s*'
-        r':\s*"([^"]+)" \+ word\(status\);', source)
-    if not cool or not labels:
-        raise RuntimeError("HeatMeter cool labels are missing")
-    return (labels.group(1) if compact else labels.group(2)) + cool.group(1)
+    strings = ET.parse(STRINGS_XML).getroot()
+    label_name = "heat_label_compact" if compact else "heat_label"
+    label = strings.findtext(f"string[@name='{label_name}']")
+    word = strings.findtext("string[@name='heat_cool']")
+    if label is None or word is None:
+        raise RuntimeError("Heat label resources are missing from strings.xml")
+    return label.replace("%1$s", word)
 
 
 def heat_row(scene: "Scene", y: float, *, margin: float, scale: float,
