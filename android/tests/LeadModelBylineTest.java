@@ -31,6 +31,10 @@ public final class LeadModelBylineTest {
                 LeadModelByline.title("Demo Mac", label, "Computer"));
         equal("Demo Mac · over USB-C",
                 LeadModelByline.text("Demo Mac", label, "PC"));
+        String replaced = "LFM2 2.6B (baseline) (fallback for Nemotron 3.5 Bolt)";
+        equal(replaced, LeadModelByline.title("Demo Mac", replaced, "Computer"));
+        equal("Liquid AI · Demo Mac · over USB-C",
+                LeadModelByline.text("Demo Mac", replaced, "Computer"));
         equal("Demo Mac · over USB-C", LeadModelByline.text("Demo Mac", null, "PC"));
         equal("Demo Mac · over USB-C", LeadModelByline.text("Demo Mac", "", "PC"));
         equal("PC · over USB-C",

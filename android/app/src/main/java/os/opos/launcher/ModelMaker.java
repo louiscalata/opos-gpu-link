@@ -18,7 +18,7 @@ final class ModelMaker {
     /** The known model family takes priority; otherwise use the reported maker. */
     static String maker(String reported, String model) {
         String r = reported == null ? "" : reported.trim();
-        String m = model == null ? "" : model.toLowerCase(Locale.US);
+        String m = ModelDisplay.serving(model).toLowerCase(Locale.US);
         if (m.contains("nemotron") || m.contains("aceinstruct")
                 || NVIDIA_WORD.matcher(m).find()) {
             return NVIDIA;

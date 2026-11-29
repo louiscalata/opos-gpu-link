@@ -129,8 +129,10 @@ class FallbackPlan:
                        reason: str) -> tuple[Model, str] | None:
         """Count one failed attempt and return an honest replacement offer, if any.
 
-        ``original`` is the currently failing model. A verified swap leaves
-        later failures to the answer and watchdog paths.
+        ``original`` is the currently failing model. A failure on a verified
+        replacement fails only its own answer; no failure after the swap can
+        trigger another one. Failure reasons are lane-layer strings such as
+        ``garbled``, ``stream_error``, ``model_start`` and ``crash``.
         """
         if not isinstance(lane, str) or not lane:
             raise ValueError("lane must be non-empty")

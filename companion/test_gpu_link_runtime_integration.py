@@ -238,7 +238,6 @@ class RuntimeFixture(unittest.TestCase):
     def test_fallback_keeps_suffix_for_normalized_model(self):
         candidate = health.Model("LFM2-2.6B", 4, self.small,
                                  sha256=self.candidate.sha256, available=True)
-        self.rt.catalog_entries[candidate.name] = self.rt.catalog_entries["Small"]
         child = process(self.argv, 65002)
         with (
             patch.object(setup, "subprocess", subprocess_with_spawn(return_value=child)),
@@ -572,6 +571,33 @@ class RuntimeFixture(unittest.TestCase):
         self.assertIn(self.alias, self.rt.pending)
         self.assertEqual(self.rt.fallback_plan.status(self.alias), "restarting")
         self.assertIsNotNone(watched.next_restart)
+
+    def test_failed_file_check_keeps_lane_warming_through_scheduled_restart(self):
+        self.watch_original()
+        self.child.poll.return_value = 1
+        self.rt.watchdog.backoff = 10
+        self.assertEqual(self.rt.watchdog.tick()[-1]["status"], "restart_pending")
+        self.small.write_bytes(b"bad!")
+        self.rt._fallback(self.alias, self.job["question"], self.candidate)
+        self.assertEqual([event["status"] for event in self.rt.held_events],
+                         ["restart_pending", "fallback_failed"])
+        self.assertEqual(self.rt.fallback_plan.status(self.alias), "restarting")
+        build = Mock()
+        source = link.RuntimeSource(build, self.rt, self.alias, dict(self.job, question="New question"))
+        self.assertEqual(source.snapshot(), (b"", False, "stop", None, False))
+        build.assert_not_called()
+        restarted = process(self.argv, 65002)
+        self.rt.watchdog.clock = lambda: 110
+        with (
+            patch.object(setup.subprocess, "Popen", return_value=restarted),
+            patch.object(setup, "wait_healthy", return_value=True),
+        ):
+            self.assertEqual(self.rt.watchdog.tick()[-1]["status"], "restarted")
+        self.assertNotIn(self.alias, self.rt.pending)
+        self.assertEqual(self.rt.fallback_plan.status(self.alias), "ready")
+        build = Mock(return_value=self.terminal())
+        link.RuntimeSource(build, self.rt, self.alias, dict(self.job, question="New question")).snapshot()
+        build.assert_called_once()
 
     def test_label_error_rejects_replacement_before_adoption(self):
         watched = self.watch_original()

@@ -1516,6 +1516,9 @@ class DataDirAndBundle(unittest.TestCase):
             "LFM2 2.6B (baseline) (fallback for Nemotron 3.5 Bolt (fallback for Original))")
         self.assertEqual(a.display_maker(fallback, "Qwen"), "Qwen (Alibaba)")
         self.assertEqual(a.display_maker("Other.gguf (fallback for Granite-4.1-3B)", "Local"), "Local")
+        self.assertEqual(a.display_maker("Qwen3.5-2B (fallback for Nemotron 3.5 Bolt)", "Local"),
+                         "Qwen (Alibaba)")
+        self.assertEqual(a.display_maker("Nemotron-3.5-Bolt (fallback for Qwen3.5-2B)", "Local"), "NVIDIA")
         self.assertEqual(a.display_model_label("unrelated.gguf"), "unrelated.gguf")
         self.assertEqual(a.label_of("Qwen3.8-27B-UD-Q6_K.gguf"), "Qwen3.8-27B")
 

@@ -827,10 +827,10 @@ def _fallback_label_part(label: str) -> str:
 
 def display_maker(name: str, maker: str) -> str:
     """Show the agreed maker without changing model selection metadata."""
-    shown = display_model_label(name)
+    primary = name.split(" (fallback for ", 1)[0]
+    shown = display_model_label(primary)
     if shown == "Nemotron 3.5 Bolt":
         return "NVIDIA"
-    primary = name.split(" (fallback for ", 1)[0]
     if _LFM2_DISPLAY.search(primary):
         return "Liquid AI"
     if shown == "Qwen3.5-2B":
@@ -2995,23 +2995,25 @@ class Runtime:
                     active = not self.stopping.is_set()
                     running = (active and old is not None and self._owns(server, old)
                                and server.process.poll() is None)
+                    restart_announced = True
                     if released is not None and active:
                         restart_announced = released.next_restart is not None
                         self.watchdog.restore(released, deliberately_stopped=stopped_original and not running)
                         restarting = not running and not released.gave_up
                         if restarting and not restart_announced and released.next_restart is None:
                             released.next_restart = self.watchdog.clock()
+                    elif active and old is not None and self.watchdog is not None:
+                        restarting = server.process.poll() is not None and any(
+                            watched.target is server and not watched.gave_up
+                            for watched in self.watchdog.servers)
                     with self.state_lock:
                         self.fallback_plan.replacement_failed(lane_id, question, original_running=running,
                                                               restarting=restarting)
                         if restarting:
                             self.pending.add(lane_id)
-                    if restarting:
-                        self._notify(event)
-                        if not restart_announced:
-                            self._notify(dict(event, status="restart_pending"))
-                    else:
-                        self._notify(event)
+                    self._notify(event)
+                    if restarting and not restart_announced:
+                        self._notify(dict(event, status="restart_pending"))
             except ValueError:
                 self.fallback_plan.replacement_failed(lane_id, question, original_running=running)
                 self._notify(event)

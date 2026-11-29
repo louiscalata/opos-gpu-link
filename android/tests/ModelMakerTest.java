@@ -7,6 +7,8 @@ public final class ModelMakerTest {
         equal("NVIDIA", ModelMaker.maker("", "NVIDIA"));
         equal("Liquid AI", ModelMaker.maker("Liquid AI", "LFM2 1.2B (baseline)"));
         equal("Liquid AI", ModelMaker.maker("", "LFM2 1.2B"));
+        equal("Liquid AI", ModelMaker.maker("", "LFM2 2.6B (baseline) (fallback for Nemotron 3.5 Bolt)"));
+        equal("", ModelMaker.maker("", "Small (fallback for Nemotron 3.5 Bolt)"));
         equal("Qwen (Alibaba)", ModelMaker.maker("Qwen", "Qwen3.5-2B"));
         equal("Qwen (Alibaba)", ModelMaker.maker("", "Qwen3.5-2B"));
         equal("IBM", ModelMaker.maker("", "Granite 4.1 3B"));
