@@ -1,4 +1,4 @@
-"""Optional word-salad detector for GPU Link answers (companion / validator only).
+"""Word-salad detector for GPU Link answers in the companion and validator.
 
 The cheap guards in gpu_link_guard catch repeated characters, n-gram loops and
 encoding junk.  They cannot see *fluent-looking nonsense* (shuffled or

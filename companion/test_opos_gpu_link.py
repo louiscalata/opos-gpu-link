@@ -210,6 +210,23 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
                                 cwd=Path(link.__file__).parent, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_worker_loads_by_file_path(self):
+        script = """
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("standalone_worker", sys.argv[1])
+worker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(worker)
+assert worker.proto.valid_label("MacBook")
+assert worker.GuardState().reason is None
+assert callable(worker.gpu_link_salad.default_judge)
+"""
+        path = Path(link.__file__).with_name("gpu_link_worker.py")
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(path)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_pc_fingerprint_is_stable_nonsecret_header_id(self):
         key = bytes(range(32))
         fingerprint = link.proto.pc_id(key)
@@ -287,6 +304,27 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             )
             got = link.resolve_launch_adb(str(path_adb), runner=runner, system="linux")
             self.assertEqual(Path(got).resolve(), server_adb.resolve())
+
+    def test_launch_adb_recovers_without_autosetup(self):
+        unavailable = link.CompanionError("Stopped USB check")
+        with tempfile.TemporaryDirectory() as directory:
+            adb = Path(directory) / "test-adb"
+            adb.touch()
+            adb.chmod(0o755)
+            with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                    patch.dict(os.environ, {"PATH": directory}), \
+                    patch.object(link, "computer_noun"), \
+                    patch.object(link, "select_serial", side_effect=unavailable) as select, \
+                    contextlib.redirect_stderr(io.StringIO()) as output:
+                args = ["--label", "Computer", "--model", "test", "--server", link.DEFAULT_SERVER]
+                for choice in (str(adb), adb.name):
+                    with self.subTest(choice=choice):
+                        self.assertEqual(link.main([*args, "--adb", choice]), 2)
+                        select.assert_called_once_with(str(adb.resolve()))
+                        select.reset_mock()
+                self.assertEqual(link.main([*args, "--adb", "missing-adb"]), 2)
+                select.assert_not_called()
+                self.assertIn("USB tools are missing", output.getvalue())
 
     def test_resolve_launch_adb_keeps_an_explicit_path(self):
         with tempfile.TemporaryDirectory() as d:

@@ -319,18 +319,12 @@ class ActionTests(Base):
         status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
         self.assertEqual((status, data["gpu"]["link"]["enrol"]), (200, "open"))
 
-    def test_reopen_without_computer_request_keeps_pairing_open(self):
+    def test_reopen_without_refusals_returns_a_refusal(self):
         api = self.api()
-        before = api.snapshot()["gpu"]["link"]
-        self.assertIsNone(before["pc"])
-        self.assertIsNone(before["pending"])
-
-        status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
-
-        self.assertEqual(status, 200)
-        self.assertEqual(data["gpu"]["link"]["enrol"], "open")
-        self.assertIsNone(data["gpu"]["link"]["pc"])
-        self.assertIsNone(data["gpu"]["link"]["pending"])
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": "There is no computer request to change."}))
+        state = api.snapshot()["gpu"]["link"]
+        self.assertEqual((state["enrol"], state["pc"], state["pending"]), ("open", None, None))
 
     def test_storage_failure_is_a_500(self):
         api = self.api()
@@ -610,7 +604,7 @@ class HttpTests(Base):
 
     def test_http_1_0_post_is_answered_and_closed(self):
         token = self.token()
-        body = json.dumps({"action": "reopen", "proof": self.proof("reopen")}).encode()
+        body = json.dumps({"action": "control_check", "proof": self.proof("control_check")}).encode()
         reply = self.raw((f"POST /api/ai HTTP/1.0\r\nHost: 127.0.0.1:{self.port}\r\nX-OPOS-Token: {token}\r\n"
                           f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n").encode() + body)
         self.assertTrue(reply.startswith(b"HTTP/1.0 200 ") or reply.startswith(b"HTTP/1.1 200 "), reply[:40])

@@ -2027,7 +2027,7 @@ class Companion:
                     runtime.listen(runtime_event)
                 enabled = advertise() if extra_models else False
                 if stop.is_set() or self.generation != generation:
-                    return  # stopped while advertising: start no lanes, enter no reactor
+                    return
                 if enabled:
                     if not hasattr(self, "extra_checked"):
                         self.extra_checked, self.extra_checked_lock = set(), threading.Lock()
@@ -2281,7 +2281,7 @@ class Companion:
     def _retry_app_control(self) -> None:
         """Retry a failed key delivery off the UI thread while this connection stays online.
 
-        Each attempt uses its own PC so it never shares signing state with the answer
+        Each attempt uses its own connection so it never shares signing state with the answer
         worker. Attempts stop when the session ends; a reconnect delivers afresh.
         """
         thread = self.app_control_thread
@@ -2913,8 +2913,16 @@ def resolve_launch_adb(adb: str, runner=subprocess.run, system=None) -> str:
     Homebrew binary could fail the forward owner check. Detection lives in
     gpu_link_autosetup so the launcher and these entry points share it.
     """
-    import gpu_link_autosetup as setup
-
+    try:
+        import gpu_link_autosetup as setup
+    except ImportError as error:
+        if adb == Path(adb).name and not adb.startswith("."):
+            found = shutil.which(adb)
+            if found:
+                return str(Path(found).resolve())
+        elif Path(adb).is_file():
+            return str(Path(adb).resolve())
+        raise CompanionError("adb is unavailable; install or select Android platform tools") from error
     try:
         return str(setup.ensure_adb(Path("."), explicit=adb, allow_download=False,
                                     runner=runner, system=system))
@@ -2945,9 +2953,12 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
         finally:
             guard.close()
     if data_dir is None:
-        from gpu_link_autosetup import data_dir as default_data_dir
-
-        data_dir = default_data_dir()
+        try:
+            from gpu_link_autosetup import data_dir as default_data_dir
+        except ImportError:
+            data_dir = os.environ.get("OPOS_GPU_LINK_HOME") or Path(__file__).resolve().parent
+        else:
+            data_dir = default_data_dir()
     args.data_dir = Path(data_dir)
     args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
     computer_noun()  # one short local query now, never on the Tk thread or a worker later

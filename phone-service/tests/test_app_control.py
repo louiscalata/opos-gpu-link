@@ -341,14 +341,16 @@ class ActionTests(Base):
         self.assertEqual(api.post({"action": "allow", "code": self.pc.code})[0], 200)
         # Paired: Reopen needs a proof again.
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
-        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")})[0], 200)
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": "There is no computer request to change."}))
 
     def test_strict_first_pair_refuses_a_proofless_reopen(self):
         self.link = self.service(strict_first_pair=True)
         self.pc.link = self.link
         api = self.api()
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
-        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")})[0], 200)
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": "There is no computer request to change."}))
 
     def test_forget_makes_a_new_key_and_the_old_one_is_refused(self):
         api = self.api()
@@ -514,7 +516,8 @@ class ActionTests(Base):
         old = self.proof("reopen")
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": STALE}))
-        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")})[0], 200)
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": "There is no computer request to change."}))
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": REFUSAL}))
 

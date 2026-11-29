@@ -591,10 +591,13 @@ class LinkService:
             self._denials += 1
             return True
 
-    def reopen(self) -> None:
-        """Clear the three-refusal gate without extending a pending request."""
+    def reopen(self) -> bool:
+        """Clear refusals without extending a pending request."""
         with self._lock:
+            if not self._denials:
+                return False
             self._denials = 0
+            return True
 
     def _get_lease(self, pane: str) -> dict | None:
         return self._lease if pane == "gpu" else self._extra_leases[pane]
