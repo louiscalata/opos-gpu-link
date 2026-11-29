@@ -29,12 +29,26 @@ public final class RetryTypographyTest {
         require(lane, "button.setSingleLine(false)");
         require(lane, "button.setEllipsize(null)");
         require(lane, "LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT");
-        // Wiring for the #190 cover-mode init-order fix: buttons are built before
-        // coverMode is set, so applyScreenSize() must measure them again, and
-        // applyLaneRetryMetrics must take padding and min height from CoverScreenPolicy.
+        // Wiring for the #190 cover-mode init-order fix: buttons built before
+        // coverMode is set still have inner-screen padding and min height, so
+        // applyScreenSize() must re-apply metrics after coverMode and
+        // typography.useCover, and applyLaneRetryMetrics must take padding and
+        // min height from CoverScreenPolicy.
         String apply = section(activity, "private void applyScreenSize(",
                 "/** On a short inner screen");
-        require(apply, "for (Button laneRetry : laneRetryButtons.values()) applyLaneRetryMetrics(laneRetry)");
+        String coverAssign = "coverMode = CoverScreenPolicy.cover(layoutMode)";
+        String useCover = "typography.useCover(coverMode)";
+        String reapply = "for (Button laneRetry : laneRetryButtons.values()) applyLaneRetryMetrics(laneRetry)";
+        require(apply, coverAssign);
+        require(apply, useCover);
+        require(apply, reapply);
+        int coverAt = apply.indexOf(coverAssign);
+        int useCoverAt = apply.indexOf(useCover);
+        int reapplyAt = apply.indexOf(reapply);
+        if (!(coverAt >= 0 && coverAt < useCoverAt && useCoverAt < reapplyAt)) {
+            throw new AssertionError(
+                    "applyLaneRetryMetrics must run after coverMode and typography.useCover");
+        }
         String metrics = section(activity, "private void applyLaneRetryMetrics(Button button)",
                 "private void addLaneRetryButton(");
         require(metrics, "typography.retry(button)");

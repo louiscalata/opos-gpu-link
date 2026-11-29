@@ -184,14 +184,16 @@ public final class CoverScreenPolicyTest {
 
     private static void retrySizes() {
         // Named constants, then the cover/inner mapping. Construction uses the
-        // inner (false) values, so cover buttons must be measured again after
-        // coverMode is set; RetryTypographyTest checks that wiring.
+        // inner (false) values, so applyScreenSize() must re-apply padding and
+        // min height after coverMode is set; RetryTypographyTest checks that wiring.
+        // Space.S and Space.M are also pinned in SpacingAuditTest.
+        eq(8, Space.S);
+        eq(12, Space.M);
         eq(48, CoverScreenPolicy.MIN_ACTION_ROW_DP);
         eq(52, CoverScreenPolicy.COVER_RETRY_MIN_DP);
-        check(CoverScreenPolicy.COVER_RETRY_MIN_DP > CoverScreenPolicy.MIN_ACTION_ROW_DP);
         for (CoverScreenPolicy.Mode mode : CoverScreenPolicy.Mode.values()) {
             boolean cover = CoverScreenPolicy.cover(mode);
-            eq(cover ? Space.M : Space.S,
+            eq(cover ? 12 : 8,
                     CoverScreenPolicy.laneRetryVerticalPaddingDp(cover));
             eq(cover ? CoverScreenPolicy.COVER_RETRY_MIN_DP
                             : CoverScreenPolicy.MIN_ACTION_ROW_DP,

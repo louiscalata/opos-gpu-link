@@ -19,7 +19,7 @@ final class CoverScreenPolicy {
     static final int COMPOSER_ROW_DP = 52;
     static final int KEYBOARD_COMPOSER_ROW_DP = 48;
     static final int MIN_ACTION_ROW_DP = 48;
-    /** Cover lane-Retry minimum height; inner layouts keep MIN_ACTION_ROW_DP. */
+    /** Minimum height of a lane's Retry button on the cover screen. The inner screen uses MIN_ACTION_ROW_DP. */
     static final int COVER_RETRY_MIN_DP = 52;
     /** The cover masthead is a display mark sized for its short header. */
     static final int MASTHEAD_SP = 24;
