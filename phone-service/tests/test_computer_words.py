@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The phone-service web page names the paired computer as the app does: MacBook, Mac or PC
-from its display name, else "computer". The saved pairing label and the API's placeholder
-place ("on the PC's GPU", which the app matches) stay as they are.
+from its display name, else "computer".
 
 No test here opens a socket: every test runs with outgoing connections refused, and the page
 script runs in node against a stub DOM whose fetch never answers."""
@@ -101,7 +100,7 @@ def _constants(path: Path, name: str | None = None) -> list[tuple[int, str]]:
 
 
 class ScreenWordsTest(NoNetwork):
-    PLACEHOLDER = "on the PC's GPU"  # API contract; the app's PaneKeys.shownWhere matches it
+    PLACEHOLDER = "on the PC's GPU"  # Web page placeholder
 
     def test_no_page_or_api_string_calls_the_computer_a_pc(self):
         found = []
@@ -125,9 +124,8 @@ class ScreenWordsTest(NoNetwork):
         self.assertEqual(found, [gpu_link._MACBOOK.pattern, gpu_link._MAC.pattern])
         self.assertTrue(gpu_link._MACBOOK.flags & re.I and gpu_link._MAC.flags & re.I)
 
-    def test_placeholder_place_is_unchanged_in_the_api(self):
+    def test_web_page_placeholder(self):
         self.assertIn(f'PC_WHERE = "{self.PLACEHOLDER}"', PAGE.read_text(encoding="utf-8"))
-        self.assertEqual(LINK_API.read_text(encoding="utf-8").count(f'"{self.PLACEHOLDER}"'), 2)
 
 
 NODE_HARNESS = r"""

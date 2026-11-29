@@ -179,17 +179,13 @@ public final class AppControlTest {
                 && !control.contains("printStackTrace"), "the key is never logged");
         String strings = Files.readString(Path.of("app/src/main/res/values/strings.xml"));
         check(strings.contains("<string name=\"pairing_key_missing\">Pairing key not set up yet. "
-                + "Keep the phone plugged into the Mac with the companion running.</string>"),
+                + "Keep the phone plugged into the computer with the companion running.</string>"),
                 "missing-key message");
         check(strings.contains("<string name=\"info_pairing_controls_label\">Pairing controls</string>"),
                 "Info row label");
-        // Amendment 2 item 5: with a computer paired, the key comes from that Mac.
         check(strings.contains("<string name=\"pairing_key_missing_paired\">Plug the phone into the "
-                + "paired Mac with the companion running, then try again.</string>"),
+                + "paired computer with the companion running, then try again.</string>"),
                 "paired missing-key message");
-        int paired = strings.indexOf("name=\"pairing_key_missing_paired\"");
-        String pairedText = strings.substring(paired, strings.indexOf("</string>", paired));
-        check(!pairedText.contains("PC"), "the paired message says Mac, never PC");
         equal(R.string.pairing_key_missing_paired, AppControl.keyMissingMessage(true));
         equal(R.string.pairing_key_missing, AppControl.keyMissingMessage(false));
         check(activity.contains("throw new ControlKeyMissing(pcPairedIn(current));"),

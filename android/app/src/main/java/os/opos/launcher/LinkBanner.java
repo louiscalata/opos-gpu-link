@@ -7,7 +7,7 @@ package os.opos.launcher;
  * line only; a planned cable pull is a pause, shown as the inverted ink banner, never red.
  */
 final class LinkBanner {
-    static final String BODY = "Plug the cable back in and it carries on from the same word.";
+    static final String BODY = "Plug the cable back in while GPU Link is running to continue. The rest of the answer may differ.";
 
     private LinkBanner() {}
 
@@ -22,13 +22,12 @@ final class LinkBanner {
         return Boolean.FALSE.equals(cableConnected) && computerWorkVisible;
     }
 
-    /** "CABLE OUT · MacBook paused, nothing lost". */
     static String title(String noun) {
-        return "CABLE OUT · " + ComputerWords.title(noun) + " paused, nothing lost";
+        return "CABLE OUT · " + ComputerWords.title(noun) + " answer paused";
     }
 
     /** For TalkBack: the banner read once, title then body. */
     static String description(String noun) {
-        return "Cable out. " + ComputerWords.title(noun) + " answer paused, nothing lost. " + BODY;
+        return "Cable out. " + ComputerWords.title(noun) + " answer paused. " + BODY;
     }
 }

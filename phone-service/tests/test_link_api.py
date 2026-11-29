@@ -136,7 +136,7 @@ class SnapshotTests(Base):
         self.assertEqual(set(data["phone"]), {"model", "where", "ready", "answer", "live_speed"})
         self.assertFalse(data["phone"]["ready"])
         self.assertEqual(data["phone"]["where"], "on this phone")
-        self.assertEqual(data["gpu"]["where"], "on the PC's GPU")
+        self.assertEqual(data["gpu"]["where"], "on the computer's GPU")
         self.assertIsNone(data["gpu"]["link"]["pc"])
         self.assertEqual(data["gpu"]["link"]["enrol"], "open")
         self.assertEqual([item["label"] for item in data["presets"]],
@@ -167,6 +167,11 @@ class SnapshotTests(Base):
         self.assertEqual(self.pc.advertise([model]).status, 200)
         self.assertEqual(self.pc.lane_status("g1", "ready").status, 200)
         lanes = api.snapshot()["models"]
+        with mock.patch.dict(os.environ, {"OPOS_GPU_LINK_PC_DISPLAY": "Test PC=M5 Pro MacBook Pro"}):
+            mac = api.snapshot()
+        self.assertEqual(mac["gpu"]["where"], "on the MacBook's GPU")
+        self.assertEqual(mac["models"][0]["where"], "on the MacBook's GPU")
+        self.assertEqual(lanes[0]["where"], "on the PC's GPU")
         self.assertEqual([(item["pane"], item["kind"], item["label"], item["ready"]) for item in lanes],
                          [("g1", "pc", "Big model", True)])
 

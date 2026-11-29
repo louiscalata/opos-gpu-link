@@ -6820,7 +6820,7 @@ public final class MainActivity extends Activity {
             if (backIssueDialog == dialog) backIssueDialog = null;
         });
         LinearLayout root = pageRoot();
-        root.addView(pageBar(getString(R.string.app_name), getString(R.string.history_back_to_today),
+        root.addView(pageBar(getString(R.string.app_name), getString(R.string.close),
                 view -> dialog.dismiss()));
         LinearLayout.LayoutParams lineParams = ruleLayoutParams();
         lineParams.topMargin = dp(Space.M);
