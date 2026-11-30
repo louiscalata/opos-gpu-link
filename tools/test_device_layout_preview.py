@@ -125,24 +125,50 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
         for copy, expected in (
             (r'"USB-C \\n\nLinked"', [r"USB-C \n", "Linked"]),
             (r"USB-C\u000aLinked", ["USB-C", "Linked"]),
-            ("USB-C&#10;Linked", ["USB-C", "Linked"]),
+            ('"USB-C&#10;Linked"', ["USB-C", "Linked"]),
             ('"USB-C  ready\nLinked"', ["USB-C  ready", "Linked"]),
-            ("  USB-C  \n\t Linked  ", ["USB-C Linked"]),
-            (r"USB-C \uD83D\uDE00", ["USB-C 😀"]),
         ):
-            with self.subTest(copy=copy), tempfile.TemporaryDirectory() as directory:
-                path = Path(directory) / "strings.xml"
-                source = preview.STRINGS_XML.read_text(encoding="utf-8")
-                path.write_text(source.replace(
-                    r"USB-C\nConnected", copy), encoding="utf-8")
-                with patch.object(preview, "STRINGS_XML", path):
-                    self.assertEqual(expected, connected_svg_labels(preview.cover_scene()))
+            with self.subTest(copy=copy):
+                self.assert_connected_svg_labels(copy, expected)
+
+    def test_connected_copy_collapses_unquoted_xml_whitespace(self):
+        for whitespace in ("&#10;", "&#xA;", "&#13;", "\n", "\r\n", "  \n\t "):
+            with self.subTest(whitespace=whitespace):
+                self.assert_connected_svg_labels(
+                    f"  USB-C{whitespace}Linked  ", ["USB-C Linked"])
+
+    def test_connected_copy_keeps_space_adjacent_to_empty_quotes(self):
+        for copy, expected in (
+            ('  "" USB-C Linked', " USB-C Linked"),
+            ('USB-C "" Linked', "USB-C  Linked"),
+            ('USB-C Linked ""', "USB-C Linked "),
+        ):
+            with self.subTest(copy=copy):
+                self.assert_connected_svg_labels(copy, [expected])
+
+    def test_connected_copy_renders_unicode_like_aapt2(self):
+        for copy, expected in (
+            ("USB-C 😀", "USB-C 😀"),
+            ("USB-C &#x1F600;", "USB-C 😀"),
+            (r"USB-C \uD83D\uDE00", "USB-C "),
+            (r"USB-C\uD83D Linked", "USB-C Linked"),
+            (r"\uD83D\uDE00  USB-C Linked", " USB-C Linked"),
+        ):
+            with self.subTest(copy=copy):
+                self.assert_connected_svg_labels(copy, [expected])
+
+    def assert_connected_svg_labels(self, copy, expected):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "strings.xml"
+            source = preview.STRINGS_XML.read_text(encoding="utf-8")
+            path.write_text(source.replace(r"USB-C\nConnected", copy), encoding="utf-8")
+            with patch.object(preview, "STRINGS_XML", path):
+                self.assertEqual(expected, connected_svg_labels(preview.cover_scene()))
 
     def test_invalid_device_label_escapes_report_the_resource_name(self):
         for copy, error in (
             (r"USB-C\u12", "has a malformed Unicode escape"),
-            (r"USB-C\u000c", "contains a character invalid in XML 1.0"),
-            (r"USB-C\uD83D", "contains a character invalid in XML 1.0"),
+            (r"USB-C\u000c", "contains a character that SVG cannot represent"),
         ):
             with self.subTest(copy=copy), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "strings.xml"
