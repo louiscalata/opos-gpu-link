@@ -160,6 +160,16 @@ final class NotesSheet {
         return Math.max(Math.max(0, measuredPx), Math.max(0, touchFloorPx));
     }
 
+    /** Keep the first date visible when the cover timeline has room for only one short label. */
+    static String compactTimelineLabel(String dateLabel) {
+        return dateLabel == null || dateLabel.isEmpty() ? "Timeline" : dateLabel;
+    }
+
+    /** Reserve the right side for the Notes tab, leaving a readable ellipsized masthead. */
+    static int coverMastheadMaxWidthPx(int screenWidthPx, int tabWidthPx, int sideMarginPx) {
+        return Math.max(0, screenWidthPx - Math.max(0, tabWidthPx) - 2 * Math.max(0, sideMarginPx));
+    }
+
     /** The list scrolls inside one third of the measured room left after cover controls. */
     static int coverListHeightPx(int availableBodyPx, int measuredChromePx,
                                  int measuredRowsPx, int measuredRowPx) {

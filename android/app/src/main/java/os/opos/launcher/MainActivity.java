@@ -363,6 +363,7 @@ public final class MainActivity extends Activity {
     private Button notebookPickerButton, addNotebookButton, addNoteButton, rewriteButton;
     private AlertDialog rewriteProgress;
     private TextView notebookTimeline;
+    private String notebookTimelineFullLabel;
     private int selectedNoteIndex;
     private String activeNoteId = "";
     private boolean legacyMigrationComplete;
@@ -2006,8 +2007,9 @@ public final class MainActivity extends Activity {
                 notes.setText(rows.get(0).text);
                 notes.setSelection(notes.length());
             }
-            notebookTimeline.setText(rows.isEmpty() ? getString(R.string.notes_timeline_empty)
-                    : timelineLabel(rows));
+            notebookTimelineFullLabel = rows.isEmpty() ? getString(R.string.notes_timeline_empty)
+                    : timelineLabel(rows);
+            notebookTimeline.setText(notebookTimelineFullLabel);
             noteRows.clear();
             for (int index = 0; index < rows.size(); index++) {
                 NotebookStore.Note note = rows.get(index);
@@ -9343,6 +9345,7 @@ public final class MainActivity extends Activity {
                 if (hit.right > r - l) hit.offset((r - l) - hit.right, 0);
                 hit.left = Math.max(0, hit.left);
                 view.setTouchDelegate(new TouchDelegate(hit, notesTab));
+                applyCoverNotesMastheadClearance();
                 if (largeFontInner && b - t != ob - ot) {
                     view.post(() -> applyNotesSheetHeight(NotesSheet.height(notesSheetState,
                             notesCollapsedH(), notesHalfH(), notesFullH())));
@@ -9659,6 +9662,16 @@ public final class MainActivity extends Activity {
             notebookControls.requestLayout();
         }
         if (!coverMode) return;
+        if (compact && notebookTimelineFullLabel != null) {
+            @SuppressWarnings("unchecked")
+            List<NotebookTimeline.Tick> ticks = (List<NotebookTimeline.Tick>) notebookTimeline.getTag();
+            String date = ticks == null || ticks.isEmpty() ? ""
+                    : ticks.get(0).label;
+            notebookTimeline.setText(NotesSheet.compactTimelineLabel(date));
+        } else if (notebookTimelineFullLabel != null) {
+            notebookTimeline.setText(notebookTimelineFullLabel);
+        }
+        notebookTimeline.setContentDescription(getString(R.string.notes_timeline_description));
         notebookTimeline.setMaxLines(compact ? 1 : Integer.MAX_VALUE);
         notebookTimeline.setSingleLine(compact);
         if (compact) {
@@ -9671,6 +9684,26 @@ public final class MainActivity extends Activity {
             notebookTimeline.setMinHeight(0);
             notebookTimeline.setEllipsize(null);
         }
+        applyCoverNotesMastheadClearance();
+    }
+
+    private void applyCoverNotesMastheadClearance() {
+        if (bigMasthead == null || notesTabRow == null || notesTab == null) return;
+        boolean reserve = coverMode && notesSheetState != NotesSheet.State.COLLAPSED
+                && getResources().getConfiguration().fontScale >= 1.3f;
+        if (!reserve) {
+            notesTabRow.setGravity(Gravity.CENTER_HORIZONTAL);
+            bigMasthead.setMaxWidth(Integer.MAX_VALUE);
+            bigMasthead.setSingleLine(false);
+            bigMasthead.setEllipsize(null);
+            return;
+        }
+        notesTabRow.setGravity(Gravity.END);
+        bigMasthead.setSingleLine(true);
+        bigMasthead.setEllipsize(TextUtils.TruncateAt.END);
+        int width = screen.getWidth();
+        int tabWidth = Math.max(notesTab.getMeasuredWidth(), notesTab.getWidth());
+        bigMasthead.setMaxWidth(NotesSheet.coverMastheadMaxWidthPx(width, tabWidth, dp(12)));
     }
 
     private void resizeCoverNotesList() {

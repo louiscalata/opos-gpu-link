@@ -114,6 +114,10 @@ public final class NotesSheetTest {
         equal(600, NotesSheet.coverAvailablePx(720, 50, 70, 112, true));
         equal(48, NotesSheet.coverTimelineHeightPx(36, 48));
         equal(72, NotesSheet.coverTimelineHeightPx(72, 48));
+        equal("30 NOV", NotesSheet.compactTimelineLabel("30 NOV"));
+        equal("Timeline", NotesSheet.compactTimelineLabel(""));
+        equal(300, NotesSheet.coverMastheadMaxWidthPx(374, 50, 12));
+        equal(0, NotesSheet.coverMastheadMaxWidthPx(20, 50, 12));
         equal(100, NotesSheet.coverListHeightPx(600, 300, 400, 80));
         equal(80, NotesSheet.coverListHeightPx(600, 300, 80, 80));
         equal(0, NotesSheet.coverListHeightPx(200, 300, 80, 48));
