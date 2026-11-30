@@ -795,20 +795,11 @@ _LFM2_DISPLAY = re.compile(
     r"(?<![a-z0-9])lfm2(?:[-_ ](\d+(?:[._]\d+)?[bm]))?(?![a-z0-9]|\.\d)", re.I)
 
 
-def serving_model_name(name: str) -> str:
-    """The serving model of a fallback label; the rule and its cases are in docs/fallback-labels.tsv."""
-    return name.strip().partition(" (fallback for ")[0]
-
-
 def display_model_label(name: str) -> str:
     """Use the show names for known files; leave every other model alone."""
-    name = name.strip()
     candidate, separator, failed = name.partition(" (fallback for ")
-    if separator:
-        shown = display_model_label(candidate)
-        if not failed.endswith(")"):
-            return shown
-        return f"{shown} (fallback for {display_model_label(failed[:-1])})"
+    if separator and failed.endswith(")"):
+        return f"{display_model_label(candidate)} (fallback for {display_model_label(failed[:-1])})"
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         return "Nemotron 3.5 Bolt"
     lfm = _LFM2_DISPLAY.search(candidate)
@@ -835,7 +826,7 @@ def _fallback_label_part(label: str) -> str:
 
 def display_maker(name: str, maker: str) -> str:
     """Show the agreed maker without changing model selection metadata."""
-    primary = serving_model_name(name)
+    primary = name.split(" (fallback for ", 1)[0]
     shown = display_model_label(primary)
     if shown == "Nemotron 3.5 Bolt":
         return "NVIDIA"
@@ -847,7 +838,7 @@ def display_maker(name: str, maker: str) -> str:
         return "IBM"
     if maker == "Qwen" or maker == "Qwen (Alibaba)":
         return "Qwen (Alibaba)"
-    if maker == "IBM" or "granite" in primary.lower():
+    if maker == "IBM" or "granite" in name.split(" (fallback for ", 1)[0].lower():
         return "IBM"
     return maker
 
@@ -2925,10 +2916,9 @@ class Runtime:
                     raise ValueError("Refusing an unowned fallback target")
             path = candidate.path
             if path is None:
-                reason = "catalog"
+                reason = "download"
                 row = self.catalog_entries[candidate.name]
                 allow_download = not (self.args.no_download or is_offline())
-                reason = "download" if allow_download else "downloads_disabled"
                 path, _ = ensure_model("download", row, self.args.models_dir, allow_download)
             reason = "file"
             if (not path.is_file() or path.stat().st_size != candidate.size
@@ -3005,6 +2995,7 @@ class Runtime:
                                and server.process.poll() is None)
                     restart_announced = True
                     if released is not None and active:
+                        running = running and not released.gave_up
                         restart_announced = released.next_restart is not None
                         self.watchdog.restore(released, deliberately_stopped=stopped_original and not running)
                         restarting = not released.gave_up and (
@@ -3012,10 +3003,12 @@ class Runtime:
                         if restarting and not restart_announced and released.next_restart is None:
                             released.next_restart = self.watchdog.clock()
                     elif active and old is not None and self.watchdog is not None:
-                        restarting = any(
-                            watched.target is server and not watched.gave_up
-                            and (watched.next_restart is not None or server.process.poll() is not None)
-                            for watched in self.watchdog.servers)
+                        watched = next((entry for entry in self.watchdog.servers
+                                        if entry.target is server), None)
+                        if watched is not None:
+                            running = running and not watched.gave_up
+                            restarting = not watched.gave_up and (
+                                watched.next_restart is not None or server.process.poll() is not None)
                     with self.state_lock:
                         self.fallback_plan.replacement_failed(lane_id, question, original_running=running,
                                                               restarting=restarting)

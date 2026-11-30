@@ -122,12 +122,12 @@ class FallbackPlan:
                                   "ready" if original_running else "fallback_failed")
 
     def recovered(self, lane: str, *, running: bool = True) -> None:
-        """Mark a failed or restarting lane ready if running; mark it or a swapped lane failed if stopped."""
+        """Apply the watchdog outcome to a lane that has rolled back or swapped."""
         with self._lock:
             status = self._status.get(lane)
             if status in {"fallback_failed", "restarting"}:
                 self._status[lane] = "ready" if running else "fallback_failed"
-            elif status == "swapped" and not running:
+            elif status in {"ready", "swapped"} and not running:
                 self._status[lane] = "fallback_failed"
 
     def record_failure(self, lane: str, question: str, original: Model,

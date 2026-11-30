@@ -239,7 +239,7 @@ def gave_up_while_unlistened(rt):
 
 class HeldErrorsWithoutSession(unittest.TestCase):
     PENDING = "Model server for Nemotron 3.5 Bolt stopped. Restarting it."
-    GAVE_UP = "Error: Model server for Nemotron 3.5 Bolt stopped. Check its log, then retry."
+    GAVE_UP = "Error: Model server for Nemotron 3.5 Bolt could not be restarted. Check its log, then retry."
 
     def test_failed_model_check_shows_the_held_gave_up_error(self):
         rt = runtime()
@@ -635,7 +635,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
                     self.assertEqual(app.status.notes(), [self.PENDING, self.GAVE_UP])
 
     def test_answer_keeps_a_held_extra_lane_error(self):
-        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        granite = "Error: Model server for Granite 4.1 3B could not be restarted. Check its log, then retry."
         rt = runtime()
         app = offline_companion(rt)
         app.window_held_error = ("g1", granite)
@@ -648,7 +648,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertEqual(app.window_held_error, ("g1", granite))
 
     def test_clearing_the_lead_error_keeps_a_queued_extra_lane_error(self):
-        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        granite = "Error: Model server for Granite 4.1 3B could not be restarted. Check its log, then retry."
         rt = runtime()
         app = offline_companion(rt)
         with patch("builtins.print"):
@@ -673,7 +673,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertIsNone(app.window_held_error)
         self.assertEqual(app.window_extra_errors, {})
 
-    GRANITE_DOWN = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+    GRANITE_DOWN = "Error: Model server for Granite 4.1 3B could not be restarted. Check its log, then retry."
     GRANITE_BACK = "Model server for Granite 4.1 3B restarted."
 
     def test_recovered_extra_lane_leaves_the_window_error_list(self):
@@ -717,7 +717,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
         rt = runtime()
         rt.lanes.append(dict(id="q2", label="Qwen 3 4B", maker="Alibaba", on_gpu=True,
                              url="http://127.0.0.1:18092/v1/chat/completions"))
-        qwen = "Error: Model server for Qwen 3 4B stopped. Check its log, then retry."
+        qwen = "Error: Model server for Qwen 3 4B could not be restarted. Check its log, then retry."
         app = offline_companion(rt)
         with patch("builtins.print"):
             app.bridge.authorized.return_value = False
@@ -820,7 +820,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertFalse(app.preflight_answered)
 
     def test_extra_lane_error_does_not_replace_a_lead_failure(self):
-        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        granite = "Error: Model server for Granite 4.1 3B could not be restarted. Check its log, then retry."
         rt = runtime()
         app = offline_companion(rt)
         with patch("builtins.print") as printed:
@@ -838,7 +838,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertEqual(app.window_held_error, (LEAD, self.GAVE_UP))
 
     def test_extra_lane_error_alone_keeps_the_model_server_status(self):
-        granite = "Error: Model server for Granite 4.1 3B stopped. Check its log, then retry."
+        granite = "Error: Model server for Granite 4.1 3B could not be restarted. Check its log, then retry."
         for terminal in (False, True):
             with self.subTest(terminal=terminal):
                 rt = runtime()
