@@ -273,10 +273,13 @@ public final class MainActivity extends Activity {
     private TextView status, error, question, pairingText, pairingCode, pairingCountdown;
     private int pairingSeconds = -1;
     private int lastPairingSeconds = -1;
+    private long lastPairingSecondsAtMs;
     private String lastPairingCode = "", rejectedPairingCode = "";
     private boolean pairingTimedOut;
+    private boolean pairingDecisionAttempted;
     private String pairingActionMessage = "";
     private boolean pairingActionError;
+    private final PairingFailure pairingFailure = new PairingFailure();
     private int lastPairingProblem;
     private TextView phoneState, phoneAnswer, gpuHeading, gpuState, gpuAnswer;
     private LinearLayout timingRows;
@@ -614,6 +617,7 @@ public final class MainActivity extends Activity {
         stop.setOnClickListener(view -> stopAnswers());
         retry.setOnClickListener(view -> retryFailed());
         reconnect.setOnClickListener(view -> {
+            pairingFailure.clear();
             setIfChanged(error, "");
             setMainStatus(getString(R.string.connecting));
             reconnect.setEnabled(false);
@@ -2758,6 +2762,7 @@ public final class MainActivity extends Activity {
         reconcileLatestRequest(data);
         if (!displayPinned) syncModelViews(data);
         showAskError();
+        setIfChanged(error, pairingFailure.errorLine(answerProblem()));
         String previousQuestion = latestQuestion;
         latestQuestion = latestRequestedPanes.isEmpty()
                 ? chooseQuestion(data) : lastSubmittedQuestion;
@@ -2790,6 +2795,11 @@ public final class MainActivity extends Activity {
         restoreFailedDraftIfUntouched();
         renderStatus();
         updateButtons();
+    }
+
+    private String answerProblem() {
+        if (askRecovery.unresolved()) return getString(R.string.answer_ack_uncertain);
+        return anyMissingIdExpired() ? getString(R.string.answer_id_missing) : "";
     }
 
     private static Map<String, AskRecoveryPolicy.Answer> askAnswers(
@@ -3288,9 +3298,11 @@ public final class MainActivity extends Activity {
         lastPairingCode = "";
         rejectedPairingCode = "";
         pairingTimedOut = false;
+        pairingDecisionAttempted = false;
         pairingActionMessage = "";
         pairingActionError = false;
         lastPairingProblem = 0;
+        pairingFailure.clear();
     }
 
     private void renderPairing(JSONObject link) {
@@ -3340,6 +3352,8 @@ public final class MainActivity extends Activity {
                     lastPairingSeconds, pairingSeconds)) {
                 rejectedPairingCode = "";
                 pairingTimedOut = false;
+                pairingDecisionAttempted = false;
+                pairingFailure.clear();
                 pairingActionMessage = "";
                 pairingActionError = false;
                 lastPairingProblem = 0;
@@ -3354,8 +3368,15 @@ public final class MainActivity extends Activity {
             pairingCode.setContentDescription(validCode
                     ? getString(R.string.pairing_code_label) + " " + PairingPrompt.spokenCode(formatted)
                     : "");
+            int previousReportedSeconds = lastPairingSeconds;
+            long previousReportedAtMs = lastPairingSecondsAtMs;
             lastPairingSeconds = pairingSeconds;
+            lastPairingSecondsAtMs = SystemClock.elapsedRealtime();
             if (PairingPrompt.expired(pairingSeconds)) pairingTimedOut = true;
+            if (PairingPrompt.lapsed(previousReportedSeconds,
+                    SystemClock.elapsedRealtime() - previousReportedAtMs)) {
+                pairingTimedOut = true;
+            }
             boolean rejected = !rejectedPairingCode.isEmpty()
                     && rejectedPairingCode.equals(formatted);
             int pairingProblem = pairingTimedOut ? R.string.pairing_expired
@@ -3398,11 +3419,15 @@ public final class MainActivity extends Activity {
             pairingSeconds = -1;
         }
         if (pending == null) {
-            String finalProblem = pairingTimedOut ? getString(R.string.pairing_expired)
-                    : !rejectedPairingCode.isEmpty() ? getString(R.string.pairing_code_mismatch)
+            String actionProblem = !rejectedPairingCode.isEmpty()
+                    ? getString(R.string.pairing_code_mismatch)
                     : pairingActionError ? pairingActionMessage : "";
-            if (!finalProblem.isEmpty()) setIfChanged(error, finalProblem);
+            boolean expired = pairingTimedOut || PairingPrompt.lapsed(lastPairingSeconds,
+                    SystemClock.elapsedRealtime() - lastPairingSecondsAtMs);
+            pairingFailure.ended(link != null && link.optJSONObject("pc") != null,
+                    actionProblem, expired ? getString(R.string.pairing_expired) : "");
             pairingTimedOut = false;
+            pairingDecisionAttempted = false;
             rejectedPairingCode = "";
             lastPairingCode = "";
             lastPairingSeconds = -1;
@@ -5519,7 +5544,8 @@ public final class MainActivity extends Activity {
         stopWaitingForId = false;
         laneRetryRebind.put(pane, oldId);
         handler.removeCallbacks(poll);
-        setIfChanged(error, "");
+        if (!automatic) pairingFailure.clear();
+        setIfChanged(error, pairingFailure.errorLine(answerProblem()));
         updateButtons();
         network.execute(() -> {
             try {
@@ -5539,7 +5565,8 @@ public final class MainActivity extends Activity {
                     boolean definite = failure instanceof AiClient.ApiException;
                     if (definite) laneRetryRebind.remove(pane); // else a later snapshot may show it
                     if (!visible || quitting) return;
-                    error.setText(definite ? failure.getMessage() : getString(R.string.action_failed));
+                    String message = definite ? failure.getMessage() : getString(R.string.action_failed);
+                    setIfChanged(error, pairingFailure.errorLine(answerProblem(), message));
                     renderStatus();
                     updateButtons();
                     schedule(automatic ? 5000 : 2000);
@@ -5801,6 +5828,9 @@ public final class MainActivity extends Activity {
         }
         pairingActionMessage = "";
         pairingActionError = false;
+        if ("allow".equals(name) || "deny".equals(name)) {
+            pairingFailure.clear();
+        }
         sendAction(body, null, 0, false);
     }
 
@@ -5989,6 +6019,9 @@ public final class MainActivity extends Activity {
                 ? prompt.getText().toString() : null;
         long submittedRevision = draftRevision;
         long submittedAtWallMs = System.currentTimeMillis();
+        String actionName = body.optString("action");
+        boolean allowing = "allow".equals(actionName);
+        boolean pairingDecision = allowing || "deny".equals(actionName);
         JSONObject beforeAtTap = snapshot;
         boolean needsReconcile = sentQuestion != null && askRecovery.unresolved();
         Map<String, String> retryIds = new HashMap<>();
@@ -6083,6 +6116,8 @@ public final class MainActivity extends Activity {
         }
         acting = sentQuestion == null || needsReconcile;
         handler.removeCallbacks(poll);
+        if (pairingDecision) pairingDecisionAttempted = true;
+        pairingFailure.clear();
         setIfChanged(error, "");
         if (sentQuestion != null) setMainStatus(getString(needsReconcile
                 ? R.string.answer_ack_uncertain : R.string.thinking));
@@ -6138,17 +6173,17 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     acting = false;
                     if (!visible || quitting) return;
-                    boolean pairingDecision = "allow".equals(body.optString("action"))
-                            || "deny".equals(body.optString("action"));
                     if (pairingDecision) {
+                        if (!(failure instanceof AiClient.ApiException)
+                                && !(failure instanceof ControlKeyMissing)) {
+                            pairingFailure.responseLost(allowing);
+                        }
                         boolean oldCode = failure instanceof AiClient.ApiException
                                 && PairingPrompt.oldRequest(failure.getMessage());
                         if (oldCode) {
-                            if ("allow".equals(body.optString("action"))) {
-                                rejectedPairingCode = PairingPrompt.formatCode(body.optString("code"));
-                                showPairingProblem(getString(R.string.pairing_code_mismatch),
-                                        true, R.string.pairing_code_mismatch);
-                            }
+                            rejectedPairingCode = PairingPrompt.formatCode(body.optString("code"));
+                            showPairingProblem(getString(R.string.pairing_code_mismatch),
+                                    true, R.string.pairing_code_mismatch);
                         } else {
                             String message = failure instanceof ControlKeyMissing
                                     ? keyMissingMessage((ControlKeyMissing) failure)
@@ -6159,7 +6194,7 @@ public final class MainActivity extends Activity {
                             }
                             showPairingProblem(message, true, 0);
                         }
-                        if (oldCode && "deny".equals(body.optString("action"))) {
+                        if (oldCode && !allowing) {
                             allow.setEnabled(false);
                             deny.setEnabled(false);
                         }
@@ -7898,6 +7933,8 @@ public final class MainActivity extends Activity {
         JSONObject latest = snapshot;
         acting = true;
         handler.removeCallbacks(poll);
+        pairingFailure.clear();
+        setIfChanged(error, "");
         info.findViewById(R.id.info_forget_pc).setEnabled(false);
         setIfChanged(info.findViewById(R.id.info_forget_error), "");
         styleInfoError(info);
