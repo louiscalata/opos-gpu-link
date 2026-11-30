@@ -48,17 +48,19 @@ public final class DeviceLayoutPolicyTest {
         eq(Arrays.asList("gpu", "phone"), DeviceLayoutPolicy.orderedPanes(
                 Arrays.asList("phone", "gpu"), Collections.emptyMap()));
         eq(DeviceLayoutPolicy.LinkState.CABLE_OUT,
-                DeviceLayoutPolicy.linkState(false, true, false, true));
+                DeviceLayoutPolicy.linkState(false, true, true, false, true));
         eq(DeviceLayoutPolicy.LinkState.PAUSED,
-                DeviceLayoutPolicy.linkState(true, false, true, false));
+                DeviceLayoutPolicy.linkState(true, false, false, true, false));
         eq(DeviceLayoutPolicy.LinkState.ERROR,
-                DeviceLayoutPolicy.linkState(true, false, false, true));
+                DeviceLayoutPolicy.linkState(true, false, false, false, true));
         eq(DeviceLayoutPolicy.LinkState.ERROR,
-                DeviceLayoutPolicy.linkState(true, false, true, true));
+                DeviceLayoutPolicy.linkState(true, false, true, true, true));
         eq(DeviceLayoutPolicy.LinkState.CONNECTED,
-                DeviceLayoutPolicy.linkState(true, true, false, false));
+                DeviceLayoutPolicy.linkState(true, true, false, false, false));
+        eq(DeviceLayoutPolicy.LinkState.CONNECTED,
+                DeviceLayoutPolicy.linkState(true, false, true, false, false));
         eq(DeviceLayoutPolicy.LinkState.WAITING,
-                DeviceLayoutPolicy.linkState(null, true, false, false));
+                DeviceLayoutPolicy.linkState(null, true, true, false, false));
         eq("Galaxy Z Flip 6",
                 DeviceLayoutPolicy.phoneName(" Galaxy Z Flip 6 ", "SM-F741U", "Phone"));
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("", "SM-F741U", "Phone"));
