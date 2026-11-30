@@ -32,6 +32,10 @@ public final class PairingFlowTest {
         check("Code mismatch", flow.errorLine(""));
         check("Answer pending", flow.errorLine("Answer pending"));
         check("Code mismatch", flow.errorLine("", "Automatic retry failed"));
+        flow.observe("777888", 20, 0, true, false, "", "");
+        check("Code mismatch", flow.errorLine("", "Manual retry failed"));
+        flow.observe("", -1, 0, false, false, "", "");
+        check("Code mismatch", flow.errorLine(""));
         flow.clear();
         check("Manual retry failed", flow.errorLine("", "Manual retry failed"));
         System.out.println("PairingFlowTest: OK");

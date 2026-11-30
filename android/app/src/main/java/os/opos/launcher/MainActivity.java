@@ -5548,7 +5548,6 @@ public final class MainActivity extends Activity {
         stopWaitingForId = false;
         laneRetryRebind.put(pane, oldId);
         handler.removeCallbacks(poll);
-        if (!automatic) pairingFailure.clear();
         setIfChanged(error, pairingFailure.errorLine(answerProblem()));
         updateButtons();
         network.execute(() -> {
@@ -6117,7 +6116,6 @@ public final class MainActivity extends Activity {
         }
         acting = sentQuestion == null || needsReconcile;
         handler.removeCallbacks(poll);
-        if (!pairingDecision) pairingFailure.clear();
         setIfChanged(error, "");
         if (sentQuestion != null) setMainStatus(getString(needsReconcile
                 ? R.string.answer_ack_uncertain : R.string.thinking));
