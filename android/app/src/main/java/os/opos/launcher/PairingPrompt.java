@@ -7,6 +7,7 @@ package os.opos.launcher;
  */
 final class PairingPrompt {
     static final int TIMEOUT_SECONDS = 60;
+    private static final long EXPIRY_GRACE_MS = 1000;
     /** The six-digit code is a display number so it can be read at a glance. */
     static final int CODE_SP_INNER = 56;
     /** The code is smaller on the cover so all six digits remain visible. */
@@ -101,6 +102,12 @@ final class PairingPrompt {
 
     static boolean expired(int seconds) {
         return hasCountdown(seconds) && seconds <= 0;
+    }
+
+    /** The service rounds seconds up; expiry may occur during the final displayed second. */
+    static boolean lapsed(int lastSeconds, long sinceSeenMs) {
+        return hasCountdown(lastSeconds)
+                && lastSeconds * 1000L - sinceSeenMs <= EXPIRY_GRACE_MS;
     }
 
     /** {@code expiredWord} is used at 0 s; otherwise {@code "%d s left"}. */
