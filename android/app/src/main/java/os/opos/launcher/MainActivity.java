@@ -2008,6 +2008,7 @@ public final class MainActivity extends Activity {
             }
             notebookTimeline.setText(rows.isEmpty() ? getString(R.string.notes_timeline_empty)
                     : timelineLabel(rows));
+            noteRows.clear();
             for (int index = 0; index < rows.size(); index++) {
                 NotebookStore.Note note = rows.get(index);
                 Button row = outlineButton(note.text.isEmpty() ? getString(R.string.notes_empty_note)
@@ -2018,6 +2019,7 @@ public final class MainActivity extends Activity {
                 row.setContentDescription(getString(R.string.notes_open_note,
                         index + 1, note.text));
                 row.setOnClickListener(view -> openNote(note));
+                noteRows.put(note.id, row);
                 notebookList.addView(row, touchParams());
             }
             if (!activeNoteId.isEmpty()) {
@@ -2151,6 +2153,8 @@ public final class MainActivity extends Activity {
         progress.show();
         progress.getButton(AlertDialog.BUTTON_NEGATIVE).setId(R.id.notes_rewrite_cancel);
         applyPaletteToAlert(progress);
+        // One dialog at a time: the choices return for an error or a cancel, and close on success.
+        choices.hide();
         rewriteFuture = rewriteNetwork.submit(() -> {
             long started = SystemClock.elapsedRealtime();
             try {
@@ -2165,14 +2169,19 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     progress.dismiss();
-                    if (rewriteCancelled.get()) return;
+                    if (rewriteCancelled.get()) {
+                        choices.show();
+                        return;
+                    }
                     choices.dismiss();
                     showRewritePreview(source, result);
                 });
             } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> {
                     progress.dismiss();
-                    if (isFinishing() || rewriteCancelled.get()) return;
+                    if (isFinishing()) return;
+                    choices.show();
+                    if (rewriteCancelled.get()) return;
                     errorLine.setText(R.string.rewrite_unavailable);
                     errorLine.setVisibility(View.VISIBLE);
                 });
@@ -2245,6 +2254,7 @@ public final class MainActivity extends Activity {
                     RewritePreview.apply(source, preview, true, accepted -> {
                         notes.setText(accepted);
                         notes.setSelection(notes.length());
+                        saveActiveNote(accepted, true);
                     });
                 })
                 .create();
@@ -2319,6 +2329,9 @@ public final class MainActivity extends Activity {
         selectedNoteIndex = notebookStore.notes(activeNotebookId).indexOf(note);
     }
 
+    /** List rows by note id, so a save can refresh the active row without a rebuild. */
+    private final Map<String, Button> noteRows = new HashMap<>();
+
     private void saveActiveNote(String text) {
         saveActiveNote(text, true);
     }
@@ -2334,7 +2347,15 @@ public final class MainActivity extends Activity {
                     prior == null ? System.currentTimeMillis() : prior.createdAtMs, text,
                     prior == null ? java.util.Collections.emptyList() : prior.tags,
                     prior == null ? java.util.Collections.emptyList() : prior.linkIds));
-            if (rebuild && notebookList != null) renderNotebookList();
+            if (rebuild && notebookList != null) {
+                renderNotebookList();
+            } else {
+                Button row = noteRows.get(activeNoteId);
+                if (row != null) {
+                    row.setText(text.isEmpty() ? getString(R.string.notes_empty_note)
+                            : text.replace('\n', ' '));
+                }
+            }
         } catch (IllegalArgumentException tooLarge) {
             if (error != null) error.setText(R.string.notes_note_too_long);
         }
