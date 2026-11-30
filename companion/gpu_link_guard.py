@@ -180,7 +180,7 @@ class GuardState:
         return self.reason
 
     def _salad_hit(self, final: bool = False) -> bool:
-        """Drop the quarantined suffix when the judge flags word salad."""
+        """Word-salad verdict from the optional judge; the quarantined suffix is dropped."""
         try:
             text = self.text
             reason = self._salad.final(text) if final else self._salad.update(text)

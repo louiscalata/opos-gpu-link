@@ -33,7 +33,6 @@ from pathlib import Path
 from typing import TypeVar
 
 import gpu_link_discover
-from gpu_link_paths import data_dir as _default_data_dir
 from gpu_link_worker import (
     AnswerWorker,
     GuardRetryBudget,
@@ -68,7 +67,6 @@ FORBIDDEN_PC_PORTS = {
 SERIAL = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
 PORT = re.compile(r"[1-9][0-9]{0,4}\Z")
 DEFAULT_SERVER = "http://127.0.0.1:1235/v1/chat/completions"
-ADB_UNAVAILABLE = "adb is unavailable; install or select Android platform tools"
 
 # Android's H5 + S5 + B5 sizes and optical values. Positive Tk font sizes are
 # points; on macOS, 1 pt is roughly 1 px. Tk does not render tracking, so the
@@ -421,7 +419,7 @@ def authorized_devices(adb: str, runner=subprocess.run) -> list[tuple[str, bool]
         result = runner([adb, "devices", "-l"], stdout=subprocess.PIPE,
                         stderr=subprocess.PIPE, timeout=5, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise CompanionError(ADB_UNAVAILABLE) from error
+        raise CompanionError("adb is unavailable; install or select Android platform tools") from error
     if result.returncode != 0:
         raise CompanionError("adb could not list phones; check Android platform tools")
     found = []
@@ -2029,7 +2027,7 @@ class Companion:
                     runtime.listen(runtime_event)
                 enabled = advertise() if extra_models else False
                 if stop.is_set() or self.generation != generation:
-                    return
+                    return  # stopped while advertising: start no lanes, enter no reactor
                 if enabled:
                     if not hasattr(self, "extra_checked"):
                         self.extra_checked, self.extra_checked_lock = set(), threading.Lock()
@@ -2283,7 +2281,7 @@ class Companion:
     def _retry_app_control(self) -> None:
         """Retry a failed key delivery off the UI thread while this connection stays online.
 
-        Each attempt uses its own link object so it never shares signing state with the answer
+        Each attempt uses its own PC so it never shares signing state with the answer
         worker. Attempts stop when the session ends; a reconnect delivers afresh.
         """
         thread = self.app_control_thread
@@ -2914,25 +2912,14 @@ def resolve_launch_adb(adb: str, runner=subprocess.run, system=None) -> str:
     run-windows.ps1) used to pass --adb through unchanged, so a PATH or
     Homebrew binary could fail the forward owner check. Detection lives in
     gpu_link_autosetup so the launcher and these entry points share it.
-    Without that module, use the selected executable through PATH or its explicit path.
     """
-    try:
-        import gpu_link_autosetup as setup
-    except ModuleNotFoundError as error:
-        if error.name != "gpu_link_autosetup":
-            raise
-        found = shutil.which(adb)
-        if not found:
-            raise CompanionError(ADB_UNAVAILABLE) from error
-        try:
-            return str(Path(found).resolve())
-        except OSError:
-            return str(Path(found).absolute())
+    import gpu_link_autosetup as setup
+
     try:
         return str(setup.ensure_adb(Path("."), explicit=adb, allow_download=False,
                                     runner=runner, system=system))
     except RuntimeError as error:
-        raise CompanionError(ADB_UNAVAILABLE) from error
+        raise CompanionError("adb is unavailable; install or select Android platform tools") from error
 
 
 def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
@@ -2958,15 +2945,9 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
         finally:
             guard.close()
     if data_dir is None:
-        try:
-            from gpu_link_autosetup import data_dir as default_data_dir
-        except ModuleNotFoundError as error:
-            if error.name != "gpu_link_autosetup":
-                raise
-            data_dir = _default_data_dir(Path(__file__).resolve().parent,
-                                         frozen=bool(getattr(sys, "frozen", False)))
-        else:
-            data_dir = default_data_dir()
+        from gpu_link_autosetup import data_dir as default_data_dir
+
+        data_dir = default_data_dir()
     args.data_dir = Path(data_dir)
     args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
     computer_noun()  # one short local query now, never on the Tk thread or a worker later

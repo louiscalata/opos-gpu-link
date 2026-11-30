@@ -16,7 +16,6 @@ import sys
 import tempfile
 import threading
 import time
-from types import ModuleType
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,9 +29,7 @@ from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, link_
 from opos.ai_answers import AnswerStore  # noqa: E402
 from opos.gpu_link import LinkService  # noqa: E402
 from opos.store import Store  # noqa: E402
-from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes  # noqa: E402
-
-ALREADY_OPEN = "Pairing is already open."
+from tests.gpu_link_fake_pc import REOPEN_NO_CHANGE, Clock, FakePC, RandomBytes  # noqa: E402
 
 TOKEN_RE = re.compile(r'<meta\s+name="opos-token"\s+content="([A-Za-z0-9_-]+)"')  # as AiClient.java
 
@@ -324,25 +321,39 @@ class ActionTests(Base):
         status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
         self.assertEqual((status, data["gpu"]["link"]["enrol"]), (200, "open"))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": ALREADY_OPEN}))
+                         REOPEN_NO_CHANGE)
 
-    def test_reopen_without_refusals_says_pairing_is_already_open(self):
+    def test_reopen_without_refusals_reports_no_change(self):
         api = self.api()
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": ALREADY_OPEN}))
+                         REOPEN_NO_CHANGE)
         state = api.snapshot()["gpu"]["link"]
         self.assertEqual((state["enrol"], state["pc"], state["pending"]), ("open", None, None))
         self.assertEqual(self.pc.enrol().status, 202)
+        self.clock.advance(10)
+        pending = self.link.snapshot()["pending"]
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": ALREADY_OPEN}))
+                         REOPEN_NO_CHANGE)
         state = api.snapshot()["gpu"]["link"]
-        self.assertEqual((state["enrol"], state["pending"]["code"]), ("open", self.pc.code))
+        self.assertEqual((state["enrol"], state["pending"]), ("open", pending))
+
+    def test_reopen_clears_a_refusal_without_extending_a_waiting_request(self):
+        api = self.api()
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.assertTrue(self.link.deny(self.pc.code))
+        self.clock.advance(61)
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.clock.advance(10)
+        pending = self.link.snapshot()["pending"]
+        status, data = api.post({"action": "reopen"})
+        self.assertEqual((status, data["gpu"]["link"]["pending"]), (200, pending))
+        self.assertEqual(api.post({"action": "reopen"}), REOPEN_NO_CHANGE)
 
     def test_reopen_clears_an_expired_pending_refusal(self):
         api = self.api()
         self.assertEqual(self.pc.enrol().status, 202)
         self.clock.advance(60)
-        status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
+        status, data = api.post({"action": "reopen"})
         self.assertEqual((status, data["gpu"]["link"]["pending"], data["gpu"]["link"]["enrol"]),
                          (200, None, "open"))
         for _ in range(2):
@@ -361,15 +372,10 @@ class ActionTests(Base):
 
 class AiPageReopenTests(Base):
     def host_page(self):
-        names = ("ai_model_pool", "appdoc", "apps", "assist", "muse")
-        stubs = {f"opos.{name}": ModuleType(f"opos.{name}") for name in names}
-        stubs["opos.apps"].App = lambda *args: object()
-        stubs["opos.apps"].register = lambda app: app
-        spec = importlib.util.spec_from_file_location(
-            "opos._ai_page_reopen_test", Path(__file__).resolve().parents[1] / "src" / "opos" / "ai_page.py")
+        spec = importlib.util.find_spec("opos.ai_page")
         page = importlib.util.module_from_spec(spec)
-        with mock.patch.dict(sys.modules, stubs), \
-                mock.patch.dict(vars(opos), {name: stubs[f"opos.{name}"] for name in names}):
+        with mock.patch.multiple(opos, create=True, ai_model_pool=None, appdoc=None,
+                                 apps=mock.Mock(), assist=None, muse=None):
             spec.loader.exec_module(page)
         return page
 
@@ -379,12 +385,12 @@ class AiPageReopenTests(Base):
                 mock.patch.object(page, "snapshot", side_effect=self.link.snapshot):
             challenge = self.link.snapshot()["control"]["challenge"]
             self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
-                             (400, {"error": ALREADY_OPEN}))
+                             REOPEN_NO_CHANGE)
             self.assertNotEqual(self.link.snapshot()["control"]["challenge"], challenge)
             self.assertEqual(self.pc.enrol().status, 202)
             pending = self.link.snapshot()["pending"]
             self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
-                             (400, {"error": ALREADY_OPEN}))
+                             REOPEN_NO_CHANGE)
             self.assertEqual(self.link.snapshot()["pending"], pending)
             for attempt in range(3):
                 if attempt:
@@ -394,6 +400,7 @@ class AiPageReopenTests(Base):
             self.assertEqual(self.link.snapshot()["enrol"], "closed")
             status, data = page.post({"action": "reopen", "proof": self.proof("reopen")})
             self.assertEqual((status, data["enrol"]), (200, "open"))
+
 
 class PhoneLaneTests(Base):
     def test_stop_before_or_during_connect_sends_no_request(self):

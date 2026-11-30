@@ -494,7 +494,7 @@ class LinkService:
         return self._model_reply(route[1], headers.get("Range"))
 
     def _app_control(self) -> Reply:
-        """Hand the launcher control key to the signed PC, at most 6 times a minute."""
+        """Hand the control key to the signed computer, at most 6 times a minute."""
         if not self._token("app_control", 6, 60.0):
             return _error(429, "rate")
         try:

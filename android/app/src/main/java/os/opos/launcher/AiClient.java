@@ -24,10 +24,12 @@ final class AiClient {
 
     static final class ApiException extends IOException {
         final int status;
+        final String code;
 
-        ApiException(int status, String message) {
+        ApiException(int status, String message, String code) {
             super(message);
             this.status = status;
+            this.code = code;
         }
     }
 
@@ -84,12 +86,15 @@ final class AiClient {
             String response = read(stream);
             if (status != 200) {
                 String message = "The phone could not complete that action.";
+                String code = "";
                 try {
-                    message = new JSONObject(response).optString("error", message);
+                    JSONObject problem = new JSONObject(response);
+                    message = problem.optString("error", message);
+                    code = problem.optString("code", "");
                 } catch (JSONException ignored) {
                     // Status, not an arbitrary HTML error page, decides the result.
                 }
-                throw new ApiException(status, message);
+                throw new ApiException(status, message, code);
             }
             return response;
         } finally {

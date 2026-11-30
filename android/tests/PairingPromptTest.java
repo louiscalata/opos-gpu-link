@@ -20,6 +20,11 @@ public final class PairingPromptTest {
         check(!PairingPrompt.oldRequest(AppControl.REFUSAL));
         check(!PairingPrompt.oldRequest("Allow or forget a computer in the OPOS app."));
         check(!PairingPrompt.oldRequest(AppControl.STALE));
+        equal(R.string.pairing_reopen_no_change,
+                PairingPrompt.actionRefusalResource("reopen", "pairing_reopen_no_change"));
+        equal(0, PairingPrompt.actionRefusalResource("forget", "pairing_reopen_no_change"));
+        equal(0, PairingPrompt.actionRefusalResource("reopen", ""));
+        equal(0, PairingPrompt.actionRefusalResource("reopen", "unknown_error"));
         check(PairingPrompt.newRequest(false, "738 414", "738 414", 60, 59));
         check(PairingPrompt.newRequest(true, "738 414", "111 222", 60, 59));
         check(PairingPrompt.newRequest(true, "738 414", "738 414", 20, 60));

@@ -82,11 +82,10 @@ model, and only answers of 1,000 characters or more are judged. It turns on by
 itself when both of these are present:
 `runtime/salad/SmolLM2-135M-Instruct-Q8_0.gguf` (from
 [bartowski/SmolLM2-135M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF),
-revision `09816acd`, Apache-2.0; size and SHA-256
+revision `09816acd`, Apache-2.0; size and sha256
 `5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83` are checked
-when the companion first looks for the judge) and `llama-perplexity` from the
-llama.cpp runtime. The judge runs on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`),
-so the answer model keeps the GPU.
+once at start) and `llama-perplexity` from the llama.cpp runtime. The judge runs
+on the CPU (`OPOS_GPU_LINK_SALAD_NGL=0`), so the answer model keeps the GPU.
 `OPOS_GPU_LINK_SALAD=0` turns it off; `OPOS_GPU_LINK_SALAD_BIN` and
 `OPOS_GPU_LINK_SALAD_MODEL` override the files, and setting them to an empty
 value keeps it off.

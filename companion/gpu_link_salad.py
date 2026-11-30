@@ -1,4 +1,4 @@
-"""Word-salad detector for GPU Link answers in the companion and validator.
+"""Optional word-salad detector for GPU Link answers (companion / validator only).
 
 The cheap guards in gpu_link_guard catch repeated characters, n-gram loops and
 encoding junk.  They cannot see *fluent-looking nonsense* (shuffled or
@@ -13,7 +13,7 @@ Reason code: ``word_salad``.  Disabled with OPOS_GPU_LINK_SALAD=0, and silently
 inactive (never an error, never a false alarm) when the binary/model are absent.
 
 On by default when the pinned judge model is in ``runtime/salad/`` next to this file
-(SHA-256 checked once per process) and ``llama-perplexity`` is in ``runtime/``; the env vars
+(sha256 checked once per process) and ``llama-perplexity`` is in ``runtime/``; the env vars
 OPOS_GPU_LINK_SALAD_BIN / OPOS_GPU_LINK_SALAD_MODEL still override both.  The judge
 runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0), so it never competes with the
 answer model for the GPU.
@@ -29,7 +29,7 @@ RATIO_THRESHOLD = float(os.environ.get("OPOS_GPU_LINK_SALAD_RATIO", "10"))
 MIN_TAIL_PPL = 60.0       # tail must also be absolutely unpredictable
 _PPL_RE = re.compile(r"Final estimate: PPL = ([0-9.]+)")
 # Pinned judge: bartowski/SmolLM2-135M-Instruct-GGUF, revision 09816acd5d99df7be770d85ea30822623dab342c
-# (HuggingFaceTB/SmolLM2-135M-Instruct, Apache-2.0). The SHA-256 is the Hugging Face LFS oid.
+# (HuggingFaceTB/SmolLM2-135M-Instruct, Apache-2.0). The sha256 is the Hugging Face LFS oid.
 PINNED_MODEL = "SmolLM2-135M-Instruct-Q8_0.gguf"
 PINNED_SIZE = 144811360
 PINNED_SHA256 = "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83"
@@ -59,7 +59,7 @@ def _find_binary(runtime_dir):
 
 
 def _pinned_model(runtime_dir):
-    """The pinned judge model under runtime_dir/salad, only if its size and SHA-256 match."""
+    """The pinned judge model under runtime_dir/salad, only if its size and sha256 match."""
     path = os.path.join(runtime_dir, "salad", PINNED_MODEL)
     try:
         if os.path.getsize(path) != PINNED_SIZE:

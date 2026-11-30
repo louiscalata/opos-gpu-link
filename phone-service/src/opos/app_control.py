@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Launcher control key C: proof that a pairing action came from the OPOS app after a tap.
+"""Control key C for proofs on OPOS app pairing actions.
 
 The host keeps one 32-byte key in ``app-control.json`` = ``{"key": hex, "issued": bool}``,
 mode 0600 and written durably. C is bound to the current pairing: whenever the paired computer
@@ -191,3 +191,10 @@ class AppControl:
             self._store.write_json(FILE, {"key": self._key.hex(), "issued": True}, durable=True)
             self._issued = True
         return self._key.hex()
+
+
+def reopen_no_change() -> tuple[int, dict[str, str]]:
+    return 400, {
+        "error": "There are no pairing refusals to clear.",
+        "code": "pairing_reopen_no_change",
+    }

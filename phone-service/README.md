@@ -13,7 +13,7 @@ python3 -B run_link.py --label "My phone"
 It starts two loopback servers and stops both on Ctrl-C:
 
 - `127.0.0.1:8767`, which the computer companion reaches through the USB forward.
-- `127.0.0.1:8765`, the app API the Android app reads (`GET /ai` for the session token, `GET` and `POST /api/ai`).
+- `127.0.0.1:8765`, the app API the Android app reads (`GET /ai` for the page token, `GET` and `POST /api/ai`).
 
 Pairing and answers are stored in `~/.local/state/opos`, or `$XDG_STATE_HOME/opos` when set. `--state-dir DIR` uses `DIR/opos`. Options: `--port`, `--app-port`, `--no-app-api`, `--label`, `--model FILE.gguf` (a model file the computer may copy) and `--state-dir`.
 
@@ -31,11 +31,11 @@ The demo phone's lead card is AceInstruct 1.5B by NVIDIA. Its pool has `m1` Nemo
 
 ## Pairing controls
 
-Once a computer is paired, Allow, Not now (deny), Reopen and Forget need a proof that the request came from the OPOS app after a tap. On first start the service creates a control key in `app-control.json` (mode 0600, next to the pairing file). It is separate from the computer's key and bound to the current pairing: Forget, or Allow saving a different computer, replaces it with a new key (written atomically, mode 0600) that has not been handed out yet. A forgotten computer's copy is then useless. The paired computer fetches it over the signed `GET /v1/app-control` route (at most 6 a minute) and installs it in the app. The app then signs each pairing action with it over the challenge in the snapshot (`gpu.link.control`); the challenge changes after every accepted proof. `forget` must name the computer with `expect`. The `control_check` action tests a proof and changes nothing else.
+Once a computer is paired, Allow, Not now (deny), Reopen and Forget need a valid proof made with the control key. On first start the service creates the key in `app-control.json` (mode 0600, next to the pairing file). It is separate from the computer's key and bound to the current pairing: Forget, or Allow saving a different computer, replaces it with a new key (written atomically, mode 0600) that has not been handed out yet. A forgotten computer's copy is then useless. The paired computer fetches it over the signed `GET /v1/app-control` route (at most 6 a minute) and installs it in the app. The app then signs each pairing action with it over the challenge in the snapshot (`gpu.link.control`); the challenge changes after every accepted proof. When proofs are required, `forget` must name the computer with `expect`. With `OPOS_GPU_LINK_APP_CONTROL=off`, `expect` is optional. The `control_check` action tests a proof and changes nothing else.
 
-Reopen succeeds only when there are refusals to clear; otherwise it answers "Pairing is already open."
+A pairing saved before the control key existed keeps working, with no re-pairing. The service creates the control key next to the saved pairing, and the companion delivers it on every connect, so after a new pairing the app gets the new key on that computer's first connect. Until the app has the key, Allow, Not now, Reopen and Forget on the phone are refused while a computer is paired; the app says "Plug the phone into the paired Mac with the companion running, then try again." The same applies when the app still holds a stale key from an earlier pairing. Questions and answers keep working. The app's Info page shows "Pairing controls": "Not set up" while the key is missing or the service refuses it as stale, and "Ready" once a `control_check` succeeds. The row is hidden when the phone service is not reachable, or when the service does not require a proof (an older service or the kill switch).
 
-An existing pairing keeps working after the upgrade, with no re-pairing. The service creates the control key next to the saved pairing, and the companion delivers it on every connect, so after a new pairing the app gets the new key on that computer's first connect. Until the app has the key, Allow, Not now, Reopen and Forget on the phone are refused while a computer is paired; the app says "Plug the phone into the paired Mac with the companion running, then try again." The same applies when the app still holds a stale key from an earlier pairing. Questions and answers keep working. The app's Info page shows "Pairing controls": "Not set up" while the key is missing or the service refuses it as stale, and "Ready" once a `control_check` succeeds. The row is hidden when the phone service is not reachable, or when the service does not require a proof (an older service or the kill switch).
+Reopen clears accumulated pairing refusals. A waiting request keeps its original deadline. If there are no refusals, the API returns HTTP 400 with code `pairing_reopen_no_change`.
 
 The in-phone web page (`src/opos/ai_page.py`) no longer has Allow, Not now, Reopen or Forget buttons. It says "Allow or forget a computer in the OPOS app." instead.
 
@@ -47,24 +47,26 @@ Without a valid proof the other cases are refused with "Allow or forget a comput
 
 Two operator switches, read when the service starts:
 
-- `OPOS_GPU_LINK_APP_CONTROL=off` (any case): emergency switch back to the old behaviour, with no proof needed. The snapshot then says `"required": false`. It logs a warning at start.
+- `OPOS_GPU_LINK_APP_CONTROL=off` (any case): emergency switch that turns off the proof check. The snapshot then says `"required": false`. It logs a warning at start.
 - `OPOS_GPU_LINK_FIRST_PAIR=0`: strict mode. Even the first pairing (Allow, Not now and Reopen) needs a proof, so a fresh phone cannot pair until the app has a key (use the kill switch for that one pairing, or keep the default). Any other value, or no value, keeps the default.
 
-Recovery when the paired computer is gone and the app never got the key (Forget on the phone is then refused):
+Recovery when the app never got the paired computer's key, because the computer is gone or another app paired it (Forget on the phone is then refused):
+
+If another app paired it, remove that app before recovery.
 
 1. Stop the phone service.
 2. Delete `gpu-link-pc.json` and `app-control.json` from its state directory (`~/.local/state/opos`, `$XDG_STATE_HOME/opos`, or `DIR/opos` with `--state-dir DIR`).
-3. Start the service again. It creates a new control key.
-4. Pair the new computer. With no computer paired, Allow works without a key; the new computer's companion then gives the app its key.
+3. Start the service again. It creates a new control key. In strict mode, start it with `OPOS_GPU_LINK_APP_CONTROL=off` for this pairing.
+4. Pair your computer immediately. In default mode, Allow works without a key; your computer's companion then gives the app the new key. If you used the override, restart without it after pairing.
 
-Or start the service once with `OPOS_GPU_LINK_APP_CONTROL=off`, Forget or pair on the phone, and restart without it.
+Or start the service once with `OPOS_GPU_LINK_APP_CONTROL=off`, Forget on the phone, pair your computer, then restart without it. While `OPOS_GPU_LINK_APP_CONTROL=off` is set, the page token alone can control pairing.
 
-What this protects: once a computer is paired, another app on the phone can no longer allow its own computer, deny or reopen pairing, or forget the paired computer. It can read the pairing code, but that is not enough.
+What this protects with the proof check on: once a computer is paired, another app on the phone can no longer allow its own computer, deny or reopen pairing, or forget the paired computer. It can read the pairing code, but that is not enough.
 
-Still open:
+Known limits, by design:
 
-- While no computer is paired (a fresh phone, or after Forget), any app on the phone can enrol and approve its own computer, as before this change. `OPOS_GPU_LINK_FIRST_PAIR=0` closes this at the cost of the easy first pairing.
-- Any app on the phone can fetch the page token from `GET /ai`. With it, the app can read questions and answers, ask, stop and retry. A separate app token derived from the control key is planned.
+- First pairing needs no proof. The app gets its key only from a paired computer, so while no computer is paired (a fresh phone, or after Forget) it has nothing to sign with, and any app on the phone can enrol and approve its own computer. That computer is then protected like any other and the OPOS app never gets its key, so Forget is refused and your own computer cannot pair until the recovery above. Until then that computer receives the questions sent to it and their answers. `OPOS_GPU_LINK_FIRST_PAIR=0` requires a proof for the first pairing too, at the cost of easy setup.
+- `GET /ai` shows the page token, which is how the OPOS app gets it. Any app on the phone can fetch it the same way and then read questions and answers, ask, stop and retry. Once a computer is paired, the token alone cannot allow, deny, reopen or forget, unless `OPOS_GPU_LINK_APP_CONTROL=off`.
 
 ## What's inside
 

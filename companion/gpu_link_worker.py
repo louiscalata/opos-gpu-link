@@ -20,10 +20,10 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 import gpu_link_salad
 from gpu_link_guard import GuardState
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from opos import gpu_link_proto as proto
 
 GUARD_RETRY_TEMPERATURE = 0.4

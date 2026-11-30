@@ -16,7 +16,7 @@ import urllib.request
 from copy import deepcopy
 from typing import Any
 
-from opos import ai_answers, ai_model_pool, ai_stream_budget, appdoc, apps, assist, muse
+from opos import ai_answers, ai_model_pool, ai_stream_budget, app_control, appdoc, apps, assist, muse
 from opos.decode_gate import DecodeGate, set_cancel_flags
 
 try:
@@ -771,8 +771,8 @@ def post(data: Any) -> tuple[int, dict]:
                             if link.snapshot()["pc"] is None
                             else "That is a different computer now."
                         )
-                elif getattr(link, action)() is False:
-                    raise ValueError("Pairing is already open.")
+                elif link.reopen() is False:
+                    return app_control.reopen_no_change()
             else:
                 raise ValueError("Choose an AI mode action.")
             return 200, snapshot()

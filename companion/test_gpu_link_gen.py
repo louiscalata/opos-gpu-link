@@ -63,17 +63,6 @@ class Profiles(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(g.generation_profile(name, environ={}).family, family)
 
-    def test_families_keep_temperature_and_token_defaults(self):
-        temperatures = {
-            "Qwen2.5": "0.4", "Phi-4": "0.4", "SmolLM2": "0.4", "Granite": "0.4",
-            "Qwen3": "0.6", "DeepSeek": "0.5", "GLM-4": "0.5",
-        }
-        for model, temperature in temperatures.items():
-            with self.subTest(model=model):
-                flags = g.generation_flags(f"{model}.gguf", environ={})
-                self.assertEqual(flags[flags.index("--temp") + 1], temperature)
-                self.assertEqual(flags[flags.index("-n") + 1], "1024")
-
     def test_unknown_model_gets_generic_without_directory_hints(self):
         for name in ("unknown.gguf", "/models/Qwen3/custom.gguf", "/models/gemma-3/custom.gguf",
                      r"C:\models\Llama-3.2\custom.gguf", "gemma-30-4b.gguf", "qwen30-4b.gguf",

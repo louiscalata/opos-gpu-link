@@ -41,5 +41,6 @@ final class R {
         static final int heat_description = 32;
         static final int notes_empty_hint = 33;
         static final int save_to_notes = 34;
+        static final int pairing_reopen_no_change = 35;
     }
 }

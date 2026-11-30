@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""SEC-01: pairing actions need a proof from the OPOS app made with the launcher control key."""
+"""SEC-01: pairing actions need a proof from the OPOS app made with the control key."""
 
 from __future__ import annotations
 
@@ -25,9 +25,7 @@ from opos.app_control import REFUSAL, STALE, AppControl
 from opos.gpu_link import LinkService
 from opos.store import Store
 
-from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
-
-ALREADY_OPEN = "Pairing is already open."
+from tests.gpu_link_fake_pc import REOPEN_NO_CHANGE, Clock, FakePC, RandomBytes
 
 VECTOR_KEY = bytes(range(32))
 
@@ -344,7 +342,19 @@ class ActionTests(Base):
         # Paired: Reopen needs a proof again.
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": ALREADY_OPEN}))
+                         REOPEN_NO_CHANGE)
+
+    def test_three_expired_requests_close_pairing_and_reopen_needs_no_proof(self):
+        api = self.api()
+        for _ in range(3):
+            self.assertEqual(self.pc.enrol().status, 202)
+            self.clock.advance(61)  # the request waits 60 seconds, and this is past the enrol rate limit
+        self.assertEqual(self.pc.enrol().status, 403)
+        self.assertEqual(self.link.snapshot()["enrol"], "closed")
+        self.assertEqual(api.post({"action": "reopen"})[0], 200)
+        self.clock.advance(61)
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.assertEqual(api.post({"action": "allow", "code": self.pc.code})[0], 200)
 
     def test_strict_first_pair_refuses_a_proofless_reopen(self):
         self.link = self.service(strict_first_pair=True)
@@ -352,7 +362,7 @@ class ActionTests(Base):
         api = self.api()
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": ALREADY_OPEN}))
+                         REOPEN_NO_CHANGE)
 
     def test_forget_makes_a_new_key_and_the_old_one_is_refused(self):
         api = self.api()
@@ -408,7 +418,7 @@ class ActionTests(Base):
 
     def test_sec01_token_and_visible_code_cannot_approve_over_http(self):
         """Another phone app can fetch the page token and read the code; in strict mode that is not
-        enough to allow. (By default the first pairing needs no proof: the documented residual risk.)"""
+        enough to allow. (By default the first pairing needs no proof, by design.)"""
         self.link = self.service(strict_first_pair=True)
         self.pc.link = self.link
         server = link_api.AppServer(self.api(), port=0)
@@ -467,6 +477,102 @@ class ActionTests(Base):
                 self.assertEqual((status, json.loads(raw)), (400, {"error": REFUSAL}))
         self.assertEqual(self.link.snapshot()["pc"]["id"], ident)
 
+    def pair_from_another_app(self, api):
+        other = FakePC(self.link, key=b"A" * 32, label="Other Mac")
+        self.assertEqual(other.enrol().status, 202)
+        code = api.snapshot()["gpu"]["link"]["pending"]["code"]
+        status, data = api.post({"action": "allow", "code": code})
+        self.assertEqual((status, data["gpu"]["link"]["pc"]["label"]), (200, other.label))
+        return data["gpu"]["link"]["pc"]["id"], other
+
+    def delete_state_files(self):
+        self.link.close()
+        (self.root / "state" / "gpu-link-pc.json").unlink()
+        self.file.unlink()
+
+    def test_first_pairing_by_another_app_locks_the_owner_out(self):
+        api = self.api()
+        ident, other = self.pair_from_another_app(api)
+        self.assertEqual(self.pc.enrol().status, 409)
+        for body in ({"action": "forget", "expect": ident}, {"action": "reopen"}):
+            with self.subTest(body=body):
+                self.assertEqual(api.post(body), (400, {"error": REFUSAL}))
+        self.assertEqual(api.snapshot()["gpu"]["link"]["pc"]["id"], ident)
+        self.assertEqual(other.hello().status, 200)
+        self.assertEqual(other.status("ready").status, 200)
+        model = {"id": "other-model", "label": "Other model", "maker": "Other", "gpu": None}
+        self.assertEqual(other.advertise([model]).status, 200)
+        self.assertEqual(other.lane_status("g1", "ready").status, 200)
+        self.assertEqual(api.post({"action": "ask", "question": "Why?", "panes": ["g1"]})[0], 200)
+        work = other.data(other.lane_work("g1"))
+        self.assertEqual(work["question"], "Why?")
+        self.assertEqual(other.text(work["lease"], 0, "Because.", done=True, finish="stop").status, 200)
+        self.assertEqual(api.snapshot()["models"][0]["answer"]["text"], "Because.")
+
+    def test_owner_recovers_from_another_apps_pairing_by_deleting_the_state_files(self):
+        api = self.api()
+        self.pair_from_another_app(api)
+        self.delete_state_files()
+        self.link = self.service()
+        self.pc.link = self.link
+        self.assertEqual(self.pc.hello().status, 200)
+        self.assertEqual(self.pc.enrol().status, 202)
+        status, data = api.post({"action": "allow", "code": self.pc.code})
+        self.assertEqual((status, data["gpu"]["link"]["pc"]["label"]), (200, self.pc.label))
+
+    def test_another_app_can_pair_again_after_state_file_recovery(self):
+        api = self.api()
+        _, other = self.pair_from_another_app(api)
+        self.delete_state_files()
+        self.link = self.service()
+        other.link = self.link
+        self.pc.link = self.link
+        self.assertEqual(other.hello().status, 200)
+        self.assertEqual(other.enrol().status, 202)
+        self.assertEqual(api.post({"action": "allow", "code": other.code})[0], 200)
+        self.assertEqual(self.pc.enrol().status, 409)
+
+    def test_strict_state_file_recovery_needs_a_temporary_override(self):
+        api = self.api()
+        self.pair_from_another_app(api)
+        self.delete_state_files()
+        self.link = self.service(strict_first_pair=True)
+        self.pc.link = self.link
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.assertEqual(api.post({"action": "allow", "code": self.pc.code}), (400, {"error": REFUSAL}))
+        self.link.close()
+        self.link = self.service(strict_first_pair=True, app_control_required=False)
+        self.pc.link = self.link
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.assertEqual(api.post({"action": "allow", "code": self.pc.code})[0], 200)
+        self.link.close()
+        self.link = self.service(strict_first_pair=True)
+        self.pc.link = self.link
+        ident = self.link.snapshot()["pc"]["id"]
+        self.assertEqual(api.post({"action": "forget", "expect": ident}), (400, {"error": REFUSAL}))
+        self.assertEqual(self.pc.hello().status, 200)
+        self.assertEqual(json.loads(self.pc.request("GET", "/v1/app-control").body), {"key": self.saved()["key"]})
+        self.assertEqual(api.post({"action": "forget", "expect": ident,
+                                   "proof": self.proof("forget", ident)})[0], 200)
+
+    def test_owner_recovers_from_another_apps_pairing_with_the_kill_switch(self):
+        api = self.api()
+        ident, _ = self.pair_from_another_app(api)
+        self.link.close()
+        self.link = self.service(app_control_required=False)
+        self.assertEqual(api.post({"action": "forget", "expect": ident})[0], 200)
+        self.pc.link = self.link
+        self.assertEqual(self.pc.hello().status, 200)
+        self.assertEqual(self.pc.enrol().status, 202)
+        status, data = api.post({"action": "allow", "code": self.pc.code})
+        self.assertEqual((status, data["gpu"]["link"]["pc"]["label"]), (200, self.pc.label))
+        self.link.close()
+        self.link = self.service()
+        self.pc.link = self.link
+        self.assertEqual(self.link.snapshot()["pc"]["label"], self.pc.label)
+        owner = data["gpu"]["link"]["pc"]["id"]
+        self.assertEqual(api.post({"action": "forget", "expect": owner}), (400, {"error": REFUSAL}))
+
     def test_valid_proofs_pair_deny_reopen_and_forget(self):
         api = self.api()
         ident = self.pair(api)
@@ -519,7 +625,7 @@ class ActionTests(Base):
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": STALE}))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": ALREADY_OPEN}))
+                         REOPEN_NO_CHANGE)
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": REFUSAL}))
 
