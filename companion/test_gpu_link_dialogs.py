@@ -42,15 +42,27 @@ class DialogTests(unittest.TestCase):
         for button in buttons:
             self.assertEqual({key: button.options[key] for key in expected}, expected)
 
-    def app(self, root, tk, now, args=None, attached=None):
+    def app(self, root, tk, now, args=None, attached=None, *, real_probe=False):
+        def dialog_probe(lifetime, probe, completed, **_):
+            try:
+                result = probe()
+            except Exception as error:
+                lifetime.error = error
+                lifetime.close()
+            else:
+                completed(result)
+
         app = SimpleNamespace(
             headless=False, running=True, root=root, tk=tk,
             args=args or SimpleNamespace(), clock=lambda: now[0], dialog_probes=[],
             dialog_probes_lock=threading.Lock(), connect_thread=None, detached_polls=0,
-            final_check_polls=None,
+            detached_polls_at_final_check=None,
             link_present=lambda: attached[0] if attached else True,
-            _dialog_probe=lambda lifetime, probe, completed, **_: completed(probe()),
+            _dialog_probe=dialog_probe,
         )
+        if real_probe:
+            app.dialog_probes_lock = threading.Lock()
+            app._dialog_probe = link.Companion._dialog_probe.__get__(app)
         app._wait_connect_dialog = link.Companion._wait_connect_dialog.__get__(app)
         return app
 
@@ -223,8 +235,7 @@ class DialogTests(unittest.TestCase):
             with self.subTest(stale=stale):
                 now = [0.0]
                 tk = FakeTk()
-                app = self.app(SimpleNamespace(), tk, now)
-                app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+                app = self.app(SimpleNamespace(), tk, now, real_probe=True)
                 started, release = threading.Event(), threading.Event()
 
                 def periodic_check():
@@ -356,9 +367,10 @@ class DialogTests(unittest.TestCase):
         root.wait_window = wait_window
         with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
                 patch.object(link, "computer_noun", return_value="MacBook"), \
-                patch.object(link.proto, "code", return_value="123456"):
-            self.assertFalse(link.Companion.wait_for_phone_allow(
-                self.app(root, tk, now), SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
+                patch.object(link.proto, "code", return_value="123456"), \
+                self.assertRaises(link.PairingDismissed):
+            link.Companion.wait_for_phone_allow(
+                self.app(root, tk, now), SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
 
     def test_pairing_retries_when_link_cannot_be_verified(self):
         for phone_approved in (False, True):
@@ -517,8 +529,9 @@ class DialogTests(unittest.TestCase):
                 with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
                         patch.object(link.proto, "code", return_value="123456"), \
                         patch.object(link, "authenticated_idle", return_value=False):
-                    self.assertFalse(link.Companion.wait_for_phone_allow(
-                        app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
+                    with self.assertRaises(link.PairingDismissed):
+                        link.Companion.wait_for_phone_allow(
+                            app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
 
     def test_dismissal_while_failing_pairing_probe_runs_stays_dismissed(self):
         tk = FakeTk()
@@ -546,21 +559,21 @@ class DialogTests(unittest.TestCase):
                 release.set()
                 worker.join(2)
             self.assertFalse(worker.is_alive())
-            self.assertIsNone(app.connect_dialog.error)
+            self.assertIsInstance(app.connect_dialog.error, link.PairingDismissed)
 
         app.root.wait_window = wait_window
         with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
                 patch.object(link.proto, "code", return_value="123456"), \
                 patch.object(link, "authenticated_idle", side_effect=authenticate):
-            self.assertFalse(link.Companion.wait_for_phone_allow(
-                app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
+            with self.assertRaises(link.PairingDismissed):
+                link.Companion.wait_for_phone_allow(
+                    app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
 
     def test_slow_pairing_probe_that_finds_approval_after_expiry_pairs(self):
         now = [0.0]
         tk = FakeTk()
         started, release = threading.Event(), threading.Event()
-        app = self.app(SimpleNamespace(), tk, now)
-        app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+        app = self.app(SimpleNamespace(), tk, now, real_probe=True)
 
         def authenticate(_pc):
             started.set()
@@ -632,6 +645,7 @@ class DialogTests(unittest.TestCase):
                 app = self.app(SimpleNamespace(wait_window=wait_window), tk, now, attached=attached)
                 with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
                         patch.object(link.proto, "code", return_value="123456"), \
+                        patch.object(app, "link_present", wraps=app.link_present) as present, \
                         patch.object(link, "authenticated_idle", side_effect=authenticate) as idle:
                     if drops_usb:
                         with self.assertRaises(link.RetryLater) as error:
@@ -642,13 +656,13 @@ class DialogTests(unittest.TestCase):
                         self.assertTrue(link.Companion.wait_for_phone_allow(
                             app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
                 self.assertEqual(idle.call_count, 2)
+                self.assertEqual(present.call_count, 3)
 
     def test_pending_permission_check_ignores_repeat_allow_and_can_be_cancelled(self):
         now = [0.0]
         tk = FakeTk()
         started, release = threading.Event(), threading.Event()
-        app = self.app(SimpleNamespace(), tk, now)
-        app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+        app = self.app(SimpleNamespace(), tk, now, real_probe=True)
 
         def attached():
             started.set()
@@ -695,8 +709,7 @@ class DialogTests(unittest.TestCase):
     def test_permission_probe_error_closes_dialog_and_reaches_caller(self):
         now = [0.0]
         tk = FakeTk()
-        app = self.app(SimpleNamespace(), tk, now)
-        app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+        app = self.app(SimpleNamespace(), tk, now, real_probe=True)
 
         class JoinedThread(threading.Thread):
             def start(self):

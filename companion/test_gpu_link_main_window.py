@@ -413,6 +413,7 @@ class MainWindowTests(unittest.TestCase):
     def test_stop_waits_for_pairing_probe_before_removing_the_forward(self):
         app, root, _ = self.window_app()
         app.tk = DialogTk()
+        app.bridge.port = 18767
         entered, release = threading.Event(), threading.Event()
         pc = SimpleNamespace(label="fixture", key=b"x" * link.proto.KEY_BYTES)
 
@@ -434,7 +435,8 @@ class MainWindowTests(unittest.TestCase):
         with patch.object(link, "_dialog_fonts", return_value=FONTS), \
                 patch.object(app, "link_present", side_effect=check_usb), \
                 patch.object(link, "authenticated_idle") as authenticate, \
-                patch.object(app.bridge, "remove_own_forward") as remove, \
+                patch.object(app.bridge, "_listed", return_value=True), \
+                patch.object(app.bridge, "call") as remove, \
                 patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
                     lambda: app.wait_for_phone_allow(pc, app.clock() + 60))):
             app._start_window_connect(False)
@@ -446,7 +448,8 @@ class MainWindowTests(unittest.TestCase):
                 if app.window_stop_thread is not None:
                     app.window_stop_thread.join(2)
             authenticate.assert_not_called()
-            remove.assert_called_once_with()
+            remove.assert_called_once_with("-s", "fixture", "forward", "--remove", "tcp:18767")
+            self.assertIsNone(app.bridge.port)
         app._finish_window_stop()
         self.assertEqual(app.status.get(), "Stopped.")
 
@@ -652,7 +655,7 @@ class MainWindowTests(unittest.TestCase):
         final_check, release = threading.Event(), threading.Event()
 
         def connect(_forward_ok, on_window):
-            app.final_check_polls = app.detached_polls
+            app.detached_polls_at_final_check = app.detached_polls
             final_check.set()
             release.wait(2)
             raise link.CompanionError(link.PAIRING_EXPIRED)

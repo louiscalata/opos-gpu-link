@@ -641,7 +641,7 @@ assert callable(worker.gpu_link_salad.default_judge)
 
             def link_present():
                 links.append(now[0])
-                return not (approved_late and len(links) == 4)
+                return not (approved_late and len(links) == 3)
 
             def signed_status(pc):
                 nonlocal checks
@@ -659,7 +659,7 @@ assert callable(worker.gpu_link_salad.default_judge)
                 else:
                     self.assertFalse(app.wait_for_phone_allow(pc, 160.0))
             self.assertEqual(idle.call_count, 2)
-            self.assertEqual(links, [100.0, 160.0, 160.0, 160.0])
+            self.assertEqual(links, [100.0, 160.0, 160.0])
 
     def test_headless_phone_allow_checks_once_after_deadline(self):
         self.check_headless_allow_after_deadline(approved_late=False)
@@ -684,18 +684,51 @@ assert callable(worker.gpu_link_salad.default_judge)
             self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
 
     def test_stop_during_first_pair_does_not_start_worker_or_save_key(self):
+        for step in ("enrolment", "approval"):
+            with self.subTest(step=step):
+                self.check_headless_stop_during_first_pair_setup(step)
+
+    def check_headless_stop_during_first_pair_setup(self, step):
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()
             fake.state = "device"
             fake.assigned = [18767]
             app = app_fixture(directory, fake, [100.0])
-            app.wait_for_phone_allow = lambda pc, deadline: (app.stop() or True)
+            first_pair = step in ("enrolment", "approval")
+            if not first_pair:
+                app.keys.save_first_allow(bytes(range(32)))
+
+            def adb(command, **kwargs):
+                result = fake(command, **kwargs)
+                if step == "forward" and command[1:4] == ["-s", "PHONE", "forward"]:
+                    app.stop()
+                if step == "enrolment" and command[3:6] == ["shell", "-T", "nc"]:
+                    app.stop()
+                return result
+
+            def authenticated(_pc):
+                if step == "authentication":
+                    app.stop()
+                return not first_pair
+
+            def wait_for_approval(_pc, _deadline):
+                app.stop()
+                return True
+
+            app.bridge.runner = adb
             with patch.object(link, "PC", FakePC), \
-                    patch.object(link, "authenticated_idle", return_value=False):
-                app._connect()
-            self.assertEqual(app.starts, 0)
-            self.assertIsNone(app.keys.load())
+                    patch.object(link, "authenticated_idle", side_effect=authenticated), \
+                    patch.object(app, "wait_for_phone_allow", side_effect=wait_for_approval) as wait:
+                app.run()
+            self.assertEqual(wait.call_count, int(step == "approval"))
             self.assertEqual(fake.forwards, {})
+            self.assertIsNone(app.bridge.port)
+            self.assertIsNone(app.bridge.provisional_port)
+            self.assertTrue(app.cleanup_ok)
+            self.assertEqual(app.starts, 0)
+            if first_pair:
+                self.assertTrue(fake.enrol_sent)
+                self.assertIsNone(app.keys.load())
 
     def check_headless_stop_during_connection_setup(self, step):
         with tempfile.TemporaryDirectory() as directory:
