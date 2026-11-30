@@ -20,7 +20,8 @@ public final class ResolvedCopyWiringTest {
         String render = between(source, "private void renderDeviceBand(",
                 "private void styleDeviceBand(");
         require(render, "deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected, "
-                + "pausedAfterFreshSnapshot, errorState);");
+                + "hasVisibleStreamingPcAnswer(), pausedAfterFreshSnapshot, errorState);");
+        require(source, "return ShownLanes.streaming(shown, answerField(snapshot, shown, \"state\"), displayed);");
         require(render, "setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));");
         require(render, "String description = getString(DeviceLayoutPolicy.description(deviceLinkState), "
                 + "devicePhoneName.getText().toString(), name);");
