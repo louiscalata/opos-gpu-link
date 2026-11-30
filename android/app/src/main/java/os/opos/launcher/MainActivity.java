@@ -1787,42 +1787,6 @@ public final class MainActivity extends Activity {
         return paneView;
     }
 
-    private void watchArticleLabels(LinearLayout card, ScrollView body, TextView answer) {
-        View.OnLayoutChangeListener check = (view, left, top, right, bottom,
-                oldLeft, oldTop, oldRight, oldBottom) ->
-                card.post(() -> ensureArticleMinHeight(card, body, answer));
-        card.addOnLayoutChangeListener(check);
-        for (int i = 0; i < card.getChildCount(); i++) {
-            View child = card.getChildAt(i);
-            if (child != body) child.addOnLayoutChangeListener(check);
-        }
-    }
-
-    private void ensureArticleMinHeight(LinearLayout card, ScrollView body, TextView answer) {
-        if (card.getWidth() <= 0 || card.getLayoutParams() == null) return;
-        int width = card.getWidth() - card.getPaddingLeft() - card.getPaddingRight();
-        int required = card.getPaddingTop() + card.getPaddingBottom()
-                + Math.max(1, answer.getLineHeight());
-        for (int i = 0; i < card.getChildCount(); i++) {
-            View child = card.getChildAt(i);
-            if (child.getVisibility() == View.GONE) continue;
-            ViewGroup.MarginLayoutParams margins =
-                    (ViewGroup.MarginLayoutParams) child.getLayoutParams();
-            required += margins.topMargin + margins.bottomMargin;
-            if (child == body) continue;
-            int childWidth = Math.max(0, width - margins.leftMargin - margins.rightMargin);
-            child.measure(View.MeasureSpec.makeMeasureSpec(childWidth,
-                            View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-            required += child.getMeasuredHeight();
-        }
-        ViewGroup.LayoutParams params = card.getLayoutParams();
-        if (params.height > 0 && params.height < required) {
-            params.height = required;
-            card.setLayoutParams(params);
-        }
-    }
-
     private PaneViews createExtraArticle(String pane) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -1835,17 +1799,6 @@ public final class MainActivity extends Activity {
         card.addView(stateView);
         card.addView(answerView);
         return prepareArticle(pane, card, heading, stateView, answerView);
-    }
-
-    private void updateBodyViewport(ScrollView scroll, TextView answer) {
-        if (scroll.getHeight() <= 0) return;
-        int available = scroll.getHeight() - scroll.getPaddingTop();
-        int viewport = LineSnap.viewportFor(available, Math.max(1, answer.getLineHeight()));
-        int bottom = available - viewport;
-        if (scroll.getPaddingBottom() != bottom) {
-            scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop(),
-                    scroll.getPaddingRight(), bottom);
-        }
     }
 
     private static int[] lineTops(TextView answer) {
