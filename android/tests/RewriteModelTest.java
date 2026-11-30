@@ -1,0 +1,109 @@
+package os.opos.launcher;
+
+import java.io.IOException;
+import java.util.List;
+
+public final class RewriteModelTest {
+    public static void main(String[] args) throws Exception {
+        requestBuilding();
+        chunking();
+        parsingAndPostProcessing();
+        acceptance();
+        System.out.println("RewriteModelTest: OK");
+    }
+
+    private static void requestBuilding() {
+        RewriteRequest tidy = new RewriteRequest(RewriteRequest.Mode.TIDY,
+                RewriteRequest.Shape.STRUCTURED, "Line \"one\"\\path", "Notes");
+        String body = RewriteModel.requestJson(tidy);
+        contains(body, "\"model\":\"AceInstruct 1.5B\"");
+        contains(body, "\"max_tokens\":900");
+        contains(body, "Use Markdown ## headings");
+        contains(body, "Continue this section under the heading: Notes");
+        contains(body, "Line \\\"one\\\"\\\\path");
+        check(tidy.instruction().length() + tidy.chunk.length()
+                + tidy.maxTokens() * RewriteRequest.CHARS_PER_TOKEN
+                <= tidy.contextCharacterBudget());
+        equal(RewriteRequest.CONTEXT_TOKENS, 2048);
+        equal(RewriteRequest.TIDY_SOURCE_CHARS + RewriteRequest.INSTRUCTION_CHARS
+                + RewriteRequest.TIDY_MAX_TOKENS * RewriteRequest.CHARS_PER_TOKEN, 5500);
+        equal(RewriteRequest.SHORTEN_SOURCE_CHARS + RewriteRequest.INSTRUCTION_CHARS
+                + RewriteRequest.SHORTEN_MAX_TOKENS * RewriteRequest.CHARS_PER_TOKEN, 5500);
+        equal(RewriteRequest.MAX_CALLS, 16);
+        equal(10, RewriteModel.estimatedCalls(20_000, RewriteRequest.Mode.SHORTEN));
+        equal(10, RewriteModel.estimatedCalls(20_000, RewriteRequest.Mode.TIDY));
+        for (RewriteRequest.Mode mode : RewriteRequest.Mode.values()) {
+            for (RewriteRequest.Shape shape : RewriteRequest.Shape.values()) {
+                RewriteRequest request = new RewriteRequest(mode, shape, "Source note.", "");
+                String json = RewriteModel.requestJson(request);
+                contains(json, mode == RewriteRequest.Mode.TIDY
+                        ? "Preserve every fact" : "about 40 percent");
+                contains(json, shape == RewriteRequest.Shape.PROSE
+                        ? "plain paragraphs" : "Markdown ## headings");
+                contains(json, "\"max_tokens\":" + request.maxTokens());
+            }
+        }
+    }
+
+    private static void chunking() {
+        String text = "First sentence. Second sentence.\n\nThird paragraph with enough words.";
+        List<String> chunks = RewriteChunker.split(text, 22);
+        equal(text, String.join("", chunks));
+        for (String chunk : chunks) check(!chunk.isEmpty() && chunk.length() <= 22);
+        check(chunks.get(0).endsWith("."));
+        String astral = "1234567\ud83d\ude00tail";
+        List<String> pair = RewriteChunker.split(astral, 8);
+        equal(astral, String.join("", pair));
+        check(!Character.isHighSurrogate(pair.get(0).charAt(pair.get(0).length() - 1)));
+        String fenced = "head\n```txt\n0123456789\n```\nend";
+        List<String> fencedChunks = RewriteChunker.split(fenced, 24);
+        equal(fenced, String.join("", fencedChunks));
+        check(fencedChunks.get(1).contains("```txt\n0123456789\n```"));
+        try {
+            RewriteChunker.split("x", 0);
+            throw new AssertionError("zero limit accepted");
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    private static void parsingAndPostProcessing() throws Exception {
+        equal("A \"quote\"\nand snowman ☃", RewriteModel.parseReply(
+                "{\"choices\":[{\"message\":{\"content\":\"A \\\"quote\\\"\\nand snowman \\u2603\"}}]}"));
+        try {
+            RewriteModel.parseReply("{\"choices\":[]}");
+            throw new AssertionError("missing choice accepted");
+        } catch (IOException expected) { }
+        String source = "Avery might arrive at 6.";
+        equal("Avery might arrive at 6.", RewritePostProcess.clean(
+                "Here is the tidied version:\n```\nAvery might arrive at 6.\n```", source));
+        equal("Here are the 3 actions:\nDone", RewritePostProcess.clean(
+                "Here are the 3 actions:\nDone", "Other"));
+        equal("```\ncode\n```", RewritePostProcess.clean("```\ncode\n```", "```\ncode\n```"));
+    }
+
+    private static void acceptance() throws Exception {
+        String original = "Original text.";
+        String result = RewriteModel.rewrite(original, RewriteRequest.Mode.TIDY,
+                RewriteRequest.Shape.PROSE, body -> {
+                    contains(body, "Original text.");
+                    return RewriteModel.parseReply(
+                            "{\"choices\":[{\"message\":{\"content\":\"Rewritten text.\"}}]}");
+                });
+        equal("Rewritten text.", result);
+        final String[] stored = {original};
+        equal(original, RewritePreview.apply(original, result, false, value -> stored[0] = value));
+        equal(original, stored[0]);
+        equal(original, RewritePreview.apply(original, null, true, value -> stored[0] = value));
+        equal(original, stored[0]);
+        equal(result, RewritePreview.apply(original, result, true, value -> stored[0] = value));
+        equal(result, stored[0]);
+    }
+
+    private static void contains(String whole, String part) {
+        if (!whole.contains(part)) throw new AssertionError("missing " + part + " in " + whole);
+    }
+    private static void check(boolean value) { if (!value) throw new AssertionError(); }
+    private static void equal(Object expected, Object actual) {
+        if (expected == null ? actual != null : !expected.equals(actual))
+            throw new AssertionError("expected " + expected + ", got " + actual);
+    }
+}
