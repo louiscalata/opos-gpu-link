@@ -14,6 +14,10 @@ final class DeviceLayoutPolicy {
 
     private DeviceLayoutPolicy() {}
 
+    static String linkColor(LinkState state, UiPalette palette) {
+        return state == LinkState.ERROR ? palette.error() : palette.ink();
+    }
+
     static int columns(int widthDp, boolean cover, int laneCount) {
         return !cover && widthDp >= TWO_COLUMN_MIN_WIDTH_DP && laneCount > 1 ? 2 : 1;
     }
@@ -78,12 +82,16 @@ final class DeviceLayoutPolicy {
     }
 
     static String phoneName(String configured, String model, String fallback) {
+        String name = configured == null ? ""
+                : configured.replaceAll("^[\\p{Z}\\s]+|[\\p{Z}\\s]+$", "");
+        if (name.replaceAll("[\\p{Z}\\s]+", "").equalsIgnoreCase("GalaxyZFlip6")) {
+            return "Galaxy Z Flip 6";
+        }
+        if (!name.isEmpty() && !"null".equalsIgnoreCase(name)) return name;
         // Samsung's SM-F741 family is the Galaxy Z Flip 6.
         if (model != null && model.trim().regionMatches(true, 0, "SM-F741", 0, 7)) {
             return "Galaxy Z Flip 6";
         }
-        if (configured != null && !configured.trim().isEmpty()
-                && !"null".equalsIgnoreCase(configured.trim())) return configured.trim();
         if (model != null && !model.trim().isEmpty()
                 && !"null".equalsIgnoreCase(model.trim())) return model.trim();
         return fallback;

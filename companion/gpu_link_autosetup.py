@@ -44,7 +44,6 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
 
-FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(__file__).resolve().parent
 RESOURCES = Path(getattr(sys, "_MEIPASS", HERE))  # where PyInstaller unpacks bundled files
 sys.path.insert(0, str(HERE))
@@ -57,6 +56,7 @@ from gpu_link_health import (  # noqa: E402
     Watchdog,
     watchdog_enabled,
 )
+from gpu_link_paths import FROZEN, data_dir as _default_data_dir  # noqa: E402
 
 # We never *launch* on a protected port, nor on 1235 (LM Studio's usual port).
 LAUNCH_FORBIDDEN = frozenset(gpu_link_discover.PROTECTED_PORTS) | {1235, 1237, 41484, 56795, 56740, 24001}
@@ -69,7 +69,7 @@ LLAMA_TAG = pins.LLAMA_TAG
 GITHUB_RELEASE = "https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{name}"
 NO_PHONE_READY = "Models ready. Phone link is off. Press Ctrl-C to stop."
 KEY_ENV = "OPOS_GPU_LINK_SERVER_KEY"
-OFFLINE_ENV = "OPOS_GPU_LINK_OFFLINE"  # 1/true/yes/on: refuse downloads (show-day / --offline)
+OFFLINE_ENV = "OPOS_GPU_LINK_OFFLINE"  # 1/true/yes/on: refuse downloads
 GPU_ENV = "OPOS_GPU_LINK_GPU"  # auto | nvidia | amd | intel | cpu: which GPU vendor to use (hides the others)
 GPU_CHOICES = ("auto", "nvidia", "amd", "intel", "cpu")
 FAKE_DRIVER_ENV = "OPOS_GPU_LINK_FAKE_NVIDIA_DRIVER"  # test hook: pretend nvidia-smi reported this driver version
@@ -120,19 +120,7 @@ def _run(cmd, runner=subprocess.run, timeout=10, env=None):
 
 
 def data_dir() -> Path:
-    """Where downloads and logs live. Next to the script when run from source;
-    in the user's data folder for a bundle (its own folder is temporary)."""
-    env = os.environ.get("OPOS_GPU_LINK_HOME")
-    if env:
-        return Path(env)
-    if not FROZEN:
-        return HERE
-    system = platform.system()
-    if system == "Darwin":
-        return Path.home() / "Library" / "Application Support" / "OPOS GPU Link"
-    if system == "Windows":
-        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "OPOS" / "GPU Link"
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "opos-gpu-link"
+    return _default_data_dir(HERE, frozen=FROZEN)
 
 
 # ---------------------------------------------------------------- GPU ----
@@ -198,7 +186,7 @@ def user_opted_out_of_offline_default(user_argv):
 
 
 def start_script_argv(user_argv):
-    """Flags show-day start scripts prepend. --prefetch stays the at-home fetch path."""
+    """Return the offline flag when the start scripts need to add it."""
     if user_opted_out_of_offline_default(user_argv):
         return []
     return ["--offline"]
@@ -795,11 +783,20 @@ _LFM2_DISPLAY = re.compile(
     r"(?<![a-z0-9])lfm2(?:[-_ ](\d+(?:[._]\d+)?[bm]))?(?![a-z0-9]|\.\d)", re.I)
 
 
+def serving_model_name(name: str) -> str:
+    """The serving model of a fallback label; the rule and its cases are in docs/fallback-labels.tsv."""
+    return name.strip().partition(" (fallback for ")[0]
+
+
 def display_model_label(name: str) -> str:
     """Use the show names for known files; leave every other model alone."""
+    name = name.strip()
     candidate, separator, failed = name.partition(" (fallback for ")
-    if separator and failed.endswith(")"):
-        return f"{display_model_label(candidate)} (fallback for {display_model_label(failed[:-1])})"
+    if separator:
+        shown = display_model_label(candidate)
+        if not failed.endswith(")"):
+            return shown
+        return f"{shown} (fallback for {display_model_label(failed[:-1])})"
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         return "Nemotron 3.5 Bolt"
     lfm = _LFM2_DISPLAY.search(candidate)
@@ -826,7 +823,7 @@ def _fallback_label_part(label: str) -> str:
 
 def display_maker(name: str, maker: str) -> str:
     """Show the agreed maker without changing model selection metadata."""
-    primary = name.split(" (fallback for ", 1)[0]
+    primary = serving_model_name(name)
     shown = display_model_label(primary)
     if shown == "Nemotron 3.5 Bolt":
         return "NVIDIA"
@@ -838,7 +835,7 @@ def display_maker(name: str, maker: str) -> str:
         return "IBM"
     if maker == "Qwen" or maker == "Qwen (Alibaba)":
         return "Qwen (Alibaba)"
-    if maker == "IBM" or "granite" in name.split(" (fallback for ", 1)[0].lower():
+    if maker == "IBM" or "granite" in primary.lower():
         return "IBM"
     return maker
 
@@ -2472,7 +2469,6 @@ def ready_lines(gpu_name, lanes, noun):
             "If a pairing code appears, compare it on both screens and tap Allow on the phone.",
             "Wait until GPU Link says it is ready before asking.",
             "Unplug to pause. Replug while GPU Link is running to reconnect.",
-            "Wireless: coming later.",
             "Press Ctrl-C to stop."]
 
 
@@ -2618,7 +2614,7 @@ def arguments(argv=None):
                    help="pretend this computer has no NVIDIA GPU (tests the AMD/Intel/CPU fallback)")
     p.add_argument("--detect-only", action="store_true", help="print what would be used and exit")
     p.add_argument("--prefetch", action="store_true",
-                   help="download everything needed (runtime, adb, models) and exit; do this at home")
+                   help="download the runtime, adb and models while online, then exit")
     p.add_argument("--selftest", action="store_true", help="print platform/bundle facts and exit; loads nothing")
     p.add_argument("--e2e", action="store_true", help="headless end-to-end check with a fake phone lane")
     p.add_argument("--receipt", type=Path, help="where --e2e writes its JSON receipt")
@@ -2638,10 +2634,10 @@ def arguments(argv=None):
     p.add_argument("--no-download", action="store_true",
                    help="do not download llama.cpp, adb or models; fail if they are missing")
     p.add_argument("--offline", action="store_true",
-                   help="show-day mode: do not use the internet (sets --no-download and "
+                   help="offline mode: do not use the internet (sets --no-download and "
                         "refuses any download path). Frozen one-file apps default to this "
                         "unless --prefetch, --offline, or --no-download is already passed. "
-                        "Use --prefetch at home first")
+                        "Run --prefetch while online first")
     p.add_argument("--adb", help="adb executable")
     p.add_argument("--serial", help="phone USB serial")
     p.add_argument("--no-phone", action="store_true",
@@ -2661,7 +2657,7 @@ def arguments(argv=None):
     if args.offline or is_offline():
         if args.prefetch:
             p.error("--offline and --prefetch cannot be used together; "
-                    "run --prefetch at home, then start with --offline at the venue")
+                    "run --prefetch while online, then start with --offline")
         args.offline = True
         args.no_download = True
         os.environ[OFFLINE_ENV] = "1"
@@ -2677,6 +2673,7 @@ class Runtime:
 
     def __init__(self):
         self.lanes, self.servers, self.key, self.key_file = [], [], None, None
+        self.server_binary = None
         self.gpu, self.memory_runner = None, subprocess.run
         self.on_gpu, self.evidence, self.existing, self.device = None, [], False, None
         self.lock = threading.RLock()
@@ -2687,6 +2684,7 @@ class Runtime:
         self.failure_attempts, self.fallback_threads, self.callbacks = set(), [], []
         self.failed_children = []
         self.pending = set()
+        self.start_failures = {}
         self.crashes, self.revision = {}, 0
         self.event_lock = threading.RLock()  # orders delivery and replay of held events
         self.held_events, self.recovered = [], set()
@@ -2731,6 +2729,15 @@ class Runtime:
             if lane is not None and lane.get("label"):
                 event = dict(event, model=lane["label"])
         with self.event_lock:
+            if event.get("lane") and event.get("status") in {
+                    "restart_pending", "restart_failed", "restarted", "gave_up", "fallback",
+                    "fallback_failed", "port_busy", "ownership_refused", "cleanup_failed",
+                    "supervisor_error"}:
+                self.held_events = [
+                    held for held in self.held_events
+                    if not (held.get("lane") == event["lane"]
+                            and held.get("status") == "restart_failed")
+                ]
             if event.get("status") in {"restarted", "fallback"} and event.get("lane"):
                 self.recovered.add(event["lane"])
             accepted = False
@@ -2763,8 +2770,21 @@ class Runtime:
             return next((dict(lane) for lane in self.lanes if lane["id"] == lane_id), None)
 
     def _watch_event(self, event):
+        if event["status"] == "restart_failed":
+            if self.stopping.is_set():
+                return
+            alias = self.launches[event["port"]]["alias"]
+            with self.state_lock:
+                if self.fallback_plan is not None and self.fallback_plan.quarantined(alias):
+                    return
+            self._notify({"lane": alias, "status": event["status"], "revision": self.revision})
+            return
         if event["status"] in {"restart_pending", "restarted", "gave_up", "port_busy", "ownership_refused"}:
             alias = self.launches[event["port"]]["alias"]
+            with self.state_lock:
+                quarantined = self.fallback_plan is not None and self.fallback_plan.quarantined(alias)
+            if quarantined:
+                return
             if event["status"] == "restart_pending":
                 self.crashes[alias] = self.crashes.get(alias, 0) + 1
             elif event["status"] == "restarted":
@@ -2778,7 +2798,9 @@ class Runtime:
                 with self.state_lock:
                     if self.fallback_plan is not None:
                         restarting = self.fallback_plan.status(alias) == "restarting"
-                        if event["status"] == "restarted" or restarting:
+                        if event["status"] == "gave_up":
+                            self.fallback_plan.watchdog_gave_up(alias)
+                        else:
                             self.fallback_plan.recovered(alias, running=event["status"] == "restarted")
                         if restarting:
                             self.pending.discard(alias)
@@ -2824,10 +2846,24 @@ class Runtime:
             return
         try:
             server.stop(quiet=True)
-        except (OSError, subprocess.SubprocessError):
+        except Exception:
             with self.state_lock:
                 self.failed_children.append((server, record))
             self._notify({"lane": server.alias, "status": "cleanup_failed", "revision": self.revision})
+
+    def _stop_quarantined(self, server):
+        """Release and stop a verified owned slot while the runtime lock is held."""
+        record = self.launches.get(server.port)
+        if record is None or not self._owns(server, record):
+            self._notify({"lane": server.alias, "status": "ownership_refused", "revision": self.revision})
+            return
+        if self.watchdog is not None:
+            try:
+                self.watchdog.release(server)
+            except Exception:
+                self._notify({"lane": server.alias, "status": "ownership_refused", "revision": self.revision})
+                return
+        self._cleanup_child(server, record["pid"])
 
     def start_guards(self, args, gpu):
         if self.existing:
@@ -2870,7 +2906,10 @@ class Runtime:
                 while not self.stopping.wait(1):
                     try:
                         with self.lock:
-                            self.watchdog.tick()
+                            try:
+                                self.watchdog.tick()
+                            finally:
+                                self.resolve_start_failures()
                     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
                         self._notify({"status": "supervisor_error", "revision": self.revision})
             self.supervisor = threading.Thread(target=supervise, name="opos-model-watchdog", daemon=True)
@@ -2883,6 +2922,7 @@ class Runtime:
                 and server.process.pid not in PROTECTED_PIDS)
 
     def record_failure(self, lane_id, job, reason):
+        start_failed = False
         with self.state_lock:
             if self.stopping.is_set() or self.fallback_plan is None or lane_id not in self.models:
                 return None
@@ -2896,9 +2936,87 @@ class Runtime:
                 self.pending.add(lane_id)
                 thread = threading.Thread(target=self._fallback, args=(lane_id, job["question"], candidate),
                                           name="opos-model-fallback", daemon=True)
-                self.fallback_threads.append(thread)
-                thread.start()
+                try:
+                    thread.start()
+                except Exception:
+                    start_failed = True
+                    self.start_failures[lane_id] = job["question"]
+                else:
+                    self.fallback_threads.append(thread)
+            if not start_failed:
+                return self.fallback_plan.status(lane_id, job["question"])
+        self.resolve_start_failure(lane_id)
+        with self.state_lock:
+            if lane_id in self.start_failures:
+                return "start_deferred"
             return self.fallback_plan.status(lane_id, job["question"])
+
+    def resolve_start_failure(self, lane_id):
+        with self.state_lock:
+            if lane_id not in self.start_failures:
+                return
+        if not self.lock.acquire(blocking=False):
+            return
+        try:
+            with self.state_lock:
+                if lane_id not in self.start_failures:
+                    return
+                if self.stopping.is_set():
+                    self.start_failures.pop(lane_id, None)
+                    self.pending.discard(lane_id)
+                    return
+                question = self.start_failures[lane_id]
+            server = None
+            restarting = False
+            try:
+                server = next(s for s in self.servers if s.alias == lane_id)
+                record = self.launches[server.port]
+                running = (not self.stopping.is_set() and self._owns(server, record)
+                           and server.process.poll() is None)
+                if self.watchdog is not None:
+                    watched = next((s for s in self.watchdog.servers if s.target is server), None)
+                    restarting = (not self.stopping.is_set() and watched is not None
+                                  and self.watchdog.owns(watched) and not watched.gave_up
+                                  and (watched.next_restart is not None or server.process.poll() is not None))
+                    running = (running and watched is not None and self.watchdog.owns(watched)
+                               and not watched.gave_up and watched.next_restart is None)
+            except Exception:
+                running = restarting = False
+            policy_failed = False
+            with self.state_lock:
+                if self.stopping.is_set():
+                    self.start_failures.pop(lane_id, None)
+                    self.pending.discard(lane_id)
+                    return
+                try:
+                    self.fallback_plan.replacement_failed(lane_id, question, original_running=running,
+                                                          restarting=restarting)
+                except Exception:
+                    self.fallback_plan.quarantine(lane_id)
+                    restarting = False
+                    policy_failed = True
+                if not restarting or policy_failed:
+                    self.pending.discard(lane_id)
+                self.start_failures.pop(lane_id, None)
+            if policy_failed:
+                if server is not None:
+                    self._stop_quarantined(server)
+                if not self.stopping.is_set():
+                    self._notify({"lane": lane_id, "status": "supervisor_error", "reason": "quarantine",
+                                  "revision": self.revision})
+                return
+            reason = "thread_ready" if running else "thread_wait" if restarting else "thread"
+            if not self.stopping.is_set():
+                self._notify({"lane": lane_id, "status": "fallback_failed", "reason": reason,
+                              "revision": self.revision})
+        finally:
+            self.lock.release()
+
+    def resolve_start_failures(self):
+        with self.state_lock:
+            lanes = tuple(self.start_failures)
+        for lane_id in lanes:
+            self.resolve_start_failure(lane_id)
 
     def _fallback(self, lane_id, question, candidate):
         if self.stopping.is_set():
@@ -2907,7 +3025,7 @@ class Runtime:
             return
         key_file = new_server = new_pid = released = server = old = None
         reason = None
-        stopped_original = restarting = False
+        stopped_original = restarting = committed = published = False
         try:
             with self.lock:
                 server = next(s for s in self.servers if s.alias == lane_id)
@@ -2917,9 +3035,10 @@ class Runtime:
                     raise ValueError("Refusing an unowned fallback target")
             path = candidate.path
             if path is None:
-                reason = "download"
+                reason = "catalog"
                 row = self.catalog_entries[candidate.name]
                 allow_download = not (self.args.no_download or is_offline())
+                reason = "download" if allow_download else "downloads_disabled"
                 path, _ = ensure_model("download", row, self.args.models_dir, allow_download)
             reason = "file"
             if (not path.is_file() or path.stat().st_size != candidate.size
@@ -2959,6 +3078,27 @@ class Runtime:
             maker = display_maker(candidate.name, maker_of(candidate.name))
             with self.state_lock:
                 lane = next(lane for lane in self.lanes if lane["id"] == lane_id)
+                replaced = lane.get("label")
+                previous_lane = dict(lane)
+
+            def publish_replacement():
+                with self.state_lock:
+                    old_gpu, old_evidence, old_revision = self.on_gpu, self.evidence, self.revision
+                    try:
+                        self.fallback_plan.adopted(lane_id)
+                        self.models[lane_id] = candidate
+                        lane.update(label=fallback_label, maker=maker, size_mb=candidate.size >> 20, on_gpu=None)
+                        if self.lanes[0]["id"] == lane_id:
+                            lane["lead_label"] = lane["label"]
+                            self.on_gpu, self.evidence = None, ["fallback GPU use not measured"]
+                        self.revision += 1
+                    except Exception:
+                        lane.clear()
+                        lane.update(previous_lane)
+                        self.models[lane_id] = original
+                        self.on_gpu, self.evidence, self.revision = old_gpu, old_evidence, old_revision
+                        raise
+
             with self.lock:
                 if self.stopping.is_set():
                     raise RuntimeError("Runtime stopping")
@@ -2968,25 +3108,36 @@ class Runtime:
                     released = None
                 self.launches[server.port] = record
                 new_server = None
-            with self.state_lock:
-                self.fallback_plan.adopted(lane_id)
-                self.models[lane_id] = candidate
-                replaced = lane.get("label")
-                lane.update(label=fallback_label, maker=maker, size_mb=candidate.size >> 20, on_gpu=None)
-                if self.lanes[0]["id"] == lane_id:
-                    lane["lead_label"] = lane["label"]
-                    self.on_gpu, self.evidence = None, ["fallback GPU use not measured"]
-                self.revision += 1
-            event = {"lane": lane_id, "status": "fallback", "revision": self.revision}
-            if replaced:
-                event["model"] = replaced  # name the model that failed, not its replacement
-            self._notify(event)
-        except (OSError, ValueError, RuntimeError, KeyError, StopIteration, subprocess.SubprocessError):
+                committed = True
+                try:
+                    publish_replacement()
+                except Exception:
+                    publish_replacement()
+                published = True
+                event = {"lane": lane_id, "status": "fallback", "revision": self.revision}
+                if replaced:
+                    event["model"] = replaced  # name the model that failed, not its replacement
+                self._notify(event)
+        except Exception:
+            if committed:
+                if published:
+                    return
+                with self.state_lock:
+                    lane.clear()
+                    lane.update(previous_lane)
+                    self.models[lane_id] = original
+                    self.fallback_plan.quarantine(lane_id)
+                with self.lock:
+                    self._stop_quarantined(server)
+                self._notify({"lane": lane_id, "status": "supervisor_error", "reason": "quarantine",
+                              "revision": self.revision})
+                return
             if new_server is not None:
                 self._cleanup_child(new_server, new_pid)
             event = {"lane": lane_id, "status": "fallback_failed", "revision": self.revision}
             if reason is not None:
                 event["reason"] = reason
+            restoring = False
             try:
                 with self.lock:
                     if released is not None:
@@ -2996,14 +3147,22 @@ class Runtime:
                                and server.process.poll() is None)
                     restart_announced = True
                     if released is not None and active:
+                        running = running and not released.gave_up
                         restart_announced = released.next_restart is not None
+                        restoring = True
                         self.watchdog.restore(released, deliberately_stopped=stopped_original and not running)
-                        restarting = not running and not released.gave_up
+                        restoring = False
+                        restarting = not released.gave_up and (
+                            not running or released.next_restart is not None)
                         if restarting and not restart_announced and released.next_restart is None:
                             released.next_restart = self.watchdog.clock()
                     elif active and old is not None and self.watchdog is not None:
-                        restarting = server.process.poll() is not None and any(
+                        if any(watched.target is server and watched.gave_up
+                               for watched in self.watchdog.servers):
+                            running = False
+                        restarting = any(
                             watched.target is server and not watched.gave_up
+                            and (watched.next_restart is not None or server.process.poll() is not None)
                             for watched in self.watchdog.servers)
                     with self.state_lock:
                         self.fallback_plan.replacement_failed(lane_id, question, original_running=running,
@@ -3013,10 +3172,30 @@ class Runtime:
                     self._notify(event)
                     if restarting and not restart_announced:
                         self._notify(dict(event, status="restart_pending"))
-            except ValueError:
-                self.fallback_plan.replacement_failed(lane_id, question, original_running=running)
+            except Exception:
+                restarting = False
+                policy_failed = False
+                with self.state_lock:
+                    try:
+                        self.fallback_plan.replacement_failed(lane_id, question, original_running=False)
+                    except Exception:
+                        self.fallback_plan.quarantine(lane_id)
+                        policy_failed = True
+                    self.pending.discard(lane_id)
+                if policy_failed:
+                    if server is not None:
+                        with self.lock:
+                            self._stop_quarantined(server)
+                    self._notify({"lane": lane_id, "status": "supervisor_error", "reason": "quarantine",
+                                  "revision": self.revision})
+                    return
                 self._notify(event)
-                self._notify(dict(event, status="supervisor_error", reason="restore"))
+                supervisor_event = dict(event, status="supervisor_error")
+                if restoring:
+                    supervisor_event["reason"] = "restore"
+                else:
+                    supervisor_event.pop("reason", None)
+                self._notify(supervisor_event)
         finally:
             if key_file is not None:
                 shutil.rmtree(key_file.parent, ignore_errors=True)
@@ -3147,7 +3326,7 @@ def start_runtime(args, info, runner=subprocess.run):
         rt.evidence = ["existing server; GPU use not measured"]
         return rt
     rt.memory_runner = runner
-    binary = ensure_llama_server(args.runtime_dir, gpu, allow_download=not args.no_download)
+    binary = rt.server_binary = ensure_llama_server(args.runtime_dir, gpu, allow_download=not args.no_download)
     profile = gpu.get("profile")
     env = runtime_env(binary)
     if profile == PROFILE_RX580:
@@ -3449,9 +3628,12 @@ def run(args) -> int:
             say("USB tools ready.")
             stage = "phone"
             serial = args.serial or wait_for_phone(adb)
+            import gpu_link_salad
             import opos_gpu_link
             banner(ready_lines(info["gpu"]["name"], rt.lanes, opos_gpu_link.computer_noun()))
             stage = "link"
+            gpu_link_salad.configure(args.runtime_dir, rt.server_binary)
+            gpu_link_salad.warm()
             code = opos_gpu_link.main(companion_args(args, rt, info, adb, serial), runtime=rt,
                                       data_dir=args.data_dir, models_dir=args.models_dir)
     except Terminated:

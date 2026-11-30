@@ -1,5 +1,7 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -57,6 +59,13 @@ public final class BackIssueTest {
                 old.lanes.get(0).state);
         equal("Done · 1.0 s (may include cable pause)",
                 old.lanes.get(1).state);
+        String activity = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        int page = activity.indexOf("private void showBackIssue(");
+        int bar = activity.indexOf(
+                "pageBar(getString(R.string.app_name), getString(R.string.close),", page);
+        if (page < 0 || bar < 0 || bar > activity.indexOf("LinearLayout.LayoutParams", page))
+            throw new AssertionError("the back issue page bar closes with Close");
         System.out.println("BackIssueTest: OK");
     }
     private static void equal(Object expected, Object actual) {

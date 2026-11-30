@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import http.client
+import importlib.util
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import ModuleType
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,11 +25,14 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import run_link  # noqa: E402
+import opos  # noqa: E402
 from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, link_api  # noqa: E402
 from opos.ai_answers import AnswerStore  # noqa: E402
 from opos.gpu_link import LinkService  # noqa: E402
 from opos.store import Store  # noqa: E402
 from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes  # noqa: E402
+
+NO_REFUSALS = "There are no pairing refusals to clear."
 
 TOKEN_RE = re.compile(r'<meta\s+name="opos-token"\s+content="([A-Za-z0-9_-]+)"')  # as AiClient.java
 
@@ -133,7 +138,10 @@ class Base(unittest.TestCase):
 class SnapshotTests(Base):
     def test_shape_matches_what_the_app_reads(self):
         data = self.api().snapshot()
-        self.assertEqual(set(data), {"boot", "rev", "phone", "gpu", "models", "presets"})
+        self.assertEqual(set(data), {"boot", "rev", "phone", "gpu", "models", "presets",
+                                     "request_id_version", "request_id_epoch"})
+        self.assertEqual(data["request_id_version"], 2)
+        self.assertRegex(data["request_id_epoch"], r"\A[0-9a-f]{32}\Z")
         self.assertEqual(set(data["phone"]), {"model", "where", "ready", "answer", "live_speed"})
         self.assertFalse(data["phone"]["ready"])
         self.assertEqual(data["phone"]["where"], "on this phone")
@@ -218,6 +226,148 @@ class SnapshotTests(Base):
 
 
 class ActionTests(Base):
+    def test_identified_ask_refuses_partial_selection_but_legacy_still_uses_available_pane(self):
+        api = self.api()
+        self.enrolled()
+        epoch = api.snapshot()["request_id_epoch"]
+        request_id = "1" * 32
+        payload = {"action": "ask", "question": "Hello", "panes": ["phone", "gpu"]}
+        identified = dict(payload, request_id=request_id, request_id_epoch=epoch)
+        self.assertEqual(api.post(identified), (400, {
+            "error": "A selected answer source is unavailable.", "request_id_version": 2,
+            "request_id": request_id, "request_id_epoch": epoch, "request_not_started": True,
+        }))
+        self.assertEqual(self.answers.snapshot()["answers"], [])
+        self.assertEqual(api.post(identified), (409, {"error": "This request cannot be sent again."}))
+        self.assertEqual(api.post(payload)[0], 200)
+        self.assertIsNone(self.answers.current("phone"))
+        self.assertNotIn("request_id", self.answers.current("gpu"))
+
+    def test_identified_ask_refuses_invalid_and_duplicate_panes(self):
+        api = self.api()
+        self.enrolled()
+        epoch = api.snapshot()["request_id_epoch"]
+        cases = (
+            ({}, "Choose an available phone, GPU, or model pane."),
+            ({"panes": 5}, "Choose an available phone, GPU, or model pane."),
+            ({"panes": ["gpu", "gpu"]}, "Choose each pane once."),
+        )
+        for index, (fields, message) in enumerate(cases):
+            with self.subTest(fields=fields):
+                request_id = f"{index:032x}"
+                payload = dict(fields, action="ask", question="Hello", request_id=request_id, request_id_epoch=epoch)
+                self.assertEqual(api.post(payload), (400, {
+                    "error": message, "request_id_version": 2, "request_id": request_id,
+                    "request_id_epoch": epoch, "request_not_started": True,
+                }))
+        self.assertEqual(self.answers.snapshot()["answers"], [])
+
+    def test_proof_limit_withholds_new_proofs_without_forgetting_tracked_ids(self):
+        api = self.api()
+        self.enrolled()
+        epoch = api.snapshot()["request_id_epoch"]
+        first = {"action": "ask", "question": "", "panes": ["gpu"], "request_id": "8" * 32,
+                 "request_id_epoch": epoch}
+        second = dict(first, request_id="9" * 32)
+        with mock.patch.object(link_api, "MAX_REQUEST_PROOFS", 1):
+            self.assertTrue(api.post(first)[1]["request_not_started"])
+            self.assertEqual(api.post(second), (400, {"error": "Enter a question."}))
+            self.assertEqual(api.post(first), (409, {"error": "This request cannot be sent again."}))
+
+    def test_legacy_ask_keeps_its_store_refusal_and_accepts_a_null_request_id(self):
+        api = self.api()
+        self.enrolled()
+        payload = {"action": "ask", "question": "Hello", "panes": ["gpu"], "request_id": None}
+        with mock.patch.object(self.answers, "ask", side_effect=ai_answers.FullError("full")):
+            self.assertEqual(api.post(payload), (400, {"error": "Stop an unfinished answer before asking again."}))
+        self.assertEqual(api.post(payload)[0], 200)
+        self.assertNotIn("request_id", self.answers.current("gpu"))
+
+    def test_retained_id_refuses_replay_after_store_and_api_restart(self):
+        api = self.api()
+        self.enrolled()
+        epoch = api.snapshot()["request_id_epoch"]
+        payload = {"action": "ask", "question": "Hello", "panes": ["gpu"],
+                   "request_id": "2" * 32, "request_id_epoch": epoch}
+        status, snapshot = api.post(payload)
+        self.assertEqual(status, 200, snapshot)
+        answer_id = snapshot["gpu"]["answer"]["id"]
+        reloaded = AnswerStore(self.store)
+        restarted = link_api.LinkApi(answers=lambda: reloaded, link=lambda: self.link)
+        self.addCleanup(restarted.close)
+        self.assertNotEqual(restarted.snapshot()["request_id_epoch"], epoch)
+        self.assertEqual(restarted.post(payload), (409, {"error": "This request cannot be sent again."}))
+        self.assertEqual(reloaded.get(answer_id)["request_id"], payload["request_id"])
+        self.assertEqual(len(reloaded.snapshot()["answers"]), 1)
+
+    def test_previous_epoch_cannot_replay_a_pruned_answer_after_restart(self):
+        api = self.api()
+        self.enrolled()
+        payload = {"action": "ask", "question": "Hello", "panes": ["gpu"],
+                   "request_id": "a" * 32, "request_id_epoch": api.snapshot()["request_id_epoch"]}
+        with mock.patch.object(ai_answers, "MAX_ANSWERS", 1):
+            status, snapshot = api.post(payload)
+            self.assertEqual(status, 200, snapshot)
+            self.answers.cancel(snapshot["gpu"]["answer"]["id"])
+            newer = dict(payload, question="Goodbye", request_id="b" * 32)
+            status, snapshot = api.post(newer)
+            self.assertEqual(status, 200, snapshot)
+            self.answers.cancel(snapshot["gpu"]["answer"]["id"])
+            reloaded = AnswerStore(self.store)
+            self.assertFalse(reloaded.has_request_id(payload["request_id"]))
+            restarted = link_api.LinkApi(answers=lambda: reloaded, link=lambda: self.link)
+            self.addCleanup(restarted.close)
+            self.assertEqual(restarted.post(payload), (409, {"error": "The phone service restarted. Refresh before sending."}))
+            self.assertFalse(reloaded.has_request_id(payload["request_id"]))
+            self.assertEqual(restarted.post(dict(newer, request_id="c" * 32,
+                                                 request_id_epoch=restarted.request_epoch))[0], 200)
+
+    def test_stale_epoch_and_unreadable_store_cannot_prove_refusal(self):
+        api = self.api()
+        self.enrolled()
+        payload = {"action": "ask", "question": "", "panes": ["gpu"], "request_id": "3" * 32}
+        self.assertEqual(api.post(dict(payload, request_id_epoch="0" * 32)),
+                         (409, {"error": "The phone service restarted. Refresh before sending."}))
+        payload.update(request_id="4" * 32, request_id_epoch=api.snapshot()["request_id_epoch"])
+        with mock.patch.object(self.answers, "has_request_id", side_effect=OSError("read failed")):
+            self.assertEqual(api.post(payload), (500, {"error": "The phone could not check the request."}))
+
+    def test_ask_with_request_id_and_no_epoch_still_runs(self):
+        api = self.api()
+        self.enrolled()
+        payload = {"action": "ask", "question": "Hello", "panes": ["gpu"], "request_id": "d" * 32}
+        status, snapshot = api.post(payload)
+        self.assertEqual(status, 200, snapshot)
+        self.assertEqual(snapshot["gpu"]["answer"]["request_id"], payload["request_id"])
+
+    def test_error_after_ask_writes_is_uncertain_and_replay_refused(self):
+        api = self.api()
+        self.enrolled()
+        request_id = "5" * 32
+        payload = {"action": "ask", "question": "Hello", "panes": ["gpu"], "request_id": request_id,
+                   "request_id_epoch": api.snapshot()["request_id_epoch"]}
+        with mock.patch.object(api, "snapshot", side_effect=ValueError("late failure")):
+            self.assertEqual(api.post(payload), (500, {"error": "The phone could not read the answer."}))
+        self.assertEqual(self.answers.current("gpu")["request_id"], request_id)
+        self.assertEqual(api.post(payload), (409, {"error": "This request cannot be sent again."}))
+
+    def test_store_error_after_write_is_uncertain(self):
+        api = self.api()
+        self.enrolled()
+        request_id = "6" * 32
+        payload = {"action": "ask", "question": "Hello", "panes": ["gpu"], "request_id": request_id,
+                   "request_id_epoch": api.snapshot()["request_id_epoch"]}
+        save = self.answers.ask
+
+        def write_then_error(*args, **kwargs):
+            save(*args, **kwargs)
+            raise ValueError("late failure")
+
+        with mock.patch.object(self.answers, "ask", side_effect=write_then_error):
+            self.assertEqual(api.post(payload), (500, {"error": "The phone could not save the answer."}))
+        self.assertEqual(self.answers.current("gpu")["request_id"], request_id)
+        self.assertEqual(api.post(payload), (409, {"error": "This request cannot be sent again."}))
+
     def test_ask_gpu_runs_through_the_pc_and_finishes(self):
         api = self.api()
         self.enrolled()
@@ -318,18 +468,57 @@ class ActionTests(Base):
         self.assertEqual(api.snapshot()["gpu"]["link"]["enrol"], "closed")
         status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
         self.assertEqual((status, data["gpu"]["link"]["enrol"]), (200, "open"))
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": NO_REFUSALS}))
 
-    def test_reopen_without_computer_request_keeps_pairing_open(self):
+    def test_reopen_without_refusals_reports_none_to_clear(self):
         api = self.api()
-        before = api.snapshot()["gpu"]["link"]
-        self.assertIsNone(before["pc"])
-        self.assertIsNone(before["pending"])
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": NO_REFUSALS}))
+        state = api.snapshot()["gpu"]["link"]
+        self.assertEqual((state["enrol"], state["pc"], state["pending"]), ("open", None, None))
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": NO_REFUSALS}))
+        state = api.snapshot()["gpu"]["link"]
+        self.assertEqual((state["enrol"], state["pending"]["code"]), ("open", self.pc.code))
 
+    def test_reopen_clears_an_expired_pending_refusal(self):
+        api = self.api()
+        self.assertEqual(self.pc.enrol().status, 202)
+        self.clock.advance(60)
         status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
+        self.assertEqual((status, data["gpu"]["link"]["pending"], data["gpu"]["link"]["enrol"]),
+                         (200, None, "open"))
+        for _ in range(2):
+            self.clock.advance(61)
+            self.assertEqual(self.pc.enrol().status, 202)
+            self.assertTrue(self.link.deny(self.pc.code))
+        self.assertEqual(self.link.snapshot()["enrol"], "open")
 
+    def test_pairing_save_failure_leaves_request_pending(self):
+        api = self.api()
+        self.assertEqual(self.pc.enrol().status, 202)
+        write_json = self.store.write_json
+
+        def fail_pairing_save(name, value, **kwargs):
+            if name == "gpu-link-pc.json":
+                raise OSError("disk")
+            return write_json(name, value, **kwargs)
+
+        def allow():
+            code = self.pc.code
+            return api.post({"action": "allow", "code": code, "proof": self.proof("allow", code)})
+
+        with mock.patch.object(self.store, "write_json", side_effect=fail_pairing_save):
+            self.assertEqual(allow(), (500, {"error": "The phone could not save the answer."}))
+        link = api.snapshot()["gpu"]["link"]
+        self.assertIsNone(link["pc"])
+        self.assertIsNotNone(link["pending"])
+        self.assertIsNone(link["storage"])
+        status, data = allow()
         self.assertEqual(status, 200)
-        self.assertEqual(data["gpu"]["link"]["enrol"], "open")
-        self.assertIsNone(data["gpu"]["link"]["pc"])
+        self.assertIsNotNone(data["gpu"]["link"]["pc"])
         self.assertIsNone(data["gpu"]["link"]["pending"])
 
     def test_storage_failure_is_a_500(self):
@@ -339,6 +528,55 @@ class ActionTests(Base):
             self.assertEqual(api.post({"action": "ask", "question": "Hi", "panes": ["gpu"]}),
                              (500, {"error": "The phone could not save the answer."}))
 
+
+class AiPageReopenTests(Base):
+    def host_page(self):
+        names = ("ai_model_pool", "appdoc", "apps", "assist", "muse")
+        stubs = {f"opos.{name}": ModuleType(f"opos.{name}") for name in names}
+        stubs["opos.apps"].App = lambda *args: object()
+        stubs["opos.apps"].register = lambda app: app
+        spec = importlib.util.spec_from_file_location(
+            "opos._ai_page_reopen_test", Path(__file__).resolve().parents[1] / "src" / "opos" / "ai_page.py")
+        page = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, stubs), \
+                mock.patch.dict(vars(opos), {name: stubs[f"opos.{name}"] for name in names}):
+            spec.loader.exec_module(page)
+        return page
+
+    def test_host_page_reopen_refuses_noop_and_clears_three_refusals(self):
+        page = self.host_page()
+        with mock.patch.object(page, "_service", return_value=self.link), \
+                mock.patch.object(page, "snapshot", side_effect=self.link.snapshot):
+            challenge = self.link.snapshot()["control"]["challenge"]
+            self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
+                             (400, {"error": NO_REFUSALS}))
+            self.assertNotEqual(self.link.snapshot()["control"]["challenge"], challenge)
+            self.assertEqual(self.pc.enrol().status, 202)
+            pending = self.link.snapshot()["pending"]
+            self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
+                             (400, {"error": NO_REFUSALS}))
+            self.assertEqual(self.link.snapshot()["pending"], pending)
+            for attempt in range(3):
+                if attempt:
+                    self.clock.advance(61)
+                    self.assertEqual(self.pc.enrol().status, 202)
+                self.assertTrue(self.link.deny(self.pc.code))
+            self.assertEqual(self.link.snapshot()["enrol"], "closed")
+            status, data = page.post({"action": "reopen", "proof": self.proof("reopen")})
+            self.assertEqual((status, data["enrol"]), (200, "open"))
+
+    def test_host_page_noop_reopen_with_paired_computer_preserves_pairing(self):
+        self.enrolled()
+        page = self.host_page()
+        paired = self.link.snapshot()["pc"]
+        challenge = self.link.snapshot()["control"]["challenge"]
+        with mock.patch.object(page, "_service", return_value=self.link), \
+                mock.patch.object(page, "snapshot", side_effect=self.link.snapshot):
+            self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
+                             (400, {"error": NO_REFUSALS}))
+        self.assertEqual(self.link.snapshot()["pc"], paired)
+        self.assertNotEqual(self.link.snapshot()["control"]["challenge"], challenge)
+        self.assertEqual(self.pc.enrol().status, 409)
 
 class PhoneLaneTests(Base):
     def test_stop_before_or_during_connect_sends_no_request(self):
@@ -610,7 +848,7 @@ class HttpTests(Base):
 
     def test_http_1_0_post_is_answered_and_closed(self):
         token = self.token()
-        body = json.dumps({"action": "reopen", "proof": self.proof("reopen")}).encode()
+        body = json.dumps({"action": "control_check", "proof": self.proof("control_check")}).encode()
         reply = self.raw((f"POST /api/ai HTTP/1.0\r\nHost: 127.0.0.1:{self.port}\r\nX-OPOS-Token: {token}\r\n"
                           f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n").encode() + body)
         self.assertTrue(reply.startswith(b"HTTP/1.0 200 ") or reply.startswith(b"HTTP/1.1 200 "), reply[:40])
@@ -632,6 +870,21 @@ class HttpTests(Base):
         self.assertEqual(json.loads(body)["gpu"]["answer"]["question"], "Hello")
         status, _, body = self.post({"action": "ask", "question": "Again", "panes": ["gpu"]}, token)
         self.assertEqual((status, json.loads(body)), (400, {"error": "Wait for this answer, or stop it."}))
+
+    def test_identified_ask_uses_the_http_snapshot_epoch(self):
+        self.enrolled()
+        token = self.token()
+        status, _, body = self.request("GET", "/api/ai", headers={"X-OPOS-Token": token})
+        self.assertEqual(status, 200)
+        snapshot = json.loads(body)
+        self.assertEqual(snapshot["request_id_version"], 2)
+        payload = {"action": "ask", "question": "Hello", "panes": ["gpu"], "request_id": "7" * 32,
+                   "request_id_epoch": snapshot["request_id_epoch"]}
+        status, _, body = self.post(payload, token)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["gpu"]["answer"]["request_id"], payload["request_id"])
+        status, _, body = self.post(payload, token)
+        self.assertEqual((status, json.loads(body)), (409, {"error": "This request cannot be sent again."}))
 
     def test_binds_loopback_only(self):
         with self.assertRaises(ValueError):

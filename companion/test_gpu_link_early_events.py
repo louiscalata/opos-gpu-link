@@ -50,6 +50,40 @@ def drain(app):
 
 
 class EarlyRuntimeEvents(unittest.TestCase):
+    def test_restart_failure_is_not_reported_during_shutdown(self):
+        rt = runtime()
+        rt.stopping.set()
+        rt._watch_event({"port": 18090, "status": "restart_failed"})
+        self.assertEqual(rt.held_events, [])
+
+    def test_failed_restart_before_subscribe_reaches_companion_once(self):
+        rt = runtime()
+        rt._watch_event({"port": 18090, "status": "restart_failed"})
+        _, lines = companion_lines(rt)
+        self.assertIn("Model server restart attempt for Nemotron 3.5 Bolt failed.", lines)
+        _, next_lines = companion_lines(rt)
+        self.assertNotIn("Model server restart attempt for Nemotron 3.5 Bolt failed.", next_lines)
+
+    def test_restart_failure_is_coalesced_and_cleared_by_recovery(self):
+        rt = runtime()
+        rt._watch_event({"port": 18090, "status": "restart_failed"})
+        rt._watch_event({"port": 18090, "status": "restart_failed"})
+        self.assertEqual([event["status"] for event in rt.held_events], ["restart_failed"])
+        rt._watch_event({"port": 18090, "status": "restarted"})
+        _, lines = companion_lines(rt)
+        self.assertEqual(lines[0], "Model server for Nemotron 3.5 Bolt restarted.")
+        self.assertFalse(any("failed" in line for line in lines))
+
+    def test_new_lane_status_removes_held_restart_failure_even_when_accepted(self):
+        for status in ("restart_pending", "restarted", "gave_up", "fallback", "fallback_failed",
+                       "port_busy", "ownership_refused", "cleanup_failed", "supervisor_error"):
+            with self.subTest(status=status):
+                rt = runtime()
+                rt._watch_event({"port": 18090, "status": "restart_failed"})
+                rt.callbacks.append(lambda event: True)
+                rt._notify({"lane": LEAD, "status": status, "revision": 1})
+                self.assertFalse(any(event["status"] == "restart_failed" for event in rt.held_events))
+
     def test_event_before_subscribe_is_replayed_once_in_order(self):
         rt = runtime()
         rt._watch_event({"port": 18090, "status": "restart_pending"})
@@ -128,7 +162,7 @@ class EarlyRuntimeEvents(unittest.TestCase):
         self.assertEqual(link.runtime_event_line({"status": "restarted", "model": "bad\nname"}),
                          "Model server restarted.")
         self.assertEqual(link.runtime_event_line({"status": "port_busy", "model": "Nemotron 3.5 Bolt"}),
-                         "Error: Model port is busy. Free it, then retry.")
+                         "Error: Model port is busy. Free it, then restart GPU Link.")
 
     def test_event_reaching_a_stopped_session_is_held_for_the_next(self):
         rt = runtime()
@@ -592,7 +626,7 @@ class HeldErrorAfterReplug(unittest.TestCase):
         self.assertEqual(app._window_error_line(), "")
 
     def test_open_port_without_an_answer_keeps_the_held_cause(self):
-        port_busy = "Error: Model port is busy. Free it, then retry."
+        port_busy = "Error: Model port is busy. Free it, then restart GPU Link."
         cases = (("gave_up", lambda rt: gave_up_while_unlistened(rt), self.GAVE_UP),
                  ("port_busy", lambda rt: rt._notify({"lane": LEAD, "status": "port_busy",
                                                       "revision": 0}), port_busy))

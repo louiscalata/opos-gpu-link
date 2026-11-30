@@ -66,7 +66,6 @@ max-complexity = 15
 "companion/test_gpu_link_watchdog_runtime.py" = ["I001"]
 "companion/test_gpu_link_winamd.py" = ["RUF100"]
 "companion/test_opos_gpu_link.py" = ["B007", "B905", "C901", "E731", "N811", "UP031"]
-"companion/test_readme_demo_models.py" = ["I001"]
 "phone-service/run_link.py" = ["RUF100"]
 "phone-service/src/opos/ai_answers.py" = ["C901"]
 "phone-service/src/opos/ai_page.py" = ["C901", "F841"]

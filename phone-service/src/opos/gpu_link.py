@@ -102,11 +102,22 @@ def fallback_model_name(name: str, pc_label: object) -> str:
     return "Computer GPU"
 
 
+def serving_model_name(name: str) -> str:
+    """The serving model of a fallback label; the rule and its cases are in docs/fallback-labels.tsv."""
+    return name.strip().partition(" (fallback for ")[0]
+
+
 def display_model_name(name: object) -> object:
     """Screen-only names for models identified by their existing label or file name."""
     if not isinstance(name, str):
         return name
+    name = name.strip()
     candidate, separator, failed = name.partition(" (fallback for ")
+    if separator:
+        shown = display_model_name(candidate)
+        if not failed.endswith(")"):
+            return shown
+        return f"{shown} (fallback for {display_model_name(failed[:-1])})"
     shown = candidate
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         shown = "Nemotron 3.5 Bolt"
@@ -117,16 +128,15 @@ def display_model_name(name: object) -> object:
         shown = "Qwen3.5-2B"
     elif re.search(r"(?i)(?<![a-z0-9])granite[-_. ]*4[._ ]1[-_. ]*3b(?![a-z0-9])", candidate):
         shown = "Granite 4.1 3B"
-    if separator and failed.endswith(")"):
-        return f"{shown} (fallback for {display_model_name(failed[:-1])})"
-    return shown if shown != candidate else name
+    return shown
 
 
 def display_model_maker(name: object, maker: object) -> object:
-    shown = display_model_name(name.split(" (fallback for ", 1)[0] if isinstance(name, str) else name)
+    primary = serving_model_name(name) if isinstance(name, str) else name
+    shown = display_model_name(primary)
     if shown == "Nemotron 3.5 Bolt":
         return "NVIDIA"
-    if isinstance(name, str) and _LFM2_DISPLAY.search(name.split(" (fallback for ", 1)[0]):
+    if isinstance(primary, str) and _LFM2_DISPLAY.search(primary):
         return "Liquid AI"
     if shown == "Qwen3.5-2B":
         return "Qwen (Alibaba)"
@@ -134,8 +144,7 @@ def display_model_maker(name: object, maker: object) -> object:
         return "IBM"
     if maker == "Qwen":
         return "Qwen (Alibaba)"
-    if maker == "IBM" or (isinstance(name, str) and
-                           "granite" in name.split(" (fallback for ", 1)[0].lower()):
+    if maker == "IBM" or (isinstance(primary, str) and "granite" in primary.lower()):
         return "IBM"
     return maker
 
@@ -150,7 +159,7 @@ def display_pool_model(label: str, maker: str, filename: str) -> tuple[str, str]
     from_file = display_model_name(filename)
     source = filename if from_file in {
         "Nemotron 3.5 Bolt", "Qwen3.5-2B", "Granite 4.1 3B",
-    } or _LFM2_DISPLAY.search(filename.split(" (fallback for ", 1)[0]) else label
+    } or _LFM2_DISPLAY.search(serving_model_name(filename)) else label
     return display_model_name(source), display_model_maker(source, maker)
 
 
@@ -263,7 +272,8 @@ class LinkService:
         self._extra_speeds: dict[str, dict] = {}
         self._ending_extra: dict[str, str] = {}
         self._ending_answer: str | None = None
-        self._storage_fault: str | None = None
+        self._answer_write_faults: set[str] = set()
+        self._model_cache_fault = False
         self._speed: dict | None = None
         self._history: OrderedDict[bytes, tuple[str, dict | None, int | None, bytes]] = OrderedDict()
         self._poll = 0
@@ -297,6 +307,7 @@ class LinkService:
         with self._lock:
             if not self._closed:
                 self._closed = True
+                self._model_cache_fault = False
                 self._hash_stop.set()
                 try:
                     for pane in ("gpu", *self._extra_leases):
@@ -440,12 +451,6 @@ class LinkService:
             except proto.ProtoError as err:
                 reply = _error(413 if err.code == "too_long" else 400, err.code)
             except OSError:
-                if auth is not None:
-                    try:
-                        answer = self._answers.current("gpu") if route[0] in ("work", "text", "status") else None
-                    except OSError:
-                        answer = None
-                    self._storage_fault = answer["id"] if answer is not None else ""
                 # Work can release the lock while waiting. Never roll back tokens
                 # consumed by another request during that wait.
                 if method == "POST" and target.startswith("/v1/runs/"):
@@ -591,10 +596,14 @@ class LinkService:
             self._denials += 1
             return True
 
-    def reopen(self) -> None:
-        """Clear the three-refusal gate without extending a pending request."""
+    def reopen(self) -> bool:
+        """Clear refusals without extending a pending request."""
         with self._lock:
+            self._expire()
+            if not self._denials:
+                return False
             self._denials = 0
+            return True
 
     def _get_lease(self, pane: str) -> dict | None:
         return self._lease if pane == "gpu" else self._extra_leases[pane]
@@ -617,7 +626,12 @@ class LinkService:
                 if pane in updated:
                     answer = self._answers.current(pane)
                     if answer is not None and answer["state"] in ("paused", "loading", "answering"):
-                        self._answers.fail(answer["id"], "model")
+                        try:
+                            self._answers.fail(answer["id"], "model")
+                        except OSError:
+                            self._answer_write_faults.add(answer["id"])
+                            raise
+                        self._answer_write_faults.discard(answer["id"])
                 self._extra_last_status.pop(pane, None)
                 self._extra_status.pop(pane, None)
         self._advertised = updated
@@ -697,9 +711,10 @@ class LinkService:
                 self._set_lease(pane, None)
             try:
                 answer = self._answers.cancel(answer_id)
-                self._clear_storage_fault(answer_id)
-            except Exception:
-                self._storage_fault = answer_id
+                self._answer_write_faults.discard(answer_id)
+            except Exception as err:
+                if isinstance(err, OSError):
+                    self._answer_write_faults.add(answer_id)
                 if matching:
                     self._set_lease(pane, old)
                 raise
@@ -714,12 +729,13 @@ class LinkService:
         if old is not None:
             try:
                 self._answers.pause(old["answer"])
-                self._clear_storage_fault(old["answer"])
+                self._answer_write_faults.discard(old["answer"])
             except answers_api.StateError:
                 # The answer already left loading/answering outside this service.
                 pass
-            except Exception:
-                self._storage_fault = old["answer"]
+            except Exception as err:
+                if isinstance(err, OSError):
+                    self._answer_write_faults.add(old["answer"])
                 self._set_lease(pane, old)
                 raise
             self._changed.notify_all()
@@ -742,8 +758,10 @@ class LinkService:
                     self._set_lease(pane, None)
                     try:
                         self._answers.fail(live["answer"], status["error"])
-                        self._clear_storage_fault(live["answer"])
-                    except (OSError, answers_api.AnswerError):
+                        self._answer_write_faults.discard(live["answer"])
+                    except (OSError, answers_api.AnswerError) as err:
+                        if isinstance(err, OSError):
+                            self._answer_write_faults.add(live["answer"])
                         self._set_lease(pane, live)
                         raise
                 values = {key: status[key] for key in ("tokens", "tps") if status[key] is not None}
@@ -822,6 +840,8 @@ class LinkService:
         while not self._closed and generation == (self._poll if pane == "gpu" else self._extra_polls[pane]) and self._pc is not None:
             if pane == "gpu":
                 self._check_model()
+                if self._model_cache_fault:
+                    return _error(500, "state")
             if (pane == "gpu" and self._model["state"] == "ready") or (pane != "gpu" and pane in self._advertised):
                 reply = self._offer(pane)
                 if reply is not None:
@@ -846,16 +866,24 @@ class LinkService:
             if answer is None:
                 return None
             if answer["state"] in ("loading", "answering"):
-                answer = self._answers.pause(answer["id"])
-                self._clear_storage_fault(answer["id"])
+                try:
+                    answer = self._answers.pause(answer["id"])
+                except OSError:
+                    self._answer_write_faults.add(answer["id"])
+                    raise
+                self._answer_write_faults.discard(answer["id"])
             if answer["state"] not in ("waiting", "paused"):
                 return _error(400, "request")
         lease = self._rand(16)
         body = (proto.work_reply(lease, model_id, answer["question"], answer["text"])
                 if pane == "gpu" else proto.extra_work_reply(lease, model_id, answer["question"], answer["text"]))
         if old is None:
-            self._answers.begin(answer["id"])
-            self._clear_storage_fault(answer["id"])
+            try:
+                self._answers.begin(answer["id"])
+            except OSError:
+                self._answer_write_faults.add(answer["id"])
+                raise
+            self._answer_write_faults.discard(answer["id"])
         self._set_lease(pane, {
             "id": lease,
             "answer": answer["id"],
@@ -924,6 +952,8 @@ class LinkService:
         except (OSError, answers_api.AnswerError) as err:
             if live is not None:
                 self._set_lease(pane, live)
+            if isinstance(err, OSError):
+                self._answer_write_faults.add(answer_id)
             if isinstance(err, answers_api.OffsetError):
                 return Reply(409, (), proto.stored_reply(err.stored))
             if isinstance(err, answers_api.TooLongError):
@@ -931,10 +961,9 @@ class LinkService:
             if isinstance(err, answers_api.TextError):
                 return _error(400, "text")
             raise
-        # Retry metadata without requiring optional speed fields from the PC.
         self._note_speed(answer_id, final=post["done"], pane=pane)
         if answer["bytes"] > stored_bytes or answer["state"] in answers_api.FINAL:
-            self._clear_storage_fault(answer_id)
+            self._answer_write_faults.discard(answer_id)
         if post["done"]:
             self._remember(lease, "done", post, answer["bytes"])
         self._changed.notify_all()
@@ -950,7 +979,6 @@ class LinkService:
                 try:
                     self._end_pc_answer()
                 except OSError:
-                    self._storage_fault = self._ending_answer or ""
                     return
             for pane in ("gpu", *self._extra_leases):
                 lease = self._get_lease(pane)
@@ -970,33 +998,24 @@ class LinkService:
                             # Retain this lease for a durable retry, but still pause the others.
                             continue
                 else:
-                    answer = None
-                    try:
-                        answer = self._answers.current(pane)
-                        if answer is not None and answer["state"] in ("loading", "answering"):
+                    answer = self._answers.current(pane)
+                    if answer is not None and answer["state"] in ("loading", "answering"):
+                        try:
                             self._answers.pause(answer["id"])
-                            self._clear_storage_fault(answer["id"])
-                    except OSError:
-                        self._storage_fault = answer["id"] if answer is not None else ""
-                    except answers_api.StateError:
-                        pass
-            try:
-                self._check_model()
-            except OSError:
-                # A cache read failed. Retry on the next tick without publishing it.
-                return
-
-    def _clear_storage_fault(self, answer_id: str) -> None:
-        if self._storage_fault == answer_id:
-            self._storage_fault = None
+                            self._answer_write_faults.discard(answer["id"])
+                        except OSError:
+                            self._answer_write_faults.add(answer["id"])
+                        except answers_api.StateError:
+                            pass
+            self._check_model()
 
     def snapshot(self) -> dict:
         """Return copies of display-only data, never keys, nonces or leases."""
         with self._lock:
-            if self._storage_fault:
-                answer = self._answers.get(self._storage_fault)
+            for answer_id in tuple(self._answer_write_faults):
+                answer = self._answers.get(answer_id)
                 if answer is None or answer["state"] in answers_api.FINAL:
-                    self._storage_fault = None
+                    self._answer_write_faults.discard(answer_id)
             pending = None
             if self._pending is not None:
                 label, key, since = self._pending
@@ -1034,10 +1053,11 @@ class LinkService:
                 )
                 if self._lead_label is not None:
                     pc["lead_label"] = display_model_name(self._lead_label)
+            storage_fault = bool(self._answer_write_faults) or self._model_cache_fault
             return {
-                "storage": "error" if self._storage_fault is not None or self._answers.startup_notice else None,
+                "storage": "error" if storage_fault or self._answers.startup_notice else None,
                 "storage_notice": self._answers.startup_notice,
-                "storage_fault": self._storage_fault is not None,
+                "storage_fault": storage_fault,
                 "model": {**self._model, "name": display_model_name(self._fallback_name())},
                 "pc": pc,
                 "pending": pending,
@@ -1048,6 +1068,7 @@ class LinkService:
     def _check_model(self) -> None:
         if self._model_path is None or self._closed:
             return
+        self._model_cache_fault = False
         try:
             identity = _identity(self._model_path)
         except OSError:
@@ -1063,8 +1084,11 @@ class LinkService:
             if failed_identity == identity and self._clock() < retry_at:
                 self._model["state"] = "error"
                 return
-        # A Store failure propagates to handle as signed 500 before state changes.
-        cached, _ = self._store.read_json("gpu-link-model.json", {})
+        try:
+            cached, _ = self._store.read_json("gpu-link-model.json", {}, strict=True)
+        except OSError:
+            self._model_cache_fault = True
+            return
         self._model.update(state="checking", size=identity["size"])
         if cached.get("identity") == identity and proto.unhex(cached.get("sha256"), 32) is not None:
             self._model_id, self._model_hash = identity, cached["sha256"]
@@ -1103,6 +1127,8 @@ class LinkService:
 
     def _model_reply(self, value: str, range_value: str | None) -> Reply:
         self._check_model()
+        if self._model_cache_fault:
+            return _error(500, "state")
         if self._model["state"] != "ready" or value != self._model_hash:
             return _error(404, "model")
         size = self._model["size"]

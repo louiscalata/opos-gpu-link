@@ -12,15 +12,19 @@ Using the answer's own opening as the baseline cancels topic/style difficulty.
 Reason code: ``word_salad``.  Disabled with OPOS_GPU_LINK_SALAD=0, and silently
 inactive (never an error, never a false alarm) when the binary/model are absent.
 
-On by default when the pinned judge model is in ``runtime/salad/`` next to this file
-(sha256 checked once per process) and ``llama-perplexity`` is in ``runtime/``; the env vars
-OPOS_GPU_LINK_SALAD_BIN / OPOS_GPU_LINK_SALAD_MODEL still override both.  The judge
-runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0), so it never competes with the
-answer model for the GPU.
-Stdlib only.  Pure function of text + judge; the judge is injectable for tests.
+On by default when the pinned judge model is in ``salad/`` under the selected
+runtime and a ``llama-perplexity`` executable is available. The runtime defaults
+to ``runtime/`` under the GPU Link data folder. The model hash is checked once
+per runtime. OPOS_GPU_LINK_SALAD_BIN and OPOS_GPU_LINK_SALAD_MODEL override the
+files. The judge runs on the CPU by default (OPOS_GPU_LINK_SALAD_NGL=0).
+The scoring function accepts an explicit judge.
 """
-import hashlib, os, re, subprocess, tempfile, threading
+import hashlib, logging, os, re, subprocess, tempfile, threading
+from pathlib import Path
 
+from gpu_link_paths import data_dir
+
+BINARY_NAME = "llama-perplexity.exe" if os.name == "nt" else "llama-perplexity"
 REASON = "word_salad"
 HEAD_CHARS = 600
 TAIL_CHARS = 300
@@ -33,7 +37,6 @@ _PPL_RE = re.compile(r"Final estimate: PPL = ([0-9.]+)")
 PINNED_MODEL = "SmolLM2-135M-Instruct-Q8_0.gguf"
 PINNED_SIZE = 144811360
 PINNED_SHA256 = "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83"
-RUNTIME_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime")
 
 
 def _ngl():
@@ -48,12 +51,21 @@ def _threads():
     return str(int(value)) if value.isascii() and value.isdigit() and int(value) > 0 else "2"
 
 
-def _find_binary(runtime_dir):
-    """First executable llama-perplexity under runtime_dir, in sorted (stable) order."""
+def _find_binary(runtime_dir, server_binary=None):
+    if server_binary is not None:
+        sibling = Path(server_binary).with_name(BINARY_NAME)
+        if sibling.is_file() and os.access(sibling, os.X_OK):
+            return str(sibling)
+        if _find_binary(runtime_dir):
+            logging.warning(
+                "Word-salad checks are off. Put %s beside the selected llama-server "
+                "or set OPOS_GPU_LINK_SALAD_BIN to a compatible executable.", BINARY_NAME,
+            )
+        return None
     for root, dirs, files in os.walk(runtime_dir):
         dirs.sort()
-        path = os.path.join(root, "llama-perplexity")
-        if "llama-perplexity" in files and os.access(path, os.X_OK):
+        path = os.path.join(root, BINARY_NAME)
+        if BINARY_NAME in files and os.access(path, os.X_OK):
             return path
     return None
 
@@ -84,12 +96,12 @@ class PerplexityJudge:
         self.binary, self.model, self.timeout, self.workdir = binary, model, timeout, workdir
 
     @classmethod
-    def from_env(cls, runtime_dir=None):
+    def from_env(cls, runtime_dir=None, server_binary=None):
         binary = os.environ.get("OPOS_GPU_LINK_SALAD_BIN")
         model = os.environ.get("OPOS_GPU_LINK_SALAD_MODEL")
         # An env var that is set, even to "", is the operator's choice; only unset ones are discovered.
         if binary is None and runtime_dir:
-            binary = _find_binary(runtime_dir)
+            binary = _find_binary(runtime_dir, server_binary)
         if not binary or not os.path.isfile(binary) or not os.access(binary, os.X_OK):
             return None  # no judge without a usable binary; skip hashing the model
         if model is None and runtime_dir:
@@ -153,12 +165,32 @@ _DEFAULT_LOCK = threading.Lock()
 
 
 def default_judge():
-    """Judge from OPOS_GPU_LINK_SALAD_BIN/MODEL, else the pinned model and llama-perplexity
-    under runtime/ (None when neither is there)."""
-    with _DEFAULT_LOCK:  # one discovery and one model hash per process
+    """Return the default judge, or None if unavailable or disabled."""
+    with _DEFAULT_LOCK:
         if "j" not in _DEFAULT:
-            _DEFAULT["j"] = PerplexityJudge.from_env(RUNTIME_DIR) if enabled() else None
+            judge = None
+            if enabled():
+                runtime_dir = _DEFAULT.get("runtime_dir")
+                if runtime_dir is None:
+                    runtime_dir = data_dir() / "runtime"
+                judge = PerplexityJudge.from_env(runtime_dir, _DEFAULT.get("server_binary"))
+            _DEFAULT["j"] = judge
         return _DEFAULT["j"]
+
+
+def configure(runtime_dir, server_binary=None):
+    """Select the runtime and server used for default judge discovery."""
+    runtime_dir = Path(runtime_dir)
+    server_binary = Path(server_binary) if server_binary is not None else None
+    with _DEFAULT_LOCK:
+        if (_DEFAULT.get("runtime_dir"), _DEFAULT.get("server_binary")) != (runtime_dir, server_binary):
+            _DEFAULT.clear()
+            _DEFAULT.update(runtime_dir=runtime_dir, server_binary=server_binary)
+
+
+def warm():
+    """Resolve the judge and hash its model at startup, before the first answer."""
+    threading.Thread(target=default_judge, name="salad-warm", daemon=True).start()
 
 
 def set_default_judge(judge):

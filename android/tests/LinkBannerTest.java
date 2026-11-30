@@ -18,11 +18,11 @@ public final class LinkBannerTest {
         truth(!LinkBanner.showBanner(true, true));
         truth(!LinkBanner.showBanner(null, true));
 
-        equal("CABLE OUT · MacBook paused, nothing lost", LinkBanner.title("MacBook"));
-        equal("CABLE OUT · PC paused, nothing lost", LinkBanner.title("PC"));
+        equal("CABLE OUT · MacBook answer paused", LinkBanner.title("MacBook"));
+        equal("CABLE OUT · PC answer paused", LinkBanner.title("PC"));
         truth(!LinkBanner.title("MacBook").contains("PC"));
-        truth(LinkBanner.description("MacBook").startsWith("Cable out. MacBook answer paused"));
-        truth(LinkBanner.description("MacBook").endsWith(LinkBanner.BODY));
+        equal("Cable out. MacBook answer paused. Plug the cable back in with the companion running. "
+                + "The rest of the answer may differ.", LinkBanner.description("MacBook"));
         System.out.println("LinkBannerTest OK (" + checks + " checks)");
     }
 

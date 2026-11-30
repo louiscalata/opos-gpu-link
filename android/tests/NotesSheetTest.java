@@ -42,9 +42,9 @@ public final class NotesSheetTest {
         equal(8, NotesSheet.contentBottomPad(36, 56, 92, 8));
         equal(172, NotesSheet.contentBottomPad(200, 56, 92, 8));
         equal(72, NotesSheet.summaryMaxDp(true));
-        equal(140, NotesSheet.summaryMaxDp(false));
-        equal(48, NotesSheet.summaryMaxDp(false, true));
-        equal(48, NotesSheet.summaryMaxDp(false, true, false));
+        equal(208, NotesSheet.summaryMaxDp(false));
+        equal(104, NotesSheet.summaryMaxDp(false, true));
+        equal(104, NotesSheet.summaryMaxDp(false, true, false));
         equal(140, NotesSheet.summaryMaxDp(false, true, true));
         equal(72, NotesSheet.summaryMaxDp(true, false, true));
         check(NotesSheet.summaryOpensFullPage(false));
@@ -63,11 +63,19 @@ public final class NotesSheetTest {
         equal(48, NotesSheet.collapsedTabHeightPx(false, 36, 48));
         equal(72, NotesSheet.collapsedTabHeightPx(false, 72, 48));
         equal(56, NotesSheet.summaryMinDp(false));
-        equal(48, NotesSheet.summaryHeight(140,
-                NotesSheet.summaryMinDp(true), NotesSheet.summaryMaxDp(false, true)));
-        equal(56, NotesSheet.summaryHeight(0, 56, 72));
-        equal(72, NotesSheet.summaryHeight(200, 56, 72));
-        equal(56, NotesSheet.summaryHeight(40, 56, 72));
+        // Summary body: whole lines only. Six 30 px lines (180 px) in a 100 px budget show 3;
+        // the heading counts the other 3.
+        int[] lines = {30, 60, 90, 120, 150, 180};
+        equal(3, NotesSheet.summaryVisibleLines(180, lines, 100));
+        equal(6, NotesSheet.summaryVisibleLines(180, lines, 180));
+        // Only the text's bottom padding is past the budget: every line still shows whole.
+        equal(6, NotesSheet.summaryVisibleLines(184, lines, 180));
+        // A budget under one line still shows the first line whole; it never cuts it.
+        equal(1, NotesSheet.summaryVisibleLines(180, lines, 20));
+        // The heading counts the lines below the scrolled view: 3 at the top, none at the end.
+        equal(3, NotesSheet.summaryLinesBelow(lines, 90));
+        equal(1, NotesSheet.summaryLinesBelow(lines, 150));
+        equal(0, NotesSheet.summaryLinesBelow(lines, 180));
         // Louis 2026-11-28: the Notes handle and Summary were drawn over typed words. The dock
         // steps aside whenever words are typed outside it (inner and cover screens alike).
         // (c) The editor layer is showing (expanding, focused or closing): hidden and inert.

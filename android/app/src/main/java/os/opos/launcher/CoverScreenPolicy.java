@@ -19,6 +19,11 @@ final class CoverScreenPolicy {
     static final int COMPOSER_ROW_DP = 52;
     static final int KEYBOARD_COMPOSER_ROW_DP = 48;
     static final int MIN_ACTION_ROW_DP = 48;
+    /** Minimum height of a lane's Retry button on the cover screen. The inner screen uses MIN_ACTION_ROW_DP. */
+    static final int COVER_RETRY_MIN_DP = MIN_ACTION_ROW_DP + Space.XS;
+    static final int RETRY_TOP_MARGIN_DP = Space.S;
+    static final int LANE_WITH_RETRY_MIN_DP =
+            LaneCardLayout.MIN_LANE_DP + RETRY_TOP_MARGIN_DP + COVER_RETRY_MIN_DP;
     /** The cover masthead is a display mark sized for its short header. */
     static final int MASTHEAD_SP = 24;
 
@@ -178,7 +183,60 @@ final class CoverScreenPolicy {
     }
 
     static int laneRetryMinHeightDp(boolean cover) {
-        return cover ? 52 : MIN_ACTION_ROW_DP;
+        return cover ? COVER_RETRY_MIN_DP : MIN_ACTION_ROW_DP;
+    }
+
+    static int resultsMinDp(boolean retryVisible) {
+        return retryVisible ? LANE_WITH_RETRY_MIN_DP : LaneCardLayout.MIN_LANE_DP;
+    }
+
+    static boolean inlineDock(int pinnedSummaryPx, boolean notesOpen, boolean retryAboveDock) {
+        return pinnedSummaryPx == 0 && !notesOpen && !retryAboveDock;
+    }
+
+    /** The collapsed dock may cover a stopped lane only while the whole Retry button fits above it. */
+    static boolean retryFitsAboveDock(int availablePx, int chromePx, int notesPx,
+                                      int summaryMinPx, int retryPx) {
+        return availablePx - chromePx - notesPx - summaryMinPx >= retryPx;
+    }
+
+    static boolean allowPageAnchorRestore(boolean cover, boolean stoppedRetry,
+                                          boolean focusedInlineDock) {
+        return !cover || (!stoppedRetry && !focusedInlineDock);
+    }
+
+    static boolean compactMastheadForLane(int availablePx, int fullChromePx, int resultsMinPx) {
+        return availablePx - fullChromePx < resultsMinPx;
+    }
+
+    /** Summary shrinks to its readable minimum, then the whole dock becomes a scroll footer. */
+    static int pinnedSummaryHeight(int availablePx, int chromePx, int resultsMinPx,
+                                   int notesPx, int summaryMinPx, int summaryMaxPx) {
+        int room = availablePx - chromePx - resultsMinPx - notesPx;
+        return room < summaryMinPx ? 0 : Math.min(room, summaryMaxPx);
+    }
+
+    static int summaryCapPx(int pinnedSummaryPx, int minimumPx, int maximumPx,
+                            boolean retryAboveDock) {
+        if (pinnedSummaryPx > 0) return pinnedSummaryPx;
+        return pinnedSummaryPx == 0 && retryAboveDock ? minimumPx : maximumPx;
+    }
+
+    /** The overlay dock covers everything below its top, measured from the results top. */
+    static int retryRevealViewportHeight(int resultsHeight, int dockTop) {
+        return Math.max(0, Math.min(resultsHeight, dockTop));
+    }
+
+    static boolean keepRetryRevealPending(boolean fullyVisible, boolean scrollMoved,
+                                          boolean dockFocusPending) {
+        return dockFocusPending || (!fullyVisible && scrollMoved);
+    }
+
+    /** Keep Retry in view even when the state row has to scroll off the top. */
+    static int retryScrollTop(int cardTop, int stateTop, int retryBottom, int previewBottom,
+                              int viewportHeight) {
+        int preferredTop = Math.min(stateTop, Math.max(cardTop, previewBottom - viewportHeight));
+        return Math.max(preferredTop, retryBottom - viewportHeight);
     }
 
     static final class Chrome {
@@ -204,13 +262,20 @@ final class CoverScreenPolicy {
         return keyboardVisible ? 0 : MASTHEAD_DP;
     }
 
+    static boolean showNewQuestion(boolean cover, boolean restoring, String previous,
+                                   String current, boolean newRun) {
+        return cover && !restoring && !current.isEmpty()
+                && (newRun || !current.equals(previous));
+    }
+
     /**
-     * On the cover, a page-anchor restore must not scroll the "You asked" headline
-     * off the top of the short results viewport.
+     * Caps {@code scrollY} at the headline's top on the cover so the headline stays in view.
+     * A reader who was already past the headline ({@code readerScrollY}) keeps their place.
      */
-    static int keepHeadlineVisible(int scrollY, int headlineTop, boolean cover, boolean headlineShown) {
+    static int keepHeadlineVisible(int scrollY, int readerScrollY, int headlineTop,
+                                   boolean cover, boolean headlineShown) {
         int y = Math.max(0, scrollY);
-        if (!cover || !headlineShown) return y;
+        if (!cover || !headlineShown || readerScrollY > headlineTop) return y;
         return Math.min(y, Math.max(0, headlineTop));
     }
 }

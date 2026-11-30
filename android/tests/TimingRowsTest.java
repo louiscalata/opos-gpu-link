@@ -6,24 +6,24 @@ import java.util.List;
 public final class TimingRowsTest {
     public static void main(String[] args) {
         List<TimingRows.Row> rows = TimingRows.parse(NewspaperSummary.timing(Arrays.asList(
-                new NewspaperSummary.Lane("PC", "a", "Done · 3.3 s", 3300L),
+                new NewspaperSummary.Lane("Mac", "a", "Done · 3.3 s", 3300L),
                 new NewspaperSummary.Lane("MacBook gemma", "b", "Done · 12.0 s", 12000L),
                 new NewspaperSummary.Lane("Phone", "", "Thinking…", null))));
         equal(3, rows.size());
-        row(rows.get(0), "PC", "3.3\u00a0s");
+        row(rows.get(0), "Mac", "3.3\u00a0s");
         row(rows.get(1), "MacBook gemma", "12.0\u00a0s");
         row(rows.get(2), "Phone", "working");
         // Every row has a label and a value, so the two columns line up.
         for (TimingRows.Row row : rows) check(!row.note());
-        List<TimingRows.Row> markers = TimingRows.parse("PC\u00a0paused\nPhone\u00a01.0\u00a0s");
-        row(markers.get(0), "PC", "paused");
+        List<TimingRows.Row> markers = TimingRows.parse("Mac\u00a0paused\nPhone\u00a01.0\u00a0s");
+        row(markers.get(0), "Mac", "paused");
         row(markers.get(1), "Phone", "1.0\u00a0s");
         // A line that is a note (no value) spans the card.
         List<TimingRows.Row> note = TimingRows.parse(
-                "Lane wall elapsed · pause history unknown\nPC\u00a02.0\u00a0s");
+                "Lane wall elapsed · pause history unknown\nMac\u00a02.0\u00a0s");
         check(note.get(0).note());
         equal("Lane wall elapsed · pause history unknown", note.get(0).label);
-        row(note.get(1), "PC", "2.0\u00a0s");
+        row(note.get(1), "Mac", "2.0\u00a0s");
         // Older saved issues used two spaces between label and value.
         row(TimingRows.parse("PC  2.0 s").get(0), "PC", "2.0\u00a0s");
         NewspaperSummary.Lane first = new NewspaperSummary.Lane(

@@ -1,12 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Paced, simulated GPU Link four-lane soak; no device or companion access.
-
-On 26 Nov 2026, a live Flip 30-minute soak stopped at 17/30 minutes when
-Thermal Status reached 4 and SKIN reached 47.1 C. Two four-lane rounds were
-Done with no failures or restarts and flat memory. That is not a completed
-30-minute soak. A later live run should start with a cool phone and include
-cool-down gaps; this tool only exercises the pacing with an in-process stand-in.
-"""
+"""Simulate four-lane GPU Link soak pacing without accessing a device or companion."""
 
 from __future__ import annotations
 

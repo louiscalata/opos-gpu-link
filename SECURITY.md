@@ -2,7 +2,7 @@
 
 Please report vulnerabilities privately through [GitHub security advisories](https://github.com/louiscalata/opos-gpu-link/security/advisories/new). Do not open a public issue, pull request, or discussion with exploit details.
 
-This is an early demo. It has not been independently audited, and nothing here is a security certification.
+OPOS GPU Link has not been independently audited.
 
 ## Scope
 

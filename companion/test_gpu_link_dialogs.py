@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tk dialog copy and behavior checks without a display, phone, or model server."""
 
+import http.client
+import itertools
 import re
 import threading
 import unittest
@@ -44,6 +46,8 @@ class DialogTests(unittest.TestCase):
         app = SimpleNamespace(
             headless=False, running=True, root=root, tk=tk,
             args=args or SimpleNamespace(), clock=lambda: now[0], dialog_probes=[],
+            dialog_probes_lock=threading.Lock(), connect_thread=None, detached_polls=0,
+            final_check_polls=None,
             link_present=lambda: attached[0] if attached else True,
             _dialog_probe=lambda lifetime, probe, completed, **_: completed(probe()),
         )
@@ -380,6 +384,176 @@ class DialogTests(unittest.TestCase):
                     link.Companion.wait_for_phone_allow(app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
                 self.assertEqual(idle.call_count, int(phone_approved))
                 self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+
+    def test_usb_drop_during_final_authentication_reports_usb_retry(self):
+        for headless, failure in itertools.product(
+                (False, True), (OSError("USB dropped"), http.client.BadStatusLine("USB dropped"),
+                                http.client.RemoteDisconnected("USB dropped"))):
+            with self.subTest(headless=headless, failure=type(failure).__name__):
+                attached = [True]
+                tk = FakeTk()
+                app = self.app(SimpleNamespace(wait_window=lambda top: None), tk, [60.0],
+                               attached=attached)
+                app.headless = headless
+                app.status = SimpleNamespace(set=lambda _: None)
+
+                def authenticate(_pc):
+                    attached[0] = False
+                    raise failure
+
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link.proto, "code", return_value="123456"), \
+                        patch.object(link, "authenticated_idle", side_effect=authenticate), \
+                        self.assertRaises(link.RetryLater) as error:
+                    link.Companion.wait_for_phone_allow(
+                        app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
+                self.assertEqual(str(error.exception), link.USB_LINK_UNVERIFIED)
+                if not headless:
+                    self.assertNotIn("Expired", [label.options["text"] for label in tk.labels])
+
+    def test_pairing_http_error_with_attached_link_remains_retryable(self):
+        for headless in (False, True):
+            for failure in (http.client.BadStatusLine("bad reply"),
+                            http.client.RemoteDisconnected("closed")):
+                with self.subTest(headless=headless, failure=type(failure).__name__):
+                    tk = FakeTk()
+                    app = self.app(SimpleNamespace(wait_window=lambda top: None), tk, [60.0],
+                                   attached=[True])
+                    app.headless = headless
+                    app.status = SimpleNamespace(set=lambda _: None)
+                    if not headless:
+                        app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+
+                        def wait_window(top):
+                            app.dialog_probes[-1].join(1)
+                            top.run_after(100)
+                            self.assertTrue(top.destroyed)
+                            self.assertEqual(top.pending_after_count(), 0)
+
+                        app.root.wait_window = wait_window
+                    with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                            patch.object(link.proto, "code", return_value="123456"), \
+                            patch.object(link, "authenticated_idle", side_effect=failure), \
+                            self.assertRaises(type(failure)):
+                        link.Companion.wait_for_phone_allow(
+                            app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0)
+                    if not headless:
+                        self.assertNotIn("Expired", [label.options["text"] for label in tk.labels])
+
+    def test_transient_http_error_before_deadline_keeps_pairing_open(self):
+        for headless in (False, True):
+            with self.subTest(headless=headless):
+                now = [0.0]
+                tk = FakeTk()
+                app = self.app(SimpleNamespace(), tk, now, attached=[True])
+                app.headless = headless
+                app.status = SimpleNamespace(set=lambda _: None)
+                app.wake = SimpleNamespace(wait=lambda delay: now.__setitem__(0, now[0] + delay),
+                                           clear=lambda: None)
+                app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+
+                def wait_window(top):
+                    top.run_after(750)
+                    app.dialog_probes[-1].join(1)
+                    top.run_after(100)
+                    self.assertFalse(top.destroyed)
+                    now[0] = 1.0
+                    top.run_after(1000)
+                    top.run_after(1000)
+                    app.dialog_probes[-1].join(1)
+                    top.run_after(100)
+                    self.assertTrue(top.destroyed)
+
+                app.root.wait_window = wait_window
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link.proto, "code", return_value="123456"), \
+                        patch.object(link, "authenticated_idle", side_effect=[
+                            http.client.RemoteDisconnected("temporary"), True]):
+                    self.assertTrue(link.Companion.wait_for_phone_allow(
+                        app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
+
+    def test_persistent_http_error_is_reported_after_deadline(self):
+        now = [0.0]
+        app = self.app(SimpleNamespace(), FakeTk(), now, attached=[True])
+        app.headless = True
+        app.status = SimpleNamespace(set=lambda _: None)
+        app.wake = SimpleNamespace(wait=lambda delay: now.__setitem__(0, now[0] + delay),
+                                   clear=lambda: None)
+        with patch.object(link.proto, "code", return_value="123456"), \
+                patch.object(link, "authenticated_idle", side_effect=http.client.RemoteDisconnected("offline")) as check:
+            with self.assertRaises(http.client.RemoteDisconnected):
+                link.Companion.wait_for_phone_allow(app, SimpleNamespace(label="fixture", key=b"fixture"), 2.0)
+        self.assertEqual(3, check.call_count)
+
+    def test_unapproved_phone_status_never_counts_as_approval(self):
+        now = [0.0]
+        app = self.app(SimpleNamespace(), FakeTk(), now, attached=[True])
+        app.headless = True
+        app.status = SimpleNamespace(set=lambda _: None)
+        app.wake = SimpleNamespace(wait=lambda delay: now.__setitem__(0, now[0] + delay),
+                                   clear=lambda: None)
+        pc = SimpleNamespace(label="fixture", key=b"fixture", hello=lambda: None,
+                             status=unittest.mock.Mock(side_effect=[(403, {}), (200, {})]))
+        with patch.object(link.proto, "code", return_value="123456"):
+            self.assertTrue(link.Companion.wait_for_phone_allow(app, pc, 2.0))
+        self.assertEqual(2, pc.status.call_count)
+
+    def test_explicit_pairing_dismissal_after_detach_is_not_retried(self):
+        for method in ("button", "escape", "window"):
+            with self.subTest(method=method):
+                tk = FakeTk()
+                app = self.app(SimpleNamespace(), tk, [60.0], attached=[True])
+
+                def wait_window(top):
+                    app.detached_polls += 1
+                    if method == "button":
+                        tk.buttons[0].invoke()
+                    elif method == "escape":
+                        top.bindings["<Escape>"](None)
+                    else:
+                        top.protocols["WM_DELETE_WINDOW"]()
+
+                app.root.wait_window = wait_window
+                with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                        patch.object(link.proto, "code", return_value="123456"), \
+                        patch.object(link, "authenticated_idle", return_value=False):
+                    self.assertFalse(link.Companion.wait_for_phone_allow(
+                        app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
+
+    def test_dismissal_while_failing_pairing_probe_runs_stays_dismissed(self):
+        tk = FakeTk()
+        started, release = threading.Event(), threading.Event()
+        attached = [True]
+        app = self.app(SimpleNamespace(), tk, [0.0], attached=attached)
+        app._dialog_probe = link.Companion._dialog_probe.__get__(app)
+
+        def authenticate(_pc):
+            started.set()
+            release.wait(2)
+            raise http.client.RemoteDisconnected("USB dropped")
+
+        def wait_window(top):
+            top.run_after(750)
+            self.assertTrue(started.wait(1))
+            worker = app.dialog_probes[0]
+            try:
+                attached[0] = False
+                app.detached_polls += 1
+                tk.buttons[0].invoke()
+                self.assertTrue(top.destroyed)
+                self.assertEqual(top.pending_after_count(), 0)
+            finally:
+                release.set()
+                worker.join(2)
+            self.assertFalse(worker.is_alive())
+            self.assertIsNone(app.connect_dialog.error)
+
+        app.root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=self.FONTS), \
+                patch.object(link.proto, "code", return_value="123456"), \
+                patch.object(link, "authenticated_idle", side_effect=authenticate):
+            self.assertFalse(link.Companion.wait_for_phone_allow(
+                app, SimpleNamespace(label="fixture", key=b"fixture"), 60.0))
 
     def test_slow_pairing_probe_that_finds_approval_after_expiry_pairs(self):
         now = [0.0]

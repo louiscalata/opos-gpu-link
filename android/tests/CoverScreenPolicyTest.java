@@ -19,6 +19,10 @@ public final class CoverScreenPolicyTest {
         sizes();
         retrySizes();
         space();
+        foldedStopBudget();
+        retryReveal();
+        stoppedRetryWinsOverPageAnchor();
+        headline();
         System.out.println("CoverScreenPolicyTest: OK");
     }
 
@@ -54,6 +58,15 @@ public final class CoverScreenPolicyTest {
         check(!CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COMPACT));
         check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.Mode.COVER));
         check(!CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.Mode.COVER));
+    }
+
+    private static void headline() {
+        check(CoverScreenPolicy.showNewQuestion(true, false, "old", "new", false));
+        check(CoverScreenPolicy.showNewQuestion(true, false, "same", "same", true));
+        check(!CoverScreenPolicy.showNewQuestion(true, false, "same", "same", false));
+        check(!CoverScreenPolicy.showNewQuestion(true, true, "", "same", false));
+        check(!CoverScreenPolicy.showNewQuestion(false, false, "old", "new", true));
+        check(!CoverScreenPolicy.showNewQuestion(true, false, "old", "", true));
     }
 
     private static void priorities() {
@@ -104,6 +117,10 @@ public final class CoverScreenPolicyTest {
         eq(Arrays.asList("phone"), CoverScreenPolicy.visiblePanes(
                 ORDER, states("phone", "answering", "gpu", "waiting"),
                 Arrays.asList("phone"), CoverScreenPolicy.MAX_PANES));
+        List<String> stopped = CoverScreenPolicy.visiblePanes(
+                ORDER, states("phone", "cancelled", "gpu", "cancelled"),
+                Arrays.asList("phone"), CoverScreenPolicy.MAX_PANES);
+        eq(Arrays.asList("phone"), stopped);
         eq(Arrays.asList("phone", "gpu"), CoverScreenPolicy.visiblePanes(
                 Arrays.asList("phone", "gpu"), states(), new ArrayList<>(), 3));
         try {
@@ -179,19 +196,28 @@ public final class CoverScreenPolicyTest {
         check(CoverScreenPolicy.COMPOSER_ROW_DP < CoverLayoutPolicy.COMPOSER_ROW_DP);
         check(CoverScreenPolicy.KEYBOARD_COMPOSER_ROW_DP
                 == CoverLayoutPolicy.KEYBOARD_COMPOSER_ROW_DP);
-        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 32, true, true));
-        eq(10, CoverScreenPolicy.keepHeadlineVisible(10, 32, true, true));
-        eq(0, CoverScreenPolicy.keepHeadlineVisible(0, 32, true, true));
-        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 32, false, true));
-        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 32, true, false));
-        eq(0, CoverScreenPolicy.keepHeadlineVisible(-4, 32, true, true));
+        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, true));
+        eq(32, CoverScreenPolicy.keepHeadlineVisible(120, 32, 32, true, true));
+        eq(10, CoverScreenPolicy.keepHeadlineVisible(10, 0, 32, true, true));
+        eq(0, CoverScreenPolicy.keepHeadlineVisible(0, 0, 32, true, true));
+        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, false, true));
+        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 0, 32, true, false));
+        eq(0, CoverScreenPolicy.keepHeadlineVisible(-4, 0, 32, true, true));
+        // A reader scrolled past the headline is not pulled back up on the next snapshot.
+        eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 120, 32, true, true));
+        eq(140, CoverScreenPolicy.keepHeadlineVisible(140, 120, 32, true, true));
     }
 
     private static void retrySizes() {
+        eq(48, CoverScreenPolicy.MIN_ACTION_ROW_DP);
+        eq(52, CoverScreenPolicy.COVER_RETRY_MIN_DP);
         for (CoverScreenPolicy.Mode mode : CoverScreenPolicy.Mode.values()) {
             boolean cover = CoverScreenPolicy.cover(mode);
-            eq(cover ? 12 : 8, CoverScreenPolicy.laneRetryVerticalPaddingDp(cover));
-            eq(cover ? 52 : 48, CoverScreenPolicy.laneRetryMinHeightDp(cover));
+            eq(cover ? Space.M : Space.S,
+                    CoverScreenPolicy.laneRetryVerticalPaddingDp(cover));
+            eq(cover ? CoverScreenPolicy.COVER_RETRY_MIN_DP
+                            : CoverScreenPolicy.MIN_ACTION_ROW_DP,
+                    CoverScreenPolicy.laneRetryMinHeightDp(cover));
         }
     }
 
@@ -241,6 +267,137 @@ public final class CoverScreenPolicyTest {
                 144, essential, 50, heatLine);
         eq(1, tallStatus.statusLines);
         check(!tallStatus.heat);
+    }
+
+    private static void foldedStopBudget() {
+        int height = 720;
+        int inset = 84;
+        int chrome = 410;
+        int masthead = 129;
+        int density = 2;
+        // Synthetic px budget: a 720 px cover whose full masthead leaves no room for Retry.
+        eq(LaneCardLayout.MIN_LANE_DP, CoverScreenPolicy.resultsMinDp(false));
+        eq(CoverScreenPolicy.LANE_WITH_RETRY_MIN_DP, CoverScreenPolicy.resultsMinDp(true));
+        LaneHealth health = new LaneHealth();
+        LaneHealth.Verdict stopped = health.observe("phone", "stopped", "cancelled",
+                null, 0, "Question", true, 0);
+        eq(LaneHealth.Status.CANCELLED, stopped.status);
+        check(stopped.retryVisible);
+        int plainLane = density * CoverScreenPolicy.resultsMinDp(false);
+        int minLane = density * CoverScreenPolicy.resultsMinDp(stopped.retryVisible);
+        int notes = density * NotesSheet.TAB_TOUCH_DP;
+        int summaryMin = density * NotesSheet.SUMMARY_MIN_DP;
+        int summaryMax = density * NotesSheet.SUMMARY_MAX_COVER_DP;
+        int available = height - inset;
+        check(!CoverScreenPolicy.compactMastheadForLane(available, chrome, plainLane));
+        check(CoverScreenPolicy.compactMastheadForLane(available, chrome, minLane));
+
+        int compactChrome = chrome - masthead;
+        eq(0, CoverScreenPolicy.pinnedSummaryHeight(
+                available, compactChrome, minLane, notes, summaryMin, summaryMax));
+        eq(summaryMax, CoverScreenPolicy.summaryCapPx(-1, summaryMin, summaryMax, true));
+        eq(summaryMax, CoverScreenPolicy.summaryCapPx(0, summaryMin, summaryMax, false));
+        eq(summaryMin, CoverScreenPolicy.summaryCapPx(0, summaryMin, summaryMax, true));
+        eq(summaryMin + 1, CoverScreenPolicy.summaryCapPx(
+                summaryMin + 1, summaryMin, summaryMax, true));
+        check(CoverScreenPolicy.inlineDock(0, false, false));
+        check(!CoverScreenPolicy.inlineDock(0, true, false));
+        check(!CoverScreenPolicy.inlineDock(summaryMin, false, false));
+        check(!CoverScreenPolicy.inlineDock(0, false, true));
+
+        int resultsHeight = available - compactChrome;
+        int viewport = CoverScreenPolicy.retryRevealViewportHeight(resultsHeight,
+                resultsHeight - notes - summaryMin);
+        int retryHeight = density * CoverScreenPolicy.COVER_RETRY_MIN_DP;
+        check(viewport >= retryHeight);
+        int retryTop = 360;
+        int retryBottom = retryTop + retryHeight;
+        int scrollTop = CoverScreenPolicy.retryScrollTop(100, 220,
+                retryBottom, retryBottom + 36, viewport);
+        check(scrollTop <= retryTop && retryBottom <= scrollTop + viewport);
+        check(!CoverScreenPolicy.inlineDock(0, true, true));
+
+        // The dock covers a stopped lane only while the measured Retry fits above it.
+        int fitChrome = available - notes - summaryMin - retryHeight;
+        check(CoverScreenPolicy.retryFitsAboveDock(
+                available, fitChrome, notes, summaryMin, retryHeight));
+        check(!CoverScreenPolicy.retryFitsAboveDock(
+                available, fitChrome + 1, notes, summaryMin, retryHeight));
+        // Larger text makes Retry taller than its minimum.
+        check(!CoverScreenPolicy.retryFitsAboveDock(
+                available, fitChrome, notes, summaryMin, retryHeight + 1));
+        // A 150 dp results viewport leaves 46 dp above the 48 dp tab and 56 dp Summary.
+        int shortChrome = available - density * 150;
+        boolean fits = CoverScreenPolicy.retryFitsAboveDock(
+                available, shortChrome, notes, summaryMin, retryHeight);
+        check(!fits);
+        check(CoverScreenPolicy.inlineDock(0, false, fits));
+        eq(summaryMax, CoverScreenPolicy.summaryCapPx(0, summaryMin, summaryMax, fits));
+
+        // Summary shrinks to its usable minimum and recovers to the existing cap.
+        int plainBudget = compactChrome + plainLane + notes + summaryMin;
+        eq(summaryMin, CoverScreenPolicy.pinnedSummaryHeight(
+                plainBudget, compactChrome, plainLane, notes, summaryMin, summaryMax));
+        eq(0, CoverScreenPolicy.pinnedSummaryHeight(
+                plainBudget, compactChrome, minLane, notes, summaryMin, summaryMax));
+        int minimumBudget = compactChrome + minLane + notes + summaryMin;
+        eq(0, CoverScreenPolicy.pinnedSummaryHeight(
+                minimumBudget - 1, compactChrome, minLane, notes, summaryMin, summaryMax));
+        eq(summaryMin, CoverScreenPolicy.pinnedSummaryHeight(
+                minimumBudget, compactChrome, minLane, notes, summaryMin, summaryMax));
+        eq(summaryMin + 1, CoverScreenPolicy.pinnedSummaryHeight(
+                minimumBudget + 1, compactChrome, minLane, notes, summaryMin, summaryMax));
+        eq(summaryMax, CoverScreenPolicy.pinnedSummaryHeight(
+                compactChrome + minLane + notes + summaryMax,
+                compactChrome, minLane, notes, summaryMin, summaryMax));
+    }
+
+    private static void retryReveal() {
+        // Synthetic view offsets: use the card top when it fits, then give up its heading.
+        eq(100, CoverScreenPolicy.retryScrollTop(100, 220, 420, 460, 360));
+        eq(148, CoverScreenPolicy.retryScrollTop(100, 220, 420, 460, 312));
+        eq(220, CoverScreenPolicy.retryScrollTop(100, 220, 420, 460, 240));
+
+        // A short viewport must show the whole button even if the state row scrolls away.
+        int retryTop = 360;
+        int retryBottom = 420;
+        int viewport = 140;
+        int scrollTop = CoverScreenPolicy.retryScrollTop(100, 220, retryBottom, 460, viewport);
+        check(scrollTop > 220);
+        check(scrollTop <= retryTop);
+        check(scrollTop + viewport >= retryBottom);
+        check(CoverScreenPolicy.keepRetryRevealPending(
+                scrollTop <= retryTop && retryBottom <= scrollTop + viewport, true, true));
+
+        // Synthetic offsets: open Notes leaves less room than the Retry button needs.
+        int openViewport = CoverScreenPolicy.retryRevealViewportHeight(viewport, 40);
+        check(scrollTop + openViewport < retryBottom);
+        check(openViewport < retryBottom - retryTop);
+        eq(0, CoverScreenPolicy.retryRevealViewportHeight(viewport, -20));
+        // After the overlay moves below results, the pending reveal can show all of Retry.
+        int closedViewport = CoverScreenPolicy.retryRevealViewportHeight(viewport, 160);
+        eq(viewport, closedViewport);
+        check(scrollTop + closedViewport >= retryBottom);
+
+        check(CoverScreenPolicy.keepRetryRevealPending(false, true, false));
+        check(!CoverScreenPolicy.keepRetryRevealPending(
+                scrollTop <= retryTop && retryBottom <= scrollTop + viewport, true, false));
+        check(!CoverScreenPolicy.keepRetryRevealPending(false, false, false));
+    }
+
+    private static void stoppedRetryWinsOverPageAnchor() {
+        int viewport = 312;
+        int previewBottom = 460;
+        int revealed = CoverScreenPolicy.retryScrollTop(100, 220, 420, previewBottom, viewport);
+        int restored = CoverScreenPolicy.keepHeadlineVisible(revealed, 0, 32, true, true);
+        check(restored + viewport < previewBottom);
+        check(revealed + viewport >= previewBottom);
+
+        // The cancelled answer stays active after the pending reveal has been consumed.
+        check(!CoverScreenPolicy.allowPageAnchorRestore(true, true, false));
+        check(!CoverScreenPolicy.allowPageAnchorRestore(true, false, true));
+        check(CoverScreenPolicy.allowPageAnchorRestore(true, false, false));
+        check(CoverScreenPolicy.allowPageAnchorRestore(false, true, false));
     }
 
     private static Map<String, String> states(String... pairs) {

@@ -1,11 +1,11 @@
 # Contributing
 
-Thank you for looking. OPOS GPU Link is an early public demo. Issues are welcome. Pull requests that fix docs, tests, or a clear bug are welcome too; please keep them small.
+Issues are welcome. Pull requests that fix docs, tests, or a clear bug are welcome too; please keep them small.
 
 ## Before you start
 
 - Read [README.md](README.md) and, for running from source, [companion/SETUP.md](companion/SETUP.md).
-- USB is the only link today. Wireless: coming later.
+- OPOS GPU Link connects over USB-C.
 - Do not paste API keys, pairing codes, model-server keys, or private host-app code into issues or pull requests. Security reports go to [SECURITY.md](SECURITY.md).
 
 ## Tests
@@ -53,4 +53,3 @@ Use the pull request template: What? / Why? / How? / Testing / Screenshots / Any
 - One change per pull request.
 - Do not change app or companion behavior in a docs-only change.
 - Wait for CI to go green, then merge with a merge commit. No force-push, no admin bypass.
-- Do not merge Dependabot version bumps before 10 Dec 2026. The current Action pins are the ones the demo CI is green on.

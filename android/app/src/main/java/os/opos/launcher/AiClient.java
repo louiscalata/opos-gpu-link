@@ -22,12 +22,33 @@ final class AiClient {
     private static final int MAX_RESPONSE = 8 * 1024 * 1024;
     private String token;
 
+    static final class NotDispatchedException extends IOException {
+        final JSONObject refreshed;
+
+        NotDispatchedException(Exception cause) {
+            super(cause);
+            refreshed = null;
+        }
+
+        NotDispatchedException(JSONObject refreshed) {
+            this.refreshed = refreshed;
+        }
+    }
+
     static final class ApiException extends IOException {
         final int status;
+        final boolean requestNotStarted;
+        final int requestIdVersion;
+        final String requestId, requestEpoch;
 
-        ApiException(int status, String message) {
+        ApiException(int status, String message, boolean requestNotStarted,
+                     int requestIdVersion, String requestId, String requestEpoch) {
             super(message);
             this.status = status;
+            this.requestNotStarted = requestNotStarted;
+            this.requestIdVersion = requestIdVersion;
+            this.requestId = requestId;
+            this.requestEpoch = requestEpoch;
         }
     }
 
@@ -36,6 +57,20 @@ final class AiClient {
     }
 
     JSONObject post(JSONObject body) throws IOException, JSONException {
+        if (body != null && "ask".equals(body.optString("action"))) {
+            JSONObject refreshed = null;
+            String epoch = body.optString("request_id_epoch", "");
+            try {
+                refreshToken();
+                if (!epoch.isEmpty()) refreshed = getSnapshot();
+            } catch (IOException | JSONException unavailable) {
+                throw new NotDispatchedException(unavailable);
+            }
+            if (refreshed != null && (refreshed.optInt("request_id_version", 0) != 2
+                    || !epoch.equals(refreshed.opt("request_id_epoch")))) {
+                throw new NotDispatchedException(refreshed);
+            }
+        }
         return api("POST", body);
     }
 
@@ -45,6 +80,12 @@ final class AiClient {
             return new JSONObject(request(method, "/api/ai", token, body));
         } catch (ApiException stale) {
             if (stale.status != 403) throw stale;
+            // A Send can have reached the service, so never replay it automatically.
+            // Other controls keep the existing token refresh behavior.
+            if ("POST".equals(method) && body != null && "ask".equals(body.optString("action"))) {
+                token = null;
+                throw stale;
+            }
             refreshToken();
             return new JSONObject(request(method, "/api/ai", token, body));
         }
@@ -84,12 +125,24 @@ final class AiClient {
             String response = read(stream);
             if (status != 200) {
                 String message = "The phone could not complete that action.";
+                boolean notStarted = false;
+                int requestVersion = 0;
+                String requestId = "";
+                String requestEpoch = "";
                 try {
-                    message = new JSONObject(response).optString("error", message);
+                    JSONObject error = new JSONObject(response);
+                    message = error.optString("error", message);
+                    notStarted = Boolean.TRUE.equals(error.opt("request_not_started"));
+                    Object version = error.opt("request_id_version");
+                    requestVersion = version instanceof Integer ? (Integer) version : 0;
+                    Object identifier = error.opt("request_id");
+                    requestId = identifier instanceof String ? (String) identifier : "";
+                    Object epoch = error.opt("request_id_epoch");
+                    requestEpoch = epoch instanceof String ? (String) epoch : "";
                 } catch (JSONException ignored) {
                     // Status, not an arbitrary HTML error page, decides the result.
                 }
-                throw new ApiException(status, message);
+                throw new ApiException(status, message, notStarted, requestVersion, requestId, requestEpoch);
             }
             return response;
         } finally {

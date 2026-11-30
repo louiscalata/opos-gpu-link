@@ -61,7 +61,7 @@ class LinkTests(unittest.TestCase):
 
         def checked_snapshot():
             # Every snapshot of every test obeys the contract the page relies on: "storage" is "error" exactly when a
-            # startup notice stands or a request or write fault is recorded, and storage_fault is a real boolean.
+            # startup notice stands or an answer write or model cache read fails.
             value = snapshot()
             self.assertIn(value["storage"], (None, "error"))
             self.assertIs(type(value["storage_fault"]), bool)
@@ -314,13 +314,21 @@ class LinkTests(unittest.TestCase):
 
                 with patch.object(Path, "open", unreadable):
                     page = self.restart_with_page()
-                self.assertEqual(page["gpu"]["link"]["model"]["state"], "ready")
-                self.assertEqual([p.read_bytes() for p in path.parent.glob(name + ".bad-*")], [raw])
+                link = page["gpu"]["link"]
                 self.assertEqual(self.answers.startup_notice, "")
+                quarantined = list(path.parent.glob(name + ".bad-*"))
                 if name == "gpu-link-pc.json":
-                    self.assertIsNone(page["gpu"]["link"]["pc"])
+                    self.assertIsNone(link["pc"])
+                    self.assertEqual(link["model"]["state"], "ready")
+                    self.assertEqual([p.read_bytes() for p in quarantined], [raw])
                 else:
-                    self.assertIsNotNone(page["gpu"]["link"]["pc"])
+                    self.assertIsNotNone(link["pc"])
+                    self.assertEqual(link["storage"], "error")
+                    self.assertEqual(quarantined, [])
+                    self.assertEqual(path.read_bytes(), raw)
+                    self.link.tick()
+                    self.assertEqual(self.link.snapshot()["model"]["state"], "ready")
+                    self.assertIsNone(self.link.snapshot()["storage"])
 
     def test_failed_forget_cancel_survives_restart(self):
         answer, w = self.work()
@@ -639,9 +647,7 @@ class LinkTests(unittest.TestCase):
         # A terminal transition outside LinkService is noticed lazily.
         self.answers.cancel(answer["id"])
         self.assertIsNone(self.link.snapshot()["storage"])
-        self.link._storage_fault = ""
-        self.assertEqual(self.link.snapshot()["storage"], "error")
-        self.link._storage_fault = "0" * 12
+        self.link._answer_write_faults.add("0" * 12)
         self.assertIsNone(self.link.snapshot()["storage"])
 
     def test_forget_propagates_answer_durability_error(self):
@@ -653,15 +659,6 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(self.answers.get(answer["id"])["state"], "loading")
         self.assertTrue(self.link.forget())
         self.assertEqual(self.answers.get(answer["id"])["state"], "cancelled")
-
-    def test_reconciliation_failure_without_answer_sets_storage_error(self):
-        with patch.object(self.answers, "current", side_effect=OSError(errno.EIO, "unreadable")):
-            self.link.tick()
-        self.assertEqual(self.link._storage_fault, "")
-        self.assertEqual(self.link.snapshot()["storage"], "error")
-        self.enrolled()
-        self.answers.ask("phone", "unrelated")
-        self.assertEqual(self.link.snapshot()["storage"], "error")
 
     def rejected(self, request):
         before = self.link.snapshot(), self.answers.snapshot()
@@ -1596,7 +1593,8 @@ class LinkTests(unittest.TestCase):
             self.assertTrue(self.link.deny(self.pc.code))
         self.clock.advance(1)
         self.assertEqual(self.pc.enrol().status, 403)
-        self.link.reopen()
+        self.assertTrue(self.link.reopen())
+        self.assertFalse(self.link.reopen())
         self.assertEqual(self.pc.enrol().status, 202)
         self.assertTrue(self.link.deny(self.pc.code))
         self.assertFalse(self.link.deny(self.pc.code))

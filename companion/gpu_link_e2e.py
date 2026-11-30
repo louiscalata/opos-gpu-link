@@ -20,6 +20,7 @@ import os
 import platform
 import re
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -28,9 +29,12 @@ import traceback
 from pathlib import Path
 
 import gpu_link_autosetup as a
+import gpu_link_discover
 from gpu_link_guard import garble_reason
 
 QUESTION = "Explain how a GPU renders a frame, step by step."
+INCOMPLETE_RECEIPT = b'{"gpu_link_receipt": "incomplete"}\n'
+INCOMPLETE_TRAILER = b'\n--gpu-link-receipt-incomplete-v1--\n'
 
 
 def gpu_used_mb(gpu=None):
@@ -46,38 +50,113 @@ def gpu_used_mb(gpu=None):
         return None
 
 
-def remove_receipt(path):
-    """Delete a previous receipt at `path`; refuse to delete any other file."""
-    limit = 1 << 20
+def is_receipt(data):
     try:
-        with path.open("rb") as file:
-            data = file.read(limit + 1)
-    except FileNotFoundError:
-        return
-    except OSError as error:
-        raise SystemExit(f"Cannot access GPU Link receipt at {path}: {error.strerror or error}. "
-                         "Choose another --receipt path.") from None
-    if len(data) > limit:
-        raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
-    try:
-        previous = json.loads(data)
+        receipt = json.loads(data)
     except ValueError:
-        previous = None
+        return False
     runtime_fields = {"frozen": bool, "phone": str, "python": str, "gpu_hidden_nvidia": bool,
                       "backend": str, "detect": dict}
     crash_fields = {"A": dict, "B": dict, "listeners_before": list,
                     "listeners_after": list, "listeners_unchanged": bool}
-    if not (isinstance(previous, dict) and isinstance(previous.get("started"), str)
-            and isinstance(previous.get("pass"), bool)
-            and (all(isinstance(previous.get(field), kind) for field, kind in runtime_fields.items())
-                 or (all(isinstance(previous.get(field), kind) for field, kind in crash_fields.items())
-                     and isinstance(previous["A"].get("pass"), bool)
-                     and isinstance(previous["B"].get("pass"), bool)))):
-        raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+    return (isinstance(receipt, dict) and isinstance(receipt.get("started"), str)
+            and isinstance(receipt.get("pass"), bool)
+            and (all(isinstance(receipt.get(field), kind) for field, kind in runtime_fields.items())
+                 or (all(isinstance(receipt.get(field), kind) for field, kind in crash_fields.items())
+                     and isinstance(receipt["A"].get("pass"), bool)
+                     and isinstance(receipt["B"].get("pass"), bool))))
+
+
+def write_all(file, data):
+    remaining = memoryview(data)
+    while remaining:
+        written = file.write(remaining)
+        if written is None or written <= 0:
+            raise OSError("Receipt write made no progress")
+        remaining = remaining[written:]
+
+
+def receipt_journal_remaining(data):
+    if is_receipt(data):
+        return INCOMPLETE_TRAILER
+    if data.startswith(INCOMPLETE_RECEIPT):
+        suffix = data[len(INCOMPLETE_RECEIPT):].lstrip(b"\0")
+        if INCOMPLETE_TRAILER.startswith(suffix) or data.endswith(INCOMPLETE_TRAILER):
+            return b""
+    if data.startswith(b"{") and data.endswith(INCOMPLETE_TRAILER):
+        return b""
+    # A short write while appending the journal leaves the original receipt
+    # intact followed by a prefix of the trailer.
+    for size in range(1, len(INCOMPLETE_TRAILER)):
+        if data.endswith(INCOMPLETE_TRAILER[:size]) and is_receipt(data[:-size].rstrip(b"\0")):
+            return INCOMPLETE_TRAILER[size:]
+    return None
+
+
+def clear_receipt(path):
+    """Mark a checked receipt incomplete and return its open file for the run."""
+    limit = 1 << 20
+    flags = (os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+             | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOCTTY", 0))
     try:
-        path.unlink()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o666)
+            created = True
+        except FileExistsError:
+            fd = os.open(path, flags)
+            created = False
+        file = os.fdopen(fd, "r+b", buffering=0)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path.is_symlink():
+                raise SystemExit(f"{path} must be a regular file without links. Choose another --receipt path.")
+            if not created:
+                data = file.read(limit + 1)
+                remaining = receipt_journal_remaining(data)
+                if len(data) > limit or remaining is None:
+                    raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+                if len(data) + len(remaining) > limit:
+                    raise SystemExit(f"GPU Link receipt is too large for {path}. Choose another --receipt path.")
+                file.seek(0, os.SEEK_END)
+                write_all(file, remaining)
+            file.seek(0)
+            write_all(file, INCOMPLETE_RECEIPT)
+            file.flush()
+            os.ftruncate(fd, len(INCOMPLETE_RECEIPT))
+        except BaseException:
+            file.close()
+            raise
+        return file
     except OSError as error:
-        raise SystemExit(f"Cannot remove GPU Link receipt at {path}: {error.strerror or error}. "
+        raise SystemExit(f"Cannot prepare GPU Link receipt at {path}: {error.strerror or error}. "
+                         "Choose another --receipt path.") from None
+
+
+def write_receipt(path, file, receipt):
+    try:
+        current = path.lstat()
+    except FileNotFoundError:
+        current = None
+    opened = os.fstat(file.fileno())
+    if (current is None or not stat.S_ISREG(current.st_mode) or opened.st_nlink != 1
+            or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
+        raise SystemExit(f"GPU Link receipt path changed during the run: {path}. Choose another --receipt path.")
+    try:
+        payload = json.dumps(receipt, indent=2, default=str).encode()
+        if len(payload) + len(INCOMPLETE_TRAILER) > 1 << 20:
+            raise SystemExit(f"GPU Link receipt is too large for {path}. Choose another --receipt path.")
+        file.seek(0, os.SEEK_END)
+        file.seek(max(file.tell(), len(payload)))
+        write_all(file, INCOMPLETE_TRAILER)
+        file.flush()
+        file.seek(0)
+        write_all(file, payload)
+        file.flush()
+        file.truncate(len(payload))
+        file.flush()
+    except OSError as error:
+        raise SystemExit(f"Cannot write GPU Link receipt at {path}: {error.strerror or error}. "
                          "Choose another --receipt path.") from None
 
 
@@ -144,9 +223,9 @@ def security_checks(rt):
         out["key_in_server_environment"] = any(rt.key.encode() in e for e in envs)
     except OSError:
         out["key_in_server_environment"] = None  # not readable on this OS
+    owned_urls = [f"http://127.0.0.1:{server.port}" for server in rt.servers]
     out["our_servers_listed_as_open_backends"] = [
-        b["url"] for b in a.find_existing_servers(strict_ports=True)
-        if any(b["url"].endswith(f":{s.port}") for s in rt.servers)]
+        backend["url"] for backend in gpu_link_discover.discover(owned_urls, include_defaults=False)]
     out["pass"] = (out["no_key_status"] == 401 and out["wrong_key_status"] == 401
                    and not out["evil_origin_allowed"]  # no Access-Control-Allow-Origin for a foreign page
                    and out["right_key_status"] == 200 and out.get("reachable_on_lan_ip") is not True
@@ -219,7 +298,11 @@ def stop_runtime(rt, receipt) -> bool:
 
 def run(args) -> int:
     out_path = args.receipt or (args.data_dir / "receipts" / "e2e.json")
-    remove_receipt(out_path)
+    with clear_receipt(out_path) as receipt_file:
+        return _run(args, out_path, receipt_file)
+
+
+def _run(args, out_path, receipt_file) -> int:
     import opos_gpu_link as link
     args.own_server = True
     args.strict_ports = True
@@ -238,9 +321,8 @@ def run(args) -> int:
     except RuntimeError as error:
         receipt["backend"] = info["gpu"]["backend"]
         receipt.update({"pass": False, "failed_at": "start_runtime", "error": str(error)[:600]})
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(receipt, indent=2, default=str))
         print(json.dumps(receipt, indent=2, default=str))
+        write_receipt(out_path, receipt_file, receipt)
         return 2
     receipt["backend"] = info["gpu"]["backend"]
     receipt["setup_seconds"] = round(time.monotonic() - t0, 1)
@@ -315,7 +397,6 @@ def run(args) -> int:
             and platform.system() == "Linux")
     )
     receipt["pass"] = bool(ok and shutdown_ok and (receipt["vram_released"] or vram_optional))
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(receipt, indent=2, default=str))
     print(json.dumps(receipt, indent=2, default=str))
+    write_receipt(out_path, receipt_file, receipt)
     return 0 if receipt["pass"] else 1

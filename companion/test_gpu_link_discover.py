@@ -67,6 +67,13 @@ class DiscoveryTests(unittest.TestCase):
             discovery.discover(["http://localhost:8080/v1"], allow_protected=True)
         self.assertEqual([address[1] for address, _ in self.connections], [8080, 1235, 8000])
 
+    def test_explicit_only_discovery_skips_environment_and_default_ports(self):
+        with patch.object(socket, "create_connection", side_effect=self.connect), \
+                patch.dict(os.environ, OPENAI_BASE_URL="http://127.0.0.1:1235/v1"):
+            backends = discovery.discover(["http://127.0.0.1:18191"], include_defaults=False)
+        self.assertEqual([address[1] for address, _ in self.connections], [18191])
+        self.assertEqual([backend["url"] for backend in backends], ["http://127.0.0.1:18191"])
+
     def test_loopback_only_deduplicated_and_read_only(self):
         with patch.object(socket, "create_connection", side_effect=self.connect), \
                 patch.dict(os.environ, OPENAI_BASE_URL="http://localhost:18191/v1"), \

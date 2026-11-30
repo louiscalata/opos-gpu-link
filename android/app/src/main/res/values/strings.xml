@@ -53,8 +53,8 @@
     <string name="pairing_code_mismatch">Code did not match or timed out. Wait for a new code.</string>
     <string name="pairing_code_missing">Waiting for a new code…</string>
     <string name="pairing_confirm_failed">Could not confirm. Try again.</string>
-    <string name="pairing_key_missing">Pairing key not set up yet. Keep the phone plugged into the Mac with the companion running.</string>
-    <string name="pairing_key_missing_paired">Plug the phone into the paired Mac with the companion running, then try again.</string>
+    <string name="pairing_key_missing">Pairing key not set up yet. Keep the phone plugged into the computer with the companion running.</string>
+    <string name="pairing_key_missing_paired">Plug the phone into the paired computer with the companion running, then try again.</string>
     <string name="pairing_disclosure">If allowed, this PC can see what you ask the GPU model and keeps a copy of the model file.</string>
     <string name="pairing_closed">New PC requests are paused. You can allow pairing again.</string>
     <string name="pairing_closed_title">Pairing requests closed</string>
@@ -97,7 +97,8 @@
     <string name="sending">Sending…</string>
     <string name="action_failed">The phone did not accept that action. Try again.</string>
     <string name="answer_ack_uncertain">Checking whether the phone accepted your question…</string>
-    <string name="answer_id_missing">No answer appeared. Tap Try again.</string>
+    <string name="answer_id_missing">No answer appeared. Tap Retry.</string>
+    <string name="answer_id_missing_no_retry">No answer appeared.</string>
     <string name="quit_confirm_title">Quit OPOS GPU Link?</string>
     <string name="quit_confirm_message">Answers in progress will stop.</string>
     <string name="quit_action">Quit</string>
@@ -106,7 +107,8 @@
     <string name="quit_still_running_message">The phone could not confirm that every answer stopped.</string>
     <string name="quit_close_app">Close app</string>
     <string name="reset_ask">Reset</string>
-    <string name="reset_ask_copy">Your last question may still be running. Reset clears this screen’s check but does not stop the answer.</string>
+    <string name="reset_ask_accessibility">Reset the Send check. Any answer in progress can continue.</string>
+    <string name="reset_ask_copy">Checking your last Send. Reset clears the check. The answer may continue running.</string>
     <string name="ready">Watching for USB-C</string>
     <string name="watcher_channel">USB-C connection</string>
     <string name="cable_channel">GPU Link cable</string>
@@ -118,8 +120,7 @@
     <string name="info_description">Show GPU Link information</string>
     <string name="info_title">Info</string>
     <string name="info_about_label">About</string>
-    <string name="info_about">Compare answers from models on this phone with a model on a nearby computer\'s GPU. Connect them by USB-C. Everything runs offline.</string>
-    <string name="info_wireless_coming_later">Wireless: coming later.</string>
+    <string name="info_about">Compare answers from models on this phone with a model on a nearby computer\'s GPU. The link uses USB-C only. Everything runs offline.</string>
     <string name="info_phone_model_label">Phone model</string>
     <string name="info_pc_label">Computer</string>
     <string name="info_pc_id_label">Computer ID</string>
@@ -128,7 +129,7 @@
     <string name="info_pc_status_label">Computer status</string>
     <string name="info_pc_dynamic_status_label">PC status</string>
     <string name="info_pairing_label">Pairing</string>
-    <string name="info_replace_pc_steps">Connect the PC by USB-C, compare its 6-digit code, then tap Allow on the phone.</string>
+    <string name="info_replace_pc_steps">Connect the computer by USB-C. If the 6-digit codes match, tap Allow on the phone.</string>
     <string name="info_app_version_label">App version</string>
     <string name="info_local_service_label">Models on this phone</string>
     <string name="info_keep_screen_on_label">Keep screen on</string>
@@ -216,7 +217,6 @@
     <string name="history_empty">No past questions yet.</string>
     <string name="history_answered_by">Answered by: %1$s</string>
     <string name="history_answer_shortened">This saved answer was shortened.</string>
-    <string name="history_back_to_today">Back to today</string>
     <string name="history_back_issue_date">BACK ISSUE · %1$s</string>
     <string name="history_archive_label">ARCHIVE</string>
     <string name="history_then">Then</string>
@@ -239,6 +239,11 @@
     <string name="summary_label">SUMMARY</string>
     <string name="summary_cue_open">\u0020· Open</string>
     <string name="summary_cue_close">\u0020· Close</string>
+    <string name="summary_cue_more">\u0020· %1$d more</string>
+    <plurals name="summary_more_lines">
+        <item quantity="one">%1$s. %2$d more line</item>
+        <item quantity="other">%1$s. %2$d more lines</item>
+    </plurals>
     <string name="summary_empty">Ask the models to compare their answers.</string>
     <string name="timing_label">THIS RUN</string>
     <string name="timing_initial_time">0.0 s</string>

@@ -19,11 +19,13 @@ Run the commands from `companion/` and replace `MODEL_ID` with the ID your serve
 
 The launchers pass `--headless --always-allow`. Linux runs directly in the terminal without systemd or sudo. All three accept `--key-dir DIRECTORY`, `--serial SERIAL` and `--adb PATH`. Use `--serial` if multiple authorized USB phones are attached. Windows accepts the full path to `adb.exe` and the other platforms accept the path to `adb`. Linux checks `PATH`, then `~/Android/Sdk/platform-tools/adb`, then `/usr/bin/adb`. The `OPOS_GPU_LINK_PYTHON` environment variable overrides the launcher's Python executable.
 
+In `start-windows.ps1`, set `OPOS_GPU_LINK_PYTHON` to a command name or the full path to an executable or `.ps1` script. This launcher checks for Python 3.10 or newer.
+
 Use `--lm-url http://127.0.0.1:8000/v1` to choose a model server, or pass the full chat-completions route with `--server`. If neither is set, the companion uses a model server it finds only when there is exactly one on an allowed port. Otherwise it keeps the existing 1235 default. Continue to pass `--model` or set `OPOS_GPU_LINK_MODEL`.
 
 On first pairing, compare the six-digit codes and tap **Allow** on the phone. While no computer is paired, Allow needs no pairing key, so a fresh phone or a phone after Forget can pair. The launcher keeps its running trust grant across replug. Press Ctrl-C to stop the launcher and let it remove its own forward.
 
-The companion also gives the phone app its pairing key over USB. After each connect it asks the phone service for the key over the signed link (the phone service makes a new key whenever the paired computer changes, so the companion never reuses an old one), then writes it into the OPOS app's private storage with `run-as`. The key goes only on adb's standard input; it is never shown, logged or saved on this computer. Once a computer is paired, Allow, Not now, Reopen and Forget on the phone need that key; without it the app says "Plug the phone into the paired Mac with the companion running, then try again." If it cannot be delivered, the status line says "Phone app could not get its pairing key; Allow and Forget on the phone will not work until it does." and answering continues. This happens with an older phone service, or when the app is not debuggable. While the phone stays connected the companion tries again after 5 s, 15 s and 60 s, then every 5 minutes, without interrupting answers; it stops when the phone disconnects, and the next connect delivers afresh. When a retry succeeds the status line returns to "Ready for questions on the phone."
+The companion also gives the phone app its pairing key over USB. After each connect it asks the phone service for the key over the signed link (the phone service makes a new key whenever the paired computer changes, so the companion never reuses an old one), then writes it into the OPOS app's private storage with `run-as`. The key goes only on adb's standard input; it is never shown, logged or saved on this computer. Once a computer is paired, Allow, Not now, Reopen and Forget on the phone need that key; without it the app says "Plug the phone into the paired computer with the companion running, then try again." If it cannot be delivered, the status line says "Phone app could not get its pairing key; Allow and Forget on the phone will not work until it does." and answering continues. This happens with an older phone service, or when the app is not debuggable. While the phone stays connected the companion tries again after 5 s, 15 s and 60 s, then every 5 minutes, without interrupting answers; it stops when the phone disconnects, and the next connect delivers afresh. When a retry succeeds the status line returns to "Ready for questions on the phone."
 
 ## Start at login (macOS)
 
@@ -128,8 +130,8 @@ Host tests and the public unit suites are documented in this repository ([compan
 
 ## LM Studio note: preload extra computer models
 
-LM Studio's just-in-time loading keeps only one auto-loaded model at a time. If two extra models are both cold when a question arrives, loading one can evict the other and one lane fails. Before a demo, load each extra model explicitly with `lms load EXTRA_ID`. Explicitly loaded models stay resident next to the lead model. Check with `lms ps`.
+LM Studio's just-in-time loading keeps only one auto-loaded model at a time. If two extra models are both cold when a question arrives, loading one can evict the other and one lane fails. Before asking a question, load each extra model explicitly with `lms load EXTRA_ID`. Explicitly loaded models stay resident next to the lead model. Check with `lms ps`.
 
-## Demo guards
+## Answer checks and recovery
 
-See [Demo guards](README.md#demo-guards) in the companion guide.
+See [Streamed answer checks](README.md#streamed-answer-checks) and [Model recovery and validation](README.md#model-recovery-and-validation) in the companion guide.

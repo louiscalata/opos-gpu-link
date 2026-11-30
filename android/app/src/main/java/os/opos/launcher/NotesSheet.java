@@ -14,12 +14,16 @@ final class NotesSheet {
     static final int TAB_SLOP_DP = TAB_TOUCH_DP - TAB_DP;
     /** Minimum height reserved for the pinned Summary bar under the Notes tab. */
     static final int SUMMARY_MIN_DP = 56;
-    /** Cap so a long report cannot grow the cover dock up over the Ask box. */
+    /** Cover cap; only a heading plus one line taller than this (large font) grows past it. */
     static final int SUMMARY_MAX_COVER_DP = 72;
-    /** Inner cap keeps the dock compact without hiding a short report. */
-    static final int SUMMARY_MAX_INNER_DP = 140;
+    /** Inner cap: lines past it scroll and the heading counts them. */
+    static final int SUMMARY_MAX_INNER_DP = 208;
+    /** An expanded wide Summary stops here so the answers keep most of the short window. */
+    static final int SUMMARY_MAX_WIDE_OPEN_DP = 140;
     /** One touch-height row for Summary and Notes in a short wide window. */
     static final int SUMMARY_WIDE_DP = 48;
+    /** Wide cap: that row plus room for whole model lines under it. */
+    static final int SUMMARY_MAX_WIDE_DP = 104;
     /** Fallback bottom padding (tab + summary) when the dock has not been measured. */
     static final int CONTENT_BOTTOM_PAD_DP = TAB_TOUCH_DP + SUMMARY_MIN_DP;
     static final int FLING_PX_S = 600;
@@ -52,11 +56,11 @@ final class NotesSheet {
     }
 
     static int summaryMaxDp(boolean coverMode, boolean wide) {
-        return wide ? SUMMARY_WIDE_DP : summaryMaxDp(coverMode);
+        return wide ? SUMMARY_MAX_WIDE_DP : summaryMaxDp(coverMode);
     }
 
     static int summaryMaxDp(boolean coverMode, boolean wide, boolean expanded) {
-        return wide && expanded ? SUMMARY_MAX_INNER_DP : summaryMaxDp(coverMode, wide);
+        return wide && expanded ? SUMMARY_MAX_WIDE_OPEN_DP : summaryMaxDp(coverMode, wide);
     }
 
     /** Wide layout expands in place; a short portrait or cover preview opens the full report. */
@@ -73,9 +77,24 @@ final class NotesSheet {
         return wide ? 0 : Math.max(Math.max(0, floorPx), measuredPx);
     }
 
-    static int summaryHeight(int measuredPx, int minPx, int maxPx) {
-        if (measuredPx <= 0) return minPx;
-        return Math.max(minPx, Math.min(maxPx, measuredPx));
+    /**
+     * Summary body lines shown whole: all of them when the text fits the budget, otherwise
+     * those whose bottom fits (at least the first). The rest scroll.
+     */
+    static int summaryVisibleLines(int textPx, int[] lineBottomsPx, int budgetPx) {
+        if (textPx <= budgetPx || lineBottomsPx.length == 0) return lineBottomsPx.length;
+        int fit = 1;
+        while (fit < lineBottomsPx.length && lineBottomsPx[fit] <= budgetPx) fit++;
+        return fit;
+    }
+
+    /** Summary body lines whose bottom is below the scrolled view; the heading counts them. */
+    static int summaryLinesBelow(int[] lineBottomsPx, int viewBottomPx) {
+        int below = 0;
+        for (int bottom : lineBottomsPx) {
+            if (bottom > viewBottomPx) below++;
+        }
+        return below;
     }
 
     /** Non-empty note blocks, split on blank lines. */

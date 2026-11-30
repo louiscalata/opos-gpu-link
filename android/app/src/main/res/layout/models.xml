@@ -128,15 +128,6 @@
             android:textColor="@color/newspaper_paper"
                     android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/reset_ask_copy"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_m"
-            android:text="@string/reset_ask_copy"
-            android:textColor="@color/newspaper_ink"
-            android:visibility="gone" />
-
         <Button
             android:id="@+id/reset_ask"
             android:layout_width="match_parent"
@@ -144,11 +135,22 @@
             android:layout_marginTop="8dp"
             android:background="@drawable/newspaper_outline"
             android:text="@string/reset_ask"
+            android:contentDescription="@string/reset_ask_accessibility"
             android:textAllCaps="false"
             android:textColor="@color/newspaper_ink"
             android:visibility="gone" />
 
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/reset_ask_copy"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_m"
+            android:text="@string/reset_ask_copy"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="@color/newspaper_ink"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView
@@ -171,7 +173,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:fillViewport="false">
+        android:fillViewport="false"
+        android:saveEnabled="false">
 
         <LinearLayout
             android:id="@+id/content"

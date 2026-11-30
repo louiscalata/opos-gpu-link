@@ -69,16 +69,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/info_about"
-                android:textColor="@color/newspaper_ink" />
-
-            <TextView
-                android:id="@+id/info_wireless_note"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
                 android:layout_marginBottom="@dimen/space_xl"
-                android:text="@string/info_wireless_coming_later"
+                android:text="@string/info_about"
                 android:textColor="@color/newspaper_ink" />
 
             <TextView

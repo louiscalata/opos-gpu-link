@@ -100,6 +100,7 @@ DISCLOSURE = "Compare answers here and on a paired computer. That computer can s
 APPEND_INTERVAL = 0.25
 POOL_START_TIMEOUT = 90.0
 RESERVED_PORTS = {8080, 8081, 8765, 8767, 1234, 1235, 1236, 11434, 11435, 4173}
+MAX_REQUEST_PROOFS = 4096
 
 
 def _route() -> muse.Route | None:
@@ -416,6 +417,8 @@ class PageState:
     def __init__(self) -> None:
         self.lock = threading.RLock()
         self.boot = secrets.token_hex(4)
+        self.request_epoch = secrets.token_hex(16)
+        self.seen_request_ids: set[str] = set()
         self.rev = 0
         self.previous: dict | None = None
         self.workers: dict[str, PhoneWorker] = {}
@@ -468,6 +471,8 @@ class PageState:
                               "live": False, "live_speed": None}
                              for pane, answer in extra.items() if answer is not None and pane not in visible)
             body = {
+                "request_id_version": 2,
+                "request_id_epoch": self.request_epoch,
                 "phone": {
                     "model": display_model_name((phone["model"] if phone else "") or (route.name if route else "")),
                     "where": (phone["where"] if phone else "") or (route.where if route else "on this phone"),
@@ -550,7 +555,12 @@ class PageState:
             raise ValueError("Enter a question.")
         if len(question.encode("utf-8")) > ai_answers.MAX_QUESTION_BYTES:
             raise ValueError("Keep the question to 4,096 bytes or fewer.")
+        request_id = data.get("request_id")
+        if "request_id" in data and not ai_answers.valid_request_id(request_id):
+            raise ValueError("Invalid request identifier.")
         panes, configured = _chosen_panes(data.get("panes"))
+        if request_id is not None and len(panes) != len(data["panes"]):
+            raise ValueError("A selected answer source is unavailable.")
         answers = ai_answers.shared()
         if any(pane in ai_answers.PC_PANES for pane in panes) and answers.startup_notice:
             raise ValueError(answers.startup_notice)
@@ -563,15 +573,20 @@ class PageState:
         stored = []
         try:
             for pane in panes:
-                stored.append((pane, answers.ask(pane, question)))
-        except Exception:
+                answer = (answers.ask(pane, question) if request_id is None
+                          else answers.ask(pane, question, request_id=request_id))
+                stored.append((pane, answer))
+        except Exception as error:
             for _, answer in stored:
                 try:
                     answers.fail(answer["id"], "storage_error")
-                except (ai_answers.StateError, OSError):
+                except Exception:
                     pass
-            raise
-        self._start_jobs(answers, stored, configured, safe=safe)
+            raise OSError("Ask may have started.") from error
+        try:
+            self._start_jobs(answers, stored, configured, safe=safe)
+        except Exception as error:
+            raise OSError("Ask may have started.") from error
 
     def _start_jobs(
         self,
@@ -735,14 +750,42 @@ def _control_check(link: Any, action: str, data: dict) -> None:
         raise ValueError(CONTROL_REFUSED)
 
 
+def _action_refusal(data: dict, message: str, proof_eligible: bool) -> tuple[int, dict]:
+    body = {"error": message}
+    request_id = data.get("request_id")
+    if proof_eligible and data.get("action") == "ask" and ai_answers.valid_request_id(request_id):
+        try:
+            answers = ai_answers.shared()
+            known = answers.has_request_id(request_id)
+            if not known and not answers.startup_notice:
+                body.update(request_id_version=2, request_not_started=True, request_id=request_id,
+                            request_id_epoch=_STATE.request_epoch)
+        except Exception:
+            pass
+    return 400, body
+
+
 def post(data: Any) -> tuple[int, dict]:
     """Apply one action and return a fresh snapshot, or a short refusal sentence."""
     if not isinstance(data, dict):
         return 400, {"error": "Choose an AI mode action."}
     with _STATE.lock:
+        proof_eligible = False
         try:
             action = data.get("action")
             if action == "ask":
+                request_id = data.get("request_id")
+                if ai_answers.valid_request_id(request_id):
+                    if request_id in _STATE.seen_request_ids:
+                        return 409, {"error": "This request cannot be sent again."}
+                    try:
+                        if ai_answers.shared().has_request_id(request_id):
+                            return 409, {"error": "This request cannot be sent again."}
+                    except Exception:
+                        return 500, {"error": "The phone could not check the request."}
+                    if len(_STATE.seen_request_ids) < MAX_REQUEST_PROOFS:
+                        _STATE.seen_request_ids.add(request_id)
+                        proof_eligible = data.get("request_id_epoch") == _STATE.request_epoch
                 _STATE.ask(data)
             elif action == "cancel":
                 ids = data.get("ids")
@@ -772,18 +815,23 @@ def post(data: Any) -> tuple[int, dict]:
                             else "That is a different computer now."
                         )
                 elif getattr(link, action)() is False:
-                    raise ValueError("There is no computer request to change.")
+                    raise ValueError("There are no pairing refusals to clear.")
             else:
                 raise ValueError("Choose an AI mode action.")
+            if action == "ask":
+                try:
+                    return 200, snapshot()
+                except Exception:
+                    return 500, {"error": "The phone could not read the answer."}
             return 200, snapshot()
         except ai_answers.FullError:
-            return 400, {"error": "Stop an unfinished answer before asking again."}
+            return _action_refusal(data, "Stop an unfinished answer before asking again.", proof_eligible)
         except ai_answers.StateError:
-            return 400, {"error": "That answer has already ended."}
+            return _action_refusal(data, "That answer has already ended.", proof_eligible)
         except OSError:
             return 500, {"error": "The phone could not save the answer."}
         except ValueError as err:
-            return 400, {"error": str(err)}
+            return _action_refusal(data, str(err), proof_eligible)
 
 
 # Inline assets follow the existing app-page pattern: this lane owns no shared

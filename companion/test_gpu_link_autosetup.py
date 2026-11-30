@@ -1410,6 +1410,10 @@ class DataDirAndBundle(unittest.TestCase):
         with patch.dict(os.environ), patch.object(a, "FROZEN", True), patch("platform.system", return_value="Darwin"):
             os.environ.pop("OPOS_GPU_LINK_HOME", None)
             self.assertIn("Application Support", str(a.data_dir()))
+        with patch.dict(os.environ, {"LOCALAPPDATA": "/tmp/local"}), patch.object(a, "FROZEN", True), \
+                patch("platform.system", return_value="Windows"):
+            os.environ.pop("OPOS_GPU_LINK_HOME", None)
+            self.assertEqual(a.data_dir(), Path("/tmp/local/OPOS/GPU Link"))
         with patch.dict(os.environ, {"XDG_DATA_HOME": "/tmp/xdg"}), patch.object(a, "FROZEN", True), \
                 patch("platform.system", return_value="Linux"):
             os.environ.pop("OPOS_GPU_LINK_HOME", None)
@@ -1521,6 +1525,15 @@ class DataDirAndBundle(unittest.TestCase):
         self.assertEqual(a.display_maker("Nemotron-3.5-Bolt (fallback for Qwen3.5-2B)", "Local"), "NVIDIA")
         self.assertEqual(a.display_model_label("unrelated.gguf"), "unrelated.gguf")
         self.assertEqual(a.label_of("Qwen3.8-27B-UD-Q6_K.gguf"), "Qwen3.8-27B")
+
+    def test_fallback_labels_follow_the_shared_rule(self):
+        rows = (Path(__file__).resolve().parents[1] / "docs" / "fallback-labels.tsv").read_text("utf-8")
+        cases = [row.split("\t") for row in rows.splitlines() if row and not row.startswith("#")]
+        self.assertTrue(cases)
+        for reported, shown, serving in cases:
+            with self.subTest(reported=reported):
+                self.assertEqual(a.display_model_label(reported), shown)
+                self.assertEqual(a.serving_model_name(reported), serving)
 
 
 class GpuOutputCheck(unittest.TestCase):
@@ -1672,7 +1685,7 @@ class StopReportTests(unittest.TestCase):
                                serial="fixture", data_dir=Path("/unused/data"),
                                models_dir=Path("/unused/models"), keep_server=False)
         info = {"gpu": {"name": "Fixture GPU"}}
-        rt = SimpleNamespace(lanes=[], stop=Mock(side_effect=OSError("private stop detail")))
+        rt = SimpleNamespace(lanes=[], server_binary=Path("/fixture/llama-server"), stop=Mock(side_effect=OSError("private stop detail")))
         with contextlib.redirect_stdout(io.StringIO()) as output, \
                 patch.object(a, "install_term_handler"), \
                 patch.object(a, "plan", return_value=info), \
@@ -1682,8 +1695,12 @@ class StopReportTests(unittest.TestCase):
                 patch.object(a, "banner"), \
                 patch.object(a, "companion_args", return_value=[]), \
                 patch.object(link, "computer_noun", return_value="MacBook"), \
+                patch("gpu_link_salad.configure") as configure, \
+                patch("gpu_link_salad.warm") as warm, \
                 patch.object(link, "main", return_value=0):
             self.assertEqual(a.run(args), 2)
+        configure.assert_called_once_with(args.runtime_dir, rt.server_binary)
+        warm.assert_called_once_with()
         rt.stop.assert_called_once_with()
         self.assertIn("Error: Model server did not stop. Check the running server.", output.getvalue())
         self.assertNotIn("private stop detail", output.getvalue())
@@ -1696,7 +1713,7 @@ class StopReportTests(unittest.TestCase):
                                serial="fixture", data_dir=Path("/unused/data"),
                                models_dir=Path("/unused/models"), keep_server=False)
         info = {"gpu": {"name": "Fixture GPU"}}
-        rt = SimpleNamespace(lanes=[], stop=Mock(side_effect=OSError("private stop detail")))
+        rt = SimpleNamespace(lanes=[], server_binary=Path("/fixture/llama-server"), stop=Mock(side_effect=OSError("private stop detail")))
         with contextlib.redirect_stdout(io.StringIO()) as output, \
                 patch.object(a, "install_term_handler"), \
                 patch.object(a, "plan", return_value=info), \
@@ -1706,8 +1723,12 @@ class StopReportTests(unittest.TestCase):
                 patch.object(a, "banner"), \
                 patch.object(a, "companion_args", return_value=[]), \
                 patch.object(link, "computer_noun", return_value="MacBook"), \
+                patch("gpu_link_salad.configure") as configure, \
+                patch("gpu_link_salad.warm") as warm, \
                 patch.object(link, "main", side_effect=a.Terminated):
             self.assertEqual(a.run(args), 2)
+        configure.assert_called_once_with(args.runtime_dir, rt.server_binary)
+        warm.assert_called_once_with()
         rt.stop.assert_called_once_with()
         self.assertIn("Stopping.", output.getvalue())
         self.assertIn("Error: Model server did not stop. Check the running server.", output.getvalue())
@@ -1826,13 +1847,12 @@ class OfflineTests(unittest.TestCase):
         self.assertFalse(a.is_offline())
 
     def test_offline_conflicts_with_prefetch(self):
-        with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as raised:
-            a.arguments(["--offline", "--prefetch"])
-        self.assertNotEqual(raised.exception.code, 0)
-        os.environ[a.OFFLINE_ENV] = "1"
-        with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as raised:
-            a.arguments(["--prefetch"])
-        self.assertNotEqual(raised.exception.code, 0)
+        for offline_env, argv in (("0", ["--offline", "--prefetch"]), ("1", ["--prefetch"])):
+            with self.subTest(argv=argv), patch.dict(os.environ, {a.OFFLINE_ENV: offline_env}):
+                with patch("sys.stderr", io.StringIO()) as stderr, self.assertRaises(SystemExit) as raised:
+                    a.arguments(argv)
+                self.assertNotEqual(raised.exception.code, 0)
+                self.assertIn("run --prefetch while online, then start with --offline", stderr.getvalue())
 
     def test_start_script_argv_contract(self):
         self.assertEqual(a.start_script_argv([]), ["--offline"])
@@ -1984,6 +2004,7 @@ class ServedLeadLabelTests(unittest.TestCase):
             rt = a.start_runtime(SimpleNamespace(), self._existing(
                 {"id": "opos-gpu-link", "label": "Gemma 4 26B"}))
         self.assertTrue(rt.existing)
+        self.assertIsNone(rt.server_binary)
         self.assertEqual(rt.lanes[0]["id"], "opos-gpu-link")
         self.assertEqual(rt.lanes[0]["label"], "Gemma 4 26B")
         self.assertEqual(rt.lanes[0]["lead_label"], "Gemma 4 26B")
@@ -2071,6 +2092,7 @@ class ServedLeadLabelTests(unittest.TestCase):
             stack.enter_context(patch.object(a.Runtime, "drop_key_file"))
             stack.enter_context(patch.object(a, "say"))
             rt = a.start_runtime(args, info)
+        self.assertEqual(rt.server_binary, Path("/unused/llama-server"))
         self.assertEqual(len(rt.lanes), 2)
         self.assertEqual(rt.lanes[0]["lead_label"], rt.lanes[0]["label"])
         self.assertEqual(len(rt.lanes[0]["lead_label"]), 64)

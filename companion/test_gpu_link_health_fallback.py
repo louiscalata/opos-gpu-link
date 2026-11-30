@@ -28,6 +28,12 @@ class FallbackTests(unittest.TestCase):
         plan.adopted("g1")
         self.assertEqual(plan.status("g1"), "swapped")
 
+    def test_new_plan_restores_the_lane_swap_budget(self):
+        plan = FallbackPlan([self.small])
+        self.assertEqual(self.fail_twice(plan)[0], self.small)
+        self.assertIsNone(self.fail_twice(plan, question="next"))
+        self.assertEqual(self.fail_twice(FallbackPlan([self.small]))[0], self.small)
+
     def test_first_failure_requests_retry(self):
         plan = FallbackPlan([self.small])
         self.assertEqual(plan.status("g1"), "ready")

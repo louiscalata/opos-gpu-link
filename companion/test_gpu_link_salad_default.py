@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import gpu_link_autosetup as a
 import gpu_link_salad as salad
 
 
@@ -24,10 +25,10 @@ def _env(**values):
 class SaladDefaultJudge(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.runtime = Path(self.tmp.name)
+        self.runtime = Path(self.tmp.name) / "runtime"
         bin_dir = self.runtime / "llama-b1-macos-arm64" / "llama-b1"
         bin_dir.mkdir(parents=True)
-        self.binary = bin_dir / "llama-perplexity"
+        self.binary = bin_dir / ("llama-perplexity.exe" if os.name == "nt" else "llama-perplexity")
         self.binary.write_text("#!/bin/sh\n")
         self.binary.chmod(self.binary.stat().st_mode | stat.S_IXUSR)
         (self.runtime / "salad").mkdir()
@@ -67,15 +68,67 @@ class SaladDefaultJudge(unittest.TestCase):
         with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD_BIN="", OPOS_GPU_LINK_SALAD_MODEL=""):
             self.assertIsNone(salad.PerplexityJudge.from_env(str(self.runtime)))
 
-    def test_kill_switch_keeps_the_default_judge_off(self):
-        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD="0"), \
-                patch.object(salad, "RUNTIME_DIR", str(self.runtime)), patch.dict(salad._DEFAULT, {}, clear=True):
-            self.assertIsNone(salad.default_judge())
+    def test_kill_switch_controls_the_default_judge(self):
+        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_HOME=self.tmp.name), \
+                patch.dict(salad._DEFAULT, {}, clear=True):
+            with _env(OPOS_GPU_LINK_SALAD="0"):
+                self.assertIsNone(salad.default_judge())
+            salad._DEFAULT.clear()
+            self.assertEqual(salad.default_judge().binary, str(self.binary))
 
     def test_default_judge_uses_runtime_dir(self):
-        with self.pin(b"gguf judge"), _env(), \
-                patch.object(salad, "RUNTIME_DIR", str(self.runtime)), patch.dict(salad._DEFAULT, {}, clear=True):
+        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_HOME=self.tmp.name), \
+                patch.dict(salad._DEFAULT, {}, clear=True):
             self.assertEqual(salad.default_judge().model, str(self.model))
+
+    def test_runtime_flags_select_the_judge_files(self):
+        for argv in (["--data-dir", self.tmp.name],
+                     ["--data-dir", "/unused/data", "--runtime-dir", str(self.runtime)]):
+            with self.subTest(argv=argv), self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_HOME="/unused/home"), \
+                    patch.dict(salad._DEFAULT, {}, clear=True):
+                salad.configure(a.arguments(argv).runtime_dir)
+                judge = salad.default_judge()
+                self.assertEqual(judge.model, str(self.model))
+                self.assertEqual(judge.binary, str(self.binary))
+
+    @unittest.skipIf(os.name == "nt", "On Windows, setUp already uses the .exe name")
+    def test_windows_runtime_finds_the_exe(self):
+        binary = self.binary.with_suffix(".exe")
+        self.binary.rename(binary)
+        with self.pin(b"gguf judge"), _env(), patch.object(salad, "BINARY_NAME", binary.name):
+            judge = salad.PerplexityJudge.from_env(self.runtime)
+        self.assertEqual(judge.binary, str(binary))
+
+    def test_selected_server_uses_its_own_judge_binary(self):
+        other = self.runtime / "llama-b1-macos-amd64" / self.binary.name
+        other.parent.mkdir()
+        other.touch()
+        other.chmod(0o755)
+        server = self.binary.with_name("llama-server" + self.binary.suffix)
+        server.touch()
+        server_without_judge = self.runtime / "llama-b2-macos-arm64" / server.name
+        server_without_judge.parent.mkdir()
+        server_without_judge.touch()
+        with self.pin(b"gguf judge"), _env(), patch.dict(salad._DEFAULT, {}, clear=True):
+            self.assertEqual(salad.PerplexityJudge.from_env(self.runtime).binary, str(other))
+            salad.configure(self.runtime, server)
+            judge = salad.default_judge()
+            self.assertEqual(judge.binary, str(self.binary))
+            salad.configure(str(self.runtime), str(server))
+            self.assertIs(salad.default_judge(), judge)
+            salad.configure(self.runtime, server_without_judge)
+            with self.assertLogs(level="WARNING") as logs:
+                self.assertIsNone(salad.default_judge())
+            self.assertIn("OPOS_GPU_LINK_SALAD_BIN", logs.output[0])
+
+    def test_external_server_without_sibling_reports_runtime_judge(self):
+        server = self.runtime.parent / "llama-server"
+        server.touch()
+        with self.pin(b"gguf judge"), _env(), self.assertLogs(level="WARNING") as logs:
+            self.assertIsNone(salad.PerplexityJudge.from_env(self.runtime, server))
+        self.assertIn("OPOS_GPU_LINK_SALAD_BIN", logs.output[0])
+        with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD_BIN=str(self.binary)):
+            self.assertEqual(salad.PerplexityJudge.from_env(self.runtime, server).binary, str(self.binary))
 
     def test_only_one_empty_env_var_keeps_that_part_off(self):
         with self.pin(b"gguf judge"), _env(OPOS_GPU_LINK_SALAD_BIN=""):
@@ -96,6 +149,7 @@ class SaladDefaultJudge(unittest.TestCase):
                 self.assertIsNone(salad.PerplexityJudge.from_env(str(self.runtime)))
             sha.assert_not_called()
 
+    @unittest.skipIf(os.name == "nt", "Windows has no executable permission bit")
     def test_a_non_executable_binary_is_skipped(self):
         self.binary.chmod(0o644)
         with self.pin(b"gguf judge"), _env():
@@ -105,7 +159,7 @@ class SaladDefaultJudge(unittest.TestCase):
         import threading
         built = []
 
-        def slow_from_env(runtime_dir=None):
+        def slow_from_env(runtime_dir, server_binary):
             built.append(runtime_dir)
             threading.Event().wait(0.05)
             return None

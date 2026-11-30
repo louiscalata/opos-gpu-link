@@ -12,7 +12,7 @@ if [ -z "$PY" ]; then
   echo "GPU Link needs Python 3.10 or newer. Install it from https://www.python.org/downloads/ and double-click again."
   read -r -p "Press Return to close." _; exit 1
 fi
-# Show-day default: --offline (no downloads). --prefetch is the at-home way to fetch.
+# Defaults to offline. Run --prefetch while online to download the required files.
 offline_args=()
 case " $* " in
   *" --prefetch "*) ;;

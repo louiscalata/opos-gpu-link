@@ -34,10 +34,10 @@ class TerminalCopyTests(unittest.TestCase):
             status = link.ConsoleStatus()
             status.set("Answer started.")
             status.set("Answer started.")
-            status.set("Error: Model port is busy. Free it, then retry.")
+            status.set("Error: Model port is busy. Free it, then restart GPU Link.")
         self.assertEqual(output.getvalue().splitlines(), [
             "GPU Link: Answer started.",
-            "GPU Link: Error: Model port is busy. Free it, then retry.",
+            "GPU Link: Error: Model port is busy. Free it, then restart GPU Link.",
         ])
 
     def test_busy_model_port_is_reported_without_traceback(self):

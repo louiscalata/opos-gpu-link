@@ -15,27 +15,42 @@ final class AskRecoveryPolicy {
     enum Next { POST, BIND, HOLD }
 
     static final class Answer {
-        final String id, question, state;
+        final String id, question, state, requestId;
         final double asked;
 
         Answer(String id, String question, double asked, String state) {
+            this(id, question, asked, state, "");
+        }
+
+        Answer(String id, String question, double asked, String state, String requestId) {
             this.id = id == null ? "" : id;
             this.question = question == null ? "" : question;
             this.asked = asked;
             this.state = state == null ? "" : state;
+            this.requestId = requestId == null ? "" : requestId;
         }
     }
 
     static final class Attempt {
         final String question;
+        final String requestId;
         final Map<String, Answer> before;
 
         Attempt(String question, List<String> requested, Map<String, Answer> before) {
+            this(question, requested, before, "");
+        }
+
+        Attempt(String question, List<String> requested, Map<String, Answer> before,
+                String requestId) {
             if (question == null || question.isEmpty() || requested == null
                     || requested.isEmpty() || before == null) {
                 throw new IllegalArgumentException("Incomplete ask baseline");
             }
             this.question = question;
+            if (requestId == null || (!requestId.isEmpty() && !requestId.matches("[0-9a-f]{32}"))) {
+                throw new IllegalArgumentException("Invalid request identifier");
+            }
+            this.requestId = requestId;
             Map<String, Answer> copied = new LinkedHashMap<>();
             for (String pane : requested) {
                 if (pane == null || copied.containsKey(pane) || !before.containsKey(pane)
@@ -103,6 +118,10 @@ final class AskRecoveryPolicy {
         unknownUncertain = true;
     }
 
+    void syncUnknownMarker(boolean markerPresent) {
+        if (uncertain == null) unknownUncertain = markerPresent;
+    }
+
     boolean unresolved() {
         return uncertain != null || unknownUncertain;
     }
@@ -120,9 +139,12 @@ final class AskRecoveryPolicy {
             Answer current = fresh.get(entry.getKey());
             if (current != null && !current.id.isEmpty()
                     && !current.id.equals(previous.id)
-                    && uncertain.question.equals(current.question)
-                    && Double.isFinite(current.asked) && current.asked > 0
-                    && current.asked >= previous.asked && !current.state.isEmpty()) {
+                    && (uncertain.requestId.isEmpty()
+                    ? uncertain.question.equals(current.question)
+                        && Double.isFinite(current.asked) && current.asked > 0
+                        && current.asked >= previous.asked
+                    : uncertain.requestId.equals(current.requestId))
+                    && !current.state.isEmpty()) {
                 advanced.add(entry.getKey());
             }
         }
@@ -135,6 +157,22 @@ final class AskRecoveryPolicy {
     void resolve() {
         uncertain = null;
         unknownUncertain = false;
+    }
+
+    /** Add newly confirmed panes without replacing an answer already bound to this ask. */
+    static boolean bindAdvanced(Map<String, String> ids, Map<String, Long> starts,
+                                Map<String, Answer> fresh, List<String> advanced,
+                                long startedAtMs) {
+        boolean changed = false;
+        for (String pane : advanced) {
+            Answer answer = fresh.get(pane);
+            if (answer != null && !answer.id.isEmpty() && !ids.containsKey(pane)) {
+                ids.put(pane, answer.id);
+                if (startedAtMs > 0) starts.put(answer.id, startedAtMs);
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     void resetLocal() {

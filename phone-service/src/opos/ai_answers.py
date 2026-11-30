@@ -23,6 +23,7 @@ MAX_QUESTION_BYTES = 4096
 MAX_ANSWER_BYTES = 12288
 MAX_ANSWERS = 50
 _ID = re.compile(r"[0-9a-f]{12}")
+_REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 _ERROR = re.compile(r"[a-z0-9_-]{1,32}")
 
 
@@ -149,6 +150,10 @@ def clean(text: str) -> str:
 
 def _whole(value: Any) -> bool:
     return type(value) is int and value >= 0
+
+
+def valid_request_id(value: Any) -> bool:
+    return isinstance(value, str) and _REQUEST_ID.fullmatch(value) is not None
 
 
 def _label(value: Any) -> bool:
@@ -403,6 +408,8 @@ class AnswerStore:
     def _wire(self, record: dict) -> dict:
         """Return the stored answer, including the queued-to-waiting promotion."""
         answer = deepcopy(record["answer"])
+        if "request_id" in answer and not valid_request_id(answer["request_id"]):
+            answer.pop("request_id")
         if answer["state"] == "queued" and self._open_id(answer["pane"]) == answer["id"]:
             answer["state"] = "waiting"
         return answer
@@ -444,7 +451,7 @@ class AnswerStore:
         self._retry_recoveries()
         return self._wire(record)
 
-    def ask(self, pane: str, question: str, model: str = "") -> dict:
+    def ask(self, pane: str, question: str, model: str = "", *, request_id: str | None = None) -> dict:
         """Store a queued answer, then drop old final answers with retryable cleanup."""
         with self._lock:
             if pane not in PANES:
@@ -453,6 +460,8 @@ class AnswerStore:
                 raise OSError(self._startup_notice)
             self._retry_removals()
             _question(question)
+            if request_id is not None and not valid_request_id(request_id):
+                raise ValueError("request_id")
             if not _label(model):
                 raise ValueError("model")
             if sum(row["answer"]["state"] not in FINAL for row in self._records.values()) >= MAX_ANSWERS:
@@ -477,6 +486,8 @@ class AnswerStore:
                 asked=max(0, int(time.time())),
                 rev=self._rev + 1,
             )
+            if request_id is not None:
+                answer["request_id"] = request_id
             record = {"answer": answer, "final_offset": None, "seq": seq}
             self._save(record)
             while len(self._records) > MAX_ANSWERS:
@@ -518,6 +529,11 @@ class AnswerStore:
         """Return a consistent revision and copied answers, newest first."""
         with self._lock:
             return {"rev": self._rev, "answers": [self._view(row) for row in reversed(self._records.values())]}
+
+    def has_request_id(self, request_id: str) -> bool:
+        """Check retained answers without copying their bodies."""
+        with self._lock:
+            return any(row["answer"].get("request_id") == request_id for row in self._records.values())
 
     def begin(self, answer_id: str) -> dict:
         """Move a waiting or paused answer to loading, keeping its bytes."""
