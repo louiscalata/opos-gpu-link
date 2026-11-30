@@ -42,9 +42,20 @@ public final class NotebookStoreTest {
         equal(List.of("gpu", "memory"), first.tags);
         equal(List.of("55"), first.linkIds);
 
+        store.upsert(new NotebookStore.Notebook("300", 50, "Older"));
+        store.upsert(new NotebookStore.Notebook("50", 300, "Newer"));
+        equal(List.of("50", "200", "100", "300"), store.notebooks().stream()
+                .map(notebook -> notebook.id).toList());
+        store.upsert(new NotebookStore.Note("150", "100", 50, "older",
+                List.of(), List.of()));
+        store.upsert(new NotebookStore.Note("50", "100", 300, "newer",
+                List.of(), List.of()));
+        equal(List.of("50", "102", "101", "150"), store.notes("100").stream()
+                .map(note -> note.id).toList());
+
         store.upsert(new NotebookStore.Note("101", "100", 101, "edited", List.of(), List.of()));
-        equal(2, store.notes("100").size());
-        equal("edited", store.notes("100").get(1).text);
+        equal("edited", store.notes("100").stream()
+                .filter(note -> note.id.equals("101")).findFirst().orElseThrow().text);
 
         refused(() -> store.upsert(new NotebookStore.Note("300", "999", 300, "x",
                 List.of(), List.of())));
@@ -66,10 +77,11 @@ public final class NotebookStoreTest {
         store.upsert(new NotebookStore.Note("103", "100", 103,
                 "é".repeat(NotebookStore.MAX_TEXT_BYTES / 2), tags, links));
         check(values.get("note_v1_103").length() <= NotebookStore.MAX_RECORD_BYTES);
-        equal(NotebookStore.MAX_LINKS, store.notes("100").get(0).linkIds.size());
+        equal(NotebookStore.MAX_LINKS, store.notes("100").stream()
+                .filter(note -> note.id.equals("103")).findFirst().orElseThrow().linkIds.size());
         store.deleteNote("103");
 
-        for (int i = 3; i <= NotebookStore.MAX_NOTEBOOKS; i++) {
+        for (int i = 4; i < NotebookStore.MAX_NOTEBOOKS; i++) {
             store.upsert(new NotebookStore.Notebook(Integer.toString(1000 + i), i, "n" + i));
         }
         equal(NotebookStore.MAX_NOTEBOOKS, store.notebooks().size());
@@ -77,7 +89,7 @@ public final class NotebookStoreTest {
         store.upsert(new NotebookStore.Notebook("200", 200, "GPUs renamed"));
         equal(NotebookStore.MAX_NOTEBOOKS, store.notebooks().size());
 
-        int notes = 3;
+        int notes = 5;
         for (int i = 0; notes < NotebookStore.MAX_NOTES; i++, notes++) {
             store.upsert(new NotebookStore.Note(Integer.toString(5000 + i), "200", i, "n",
                     List.of(), List.of()));
@@ -86,35 +98,36 @@ public final class NotebookStoreTest {
                 List.of(), List.of())));
         store.upsert(new NotebookStore.Note("102", "100", 102, "still editable",
                 List.of(), List.of()));
-        equal("still editable", store.notes("100").get(0).text);
+        equal("still editable", store.notes("100").stream()
+                .filter(note -> note.id.equals("102")).findFirst().orElseThrow().text);
 
         String saved = values.get("note_v1_102");
         values.put("note_v1_102", "not base64 !");
-        equal(1, store.notes("100").size());
+        equal(3, store.notes("100").size());
         values.put("note_v1_102", Base64.getEncoder().encodeToString(new byte[] {0, 0, 0, 9}));
-        equal(1, store.notes("100").size());
+        equal(3, store.notes("100").size());
         values.put("note_v1_102", values.get("note_v1_101").substring(0, 12));
-        equal(1, store.notes("100").size());
+        equal(3, store.notes("100").size());
         values.put("note_v1_102", values.get("note_v1_101"));
-        equal(1, store.notes("100").size());
+        equal(3, store.notes("100").size());
         values.put("note_v1_102", saved);
         values.put("notebook_v1_100", values.get("notebook_v1_200"));
         check(store.notebooks().stream().noneMatch(notebook -> "100".equals(notebook.id)));
         store.upsert(new NotebookStore.Notebook("100", 100, "Inbox"));
-        equal(2, store.notes("100").size());
+        equal(4, store.notes("100").size());
 
         store.deleteNote("101");
-        equal(1, store.notes("100").size());
+        equal(3, store.notes("100").size());
         check(!values.containsKey("note_v1_101"));
         store.deleteNotebook("200");
         equal(0, store.notes("200").size());
-        check(values.keySet().stream().noneMatch(key -> key.startsWith("note_v1_5")));
+        check(values.keySet().stream().noneMatch(key -> key.startsWith("note_v1_500")));
         check(!values.containsKey("notebook_v1_200"));
         equal(NotebookStore.MAX_NOTEBOOKS - 1, store.notebooks().size());
-        equal(1, store.notes("100").size());
+        equal(3, store.notes("100").size());
         store.upsert(new NotebookStore.Note("9998", "100", 1, "room again",
                 List.of(), List.of()));
-        equal(2, store.notes("100").size());
+        equal(4, store.notes("100").size());
         System.out.println("NotebookStoreTest: OK");
     }
 

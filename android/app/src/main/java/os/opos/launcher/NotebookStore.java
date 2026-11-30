@@ -98,6 +98,7 @@ final class NotebookStore {
             Notebook notebook = notebook(id);
             if (notebook != null) result.add(notebook);
         }
+        result.sort((a, b) -> Long.compare(b.createdAtMs, a.createdAtMs));
         return result;
     }
 
@@ -108,6 +109,7 @@ final class NotebookStore {
             Note note = note(id);
             if (note != null && note.notebookId.equals(notebookId)) result.add(note);
         }
+        result.sort((a, b) -> Long.compare(b.createdAtMs, a.createdAtMs));
         return result;
     }
 
@@ -183,8 +185,6 @@ final class NotebookStore {
     private void write(String index, String prefix, List<String> ids, String id, byte[] bytes) {
         ids.remove(id);
         ids.add(id);
-        ids.sort((a, b) -> a.length() == b.length()
-                ? b.compareTo(a) : Integer.compare(b.length(), a.length()));
         Map<String, String> writes = new HashMap<>();
         writes.put(prefix + id, Base64.getEncoder().encodeToString(bytes));
         writes.put(index, String.join("\n", ids));
