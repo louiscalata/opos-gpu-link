@@ -7,12 +7,12 @@ import java.util.List;
 
 public final class NoteActionsTest {
     public static void main(String[] args) {
-        NoteActions.Note note = note("1", "First line");
+        NotebookStore.Note note = note("1", "First line");
 
         equal("First line\n\nSecond line", NoteActions.append(note, "Second line").text);
         equal("First line", NoteActions.append(note, "  ").text);
 
-        NoteActions.Note tagged = NoteActions.tag(note, " GPU ");
+        NotebookStore.Note tagged = NoteActions.tag(note, " GPU ");
         equal(Collections.singletonList("GPU"), tagged.tags);
         check(NoteActions.tag(tagged, "GPU") == tagged);
         check(NoteActions.tag(tagged, "gpu") == tagged);
@@ -20,17 +20,17 @@ public final class NoteActionsTest {
         equal(Arrays.asList("GPU", "travel"), NoteActions.tag(tagged, "travel").tags);
         check(note.tags.isEmpty());
 
-        NoteActions.Note other = note("2", "Other");
-        List<NoteActions.Note> linked = NoteActions.link(note, other);
+        NotebookStore.Note other = note("2", "Other");
+        List<NotebookStore.Note> linked = NoteActions.link(note, other);
         equal(Collections.singletonList("2"), linked.get(0).linkIds);
         equal(Collections.singletonList("1"), linked.get(1).linkIds);
-        List<NoteActions.Note> again = NoteActions.link(linked.get(0), linked.get(1));
+        List<NotebookStore.Note> again = NoteActions.link(linked.get(0), linked.get(1));
         equal(Collections.singletonList("2"), again.get(0).linkIds);
         equal(Collections.singletonList("1"), again.get(1).linkIds);
-        List<NoteActions.Note> self = NoteActions.link(note, note);
+        List<NotebookStore.Note> self = NoteActions.link(note, note);
         check(self.get(0).linkIds.isEmpty());
 
-        NoteActions.Note chat = NoteActions.saveChat("3", "42", "Qwen2.5 1.5B",
+        NotebookStore.Note chat = NoteActions.saveChat("3", "1", "42", "Qwen2.5 1.5B",
                 "Why do GPUs help with AI?", "A graphics processor.", "Wednesday, November 25, 2026, 6:40 PM");
         equal(NotesDrop.format("Qwen2.5 1.5B", "Why do GPUs help with AI?",
                 "A graphics processor.", "Wednesday, November 25, 2026, 6:40 PM"), chat.text);
@@ -49,7 +49,7 @@ public final class NoteActionsTest {
         equal("", NoteActions.summaryQuestion(Collections.singletonList(note("4", "  "))));
         equal(NoteActions.SUMMARY_PROMPT + "\n\nFirst line\n\nOther",
                 NoteActions.summaryQuestion(Arrays.asList(note, note("5", " "), other)));
-        List<NoteActions.Note> many = new ArrayList<>();
+        List<NotebookStore.Note> many = new ArrayList<>();
         for (int i = 0; i < 10; i++) many.add(note(String.valueOf(10 + i), "n" + i + " " + "x".repeat(600)));
         String question = NoteActions.summaryQuestion(many);
         check(NotebookMemory.bytes(question) <= NoteActions.MAX_QUESTION_BYTES);
@@ -61,8 +61,9 @@ public final class NoteActionsTest {
         System.out.println("NoteActionsTest: OK");
     }
 
-    private static NoteActions.Note note(String id, String text) {
-        return new NoteActions.Note(id, text, Collections.emptyList(), Collections.emptyList());
+    private static NotebookStore.Note note(String id, String text) {
+        return new NotebookStore.Note(id, "1", Long.parseLong(id), text,
+                Collections.emptyList(), Collections.emptyList());
     }
 
     private static void refused(Runnable action) {

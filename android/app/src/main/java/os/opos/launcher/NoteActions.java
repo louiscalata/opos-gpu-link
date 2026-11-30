@@ -10,29 +10,14 @@ final class NoteActions {
     static final int MAX_QUESTION_BYTES = 4096;
     static final String SUMMARY_PROMPT = "Summarize these notes in a few short lines:";
 
-    static final class Note {
-        final String id, text;
-        final List<String> tags, linkIds;
-
-        Note(String id, String text, List<String> tags, List<String> linkIds) {
-            if (id == null || !id.matches("[0-9]{1,19}")) {
-                throw new IllegalArgumentException("Invalid note ID");
-            }
-            this.id = id;
-            this.text = text == null ? "" : text;
-            this.tags = Collections.unmodifiableList(new ArrayList<>(tags));
-            this.linkIds = Collections.unmodifiableList(new ArrayList<>(linkIds));
-        }
-    }
-
     private NoteActions() {}
 
-    static Note append(Note note, String addition) {
-        return new Note(note.id, NotesDrop.append(note.text, addition), note.tags, note.linkIds);
+    static NotebookStore.Note append(NotebookStore.Note note, String addition) {
+        return copy(note, NotesDrop.append(note.text, addition), note.tags, note.linkIds);
     }
 
     /** Adding a tag the note already has, in any letter case, changes nothing. */
-    static Note tag(Note note, String tag) {
+    static NotebookStore.Note tag(NotebookStore.Note note, String tag) {
         String clean = tag == null ? "" : tag.trim();
         if (clean.isEmpty()) return note;
         for (String existing : note.tags) {
@@ -40,19 +25,21 @@ final class NoteActions {
         }
         List<String> tags = new ArrayList<>(note.tags);
         tags.add(clean);
-        return new Note(note.id, note.text, tags, note.linkIds);
+        return copy(note, note.text, tags, note.linkIds);
     }
 
     /** Links two notes to each other; returns both, in the order given. */
-    static List<Note> link(Note first, Note second) {
+    static List<NotebookStore.Note> link(NotebookStore.Note first, NotebookStore.Note second) {
         if (first.id.equals(second.id)) return Arrays.asList(first, second);
         return Arrays.asList(withLink(first, second.id), withLink(second, first.id));
     }
 
     /** A note made from one saved answer, linked to the saved run it came from. */
-    static Note saveChat(String noteId, String issueId, String model, String question,
+    static NotebookStore.Note saveChat(String noteId, String notebookId, String issueId,
+                         String model, String question,
                          String answer, String timestamp) {
-        return new Note(noteId, NotesDrop.format(model, question, answer, timestamp),
+        return new NotebookStore.Note(noteId, notebookId, System.currentTimeMillis(),
+                NotesDrop.format(model, question, answer, timestamp),
                 Collections.emptyList(), Collections.singletonList(issueId));
     }
 
@@ -60,9 +47,9 @@ final class NoteActions {
      * The question to ask a model for a summary: whole notes, oldest first, as many as fit the
      * question limit. Empty when no note has text that fits.
      */
-    static String summaryQuestion(List<Note> notes) {
+    static String summaryQuestion(List<? extends NotebookStore.Note> notes) {
         String question = SUMMARY_PROMPT;
-        for (Note note : notes) {
+        for (NotebookStore.Note note : notes) {
             String text = note.text.trim();
             if (text.isEmpty()) continue;
             String next = question + "\n\n" + text;
@@ -81,10 +68,15 @@ final class NoteActions {
         return NotesDrop.append(current, replacement);
     }
 
-    private static Note withLink(Note note, String otherId) {
+    private static NotebookStore.Note withLink(NotebookStore.Note note, String otherId) {
         if (note.linkIds.contains(otherId)) return note;
         List<String> links = new ArrayList<>(note.linkIds);
         links.add(otherId);
-        return new Note(note.id, note.text, note.tags, links);
+        return copy(note, note.text, note.tags, links);
+    }
+
+    private static NotebookStore.Note copy(NotebookStore.Note note, String text, List<String> tags,
+                            List<String> links) {
+        return new NotebookStore.Note(note.id, note.notebookId, note.createdAtMs, text, tags, links);
     }
 }
