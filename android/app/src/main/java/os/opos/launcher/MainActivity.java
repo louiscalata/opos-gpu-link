@@ -9687,6 +9687,9 @@ public final class MainActivity extends Activity {
         applyCoverNotesMastheadClearance();
     }
 
+    /** True while the open cover Notes sheet has hidden Info and Settings at large font. */
+    private boolean coverNotesHidPageButtons;
+
     private void applyCoverNotesMastheadClearance() {
         if (bigMasthead == null || notesTabRow == null || notesTab == null) return;
         boolean reserve = coverMode && notesSheetState != NotesSheet.State.COLLAPSED
@@ -9696,7 +9699,19 @@ public final class MainActivity extends Activity {
             bigMasthead.setMaxWidth(Integer.MAX_VALUE);
             bigMasthead.setSingleLine(false);
             bigMasthead.setEllipsize(null);
+            if (coverNotesHidPageButtons) {
+                coverNotesHidPageButtons = false;
+                if (info != null) info.setVisibility(View.VISIBLE);
+                if (settings != null) settings.setVisibility(View.VISIBLE);
+            }
             return;
+        }
+        // At large font the masthead row has no room for Info and Settings beside the open
+        // Notes tab, so the tab takes their place until Notes closes again.
+        if (!coverNotesHidPageButtons) {
+            coverNotesHidPageButtons = true;
+            if (info != null) info.setVisibility(View.GONE);
+            if (settings != null) settings.setVisibility(View.GONE);
         }
         notesTabRow.setGravity(Gravity.END);
         bigMasthead.setSingleLine(true);
