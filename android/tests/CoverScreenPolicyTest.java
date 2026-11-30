@@ -206,6 +206,13 @@ public final class CoverScreenPolicyTest {
         // A reader scrolled past the headline is not pulled back up on the next snapshot.
         eq(120, CoverScreenPolicy.keepHeadlineVisible(120, 120, 32, true, true));
         eq(140, CoverScreenPolicy.keepHeadlineVisible(140, 120, 32, true, true));
+        check(CoverScreenPolicy.notesOpenFullHeight(true, NotesSheet.State.FULL));
+        check(CoverScreenPolicy.notesOpenFullHeight(true, NotesSheet.State.HALF));
+        check(!CoverScreenPolicy.notesOpenFullHeight(true, NotesSheet.State.COLLAPSED));
+        check(!CoverScreenPolicy.notesOpenFullHeight(false, NotesSheet.State.FULL));
+        check(CoverScreenPolicy.hideSummaryForNotes(true, NotesSheet.State.FULL));
+        check(!CoverScreenPolicy.hideSummaryForNotes(false, NotesSheet.State.FULL));
+        check(!CoverScreenPolicy.hideSummaryForNotes(true, NotesSheet.State.COLLAPSED));
     }
 
     private static void retrySizes() {

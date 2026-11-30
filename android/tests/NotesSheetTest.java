@@ -108,6 +108,15 @@ public final class NotesSheetTest {
         // (b) The cover screen has the same dock (so the same rule applies there too).
         check(NotesSheet.available(true));
         check(NotesSheet.available(false));
+        // Cover choices use measured host, inset, and Summary heights. Opening removes the
+        // measured Summary reserve and retains the tab's measured touch floor.
+        equal(488, NotesSheet.coverAvailablePx(720, 50, 70, 112, false));
+        equal(600, NotesSheet.coverAvailablePx(720, 50, 70, 112, true));
+        equal(48, NotesSheet.coverTimelineHeightPx(36, 48));
+        equal(72, NotesSheet.coverTimelineHeightPx(72, 48));
+        equal(100, NotesSheet.coverListHeightPx(600, 300, 400, 80));
+        equal(80, NotesSheet.coverListHeightPx(600, 300, 80, 80));
+        equal(0, NotesSheet.coverListHeightPx(200, 300, 80, 48));
         System.out.println("NotesSheetTest: OK");
     }
 

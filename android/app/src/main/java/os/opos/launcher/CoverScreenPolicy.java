@@ -218,6 +218,15 @@ final class CoverScreenPolicy {
         return Math.max(resultsMinPx, Math.max(0, deviceBandPx));
     }
 
+    /** Cover Notes opens to the measured available height so its editor is not clipped in half. */
+    static boolean notesOpenFullHeight(boolean cover, NotesSheet.State state) {
+        return cover && state != NotesSheet.State.COLLAPSED;
+    }
+
+    static boolean hideSummaryForNotes(boolean cover, NotesSheet.State state) {
+        return cover && state != NotesSheet.State.COLLAPSED;
+    }
+
     /** Summary shrinks to its readable minimum, then the whole dock becomes a scroll footer. */
     static int pinnedSummaryHeight(int availablePx, int chromePx, int resultsMinPx,
                                    int notesPx, int summaryMinPx, int summaryMaxPx) {
