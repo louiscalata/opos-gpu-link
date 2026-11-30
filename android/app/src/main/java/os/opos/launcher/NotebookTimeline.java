@@ -67,7 +67,10 @@ final class NotebookTimeline {
     }
 
     static int yAt(int index, int trackHeightPx, int count) {
-        return count <= 0 ? 0 : (int) ((long) index * trackHeightPx / count);
+        if (count <= 0 || trackHeightPx <= 0 || index <= 0) return 0;
+        if (index >= count) return trackHeightPx;
+        long numerator = (long) index * trackHeightPx;
+        return (int) ((numerator + count - 1) / count);
     }
 
     /** A touch size of at least 48 dp, whatever is drawn. */

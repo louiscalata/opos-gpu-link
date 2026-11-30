@@ -18,6 +18,7 @@ public final class NotebookTimelineTest {
     public static void main(String[] args) {
         ordering();
         tapAndDrag();
+        yAtRoundTrips();
         hitArea();
         dayTicks();
         monthTicksThinned();
@@ -61,6 +62,33 @@ public final class NotebookTimelineTest {
         equal(96, COVER_GAP_PX);
         equal(126, INNER_GAP_PX);
         equal(200, NotebookTimeline.hitPx(200, 2.0f));
+    }
+
+    private static void yAtRoundTrips() {
+        equal(0, NotebookTimeline.yAt(0, 5, 3));
+        equal(2, NotebookTimeline.yAt(1, 5, 3));
+        equal(4, NotebookTimeline.yAt(2, 5, 3));
+        equal(5, NotebookTimeline.yAt(3, 5, 3));
+        equal(0, NotebookTimeline.yAt(1, 0, 3));
+        equal(0, NotebookTimeline.yAt(1, 5, 0));
+        for (int count = 1; count <= 40; count++) {
+            for (int height = count; height <= 80; height++) {
+                for (int index = 0; index < count; index++) {
+                    int y = NotebookTimeline.yAt(index, height, count);
+                    equal(index, NotebookTimeline.indexAt(y, height, count));
+                    check(y >= 0 && y < height);
+                }
+            }
+        }
+        int largeHeight = Integer.MAX_VALUE;
+        int largeCount = 1_000_003;
+        for (int index : new int[] {0, 1, 500_001, 1_000_002}) {
+            equal(index, NotebookTimeline.indexAt(
+                    NotebookTimeline.yAt(index, largeHeight, largeCount),
+                    largeHeight, largeCount));
+        }
+        equal(2, NotebookTimeline.indexAt(
+                NotebookTimeline.yAt(2, COVER_TRACK_PX, 5), COVER_TRACK_PX, 5));
     }
 
     /** Ten days fit as day ticks on the inner screen, but only as one month tick on the cover. */
