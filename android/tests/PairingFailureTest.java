@@ -31,17 +31,36 @@ public final class PairingFailureTest {
 
         failure.clear();
         failure.responseLost(true);
-        failure.ended(false, "Could not confirm", "");
-        check(failure.errorLine(""), "Could not confirm");
+        failure.ended(false, "", "Pairing expired");
+        check(failure.errorLine(""), "");
+        failure.ended(false, "", "Pairing expired");
+        check(failure.errorLine(""), "");
         failure.ended(true, "", "");
         check(failure.errorLine(""), "");
 
         failure.responseLost(true);
-        failure.ended(false, "Could not confirm", "");
-        check(failure.errorLine(""), "Could not confirm");
         failure.ended(false, "", "");
-        check(failure.errorLine(""), "Could not confirm");
+        check(failure.errorLine(""), "");
         failure.ended(true, "", "");
+        check(failure.errorLine(""), "");
+
+        failure.responseLost(false);
+        failure.ended(true, "", "");
+        check(failure.errorLine(""), "");
+        failure.responseLost(false);
+        failure.ended(false, "", "");
+        check(failure.errorLine(""), "");
+
+        failure.clear();
+        failure.ended(false, "Code mismatch", "Pairing expired");
+        check(failure.errorLine(""), "Code mismatch");
+        check(failure.errorLine("Answer pending"), "Answer pending");
+        check(failure.errorLine("", "Automatic retry failed"), "Code mismatch");
+        failure.clear();
+        check(failure.errorLine("", "Manual retry failed"), "Manual retry failed");
+
+        failure.ended(false, "Pairing expired", "");
+        failure.clear(); // New request or manual retry.
         check(failure.errorLine(""), "");
 
         failure.responseLost(false);
