@@ -16,7 +16,7 @@ import urllib.request
 from copy import deepcopy
 from typing import Any
 
-from opos import ai_answers, ai_model_pool, ai_stream_budget, appdoc, apps, assist, muse
+from opos import ai_answers, ai_model_pool, ai_stream_budget, app_control, appdoc, apps, assist, muse
 from opos.decode_gate import DecodeGate, set_cancel_flags
 
 try:
@@ -815,7 +815,7 @@ def post(data: Any) -> tuple[int, dict]:
                             else "That is a different computer now."
                         )
                 elif getattr(link, action)() is False:
-                    raise ValueError("There are no pairing refusals to clear.")
+                    return app_control.reopen_no_change()
             else:
                 raise ValueError("Choose an AI mode action.")
             if action == "ask":

@@ -11,6 +11,11 @@ from email.message import Message
 from opos import gpu_link_proto as proto
 from opos.gpu_link import Reply
 
+REOPEN_NO_CHANGE = (400, {
+    "error": "There are no pairing refusals to clear.",
+    "code": "pairing_reopen_no_change",
+})
+
 
 class FakePC:
     """Exercise either a socket-free service or an isolated loopback listener.

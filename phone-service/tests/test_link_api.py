@@ -30,9 +30,7 @@ from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, link_
 from opos.ai_answers import AnswerStore  # noqa: E402
 from opos.gpu_link import LinkService  # noqa: E402
 from opos.store import Store  # noqa: E402
-from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes  # noqa: E402
-
-NO_REFUSALS = "There are no pairing refusals to clear."
+from tests.gpu_link_fake_pc import REOPEN_NO_CHANGE, Clock, FakePC, RandomBytes  # noqa: E402
 
 TOKEN_RE = re.compile(r'<meta\s+name="opos-token"\s+content="([A-Za-z0-9_-]+)"')  # as AiClient.java
 
@@ -469,17 +467,17 @@ class ActionTests(Base):
         status, data = api.post({"action": "reopen", "proof": self.proof("reopen")})
         self.assertEqual((status, data["gpu"]["link"]["enrol"]), (200, "open"))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": NO_REFUSALS}))
+                         REOPEN_NO_CHANGE)
 
     def test_reopen_without_refusals_reports_none_to_clear(self):
         api = self.api()
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": NO_REFUSALS}))
+                         REOPEN_NO_CHANGE)
         state = api.snapshot()["gpu"]["link"]
         self.assertEqual((state["enrol"], state["pc"], state["pending"]), ("open", None, None))
         self.assertEqual(self.pc.enrol().status, 202)
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": NO_REFUSALS}))
+                         REOPEN_NO_CHANGE)
         state = api.snapshot()["gpu"]["link"]
         self.assertEqual((state["enrol"], state["pending"]["code"]), ("open", self.pc.code))
 
@@ -549,12 +547,12 @@ class AiPageReopenTests(Base):
                 mock.patch.object(page, "snapshot", side_effect=self.link.snapshot):
             challenge = self.link.snapshot()["control"]["challenge"]
             self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
-                             (400, {"error": NO_REFUSALS}))
+                             REOPEN_NO_CHANGE)
             self.assertNotEqual(self.link.snapshot()["control"]["challenge"], challenge)
             self.assertEqual(self.pc.enrol().status, 202)
             pending = self.link.snapshot()["pending"]
             self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
-                             (400, {"error": NO_REFUSALS}))
+                             REOPEN_NO_CHANGE)
             self.assertEqual(self.link.snapshot()["pending"], pending)
             for attempt in range(3):
                 if attempt:
@@ -573,7 +571,7 @@ class AiPageReopenTests(Base):
         with mock.patch.object(page, "_service", return_value=self.link), \
                 mock.patch.object(page, "snapshot", side_effect=self.link.snapshot):
             self.assertEqual(page.post({"action": "reopen", "proof": self.proof("reopen")}),
-                             (400, {"error": NO_REFUSALS}))
+                             REOPEN_NO_CHANGE)
         self.assertEqual(self.link.snapshot()["pc"], paired)
         self.assertNotEqual(self.link.snapshot()["control"]["challenge"], challenge)
         self.assertEqual(self.pc.enrol().status, 409)

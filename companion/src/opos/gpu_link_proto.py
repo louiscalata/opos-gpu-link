@@ -419,7 +419,7 @@ def hello_body(label: str, epoch: bytes, *, proto_version: int = 1) -> bytes:
 
 
 def app_control_body(key: str) -> bytes:
-    """Encode the launcher control key for the signed app-control reply."""
+    """Encode the control key for the signed app-control reply."""
     if unhex(key, KEY_BYTES) is None:
         raise ProtoError("request")
     return dumps({"key": key})

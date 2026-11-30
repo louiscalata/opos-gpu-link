@@ -6,15 +6,16 @@ This is the GPU Link part of the phone service on its own. It serves:
 - ``GET /ai``: a tiny page whose ``<meta name="opos-token">`` carries the page token.
 - ``GET /api/ai``: the snapshot of the phone, GPU and extra computer lanes (``X-OPOS-Token`` required).
 - ``POST /api/ai``: ``ask``, ``cancel``, ``retry``, ``allow``, ``deny``, ``reopen``, ``forget`` and
-  ``control_check`` (JSON body, loopback ``Origin``, ``X-OPOS-Token``).
+  ``control_check`` (JSON body, ``X-OPOS-Token``, optional ``Origin`` matching the loopback URL).
 
-The pairing actions (``allow``, ``deny``, ``reopen``, ``forget``) and ``control_check`` also need a
-``proof`` made with the launcher control key: an HMAC over the action, its argument and
-the snapshot's ``gpu.link.control.challenge`` (see ``app_control``). ``forget`` then needs ``expect``.
-While no computer is paired, ``allow``, ``deny`` and ``reopen`` need no proof unless
-``OPOS_GPU_LINK_FIRST_PAIR=0``. ``OPOS_GPU_LINK_APP_CONTROL=off`` turns off the proof check.
-Otherwise, without a valid proof these actions are refused with "Allow or forget a computer in the
-OPOS app." and nothing changes.
+With app control enabled, pairing actions and ``control_check`` use a ``proof`` made with the
+control key: an HMAC over the action, its argument and the snapshot's ``gpu.link.control.challenge``
+(see ``app_control``). ``forget`` needs ``expect`` when proofs are required. While no computer is
+paired, ``allow``, ``deny`` and ``reopen`` can proceed without a proof unless
+``OPOS_GPU_LINK_FIRST_PAIR=0``. A corrupt control key file blocks these actions even during first
+pairing. ``OPOS_GPU_LINK_APP_CONTROL=off`` skips these checks. A required proof valid for the
+previous challenge gets "Try again." Other rejected proofs get "Allow or forget a computer in the
+OPOS app."
 The page token alone reads the snapshot and can ask, stop and retry; any local app can fetch it
 from ``GET /ai``.
 
@@ -537,7 +538,7 @@ class LinkApi:
                 pass  # it finished meanwhile; ask again all the same
         self.ask({"question": latest["question"], "panes": [pane]}, safe=data.get("safe") == 1)
 
-    def link_action(self, action: str, data: dict) -> None:
+    def link_action(self, action: str, data: dict) -> tuple[int, dict[str, str]] | None:
         link = self._link()
         if link is None:
             raise ValueError("GPU Link is off.")
@@ -548,7 +549,7 @@ class LinkApi:
         if verdict != "ok":
             raise ValueError(app_control.REFUSAL)
         if action == "control_check":
-            return
+            return None
         if action in ("allow", "deny"):
             if getattr(link, action)(data.get("code")) is False:
                 raise ValueError("That request is no longer waiting.")
@@ -557,7 +558,8 @@ class LinkApi:
                 raise ValueError("There is no computer request to change." if link.snapshot()["pc"] is None
                                  else "That is a different computer now.")
         elif link.reopen() is False:
-            raise ValueError("There are no pairing refusals to clear.")
+            return app_control.reopen_no_change()
+        return None
 
     def _action_refusal(self, message: str, proof_id: str | None) -> tuple[int, dict]:
         body = {"error": message}
@@ -572,7 +574,7 @@ class LinkApi:
         return 400, body
 
     def post(self, data: Any) -> tuple[int, dict]:
-        """Apply one action and return a fresh snapshot, or a short refusal sentence."""
+        """Apply one action and return a fresh snapshot or a refusal response."""
         if not isinstance(data, dict):
             return 400, {"error": "Choose an AI mode action."}
         with self.lock:
@@ -613,7 +615,9 @@ class LinkApi:
                 elif action == "retry":
                     self.retry(data)
                 elif action in LINK_ACTIONS:
-                    self.link_action(action, data)
+                    refusal = self.link_action(action, data)
+                    if refusal is not None:
+                        return refusal
                 else:
                     raise ValueError("Choose an AI mode action.")
                 return 200, self.snapshot()

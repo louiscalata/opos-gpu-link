@@ -60,6 +60,7 @@
     <string name="pairing_closed_title">Pairing requests closed</string>
     <string name="allow_pc">Allow this PC</string>
     <string name="reopen_pc">Allow pairing again</string>
+    <string name="pairing_reopen_no_change">There are no pairing refusals to clear.</string>
     <string name="question_label">Ask a question</string>
     <string name="question_hint">Ask the models…</string>
     <string name="ask_both">Ask the models</string>
