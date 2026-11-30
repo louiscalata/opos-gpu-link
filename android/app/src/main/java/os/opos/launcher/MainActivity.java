@@ -342,6 +342,13 @@ public final class MainActivity extends Activity {
     private PopupWindow menuPopup;
     private LaneSelection laneSelection;
     private HistoryStore historyStore;
+    private NotebookStore notebookStore;
+    private String activeNotebookId = NotebookMigration.DEFAULT_NOTEBOOK_ID;
+    private LinearLayout notebookControls, notebookList;
+    private TextView notebookTimeline;
+    private int selectedNoteIndex;
+    private String activeNoteId = "";
+    private boolean legacyMigrationComplete;
     private LinearLayout modelRows;
     private LinearLayout historyRows;
     private TextView modelSelectionNotice;
@@ -531,6 +538,28 @@ public final class MainActivity extends Activity {
                 edit.apply();
             }
         });
+        notebookStore = new NotebookStore(new HistoryStore.Store() {
+            @Override public String get(String key) { return preferences.getString(key, null); }
+            @Override public void update(Map<String, String> values, List<String> removals) {
+                SharedPreferences.Editor edit = preferences.edit();
+                for (Map.Entry<String, String> value : values.entrySet()) {
+                    edit.putString(value.getKey(), value.getValue());
+                }
+                for (String key : removals) edit.remove(key);
+                if (!edit.commit()) throw new IllegalStateException("Notebook write failed");
+            }
+        });
+        legacyMigrationComplete = NotebookMigration.migrate(new HistoryStore.Store() {
+            @Override public String get(String key) { return preferences.getString(key, null); }
+            @Override public void update(Map<String, String> values, List<String> removals) {
+                SharedPreferences.Editor edit = preferences.edit();
+                for (Map.Entry<String, String> value : values.entrySet()) {
+                    edit.putString(value.getKey(), value.getValue());
+                }
+                for (String key : removals) edit.remove(key);
+                if (!edit.commit()) throw new IllegalStateException("Notebook migration failed");
+            }
+        }, notebookStore, System.currentTimeMillis());
         suppressedIssueId = preferences.getString(HistoryStore.SUPPRESSED, "");
         restoreLatestIds();
         if (!SEND_LANE.busy() && preferences.getBoolean(PREF_UNRESOLVED_ASK, false)
@@ -1532,18 +1561,54 @@ public final class MainActivity extends Activity {
         notes.setHint(R.string.notes_empty_hint);
         notes.setGravity(Gravity.TOP | Gravity.START);
         notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
-        notes.setText(getPreferences(MODE_PRIVATE).getString("local_newspaper_notes", ""));
+        notebookControls = new LinearLayout(this);
+        notebookControls.setOrientation(LinearLayout.VERTICAL);
+        notebookList = new LinearLayout(this);
+        notebookList.setOrientation(LinearLayout.VERTICAL);
+        notebookTimeline = outlineButton("");
+        notebookTimeline.setId(R.id.notes_timeline);
+        notebookTimeline.setContentDescription(getString(R.string.notes_timeline_description));
+        notebookTimeline.setFocusable(true);
+        notebookTimeline.setOnClickListener(view -> jumpTimeline());
+        notebookControls.addView(notebookTimeline);
+        notebookControls.addView(notebookList);
+        Button addNotebook = outlineButton(getString(R.string.notes_new_notebook));
+        addNotebook.setId(R.id.notes_new_notebook);
+        addNotebook.setContentDescription(getString(R.string.notes_new_notebook_description));
+        addNotebook.setOnClickListener(view -> createNotebook());
+        notebookControls.addView(addNotebook, touchParams());
+        Button addNote = outlineButton(getString(R.string.notes_new_note));
+        addNote.setId(R.id.notes_new_note);
+        addNote.setContentDescription(getString(R.string.notes_new_note_description));
+        addNote.setOnClickListener(view -> createNote());
+        notebookControls.addView(addNote, touchParams());
+        notesCard.addView(notebookControls);
+        notes.setText(legacyMigrationComplete ? "" : getPreferences(MODE_PRIVATE).getString(
+                NotebookMigration.LEGACY_KEY, ""));
+        notes.setEnabled(legacyMigrationComplete);
+        notes.setContentDescription(getString(legacyMigrationComplete
+                ? R.string.notes_editor_description : R.string.notes_migration_blocked));
         notes.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                getPreferences(MODE_PRIVATE).edit()
-                        .putString("local_newspaper_notes", value.toString()).apply();
+                saveActiveNote(value.toString(), false);
             }
             @Override public void afterTextChanged(Editable value) { applyNotesCompact(); }
         });
         LinearLayout.LayoutParams notesParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         notesCard.addView(notes, notesParams);
+        notesCard.removeView(notes);
+        notebookControls.removeView(notes);
+        notebookControls.addView(notes, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        ScrollView notesNotebookScroll = new ScrollView(this);
+        notesNotebookScroll.setFillViewport(false);
+        notesCard.removeView(notebookControls);
+        notesNotebookScroll.addView(notebookControls);
+        notesCard.addView(notesNotebookScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        renderNotebookList();
         notesCard.setOnDragListener(notesTargetListener());
         applyNotesCompact();
         summaryCard = box();
@@ -1852,6 +1917,184 @@ public final class MainActivity extends Activity {
             notesCard.setMinimumHeight(0);
         }
         updateNotesTab();
+    }
+
+    private LinearLayout.LayoutParams touchParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(Space.XS);
+        return params;
+    }
+
+    private void renderNotebookList() {
+        if (notebookStore == null || notebookList == null) return;
+        notebookList.removeAllViews();
+        List<NotebookStore.Notebook> books = notebookStore.notebooks();
+        if (books.isEmpty()) {
+            notebookStore.upsert(new NotebookStore.Notebook(NotebookMigration.DEFAULT_NOTEBOOK_ID,
+                    System.currentTimeMillis(), NotebookMigration.DEFAULT_NOTEBOOK_TITLE));
+            books = notebookStore.notebooks();
+        }
+        NotebookStore.Notebook active = null;
+        for (NotebookStore.Notebook book : books) {
+            if (book.id.equals(activeNotebookId)) active = book;
+        }
+        if (active == null && !books.isEmpty()) {
+            active = books.get(0);
+            activeNotebookId = active.id;
+        }
+        if (active != null) {
+            Button choose = outlineButton(active.title);
+            choose.setId(R.id.notes_notebook_picker);
+            choose.setContentDescription(getString(R.string.notes_choose_notebook, active.title));
+            choose.setOnClickListener(view -> chooseNotebook());
+            notebookList.addView(choose, touchParams());
+            List<NotebookStore.Note> rows = notebookStore.notes(activeNotebookId);
+            if (activeNoteId.isEmpty() && !rows.isEmpty()) {
+                activeNoteId = rows.get(0).id;
+                notes.setText(rows.get(0).text);
+                notes.setSelection(notes.length());
+            }
+            notebookTimeline.setText(rows.isEmpty() ? getString(R.string.notes_timeline_empty)
+                    : timelineLabel(rows));
+            for (int index = 0; index < rows.size(); index++) {
+                NotebookStore.Note note = rows.get(index);
+                Button row = outlineButton(note.text.isEmpty() ? getString(R.string.notes_empty_note)
+                        : note.text.replace('\n', ' '));
+                row.setId(index == 0 ? R.id.notes_note_first : View.generateViewId());
+                row.setMaxLines(2);
+                row.setEllipsize(TextUtils.TruncateAt.END);
+                row.setContentDescription(getString(R.string.notes_open_note,
+                        index + 1, note.text));
+                row.setOnClickListener(view -> openNote(note));
+                notebookList.addView(row, touchParams());
+            }
+            if (!activeNoteId.isEmpty()) {
+                for (NotebookStore.Note note : rows) {
+                    if (note.id.equals(activeNoteId)) {
+                        if (!notes.getText().toString().equals(note.text)) {
+                            notes.setText(note.text);
+                            notes.setSelection(notes.length());
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private String timelineLabel(List<NotebookStore.Note> rows) {
+        List<NotebookTimeline.Item> items = new ArrayList<>();
+        for (NotebookStore.Note note : rows) {
+            items.add(new NotebookTimeline.Item(NotebookTimeline.Kind.NOTE, note.id,
+                    note.createdAtMs));
+        }
+        List<NotebookTimeline.Tick> ticks = NotebookTimeline.ticks(items,
+                java.time.ZoneId.systemDefault(), dp(120), dp(48));
+        StringBuilder labels = new StringBuilder(getString(R.string.notes_timeline));
+        for (NotebookTimeline.Tick tick : ticks) labels.append("  ").append(tick.label);
+        if (!ticks.isEmpty()) {
+            notebookTimeline.setTag(ticks);
+        } else notebookTimeline.setTag(null);
+        return labels.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void jumpTimeline() {
+        List<NotebookTimeline.Tick> ticks = (List<NotebookTimeline.Tick>) notebookTimeline.getTag();
+        if (ticks == null || ticks.isEmpty()) return;
+        String[] labels = new String[ticks.size()];
+        for (int i = 0; i < ticks.size(); i++) labels[i] = ticks.get(i).label;
+        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_timeline)
+                .setItems(labels, (dialog, which) -> {
+                    int index = ticks.get(which).index;
+                    List<NotebookStore.Note> rows = notebookStore.notes(activeNotebookId);
+                    if (index >= 0 && index < rows.size()) openNote(rows.get(index));
+                }));
+    }
+
+    private void chooseNotebook() {
+        List<NotebookStore.Notebook> books = notebookStore.notebooks();
+        String[] titles = new String[books.size()];
+        for (int i = 0; i < books.size(); i++) titles[i] = books.get(i).title;
+        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_choose_notebook_title)
+                .setItems(titles, (dialog, which) -> {
+                    saveActiveNote(notes.getText().toString(), true);
+                    NotebookStore.Notebook selected = books.get(which);
+                    activeNotebookId = selected.id;
+                    List<NotebookStore.Note> rows = notebookStore.notes(activeNotebookId);
+                    activeNoteId = rows.isEmpty() ? "" : rows.get(0).id;
+                    selectedNoteIndex = 0;
+                    notes.setText(rows.isEmpty() ? "" : rows.get(0).text);
+                    renderNotebookList();
+                }));
+    }
+
+    private void createNotebook() {
+        EditText title = new EditText(this);
+        title.setSingleLine(true);
+        title.setHint(R.string.notes_notebook_name_hint);
+        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_new_notebook)
+                .setView(title).setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.notes_create, (dialog, which) -> {
+                    String clean = title.getText().toString().trim();
+                    if (clean.isEmpty()) return;
+                    String id = Long.toString(System.currentTimeMillis());
+                    notebookStore.upsert(new NotebookStore.Notebook(id,
+                            System.currentTimeMillis(), clean));
+                    activeNotebookId = id;
+                    activeNoteId = Long.toString(System.currentTimeMillis());
+                    notebookStore.upsert(new NotebookStore.Note(activeNoteId, activeNotebookId,
+                            System.currentTimeMillis(), "", java.util.Collections.emptyList(),
+                            java.util.Collections.emptyList()));
+                    notes.setText("");
+                    renderNotebookList();
+                }));
+    }
+
+    private void createNote() {
+        activeNoteId = Long.toString(System.currentTimeMillis());
+        selectedNoteIndex = 0;
+        try {
+            notebookStore.upsert(new NotebookStore.Note(activeNoteId, activeNotebookId,
+                    System.currentTimeMillis(), "", java.util.Collections.emptyList(),
+                    java.util.Collections.emptyList()));
+        } catch (IllegalArgumentException ignored) {
+            activeNoteId = "";
+            return;
+        }
+        notes.setText("");
+        notes.requestFocus();
+        renderNotebookList();
+    }
+
+    private void openNote(NotebookStore.Note note) {
+        saveActiveNote(notes.getText().toString());
+        activeNoteId = note.id;
+        notes.setText(note.text);
+        notes.setSelection(notes.length());
+        selectedNoteIndex = notebookStore.notes(activeNotebookId).indexOf(note);
+    }
+
+    private void saveActiveNote(String text) {
+        saveActiveNote(text, true);
+    }
+
+    private void saveActiveNote(String text, boolean rebuild) {
+        if (notebookStore == null || activeNoteId == null || activeNoteId.isEmpty()) return;
+        try {
+            NotebookStore.Note prior = null;
+            for (NotebookStore.Note saved : notebookStore.notes(activeNotebookId)) {
+                if (saved.id.equals(activeNoteId)) prior = saved;
+            }
+            notebookStore.upsert(new NotebookStore.Note(activeNoteId, activeNotebookId,
+                    prior == null ? System.currentTimeMillis() : prior.createdAtMs, text,
+                    prior == null ? java.util.Collections.emptyList() : prior.tags,
+                    prior == null ? java.util.Collections.emptyList() : prior.linkIds));
+            if (rebuild && notebookList != null) renderNotebookList();
+        } catch (IllegalArgumentException tooLarge) {
+            if (error != null) error.setText(R.string.notes_note_too_long);
+        }
     }
 
     private void putWrapCard(LinearLayout parent, View card, int minimumHeightDp,
@@ -8802,9 +9045,10 @@ public final class MainActivity extends Activity {
             notesCard.setMinimumHeight(0);
             notesCard.setVisibility(View.VISIBLE);
             if (notes != null) {
-                notesCard.removeView(notes);
-                notesCard.addView(notes, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, 0));
+                ViewParent parent = notes.getParent();
+                if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(notes);
+                notebookControls.addView(notes, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
             }
             notesDock.addView(notesCard, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 0));
@@ -8893,7 +9137,8 @@ public final class MainActivity extends Activity {
             notesTabLabel.setText(getString(R.string.notes_saved));
             notesTabLabel.setTextColor(parseHex(palette.ok()));
         } else {
-            int count = NotesSheet.noteCount(notes == null ? "" : notes.getText());
+            int count = notebookStore == null ? NotesSheet.noteCount(notes == null ? ""
+                    : notes.getText()) : notebookStore.notes(activeNotebookId).size();
             notesTabLabel.setText(NotesSheet.tabLabel(count));
             notesTabLabel.setTextColor(themeColor(R.color.you_asked_label));
         }

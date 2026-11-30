@@ -6,4 +6,9 @@
     <item name="timing_row_on_focus" type="id" />
     <item name="keeps_color" type="id" />
     <item name="model_toggle_selected" type="id" />
+    <item name="notes_timeline" type="id" />
+    <item name="notes_notebook_picker" type="id" />
+    <item name="notes_note_first" type="id" />
+    <item name="notes_new_note" type="id" />
+    <item name="notes_new_notebook" type="id" />
 </resources>
