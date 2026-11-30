@@ -6,6 +6,6 @@ final class AnswerDisplay {
 
     static String text(String pane, String source) {
         String value = source == null ? "" : source;
-        return LeadingWhitespace.stripAnswerStart(value);
+        return LatexSymbols.clean(LeadingWhitespace.stripAnswerStart(value));
     }
 }
