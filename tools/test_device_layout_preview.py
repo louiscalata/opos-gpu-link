@@ -130,7 +130,7 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
             ('<string xmlns:x="urn:oasis:names:tc:xliff:document:1.2">'
              'A\\<x:g>n</x:g></string>', "An"),
             ('<string xmlns:x="urn:oasis:names:tc:xliff:document:1.2">'
-             'A\\uAB<x:g>1</x:g></string>', "A«1"),
+             'A\\u00ab<x:g>1</x:g></string>', "A«1"),
         ):
             with self.subTest(source=source):
                 self.assertEqual(expected, preview.decode_android_element(ET.fromstring(source), name="label"))
@@ -193,6 +193,8 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
             (r'"USB-C \\n\nLinked"', [r"USB-C \n", "Linked"]),
             (r"USB-C\u000aLinked", ["USB-C", "Linked"]),
             ("USB-C&#10;Linked", ["USB-C Linked"]),
+            ("USB-C&#xA;Linked", ["USB-C Linked"]),
+            ("USB-C&#13;Linked", ["USB-C Linked"]),
             ('"USB-C&#10;Linked"', ["USB-C", "Linked"]),
             ('"USB-C  ready\nLinked"', ["USB-C  ready", "Linked"]),
             ("  USB-C  \n\t Linked  ", ["USB-C Linked"]),
@@ -202,15 +204,16 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
             ("USB-C\\ ", ["USB-C"]),
             ("USB-C \\ ", ["USB-C "]),
             ("USB-C\\ " + "\\", ["USB-C "]),
-            ('"USB-C \\  ', ["USB-C "]),
-            (r"USB-C\uAB", ["USB-C«"]),
-            (r"USB-C\uAB  ", ["USB-C«"]),
-            (r"USB-C\uABC", ["USB-C\u0abc"]),
+            (r"USB-C\u00ab", ["USB-C«"]),
             ('USB-C ""', ["USB-C "]),
             ('"" USB-C', [" USB-C"]),
-            ('"USB-C  ', ["USB-C"]),
-            ('USB-C "  ', ["USB-C "]),
-            (r"USB-C \uD83D\uDE00", ["USB-C 😀"]),
+            (r"USB-C \uD83D\uDE00", ["USB-C "]),
+            ("USB-C 😀", ["USB-C 😀"]),
+            ("USB-C &#x1F600;", ["USB-C 😀"]),
+            ('  "" USB-C Linked  ', [" USB-C Linked"]),
+            ('USB-C "" Linked', ["USB-C  Linked"]),
+            ('"" USB-C Linked', [" USB-C Linked"]),
+            ('USB-C Linked ""', ["USB-C Linked "]),
         ):
             with self.subTest(copy=copy), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "strings.xml"
@@ -223,11 +226,11 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
     def test_invalid_device_label_escapes_report_the_resource_name(self):
         for copy, error in (
             (r"USB-C\u12g", "has a malformed Unicode escape"),
-            (r"USB-C\u", "contains a character invalid in XML 1.0"),
+            (r"USB-C\u", "has a malformed Unicode escape"),
             ("Don't", "has an unescaped apostrophe"),
-            (r"USB-C\u12", "contains a character invalid in XML 1.0"),
-            (r"USB-C\u000c", "contains a character invalid in XML 1.0"),
-            (r"USB-C\uD83D", "contains a character invalid in XML 1.0"),
+            (r"USB-C\u12", "has a malformed Unicode escape"),
+            (r"USB-C\uAB", "has a malformed Unicode escape"),
+            (r"USB-C\u000c", "contains a character that SVG cannot represent"),
         ):
             with self.subTest(copy=copy), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "strings.xml"

@@ -107,14 +107,14 @@ def android_text_events(element: ET.Element, *, name: str) -> list[list[str]]:
 
     collect(element)
     text_events = [event for event in events if event[0] == "text"]
-    if text_events and not any(event[0] == "span" for event in events):
+    if (text_events and not any(event[0] == "span" for event in events)
+            and '"' not in "".join(event[1] for event in text_events)):
         text_events[0][1] = text_events[0][1].lstrip(" \t\r\n")
         text_events[-1][1] = text_events[-1][1].rstrip(" \t\r\n")
     return events
 
 
-def decode_android_element(element: ET.Element, *, name: str) -> str:
-    events = android_text_events(element, name=name)
+def _decode_styled_android_text(events: list[list[str]], *, name: str) -> str:
     parts = []
     quoted = last_space = False
     for kind, value in events:
@@ -143,12 +143,54 @@ def decode_android_element(element: ET.Element, *, name: str) -> str:
             elif token.startswith("\\") and len(token) == 2:
                 token = {"n": "\n", "t": "\t"}.get(token[1], token[1])
             parts.append(token)
-
     decoded = "".join(parts).encode("utf-16-le", errors="surrogatepass").decode(
         "utf-16-le", errors="surrogatepass")
     if re.search(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", decoded):
         raise RuntimeError(f"{name} contains a character invalid in XML 1.0")
     return decoded
+
+
+def _decode_plain_android_text(events: list[list[str]], *, name: str) -> str:
+    parts = []
+    quoted = pending_space = False
+    text_event_index = 0
+    for _, value in events:
+        for match in re.finditer(r'\\(?:u[0-9a-fA-F]{4}|[\s\S])|[ \t\r\n]+|[\s\S]', value):
+            token = match[0]
+            if not quoted and token[0] in " \t\r\n":
+                pending_space = bool(parts) or text_event_index > 0
+                continue
+            if pending_space:
+                parts.append(" ")
+                pending_space = False
+            if token == '"':
+                quoted = not quoted
+                token = ""
+            elif token == "'" and not quoted:
+                raise RuntimeError(f"{name} has an unescaped apostrophe")
+            elif token == "\\":
+                continue
+            elif token.startswith(r"\u"):
+                if len(token) != 6:
+                    raise RuntimeError(f"{name} has a malformed Unicode escape")
+                codepoint = int(token[2:], 16)
+                token = "" if 0xD800 <= codepoint <= 0xDFFF else chr(codepoint)
+            elif token.startswith("\\") and len(token) == 2:
+                token = {"n": "\n", "t": "\t"}.get(token[1], token[1])
+            parts.append(token)
+        text_event_index += 1
+
+    decoded = "".join(parts)
+    if re.search(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", decoded):
+        raise RuntimeError(f"{name} contains a character that SVG cannot represent (XML 1.0)")
+    return decoded
+
+
+def decode_android_element(element: ET.Element, *, name: str) -> str:
+    events = android_text_events(element, name=name)
+    if any(kind == "span" for kind, _ in events):
+        return _decode_styled_android_text(events, name=name)
+    return _decode_plain_android_text(events, name=name)
 
 
 def decode_android_string(value: str, *, name: str) -> str:
