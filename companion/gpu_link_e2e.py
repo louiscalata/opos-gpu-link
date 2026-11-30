@@ -10,10 +10,13 @@ Brings up exactly what a real run would (runtime, models, servers), then:
    partial text,
  - checks the companion accepts the generated lane arguments,
  - stops everything and checks GPU memory is released.
-It writes a JSON receipt. It never prints the key or other processes' arguments.
+It marks the JSON receipt incomplete before the run and publishes the result when the checks finish.
+It never prints the key or other processes' arguments.
 """
 from __future__ import annotations
 
+import contextlib
+import errno
 import http.client
 import json
 import os
@@ -23,6 +26,7 @@ import socket
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -65,53 +69,78 @@ def is_receipt(data):
                      and isinstance(receipt["B"].get("pass"), bool))))
 
 
-def clear_receipt(path):
+def prepare_receipt(path, *, create_parent=False):
     """Mark a checked receipt incomplete and return its open file for the run."""
     limit = 1 << 20
     flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    invalid_file = f"{path} must be a regular file without links. Choose another --receipt path."
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        if create_parent:
+            path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            fd = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o666)
-            created = True
-        except FileExistsError:
             fd = os.open(path, flags)
-            created = False
-        file = os.fdopen(fd, "r+b")
+        except FileNotFoundError:
+            with tempfile.TemporaryDirectory(prefix=".gpu-link-receipt-", dir=path.parent) as staging:
+                candidate = Path(staging) / "receipt"
+                with candidate.open("xb") as fresh:
+                    fresh.write(INCOMPLETE_RECEIPT)
+                try:
+                    os.link(candidate, path)
+                except FileExistsError:
+                    pass
+            fd = os.open(path, flags)
+        try:
+            file = os.fdopen(fd, "r+b")
+        except BaseException:
+            os.close(fd)
+            raise
         try:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path.is_symlink():
-                raise SystemExit(f"{path} must be a regular file without links. Choose another --receipt path.")
-            if not created:
-                data = file.read(limit + 1)
-                if data not in (b"", INCOMPLETE_RECEIPT) and (len(data) > limit or not is_receipt(data)):
-                    raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
-            file.seek(0)
-            os.ftruncate(fd, 0)
-            file.write(INCOMPLETE_RECEIPT)
-            file.flush()
+                raise SystemExit(invalid_file)
+            data = file.read(limit + 1)
+            incomplete = data.rstrip(b" ") == INCOMPLETE_RECEIPT
+            if len(data) > limit or (not incomplete and not is_receipt(data)):
+                raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+            if not incomplete:
+                file.seek(0)
+                file.write(INCOMPLETE_RECEIPT.ljust(len(data), b" "))
+                file.flush()
         except BaseException:
             file.close()
             raise
         return file
     except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise SystemExit(invalid_file) from None
         raise SystemExit(f"Cannot prepare GPU Link receipt at {path}: {error.strerror or error}. "
                          "Choose another --receipt path.") from None
 
 
-def write_receipt(path, file, receipt):
+def _check_receipt_path(path, file):
     try:
         current = path.lstat()
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
         current = None
     opened = os.fstat(file.fileno())
     if (current is None or not stat.S_ISREG(current.st_mode) or opened.st_nlink != 1
             or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
         raise SystemExit(f"GPU Link receipt path changed during the run: {path}. Choose another --receipt path.")
-    file.seek(0)
-    file.write(json.dumps(receipt, indent=2, default=str).encode())
-    file.truncate()
-    file.flush()
+
+
+def write_receipt(path, file, receipt):
+    try:
+        _check_receipt_path(path, file)
+        file.seek(0)
+        file.write(json.dumps(receipt, indent=2, default=str).encode())
+        file.truncate()
+        file.flush()
+        _check_receipt_path(path, file)
+    except OSError as error:
+        with contextlib.suppress(OSError):
+            file.close()
+        raise SystemExit(f"Cannot publish GPU Link receipt at {path}: {error.strerror or error}. "
+                         "Choose another --receipt path.") from None
 
 
 def http_status(port, headers=None, path="/v1/models"):
@@ -252,7 +281,7 @@ def stop_runtime(rt, receipt) -> bool:
 
 def run(args) -> int:
     out_path = args.receipt or (args.data_dir / "receipts" / "e2e.json")
-    with clear_receipt(out_path) as receipt_file:
+    with prepare_receipt(out_path, create_parent=True) as receipt_file:
         return _run(args, out_path, receipt_file)
 
 
