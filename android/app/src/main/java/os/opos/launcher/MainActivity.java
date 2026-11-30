@@ -885,8 +885,12 @@ public final class MainActivity extends Activity {
             withoutMasthead -= Math.max(mastheadBlock.getHeight(), mastheadHeight);
         }
         int fullChrome = withoutMasthead + expandedMastheadHeightPx;
+        int bandPx = deviceBand != null && deviceBand.getVisibility() == View.VISIBLE
+                && deviceBand.getParent() == resultsContent
+                ? Math.max(deviceBand.getHeight(), deviceBand.getMeasuredHeight()) : 0;
         boolean compactMasthead = !compactImeVisible
-                && CoverScreenPolicy.compactMastheadForLane(available, fullChrome, laneMin);
+                && CoverScreenPolicy.compactMastheadForLane(available, fullChrome,
+                        CoverScreenPolicy.laneMinWithDeviceBand(laneMin, bandPx));
         if (coverCompactMasthead != compactMasthead) {
             coverCompactMasthead = compactMasthead;
             lastCollapseFraction = -1f;

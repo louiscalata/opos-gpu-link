@@ -209,6 +209,15 @@ final class CoverScreenPolicy {
         return availablePx - fullChromePx < resultsMinPx;
     }
 
+    /**
+     * The device band is the first row of the results lane on the cover, so the lane must hold
+     * at least the whole band before the full masthead may stay. At large font the band wraps
+     * and grows; this switches the cover to its compact masthead instead of clipping the band.
+     */
+    static int laneMinWithDeviceBand(int resultsMinPx, int deviceBandPx) {
+        return Math.max(resultsMinPx, Math.max(0, deviceBandPx));
+    }
+
     /** Summary shrinks to its readable minimum, then the whole dock becomes a scroll footer. */
     static int pinnedSummaryHeight(int availablePx, int chromePx, int resultsMinPx,
                                    int notesPx, int summaryMinPx, int summaryMaxPx) {
