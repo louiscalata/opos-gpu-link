@@ -42,6 +42,11 @@ final class PairingPrompt {
         return "That request is no longer waiting.".equals(message);
     }
 
+    static int actionRefusalResource(String action, String code) {
+        return "reopen".equals(action) && "pairing_reopen_no_change".equals(code)
+                ? R.string.pairing_reopen_no_change : 0;
+    }
+
     /** Treat a request after an empty snapshot as new even if its code repeats. */
     static boolean newRequest(boolean wasPending, String previousCode, String code,
                               int previousSeconds, int seconds) {

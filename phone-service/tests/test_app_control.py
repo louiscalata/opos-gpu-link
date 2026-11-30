@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""SEC-01: pairing actions need a proof from the OPOS app made with the launcher control key."""
+"""SEC-01: pairing actions need a proof from the OPOS app made with the control key."""
 
 from __future__ import annotations
 
@@ -25,9 +25,7 @@ from opos.app_control import REFUSAL, STALE, AppControl
 from opos.gpu_link import LinkService
 from opos.store import Store
 
-from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
-
-NO_REFUSALS = "There are no pairing refusals to clear."
+from tests.gpu_link_fake_pc import REOPEN_NO_CHANGE, Clock, FakePC, RandomBytes
 
 VECTOR_KEY = bytes(range(32))
 
@@ -344,7 +342,7 @@ class ActionTests(Base):
         # Paired: Reopen needs a proof again.
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": NO_REFUSALS}))
+                         REOPEN_NO_CHANGE)
 
     def test_three_expired_requests_close_pairing_and_reopen_needs_no_proof(self):
         api = self.api()
@@ -364,7 +362,7 @@ class ActionTests(Base):
         api = self.api()
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": NO_REFUSALS}))
+                         REOPEN_NO_CHANGE)
 
     def test_forget_makes_a_new_key_and_the_old_one_is_refused(self):
         api = self.api()
@@ -627,7 +625,7 @@ class ActionTests(Base):
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": STALE}))
         self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
-                         (400, {"error": NO_REFUSALS}))
+                         REOPEN_NO_CHANGE)
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": REFUSAL}))
 

@@ -40,15 +40,17 @@ final class AiClient {
         final boolean requestNotStarted;
         final int requestIdVersion;
         final String requestId, requestEpoch;
+        final String code;
 
         ApiException(int status, String message, boolean requestNotStarted,
-                     int requestIdVersion, String requestId, String requestEpoch) {
+                     int requestIdVersion, String requestId, String requestEpoch, String code) {
             super(message);
             this.status = status;
             this.requestNotStarted = requestNotStarted;
             this.requestIdVersion = requestIdVersion;
             this.requestId = requestId;
             this.requestEpoch = requestEpoch;
+            this.code = code;
         }
     }
 
@@ -129,9 +131,11 @@ final class AiClient {
                 int requestVersion = 0;
                 String requestId = "";
                 String requestEpoch = "";
+                String code = "";
                 try {
                     JSONObject error = new JSONObject(response);
                     message = error.optString("error", message);
+                    code = error.optString("code", "");
                     notStarted = Boolean.TRUE.equals(error.opt("request_not_started"));
                     Object version = error.opt("request_id_version");
                     requestVersion = version instanceof Integer ? (Integer) version : 0;
@@ -142,7 +146,8 @@ final class AiClient {
                 } catch (JSONException ignored) {
                     // Status, not an arbitrary HTML error page, decides the result.
                 }
-                throw new ApiException(status, message, notStarted, requestVersion, requestId, requestEpoch);
+                throw new ApiException(status, message, notStarted, requestVersion, requestId,
+                        requestEpoch, code);
             }
             return response;
         } finally {

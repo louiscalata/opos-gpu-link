@@ -6166,10 +6166,17 @@ public final class MainActivity extends Activity {
                         schedule(0);
                         return;
                     }
-                    error.setText(failure instanceof ControlKeyMissing
-                            ? keyMissingMessage((ControlKeyMissing) failure)
-                            : failure instanceof AiClient.ApiException
-                            ? failure.getMessage() : getString(R.string.action_failed));
+                    int refusal = failure instanceof AiClient.ApiException
+                            ? PairingPrompt.actionRefusalResource(body.optString("action"),
+                                    ((AiClient.ApiException) failure).code) : 0;
+                    if (refusal != 0) {
+                        error.setText(refusal);
+                    } else {
+                        error.setText(failure instanceof ControlKeyMissing
+                                ? keyMissingMessage((ControlKeyMissing) failure)
+                                : failure instanceof AiClient.ApiException
+                                ? failure.getMessage() : getString(R.string.action_failed));
+                    }
                     renderStatus();
                     updateButtons();
                     schedule(2000);

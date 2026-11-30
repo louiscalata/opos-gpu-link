@@ -43,5 +43,6 @@ final class R {
         static final int save_to_notes = 34;
         static final int answer_id_missing = 35;
         static final int answer_id_missing_no_retry = 36;
+        static final int pairing_reopen_no_change = 37;
     }
 }
