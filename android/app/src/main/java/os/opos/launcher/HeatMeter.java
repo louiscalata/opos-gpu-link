@@ -1,5 +1,8 @@
 package os.opos.launcher;
 
+import android.graphics.Color;
+import android.widget.TextView;
+
 /**
  * The phone heat meter in the masthead, from Android's thermal status (PowerManager 0..6:
  * none, light, moderate, severe, critical, emergency, shutdown).
@@ -14,14 +17,11 @@ final class HeatMeter {
     /** Android reports hot or worse. */
     static boolean hot(int status) { return status >= 3 && status <= 6; }
 
-    /** The meter's text colour in every layout: ink, or paper on the hot chip. */
-    static String textColor(int status, UiPalette palette) {
-        return hot(status) ? palette.paper() : palette.ink();
-    }
-
-    /** The hot chip's ink fill; null when the meter has no fill. */
-    static String chipColor(int status, UiPalette palette) {
-        return hot(status) ? palette.ink() : null;
+    static void applyColors(TextView meter, int status, UiPalette palette) {
+        boolean hot = hot(status);
+        int ink = UiPalette.argb(palette.ink());
+        meter.setTextColor(hot ? UiPalette.argb(palette.paper()) : ink);
+        meter.setBackgroundColor(hot ? ink : Color.TRANSPARENT);
     }
 
     static int label(boolean compact) {

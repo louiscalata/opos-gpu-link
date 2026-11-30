@@ -2,7 +2,7 @@ package os.opos.launcher;
 
 import java.util.List;
 
-/** Race figures for the timing card: the leader line and labelled word bars. */
+/** Stage-readable race figures for the timing card: the leader line and labelled word bars. */
 final class RaceLine {
     static final int CELLS = 28;
 

@@ -1,5 +1,9 @@
 package os.opos.launcher;
 
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.widget.TextView;
+
 public final class HeatMeterTest {
     public static void main(String[] args) throws Exception {
         for (int s = 0; s <= 6; s++) {
@@ -14,13 +18,18 @@ public final class HeatMeterTest {
         check(!HeatMeter.known(-1) && !HeatMeter.known(7), "unknown hidden");
         for (UiPalette.Theme theme : UiPalette.Theme.values()) {
             UiPalette palette = new UiPalette(theme);
-            for (int status : new int[] {-1, 0, 1, 2, 7}) {
-                equal(palette.ink(), HeatMeter.textColor(status, palette));
-                check(HeatMeter.chipColor(status, palette) == null, "no chip below hot: " + status);
-            }
+            TextView meter = new TextView();
+            int paper = UiPalette.argb(palette.paper());
+            int ink = UiPalette.argb(palette.ink());
             for (int status = 3; status <= 6; status++) {
-                equal(palette.paper(), HeatMeter.textColor(status, palette));
-                equal(palette.ink(), HeatMeter.chipColor(status, palette));
+                HeatMeter.applyColors(meter, status, palette);
+                equal(paper, meter.getCurrentTextColor());
+                equal(ink, ((ColorDrawable) meter.getBackground()).getColor());
+            }
+            for (int status = 0; status <= 2; status++) {
+                HeatMeter.applyColors(meter, status, palette);
+                equal(ink, meter.getCurrentTextColor());
+                equal(Color.TRANSPARENT, ((ColorDrawable) meter.getBackground()).getColor());
             }
         }
         equal(R.string.heat_label, HeatMeter.label(false));

@@ -116,7 +116,7 @@ public final class MainActivity extends Activity {
     // Elapsed time is the card's display number, kept large for a quick comparison.
     private static final int ELAPSED_DISPLAY_SP = 28;
     private static final String PREF_UNRESOLVED_ASK = "ask_post_unresolved";
-    /** Static so a rebuilt activity retires a Send still in flight from the one it replaced. */
+    /** Process-wide ownership keeps an old completion from clearing a replacement Send marker. */
     private static final SendState.MarkerOwner ASK_MARKER_OWNER = new SendState.MarkerOwner();
     private static volatile boolean resumed;
     /** Kept only across a layout-family recreate, so a fold does not blank the newspaper. */
@@ -185,7 +185,8 @@ public final class MainActivity extends Activity {
     };
 
     private View screen, pairing, pairingClosed;
-    private ScrollView resultsScroll, summaryScroll;
+    private ResultsScrollView resultsScroll;
+    private ScrollView summaryScroll;
     private LinearLayout header, answers, leftColumn, rightColumn, summaryCard, summaryRow,
             noSelectionCard;
     private TextView noSelectionMessage;
@@ -313,6 +314,8 @@ public final class MainActivity extends Activity {
     private boolean revealQuestionHeadline;
     private PageScrollAnchor.Restore pageRestore;
     private final SendState sendState = new SendState();
+    private final SendState.RetryPreflight retryPreflight = new SendState.RetryPreflight();
+    private long activeAskOwner;
     private PopupWindow menuPopup;
     private LaneSelection laneSelection;
     private HistoryStore historyStore;
@@ -587,6 +590,7 @@ public final class MainActivity extends Activity {
         applyDeviceBandMode();
         if (landscapeLayout) {
             detach(heatMeter);
+            heatMeter.setPadding(dp(8), 0, dp(8), 0);
             header.addView(heatMeter, header.indexOfChild(info), new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             arrangeLandscapeTopRow();
@@ -1216,8 +1220,10 @@ public final class MainActivity extends Activity {
         applyPairingTypography();
         prompt.setMinLines(1);
         prompt.setMaxLines(3);
+        resultsScroll.onLayoutScroll((oldY, y) -> {
+            if (pageRestore != null) pageRestore.layoutScrolled(oldY, y);
+        });
         resultsScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
-            if (pageRestore != null && view.isInLayout()) pageRestore.layoutScrolled(oldY, y);
             coverInteractionMs = SystemClock.uptimeMillis();
             setHeaderCollapse(y);
             revealVisible(false);
@@ -1973,7 +1979,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
-        if (pendingAsk == null) askRecovery.syncUnknownMarker(
+        if (pendingAsk == null && activeAskOwner == 0) askRecovery.syncUnknownMarker(
                 getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = true;
@@ -2042,6 +2048,9 @@ public final class MainActivity extends Activity {
         stopWorkingAnimation();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = false;
+        if (retryPreflight.complete()) {
+            sendState.restore(prompt.getText().toString());
+        }
         unregisterReceiver(cableReceiver);
         unregisterReceiver(batteryReceiver);
         handler.removeCallbacks(poll);
@@ -2073,7 +2082,8 @@ public final class MainActivity extends Activity {
         if (composeFocus.editing() && focusEditor != null) copyFocusTextToPrompt();
         state.putString("prompt", prompt.getText().toString());
         state.putBoolean("compose_focus", composeFocus.editing());
-        state.putString("not_sent", sendState.notSentDraft());
+        state.putString("not_sent", retryPreflight.savedNotice(
+                prompt.getText().toString(), sendState.notSentDraft()));
         super.onSaveInstanceState(state);
     }
 
@@ -2084,7 +2094,11 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(poll);
         if (isFinishing()) foldSnapshot = null;
         if (quitting) network.shutdown();
-        else network.shutdownNow();
+        else {
+            ASK_MARKER_OWNER.cancelQueued(activeAskOwner, () -> getPreferences(MODE_PRIVATE)
+                    .edit().putBoolean(PREF_UNRESOLVED_ASK, false).apply());
+            network.shutdownNow();
+        }
         if (menuPopup != null) menuPopup.dismiss();
         if (quitProgressDialog != null) quitProgressDialog.dismiss();
         if (modelSelectionDialog != null) modelSelectionDialog.dismiss();
@@ -2297,7 +2311,8 @@ public final class MainActivity extends Activity {
         updateCompactLaneStatus();
         hidePairingUi();
         applyComposerState();
-        setIfChanged(error, "");
+        setIfChanged(error, sendState.notSent() && !askRecovery.unresolved()
+                ? getString(R.string.compose_not_sent) : "");
         renderLinkBanner(false, hasVisiblePcWork());
         retry.setVisibility(View.GONE);
         updateButtons();
@@ -2347,7 +2362,7 @@ public final class MainActivity extends Activity {
     private void showSnapshot(JSONObject data) {
         offline = false;
         awaitingReplugSnapshot = false;
-        if (pendingAsk == null) askRecovery.syncUnknownMarker(
+        if (pendingAsk == null && activeAskOwner == 0) askRecovery.syncUnknownMarker(
                 getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         if (data.optBoolean("locked")) {
             snapshot = null;
@@ -2404,8 +2419,6 @@ public final class MainActivity extends Activity {
                     SystemClock.elapsedRealtime());
         }
         reconcileUncertain(data);
-        setIfChanged(error, sendState.notSent() && !askRecovery.unresolved()
-                ? getString(R.string.compose_not_sent) : "");
         JSONObject link = gpu.optJSONObject("link");
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         String label = pcLabel(gpu);
@@ -2436,8 +2449,9 @@ public final class MainActivity extends Activity {
         }
         reconcileLatestRequest(data);
         if (!displayPinned) syncModelViews(data);
-        if (askRecovery.unresolved()) error.setText(R.string.answer_ack_uncertain);
-        else if (anyMissingIdExpired()) error.setText(R.string.answer_id_missing);
+        String snapshotError = askRecovery.unresolved() ? getString(R.string.answer_ack_uncertain)
+                : anyMissingIdExpired() ? getString(R.string.answer_id_missing) : "";
+        setIfChanged(error, sendState.refreshError(snapshotError, getString(R.string.compose_not_sent)));
         latestQuestion = latestRequestedPanes.isEmpty()
                 ? chooseQuestion(data) : lastSubmittedQuestion;
         latestQuestion = FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion);
@@ -3198,12 +3212,13 @@ public final class MainActivity extends Activity {
     private void restorePageAnchor(PageAnchor anchor) {
         if (anchor == null || resultsScroll == null) return;
         boolean revealHeadline = revealQuestionHeadline;
-        revealQuestionHeadline = false;
         PageScrollAnchor.Restore restore = new PageScrollAnchor.Restore(anchor.scrollY, revealHeadline);
         pageRestore = restore;
         Runnable apply = () -> {
+            if (pageRestore != restore) return;
             int[] newTops = pageCardEdges(false);
             if (newTops.length == 0 && !revealHeadline) return;
+            if (revealHeadline) revealQuestionHeadline = false;
             int newTop = newTops.length == 0 ? anchor.anchorTop
                     : newTops[anchor.index < newTops.length ? anchor.index : 0];
             View content = resultsScroll.getChildCount() > 0 ? resultsScroll.getChildAt(0) : null;
@@ -3220,9 +3235,15 @@ public final class MainActivity extends Activity {
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
         };
-        resultsScroll.post(apply);
-        if (!reduceMotionEnabled) {
-            resultsScroll.postDelayed(apply,
+        Runnable finish = () -> {
+            apply.run();
+            if (pageRestore == restore) pageRestore = null;
+        };
+        if (reduceMotionEnabled) {
+            resultsScroll.post(finish);
+        } else {
+            resultsScroll.post(apply);
+            resultsScroll.postDelayed(finish,
                     MotionPolicy.wallClockMs(LaneCardLayout.GROW_MS, animatorScale()));
         }
     }
@@ -3915,9 +3936,7 @@ public final class MainActivity extends Activity {
         typography.body(heatMeter, typography.bodySp());
         String word = getString(HeatMeter.word(status));
         setIfChanged(heatMeter, getString(HeatMeter.label(compactHeat), word));
-        String chip = HeatMeter.chipColor(status, palette);
-        heatMeter.setTextColor(parseHex(HeatMeter.textColor(status, palette)));
-        heatMeter.setBackgroundColor(chip == null ? Color.TRANSPARENT : parseHex(chip));
+        HeatMeter.applyColors(heatMeter, status, palette);
         heatMeter.setContentDescription(getString(R.string.heat_description, word));
         heatMeter.setVisibility(View.VISIBLE);
         if (coverMode) applyCoverSpacePolicy();
@@ -5509,6 +5528,7 @@ public final class MainActivity extends Activity {
             }
         }
         if (retrying && !needsReconcile && retryChecked == null) {
+            retryPreflight.begin();
             acting = true;
             handler.removeCallbacks(poll);
             setMainStatus(getString(R.string.thinking));
@@ -5517,8 +5537,7 @@ public final class MainActivity extends Activity {
                 try {
                     JSONObject checked = client.getSnapshot();
                     handler.post(() -> {
-                        acting = false;
-                        if (!visible || quitting) return;
+                        if (!completeRetryPreflight()) return;
                         if (retryChanged(checked, body.optJSONArray("panes"), sentQuestion,
                                 retryIds, retryStates)) {
                             reachable = true;
@@ -5532,8 +5551,7 @@ public final class MainActivity extends Activity {
                     });
                 } catch (IOException | JSONException failure) {
                     handler.post(() -> {
-                        acting = false;
-                        if (!visible || quitting) return;
+                        if (!completeRetryPreflight()) return;
                         reachable = false;
                         showOffline(failure);
                         schedule(2000);
@@ -5570,6 +5588,7 @@ public final class MainActivity extends Activity {
             attemptOwner = ASK_MARKER_OWNER.admitted();
         }
         final long markerOwner = attemptOwner;
+        activeAskOwner = markerOwner;
         if (sentQuestion != null) {
             clearedDraftRevision = -1;
             clearedDraft = "";
@@ -5609,6 +5628,10 @@ public final class MainActivity extends Activity {
             PendingAsk submitted = sentQuestion == null ? null : new PendingAsk(
                     prePost, body.optJSONArray("panes"), sentQuestion, startedAtMs,
                     submittedAtWallMs, retrying, draftAtSubmission, submittedRevision);
+            if (submitted != null && !ASK_MARKER_OWNER.start(markerOwner)) {
+                handler.post(() -> completeSendAction(markerOwner));
+                return;
+            }
             try {
                 String name = body.optString("action");
                 JSONObject updated = AppControl.controlled(name)
@@ -5616,8 +5639,7 @@ public final class MainActivity extends Activity {
                                 proof -> withProof(body, proof), prePost)
                         : client.post(body);
                 handler.post(() -> {
-                    acting = false;
-                    if (submitted != null && !ASK_MARKER_OWNER.owns(markerOwner)) return;
+                    if (!completeSendAction(markerOwner)) return;
                     if (submitted != null) {
                         pendingAsk = null;
                         askRecovery.resolve();
@@ -5650,8 +5672,7 @@ public final class MainActivity extends Activity {
                 }
                 JSONObject reconciled = refreshed;
                 handler.post(() -> {
-                    acting = false;
-                    if (submitted != null && !ASK_MARKER_OWNER.owns(markerOwner)) return;
+                    if (!completeSendAction(markerOwner)) return;
                     boolean uncertain = sentQuestion != null
                             && !(failure instanceof AiClient.ApiException);
                     if (uncertain) {
@@ -5712,6 +5733,29 @@ public final class MainActivity extends Activity {
             }
         });
         return true;
+    }
+
+    private boolean completeRetryPreflight() {
+        acting = false;
+        boolean pending = retryPreflight.complete();
+        if (!visible || quitting || isDestroyed()) return false;
+        if (!pending) {
+            updateButtons();
+            schedule(0);
+        }
+        return pending;
+    }
+
+    private boolean completeSendAction(long owner) {
+        acting = false;
+        activeAskOwner = 0;
+        if (owner == 0 || ASK_MARKER_OWNER.owns(owner)) return true;
+        if (visible && !quitting && !isDestroyed()) {
+            renderStatus();
+            updateButtons();
+            schedule(0);
+        }
+        return false;
     }
 
     private static boolean retryChanged(JSONObject checked, JSONArray requested,

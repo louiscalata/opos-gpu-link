@@ -9,18 +9,55 @@ final class SendState {
 
     static final class MarkerOwner {
         private long version;
+        private boolean started;
 
-        long admitted() { return ++version; }
+        synchronized long admitted() {
+            started = false;
+            return ++version;
+        }
 
-        void reset() { version++; }
+        synchronized void reset() {
+            started = false;
+            version++;
+        }
 
-        boolean owns(long attempt) { return attempt == version; }
+        synchronized boolean owns(long attempt) { return attempt == version; }
+
+        synchronized boolean start(long attempt) {
+            if (!owns(attempt) || started) return false;
+            started = true;
+            return true;
+        }
+
+        /** Only clear an owned marker when the executor has not begun its POST. */
+        synchronized void cancelQueued(long attempt, Runnable clearMarker) {
+            if (attempt == 0 || !owns(attempt) || started) return;
+            clearMarker.run();
+            reset();
+        }
     }
 
     interface Marker {
         boolean unresolved();
         boolean commitUnresolved();
         void clearUnresolved();
+    }
+
+    /** A stopped activity may not silently admit a stale retry after its GET returns. */
+    static final class RetryPreflight {
+        private boolean pending;
+
+        void begin() { pending = true; }
+
+        boolean complete() {
+            boolean active = pending;
+            pending = false;
+            return active;
+        }
+
+        String savedNotice(String currentDraft, String existingNotice) {
+            return pending ? currentDraft : existingNotice;
+        }
     }
 
     private String notSentDraft;
@@ -35,6 +72,10 @@ final class SendState {
     }
 
     boolean notSent() { return notSentDraft != null; }
+
+    String refreshError(String snapshotError, String notice) {
+        return snapshotError.isEmpty() && notSent() ? notice : snapshotError;
+    }
 
     /** The draft whose Send was refused; null once it is edited or sent. */
     String notSentDraft() { return notSentDraft; }
