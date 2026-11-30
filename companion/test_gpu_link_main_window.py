@@ -243,7 +243,7 @@ class MainWindowTests(unittest.TestCase):
             tk, root, status, "MacBook", FONTS,
             lambda: None, lambda: None, lambda: None,
         )
-        gave_up = "Error: Model server stopped. Check its log, then retry."
+        gave_up = "Error: Model server could not be restarted. Check its log, then retry."
         app = link.Companion.__new__(link.Companion)
         app.online, app.status, app.main_window = False, status, window
         app.window_held_error = (None, gave_up)
