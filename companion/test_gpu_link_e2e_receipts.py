@@ -93,15 +93,19 @@ class RuntimeReceiptTests(unittest.TestCase):
             path.write_text(json.dumps(RUNTIME_RECEIPT))
             with e2e.clear_receipt(path) as file:
                 original_lstat = Path.lstat
+                replaced = False
 
                 def replace_after_stat(candidate, *args, **kwargs):
+                    nonlocal replaced
                     result = original_lstat(candidate, *args, **kwargs)
-                    if candidate == path:
+                    if candidate == path and not replaced:
+                        replaced = True
                         replace_receipt(path, "directory")
                     return result
 
                 with patch.object(Path, "lstat", replace_after_stat):
-                    e2e.write_receipt(path, file, RUNTIME_RECEIPT)
+                    with self.assertRaisesRegex(SystemExit, "receipt path changed"):
+                        e2e.write_receipt(path, file, RUNTIME_RECEIPT)
             self.assertEqual(path.read_text(), "replacement")
             self.assertEqual(json.loads((Path(directory) / "moved" / "receipt.json").read_text()), RUNTIME_RECEIPT)
 
@@ -151,9 +155,19 @@ class RuntimeReceiptTests(unittest.TestCase):
                         pass
                     self.assertEqual(path.read_bytes(), e2e.INCOMPLETE_RECEIPT)
                 else:
-                    self.assertEqual(path.read_bytes(), b"")
-                    with self.assertRaisesRegex(SystemExit, "not a GPU Link receipt"):
-                        e2e.clear_receipt(path)
+                    self.assertEqual(path.read_bytes(), e2e.INCOMPLETE_RECEIPT)
+                    with e2e.clear_receipt(path):
+                        pass
+                    self.assertEqual(path.read_bytes(), e2e.INCOMPLETE_RECEIPT)
+
+    def test_first_marker_failure_does_not_create_receipt_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            with patch.object(e2e, "write_all", side_effect=OSError("No space left on device")):
+                with self.assertRaisesRegex(SystemExit, "No space left on device"):
+                    e2e.clear_receipt(path)
+            self.assertFalse(path.exists())
+            self.assertEqual(list(path.parent.iterdir()), [])
 
     def test_partial_prepare_failure_can_reuse_existing_receipt(self):
         fdopen = os.fdopen

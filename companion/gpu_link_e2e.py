@@ -23,6 +23,7 @@ import socket
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -101,25 +102,30 @@ def clear_receipt(path):
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            fd = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o666)
-            created = True
-        except FileExistsError:
             fd = os.open(path, flags)
-            created = False
+        except FileNotFoundError:
+            with tempfile.TemporaryDirectory(prefix=".gpu-link-receipt-", dir=path.parent) as staging:
+                candidate = Path(staging) / "receipt"
+                with candidate.open("xb") as fresh:
+                    write_all(fresh, INCOMPLETE_RECEIPT)
+                try:
+                    os.link(candidate, path)
+                except FileExistsError:
+                    pass
+            fd = os.open(path, flags)
         file = os.fdopen(fd, "r+b", buffering=0)
         try:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path.is_symlink():
                 raise SystemExit(f"{path} must be a regular file without links. Choose another --receipt path.")
-            if not created:
-                data = file.read(limit + 1)
-                remaining = receipt_journal_remaining(data)
-                if len(data) > limit or remaining is None:
-                    raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
-                if len(data) + len(remaining) > limit:
-                    raise SystemExit(f"GPU Link receipt is too large for {path}. Choose another --receipt path.")
-                file.seek(0, os.SEEK_END)
-                write_all(file, remaining)
+            data = file.read(limit + 1)
+            remaining = receipt_journal_remaining(data)
+            if len(data) > limit or remaining is None:
+                raise SystemExit(f"{path} is not a GPU Link receipt. Choose another --receipt path.")
+            if len(data) + len(remaining) > limit:
+                raise SystemExit(f"GPU Link receipt is too large for {path}. Choose another --receipt path.")
+            file.seek(0, os.SEEK_END)
+            write_all(file, remaining)
             file.seek(0)
             write_all(file, INCOMPLETE_RECEIPT)
             file.flush()
@@ -133,16 +139,20 @@ def clear_receipt(path):
                          "Choose another --receipt path.") from None
 
 
-def write_receipt(path, file, receipt):
+def _check_receipt_path(path, file):
     try:
         current = path.lstat()
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
         current = None
     opened = os.fstat(file.fileno())
     if (current is None or not stat.S_ISREG(current.st_mode) or opened.st_nlink != 1
             or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
         raise SystemExit(f"GPU Link receipt path changed during the run: {path}. Choose another --receipt path.")
+
+
+def write_receipt(path, file, receipt):
     try:
+        _check_receipt_path(path, file)
         payload = json.dumps(receipt, indent=2, default=str).encode()
         if len(payload) + len(INCOMPLETE_TRAILER) > 1 << 20:
             raise SystemExit(f"GPU Link receipt is too large for {path}. Choose another --receipt path.")
@@ -155,6 +165,7 @@ def write_receipt(path, file, receipt):
         file.flush()
         file.truncate(len(payload))
         file.flush()
+        _check_receipt_path(path, file)
     except OSError as error:
         raise SystemExit(f"Cannot write GPU Link receipt at {path}: {error.strerror or error}. "
                          "Choose another --receipt path.") from None
