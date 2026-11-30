@@ -2751,7 +2751,11 @@ public final class MainActivity extends Activity {
 
     private String answerProblem() {
         if (askRecovery.unresolved()) return getString(R.string.answer_ack_uncertain);
-        return anyMissingIdExpired() ? getString(R.string.answer_id_missing) : "";
+        List<String> missing = new ArrayList<>();
+        for (String pane : latestRequestedPanes) {
+            if (missingIdExpired(pane)) missing.add(pane);
+        }
+        return missing.isEmpty() ? "" : getString(missingAnswerMessage(missing));
     }
 
     private static Map<String, AskRecoveryPolicy.Answer> askAnswers(
