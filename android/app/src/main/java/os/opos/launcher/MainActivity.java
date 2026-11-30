@@ -885,8 +885,12 @@ public final class MainActivity extends Activity {
             withoutMasthead -= Math.max(mastheadBlock.getHeight(), mastheadHeight);
         }
         int fullChrome = withoutMasthead + expandedMastheadHeightPx;
+        int bandPx = deviceBand != null && deviceBand.getVisibility() == View.VISIBLE
+                && deviceBand.getParent() == resultsContent
+                ? Math.max(deviceBand.getHeight(), deviceBand.getMeasuredHeight()) : 0;
         boolean compactMasthead = !compactImeVisible
-                && CoverScreenPolicy.compactMastheadForLane(available, fullChrome, laneMin);
+                && CoverScreenPolicy.compactMastheadForLane(available, fullChrome,
+                        CoverScreenPolicy.laneMinWithDeviceBand(laneMin, bandPx));
         if (coverCompactMasthead != compactMasthead) {
             coverCompactMasthead = compactMasthead;
             lastCollapseFraction = -1f;
@@ -4188,7 +4192,7 @@ public final class MainActivity extends Activity {
         if (name.isEmpty()) name = ComputerWords.title(ComputerWords.current());
         boolean errorState = offline || pc != null && "error".equals(pc.optString("state"));
         deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected,
-                pausedAfterFreshSnapshot, errorState);
+                hasVisibleStreamingPcAnswer(), pausedAfterFreshSnapshot, errorState);
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
@@ -4208,6 +4212,18 @@ public final class MainActivity extends Activity {
         devicePhoneName.setTextColor(parseHex(palette.ink()));
         deviceComputerName.setTextColor(parseHex(palette.ink()));
         deviceLink.setTextColor(parseHex(DeviceLayoutPolicy.linkColor(deviceLinkState, palette)));
+    }
+
+    private boolean hasVisibleStreamingPcAnswer() {
+        if (snapshot == null) return false;
+        List<String> shown = shownPanes();
+        Map<String, Boolean> displayed = new HashMap<>();
+        for (String pane : shown) {
+            if (PaneKeys.pc(pane)) {
+                displayed.put(pane, answerShown(pane, answerOf(snapshot, pane)));
+            }
+        }
+        return ShownLanes.streaming(shown, answerField(snapshot, shown, "state"), displayed);
     }
 
     private AnswerOutcome.Result currentAnswerOutcome() {

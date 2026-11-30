@@ -52,11 +52,12 @@ final class DeviceLayoutPolicy {
         return side;
     }
 
-    static LinkState linkState(Boolean cable, boolean connected, boolean paused, boolean error) {
+    static LinkState linkState(Boolean cable, boolean connected, boolean streaming,
+            boolean paused, boolean error) {
         if (Boolean.FALSE.equals(cable)) return LinkState.CABLE_OUT;
         if (error) return LinkState.ERROR;
         if (paused) return LinkState.PAUSED;
-        if (Boolean.TRUE.equals(cable) && connected) return LinkState.CONNECTED;
+        if (Boolean.TRUE.equals(cable) && (connected || streaming)) return LinkState.CONNECTED;
         return LinkState.WAITING;
     }
 

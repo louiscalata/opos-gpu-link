@@ -291,6 +291,18 @@ public final class CoverScreenPolicyTest {
         int available = height - inset;
         check(!CoverScreenPolicy.compactMastheadForLane(available, chrome, plainLane));
         check(CoverScreenPolicy.compactMastheadForLane(available, chrome, minLane));
+        // Cover (density 2): a wrapped large-font device band taller than the lane left under
+        // the full masthead must switch the cover to its compact masthead.
+        check(!CoverScreenPolicy.compactMastheadForLane(available, chrome, plainLane));
+        check(CoverScreenPolicy.compactMastheadForLane(available, chrome,
+                CoverScreenPolicy.laneMinWithDeviceBand(plainLane, available - chrome + 1)));
+        // A band that fits in that lane changes nothing.
+        check(!CoverScreenPolicy.compactMastheadForLane(available, chrome,
+                CoverScreenPolicy.laneMinWithDeviceBand(plainLane, available - chrome)));
+        eq(plainLane, CoverScreenPolicy.laneMinWithDeviceBand(plainLane, plainLane - 1));
+        // No band (inner screen, or band hidden) keeps the existing lane minimum.
+        eq(plainLane, CoverScreenPolicy.laneMinWithDeviceBand(plainLane, 0));
+        eq(plainLane, CoverScreenPolicy.laneMinWithDeviceBand(plainLane, -5));
 
         int compactChrome = chrome - masthead;
         eq(0, CoverScreenPolicy.pinnedSummaryHeight(
