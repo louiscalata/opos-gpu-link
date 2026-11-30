@@ -413,6 +413,7 @@ class MainWindowTests(unittest.TestCase):
     def test_stop_waits_for_pairing_probe_before_removing_the_forward(self):
         app, root, _ = self.window_app()
         app.tk = DialogTk()
+        app.bridge.port = 18767
         entered, release = threading.Event(), threading.Event()
         pc = SimpleNamespace(label="fixture", key=b"x" * link.proto.KEY_BYTES)
 
@@ -434,7 +435,8 @@ class MainWindowTests(unittest.TestCase):
         with patch.object(link, "_dialog_fonts", return_value=FONTS), \
                 patch.object(app, "link_present", side_effect=check_usb), \
                 patch.object(link, "authenticated_idle") as authenticate, \
-                patch.object(app.bridge, "remove_own_forward") as remove, \
+                patch.object(app.bridge, "_listed", return_value=True), \
+                patch.object(app.bridge, "call") as remove, \
                 patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
                     lambda: app.wait_for_phone_allow(pc, app.clock() + 60))):
             app._start_window_connect(False)
@@ -446,7 +448,8 @@ class MainWindowTests(unittest.TestCase):
                 if app.window_stop_thread is not None:
                     app.window_stop_thread.join(2)
             authenticate.assert_not_called()
-            remove.assert_called_once_with()
+            remove.assert_called_once_with("-s", "fixture", "forward", "--remove", "tcp:18767")
+            self.assertIsNone(app.bridge.port)
         app._finish_window_stop()
         self.assertEqual(app.status.get(), "Stopped.")
 
@@ -523,7 +526,7 @@ class MainWindowTests(unittest.TestCase):
                 app.running = False
                 app.connect_thread.join(2)
 
-    def test_unplug_and_replug_during_expiry_refreshes_window_and_allows_retry(self):
+    def pairing_expiry_after_replug(self, dismiss=None):
         app, root, _ = self.window_app()
         app.tk = DialogTk()
         app.granted = True
@@ -543,8 +546,13 @@ class MainWindowTests(unittest.TestCase):
             now[0] += 1
             window.run_after(100)
             self.assertIsNone(app.detached_at)
-            self.assertGreaterEqual(refresh.call_count, 2)
-            window.run_after(5000)
+            self.assertEqual(refresh.call_count, 3)
+            if dismiss is None:
+                window.run_after(5000)
+            else:
+                dismiss(window, app.tk)
+            self.assertTrue(window.destroyed)
+            self.assertEqual(window.pending_after_count(), 0)
 
         root.wait_window = wait_window
         with patch.object(link, "_dialog_fonts", return_value=FONTS), \
@@ -563,6 +571,10 @@ class MainWindowTests(unittest.TestCase):
             finally:
                 app.connect_thread.join(2)
         app.tick()
+        return app, now
+
+    def test_unplug_and_replug_during_expiry_refreshes_window_and_allows_retry(self):
+        app, now = self.pairing_expiry_after_replug()
         self.assertFalse(app.blocked_until_detach)
         self.assertEqual(app.status.get(), link.USB_LINK_UNVERIFIED)
         now[0] = app.next_try
@@ -570,6 +582,59 @@ class MainWindowTests(unittest.TestCase):
                 patch.object(app, "_start_window_connect") as reconnect:
             app.tick()
         reconnect.assert_called_once_with(False)
+
+    def test_dismissing_pairing_after_replug_does_not_restart_it(self):
+        for action, dismiss in (
+                ("Not now", lambda _window, tk: tk.buttons[0].invoke()),
+                ("Escape", lambda window, _tk: window.bindings["<Escape>"](None))):
+            with self.subTest(action=action):
+                app, now = self.pairing_expiry_after_replug(dismiss)
+                self.assertEqual(app.status.get(), "Error: Pairing was not allowed. Replug to try again.")
+                self.assertTrue(app.blocked_until_detach)
+                attached = (True, False, False, None)
+                with patch.object(app, "_window_liveness", side_effect=[
+                            attached, (False, False, False, None), attached]), \
+                        patch.object(app, "_start_window_connect") as reconnect:
+                    app.tick()
+                    reconnect.assert_not_called()
+                    app.tick()
+                    now[0] = app.next_try
+                    app.tick()
+                    reconnect.assert_called_once_with(False)
+
+    def test_phone_http_error_at_deadline_schedules_retry_while_attached(self):
+        app, root, _ = self.window_app()
+        app.tk = DialogTk()
+        app.granted = True
+        now = [60.0]
+        app.clock = lambda: now[0]
+        pc = SimpleNamespace(label="fixture", key=b"x" * link.proto.KEY_BYTES)
+
+        def wait_window(window):
+            app.dialog_probes[-1].join(2)
+            window.run_after(100)
+            self.assertTrue(window.destroyed)
+
+        root.wait_window = wait_window
+        with patch.object(link, "_dialog_fonts", return_value=FONTS), \
+                patch.object(link, "authenticated_idle", side_effect=http.client.BadStatusLine("")), \
+                patch.object(app, "link_present", return_value=True), \
+                patch.object(app, "_window_liveness", return_value=(True, False, False, None)), \
+                patch.object(app, "_connect", side_effect=lambda _, on_window: on_window(
+                    lambda: app.wait_for_phone_allow(pc, 60.0))):
+            app._start_window_connect(False)
+            try:
+                app.events.put(app.events.get(timeout=1))
+                app.tick()
+            finally:
+                app.connect_thread.join(2)
+            app.tick()
+            self.assertEqual(app.status.get(), "Error: Phone service unavailable. Check the phone; retrying.")
+            self.assertGreater(app.next_try, now[0])
+            now[0] = app.next_try
+            with patch.object(app, "_start_window_connect") as reconnect:
+                app.tick()
+            reconnect.assert_called_once_with(False)
 
     def check_unplug_seen_before_the_final_check_result(self, phone_approved):
         app, root, _ = self.window_app()
@@ -652,7 +717,7 @@ class MainWindowTests(unittest.TestCase):
         final_check, release = threading.Event(), threading.Event()
 
         def connect(_forward_ok, on_window):
-            app.final_check_polls = app.detached_polls
+            app.detached_polls_at_final_check = app.detached_polls
             final_check.set()
             release.wait(2)
             raise link.CompanionError(link.PAIRING_EXPIRED)
@@ -996,7 +1061,6 @@ class MainWindowTests(unittest.TestCase):
         def remove():
             app.bridge.port = None
 
-        late_release = threading.Timer(0.05, release.set)
         with patch.object(link, "model_server_listening", side_effect=listening), \
                 patch.object(app.bridge, "remove_own_forward", side_effect=remove) as cleanup:
             try:
@@ -1009,15 +1073,19 @@ class MainWindowTests(unittest.TestCase):
                     self.assertFalse(app.cleanup_ok)
                     app.run()
                     cleanup.assert_not_called()
-                late_release.start()
-                app.run()
+                join = app.connect_thread.join
+
+                def finish_connector(timeout):
+                    release.set()
+                    join(timeout)
+
+                with patch.object(app.connect_thread, "join", side_effect=finish_connector):
+                    app.run()
                 cleanup.assert_called_once_with()
                 self.assertIsNone(app.bridge.port)
                 self.assertTrue(app.cleanup_ok)
             finally:
                 release.set()
-                if late_release.is_alive():
-                    late_release.join(2)
                 app.connect_thread.join(2)
 
     def test_window_call_leaves_a_hung_probe_visible_to_cleanup(self):

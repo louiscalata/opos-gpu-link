@@ -406,6 +406,10 @@ class GrantDeclined(CompanionError):
     """The computer's owner did not approve a transient grant."""
 
 
+class PairingDismissed(GrantDeclined):
+    """The computer's owner closed the pairing prompt."""
+
+
 def valid_usb_serial(serial: str) -> bool:
     """Do not target adb's TCP or emulator transports as the selected phone."""
     return bool(SERIAL.fullmatch(serial)) and not (serial.startswith("emulator-") or
@@ -1384,7 +1388,7 @@ class Companion:
         self.dialog_probes: list[threading.Thread] = []
         self.dialog_probes_lock = threading.Lock()
         self.detached_polls = 0
-        self.final_check_polls: int | None = None
+        self.detached_polls_at_final_check: int | None = None
         self.window_stop_thread: threading.Thread | None = None
         self.window_stop_done: threading.Event | None = None
         self.window_stop_timed_out = False
@@ -1521,24 +1525,37 @@ class Companion:
         """Wait until the phone approves; one check after the deadline settles a late approval."""
         code = proto.code(pc.label, pc.key)
 
-        def approved() -> bool:
-            try:
-                return authenticated_idle(pc)
-            except (OSError, ToolError, CompanionError, http.client.HTTPException):
+        def check_phone(final: bool, active: Callable[[], bool]) -> bool:
+            if not active():
                 return False
+            present = self.link_present()
+            if not active():
+                return False
+            if not present:
+                raise RetryLater(USB_LINK_UNVERIFIED)
+            try:
+                approved = authenticated_idle(pc)
+            except (OSError, ToolError, CompanionError, http.client.HTTPException) as error:
+                if not active():
+                    return False
+                if not self.link_present():
+                    raise RetryLater(USB_LINK_UNVERIFIED) from None
+                if isinstance(error, http.client.HTTPException):
+                    raise
+                return False
+            if not active():
+                return False
+            if (approved or final) and not self.link_present():
+                raise RetryLater(USB_LINK_UNVERIFIED)
+            return approved
 
         if self.headless:
             self.status.set(f"Compare code {code[:3]} {code[3:]} on the phone. Tap Allow there.")
             while self.running:
                 final = self.clock() >= deadline
-                if not self.link_present():
-                    raise RetryLater(USB_LINK_UNVERIFIED)
-                phone_approved = approved()
-                if not self.link_present():
-                    raise RetryLater(USB_LINK_UNVERIFIED)
-                if phone_approved:
+                if check_phone(final, lambda: self.running):
                     return self.running
-                if final:
+                if final or not self.running:
                     break
                 self.wake.wait(min(1, max(0, deadline - self.clock())))
                 self.wake.clear()
@@ -1574,20 +1591,14 @@ class Companion:
         probe_active = False
         lifetime = _DialogLifetime(top)
 
-        def close():
+        def dismiss():
+            lifetime.error = PairingDismissed("Error: Pairing was not allowed. Replug to try again.")
             lifetime.close()
-
-        def check_phone():
-            if not self.link_present() or not self.running or lifetime.closed:
-                return False, False
-            phone_approved = approved()
-            present = self.running and not lifetime.closed and self.link_present()
-            return present, present and phone_approved
 
         def show_expired():
             note.configure(text=PAIRING_EXPIRED, fg=DIALOG_ERROR)
             countdown.configure(text="Expired", fg=DIALOG_ERROR)
-            lifetime.after(5000, close)
+            lifetime.after(5000, lifetime.close)
 
         def update_countdown():
             nonlocal expired
@@ -1604,16 +1615,13 @@ class Companion:
                 countdown.configure(text=f"{math.ceil(remaining)} s left")
                 lifetime.after(min(1000, math.ceil(remaining * 1000)), update_countdown)
 
-        def phone_checked(result, final):
+        def phone_checked(phone_approved, final):
             nonlocal accepted, probe_active
             probe_active = False
-            present, phone_approved = result
-            if not present:
-                lifetime.error = RetryLater(USB_LINK_UNVERIFIED)
-                close()
-            elif phone_approved:
+            if phone_approved:
+                self.detached_polls_at_final_check = None
                 accepted = self.running
-                close()
+                lifetime.close()
             elif expired and final:
                 show_expired()
             elif expired:
@@ -1628,20 +1636,22 @@ class Companion:
             final = expired
             if final:
                 final_started = True
-                self.final_check_polls = self.detached_polls
+                self.detached_polls_at_final_check = self.detached_polls
             probe_active = True
-            self._dialog_probe(lifetime, check_phone, lambda result: phone_checked(result, final))
+            self._dialog_probe(lifetime,
+                               lambda: check_phone(final, lambda: self.running and not lifetime.closed),
+                               lambda result: phone_checked(result, final))
 
-        deny = _dialog_button(self.tk, top, "Not now", fonts["small"], command=close)
+        deny = _dialog_button(self.tk, top, "Not now", fonts["small"], command=dismiss)
         deny.pack(padx=24, pady=(0, 18), anchor="e")
         deny.focus_set()
-        top.bind("<Escape>", lambda event: close())
-        top.bind("<Return>", lambda event: close())
-        top.protocol("WM_DELETE_WINDOW", close)
+        top.bind("<Escape>", lambda event: dismiss())
+        top.bind("<Return>", lambda event: dismiss())
+        top.protocol("WM_DELETE_WINDOW", dismiss)
         update_countdown()
         lifetime.after(750, probe)
         self._wait_connect_dialog(lifetime)
-        if not accepted and self.final_check_polls not in (None, self.detached_polls):
+        if not accepted and self.detached_polls_at_final_check not in (None, self.detached_polls):
             raise RetryLater(USB_LINK_UNVERIFIED)
         return accepted
 
@@ -2144,7 +2154,7 @@ class Companion:
     def _start_window_connect(self, forward_ok: bool) -> None:
         result = self.connect_result = Future()
         self.next_connect_probe = 0.0
-        self.final_check_polls = None
+        self.detached_polls_at_final_check = None
 
         def run():
             error = None
@@ -2223,6 +2233,8 @@ class Companion:
                 return
             if not authenticated:
                 status, state = self.bridge.enrol(pc)
+                if not self.running:
+                    return
                 deadline = self.clock() + 60
                 if status != 202 or state != "pending":
                     if status == 403 and state == "closed":
@@ -2512,7 +2524,6 @@ class Companion:
             self.detached_at = self.clock()
 
     def _poll_connect_liveness(self) -> None:
-        self._expire_grant()
         probe = (self._window_liveness() if self.link_probe_thread is not None
                  or self.clock() >= self.next_connect_probe else None)
         if probe is not None:
@@ -2521,6 +2532,8 @@ class Companion:
                 if not probe[0]:
                     self.detached_polls += 1
                 self._track_detachment(probe[0])
+        if probe is None or probe[3] is not None:
+            self._expire_grant()
         self._refresh_main_window()
 
     def tick(self) -> None:
@@ -2557,11 +2570,12 @@ class Companion:
                     if probe[3] is None:
                         self._track_detachment(probe[0])
                         completed_probe_detached = not probe[0]
-                completed_probe_detached |= (self.final_check_polls is not None
-                                             and self.final_check_polls != self.detached_polls)
                 error = self.connect_result.result()
                 self.connect_thread = self.connect_result = None
                 if error is not None:
+                    detached_at_final_check = self.detached_polls_at_final_check
+                    completed_probe_detached |= (detached_at_final_check is not None
+                                                 and detached_at_final_check != self.detached_polls)
                     raise error
                 connecting = False
                 if not self.granted:
@@ -2774,10 +2788,7 @@ class Companion:
         if self.preflight_thread is not None:
             self.preflight_thread.join(2)
         self._stop_worker()
-        # A window connector removes its own forward as it exits; remove only what it left.
-        if (self.headless or self.connect_thread is None or self.bridge.port is not None
-                or self.bridge.provisional_port is not None):
-            self.bridge.remove_own_forward()
+        self.bridge.remove_own_forward()
         self.session_pc = None
         self.cleanup_ok = self._cleanup_done()
 
