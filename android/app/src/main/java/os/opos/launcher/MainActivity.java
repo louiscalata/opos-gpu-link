@@ -9006,7 +9006,7 @@ public final class MainActivity extends Activity {
             if (largeFontInner) notesTab.setMinimumHeight(dp(NotesSheet.TAB_DP));
             notesTab.setClickable(true);
             notesTab.setFocusable(true);
-            notesTab.setId(View.generateViewId());
+            notesTab.setId(R.id.notes_tab);
             notesTab.setAccessibilityDelegate(mastheadButtonRole());
             notesTab.setOnClickListener(view -> setNotesSheetState(
                     NotesSheet.onTabTap(notesSheetState), true));

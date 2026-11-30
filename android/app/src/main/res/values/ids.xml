@@ -11,4 +11,5 @@
     <item name="notes_note_first" type="id" />
     <item name="notes_new_note" type="id" />
     <item name="notes_new_notebook" type="id" />
+    <item name="notes_tab" type="id" />
 </resources>
