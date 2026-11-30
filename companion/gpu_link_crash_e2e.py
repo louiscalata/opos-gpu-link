@@ -8,6 +8,7 @@ restarted server answers a resumed request that starts with the saved partial te
 Part B (subprocess): run the real launcher `gpu_link_autosetup.py --no-phone --own-server --strict-ports`, SIGKILL only
 its direct llama-server child, and require the launcher to confirm the watchdog adopted the replacement on the
 same port. Then require the launcher to exit with code 0 and its process group to have no live members before forced cleanup.
+A group that is already gone when SIGKILL is sent counts as exited without forced cleanup.
 Only PIDs this script's own runtime/launcher spawned are ever signalled; protected ports and PIDs are refused.
 Usage: python3 gpu_link_crash_e2e.py --model-path GGUF --port 38600 --receipt out.json [--runtime-dir D]
 """
@@ -26,7 +27,7 @@ import urllib.request
 from pathlib import Path
 
 import gpu_link_autosetup as a
-from gpu_link_e2e import remove_receipt, stop_runtime
+from gpu_link_e2e import clear_receipt, stop_runtime, write_receipt
 from gpu_link_guard import garble_reason
 
 HERE = Path(__file__).resolve().parent
@@ -163,6 +164,8 @@ def stop_launcher(proc, restarted_pid, out):
         if not stopped:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                stopped = True
             except PermissionError:
                 if sys.platform != "darwin":
                     raise
@@ -180,8 +183,6 @@ def stop_launcher(proc, restarted_pid, out):
                         time.sleep(GROUP_EXIT_INTERVAL_SECONDS)
         if stopped and restarted_pid is not None:
             out["restarted_server_exited"] = True
-    except ProcessLookupError:
-        pass
     except (OSError, subprocess.SubprocessError) as error:
         out.setdefault("teardown_error", type(error).__name__)
 
@@ -246,7 +247,11 @@ def part_b(args) -> dict:
 def main(argv=None) -> int:
     args = a.arguments(argv)
     out_path = args.receipt or Path("crash-e2e.json")
-    remove_receipt(out_path)
+    with clear_receipt(out_path) as receipt_file:
+        return _run(args, out_path, receipt_file)
+
+
+def _run(args, out_path, receipt_file) -> int:
     receipt = {"started": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "listeners_before": listeners()}
     receipt["A"] = part_a(args)
     time.sleep(2)
@@ -255,8 +260,8 @@ def main(argv=None) -> int:
     receipt["listeners_after"] = listeners()
     receipt["listeners_unchanged"] = receipt["listeners_before"] == receipt["listeners_after"]
     receipt["pass"] = bool(receipt["A"].get("pass") and receipt["B"].get("pass") and receipt["listeners_unchanged"])
-    out_path.write_text(json.dumps(receipt, indent=2, default=str))
     print(json.dumps({k: v for k, v in receipt.items() if k not in ("listeners_before", "listeners_after")}, indent=2, default=str))
+    write_receipt(out_path, receipt_file, receipt)
     return 0 if receipt["pass"] else 1
 
 

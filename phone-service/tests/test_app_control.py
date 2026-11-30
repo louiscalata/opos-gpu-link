@@ -27,6 +27,8 @@ from opos.store import Store
 
 from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
 
+NO_REFUSALS = "There are no pairing refusals to clear."
+
 VECTOR_KEY = bytes(range(32))
 
 
@@ -341,7 +343,8 @@ class ActionTests(Base):
         self.assertEqual(api.post({"action": "allow", "code": self.pc.code})[0], 200)
         # Paired: Reopen needs a proof again.
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
-        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")})[0], 200)
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": NO_REFUSALS}))
 
     def test_three_expired_requests_close_pairing_and_reopen_needs_no_proof(self):
         api = self.api()
@@ -360,7 +363,8 @@ class ActionTests(Base):
         self.pc.link = self.link
         api = self.api()
         self.assertEqual(api.post({"action": "reopen"}), (400, {"error": REFUSAL}))
-        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")})[0], 200)
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": NO_REFUSALS}))
 
     def test_forget_makes_a_new_key_and_the_old_one_is_refused(self):
         api = self.api()
@@ -622,7 +626,8 @@ class ActionTests(Base):
         old = self.proof("reopen")
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": STALE}))
-        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")})[0], 200)
+        self.assertEqual(api.post({"action": "reopen", "proof": self.proof("reopen")}),
+                         (400, {"error": NO_REFUSALS}))
         self.assertEqual(api.post({"action": "control_check", "proof": self.proof("control_check")})[0], 200)
         self.assertEqual(api.post({"action": "reopen", "proof": old}), (400, {"error": REFUSAL}))
 

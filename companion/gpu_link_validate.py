@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Bounded demo checks, not a guarantee that a model never hallucinates."""
+"""Check local model answers against fixed prompts, without guaranteeing accuracy."""
 from __future__ import annotations
 
 import argparse
@@ -78,7 +78,7 @@ def load_prompts(path: Path = HERE / "demo_prompts.json") -> list[dict[str, Any]
 
 
 def _salad_reason(text: str, judge: Any) -> str | None:
-    """Optional word-salad verdict (gpu_link_salad); None when no judge is configured."""
+    """Word-salad verdict from the configured judge, or None."""
     try:
         import gpu_link_salad
         judge = judge if judge is not None else gpu_link_salad.default_judge()
@@ -307,7 +307,7 @@ def _safe(value: Any, key: str | None = None) -> Any:
 def markdown_report(report: dict[str, Any]) -> str:
     def cell(value: Any) -> str:
         return str(value if value is not None else "unknown").replace("|", "\\|").replace("\n", " ").replace("\r", " ")
-    lines = ["# GPU Link demo validator", "", f"Verdict: **{report['verdict']}**", "", MEANING, "",
+    lines = ["# GPU Link model validation", "", f"Verdict: **{report['verdict']}**", "", MEANING, "",
              f"Detector: {report['detector']}", "", "Tokens/s = reported completion tokens / total request seconds (includes prompt processing).",
              "Missing usage is unknown, not zero. No first-token timing is measured.", ""]
     for target, models in [("server", report["models"]), ("phone", report["phone"].get("models", []))]:
@@ -345,7 +345,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--backend", choices=("cpu", "metal", "vulkan", "cuda"), default="metal")
     p.add_argument("--startup-timeout", type=float, default=120.0)
     p.add_argument("--strict-ports", action="store_true", help="own-server always uses this isolation, even without this flag")
-    p.add_argument("--salad-model", help="tiny local GGUF (e.g. SmolLM2-135M) enabling the optional word-salad judge")
+    p.add_argument("--salad-model", help="GGUF model for scoring fluent-looking nonsense (e.g. SmolLM2-135M)")
     p.add_argument("--perplexity-bin", help="llama-perplexity executable (default: next to --llama-server)")
     return p
 

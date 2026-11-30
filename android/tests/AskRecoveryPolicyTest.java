@@ -12,7 +12,41 @@ public final class AskRecoveryPolicyTest {
         partialAcceptanceAndReset();
         offlineAndLockedSnapshots();
         retryAndOrdinarySendShareTheGate();
+        unknownMarkerFollowsCompletion();
+        requestIdentityDistinguishesIdenticalQuestions();
         System.out.println("AskRecoveryPolicyTest: OK");
+    }
+
+    private static void requestIdentityDistinguishesIdenticalQuestions() {
+        String ours = "a1".repeat(16), other = "b2".repeat(16);
+        Map<String, AskRecoveryPolicy.Answer> before = answers("old", "same", 10, "done");
+        AskRecoveryPolicy policy = new AskRecoveryPolicy();
+        policy.markUncertain(new AskRecoveryPolicy.Attempt("same", Arrays.asList("phone"), before, ours));
+        Map<String, AskRecoveryPolicy.Answer> fresh = new HashMap<>();
+        fresh.put("phone", new AskRecoveryPolicy.Answer("new", "same", 11, "done", other));
+        equal(AskRecoveryPolicy.Next.HOLD,
+                policy.beforeAsk(AskRecoveryPolicy.AskKind.SEND, fresh, true).next);
+        fresh.put("phone", new AskRecoveryPolicy.Answer("new", "same", 11, "done"));
+        equal(AskRecoveryPolicy.Next.HOLD,
+                policy.beforeAsk(AskRecoveryPolicy.AskKind.SEND, fresh, true).next);
+        fresh.put("phone", new AskRecoveryPolicy.Answer("new", "same", 11, "done", ours));
+        check(policy.beforeAsk(AskRecoveryPolicy.AskKind.SEND, fresh, true).complete);
+        fresh.put("phone", new AskRecoveryPolicy.Answer("new", "cleaned", 11, "done", ours));
+        check(policy.beforeAsk(AskRecoveryPolicy.AskKind.SEND, fresh, true).complete);
+        fresh.put("phone", new AskRecoveryPolicy.Answer("new", "same", 9, "done", ours));
+        check(policy.beforeAsk(AskRecoveryPolicy.AskKind.SEND, fresh, true).complete);
+        fresh.put("phone", new AskRecoveryPolicy.Answer("old", "same", 9, "done", ours));
+        equal(AskRecoveryPolicy.Next.HOLD,
+                policy.beforeAsk(AskRecoveryPolicy.AskKind.SEND, fresh, true).next);
+        fresh.put("phone", new AskRecoveryPolicy.Answer("new", "cleaned", 11, "done", other));
+        equal(AskRecoveryPolicy.Next.HOLD,
+                policy.beforeAsk(AskRecoveryPolicy.AskKind.SEND, fresh, true).next);
+        try {
+            new AskRecoveryPolicy.Attempt("same", Arrays.asList("phone"), before, "bad");
+            throw new AssertionError("Invalid identifier accepted");
+        } catch (IllegalArgumentException expected) {
+            // Malformed identifiers must not silently fall back to matching by question.
+        }
     }
 
     private static void idlessStartupAndExpiry() {
@@ -82,6 +116,21 @@ public final class AskRecoveryPolicyTest {
                 AskRecoveryPolicy.AskKind.SEND, fresh, true);
         equal(Arrays.asList("phone", "gpu"), complete.advancedPanes);
         check(complete.complete);
+        Map<String, String> bound = new HashMap<>();
+        bound.put("phone", "new-p");
+        Map<String, Long> starts = new HashMap<>();
+        check(AskRecoveryPolicy.bindAdvanced(bound, starts, fresh, complete.advancedPanes, 100));
+        equal("new-p", bound.get("phone"));
+        equal("new-g", bound.get("gpu"));
+        equal(Long.valueOf(100), starts.get("new-g"));
+        fresh.put("gpu", answer("unrelated", "same", 14, "answering"));
+        check(!AskRecoveryPolicy.bindAdvanced(bound, starts, fresh, complete.advancedPanes, 100));
+        equal("new-g", bound.get("gpu"));
+        Map<String, String> unknownTime = new HashMap<>();
+        Map<String, Long> noStarts = new HashMap<>();
+        check(AskRecoveryPolicy.bindAdvanced(unknownTime, noStarts, fresh,
+                Arrays.asList("gpu"), 0));
+        check(noStarts.isEmpty());
         policy.resetLocal();
         check(!policy.unresolved());
         equal(AskRecoveryPolicy.Next.POST, policy.beforeAsk(
@@ -114,6 +163,18 @@ public final class AskRecoveryPolicyTest {
             equal(AskRecoveryPolicy.Next.POST,
                     policy.beforeAsk(kind, unchanged, true).next);
         }
+    }
+
+    private static void unknownMarkerFollowsCompletion() {
+        AskRecoveryPolicy replacement = new AskRecoveryPolicy();
+        replacement.syncUnknownMarker(true);
+        check(replacement.unresolved());
+        replacement.syncUnknownMarker(false);
+        check(!replacement.unresolved());
+
+        AskRecoveryPolicy known = pending("old", "same", 10, "answering");
+        known.syncUnknownMarker(false);
+        check(known.unresolved());
     }
 
     private static AskRecoveryPolicy pending(String id, String question,

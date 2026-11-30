@@ -210,6 +210,23 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
                                 cwd=Path(link.__file__).parent, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_worker_loads_by_file_path(self):
+        script = """
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("standalone_worker", sys.argv[1])
+worker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(worker)
+assert worker.proto.valid_label("MacBook")
+assert worker.GuardState().reason is None
+assert callable(worker.gpu_link_salad.default_judge)
+"""
+        path = Path(link.__file__).with_name("gpu_link_worker.py")
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(path)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_pc_fingerprint_is_stable_nonsecret_header_id(self):
         key = bytes(range(32))
         fingerprint = link.proto.pc_id(key)
@@ -287,6 +304,125 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             )
             got = link.resolve_launch_adb(str(path_adb), runner=runner, system="linux")
             self.assertEqual(Path(got).resolve(), server_adb.resolve())
+
+    def test_launch_adb_uses_selected_tool_without_autosetup(self):
+        unavailable = link.CompanionError("Stopped USB check")
+        with tempfile.TemporaryDirectory() as directory:
+            adb = Path(directory) / "test-adb"
+            with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                    patch.object(link.shutil, "which", return_value=str(adb)) as which, \
+                    patch.object(link, "computer_noun"), \
+                    patch.object(link, "select_serial", side_effect=unavailable) as select, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                args = ["--label", "Computer", "--model", "test", "--server", link.DEFAULT_SERVER]
+                for choice in (str(adb), adb.name):
+                    with self.subTest(choice=choice):
+                        self.assertEqual(link.main([*args, "--adb", choice], data_dir=directory), 2)
+                        select.assert_called_once_with(str(adb.resolve()))
+                        which.assert_called_with(choice)
+                        select.reset_mock()
+
+    def test_launch_adb_fallback_requires_an_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adb = Path(directory) / ("test-adb.exe" if os.name == "nt" else "test-adb")
+            adb.touch()
+            if os.name != "nt":
+                adb.chmod(0o755)
+            with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                    patch.dict(os.environ, {"PATH": directory, "PATHEXT": ".EXE"}):
+                self.assertEqual(link.resolve_launch_adb(adb.name), str(adb.resolve()))
+                if os.name != "nt":
+                    adb.chmod(0o644)
+                    with self.assertRaises(link.CompanionError):
+                        link.resolve_launch_adb(adb.name)
+
+    def test_launch_adb_uses_absolute_path_when_resolution_fails(self):
+        with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                patch.object(link.shutil, "which", return_value="test-adb"), \
+                patch.object(Path, "resolve", side_effect=PermissionError("denied")):
+            self.assertEqual(link.resolve_launch_adb("test-adb"), str(Path("test-adb").absolute()))
+
+    def test_launch_adb_reports_missing_tool_without_autosetup(self):
+        args = ["--label", "Computer", "--model", "test", "--server", link.DEFAULT_SERVER]
+        with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                patch.object(link.shutil, "which", return_value=None), \
+                patch.object(link, "computer_noun"), \
+                patch.object(link, "select_serial") as select:
+            for choice in ("missing-adb", "plain-file"):
+                with self.subTest(choice=choice), contextlib.redirect_stderr(io.StringIO()) as output:
+                    self.assertEqual(link.main([*args, "--adb", choice], data_dir="."), 2)
+                    select.assert_not_called()
+                self.assertIn("USB tools are missing", output.getvalue())
+
+    def test_autosetup_dependency_failure_does_not_use_fallback(self):
+        original_import = __import__
+        args = ["--label", "Computer", "--model", "test", "--server", link.DEFAULT_SERVER]
+        for failure in (ModuleNotFoundError("missing setup dependency", name="gpu_link_pins"),
+                        ImportError("broken setup import")):
+            with self.subTest(failure=type(failure).__name__):
+                def broken_import(name, *args, _failure=failure, **kwargs):
+                    if name == "gpu_link_autosetup":
+                        raise _failure
+                    return original_import(name, *args, **kwargs)
+
+                with patch("builtins.__import__", side_effect=broken_import), \
+                        patch.object(link.shutil, "which") as which:
+                    with self.assertRaises(type(failure)) as caught:
+                        link.resolve_launch_adb("adb")
+                    self.assertIs(caught.exception, failure)
+                    with self.assertRaises(type(failure)) as caught:
+                        link.main(args)
+                    self.assertIs(caught.exception, failure)
+                    which.assert_not_called()
+
+    def test_source_data_folder_without_autosetup_matches_autosetup(self):
+        import gpu_link_autosetup
+
+        with tempfile.TemporaryDirectory() as directory:
+            for home in (directory, None):
+                with self.subTest(home=home), patch.dict(os.environ, {"PATH": directory}), \
+                        patch.object(link, "computer_noun"), contextlib.redirect_stderr(io.StringIO()):
+                    os.environ.pop("OPOS_GPU_LINK_HOME", None)
+                    if home:
+                        os.environ["OPOS_GPU_LINK_HOME"] = home
+                    expected = gpu_link_autosetup.data_dir()
+                    self.assertEqual(expected, Path(home or Path(link.__file__).resolve().parent))
+                    args = link.arguments(["--label", "Computer", "--model", "test",
+                                           "--server", link.DEFAULT_SERVER, "--adb", "missing-adb"])
+                    with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                            patch.object(link, "arguments", return_value=args):
+                        self.assertEqual(link.main([]), 2)
+                    self.assertEqual((args.data_dir, args.models_dir), (expected, expected / "models"))
+
+    def test_frozen_data_folder_without_autosetup_matches_platform_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            cases = (
+                ("Darwin", None, home / "Library" / "Application Support" / "OPOS GPU Link"),
+                ("Windows", None, home / "OPOS" / "GPU Link"),
+                ("Linux", None, home / ".local" / "share" / "opos-gpu-link"),
+                ("Darwin", str(home / "chosen"), home / "chosen"),
+            )
+            for system, override, expected in cases:
+                with self.subTest(system=system, override=override), patch.dict(os.environ, {}), \
+                        patch.object(setup, "FROZEN", True), \
+                        patch.object(link.sys, "frozen", True, create=True), \
+                        patch.object(setup.platform, "system", return_value=system), \
+                        patch.object(Path, "home", return_value=home), \
+                        patch.object(link, "computer_noun"), \
+                        patch.object(link.shutil, "which", return_value=None), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    for name in ("OPOS_GPU_LINK_HOME", "LOCALAPPDATA", "XDG_DATA_HOME"):
+                        os.environ.pop(name, None)
+                    if override:
+                        os.environ["OPOS_GPU_LINK_HOME"] = override
+                    self.assertEqual(setup.data_dir(), expected)
+                    args = link.arguments(["--label", "Computer", "--model", "test",
+                                           "--server", link.DEFAULT_SERVER, "--adb", "missing-adb"])
+                    with patch.dict(sys.modules, {"gpu_link_autosetup": None}), \
+                            patch.object(link, "arguments", return_value=args):
+                        self.assertEqual(link.main([]), 2)
+                    self.assertEqual((args.data_dir, args.models_dir), (expected, expected / "models"))
 
     def test_resolve_launch_adb_keeps_an_explicit_path(self):
         with tempfile.TemporaryDirectory() as d:
@@ -501,14 +637,17 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             now = [100.0]
             app = app_fixture(directory, FakeAdb(), now)
             links = []
+            checks = 0
 
             def link_present():
                 links.append(now[0])
-                return not (approved_late and len(links) == 3)
+                return not (approved_late and len(links) == 4)
 
             def signed_status(pc):
+                nonlocal checks
+                checks += 1
                 now[0] = 160.0
-                return approved_late and len(links) == 2
+                return approved_late and checks == 2
 
             app.link_present = link_present
             pc = FakePC("127.0.0.1:18767", bytes(range(32)), "OPOS GPU Mac")
@@ -520,7 +659,7 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
                 else:
                     self.assertFalse(app.wait_for_phone_allow(pc, 160.0))
             self.assertEqual(idle.call_count, 2)
-            self.assertEqual(links, [100.0, 160.0] + [160.0] * approved_late)
+            self.assertEqual(links, [100.0, 160.0, 160.0, 160.0])
 
     def test_headless_phone_allow_checks_once_after_deadline(self):
         self.check_headless_allow_after_deadline(approved_late=False)
@@ -557,6 +696,42 @@ with patch.object(link, "InstanceGuard") as guard, patch.object(link, "KeyStore"
             self.assertEqual(app.starts, 0)
             self.assertIsNone(app.keys.load())
             self.assertEqual(fake.forwards, {})
+
+    def check_headless_stop_during_connection_setup(self, step):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            fake.assigned = [18767]
+            app = app_fixture(directory, fake, [100.0])
+            app.keys.save_first_allow(bytes(range(32)))
+
+            def adb(command, **kwargs):
+                result = fake(command, **kwargs)
+                if step == "forward" and command[1:4] == ["-s", "PHONE", "forward"]:
+                    app.stop()
+                return result
+
+            def authenticated(_pc):
+                if step != "authentication":
+                    return True
+                app.stop()
+                return False
+
+            app.bridge.runner = adb
+            with patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", side_effect=authenticated):
+                app.run()
+            self.assertEqual(fake.forwards, {})
+            self.assertIsNone(app.bridge.port)
+            self.assertIsNone(app.bridge.provisional_port)
+            self.assertTrue(app.cleanup_ok)
+            self.assertEqual(app.starts, 0)
+
+    def test_headless_stop_while_adb_creates_the_forward_leaves_no_forward(self):
+        self.check_headless_stop_during_connection_setup("forward")
+
+    def test_headless_stop_during_authentication_leaves_no_forward(self):
+        self.check_headless_stop_during_connection_setup("authentication")
 
     def test_stop_between_worker_assignment_and_start_is_safe(self):
         with tempfile.TemporaryDirectory() as directory:

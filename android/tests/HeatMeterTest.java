@@ -2,30 +2,25 @@ package os.opos.launcher;
 
 public final class HeatMeterTest {
     public static void main(String[] args) throws Exception {
-        check(HeatMeter.cool(0) && HeatMeter.cool(1), "0 and 1 are cool");
-        check(!HeatMeter.cool(2) && !HeatMeter.hot(2), "warm stays neutral");
+        for (int s = 0; s <= 6; s++) {
+            check(HeatMeter.known(s), "0 through 6 are known: " + s);
+        }
         for (int s = 3; s <= 6; s++) {
-            check(!HeatMeter.cool(s), "hot is not cool: " + s);
-            check(HeatMeter.hot(s), "hot is red: " + s);
+            check(HeatMeter.hot(s), "3 through 6 are hot: " + s);
         }
         for (int s : new int[] {-1, 0, 1, 2, 7}) {
             check(!HeatMeter.hot(s), "only 3 through 6 are hot: " + s);
         }
-        check(!HeatMeter.cool(-1) && !HeatMeter.known(-1) && !HeatMeter.known(7), "unknown hidden");
+        check(!HeatMeter.known(-1) && !HeatMeter.known(7), "unknown hidden");
         for (UiPalette.Theme theme : UiPalette.Theme.values()) {
             UiPalette palette = new UiPalette(theme);
-            for (int status = 0; status <= 1; status++) {
-                equal(UiPalette.Tone.NEUTRAL, HeatMeter.tone(status));
-                equal(palette.ink(), palette.colorForTone(HeatMeter.tone(status)));
+            for (int status : new int[] {-1, 0, 1, 2, 7}) {
+                equal(palette.ink(), HeatMeter.textColor(status, palette));
+                check(HeatMeter.chipColor(status, palette) == null, "no chip below hot: " + status);
             }
-            equal(UiPalette.Tone.NEUTRAL, HeatMeter.tone(2));
-            equal(palette.ink(), palette.colorForTone(HeatMeter.tone(2)));
             for (int status = 3; status <= 6; status++) {
-                equal(UiPalette.Tone.ERROR, HeatMeter.tone(status));
-                equal(palette.error(), palette.colorForTone(HeatMeter.tone(status)));
-            }
-            for (int status : new int[] {-1, 7}) {
-                equal(UiPalette.Tone.NEUTRAL, HeatMeter.tone(status));
+                equal(palette.paper(), HeatMeter.textColor(status, palette));
+                equal(palette.ink(), HeatMeter.chipColor(status, palette));
             }
         }
         equal(R.string.heat_label, HeatMeter.label(false));

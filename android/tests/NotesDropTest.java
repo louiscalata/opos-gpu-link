@@ -1,11 +1,19 @@
 package os.opos.launcher;
 
+import android.graphics.drawable.ColorDrawable;
+import android.widget.TextView;
+
 public final class NotesDropTest {
     public static void main(String[] args) throws Exception {
         equal(1000, NotesDrop.LONG_PRESS_MS);
         equal("Save to Notes", TestStrings.string("save_to_notes"));
         check(NotesDrop.available(true));
         check(!NotesDrop.available(false));
+        check(NotesDrop.accepts(true, true));
+        // A dock hidden while typing rejects the drag, as does a clip without text.
+        check(!NotesDrop.accepts(false, true));
+        check(!NotesDrop.accepts(true, false));
+        coverTargetFollowsTheme();
 
         check(NotesDrop.isDropOnNotes(10, 20, 0, 0, 50, 80));
         check(NotesDrop.isDropOnNotes(0, 0, 0, 0, 50, 80));
@@ -36,6 +44,19 @@ public final class NotesDropTest {
         check(NotesDrop.available(NotesSheet.available(false)));
         check(NotesDrop.available(NotesSheet.available(true)));
         System.out.println("NotesDropTest: OK");
+    }
+
+    private static void coverTargetFollowsTheme() {
+        TextView target = new TextView();
+        for (UiPalette.Theme theme : new UiPalette.Theme[] {
+                UiPalette.Theme.LIGHT, UiPalette.Theme.DARK, UiPalette.Theme.LIGHT}) {
+            UiPalette palette = new UiPalette(theme);
+            ColorDrawable fill = new ColorDrawable(UiPalette.argb(palette.paper()));
+            NotesDrop.styleCoverTarget(target, UiPalette.argb(palette.ink()), fill);
+            equal(UiPalette.argb(palette.ink()), target.getCurrentTextColor());
+            equal(fill, target.getBackground());
+            check(target.getCurrentTextColor() != fill.getColor());
+        }
     }
 
     private static void check(boolean value) {

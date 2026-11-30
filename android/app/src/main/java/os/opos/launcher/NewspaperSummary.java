@@ -1,10 +1,15 @@
 package os.opos.launcher;
 
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.List;
+import java.util.function.ToDoubleFunction;
+import java.util.regex.Pattern;
 
 /** Local-only figures derived from the already displayed answer and elapsed time. */
 final class NewspaperSummary {
+    private static final Pattern WORDS = Pattern.compile(" · [0-9]+ words?(?= · )");
+
     private NewspaperSummary() {}
 
     static int wordCount(String text) {
@@ -172,6 +177,49 @@ final class NewspaperSummary {
         if (state.startsWith("Stopped")) return false;
         if (state.toLowerCase(Locale.US).contains("paused")) return true;
         return !ErrorCopy.errorLine(state);
+    }
+
+    /** Summary dock rows, with each report line's error tone kept across its rows. */
+    static final class Dock {
+        final String text;
+        final List<ErrorCopy.Range> ranges;
+
+        Dock(String text, List<ErrorCopy.Range> ranges) {
+            this.text = text;
+            this.ranges = ranges;
+        }
+    }
+
+    /**
+     * The report as Summary dock rows that each fit {@code widthPx}: a row too wide drops its
+     * word count, and one still too wide breaks at its " · " joins. A single value wider than
+     * the dock wraps on its own row.
+     */
+    static Dock dockReport(String report, float widthPx, ToDoubleFunction<String> measure) {
+        List<String> rows = new ArrayList<>();
+        List<ErrorCopy.Range> ranges = new ArrayList<>();
+        int at = 0;
+        for (String line : report.split("\n", -1)) {
+            boolean error = ErrorCopy.errorLine(line);
+            int first = rows.size();
+            if (measure.applyAsDouble(line) > widthPx) line = WORDS.matcher(line).replaceFirst("");
+            String[] parts = line.split(" · ", -1);
+            String row = parts[0];
+            for (int i = 1; i < parts.length; i++) {
+                String joined = row + " · " + parts[i];
+                if (measure.applyAsDouble(joined) <= widthPx) {
+                    row = joined;
+                } else {
+                    rows.add(row);
+                    row = parts[i];
+                }
+            }
+            rows.add(row);
+            int length = String.join("\n", rows.subList(first, rows.size())).length();
+            if (length > 0) ranges.add(new ErrorCopy.Range(at, at + length, error));
+            at += length + 1;
+        }
+        return new Dock(String.join("\n", rows), ranges);
     }
 
     static String report(List<Lane> lanes) {

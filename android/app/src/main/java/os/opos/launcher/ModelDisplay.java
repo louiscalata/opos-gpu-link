@@ -22,8 +22,10 @@ final class ModelDisplay {
     static String label(String reported) {
         String name = reported == null ? "" : reported.trim();
         int suffix = name.indexOf(FALLBACK);
-        if (suffix >= 0 && name.endsWith(")")) {
-            return label(name.substring(0, suffix)) + FALLBACK
+        if (suffix >= 0) {
+            String shown = label(name.substring(0, suffix));
+            if (!name.endsWith(")")) return shown;
+            return shown + FALLBACK
                     + label(name.substring(suffix + FALLBACK.length(), name.length() - 1)) + ")";
         }
         if (BOLT.matcher(name).find()) return "Nemotron 3.5 Bolt";
@@ -42,7 +44,7 @@ final class ModelDisplay {
         return name;
     }
 
-    /** The model that is serving: a replacement's label without the model it stands in for. */
+    /** The reported name of the serving model. See docs/fallback-labels.tsv. */
     static String serving(String reported) {
         String name = reported == null ? "" : reported.trim();
         int suffix = name.indexOf(FALLBACK);

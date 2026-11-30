@@ -16,7 +16,11 @@ public final class SummaryTypographyTest {
         String typography = section(source, "private void applyTypographyToPage()",
                 "private void showSettings()");
         require(typography, "typography.headline(summaryHeading, typography.headingSp())");
-        require(typography, "setSummaryReport(summaryText.getText().toString())");
+        require(typography, "typography.body(summaryText, typography.bodySp())");
+        require(typography, "setSummaryReport(summaryReport)");
+        // Repaints replay the report, so it starts as the empty-state prompt, not "".
+        require(section(source, "private void setupNewspaper()", "summaryScroll = new ScrollView"),
+                "summaryReport = getString(R.string.summary_empty)");
 
         String cue = section(source, "private void setSummaryHeadingCue(boolean expanded)",
                 "private void pinSummaryBar()");

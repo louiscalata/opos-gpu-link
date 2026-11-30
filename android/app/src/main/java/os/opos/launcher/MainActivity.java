@@ -61,6 +61,8 @@ import android.view.TouchDelegate;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.Window;
 import android.view.WindowManager;
@@ -87,6 +89,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -96,6 +99,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.text.DateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -109,22 +113,38 @@ public final class MainActivity extends Activity {
     private static final int BACK_ISSUE_TIMING_MIN_DP = 140;
     private static final int BACK_ISSUE_ARCHIVE_MIN_DP = 200;
     private static final int BACK_ISSUE_SUMMARY_MIN_DP = 100;
+    private static final long BAND_SETTLE_DELAY_MS = 120;
     // The newspaper masthead is a display mark, larger than card headings.
     private static final int MASTHEAD_DISPLAY_SP = 34;
     // The collapsed masthead remains a display mark within the narrow header.
     private static final int COLLAPSED_MASTHEAD_SP = 20;
     // Elapsed time is the card's display number, kept large for a quick comparison.
     private static final int ELAPSED_DISPLAY_SP = 28;
+    private static final String TIMING_CARD_KEY = "timing";
     private static final String PREF_UNRESOLVED_ASK = "ask_post_unresolved";
+    private static final String PREF_ASK_BASELINE = "ask_post_baseline";
+    /** Static so a rebuilt activity retires a Send still in flight from the one it replaced. */
+    private static final SendState.MarkerOwner ASK_MARKER_OWNER = new SendState.MarkerOwner();
+    // An ambiguous response keeps its comparison baseline across a fold in this process.
+    private static PendingAsk retainedUncertainAsk;
+    private static long retainedUncertainToken;
+    private static long retainedUncertainOwner;
+    /** Used only on the Send lane's worker thread. */
+    private static final AiClient SEND_CLIENT = new AiClient();
+    /** Static so an admitted Send outlives a rebuilt activity; the current one handles it. */
+    private static final AskLane<SendOutcome> SEND_LANE = new AskLane<>(
+            Executors.newSingleThreadExecutor(), new Handler(Looper.getMainLooper())::post);
     private static volatile boolean resumed;
     /** Kept only across a layout-family recreate, so a fold does not blank the newspaper. */
     private static JSONObject foldSnapshot;
+    private static PageScrollAnchor.Position foldPosition;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final AiClient client = new AiClient();
     private final AskRecoveryPolicy askRecovery = new AskRecoveryPolicy();
     private final AnswerTimingPolicy answerTiming = new AnswerTimingPolicy();
     private final Runnable poll = this::refresh;
+    private final AskLane.Listener<SendOutcome> sendListener = this::onSendOutcome;
     private final Runnable coverResultsCheck = this::ensureCoverResultsArea;
     private final Map<String, Long> answerStarts = new HashMap<>();
     private final Map<TextView, String> pcLabelledViews = new java.util.WeakHashMap<>();
@@ -137,6 +157,7 @@ public final class MainActivity extends Activity {
     private Runnable pendingNotesDrag;
     private float notesDragDownX, notesDragDownY;
     private boolean notesDragActive;
+    private TextView coverNotesDropTarget;
     private String suppressArticleClick;
     private final Map<String, Long> answerDurations = new HashMap<>();
     private final Map<String, Long> answerFinishedAt = new HashMap<>();
@@ -176,7 +197,7 @@ public final class MainActivity extends Activity {
                 }
             }
             renderStatus();
-            renderAnswers();
+            renderAnswers(true);
             updateButtons();
             schedule(0);
         }
@@ -184,6 +205,8 @@ public final class MainActivity extends Activity {
 
     private View screen, pairing, pairingClosed;
     private ScrollView resultsScroll, summaryScroll;
+    private final Runnable settleDeviceBand = this::clearDeviceBand;
+    private final PageScrollAnchor.Reader pageReader = new PageScrollAnchor.Reader();
     private LinearLayout header, answers, leftColumn, rightColumn, summaryCard, summaryRow,
             noSelectionCard;
     private TextView noSelectionMessage;
@@ -192,6 +215,7 @@ public final class MainActivity extends Activity {
     private LinearLayout mastheadBlock;
     private int expandedMastheadHeightPx;
     private LinearLayout columns;
+    private LinearLayout resultsContent;
     private LinearLayout timingCard, notesCard, notesDock, notesTabRow, notesTab, bottomDock;
     private List<NewspaperSummary.Lane> timingLanes;
     /** Race headline under the rows of the timing card ("Fastest so far: MacBook · 28.4 s"). */
@@ -224,6 +248,10 @@ public final class MainActivity extends Activity {
     private TextView notesTabLabel;
     private NotesSheet.State notesSheetState = NotesSheet.State.COLLAPSED;
     private boolean summaryExpanded;
+    /** The full report; the dock shows it as rows fitted to its width. */
+    private String summaryReport = "";
+    /** Dock rows below the whole lines shown, counted in the heading. */
+    private int summaryHiddenLines;
     private ValueAnimator notesSheetAnimator;
     private Choreographer.FrameCallback notesSpringCallback;
     private float notesSpringPos;
@@ -232,6 +260,7 @@ public final class MainActivity extends Activity {
     private long notesSpringLastFrameNs;
     private int insetLeft, insetTop, insetRight, insetBottom;
     private boolean notesSheetDragging;
+    private boolean movingNotesDock;
     private boolean notesConfirming;
     private float notesSheetDownY;
     private int notesSheetStartHeight;
@@ -307,6 +336,9 @@ public final class MainActivity extends Activity {
     private Dialog modelSelectionDialog, historyDialog, backIssueDialog, summaryDialog;
     private TextView fullSummaryText;
     private Dialog quitProgressDialog;
+    private final List<Dialog> openAlerts = new ArrayList<>();
+    private PageScrollAnchor.Restore pageRestore;
+    private final SendState sendState = new SendState();
     private PopupWindow menuPopup;
     private LaneSelection laneSelection;
     private HistoryStore historyStore;
@@ -326,13 +358,16 @@ public final class MainActivity extends Activity {
     private String suppressedIssueId = "";
     private Boolean cableConnected;
     private String latestQuestion = "";
+    private boolean revealSubmittedQuestion;
     private String lastSubmittedQuestion = "";
+    private boolean revealCoverRun;
     private double latestAskedSeconds;
     private long lastGoodPcAtMs;
     private long lastPcLiveAtMs;
     private long latestRequestAtWallMs;
     private long latestRequestAtElapsedMs;
     private long draftRevision;
+    private long draftSendToken;
     private long clearedDraftRevision = -1;
     private String clearedDraft = "";
     private boolean visible, polling, acting, reachable, offline, compactLayout, compactImeVisible,
@@ -340,6 +375,15 @@ public final class MainActivity extends Activity {
     // Galaxy Z Flip cover screen (748x720 px, about 374x360 dp): see CoverScreenPolicy.
     private CoverScreenPolicy.Mode layoutMode = CoverScreenPolicy.Mode.FULL;
     private boolean coverMode;
+    private boolean coverCompactMasthead;
+    private int coverPinnedSummaryPx = -1;
+    private Button pendingCoverRetryReveal;
+    private int pendingCoverRetryScrollY;
+    private String coverCancelledAnswerId = "";
+    private boolean coverRetryFitsAboveDock;
+    private boolean dockFocusRestorePending;
+    private boolean coverDockFitDirty;
+    private int dockFocusRestoreVersion;
     private List<String> coverShown = new ArrayList<>();
     /** Lane cards mounted by the last arrangeArticles(): the cover's pick or the inner page. */
     private final List<String> mountedPanes = new ArrayList<>();
@@ -349,6 +393,7 @@ public final class MainActivity extends Activity {
     private boolean awaitingReplugSnapshot;
     private boolean pausedAfterFreshSnapshot;
     private PendingAsk pendingAsk;
+    private long pendingAskToken;
     private boolean pairingPending;
     /** The configuration last handled, to tell a hardware-keyboard-only change apart. */
     private Configuration shownConfig;
@@ -356,7 +401,7 @@ public final class MainActivity extends Activity {
     private static final class PendingAsk {
         final JSONObject before;
         final JSONArray requested;
-        final String question, draft;
+        final String question, draft, requestEpoch;
         final long startedAtMs, submittedAtWallMs, draftRevision;
         final boolean retrying;
         final AskRecoveryPolicy.Attempt attempt;
@@ -364,7 +409,7 @@ public final class MainActivity extends Activity {
 
         PendingAsk(JSONObject before, JSONArray requested, String question,
                    long startedAtMs, long submittedAtWallMs, boolean retrying,
-                   String draft, long draftRevision) {
+                   String draft, long draftRevision, String requestId, String requestEpoch) {
             this.before = before;
             this.requested = requested;
             this.question = question;
@@ -372,12 +417,80 @@ public final class MainActivity extends Activity {
             this.submittedAtWallMs = submittedAtWallMs;
             this.retrying = retrying;
             this.draft = draft;
+            this.requestEpoch = requestEpoch;
             this.draftRevision = draftRevision;
             List<String> panes = new ArrayList<>();
             for (int i = 0; i < requested.length(); i++) panes.add(requested.optString(i));
             this.attempt = new AskRecoveryPolicy.Attempt(
-                    question, panes, askAnswers(before, requested));
+                    question, panes, askAnswers(before, requested), requestId);
         }
+
+        static PendingAsk fromRecord(AskRecoveryRecord record, int currentBoot)
+                throws JSONException {
+            JSONObject before = new JSONObject();
+            JSONArray models = new JSONArray();
+            JSONArray requested = new JSONArray();
+            for (Map.Entry<String, AskRecoveryPolicy.Answer> entry : record.attempt.before.entrySet()) {
+                String pane = entry.getKey();
+                AskRecoveryPolicy.Answer value = entry.getValue();
+                JSONObject answer = new JSONObject().put("id", value.id)
+                        .put("question", value.question).put("asked", value.asked)
+                        .put("state", value.state);
+                JSONObject view = new JSONObject().put("answer", answer);
+                if (PaneKeys.extra(pane)) models.put(view.put("pane", pane));
+                else before.put(pane, view);
+                requested.put(pane);
+            }
+            before.put("models", models);
+            long started = record.bootCount >= 0 && record.bootCount == currentBoot
+                    && record.startedAtMs <= SystemClock.elapsedRealtime()
+                    ? record.startedAtMs : 0;
+            return new PendingAsk(before, requested, record.attempt.question, started,
+                    record.submittedAtWallMs, record.retrying, null, -1,
+                    record.attempt.requestId, "");
+        }
+    }
+
+    private static final class SendOutcome {
+        final PendingAsk ask;
+        final long markerOwner;
+        final JSONObject updated, refreshed;
+        final Exception failure;
+
+        private SendOutcome(PendingAsk ask, long markerOwner, JSONObject updated,
+                            JSONObject refreshed, Exception failure) {
+            this.ask = ask;
+            this.markerOwner = markerOwner;
+            this.updated = updated;
+            this.refreshed = refreshed;
+            this.failure = failure;
+        }
+
+        static SendOutcome post(JSONObject body, PendingAsk ask, long markerOwner) {
+            try {
+                return new SendOutcome(ask, markerOwner, SEND_CLIENT.post(body), null, null);
+            } catch (IOException | JSONException | RuntimeException failure) {
+                JSONObject refreshed = failure instanceof AiClient.NotDispatchedException
+                        ? ((AiClient.NotDispatchedException) failure).refreshed : null;
+                if (!confirmedNotStarted(failure, ask)) {
+                    try {
+                        refreshed = SEND_CLIENT.getSnapshot();
+                    } catch (IOException | JSONException | RuntimeException ignored) {
+                        // The POST may still have reached the phone. Later polls can reconcile it.
+                    }
+                }
+                return new SendOutcome(ask, markerOwner, null, refreshed, failure);
+            }
+        }
+    }
+
+    private static boolean confirmedNotStarted(Throwable failure, PendingAsk submitted) {
+        if (failure instanceof AiClient.NotDispatchedException) return true;
+        if (!(failure instanceof AiClient.ApiException)) return false;
+        AiClient.ApiException refusal = (AiClient.ApiException) failure;
+        return SendState.confirmedNotStarted(refusal.status, refusal.requestIdVersion,
+                refusal.requestNotStarted, refusal.requestId, submitted.attempt.requestId,
+                refusal.requestEpoch, submitted.requestEpoch);
     }
 
     @Override
@@ -420,8 +533,18 @@ public final class MainActivity extends Activity {
         });
         suppressedIssueId = preferences.getString(HistoryStore.SUPPRESSED, "");
         restoreLatestIds();
-        if (preferences.getBoolean(PREF_UNRESOLVED_ASK, false)) {
-            askRecovery.restoreUnknownUncertain();
+        if (!SEND_LANE.busy() && preferences.getBoolean(PREF_UNRESOLVED_ASK, false)
+                && retainedUncertainAsk != null && ASK_MARKER_OWNER.owns(retainedUncertainOwner)) {
+            pendingAsk = retainedUncertainAsk;
+            pendingAskToken = retainedUncertainToken;
+            askRecovery.markUncertain(pendingAsk.attempt);
+        } else if (!SEND_LANE.busy()) {
+            boolean marker = preferences.getBoolean(PREF_UNRESOLVED_ASK, false);
+            if (marker) {
+                restoreSavedAttempt(preferences);
+            } else {
+                askRecovery.syncUnknownMarker(false);
+            }
         }
         screen = findViewById(R.id.screen);
         typography = new Typography(this);
@@ -457,7 +580,12 @@ public final class MainActivity extends Activity {
         gpuHeading = findViewById(R.id.gpu_heading);
         gpuState = findViewById(R.id.gpu_state);
         gpuAnswer = findViewById(R.id.gpu_answer);
-        if (state != null) prompt.setText(state.getString("prompt", ""));
+        if (state != null) {
+            prompt.setText(state.getString("prompt", ""));
+            draftRevision = state.getLong("draft_revision", 0);
+            draftSendToken = state.getLong("draft_send_token", 0);
+            sendState.restore(state.getString("not_sent"));
+        }
         prompt.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
@@ -467,6 +595,11 @@ public final class MainActivity extends Activity {
             // acknowledged, a failed question handed back) shows in the editor at once.
             @Override public void afterTextChanged(Editable text) {
                 syncPromptToFocusEditor();
+                if (sendState.draftChanged(text.toString())
+                        && getString(R.string.compose_not_sent).contentEquals(error.getText())) {
+                    error.setText("");
+                    applyErrorView();
+                }
             }
         });
         makePromptOpenFocus();
@@ -502,7 +635,10 @@ public final class MainActivity extends Activity {
         });
         JSONObject carried = foldSnapshot;
         foldSnapshot = null;
+        PageScrollAnchor.Position carriedPosition = foldPosition;
+        foldPosition = null;
         if (carried != null) {
+            foldRestored = true;
             cableConnected = LinkWatcherService.cableConnected(this);
             reachable = true;
             showSnapshot(carried);
@@ -516,7 +652,7 @@ public final class MainActivity extends Activity {
             setMainStatus(getString(R.string.checking_connection));
             renderLinkBanner(false, hasVisiblePcWork());
             updateButtons();
-            foldRestored = true;
+            restorePageAnchor(carriedPosition, true);
         } else {
             showWaiting();
         }
@@ -570,12 +706,12 @@ public final class MainActivity extends Activity {
         compactLayout = layoutMode == CoverScreenPolicy.Mode.COMPACT || coverMode;
         typography.useCover(coverMode);
         typography.defaults(screen);
+        // Buttons built before coverMode was set still have inner-screen padding and min height.
         for (Button laneRetry : laneRetryButtons.values()) applyLaneRetryMetrics(laneRetry);
         applyComposerRowHeight(false);
         applyDeviceBandMode();
         if (landscapeLayout) {
             detach(heatMeter);
-            heatMeter.setPadding(dp(8), 0, dp(8), 0);
             header.addView(heatMeter, header.indexOfChild(info), new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             arrangeLandscapeTopRow();
@@ -683,6 +819,7 @@ public final class MainActivity extends Activity {
         if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(newConfig))) {
             if (focusMotion != null) focusMotion.cancel();
             foldSnapshot = pairingPending ? null : snapshot;
+            foldPosition = foldSnapshot == null ? null : capturePageAnchor();
             recreating = true;
             recreate();
         } else {
@@ -708,6 +845,7 @@ public final class MainActivity extends Activity {
     /** The pinned Notes and Summary dock must not squeeze Ask or Reconnect on the cover. */
     private void applyCoverSpacePolicy() {
         if (!coverMode || screen.getHeight() <= 0) return;
+        if (coverDockFitDirty && screen.isLayoutRequested()) return;
         LinearLayout root = (LinearLayout) screen;
         View composer = findViewById(R.id.composer);
         View results = findViewById(R.id.results_stage);
@@ -718,15 +856,117 @@ public final class MainActivity extends Activity {
                     || child.getVisibility() == View.GONE) continue;
             essential += Math.max(child.getHeight(), child.getMeasuredHeight());
         }
-        int available = screen.getHeight() - screen.getPaddingTop() - screen.getPaddingBottom();
+        int available = screen.getHeight() - insetTop - insetBottom;
         int oneLineStatus = coverTextHeight(status, 1);
         int statusExtra = Math.max(0, coverTextHeight(status, 2) - oneLineStatus);
         int heatHeight = HeatMeter.known(heatStatus) ? coverTextHeight(heatMeter, 1) : 0;
+        essential += oneLineStatus;
+        boolean retryVisible = false;
+        int retryHeight = dp(CoverScreenPolicy.COVER_RETRY_MIN_DP);
+        for (String pane : mountedPanes) {
+            Button retry = laneRetryButtons.get(pane);
+            if (retry != null && retry.getVisibility() == View.VISIBLE) {
+                if (coverDockFitDirty && retry.isShown() && retry.isLayoutRequested()) return;
+                retryVisible = true;
+                retryHeight = Math.max(retryHeight, retry.getHeight());
+                break;
+            }
+        }
+        int laneMin = dp(CoverScreenPolicy.resultsMinDp(retryVisible));
+        if (retryVisible) laneMin += Math.max(0, retryHeight - dp(CoverScreenPolicy.COVER_RETRY_MIN_DP));
+        int mastheadHeight = mastheadBlock.getMeasuredHeight();
+        // Use the natural height to make the decision stable after the masthead collapses.
+        if (mastheadBlock.getVisibility() != View.GONE && !coverCompactMasthead
+                && lastCollapseFraction == 0f) {
+            expandedMastheadHeightPx = Math.max(expandedMastheadHeightPx, mastheadHeight);
+        }
+        int withoutMasthead = essential;
+        if (mastheadBlock.getVisibility() != View.GONE) {
+            withoutMasthead -= Math.max(mastheadBlock.getHeight(), mastheadHeight);
+        }
+        int fullChrome = withoutMasthead + expandedMastheadHeightPx;
+        int bandPx = deviceBand != null && deviceBand.getVisibility() == View.VISIBLE
+                && deviceBand.getParent() == resultsContent
+                ? Math.max(deviceBand.getHeight(), deviceBand.getMeasuredHeight()) : 0;
+        boolean compactMasthead = !compactImeVisible
+                && CoverScreenPolicy.compactMastheadForLane(available, fullChrome,
+                        CoverScreenPolicy.laneMinWithDeviceBand(laneMin, bandPx));
+        if (coverCompactMasthead != compactMasthead) {
+            coverCompactMasthead = compactMasthead;
+            lastCollapseFraction = -1f;
+            coverDockFitDirty = true;
+            setHeaderCollapse(resultsScroll.getScrollY());
+            screen.requestLayout();
+            return;
+        }
+        int dockChrome = compactImeVisible || coverCompactMasthead ? essential : fullChrome;
+        updateCoverDock(available, dockChrome, laneMin, retryHeight);
+        int chromeAvailable = retryVisible ? available - collapsedDockReserve()
+                : screen.getHeight() - screen.getPaddingTop() - screen.getPaddingBottom();
         CoverScreenPolicy.Chrome chrome = CoverScreenPolicy.chromeForSpace(
-                available, essential + oneLineStatus, statusExtra, heatHeight);
+                chromeAvailable, essential + (retryVisible ? laneMin : 0), statusExtra, heatHeight);
         status.setVisibility(View.VISIBLE);
         if (status.getMaxLines() != chrome.statusLines) status.setMaxLines(chrome.statusLines);
         heatMeter.setVisibility(chrome.heat ? View.VISIBLE : View.GONE);
+        if (pendingCoverRetryReveal != null) resultsScroll.post(this::revealCoverRetry);
+    }
+
+    private void revealCoverRetry() {
+        Button retry = pendingCoverRetryReveal;
+        if (retry == null || screen.isLayoutRequested() || resultsScroll.getHeight() <= 0
+                || resultsScroll.isLayoutRequested() || retry.isLayoutRequested()
+                || retry.getHeight() <= 0) return;
+        if (dockFocusRestorePending) return;
+        if (resultsScroll.getScrollY() != pendingCoverRetryScrollY) {
+            pendingCoverRetryReveal = null;
+            return;
+        }
+        if (!retry.isShown() || coverCancelledAnswerId.isEmpty()) {
+            pendingCoverRetryReveal = null;
+            return;
+        }
+        if (findDockAccessibilityFocus(bottomDock) != null) {
+            pendingCoverRetryReveal = null;
+            return;
+        }
+        for (String pane : mountedPanes) {
+            if (retry != laneRetryButtons.get(pane)) continue;
+            PaneViews article = paneViews.get(pane);
+            int stateTop = yInScrollContent(article.state);
+            int retryTop = yInScrollContent(retry);
+            int retryBottom = retryTop + retry.getHeight();
+            int previewBottom = retryBottom;
+            if (article.answer.getVisibility() == View.VISIBLE && article.answer.getLineCount() > 0) {
+                previewBottom = Math.max(previewBottom, yInScrollContent(article.answer)
+                        + article.answer.getTotalPaddingTop() + article.answer.getLineHeight());
+            }
+            int viewportHeight = resultsScroll.getHeight();
+            if (bottomDock != null && bottomDock.isShown() && !coverDockInResults()) {
+                // Closing the sheet schedules a new layout. Keep the reveal through the animation.
+                if (notesSheetState != NotesSheet.State.COLLAPSED
+                        || currentNotesSheetHeight() > notesCollapsedH()) return;
+                if (!bottomDock.isLaidOut() || bottomDock.isLayoutRequested()) return;
+                int[] location = new int[2];
+                resultsScroll.getLocationInWindow(location);
+                int resultsTop = location[1];
+                bottomDock.getLocationInWindow(location);
+                viewportHeight = CoverScreenPolicy.retryRevealViewportHeight(
+                        viewportHeight, location[1] - resultsTop);
+            }
+            if (viewportHeight < retry.getHeight()) return;
+            int oldScrollTop = resultsScroll.getScrollY();
+            resultsScroll.scrollTo(0, CoverScreenPolicy.retryScrollTop(
+                    yInScrollContent(article.card), stateTop, retryBottom, previewBottom, viewportHeight));
+            int scrollTop = resultsScroll.getScrollY();
+            pendingCoverRetryScrollY = scrollTop;
+            if (!CoverScreenPolicy.keepRetryRevealPending(
+                    scrollTop <= retryTop && retryBottom <= scrollTop + viewportHeight,
+                    scrollTop != oldScrollTop, dockFocusRestorePending)) {
+                pendingCoverRetryReveal = null;
+            }
+            return;
+        }
+        pendingCoverRetryReveal = null;
     }
 
     private int coverTextHeight(TextView view, int maxLines) {
@@ -802,7 +1042,7 @@ public final class MainActivity extends Activity {
         prompt.setHintTextColor(themeColor(R.color.you_asked_label));
         prompt.setTextColor(themeColor(R.color.newspaper_ink));
         prompt.setLayoutParams(promptParams);
-        for (Button button : new Button[]{send, stop, reconnect}) {
+        for (Button button : new Button[]{send, stop, reconnect, resetAsk}) {
             LinearLayout.LayoutParams action = button.getLayoutParams() instanceof LinearLayout.LayoutParams
                     ? (LinearLayout.LayoutParams) button.getLayoutParams()
                     : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, rowHeight);
@@ -1075,6 +1315,8 @@ public final class MainActivity extends Activity {
 
     private AlertDialog showAlert(AlertDialog.Builder builder) {
         AlertDialog dialog = builder.create();
+        openAlerts.add(dialog);
+        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
         dialog.show();
         typography.defaults(dialog.getWindow().getDecorView());
         applyPaletteToAlert(dialog);
@@ -1146,14 +1388,16 @@ public final class MainActivity extends Activity {
         heatMeter.setSingleLine(true);
         heatMeter.setEllipsize(TextUtils.TruncateAt.END);
         heatMeter.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        heatMeter.setPadding(dp(12), 0, dp(12), dp(4));
+        heatMeter.setPadding(dp(8), dp(4), dp(8), dp(4));
         heatMeter.setVisibility(View.GONE);
         setupLinkBanner();
         // Keep the heat reading on its own line: it must never steal the title's width.
         LinearLayout root = (LinearLayout) screen;
-        root.addView(heatMeter, root.indexOfChild(header) + 1,
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams heatParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        heatParams.gravity = Gravity.END;
+        heatParams.setMarginEnd(dp(4));
+        root.addView(heatMeter, root.indexOfChild(header) + 1, heatParams);
         batteryNotice = bodyText("");
         batteryNotice.setPadding(dp(12), 0, dp(12), dp(4));
         batteryNotice.setVisibility(View.GONE);
@@ -1201,13 +1445,29 @@ public final class MainActivity extends Activity {
         applyPairingTypography();
         prompt.setMinLines(1);
         prompt.setMaxLines(3);
+        resultsScroll.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (coverMode && action == MotionEvent.ACTION_MOVE) pendingCoverRetryReveal = null;
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+                pageReader.touch(true);
+                resultsScroll.removeCallbacks(settleDeviceBand);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                pageReader.touch(false);
+                scheduleDeviceBandSettle();
+            }
+            return false;
+        });
         resultsScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
+            if (pageRestore != null && view.isInLayout()) pageRestore.layoutScrolled(oldY, y);
+            if (pendingCoverRetryReveal != null && view.isInLayout()) pendingCoverRetryScrollY = y;
             coverInteractionMs = SystemClock.uptimeMillis();
             setHeaderCollapse(y);
             revealVisible(false);
             syncWorkingAnimation();
+            if (pageReader.settles()) scheduleDeviceBandSettle();
         });
         LinearLayout content = findViewById(R.id.content);
+        resultsContent = content;
         setupDeviceBand();
         content.removeView(deviceBand);
         content.addView(deviceBand, 0);
@@ -1289,8 +1549,52 @@ public final class MainActivity extends Activity {
         summaryCard = box();
         summaryHeading = headingText(getString(R.string.summary_label));
         summaryCard.addView(summaryHeading);
-        summaryText = bodyText(getString(R.string.summary_empty));
-        summaryCard.addView(summaryText, new LinearLayout.LayoutParams(
+        summaryReport = getString(R.string.summary_empty);
+        summaryText = bodyText(summaryReport);
+        summaryScroll = new ScrollView(this) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+                        && (canScrollVertically(1) || canScrollVertically(-1))) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                return super.dispatchTouchEvent(event);
+            }
+
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                Layout layout = summaryText.getLayout();
+                if (layout == null) return;
+                int pad = getPaddingTop() + getPaddingBottom();
+                int budget = summaryCapPx() - summaryCard.getPaddingTop()
+                        - summaryCard.getPaddingBottom() - pad;
+                for (int i = 0; i < summaryCard.indexOfChild(this); i++) {
+                    View above = summaryCard.getChildAt(i);
+                    if (above.getVisibility() != GONE) budget -= above.getMeasuredHeight();
+                }
+                int[] lineBottoms = summaryLineBottoms(layout);
+                int textPx = summaryText.getMeasuredHeight();
+                int shown = NotesSheet.summaryVisibleLines(textPx, lineBottoms, budget);
+                setMeasuredDimension(getMeasuredWidth(), pad
+                        + (shown == lineBottoms.length ? textPx : lineBottoms[shown - 1]));
+                countSummaryLinesBelow(lineBottoms, getScrollY() + getMeasuredHeight() - pad);
+            }
+        };
+        summaryScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
+            Layout layout = summaryText.getLayout();
+            if (layout == null) return;
+            countSummaryLinesBelow(summaryLineBottoms(layout), y + view.getHeight()
+                    - view.getPaddingTop() - view.getPaddingBottom());
+        });
+        summaryText.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft) view.post(this::fitSummaryRows);
+        });
+        summaryScroll.setVerticalScrollBarEnabled(true);
+        summaryScroll.addView(summaryText, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        summaryCard.addView(summaryScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         resultsScroll.post(() -> {
             revealVisible(true);
@@ -1717,7 +2021,7 @@ public final class MainActivity extends Activity {
     }
 
     private void setHeaderCollapse(int scrollY) {
-        float fraction = landscapeLayout || compactImeVisible ? 1f
+        float fraction = landscapeLayout || compactImeVisible || coverCompactMasthead ? 1f
                 : reduceMotionEnabled ? (scrollY > 0 ? 1f : 0f)
                 : NewspaperLayoutDecision.collapseFraction(scrollY, dp(88));
         if (fraction == lastCollapseFraction) return;
@@ -1957,10 +2261,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
-        if (pendingAsk == null && !askRecovery.unresolved()
-                && getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false)) {
-            askRecovery.restoreUnknownUncertain();
-        }
+        if (pendingAsk == null && !SEND_LANE.busy()) askRecovery.syncUnknownMarker(
+                getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = true;
         IntentFilter filter = new IntentFilter(LinkWatcherService.ACTION_CABLE_CHANGED);
@@ -1986,6 +2288,10 @@ public final class MainActivity extends Activity {
         } else {
             showWaiting();
         }
+        if (SEND_LANE.busy()) {
+            setMainStatus(getString(R.string.thinking));
+            updateButtons();
+        }
         schedule(0);
     }
 
@@ -2006,6 +2312,8 @@ public final class MainActivity extends Activity {
         tickLab();
         syncWorkingAnimation();
         startHeatMeter();
+        // onRestoreInstanceState has finished before a retained result can clear the draft.
+        SEND_LANE.attach(sendListener);
     }
 
     @Override
@@ -2016,6 +2324,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        SEND_LANE.detach(sendListener);
         resumed = false;
         stopHeatMeter();
         handler.removeCallbacks(labTicker);
@@ -2025,12 +2334,16 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        SEND_LANE.detach(sendListener);
         stopWorkingAnimation();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = false;
+        revealSubmittedQuestion = false;
         unregisterReceiver(cableReceiver);
         unregisterReceiver(batteryReceiver);
         handler.removeCallbacks(poll);
+        resultsScroll.removeCallbacks(settleDeviceBand);
+        pageReader.nextRestore();
         // Keep measured start/duration so the timing card does not fall back to dashes
         // after a flip, cover switch, or brief background. elapsedRealtime
         // survives process death until reboot; it is persisted in saveLatestRequest.
@@ -2043,7 +2356,6 @@ public final class MainActivity extends Activity {
         pausedAfterFreshSnapshot = false;
         lastGoodPcAtMs = 0;
         lastPcLiveAtMs = 0;
-        latestQuestion = "";
         latestAskedSeconds = 0;
         setIfChanged(question, "");
         question.setVisibility(View.GONE);
@@ -2058,8 +2370,20 @@ public final class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         if (composeFocus.editing() && focusEditor != null) copyFocusTextToPrompt();
         state.putString("prompt", prompt.getText().toString());
+        state.putLong("draft_revision", draftRevision);
+        state.putLong("draft_send_token", draftSendToken);
         state.putBoolean("compose_focus", composeFocus.editing());
+        state.putString("not_sent", sendState.notSentDraft());
         super.onSaveInstanceState(state);
+    }
+
+    @Override
+    protected void onRestoreInstanceState(Bundle state) {
+        String savedPrompt = state.getString("prompt", "");
+        long savedRevision = state.getLong("draft_revision", 0);
+        super.onRestoreInstanceState(state);
+        // Restoring the EditText can invoke its watcher even without a user edit.
+        if (savedPrompt.contentEquals(prompt.getText())) draftRevision = savedRevision;
     }
 
     @Override
@@ -2067,7 +2391,10 @@ public final class MainActivity extends Activity {
         if (focusMotion != null) focusMotion.cancel();
         unregisterFocusBack();
         handler.removeCallbacks(poll);
-        if (isFinishing()) foldSnapshot = null;
+        if (isFinishing()) {
+            foldSnapshot = null;
+            foldPosition = null;
+        }
         if (quitting) network.shutdown();
         else network.shutdownNow();
         if (menuPopup != null) menuPopup.dismiss();
@@ -2076,6 +2403,9 @@ public final class MainActivity extends Activity {
         if (historyDialog != null) historyDialog.dismiss();
         if (backIssueDialog != null) backIssueDialog.dismiss();
         if (summaryDialog != null) summaryDialog.dismiss();
+        if (settingsDialog != null) settingsDialog.dismiss();
+        for (Dialog alert : openAlerts) alert.dismiss();
+        openAlerts.clear();
         if (infoDialog != null) {
             infoDialog.dismiss();
             infoDialog = null;
@@ -2087,20 +2417,22 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private boolean isBusy() { return acting || SEND_LANE.busy(); }
+
     private void schedule(long delayMs) {
         handler.removeCallbacks(poll);
-        if (visible && !acting && !polling && !quitting) handler.postDelayed(poll, delayMs);
+        if (visible && !isBusy() && !polling && !quitting) handler.postDelayed(poll, delayMs);
     }
 
     private void refresh() {
-        if (!visible || polling || acting || quitting) return;
+        if (!visible || polling || isBusy() || quitting) return;
         polling = true;
         network.execute(() -> {
             try {
                 JSONObject fresh = client.getSnapshot();
                 handler.post(() -> {
                     polling = false;
-                    if (!visible || acting || quitting) return;
+                    if (!visible || isBusy() || quitting) return;
                     reachable = true;
                     showSnapshot(fresh);
                     schedule(pollDelay(fresh));
@@ -2108,7 +2440,7 @@ public final class MainActivity extends Activity {
             } catch (IOException | JSONException failure) {
                 handler.post(() -> {
                     polling = false;
-                    if (!visible || acting || quitting) return;
+                    if (!visible || isBusy() || quitting) return;
                     reachable = false;
                     showOffline(failure);
                     schedule(2000);
@@ -2253,11 +2585,18 @@ public final class MainActivity extends Activity {
                 || age >= AskRecoveryPolicy.ID_WAIT_MS;
     }
 
-    private boolean anyMissingIdExpired() {
+    private int missingAnswerMessage(List<String> missing) {
+        return RetryControls.missingAnswerMessage(
+                laneSelection.selected(paneNames(snapshot), readyPanes(snapshot)), missing);
+    }
+
+    private void showAskError() {
+        List<String> missing = new ArrayList<>();
         for (String pane : latestRequestedPanes) {
-            if (missingIdExpired(pane)) return true;
+            if (missingIdExpired(pane)) missing.add(pane);
         }
-        return false;
+        if (askRecovery.unresolved()) error.setText(R.string.answer_ack_uncertain);
+        else if (!missing.isEmpty()) error.setText(missingAnswerMessage(missing));
     }
 
     private boolean blockingOpen(String pane, JSONObject answer) {
@@ -2329,12 +2668,15 @@ public final class MainActivity extends Activity {
     private void showSnapshot(JSONObject data) {
         offline = false;
         awaitingReplugSnapshot = false;
+        if (pendingAsk == null && !SEND_LANE.busy()) askRecovery.syncUnknownMarker(
+                getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         if (data.optBoolean("locked")) {
             snapshot = null;
             updateNoSelectionCard();
             stopWaitingForId = false;
             updateModelSelectionRows();
             latestQuestion = "";
+            revealSubmittedQuestion = false;
             lastSubmittedQuestion = "";
             latestAskedSeconds = 0;
             questionStartedAtMs = 0;
@@ -2383,7 +2725,8 @@ public final class MainActivity extends Activity {
                     SystemClock.elapsedRealtime());
         }
         reconcileUncertain(data);
-        setIfChanged(error, "");
+        setIfChanged(error, sendState.notSent() && !askRecovery.unresolved()
+                ? getString(R.string.compose_not_sent) : "");
         JSONObject link = gpu.optJSONObject("link");
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         String label = pcLabel(gpu);
@@ -2414,16 +2757,21 @@ public final class MainActivity extends Activity {
         }
         reconcileLatestRequest(data);
         if (!displayPinned) syncModelViews(data);
-        if (askRecovery.unresolved()) error.setText(R.string.answer_ack_uncertain);
-        else if (anyMissingIdExpired()) error.setText(R.string.answer_id_missing);
+        showAskError();
+        String previousQuestion = latestQuestion;
         latestQuestion = latestRequestedPanes.isEmpty()
                 ? chooseQuestion(data) : lastSubmittedQuestion;
         latestQuestion = FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion);
+        boolean revealQuestion = false;
         if (TextUtils.isEmpty(latestQuestion)) {
+            revealSubmittedQuestion = false;
             setIfChanged(question, "");
             question.setVisibility(View.GONE);
         } else {
-            setQuestionHeadline(question, getString(R.string.you_asked, latestQuestion));
+            boolean changed = setQuestionHeadline(
+                    question, getString(R.string.you_asked, latestQuestion));
+            revealQuestion = changed || revealSubmittedQuestion;
+            revealSubmittedQuestion = false;
             question.setVisibility(View.VISIBLE);
             if (!displayPinned) {
                 displayedPanes.clear();
@@ -2431,9 +2779,13 @@ public final class MainActivity extends Activity {
                 displayPinned = true;
             }
         }
-        renderAnswers();
+        boolean newCoverQuestion = CoverScreenPolicy.showNewQuestion(
+                coverMode, foldRestored, previousQuestion, latestQuestion, revealCoverRun);
+        revealCoverRun = false;
+        renderAnswers(!newCoverQuestion);
         updateModelSelectionRows();
         updateLaneRetry(data);
+        if (revealQuestion || newCoverQuestion) revealCoverQuestion();
         archiveCompletedQuestion();
         restoreFailedDraftIfUntouched();
         renderStatus();
@@ -2450,7 +2802,8 @@ public final class MainActivity extends Activity {
                     work == null ? "" : work.optString("id"),
                     work == null ? "" : work.optString("question"),
                     work == null ? 0 : work.optDouble("asked", 0),
-                    work == null ? "" : work.optString("state")));
+                    work == null ? "" : work.optString("state"),
+                    work == null ? "" : work.optString("request_id", "")));
         }
         return answers;
     }
@@ -2463,28 +2816,69 @@ public final class MainActivity extends Activity {
                 askAnswers(data, pendingAsk.requested), true);
         if (decision.next != AskRecoveryPolicy.Next.BIND) return;
         if (!pendingAsk.bound) {
-            lastSubmittedQuestion = pendingAsk.question;
-            rememberStarts(data, pendingAsk.requested, pendingAsk.question,
+            String acceptedQuestion = acceptedQuestion(data, pendingAsk);
+            lastSubmittedQuestion = acceptedQuestion;
+            rememberStarts(data, pendingAsk.requested, acceptedQuestion,
                     pendingAsk.startedAtMs, pendingAsk.submittedAtWallMs,
                     pendingAsk.retrying, pendingAsk.before,
                     new HashSet<>(decision.advancedPanes));
             pendingAsk.bound = true;
-            clearDraftIfUntouched(pendingAsk.draft, pendingAsk.draftRevision);
+            clearDraftIfUntouched(pendingAskToken, pendingAsk.draft, pendingAsk.draftRevision);
+        } else {
+            boolean changed = AskRecoveryPolicy.bindAdvanced(latestRequestIds, answerStarts,
+                    askAnswers(data, pendingAsk.requested), decision.advancedPanes,
+                    pendingAsk.startedAtMs);
+            if (changed) saveLatestRequest();
         }
         if (decision.complete) {
+            if (retainedUncertainAsk == pendingAsk) {
+                retainedUncertainAsk = null;
+                retainedUncertainToken = retainedUncertainOwner = 0;
+            }
             pendingAsk = null;
+            if (draftSendToken == pendingAskToken) draftSendToken = 0;
+            pendingAskToken = 0;
             askRecovery.resolve();
+            ASK_MARKER_OWNER.reset();
             getPreferences(MODE_PRIVATE).edit()
-                    .putBoolean(PREF_UNRESOLVED_ASK, false).apply();
+                    .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE).apply();
         }
     }
 
+    private static String acceptedQuestion(JSONObject data, PendingAsk submitted) {
+        String requestId = submitted.attempt.requestId;
+        if (!requestId.isEmpty()) {
+            for (int i = 0; i < submitted.requested.length(); i++) {
+                JSONObject answer = answerOf(data, submitted.requested.optString(i));
+                if (answer != null && requestId.equals(answer.optString("request_id", ""))) {
+                    String question = answer.optString("question", "");
+                    if (!question.isEmpty()) return question;
+                }
+            }
+        }
+        return submitted.question;
+    }
+
+    private static boolean confirmsIdentity(JSONObject data, PendingAsk submitted) {
+        if (submitted.attempt.requestId.isEmpty()) return true;
+        AskRecoveryPolicy check = new AskRecoveryPolicy();
+        check.markUncertain(submitted.attempt);
+        return check.beforeAsk(submitted.retrying ? AskRecoveryPolicy.AskKind.RETRY
+                        : AskRecoveryPolicy.AskKind.SEND,
+                askAnswers(data, submitted.requested), true).complete;
+    }
+
     private void resetAskTracking() {
-        if (!askRecovery.unresolved() || acting || quitting) return;
+        if (!askRecovery.unresolved() || isBusy() || quitting) return;
         askRecovery.resetLocal();
+        retainedUncertainAsk = null;
+        retainedUncertainToken = retainedUncertainOwner = 0;
         pendingAsk = null;
+        pendingAskToken = 0;
+        draftSendToken = 0;
+        ASK_MARKER_OWNER.reset();
         getPreferences(MODE_PRIVATE).edit()
-                .putBoolean(PREF_UNRESOLVED_ASK, false).apply();
+                .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE).apply();
         clearLatestRequest();
         answerStarts.clear();
         answerDurations.clear();
@@ -2753,6 +3147,38 @@ public final class MainActivity extends Activity {
                     android.provider.Settings.Global.BOOT_COUNT, -1);
         } catch (RuntimeException ignored) {
             return -1;
+        }
+    }
+
+    private long packageUpdatedAtMs() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+        } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException unavailable) {
+            return 0;
+        }
+    }
+
+    private void restoreSavedAttempt(SharedPreferences preferences) {
+        if (!preferences.getBoolean(PREF_UNRESOLVED_ASK, false)) {
+            pendingAsk = null;
+            askRecovery.syncUnknownMarker(false);
+            return;
+        }
+        try {
+            AskRecoveryRecord record = AskRecoveryRecord.decode(
+                    preferences.getString(PREF_ASK_BASELINE, null));
+            if (!record.matchesInstallation(packageUpdatedAtMs())) {
+                throw new IOException("Recovery baseline predates this installation");
+            }
+            pendingAsk = PendingAsk.fromRecord(record, bootCount());
+            pendingAskToken = 0;
+            askRecovery.markUncertain(pendingAsk.attempt);
+            retainedUncertainAsk = pendingAsk;
+            retainedUncertainToken = 0;
+            retainedUncertainOwner = ASK_MARKER_OWNER.admitted();
+        } catch (IOException | JSONException | RuntimeException invalid) {
+            pendingAsk = null;
+            askRecovery.restoreUnknownUncertain();
         }
     }
 
@@ -3094,11 +3520,11 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void renderAnswers() {
+    private void renderAnswers(boolean preservePosition) {
         if (snapshot == null) return;
         JSONObject gpu = snapshot.optJSONObject("gpu");
         if (snapshot.optJSONObject("phone") == null || gpu == null) return;
-        PageAnchor snapshotAnchor = capturePageAnchor();
+        PageScrollAnchor.Position snapshotAnchor = preservePosition ? capturePageAnchor() : null;
         for (String pane : paneOrder) {
             JSONObject view = paneOf(snapshot, pane);
             PaneViews article = paneViews.get(pane);
@@ -3114,21 +3540,7 @@ public final class MainActivity extends Activity {
         }
         updateSummary();
         updateCompactLaneStatus();
-        restorePageAnchor(snapshotAnchor);
-    }
-
-    private static final class PageAnchor {
-        final int scrollY;
-        final int index;
-        final int anchorTop;
-        final int[] tops;
-
-        PageAnchor(int scrollY, int index, int anchorTop, int[] tops) {
-            this.scrollY = scrollY;
-            this.index = index;
-            this.anchorTop = anchorTop;
-            this.tops = tops;
-        }
+        restorePageAnchor(snapshotAnchor, false);
     }
 
     private int yInScrollContent(View view) {
@@ -3142,51 +3554,85 @@ public final class MainActivity extends Activity {
         return y;
     }
 
-    private int[] pageCardEdges(boolean bottoms) {
-        java.util.ArrayList<View> cards = new java.util.ArrayList<>();
+    private void scheduleDeviceBandSettle() {
+        resultsScroll.removeCallbacks(settleDeviceBand);
+        resultsScroll.postDelayed(settleDeviceBand, BAND_SETTLE_DELAY_MS);
+    }
+
+    private void clearDeviceBand() {
+        View content = resultsScroll.getChildAt(0);
+        if (!pageReader.settles() || !allowPageAnchorRestore()
+                || deviceBand == null || deviceBand.getParent() != content) return;
+        int current = resultsScroll.getScrollY();
+        int max = ScrollPolicy.maxScroll(content.getHeight(), resultsScroll.getHeight(),
+                resultsScroll.getPaddingTop(), resultsScroll.getPaddingBottom());
+        int bandBottom = yInScrollContent(deviceBand) + deviceBand.getHeight();
+        int next = PageScrollAnchor.clearOfBand(current, bandBottom, max);
+        if (next != current) resultsScroll.scrollTo(0, next);
+    }
+
+    private List<View> pageCards() {
+        List<View> cards = new ArrayList<>();
         for (String pane : paneOrder) {
             PaneViews article = paneViews.get(pane);
             if (article != null && article.card.getParent() != null) cards.add(article.card);
         }
         if (timingCard != null && timingCard.getParent() != null) cards.add(timingCard);
-        if (notesCard != null && notesCard.getParent() != null) cards.add(notesCard);
-        if (summaryCard != null && summaryCard.getParent() != null) cards.add(summaryCard);
         cards.sort((left, right) -> Integer.compare(yInScrollContent(left), yInScrollContent(right)));
-        int[] edges = new int[cards.size()];
-        for (int i = 0; i < cards.size(); i++) {
-            View card = cards.get(i);
-            int top = yInScrollContent(card);
-            edges[i] = bottoms ? top + card.getHeight() : top;
+        return cards;
+    }
+
+    private String pageCardKey(View card) {
+        for (Map.Entry<String, PaneViews> entry : paneViews.entrySet()) {
+            if (entry.getValue().card == card) return entry.getKey();
         }
-        return edges;
+        return card == timingCard ? TIMING_CARD_KEY : null;
     }
 
-    private PageAnchor capturePageAnchor() {
+    private View pageCard(String key) {
+        PaneViews article = paneViews.get(key);
+        return article != null ? article.card : TIMING_CARD_KEY.equals(key) ? timingCard : null;
+    }
+
+    private PageScrollAnchor.Position capturePageAnchor() {
         if (resultsScroll == null) return null;
-        int[] bottoms = pageCardEdges(true);
-        int[] tops = pageCardEdges(false);
+        List<View> cards = pageCards();
+        if (cards.isEmpty()) return null;
+        int[] bottoms = new int[cards.size()];
+        for (int i = 0; i < bottoms.length; i++) {
+            bottoms[i] = yInScrollContent(cards.get(i)) + cards.get(i).getHeight();
+        }
         int scrollY = resultsScroll.getScrollY();
-        int index = PageScrollAnchor.pickAnchorIndex(scrollY, bottoms);
-        int anchorTop = (index >= 0 && index < tops.length) ? tops[index] : 0;
-        return new PageAnchor(scrollY, index, anchorTop, tops);
+        View card = cards.get(PageScrollAnchor.pickAnchorIndex(scrollY, bottoms));
+        return new PageScrollAnchor.Position(pageCardKey(card), scrollY,
+                yInScrollContent(card), card.getHeight());
     }
 
-    private void restorePageAnchor(PageAnchor anchor) {
+    private boolean allowPageAnchorRestore() {
+        return CoverScreenPolicy.allowPageAnchorRestore(
+                coverMode, !coverCancelledAnswerId.isEmpty(),
+                coverDockInResults() && findDockAccessibilityFocus(bottomDock) != null);
+    }
+
+    private void restorePageAnchor(PageScrollAnchor.Position anchor, boolean reflow) {
+        int restore = pageReader.nextRestore();
         if (anchor == null || resultsScroll == null) return;
+        PageScrollAnchor.Restore position = new PageScrollAnchor.Restore(anchor.scrollY(), false);
+        pageRestore = position;
         Runnable apply = () -> {
-            int[] newTops = pageCardEdges(false);
-            if (newTops.length == 0) return;
-            int newTop = anchor.index < newTops.length ? newTops[anchor.index] : newTops[0];
-            View content = resultsScroll.getChildCount() > 0 ? resultsScroll.getChildAt(0) : null;
-            int contentHeight = content == null ? 0 : content.getHeight();
-            int max = ScrollPolicy.maxScroll(contentHeight, resultsScroll.getHeight(),
+            if (pageReader.superseded(restore) || !allowPageAnchorRestore()) return;
+            int current = resultsScroll.getScrollY();
+            View card = anchor.resolve(this::pageCard);
+            if (card == null || card.getParent() == null) return;
+            View content = resultsScroll.getChildAt(0);
+            int max = ScrollPolicy.maxScroll(content.getHeight(), resultsScroll.getHeight(),
                     resultsScroll.getPaddingTop(), resultsScroll.getPaddingBottom());
-            int next = PageScrollAnchor.adjust(anchor.scrollY, anchor.anchorTop, newTop, max);
-            boolean headlineShown = question != null && question.getVisibility() == View.VISIBLE
-                    && !TextUtils.isEmpty(question.getText());
-            int headlineTop = headlineShown ? yInScrollContent(question) : 0;
-            next = CoverScreenPolicy.keepHeadlineVisible(next, headlineTop, coverMode, headlineShown);
-            if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
+            int bandBottom = deviceBand == null || deviceBand.getParent() != content ? 0
+                    : yInScrollContent(deviceBand) + deviceBand.getHeight();
+            int next = pageReader.target(anchor, yInScrollContent(card), card.getHeight(),
+                    max, bandBottom, reflow);
+            next = position.next(current, next, 0, false, false);
+            if (next != PageScrollAnchor.Restore.SKIP && next != current) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
         };
         resultsScroll.post(apply);
@@ -3282,7 +3728,7 @@ public final class MainActivity extends Activity {
             String expectedId = latestRequestIds.get(paneName);
             if (expectedId == null || answer == null) {
                 int message = missingIdExpired(paneName)
-                        ? R.string.answer_id_missing : extra
+                        ? missingAnswerMessage(Collections.singletonList(paneName)) : extra
                         ? R.string.waiting_turn : R.string.thinking;
                 String answerState = answer == null ? "waiting" : answer.optString("state");
                 boolean pcPaused = !missingIdExpired(paneName)
@@ -3725,11 +4171,6 @@ public final class MainActivity extends Activity {
             deviceLink.setLayoutParams(linkParams);
             deviceComputer.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            for (TextView label : new TextView[]{devicePhoneKicker, devicePhoneName,
-                    deviceComputerKicker, deviceComputerName, deviceLink}) {
-                label.setSingleLine(true);
-                label.setEllipsize(TextUtils.TruncateAt.END);
-            }
         }
         devicePhoneKicker.setVisibility(coverMode ? View.GONE : View.VISIBLE);
         deviceComputerKicker.setVisibility(coverMode ? View.GONE : View.VISIBLE);
@@ -3751,7 +4192,7 @@ public final class MainActivity extends Activity {
         if (name.isEmpty()) name = ComputerWords.title(ComputerWords.current());
         boolean errorState = offline || pc != null && "error".equals(pc.optString("state"));
         deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected,
-                pausedAfterFreshSnapshot, errorState);
+                hasVisibleStreamingPcAnswer(), pausedAfterFreshSnapshot, errorState);
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
@@ -3770,9 +4211,19 @@ public final class MainActivity extends Activity {
         deviceComputerKicker.setTextColor(parseHex(palette.label()));
         devicePhoneName.setTextColor(parseHex(palette.ink()));
         deviceComputerName.setTextColor(parseHex(palette.ink()));
-        deviceLink.setTextColor(parseHex(deviceLinkState == DeviceLayoutPolicy.LinkState.CONNECTED
-                ? palette.ok() : deviceLinkState == DeviceLayoutPolicy.LinkState.ERROR
-                ? palette.error() : palette.ink()));
+        deviceLink.setTextColor(parseHex(DeviceLayoutPolicy.linkColor(deviceLinkState, palette)));
+    }
+
+    private boolean hasVisibleStreamingPcAnswer() {
+        if (snapshot == null) return false;
+        List<String> shown = shownPanes();
+        Map<String, Boolean> displayed = new HashMap<>();
+        for (String pane : shown) {
+            if (PaneKeys.pc(pane)) {
+                displayed.put(pane, answerShown(pane, answerOf(snapshot, pane)));
+            }
+        }
+        return ShownLanes.streaming(shown, answerField(snapshot, shown, "state"), displayed);
     }
 
     private AnswerOutcome.Result currentAnswerOutcome() {
@@ -3871,7 +4322,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Ink while cool or warm, red while hot; hidden for an unknown status. */
+    /** Ink while cool or warm, an inverted ink chip while hot; hidden for an unknown status. */
     private void showHeat(int status) {
         heatStatus = status;
         if (heatMeter == null) return;
@@ -3884,7 +4335,9 @@ public final class MainActivity extends Activity {
         typography.body(heatMeter, typography.bodySp());
         String word = getString(HeatMeter.word(status));
         setIfChanged(heatMeter, getString(HeatMeter.label(compactHeat), word));
-        heatMeter.setTextColor(parseHex(palette.colorForTone(HeatMeter.tone(status))));
+        String chip = HeatMeter.chipColor(status, palette);
+        heatMeter.setTextColor(parseHex(HeatMeter.textColor(status, palette)));
+        heatMeter.setBackgroundColor(chip == null ? Color.TRANSPARENT : parseHex(chip));
         heatMeter.setContentDescription(getString(R.string.heat_description, word));
         heatMeter.setVisibility(View.VISIBLE);
         if (coverMode) applyCoverSpacePolicy();
@@ -4057,7 +4510,7 @@ public final class MainActivity extends Activity {
         applyTone(dialog.findViewById(R.id.info_pairing));
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
         forgetPc.setVisibility(rows.canForget ? View.VISIBLE : View.GONE);
-        forgetPc.setEnabled(rows.canForget && !acting);
+        forgetPc.setEnabled(rows.canForget && !isBusy());
     }
 
     /** Keep the plain timing text for History and update the aligned two-column list. */
@@ -4203,14 +4656,38 @@ public final class MainActivity extends Activity {
         return bar;
     }
 
-    private void setSummaryReport(String report) {
-        paintSummaryReport(summaryText, report);
-        paintSummaryReport(fullSummaryText, report);
+    private int[] summaryLineBottoms(Layout layout) {
+        int[] lineBottoms = new int[layout.getLineCount()];
+        for (int i = 0; i < lineBottoms.length; i++) {
+            lineBottoms[i] = summaryText.getTotalPaddingTop() + layout.getLineBottom(i);
+        }
+        return lineBottoms;
     }
 
-    private void paintSummaryReport(TextView view, String report) {
+    private void countSummaryLinesBelow(int[] lineBottoms, int viewBottomPx) {
+        int hidden = NotesSheet.summaryLinesBelow(lineBottoms, viewBottomPx);
+        if (hidden == summaryHiddenLines) return;
+        summaryHiddenLines = hidden;
+        summaryHeading.post(() -> setSummaryHeadingCue(summaryExpanded));
+    }
+
+    private void setSummaryReport(String report) {
+        summaryReport = report;
+        fitSummaryRows();
+        paintSummaryReport(fullSummaryText, report, ErrorCopy.lineRanges(report));
+    }
+
+    /** One dock row per report line where it fits; a longer line breaks between its values. */
+    private void fitSummaryRows() {
+        int width = summaryText.getWidth() - summaryText.getTotalPaddingLeft()
+                - summaryText.getTotalPaddingRight();
+        NewspaperSummary.Dock dock = NewspaperSummary.dockReport(summaryReport,
+                width <= 0 ? Float.MAX_VALUE : width, summaryText.getPaint()::measureText);
+        paintSummaryReport(summaryText, dock.text, dock.ranges);
+    }
+
+    private void paintSummaryReport(TextView view, String text, List<ErrorCopy.Range> ranges) {
         if (view == null) return;
-        String text = report == null ? "" : report;
         int ink = themeColor(R.color.newspaper_ink);
         int error = parseHex(palette.error());
         int bodySp = typography.bodySp();
@@ -4221,7 +4698,7 @@ public final class MainActivity extends Activity {
             styled.setSpan(new ForegroundColorSpan(ink), 0, styled.length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        for (ErrorCopy.Range range : ErrorCopy.lineRanges(text)) {
+        for (ErrorCopy.Range range : ranges) {
             if (!range.error) continue;
             styled.setSpan(new ForegroundColorSpan(error), range.start, range.end,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -4231,7 +4708,7 @@ public final class MainActivity extends Activity {
         summaryPaints.put(view, new SummaryPaintPolicy.Paint(text, ink, error, bodySp));
     }
 
-    /** The pinned preview can clip a five-model report; this page shows every line. */
+    /** The pinned preview scrolls past its whole lines; this page shows the full report. */
     private void showSummaryPage() {
         if (summaryDialog != null && summaryDialog.isShowing()) return;
         if (isFinishing() || isDestroyed()) return;
@@ -4254,7 +4731,7 @@ public final class MainActivity extends Activity {
         scroll.addView(fullSummaryText);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        paintSummaryReport(fullSummaryText, summaryText == null ? "" : summaryText.getText().toString());
+        paintSummaryReport(fullSummaryText, summaryReport, ErrorCopy.lineRanges(summaryReport));
         showFullPage(dialog, root);
         applyPaletteToDialog(dialog);
         syncWorkingAnimation();
@@ -4556,13 +5033,13 @@ public final class MainActivity extends Activity {
         if (!workingAnimator.isRunning()) workingAnimator.start();
     }
 
-    private void setQuestionHeadline(TextView view, String fullText) {
-        if (view == null) return;
+    private boolean setQuestionHeadline(TextView view, String fullText) {
+        if (view == null) return false;
         String prefix = getString(R.string.you_asked, "");
         String formatted = QuestionHeadline.formatHeadline(fullText, prefix);
         if (formatted.contentEquals(view.getText()) && view.getText() instanceof Spanned) {
             applyQuestionLayout(view);
-            return;
+            return false;
         }
         SpannableStringBuilder styled = new SpannableStringBuilder(formatted);
         int prefixEnd = QuestionHeadline.prefixLength(formatted, prefix);
@@ -4575,7 +5052,7 @@ public final class MainActivity extends Activity {
         view.setTextColor(themeColor(R.color.newspaper_ink));
         view.setText(styled);
         applyQuestionLayout(view);
-        keepCoverHeadlineOnScreen();
+        return true;
     }
 
     private int questionSizeSp() {
@@ -4678,13 +5155,19 @@ public final class MainActivity extends Activity {
         return Math.max(1, layout.getLineCount());
     }
 
-    private void keepCoverHeadlineOnScreen() {
-        if (!coverMode || resultsScroll == null || question == null) return;
-        if (question.getVisibility() != View.VISIBLE || TextUtils.isEmpty(question.getText())) return;
+    private void revealCoverQuestion() {
+        if (!coverMode || resultsScroll == null) return;
+        String requestedHeadline = latestQuestion;
+        int scheduledScrollY = resultsScroll.getScrollY();
         resultsScroll.post(() -> {
+            if (!visible || quitting || !requestedHeadline.equals(latestQuestion)
+                    || resultsScroll.getScrollY() != scheduledScrollY
+                    || dockFocusRestorePending || findDockAccessibilityFocus(bottomDock) != null
+                    || question.getVisibility() != View.VISIBLE
+                    || !coverCancelledAnswerId.isEmpty()) return;
             int top = Math.max(0, yInScrollContent(question));
             int next = CoverScreenPolicy.keepHeadlineVisible(
-                    resultsScroll.getScrollY(), top, true, true);
+                    resultsScroll.getScrollY(), 0, top, true, true);
             if (next != resultsScroll.getScrollY()) resultsScroll.scrollTo(0, next);
             setHeaderCollapse(resultsScroll.getScrollY());
         });
@@ -4692,7 +5175,9 @@ public final class MainActivity extends Activity {
 
     private void syncErrorVisibility() {
         if (error == null) return;
-        error.setVisibility(TextUtils.isEmpty(error.getText()) ? View.GONE : View.VISIBLE);
+        boolean shownInRecovery = resetAskCopy != null && resetAskCopy.getVisibility() == View.VISIBLE
+                && getString(R.string.answer_ack_uncertain).contentEquals(error.getText());
+        error.setVisibility(TextUtils.isEmpty(error.getText()) || shownInRecovery ? View.GONE : View.VISIBLE);
     }
 
     private void setMainStatus(String text) {
@@ -4776,31 +5261,34 @@ public final class MainActivity extends Activity {
         boolean running = composerStop();
         boolean waitingForId = awaitingAnswerId();
         boolean canAsk = anyReadyPane();
-        send.setVisibility(offline || running ? View.GONE : View.VISIBLE);
+        boolean ambiguous = askRecovery.unresolved();
+        send.setVisibility(offline || running || ambiguous ? View.GONE : View.VISIBLE);
         stop.setVisibility(!offline && running ? View.VISIBLE : View.GONE);
         reconnect.setVisibility(offline ? View.VISIBLE : View.GONE);
-        send.setEnabled(reachable && !acting && !quitting && !running && !waitingForId
-                && !pairingPending && canAsk);
-        stop.setEnabled(reachable && !acting && !quitting && running);
-        reconnect.setEnabled(offline && !polling && !acting);
-        boolean ambiguous = askRecovery.unresolved();
+        send.setEnabled(reachable && !isBusy() && !quitting && !running && !waitingForId
+                && !ambiguous && !pairingPending && canAsk);
+        stop.setEnabled(reachable && !isBusy() && !quitting && running);
+        reconnect.setEnabled(offline && !polling && !isBusy());
         resetAsk.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
         resetAskCopy.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
-        resetAsk.setEnabled(ambiguous && !acting && !quitting);
+        resetAsk.setEnabled(ambiguous && !isBusy() && !quitting);
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
         boolean pairingPending = link != null && link.optJSONObject("pending") != null;
         boolean validPairing = pairingPending && !pairingTimedOut
                 && rejectedPairingCode.isEmpty() && pairingCode != null
                 && PairingPrompt.validCode(pairingCode.getText().toString());
-        allow.setEnabled(reachable && !acting && !quitting && validPairing);
-        deny.setEnabled(reachable && !acting && !quitting && validPairing);
-        reopen.setEnabled(reachable && !acting && !quitting);
+        allow.setEnabled(reachable && !isBusy() && !quitting && validPairing);
+        deny.setEnabled(reachable && !isBusy() && !quitting && validPairing);
+        reopen.setEnabled(reachable && !isBusy() && !quitting);
         boolean retryable = false;
         boolean retryReady = false;
+        List<String> failed = new ArrayList<>();
         for (String pane : paneNames(snapshot)) {
-            if (!laneSelection.isOn(paneNames(snapshot), readyPanes(snapshot), pane)) continue;
+            if (retryablePane(pane, answerOf(snapshot, pane))) failed.add(pane);
+        }
+        for (String pane : RetryControls.pageRetryLanes(
+                laneSelection.selected(paneNames(snapshot), readyPanes(snapshot)), failed)) {
             JSONObject view = paneOf(snapshot, pane);
-            if (!retryablePane(pane, answerOf(snapshot, pane))) continue;
             retryable = true;
             if (PaneKeys.pc(pane) ? !Boolean.FALSE.equals(cableConnected)
                     && ("gpu".equals(pane) ? gpuCanQueue(view)
@@ -4808,14 +5296,14 @@ public final class MainActivity extends Activity {
                     : view != null && view.optBoolean("ready")) retryReady = true;
         }
         retry.setVisibility(retryable ? View.VISIBLE : View.GONE);
-        retry.setEnabled(reachable && !acting && !quitting && !running && retryReady);
+        retry.setEnabled(reachable && !isBusy() && !quitting && !running && retryReady);
         styleErrorButton(retry, retryable);
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
             Button laneRetry = entry.getValue();
             laneRetry.setEnabled(laneRetry.getVisibility() == View.VISIBLE
                     && RetryControls.laneEnabled(entry.getKey(), cableConnected,
                     Boolean.TRUE.equals(laneRetryReady.get(entry.getKey())),
-                    reachable, acting, quitting));
+                    reachable, isBusy(), quitting));
         }
         applyComposerState();
         applyErrorView();
@@ -4857,8 +5345,8 @@ public final class MainActivity extends Activity {
     }
 
     private boolean sendQuestion(String text, boolean failedOnly) {
-        if (snapshot == null || !reachable || acting || quitting || pairingPending
-                || awaitingAnswerId()) return false;
+        if (snapshot == null || !reachable || isBusy() || quitting || pairingPending
+                || askRecovery.unresolved() || awaitingAnswerId()) return false;
         if (text.isEmpty()) {
             error.setText(R.string.enter_question);
             return false;
@@ -4891,11 +5379,18 @@ public final class MainActivity extends Activity {
         try {
             body.put("question", text);
             body.put("panes", panes);
+            int requestVersion = snapshot.optInt("request_id_version", 0);
+            if (requestVersion == 1 || requestVersion == 2) {
+                body.put("request_id", UUID.randomUUID().toString().replace("-", ""));
+                String epoch = snapshot.optString("request_id_epoch", "");
+                if (requestVersion == 2 && epoch.matches("[0-9a-f]{32}")) {
+                    body.put("request_id_epoch", epoch);
+                }
+            }
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }
-        sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly);
-        return true;
+        return sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly);
     }
 
 
@@ -4919,7 +5414,7 @@ public final class MainActivity extends Activity {
         button.setOnClickListener(view -> retryLane(pane, false));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(8);
+        params.topMargin = dp(CoverScreenPolicy.RETRY_TOP_MARGIN_DP);
         // Keep the action next to its state on every card. A long answer must not bury Retry.
         card.addView(button, LaneCardLayout.retryInsertIndex(
                 card.indexOfChild(stateRow), card.getChildCount()), params);
@@ -4933,6 +5428,7 @@ public final class MainActivity extends Activity {
         Map<String, Boolean> ready = readyPanes(data);
         String autoPane = null;
         String autoQuestion = "";
+        String cancelledCoverAnswer = "";
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
             String pane = entry.getKey();
             Button button = entry.getValue();
@@ -4959,13 +5455,21 @@ public final class MainActivity extends Activity {
                 button.setVisibility(View.GONE);
                 continue;
             }
+            if (coverMode && mountedPanes.contains(pane)
+                    && verdict.status == LaneHealth.Status.CANCELLED) {
+                cancelledCoverAnswer = id;
+                if (!id.equals(coverCancelledAnswerId)) {
+                    pendingCoverRetryReveal = button;
+                    pendingCoverRetryScrollY = resultsScroll.getScrollY();
+                }
+            }
             button.setVisibility(View.VISIBLE);
             setIfChanged(button, getString(verdict.garbled ? R.string.answer_garbled
                     : verdict.status == LaneHealth.Status.STUCK
                     ? R.string.lane_retry_stuck : R.string.lane_retry));
             styleLaneRetry(button, verdict);
             boolean enabled = RetryControls.laneEnabled(pane, cableConnected, laneReady,
-                    reachable, acting, quitting);
+                    reachable, isBusy(), quitting);
             button.setEnabled(enabled);
             if (verdict.autoRetryDue && enabled && autoPane == null
                     && !FollowUpPolicy.bareFollowUp(FollowUpPolicy.originalQuestion(
@@ -4974,7 +5478,17 @@ public final class MainActivity extends Activity {
                 autoQuestion = question;
             }
         }
-        if (autoPane != null && !acting && visible) {
+        boolean cancelledAnswerChanged = !cancelledCoverAnswer.equals(coverCancelledAnswerId);
+        coverCancelledAnswerId = cancelledCoverAnswer;
+        if (cancelledAnswerChanged) {
+            coverDockFitDirty = true;
+            screen.requestLayout();
+        }
+        if (coverMode && !coverDockFitDirty
+                && updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())) {
+            applyResultsContentPadding();
+        }
+        if (autoPane != null && !isBusy() && visible) {
             laneHealth.markAutoRetried(autoPane, autoQuestion);
             retryLane(autoPane, true);
         }
@@ -4985,7 +5499,7 @@ public final class MainActivity extends Activity {
      * longer the lane's latest, so a double tap or a replayed request cannot cancel a fresh answer.
      */
     private void retryLane(String pane, boolean automatic) {
-        if (snapshot == null || !reachable || acting || quitting) return;
+        if (snapshot == null || !reachable || isBusy() || quitting) return;
         JSONObject answer = answerOf(snapshot, pane);
         if (answer == null || answer.optString("id").isEmpty()) return;
         String oldId = answer.optString("id");
@@ -5047,7 +5561,7 @@ public final class MainActivity extends Activity {
     }
 
     private void stopAnswers() {
-        if (snapshot == null || !reachable || acting || quitting) return;
+        if (snapshot == null || !reachable || isBusy() || quitting) return;
         List<String> seenIds = openAnswerIds(snapshot);
         Map<String, String> seenStates = openAnswerStates(snapshot);
         stopWaitingForId = false;
@@ -5462,9 +5976,14 @@ public final class MainActivity extends Activity {
         return body;
     }
 
-    private void sendAction(JSONObject body, String sentQuestion, long startedAtMs,
+    private boolean sendAction(JSONObject body, String sentQuestion, long startedAtMs,
                             boolean retrying) {
-        if (!visible || !reachable || acting || quitting) return;
+        return sendAction(body, sentQuestion, startedAtMs, retrying, null);
+    }
+
+    private boolean sendAction(JSONObject body, String sentQuestion, long startedAtMs,
+                               boolean retrying, JSONObject retryChecked) {
+        if (!visible || !reachable || isBusy() || quitting) return false;
         stopWaitingForId = false;
         String draftAtSubmission = sentQuestion != null && !retrying
                 ? prompt.getText().toString() : null;
@@ -5474,7 +5993,7 @@ public final class MainActivity extends Activity {
         boolean needsReconcile = sentQuestion != null && askRecovery.unresolved();
         Map<String, String> retryIds = new HashMap<>();
         Map<String, String> retryStates = new HashMap<>();
-        if (retrying && !needsReconcile && snapshot != null) {
+        if (retrying && !needsReconcile && retryChecked == null && snapshot != null) {
             JSONArray panes = body.optJSONArray("panes");
             for (int index = 0; panes != null && index < panes.length(); index++) {
                 String pane = panes.optString(index);
@@ -5483,16 +6002,100 @@ public final class MainActivity extends Activity {
                 retryStates.put(pane, answer == null ? "" : answer.optString("state"));
             }
         }
+        if (retrying && !needsReconcile && retryChecked == null) {
+            acting = true;
+            handler.removeCallbacks(poll);
+            setMainStatus(getString(R.string.thinking));
+            updateButtons();
+            network.execute(() -> {
+                try {
+                    JSONObject checked = client.getSnapshot();
+                    handler.post(() -> {
+                        acting = false;
+                        if (!visible || quitting) return;
+                        if (retryChanged(checked, body.optJSONArray("panes"), sentQuestion,
+                                retryIds, retryStates)) {
+                            reachable = true;
+                            showSnapshot(checked);
+                            schedule(0);
+                        } else {
+                            if (!sendAction(body, sentQuestion, startedAtMs, true, checked)) {
+                                schedule(0);
+                            }
+                        }
+                    });
+                } catch (IOException | JSONException failure) {
+                    handler.post(() -> {
+                        acting = false;
+                        if (!visible || quitting) return;
+                        reachable = false;
+                        showOffline(failure);
+                        schedule(2000);
+                    });
+                }
+            });
+            return true;
+        }
+        final PendingAsk submitted = sentQuestion != null && !needsReconcile
+                ? new PendingAsk(retryChecked == null ? beforeAtTap : retryChecked,
+                        body.optJSONArray("panes"), sentQuestion, startedAtMs,
+                        submittedAtWallMs, retrying, draftAtSubmission, submittedRevision,
+                        body.optString("request_id", ""), body.optString("request_id_epoch", "")) : null;
+        long attemptOwner = 0;
+        if (sentQuestion != null && !needsReconcile) {
+            SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+            SendState.Marker marker = new SendState.Marker() {
+                @Override public boolean unresolved() {
+                    return preferences.getBoolean(PREF_UNRESOLVED_ASK, false);
+                }
+                @Override public boolean commitUnresolved() {
+                    try {
+                        String baseline = new AskRecoveryRecord(submitted.attempt,
+                                submitted.startedAtMs, submitted.submittedAtWallMs,
+                                bootCount(), submitted.retrying, packageUpdatedAtMs()).encode();
+                        return preferences.edit().putString(PREF_ASK_BASELINE, baseline)
+                                .putBoolean(PREF_UNRESOLVED_ASK, true).commit();
+                    } catch (IOException invalid) {
+                        return false;
+                    }
+                }
+                @Override public void clearUnresolved() {
+                    preferences.edit().putBoolean(PREF_UNRESOLVED_ASK, false)
+                            .remove(PREF_ASK_BASELINE).apply();
+                }
+            };
+            SendState.Decision admission = sendState.admit(marker, prompt.getText().toString());
+            if (admission != SendState.Decision.ADMITTED) {
+                if (admission == SendState.Decision.ALREADY_UNRESOLVED) {
+                    askRecovery.restoreUnknownUncertain();
+                    error.setText(R.string.answer_ack_uncertain);
+                } else {
+                    error.setText(R.string.compose_not_sent);
+                }
+                updateButtons();
+                return false;
+            }
+            attemptOwner = ASK_MARKER_OWNER.admitted();
+        }
         if (sentQuestion != null) {
             clearedDraftRevision = -1;
             clearedDraft = "";
         }
-        acting = true;
+        acting = sentQuestion == null || needsReconcile;
         handler.removeCallbacks(poll);
         setIfChanged(error, "");
         if (sentQuestion != null) setMainStatus(getString(needsReconcile
                 ? R.string.answer_ack_uncertain : R.string.thinking));
         updateButtons();
+        if (sentQuestion != null && !needsReconcile) {
+            long markerOwner = attemptOwner;
+            draftSendToken = SEND_LANE.submit(() -> SendOutcome.post(body, submitted, markerOwner));
+            retainedUncertainAsk = submitted;
+            retainedUncertainToken = draftSendToken;
+            retainedUncertainOwner = markerOwner;
+            updateButtons();
+            return true;
+        }
         network.execute(() -> {
             if (needsReconcile) {
                 try {
@@ -5518,102 +6121,23 @@ public final class MainActivity extends Activity {
                 }
                 return; // Both Send and Try again stop at this reconciliation boundary.
             }
-            JSONObject prePost = beforeAtTap;
-            if (retrying) {
-                try {
-                    JSONObject checked = client.getSnapshot();
-                    if (retryChanged(checked, body.optJSONArray("panes"), sentQuestion,
-                            retryIds, retryStates)) {
-                        handler.post(() -> {
-                            acting = false;
-                            if (!visible || quitting) return;
-                            reachable = true;
-                            showSnapshot(checked);
-                            schedule(0);
-                        });
-                        return;
-                    }
-                    prePost = checked;
-                } catch (IOException | JSONException failure) {
-                    handler.post(() -> {
-                        acting = false;
-                        if (!visible || quitting) return;
-                        reachable = false;
-                        showOffline(failure);
-                        schedule(2000);
-                    });
-                    return;
-                }
-            }
-            PendingAsk submitted = sentQuestion == null ? null : new PendingAsk(
-                    prePost, body.optJSONArray("panes"), sentQuestion, startedAtMs,
-                    submittedAtWallMs, retrying, draftAtSubmission, submittedRevision);
             try {
-                if (submitted != null && !getPreferences(MODE_PRIVATE).edit()
-                        .putBoolean(PREF_UNRESOLVED_ASK, true).commit()) {
-                    throw new IOException("Could not save Send state");
-                }
                 String name = body.optString("action");
                 JSONObject updated = AppControl.controlled(name)
                         ? postControl(name, AppControl.argument(name, body.optString("code"), ""),
-                                proof -> withProof(body, proof), prePost)
+                                proof -> withProof(body, proof), beforeAtTap)
                         : client.post(body);
                 handler.post(() -> {
                     acting = false;
-                    if (submitted != null) {
-                        pendingAsk = null;
-                        askRecovery.resolve();
-                        getPreferences(MODE_PRIVATE).edit()
-                                .putBoolean(PREF_UNRESOLVED_ASK, false).apply();
-                    }
-                    // Bind the new answer IDs even when folded or in the background, so the
-                    // answers this Send started are not shown as "Not asked this time" later.
-                    boolean bound = sentQuestion != null && !updated.optBoolean("locked");
-                    if (bound) {
-                        lastSubmittedQuestion = sentQuestion;
-                        rememberStarts(updated, body.optJSONArray("panes"), sentQuestion,
-                                startedAtMs, submittedAtWallMs, retrying, submitted.before,
-                                null);
-                        if (!isDestroyed()) clearDraftIfUntouched(draftAtSubmission, submittedRevision);
-                    }
                     if (!visible || quitting) return;
                     reachable = true;
                     showSnapshot(updated);
                     schedule(0);
                 });
             } catch (IOException | JSONException failure) {
-                JSONObject refreshed = null;
-                if (sentQuestion != null && !(failure instanceof AiClient.ApiException)) {
-                    try {
-                        refreshed = client.getSnapshot();
-                    } catch (IOException | JSONException ignored) {
-                        // The POST may still have reached the phone. Later polls can reconcile it.
-                    }
-                }
-                JSONObject reconciled = refreshed;
                 handler.post(() -> {
                     acting = false;
-                    boolean uncertain = sentQuestion != null
-                            && !(failure instanceof AiClient.ApiException);
-                    if (uncertain) {
-                        pendingAsk = submitted;
-                        askRecovery.markUncertain(submitted.attempt);
-                    } else if (submitted != null) {
-                        getPreferences(MODE_PRIVATE).edit()
-                                .putBoolean(PREF_UNRESOLVED_ASK, false).apply();
-                    }
                     if (!visible || quitting) return;
-                    if (uncertain) {
-                        if (reconciled != null) {
-                            reachable = true;
-                            showSnapshot(reconciled);
-                        } else {
-                            reachable = false;
-                            showOffline(failure);
-                        }
-                        schedule(0);
-                        return;
-                    }
                     boolean pairingDecision = "allow".equals(body.optString("action"))
                             || "deny".equals(body.optString("action"));
                     if (pairingDecision) {
@@ -5652,6 +6176,125 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+        return true;
+    }
+
+    private void onSendOutcome(long token, SendOutcome outcome, Throwable unexpected) {
+        if (!SEND_LANE.ready(token)) return;
+        if (outcome == null) {
+            if (retainedUncertainAsk != null && retainedUncertainToken == token
+                    && ASK_MARKER_OWNER.owns(retainedUncertainOwner)) {
+                pendingAsk = retainedUncertainAsk;
+                pendingAskToken = token;
+                askRecovery.markUncertain(pendingAsk.attempt);
+            } else {
+                restoreSavedAttempt(getPreferences(MODE_PRIVATE));
+            }
+            SEND_LANE.consume(token);
+            if (!visible || quitting) return;
+            if (askRecovery.unresolved()) error.setText(R.string.answer_ack_uncertain);
+            updateButtons();
+            schedule(0);
+            return;
+        }
+        if (!ASK_MARKER_OWNER.owns(outcome.markerOwner)) {
+            SEND_LANE.consume(token);
+            schedule(0);
+            return;
+        }
+        PendingAsk submitted = outcome.ask;
+        if (outcome.failure == null && (!usableAnswerSnapshot(outcome.updated)
+                || !confirmsIdentity(outcome.updated, submitted))) {
+            pendingAsk = submitted;
+            pendingAskToken = token;
+            retainedUncertainAsk = submitted;
+            retainedUncertainToken = token;
+            retainedUncertainOwner = outcome.markerOwner;
+            askRecovery.markUncertain(submitted.attempt);
+            SEND_LANE.consume(token);
+            if (!visible || quitting) return;
+            if (outcome.updated != null && (outcome.updated.optBoolean("locked")
+                    || usableAnswerSnapshot(outcome.updated))) {
+                showSnapshot(outcome.updated);
+            } else {
+                showOffline(new IOException("missing panes"));
+            }
+            schedule(2000);
+            return;
+        }
+        if (outcome.failure == null) {
+            retainedUncertainAsk = null;
+            retainedUncertainToken = retainedUncertainOwner = 0;
+            pendingAsk = null;
+            askRecovery.resolve();
+            // Bind the new answer IDs even when folded or in the background, so the
+            // answers this Send started are not shown as "Not asked this time" later.
+            if (!outcome.updated.optBoolean("locked")) {
+                String acceptedQuestion = acceptedQuestion(outcome.updated, submitted);
+                lastSubmittedQuestion = acceptedQuestion;
+                rememberStarts(outcome.updated, submitted.requested, acceptedQuestion,
+                        submitted.startedAtMs, submitted.submittedAtWallMs, submitted.retrying,
+                        submitted.before, null);
+                clearDraftIfUntouched(token, submitted.draft, submitted.draftRevision);
+            }
+            if (draftSendToken == token) draftSendToken = 0;
+            getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_UNRESOLVED_ASK, false)
+                    .remove(PREF_ASK_BASELINE).apply();
+            SEND_LANE.consume(token);
+            if (!visible || quitting) return;
+            reachable = true;
+            showSnapshot(outcome.updated);
+            schedule(0);
+            return;
+        }
+        if (confirmedNotStarted(outcome.failure, submitted)) {
+            retainedUncertainAsk = null;
+            retainedUncertainToken = retainedUncertainOwner = 0;
+            pendingAsk = null;
+            pendingAskToken = 0;
+            if (draftSendToken == token) draftSendToken = 0;
+            askRecovery.resolve();
+            getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_UNRESOLVED_ASK, false)
+                    .remove(PREF_ASK_BASELINE).apply();
+            SEND_LANE.consume(token);
+            if (!visible || quitting) return;
+            if (outcome.failure instanceof AiClient.NotDispatchedException) {
+                if (outcome.refreshed != null && usableAnswerSnapshot(outcome.refreshed)) {
+                    if (submitted.draftRevision == draftRevision) {
+                        sendState.rememberNotSent(prompt.getText().toString());
+                    }
+                    reachable = true;
+                    showSnapshot(outcome.refreshed);
+                    schedule(0);
+                } else {
+                    reachable = false;
+                    showOffline(outcome.failure);
+                    schedule(2000);
+                }
+                return;
+            }
+            error.setText(outcome.failure.getMessage());
+            renderStatus();
+            updateButtons();
+            schedule(2000);
+            return;
+        }
+        pendingAsk = submitted;
+        pendingAskToken = token;
+        retainedUncertainAsk = submitted;
+        retainedUncertainToken = token;
+        retainedUncertainOwner = outcome.markerOwner;
+        askRecovery.markUncertain(submitted.attempt);
+        SEND_LANE.consume(token);
+        if (!visible || quitting) return;
+        if (outcome.refreshed != null) {
+            reachable = true;
+            showSnapshot(outcome.refreshed);
+        } else {
+            reachable = false;
+            showOffline(outcome.failure);
+        }
+        schedule(0);
     }
 
     private static boolean retryChanged(JSONObject checked, JSONArray requested,
@@ -5673,9 +6316,9 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    private void clearDraftIfUntouched(String draft, long submittedRevision) {
-        if (draft == null) return;
-        if (submittedRevision != draftRevision || !draft.equals(prompt.getText().toString())) {
+    private void clearDraftIfUntouched(long token, String draft, long submittedRevision) {
+        if (!SendState.mayClearDraft(draftSendToken, token, draftRevision, submittedRevision,
+                draft, prompt.getText().toString())) {
             return;
         }
         prompt.setText(""); // an open editor mirrors the card field, so it clears too
@@ -5693,6 +6336,8 @@ public final class MainActivity extends Activity {
         questionStartedAtMs = startedAtMs;
         overallElapsedMs = -1;
         if (!retrying) {
+            revealCoverRun = true;
+            revealSubmittedQuestion = visible && !quitting;
             laneHealth.reset();
             laneRetryRebind.clear();
             latestRequestIds.clear();
@@ -5722,7 +6367,7 @@ public final class MainActivity extends Activity {
             if (!id.isEmpty() && !id.equals(previousId)
                     && (bindablePanes == null || bindablePanes.contains(pane))) {
                 latestRequestIds.put(pane, id);
-                answerStarts.put(id, startedAtMs);
+                if (startedAtMs > 0) answerStarts.put(id, startedAtMs);
             }
         }
         saveLatestRequest();
@@ -6201,8 +6846,9 @@ public final class MainActivity extends Activity {
         prompt.getGlobalVisibleRect(focusSource);
         focusEditor.setText(prompt.getText());
         focusEditor.setSelection(focusEditor.length());
-        focusErrorWanted = false;
-        focusError.setVisibility(View.GONE);
+        focusErrorWanted = sendState.notSent() && !askRecovery.unresolved();
+        if (focusErrorWanted) focusError.setText(R.string.compose_not_sent);
+        focusError.setVisibility(focusErrorWanted ? View.VISIBLE : View.GONE);
         focusImeVisible = false;
         focusLayer.setVisibility(View.VISIBLE);
         focusLayer.bringToFront();
@@ -6444,6 +7090,10 @@ public final class MainActivity extends Activity {
                 prompt != null && prompt.hasFocus(), pageImeVisible, hardKeyboard);
         int visibility = hidden ? View.INVISIBLE : View.VISIBLE;
         if (bottomDock.getVisibility() != visibility) bottomDock.setVisibility(visibility);
+        if (hidden && dockFocusRestorePending) {
+            dockFocusRestorePending = false;
+            dockFocusRestoreVersion++;
+        }
     }
 
     private void registerFocusBack() {
@@ -6687,6 +7337,8 @@ public final class MainActivity extends Activity {
             setIfChanged(modelSelectionNotice, getString(R.string.model_selection_next_question));
             updateModelSelectionRows();
             if (!displayPinned && snapshot != null) syncModelViews(snapshot);
+            showAskError();
+            renderAnswers(true);
             updateButtons();
         });
         row.addView(toggle, new LinearLayout.LayoutParams(dp(64), dp(48)));
@@ -6888,7 +7540,7 @@ public final class MainActivity extends Activity {
             if (backIssueDialog == dialog) backIssueDialog = null;
         });
         LinearLayout root = pageRoot();
-        root.addView(pageBar(getString(R.string.app_name), getString(R.string.history_back_to_today),
+        root.addView(pageBar(getString(R.string.app_name), getString(R.string.close),
                 view -> dialog.dismiss()));
         LinearLayout.LayoutParams lineParams = ruleLayoutParams();
         lineParams.topMargin = dp(Space.M);
@@ -7093,8 +7745,7 @@ public final class MainActivity extends Activity {
         });
         dialog.setContentView(R.layout.gpu_link_info);
         pcLabelStatic(dialog.getWindow().getDecorView(), new int[][]{
-                {R.id.info_forget_pc, R.string.forget_pc},
-                {R.id.info_replace_pc_steps, R.string.info_replace_pc_steps}});
+                {R.id.info_forget_pc, R.string.forget_pc}});
         pcLabelled(dialog.findViewById(R.id.info_pc_label_text), getString(R.string.pc));
         pcLabelled(dialog.findViewById(R.id.info_pc_id_label_text),
                 getString(R.string.info_pc_dynamic_id_label));
@@ -7114,7 +7765,7 @@ public final class MainActivity extends Activity {
         };
         for (int id : labels) typography.kicker(dialog.findViewById(id));
         int[] values = {
-                R.id.info_about, R.id.info_wireless_note, R.id.info_phone_model,
+                R.id.info_about, R.id.info_phone_model,
                 R.id.info_pc, R.id.info_pc_id, R.id.info_pc_status,
                 R.id.info_pairing, R.id.info_pairing_controls, R.id.info_replace_pc_steps,
                 R.id.info_app_version, R.id.info_local_service,
@@ -7194,7 +7845,7 @@ public final class MainActivity extends Activity {
         String label = ((TextView) info.findViewById(R.id.info_pc)).getText().toString();
         String fingerprint = PcFingerprint.normalized(
                 ((TextView) info.findViewById(R.id.info_pc_id)).getText().toString());
-        if (label.isEmpty() || acting || !info.isShowing()) return;
+        if (label.isEmpty() || isBusy() || !info.isShowing()) return;
         setIfChanged(info.findViewById(R.id.info_forget_error), "");
         filterObscuredPositive(showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                 .setTitle(pcWords(R.string.forget_pc_title))
@@ -7211,7 +7862,7 @@ public final class MainActivity extends Activity {
                             .setMessage(pcWords(R.string.forget_pc_second_message, label))
                             .setNegativeButton(R.string.cancel, null)
                             .setPositiveButton(pcWords(R.string.forget_pc_final), (second, confirmed) -> {
-                                if (acting) return;
+                                if (isBusy()) return;
                                 if (!sameTrustedPc(label, fingerprint)) {
                                     setIfChanged(info.findViewById(R.id.info_forget_error),
                                             pcWords(R.string.forget_pc_changed));
@@ -7230,7 +7881,7 @@ public final class MainActivity extends Activity {
     }
 
     private void postForget(Dialog info, String shownPcId) {
-        if (!visible || !reachable || acting || !info.isShowing()) return;
+        if (!visible || !reachable || isBusy() || !info.isShowing()) return;
         if (ForgetAction.body(shownPcId, null) == null) {
             setIfChanged(info.findViewById(R.id.info_forget_error),
                     pcWords(R.string.forget_pc_changed));
@@ -7440,7 +8091,7 @@ public final class MainActivity extends Activity {
                     themeColor(R.color.you_asked_label));
         }
         if (summaryText != null) {
-            setSummaryReport(summaryText.getText().toString());
+            setSummaryReport(summaryReport);
         }
         if (timingRows != null && timingText != null) {
             fillTimingRows(timingRows, timingText.getText().toString(), timingLanes);
@@ -7612,7 +8263,11 @@ public final class MainActivity extends Activity {
         if (question != null) applyQuestionLayout(question);
         if (notesTabLabel != null) typography.kicker(notesTabLabel);
         if (summaryHeading != null) typography.headline(summaryHeading, typography.headingSp());
-        if (summaryText != null) setSummaryReport(summaryText.getText().toString());
+        if (summaryText != null) {
+            // Rows are fitted with this paint, so it takes the new body type first.
+            typography.body(summaryText, typography.bodySp());
+            setSummaryReport(summaryReport);
+        }
         if (timingKicker != null) typography.kicker(timingKicker);
         if (timingCount != null) {
             typography.headline(timingCount, ELAPSED_DISPLAY_SP);
@@ -7811,7 +8466,7 @@ public final class MainActivity extends Activity {
 
     /** Reserve the Notes tab height plus the card gap at the bottom of the results. */
     private void applyResultsContentPadding() {
-        View content = findViewById(R.id.content);
+        View content = resultsContent;
         int notesH = 0;
         int summaryH = 0;
         if (notesDock != null && notesDock.getVisibility() == View.VISIBLE) {
@@ -7820,12 +8475,12 @@ public final class MainActivity extends Activity {
         }
         if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
                 && bottomDock != null && summaryCard.getParent() == bottomDock) {
-            summaryH = cappedSummaryHeight(summaryCard.getHeight());
+            summaryH = summaryReserveHeight(summaryCard.getHeight());
         }
         int bottom = NotesSheet.contentBottomPad(notesH, summaryH, collapsedDockReserve(),
                 dp(LaneCardLayout.CARD_GAP_DP));
         if (content != null) {
-            content.setPadding(dp(12), dp(4), dp(12), bottom);
+            content.setPadding(dp(12), dp(4), dp(12), coverDockInResults() ? 0 : bottom);
         }
         if (resultsScroll != null) {
             resultsScroll.setClipToPadding(true);
@@ -7835,27 +8490,173 @@ public final class MainActivity extends Activity {
         applyScreenBottomReserve();
     }
 
+    private boolean coverDockInResults() {
+        return coverMode && bottomDock != null && resultsContent != null
+                && bottomDock.getParent() == resultsContent;
+    }
+
+    private boolean coverRetryAboveDock() {
+        return !coverCancelledAnswerId.isEmpty() && coverRetryFitsAboveDock;
+    }
+
+    private void updateCoverDock(int available, int chrome, int laneMin, int retryHeight) {
+        if (bottomDock == null || summaryCard == null || summaryCard.getParent() != bottomDock) {
+            coverPinnedSummaryPx = -1;
+            coverRetryFitsAboveDock = false;
+            coverDockFitDirty = false;
+            return;
+        }
+        int previousCap = summaryCapPx();
+        int summaryHeight = CoverScreenPolicy.pinnedSummaryHeight(available, chrome, laneMin,
+                notesCollapsedH(), summaryMinPx(), dp(NotesSheet.SUMMARY_MAX_COVER_DP));
+        coverRetryFitsAboveDock = CoverScreenPolicy.retryFitsAboveDock(available, chrome,
+                notesCollapsedH(), summaryMinPx(), retryHeight);
+        coverDockFitDirty = false;
+        boolean pinChanged = coverPinnedSummaryPx != summaryHeight;
+        coverPinnedSummaryPx = summaryHeight;
+        boolean capChanged = previousCap != summaryCapPx();
+        boolean moved = updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH());
+        if (!pinChanged && !capChanged && !moved) return;
+        if (capChanged) summaryScroll.requestLayout();
+        applyResultsContentPadding();
+    }
+
+    private boolean updateCoverDockParent(boolean notesBodyVisible) {
+        // Keep the tab attached until its touch stream finishes.
+        if (!coverMode || bottomDock == null || movingNotesDock || notesSheetVelocity != null
+                || coverDockFitDirty
+                || (notesSpringCallback != null && notesSheetState == NotesSheet.State.COLLAPSED)) {
+            return false;
+        }
+        boolean inline = CoverScreenPolicy.inlineDock(coverPinnedSummaryPx,
+                notesSheetState != NotesSheet.State.COLLAPSED || notesBodyVisible,
+                coverRetryAboveDock());
+        ViewGroup parent = inline ? resultsContent : notesOverlayHost();
+        if (bottomDock.getParent() == parent) return false;
+        View focused = findDockAccessibilityFocus(bottomDock);
+        List<View> focusTargets = new ArrayList<>();
+        for (View view = focused; view != null && view != bottomDock;
+                view = (View) view.getParent()) {
+            focusTargets.add(view);
+            // Keep a readable target in the same section if its content disappears.
+            if (view == summaryCard) focusTargets.add(summaryHeading);
+            if (view == notesDock) focusTargets.add(notesTab);
+        }
+        movingNotesDock = true;
+        try {
+            detach(bottomDock);
+        } finally {
+            movingNotesDock = false;
+        }
+        if (inline) {
+            parent.addView(bottomDock, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            parent.addView(bottomDock, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM));
+            applyBottomDockInsets(insetLeft, insetRight, insetBottom);
+            bringNotesDockToFront();
+        }
+        if (!focusTargets.isEmpty() && bottomDock.isShown()) {
+            restoreDockAccessibilityFocus(focusTargets);
+        } else if (dockFocusRestorePending) {
+            dockFocusRestorePending = false;
+            dockFocusRestoreVersion++;
+        }
+        return true;
+    }
+
+    private static View findDockAccessibilityFocus(View view) {
+        if (view == null) return null;
+        if (view.isAccessibilityFocused()) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View focused = findDockAccessibilityFocus(group.getChildAt(i));
+                if (focused != null) return focused;
+            }
+        }
+        return null;
+    }
+
+    private boolean canRestoreDockAccessibilityFocus(View target) {
+        if (!target.isAttachedToWindow() || !target.isShown()
+                || !target.isImportantForAccessibility()) return false;
+        boolean inDock = false;
+        for (View view = target; view != null; ) {
+            if (view == bottomDock) inDock = true;
+            if (view.getWidth() == 0 || view.getHeight() == 0
+                    || view.getImportantForAccessibility()
+                    == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return false;
+            ViewParent parent = view.getParent();
+            view = parent instanceof View ? (View) parent : null;
+        }
+        return inDock;
+    }
+
+    private void restoreDockAccessibilityFocus(List<View> focusTargets) {
+        bottomDock.requestLayout();
+        dockFocusRestorePending = true;
+        int version = ++dockFocusRestoreVersion;
+        ViewTreeObserver observer = bottomDock.getViewTreeObserver();
+        observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (version != dockFocusRestoreVersion) {
+                    ViewTreeObserver current = bottomDock.getViewTreeObserver();
+                    if (current.isAlive()) current.removeOnPreDrawListener(this);
+                    return true;
+                }
+                if (!bottomDock.isLaidOut() || bottomDock.isLayoutRequested()) return true;
+                ViewTreeObserver current = bottomDock.getViewTreeObserver();
+                if (current.isAlive()) current.removeOnPreDrawListener(this);
+                for (View target : focusTargets) {
+                    if (!canRestoreDockAccessibilityFocus(target)) continue;
+                    Rect bounds = new Rect();
+                    target.getDrawingRect(bounds);
+                    target.requestRectangleOnScreen(bounds, true);
+                    if (!target.getLocalVisibleRect(bounds)) continue;
+                    if (target.performAccessibilityAction(
+                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)) break;
+                }
+                dockFocusRestorePending = false;
+                if (pendingCoverRetryReveal != null) {
+                    pendingCoverRetryScrollY = resultsScroll.getScrollY();
+                    resultsScroll.post(MainActivity.this::revealCoverRetry);
+                }
+                return true;
+            }
+        });
+    }
+
     /** Keep the Ask box and results above the collapsed Notes tab + Summary bar. */
     private int summaryCapPx() {
-        return dp(NotesSheet.summaryMaxDp(coverMode, landscapeLayout, summaryExpanded));
+        int maximum = dp(NotesSheet.summaryMaxDp(coverMode, landscapeLayout, summaryExpanded));
+        return coverMode ? CoverScreenPolicy.summaryCapPx(
+                coverPinnedSummaryPx, summaryMinPx(), maximum,
+                coverRetryAboveDock()) : maximum;
     }
 
     private int summaryMinPx() {
         return dp(NotesSheet.summaryMinDp(landscapeLayout));
     }
 
-    private int cappedSummaryHeight(int measured) {
+    private int summaryReserveHeight(int measured) {
         if (landscapeLayout) return summaryCapPx();
-        return NotesSheet.summaryHeight(measured, summaryMinPx(), summaryCapPx());
+        return Math.max(summaryMinPx(), measured);
     }
 
     private int collapsedDockReserve() {
         // A dock stepped aside while typing (INVISIBLE) keeps its reserve: the page never jumps.
         if (bottomDock == null || bottomDock.getVisibility() == View.GONE) return 0;
+        // A tight cover keeps the full results viewport even while open Notes overlays it.
+        if (coverMode && coverPinnedSummaryPx == 0) return 0;
+        if (coverMode && coverPinnedSummaryPx > 0) return notesCollapsedH() + coverPinnedSummaryPx;
         int summaryH = 0;
         if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
                 && summaryCard.getParent() == bottomDock) {
-            summaryH = cappedSummaryHeight(summaryCard.getHeight());
+            summaryH = summaryReserveHeight(summaryCard.getHeight());
         } else {
             summaryH = summaryMinPx();
         }
@@ -7871,7 +8672,9 @@ public final class MainActivity extends Activity {
 
     private void setSummaryHeadingCue(boolean expanded) {
         String title = getString(R.string.summary_label);
-        String cue = getString(expanded ? R.string.summary_cue_close : R.string.summary_cue_open);
+        String cue = (summaryHiddenLines > 0
+                ? getString(R.string.summary_cue_more, summaryHiddenLines) : "")
+                + getString(expanded ? R.string.summary_cue_close : R.string.summary_cue_open);
         SpannableStringBuilder heading = new SpannableStringBuilder(title + cue);
         heading.setSpan(new TypefaceSpan(typography.interMedium), title.length(), heading.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -7880,8 +8683,11 @@ public final class MainActivity extends Activity {
         heading.setSpan(new AbsoluteSizeSpan(cuePx, false), title.length(),
                 heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         summaryHeading.setText(heading);
-        summaryHeading.setContentDescription(getString(expanded
-                ? R.string.summary_close : R.string.summary_open));
+        String action = getString(expanded ? R.string.summary_close : R.string.summary_open);
+        summaryHeading.setContentDescription(summaryHiddenLines > 0
+                ? getResources().getQuantityString(R.plurals.summary_more_lines,
+                        summaryHiddenLines, action, summaryHiddenLines)
+                : action);
     }
 
     private void pinSummaryBar() {
@@ -7912,14 +8718,8 @@ public final class MainActivity extends Activity {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(NotesSheet.SUMMARY_WIDE_DP)));
                 summaryRow.addView(summaryHeading, new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-                detach(summaryText);
-                summaryScroll = new ScrollView(this);
-                summaryScroll.setVerticalScrollBarEnabled(true);
                 summaryScroll.setPadding(0, 0, dp(8), dp(8));
-                summaryScroll.addView(summaryText, new ScrollView.LayoutParams(
-                        ScrollView.LayoutParams.MATCH_PARENT,
-                        ScrollView.LayoutParams.WRAP_CONTENT));
-                summaryCard.addView(summaryScroll, new LinearLayout.LayoutParams(
+                summaryScroll.setLayoutParams(new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         0, 1f));
                 summaryHeading.setGravity(Gravity.CENTER_VERTICAL);
@@ -7945,13 +8745,24 @@ public final class MainActivity extends Activity {
                 notes.setAccessibilityTraversalAfter(notesTab.getId());
             }
             setSummaryHeadingCue(summaryExpanded);
-            summaryScroll.setVisibility(summaryExpanded ? View.VISIBLE : View.GONE);
         } else if (NotesSheet.summaryOpensFullPage(landscapeLayout)) {
             summaryCard.setClickable(true);
             summaryCard.setFocusable(false);
             // Keep the preview readable on its own after the open action.
             summaryCard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             summaryCard.setOnClickListener(view -> showSummaryPage());
+            // The body scroll takes touches, so a tap on a model line opens the report too.
+            summaryText.setOnClickListener(view -> showSummaryPage());
+            // TalkBack reads the lines; the heading stays the one open action.
+            summaryText.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(View host,
+                        AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClickable(false);
+                    info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+                }
+            });
             summaryHeading.setFocusable(true);
             summaryHeading.setMinimumHeight(dp(coverMode ? 0 : 48));
             summaryHeading.setGravity(Gravity.CENTER_VERTICAL);
@@ -7959,20 +8770,10 @@ public final class MainActivity extends Activity {
             summaryHeading.setAccessibilityDelegate(mastheadButtonRole());
             summaryHeading.setOnClickListener(view -> showSummaryPage());
         }
-        if (summaryText != null) {
-            if (landscapeLayout) {
-                summaryText.setMaxLines(Integer.MAX_VALUE);
-                summaryText.setEllipsize(null);
-            } else {
-                summaryText.setMaxLines(coverMode ? 3 : 8);
-                summaryText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                summaryText.setMaxHeight(summaryCapPx());
-            }
-        }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                summaryCapPx());
-        if (landscapeLayout && summaryCard.getParent() == bottomDock) {
+                landscapeLayout ? summaryCapPx() : LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (summaryCard.getParent() == bottomDock) {
             summaryCard.setLayoutParams(params);
         } else {
             detach(summaryCard);
@@ -7980,7 +8781,7 @@ public final class MainActivity extends Activity {
         }
         summaryCard.setVisibility(View.VISIBLE);
         applyDockVisibility();
-        bottomDock.bringToFront();
+        bringNotesDockToFront();
         applyResultsContentPadding();
     }
 
@@ -8065,7 +8866,13 @@ public final class MainActivity extends Activity {
             stage.addOnLayoutChangeListener((view, left, top, right, bottom,
                     oldLeft, oldTop, oldRight, oldBottom) -> {
                 if (notesSheetDragging) return;
-                if (notesSpringCallback != null) return;
+                if (notesSpringCallback != null) {
+                    if (bottom - top != oldBottom - oldTop) {
+                        notesSpringTarget = NotesSheet.height(notesSheetState,
+                                notesCollapsedH(), notesHalfH(), notesFullH());
+                    }
+                    return;
+                }
                 if (notesSheetAnimator != null && notesSheetAnimator.isRunning()) return;
                 if (bottom - top != oldBottom - oldTop) {
                     applyNotesSheetHeight(NotesSheet.height(notesSheetState,
@@ -8107,10 +8914,14 @@ public final class MainActivity extends Activity {
     }
 
     private GradientDrawable folderTabDrawable(boolean highlight) {
+        return folderTabDrawable(highlight, false);
+    }
+
+    private GradientDrawable folderTabDrawable(boolean highlight, boolean inkOutline) {
         GradientDrawable tab = new GradientDrawable();
         tab.setColor(themeColor(R.color.newspaper_paper));
         tab.setStroke(highlight ? dp(2) : cardStrokePx(),
-                parseHex(highlight ? palette.ink() : palette.stroke()));
+                parseHex(highlight || inkOutline ? palette.ink() : palette.stroke()));
         float radius = dp(10);
         tab.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
         return tab;
@@ -8159,11 +8970,19 @@ public final class MainActivity extends Activity {
         return findViewById(R.id.results_stage);
     }
 
+    private void bringNotesDockToFront() {
+        bottomDock.bringToFront();
+        if (coverNotesDropTarget != null && coverNotesDropTarget.isShown()) {
+            coverNotesDropTarget.bringToFront();
+        }
+    }
+
     private void applyBottomDockInsets(int left, int right, int bottom) {
-        if (bottomDock == null) return;
+        if (bottomDock == null || coverDockInResults()) return;
         ViewGroup.LayoutParams raw = bottomDock.getLayoutParams();
         if (!(raw instanceof ViewGroup.MarginLayoutParams)) return;
         ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) raw;
+        if (lp.leftMargin == left && lp.rightMargin == right && lp.bottomMargin == bottom) return;
         lp.leftMargin = left;
         lp.rightMargin = right;
         lp.bottomMargin = bottom;
@@ -8183,7 +9002,7 @@ public final class MainActivity extends Activity {
         int summaryH = 0;
         if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
                 && bottomDock != null && summaryCard.getParent() == bottomDock) {
-            summaryH = cappedSummaryHeight(summaryCard.getHeight());
+            summaryH = summaryReserveHeight(summaryCard.getHeight());
         } else {
             summaryH = summaryMinPx();
         }
@@ -8206,6 +9025,9 @@ public final class MainActivity extends Activity {
     private void applyNotesSheetHeight(int total) {
         if (notesCard == null) return;
         int body = Math.max(0, total - notesCollapsedH());
+        updateCoverDockParent(body > 0);
+        notesCard.setImportantForAccessibility(body > 0 ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ViewGroup.LayoutParams params = notesCard.getLayoutParams();
         if (params == null) return;
         params.width = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -8230,10 +9052,10 @@ public final class MainActivity extends Activity {
             notes.setMinHeight(0);
             notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
         }
-        if (bottomDock != null) {
-            bottomDock.bringToFront();
+        if (bottomDock != null && !coverDockInResults()) {
+            bringNotesDockToFront();
             bottomDock.requestLayout();
-        } else if (notesDock != null) {
+        } else if (bottomDock == null && notesDock != null) {
             notesDock.bringToFront();
             notesDock.requestLayout();
         }
@@ -8263,6 +9085,9 @@ public final class MainActivity extends Activity {
             pinSummaryBar();
         }
         notesSheetState = state;
+        if (updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())) {
+            applyResultsContentPadding();
+        }
         int target = NotesSheet.height(state, notesCollapsedH(), notesHalfH(), notesFullH());
         cancelNotesSheetMotion();
         if (!animate || reduceMotionEnabled) {
@@ -8299,8 +9124,8 @@ public final class MainActivity extends Activity {
             int height = Math.round(Math.max(low, Math.min(high, notesSpringPos)));
             applyNotesSheetHeight(height);
             if (step.settled) {
-                applyNotesSheetHeight(Math.round(notesSpringTarget));
                 notesSpringCallback = null;
+                applyNotesSheetHeight(Math.round(notesSpringTarget));
                 updateNotesTab();
                 return;
             }
@@ -8333,13 +9158,19 @@ public final class MainActivity extends Activity {
                         cancelNotesSheetMotion();
                     }
                     if (notesSheetDragging) {
-                        int height = Math.max(notesCollapsedH(), Math.min(notesFullH(),
-                                notesSheetStartHeight - Math.round(dy)));
-                        applyNotesSheetHeight(height);
+                        if (coverDockInResults()) {
+                            bottomDock.setTranslationY(Math.max(
+                                    notesCollapsedH() - notesFullH(), Math.min(0f, dy)));
+                        } else {
+                            int height = Math.max(notesCollapsedH(), Math.min(notesFullH(),
+                                    notesSheetStartHeight - Math.round(dy)));
+                            applyNotesSheetHeight(height);
+                        }
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    if (coverDockInResults()) bottomDock.setTranslationY(0f);
                     float velocity = 0f;
                     if (notesSheetVelocity != null) {
                         notesSheetVelocity.addMovement(event);
@@ -8352,10 +9183,24 @@ public final class MainActivity extends Activity {
                     notesSheetDragging = false;
                     if (!dragged && event.getActionMasked() == MotionEvent.ACTION_UP) {
                         view.performClick();
-                    } else {
-                        NotesSheet.State next = NotesSheet.snap(currentNotesSheetHeight(),
+                    } else if (dragged) {
+                        if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                            setNotesSheetState(notesSheetState, true);
+                            return true;
+                        }
+                        int height = currentNotesSheetHeight();
+                        boolean inlineDrag = coverDockInResults();
+                        if (inlineDrag) {
+                            height = Math.max(notesCollapsedH(), Math.min(notesFullH(),
+                                    notesSheetStartHeight - Math.round(event.getRawY() - notesSheetDownY)));
+                        }
+                        NotesSheet.State next = NotesSheet.snap(height,
                                 notesCollapsedH(), notesHalfH(), notesFullH(), velocity);
+                        if (inlineDrag && next != NotesSheet.State.COLLAPSED) applyNotesSheetHeight(height);
                         setNotesSheetState(next, true, -velocity);
+                    }
+                    if (updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())) {
+                        applyResultsContentPadding();
                     }
                     return true;
                 default:
@@ -8367,6 +9212,10 @@ public final class MainActivity extends Activity {
     private boolean notesVisible() {
         return NotesSheet.available(coverMode)
                 && notesDock != null && notesDock.getVisibility() == View.VISIBLE;
+    }
+
+    private boolean notesDropVisible() {
+        return notesVisible() && notesDock.isShown();
     }
 
     private void wireNotesDrag(PaneViews article) {
@@ -8384,7 +9233,7 @@ public final class MainActivity extends Activity {
 
     private View.OnTouchListener notesDragTouchListener(String pane) {
         return (view, event) -> {
-            if (!NotesDrop.available(notesVisible())) return false;
+            if (!NotesDrop.available(notesDropVisible())) return false;
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     cancelPendingNotesDrag();
@@ -8392,7 +9241,7 @@ public final class MainActivity extends Activity {
                     notesDragDownY = event.getRawY();
                     pendingNotesDrag = () -> {
                         pendingNotesDrag = null;
-                        if (NotesDrop.available(notesVisible())) startNotesDrag(pane, view);
+                        if (NotesDrop.available(notesDropVisible())) startNotesDrag(pane, view);
                     };
                     handler.postDelayed(pendingNotesDrag, NotesDrop.LONG_PRESS_MS);
                     return false;
@@ -8423,13 +9272,40 @@ public final class MainActivity extends Activity {
 
     private void startNotesDrag(String pane, View origin) {
         PaneViews article = paneViews.get(pane);
-        if (article == null || !NotesDrop.available(notesVisible())) return;
+        if (article == null || !NotesDrop.available(notesDropVisible())) return;
         origin.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         String block = noteFromArticle(article);
         ClipData clip = ClipData.newPlainText(getString(R.string.save_to_notes), block);
         notesDragActive = true;
-        suppressArticleClick = pane;
-        origin.startDragAndDrop(clip, notesDragShadow(article.card), block, 0);
+        View.DragShadowBuilder shadow = notesDragShadow(article.card);
+        if (coverDockInResults()) showCoverNotesDropTarget();
+        if (origin.startDragAndDrop(clip, shadow, block, 0)) {
+            suppressArticleClick = pane;
+        } else {
+            notesDragActive = false;
+            if (coverNotesDropTarget != null) coverNotesDropTarget.setVisibility(View.INVISIBLE);
+        }
+    }
+
+    private void showCoverNotesDropTarget() {
+        // The dock can be below a long answer. Keep a target outside the results scroll.
+        if (coverNotesDropTarget == null) {
+            coverNotesDropTarget = labelText(getString(R.string.save_to_notes));
+            coverNotesDropTarget.setGravity(Gravity.CENTER);
+            coverNotesDropTarget.setPadding(dp(Space.L), 0, dp(Space.L), 0);
+            coverNotesDropTarget.setMinimumHeight(notesCollapsedH());
+            coverNotesDropTarget.setOnDragListener(notesTargetListener());
+            coverNotesDropTarget.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            notesOverlayHost().addView(coverNotesDropTarget);
+        }
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        params.setMargins(insetLeft, 0, insetRight, insetBottom);
+        coverNotesDropTarget.setLayoutParams(params);
+        highlightNotesTarget(coverNotesDropTarget, false);
+        coverNotesDropTarget.bringToFront();
+        coverNotesDropTarget.setVisibility(View.VISIBLE);
     }
 
     private View.DragShadowBuilder notesDragShadow(View card) {
@@ -8461,28 +9337,34 @@ public final class MainActivity extends Activity {
         return (view, event) -> {
             switch (event.getAction()) {
                 case DragEvent.ACTION_DRAG_STARTED:
-                    boolean accept = NotesDrop.available(notesVisible())
-                            && event.getClipDescription() != null
-                            && event.getClipDescription().hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN);
-                    if (accept) highlightNotesTarget(true);
+                    boolean accept = NotesDrop.accepts(notesDropVisible(),
+                            event.getClipDescription() != null && event.getClipDescription()
+                                    .hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN));
+                    if (view == coverNotesDropTarget) {
+                        // A view that rejects the start never receives ACTION_DRAG_ENDED.
+                        if (!accept) view.setVisibility(View.INVISIBLE);
+                    } else if (accept) {
+                        highlightNotesTarget(view, true);
+                    }
                     return accept;
                 case DragEvent.ACTION_DRAG_ENTERED:
-                    highlightNotesTarget(true);
+                    highlightNotesTarget(view, true);
                     return true;
                 case DragEvent.ACTION_DRAG_LOCATION:
                     return true;
                 case DragEvent.ACTION_DRAG_EXITED:
-                    highlightNotesTarget(false);
+                    highlightNotesTarget(view, false);
                     return true;
                 case DragEvent.ACTION_DROP:
-                    highlightNotesTarget(false);
+                    highlightNotesTarget(view, false);
                     CharSequence text = event.getClipData() != null && event.getClipData().getItemCount() > 0
                             ? event.getClipData().getItemAt(0).getText() : null;
                     if (text != null) appendToNotes(text.toString());
                     notesDragActive = false;
                     return true;
                 case DragEvent.ACTION_DRAG_ENDED:
-                    highlightNotesTarget(false);
+                    if (view == coverNotesDropTarget) view.setVisibility(View.INVISIBLE);
+                    highlightNotesTarget(view, false);
                     notesDragActive = false;
                     return true;
                 default:
@@ -8491,7 +9373,12 @@ public final class MainActivity extends Activity {
         };
     }
 
-    private void highlightNotesTarget(boolean on) {
+    private void highlightNotesTarget(View target, boolean on) {
+        if (target == coverNotesDropTarget) {
+            NotesDrop.styleCoverTarget(coverNotesDropTarget, themeColor(R.color.newspaper_ink),
+                    folderTabDrawable(on, true));
+            return;
+        }
         if (notesTab != null) notesTab.setBackground(landscapeLayout
                 ? (on ? panelDrawable(palette.ink()) : null) : folderTabDrawable(on));
         if (notesCard != null) {

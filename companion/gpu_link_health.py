@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Show-day model health and recovery, restricted to companion-owned servers."""
+"""Model health checks and recovery for companion-owned servers."""
 from __future__ import annotations
 
 import argparse
@@ -75,13 +75,12 @@ def _last_resort(model: Model) -> bool:
 
 
 class FallbackPlan:
-    """Two failures per lane/question permit one smaller-model swap per show.
+    """Two failures on a question permit one smaller-model swap per lane per plan.
 
     Local inventory entries must be marked ``available``; absent candidates may
     come only from the caller's pinned, known-good catalog and only when online.
     Returning a candidate consumes the lane's sole swap, even if loading fails.
-    Use a new plan for a new show. No filesystem, process or network operations
-    occur here, so this policy can be exercised with inventory snapshots alone.
+    Create a new plan to reset the swap budget.
     """
 
     def __init__(self, models: Iterable[Model], catalog: Iterable[Model] = (),
@@ -92,6 +91,7 @@ class FallbackPlan:
         self._failures: dict[tuple[str, str], int] = {}
         self._swap_used: set[str] = set()
         self._status: dict[str, str] = {}
+        self._quarantined: set[str] = set()
         self._refused: set[tuple[str, str]] = set()
         self._lock = threading.Lock()
 
@@ -100,32 +100,63 @@ class FallbackPlan:
             return self._failures.get((lane, question), 0)
 
     def status(self, lane: str, question: str | None = None) -> str:
-        """Return ready, retry, no_fallback, swapped, restarting, or fallback_failed."""
+        """Return the lane's availability and recovery state."""
         with self._lock:
+            if lane in self._quarantined:
+                return "fallback_failed"
             status = self._status.get(lane, "ready")
             if status != "restarting" and (lane, question) in self._refused:
                 return "fallback_failed"
             return status
 
     def refuses(self, lane: str, question: str) -> bool:
-        return self.status(lane, question) == "fallback_failed"
+        return self.status(lane, question) in {"fallback_failed", "server_failed"}
 
     def adopted(self, lane: str) -> None:
         with self._lock:
+            self._swap_used.add(lane)
             self._status[lane] = "swapped"
 
     def replacement_failed(self, lane: str, question: str, *, original_running: bool,
                            restarting: bool = False) -> None:
         with self._lock:
+            self._swap_used.add(lane)
             self._refused.add((lane, question))
             self._status[lane] = ("restarting" if restarting else
                                   "ready" if original_running else "fallback_failed")
 
     def recovered(self, lane: str, *, running: bool = True) -> None:
-        """Mark a failed or restarting lane ready if running, failed if stopped."""
+        """Update lane availability after a watchdog recovery or terminal failure."""
         with self._lock:
-            if self._status.get(lane) in {"fallback_failed", "restarting"}:
-                self._status[lane] = "ready" if running else "fallback_failed"
+            if lane in self._quarantined:
+                return
+            status = self._status.get(lane)
+            if status == "swapping":
+                return
+            if status in {"fallback_failed", "server_failed", "restarting"}:
+                self._status[lane] = ("ready" if running else
+                                      "fallback_failed" if lane in self._swap_used else "server_failed")
+            elif not running:
+                self._status[lane] = "fallback_failed" if lane in self._swap_used else "server_failed"
+
+    def watchdog_gave_up(self, lane: str) -> None:
+        with self._lock:
+            if lane in self._quarantined:
+                return
+            status = self._status.get(lane)
+            if status == "swapping":
+                return
+            self._status[lane] = ("fallback_failed" if lane in self._swap_used or status == "no_fallback"
+                                  else "down")
+
+    def quarantine(self, lane: str) -> None:
+        with self._lock:
+            self._quarantined.add(lane)
+            self._status[lane] = "fallback_failed"
+
+    def quarantined(self, lane: str) -> bool:
+        with self._lock:
+            return lane in self._quarantined
 
     def record_failure(self, lane: str, question: str, original: Model,
                        reason: str) -> tuple[Model, str] | None:
@@ -143,14 +174,20 @@ class FallbackPlan:
         if not isinstance(reason, str) or not reason:
             raise ValueError("failure reason must be non-empty")
         with self._lock:
+            status = self._status.get(lane)
+            if status in {"fallback_failed", "server_failed"}:
+                return None
             key = lane, question
             self._failures[key] = count = self._failures.get(key, 0) + 1
+            if status == "swapping":
+                return None
             if lane in self._swap_used:
                 if self._status.get(lane) != "swapped":
                     self._refused.add(key)
                 return None
             if count < 2:
-                self._status[lane] = "retry"
+                if status != "down":
+                    self._status[lane] = "retry"
                 return None
             candidates = [m for m in self.models if m.available]
             candidates.extend(m for m in self.catalog if m.available or not self.offline)
@@ -158,7 +195,7 @@ class FallbackPlan:
                           if m.known_good and m.size < original.size
                           and not _same_model(m, original)]
             if not candidates:
-                self._status[lane] = "no_fallback"
+                self._status[lane] = "fallback_failed" if status == "down" else "no_fallback"
                 return None
             family = _model_family(original)
             # Gemma 3 1B is the final resort even for an original Gemma model.
@@ -167,6 +204,7 @@ class FallbackPlan:
                 _last_resort(m), not (family and _model_family(m) == family),
                 not m.available, -m.size, m.name.casefold()))
             self._swap_used.add(lane)
+            self._status[lane] = "swapping"
             return candidate, f"{candidate.name} (fallback for {original.name})"
 
 # A watchdog owns process objects, never PID-only handles. No process discovery.
@@ -480,7 +518,14 @@ class Watchdog:
                 continue
             # Signal only the owned Popen. If someone else took the port after
             # exit, leave their listener alone and stop supervising this slot.
-            self.stop(server)
+            try:
+                self.stop(server)
+            except (OSError, subprocess.SubprocessError):
+                server.attempts.append(now)
+                server.deliberately_stopped = False
+                server.next_restart = now + self.backoff * (2 ** len(server.attempts))
+                events.append(self._event(server, 'restart_failed'))
+                continue
             if not self.free(server.port):
                 server.gave_up = True
                 server.deliberately_stopped = False

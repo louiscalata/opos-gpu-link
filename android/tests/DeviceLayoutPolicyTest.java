@@ -1,12 +1,14 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.nio.file.Path;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 public final class DeviceLayoutPolicyTest {
@@ -46,20 +48,28 @@ public final class DeviceLayoutPolicyTest {
         eq(Arrays.asList("gpu", "phone"), DeviceLayoutPolicy.orderedPanes(
                 Arrays.asList("phone", "gpu"), Collections.emptyMap()));
         eq(DeviceLayoutPolicy.LinkState.CABLE_OUT,
-                DeviceLayoutPolicy.linkState(false, true, false, true));
+                DeviceLayoutPolicy.linkState(false, true, true, false, true));
         eq(DeviceLayoutPolicy.LinkState.PAUSED,
-                DeviceLayoutPolicy.linkState(true, false, true, false));
+                DeviceLayoutPolicy.linkState(true, false, false, true, false));
         eq(DeviceLayoutPolicy.LinkState.ERROR,
-                DeviceLayoutPolicy.linkState(true, false, false, true));
+                DeviceLayoutPolicy.linkState(true, false, false, false, true));
         eq(DeviceLayoutPolicy.LinkState.ERROR,
-                DeviceLayoutPolicy.linkState(true, false, true, true));
+                DeviceLayoutPolicy.linkState(true, false, true, true, true));
         eq(DeviceLayoutPolicy.LinkState.CONNECTED,
-                DeviceLayoutPolicy.linkState(true, true, false, false));
+                DeviceLayoutPolicy.linkState(true, true, false, false, false));
+        eq(DeviceLayoutPolicy.LinkState.CONNECTED,
+                DeviceLayoutPolicy.linkState(true, false, true, false, false));
         eq(DeviceLayoutPolicy.LinkState.WAITING,
-                DeviceLayoutPolicy.linkState(null, true, false, false));
+                DeviceLayoutPolicy.linkState(null, true, true, false, false));
         eq("Galaxy Z Flip 6",
                 DeviceLayoutPolicy.phoneName(" Galaxy Z Flip 6 ", "SM-F741U", "Phone"));
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("", "SM-F741U", "Phone"));
+        eq("Kitchen Flip", DeviceLayoutPolicy.phoneName("Kitchen Flip", "SM-F741U", "Phone"));
+        eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("Galaxy Z Flip6", "SM-F741U", "Phone"));
+        eq("Galaxy Z Flip 6",
+                DeviceLayoutPolicy.phoneName("Galaxy\u00a0Z\u00a0Flip6", "SM-F741U", "Phone"));
+        eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("null", "SM-F741N", "Phone"));
+        eq("Phone", DeviceLayoutPolicy.phoneName("\u00a0", null, "Phone"));
         eq("Pixel", DeviceLayoutPolicy.phoneName("", "Pixel", "Phone"));
         eq("Phone", DeviceLayoutPolicy.phoneName(null, null, TestStrings.string("device_phone_name")));
         DeviceLayoutPolicy.LinkState[] states = {
@@ -94,16 +104,59 @@ public final class DeviceLayoutPolicyTest {
         eq("wrap_content", height(layout, "device_band"));
         eq("wrap_content", height(layout, "device_phone"));
         eq("wrap_content", height(layout, "device_computer"));
+        // The page restores the reader's card itself, so the scroll view keeps no pixel position.
+        eq("false", element(layout, "ScrollView", "results_scroll").getAttribute("android:saveEnabled"));
+        for (String id : new String[]{"device_phone_kicker", "device_phone_name", "device_link",
+                "device_computer_kicker", "device_computer_name"}) {
+            Element label = element(layout, "TextView", id);
+            for (String limit : new String[]{"android:singleLine", "android:maxLines",
+                    "android:lines", "android:ellipsize"}) {
+                eq("", label.getAttribute(limit));
+            }
+        }
+        String source = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        String bandMode = between(source, "private void applyDeviceBandMode()",
+                "private void renderDeviceBand(");
+        eq(false, bandMode.contains("setSingleLine(") || bandMode.contains("setEllipsize("));
+
+        Element band = element(layout, "LinearLayout", "device_band");
+        Element question = element(layout, "TextView", "question");
+        eq(element(layout, "LinearLayout", "content"), band.getParentNode());
+        eq(band.getParentNode(), question.getParentNode());
+        eq(true, (band.compareDocumentPosition(question)
+                & Node.DOCUMENT_POSITION_FOLLOWING) != 0);
+        for (UiPalette.Theme theme : UiPalette.Theme.values()) {
+            UiPalette palette = new UiPalette(theme);
+            for (DeviceLayoutPolicy.LinkState state : new DeviceLayoutPolicy.LinkState[]{
+                    DeviceLayoutPolicy.LinkState.CONNECTED, DeviceLayoutPolicy.LinkState.PAUSED,
+                    DeviceLayoutPolicy.LinkState.CABLE_OUT, DeviceLayoutPolicy.LinkState.WAITING}) {
+                eq(palette.ink(), DeviceLayoutPolicy.linkColor(state, palette));
+            }
+            eq(palette.error(), DeviceLayoutPolicy.linkColor(DeviceLayoutPolicy.LinkState.ERROR,
+                    palette));
+            eq(false, palette.ok().equals(DeviceLayoutPolicy.linkColor(
+                    DeviceLayoutPolicy.LinkState.CONNECTED, palette)));
+        }
         System.out.println("DeviceLayoutPolicyTest: OK");
     }
 
     private static String height(Document layout, String id) {
-        NodeList nodes = layout.getElementsByTagName("LinearLayout");
+        return element(layout, "LinearLayout", id).getAttribute("android:layout_height");
+    }
+
+    private static String between(String source, String start, String end) {
+        int from = source.indexOf(start);
+        int to = source.indexOf(end, from + start.length());
+        if (from < 0 || to < 0) throw new AssertionError("Missing method boundary: " + start);
+        return source.substring(from, to);
+    }
+
+    private static Element element(Document layout, String tag, String id) {
+        NodeList nodes = layout.getElementsByTagName(tag);
         for (int i = 0; i < nodes.getLength(); i++) {
             Element element = (Element) nodes.item(i);
-            if (("@+id/" + id).equals(element.getAttribute("android:id"))) {
-                return element.getAttribute("android:layout_height");
-            }
+            if (("@+id/" + id).equals(element.getAttribute("android:id"))) return element;
         }
         throw new AssertionError("Missing layout id: " + id);
     }

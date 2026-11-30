@@ -1,17 +1,20 @@
 # Generation defaults
 
-These conservative demo presets reduce garbage; they do not eliminate garbage
-or hallucinations. They are starting points, not measured per-model quality
-results or vendor-recommended benchmark settings. Every pinned model in
-`gpu_link_pins.py`, including the RX 580 catalog, resolves to a named preset.
-Local models are matched by filename, case-insensitively; unknown files use
-`generic`. Parent directory names do not select a family.
-If a distilled filename names several families, the first family token wins
-(for example, `DeepSeek-R1-Distill-Llama-3.3` selects DeepSeek).
+These generation defaults aim to reduce repetition and incoherent output.
+Use them as a starting point for tuning. They have no per-model benchmark
+validation or vendor endorsement. Output can still contain factual errors.
+Every pinned model in `gpu_link_pins.py`, including the RX 580 catalog,
+resolves to a named preset.
+The companion matches local model filenames case-insensitively and uses
+`generic` for unmatched names. This includes the Nemotron 3.5 Bolt,
+AceInstruct 1.5B, and Nemotron Mini 4B Instruct filenames in the root README.
+Parent directory names do not select a family. If a distilled filename names
+several families, the first family token wins (for example,
+`DeepSeek-R1-Distill-Llama-3.3` selects DeepSeek).
 
 | Family / local filename | Temp | Top-p | Top-k | Min-p | Repeat penalty | Max new tokens | Rationale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Gemma 3 / `gemma-3`, `gemma3` | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Moderate variety with a demo-length answer budget. |
+| Gemma 3 / `gemma-3`, `gemma3` | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Moderate variety within the default answer length. |
 | Gemma 4 / `gemma-4`, `gemma4` | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Same cautious starting point; native quality unverified. |
 | Llama 3.x / `llama-3.2` etc. | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Bound small instruct models before long repetitions develop. |
 | Qwen 2.5 / `qwen2.5` | 0.4 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Lower variety for the older RX 580 catalog family. |
@@ -25,7 +28,10 @@ If a distilled filename names several families, the first family token wins
 | GLM | 0.5 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Same finite budget as other families. |
 | Generic / unknown | 0.4 | 0.90 | 40 | 0.05 | 1.10 | 1024 | Conservative settings without guessing model identity. |
 
-The 1024-token budget is meant for a short live demo: long enough for a complete answer without filling a five-minute show. How long it takes depends on the model and the computer; it was not measured for this page. The `rx580-old-mac` overlay still caps new tokens at 384. The phone UI trims a finished length-capped answer to the last complete sentence so it does not show a hanging clause; the stored text and USB acks stay exact.
+The default limit is 1024 new tokens per answer. The `rx580-old-mac` overlay
+caps new tokens at 384. The phone UI trims a finished length-capped answer to
+the last complete sentence, or shows the full text if it has none. The
+stored text and USB acks stay exact.
 
 All rows use a 128-token repetition window, DRY multiplier `0.6`, base `1.75`,
 allowed length `4`, and a 128-token DRY window. DRY's existing sequence breakers
@@ -41,9 +47,8 @@ CPU, and CPU fallback) use the same family resolver through `server_command()`.
 Every family uses its actual GGUF end-of-generation tokens (EOS / end of turn)
 and embedded Jinja chat template. There is no guessed string stop list or
 `--chat-template` override, including for unknown files. No catalog file is
-currently established here as needing a template repair. This avoids applying
-one family's end-token spelling to another GGUF. Missing/bad GGUF metadata is
-not repaired by this change and needs a separately verified model-specific fix.
+known to need a template repair. The launcher does not repair missing or
+invalid GGUF metadata.
 `--reverse-prompt` is not used as an HTTP stop-list substitute. The pinned
 [server documentation](https://github.com/ggml-org/llama.cpp/blob/b12682/tools/server/README.md)
 describes request `stop` arrays separately from interactive reverse prompts.
@@ -75,14 +80,13 @@ the documented bounds. The existing RX 580 runtime quirks remain enabled.
 
 The generated command emits `--temp`, `--top-p`, `--top-k`, `--min-p`,
 `--repeat-penalty`, `--repeat-last-n`, `--dry-multiplier`, `--dry-base`,
-`--dry-allowed-length`, `--dry-penalty-last-n`, and `-n`. These spellings were
-checked read-only against the local pinned llama-server build 12682
-(`b12f22d2f`) on 25 Nov 2026 with `--help` and `--version`; no model was loaded.
-The older installed Metal build 11671 also lists these options. The separately
-pinned no-AVX RX 580 executable was not executed or connected to.
+`--dry-allowed-length`, `--dry-penalty-last-n`, and `-n`. The `--help` output from
+pinned llama-server build 12682 (`b12f22d2f`) listed these option spellings;
+`--version` identified the build. No model was loaded. Metal build 11671 also
+lists these options. The check excluded the pinned no-AVX RX 580 executable.
 
 These are defaults for launcher-owned servers. HTTP requests can supply
-sampling parameters; this branch does not change request construction or add a
-request-side stop list. Existing/LM Studio servers are unaffected. Native
+sampling parameters. The companion sends no request-side stop list. These defaults
+do not apply to external servers such as LM Studio. Native
 inference, truncation behavior, answer quality, template correctness, and
 cross-platform executable behavior remain unverified by the unit tests.

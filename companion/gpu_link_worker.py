@@ -20,10 +20,10 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 import gpu_link_salad
 from gpu_link_guard import GuardState
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from opos import gpu_link_proto as proto
 
 GUARD_RETRY_TEMPERATURE = 0.4
@@ -772,7 +772,8 @@ class AnswerWorker:
         if self.source:
             data, _, _, tokens, error = self.source.snapshot()
             code = getattr(self.source, "error_code", "server")
-            draining = error and code == "garbled" and (self.offset < len(data) or self.pending is not None)
+            garbled = code == "garbled" or getattr(self.source, "drain_garbled", False)
+            draining = error and garbled and (self.offset < len(data) or self.pending is not None)
             if error and not draining and code in RECOVERABLE_ERRORS and self._hold_for_recovery():
                 return
             if error and not draining:
@@ -837,7 +838,7 @@ class AnswerWorker:
                 self.next_ready_check = self.clock() + 1
         if ready:
             self.holding_since = None
-            self.emit("Model server answering again; resuming")
+            self.emit("Checking held answer again")
         return ready
 
     def _work(self):
@@ -879,7 +880,8 @@ class AnswerWorker:
         self._check_stop()
         data, done, finish, _, error = self.source.snapshot()
         self._check_stop()
-        garbled = error and getattr(self.source, "error_code", "server") == "garbled"
+        garbled = error and (getattr(self.source, "error_code", "server") == "garbled"
+                             or getattr(self.source, "drain_garbled", False))
         if error and self.pending is None and (not garbled or self.offset >= len(data)):
             self.next_status = 0
             return
@@ -943,7 +945,11 @@ class AnswerWorker:
         except RetryError as err:
             self._failure(str(err))
         except (OSError, http.client.HTTPException):
-            self.close()
+            garbled = (self.source is not None and
+                       (getattr(self.source, "error_code", None) == "garbled"
+                        or getattr(self.source, "drain_garbled", False)))
+            if not garbled:
+                self.close()
             self.pc.epoch = None
             self.next_status = 0
             self._failure("Phone unreachable; waiting to retry")

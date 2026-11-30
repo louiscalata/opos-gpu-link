@@ -45,6 +45,7 @@ APPEND_INTERVAL = 0.25
 BODY_LIMIT = 6 * ai_answers.MAX_QUESTION_BYTES + 256
 MAX_LINE = 65536  # one SSE line from the phone model server
 MAX_CONNECTIONS = 16
+MAX_REQUEST_PROOFS = 4096
 QUESTIONS = (
     "Explain why the sky looks blue in words a ten-year-old would understand.",
     "Suggest five things neighbours can do together to make a small public garden welcoming.",
@@ -309,6 +310,8 @@ class LinkApi:
         self._link = link
         self.lock = threading.RLock()
         self.boot = secrets.token_hex(4)
+        self.request_epoch = secrets.token_hex(16)
+        self.seen_request_ids: set[str] = set()
         self.rev = 0
         self._previous: dict | None = None
         self.workers: dict[str, PhoneWorker] = {}
@@ -376,6 +379,8 @@ class LinkApi:
                     for item in pc_models if item.get("pane") in extra
                 ],
                 "presets": deepcopy(list(PRESETS)),
+                "request_id_version": 2,
+                "request_id_epoch": self.request_epoch,
             }
             comparison = {"store_rev": revision, **body}
             if comparison != self._previous:
@@ -411,7 +416,13 @@ class LinkApi:
         question = ai_answers.clean(question)
         if len(question.encode("utf-8")) > ai_answers.MAX_QUESTION_BYTES:
             raise ValueError("Keep the question to 4,096 bytes or fewer.")
-        panes = self._chosen(data.get("panes"))
+        request_id = data.get("request_id")
+        if request_id is not None and not ai_answers.valid_request_id(request_id):
+            raise ValueError("Invalid request identifier.")
+        requested = data.get("panes")
+        panes = self._chosen(requested)
+        if request_id is not None and len(panes) != len(requested):
+            raise ValueError("A selected answer source is unavailable.")
         answers = self._answers()
         if any(pane in ai_answers.PC_PANES for pane in panes) and answers.startup_notice:
             raise ValueError(answers.startup_notice)
@@ -423,23 +434,31 @@ class LinkApi:
         stored = []
         try:
             for pane in panes:
-                stored.append(answers.ask(pane, question))
-        except Exception:
+                stored.append(answers.ask(pane, question) if request_id is None
+                              else answers.ask(pane, question, request_id=request_id))
+        except Exception as error:
             for answer in stored:
                 try:
                     answers.fail(answer["id"], "storage_error")
-                except (ai_answers.StateError, OSError):
+                except Exception:
                     pass
-            raise
-        for answer in stored:
-            if answer["pane"] == "phone" and self.phone is not None:
-                job = PhoneWorker(answers, answer["id"], self.phone, safe=safe)
-                self.workers[job.ident] = job
-                try:
-                    job.start()
-                except RuntimeError:
-                    del self.workers[job.ident]
-                    answers.fail(job.ident, "worker_start")
+            if request_id is None:
+                raise
+            raise OSError("Ask may have started.") from error
+        try:
+            for answer in stored:
+                if answer["pane"] == "phone" and self.phone is not None:
+                    job = PhoneWorker(answers, answer["id"], self.phone, safe=safe)
+                    self.workers[job.ident] = job
+                    try:
+                        job.start()
+                    except RuntimeError:
+                        del self.workers[job.ident]
+                        answers.fail(job.ident, "worker_start")
+        except Exception as error:
+            if request_id is None:
+                raise
+            raise OSError("Ask may have started.") from error
 
     def cancel(self, ident: Any) -> None:
         """Stop one answer. Unknown ids are refused so a stale tap cannot hide a miss."""
@@ -537,18 +556,52 @@ class LinkApi:
             if link.forget(data.get("expect")) is False:
                 raise ValueError("There is no computer request to change." if link.snapshot()["pc"] is None
                                  else "That is a different computer now.")
-        else:
-            link.reopen()
+        elif link.reopen() is False:
+            raise ValueError("There are no pairing refusals to clear.")
+
+    def _action_refusal(self, message: str, proof_id: str | None) -> tuple[int, dict]:
+        body = {"error": message}
+        if proof_id is not None:
+            try:
+                answers = self._answers()
+                if not answers.has_request_id(proof_id) and not answers.startup_notice:
+                    body.update(request_id_version=2, request_not_started=True, request_id=proof_id,
+                                request_id_epoch=self.request_epoch)
+            except Exception:
+                pass
+        return 400, body
 
     def post(self, data: Any) -> tuple[int, dict]:
         """Apply one action and return a fresh snapshot, or a short refusal sentence."""
         if not isinstance(data, dict):
             return 400, {"error": "Choose an AI mode action."}
         with self.lock:
+            proof_id = None
             try:
                 action = data.get("action")
                 if action == "ask":
+                    request_id = data.get("request_id")
+                    if ai_answers.valid_request_id(request_id):
+                        epoch = data.get("request_id_epoch")
+                        if request_id in self.seen_request_ids:
+                            return 409, {"error": "This request cannot be sent again."}
+                        try:
+                            if self._answers().has_request_id(request_id):
+                                return 409, {"error": "This request cannot be sent again."}
+                        except Exception:
+                            return 500, {"error": "The phone could not check the request."}
+                        if epoch is not None and epoch != self.request_epoch:
+                            return 409, {"error": "The phone service restarted. Refresh before sending."}
+                        if len(self.seen_request_ids) < MAX_REQUEST_PROOFS:
+                            self.seen_request_ids.add(request_id)
+                            if epoch == self.request_epoch:
+                                proof_id = request_id
                     self.ask(data)
+                    if request_id is not None:
+                        try:
+                            return 200, self.snapshot()
+                        except Exception:
+                            return 500, {"error": "The phone could not read the answer."}
                 elif action == "cancel":
                     ids = data.get("ids")
                     if ids is None:
@@ -565,13 +618,13 @@ class LinkApi:
                     raise ValueError("Choose an AI mode action.")
                 return 200, self.snapshot()
             except ai_answers.FullError:
-                return 400, {"error": "Stop an unfinished answer before asking again."}
+                return self._action_refusal("Stop an unfinished answer before asking again.", proof_id)
             except ai_answers.StateError:
-                return 400, {"error": "That answer has already ended."}
+                return self._action_refusal("That answer has already ended.", proof_id)
             except OSError:
                 return 500, {"error": "The phone could not save the answer."}
             except ValueError as err:
-                return 400, {"error": str(err)}
+                return self._action_refusal(str(err), proof_id)
 
     def close(self, timeout: float = 5.0) -> None:
         with self.lock:

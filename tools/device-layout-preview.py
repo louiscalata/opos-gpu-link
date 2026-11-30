@@ -86,29 +86,123 @@ class ConnectedDeviceLabels:
     computer_kicker: str
 
 
-def decode_android_string(value: str) -> str:
-    def decode(match: re.Match[str]) -> str:
-        token = match[0]
-        if token == '"':
-            return ""
-        if len(token) == 6:
-            return chr(int(token[2:], 16))
-        return {"n": "\n", "t": "\t"}.get(token[1], token[1])
+def android_text_events(element: ET.Element, *, name: str) -> list[list[str]]:
+    events = []
 
-    return re.sub(r'\\(?:u[0-9a-fA-F]{4}|[\s\S])|"', decode, value)
+    def collect(node: ET.Element, in_xliff: bool = False) -> None:
+        if node.text:
+            events.append(["text", node.text])
+        for child in node:
+            xliff = child.tag == "{urn:oasis:names:tc:xliff:document:1.2}g"
+            if xliff and in_xliff:
+                raise RuntimeError(f"{name} has nested XLIFF g elements")
+            span = not child.tag.startswith("{")
+            if span:
+                events.append(["span", ""])
+            collect(child, in_xliff or xliff)
+            if span:
+                events.append(["span", ""])
+            if child.tail:
+                events.append(["text", child.tail])
+
+    collect(element)
+    text_events = [event for event in events if event[0] == "text"]
+    if text_events and not any(event[0] == "span" for event in events):
+        text_events[0][1] = text_events[0][1].lstrip(" \t\r\n")
+        text_events[-1][1] = text_events[-1][1].rstrip(" \t\r\n")
+    return events
+
+
+def decode_android_element(element: ET.Element, *, name: str) -> str:
+    events = android_text_events(element, name=name)
+    parts = []
+    quoted = last_space = False
+    for kind, value in events:
+        if kind == "span":
+            quoted = last_space = False
+            continue
+        for match in re.finditer(r'\\(?:u[0-9a-fA-F]{1,4}|[\s\S])|[ \t\r\n]+|[\s\S]', value):
+            token = match[0]
+            if not quoted and token[0] in " \t\r\n":
+                if not last_space:
+                    parts.append(" ")
+                last_space = True
+                continue
+            last_space = False
+            if token == '"':
+                quoted = not quoted
+                continue
+            if token == "'" and not quoted:
+                raise RuntimeError(f"{name} has an unescaped apostrophe")
+            if token == "\\":
+                continue
+            if token.startswith(r"\u"):
+                if len(token) < 6 and match.end() != len(value):
+                    raise RuntimeError(f"{name} has a malformed Unicode escape")
+                token = chr(int(token[2:] or "0", 16))
+            elif token.startswith("\\") and len(token) == 2:
+                token = {"n": "\n", "t": "\t"}.get(token[1], token[1])
+            parts.append(token)
+
+    decoded = "".join(parts).encode("utf-16-le", errors="surrogatepass").decode(
+        "utf-16-le", errors="surrogatepass")
+    if re.search(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", decoded):
+        raise RuntimeError(f"{name} contains a character invalid in XML 1.0")
+    return decoded
+
+
+def decode_android_string(value: str, *, name: str) -> str:
+    element = ET.Element("string")
+    element.text = value
+    return decode_android_element(element, name=name)
 
 
 def connected_device_labels() -> ConnectedDeviceLabels:
-    strings = ET.parse(STRINGS_XML).getroot()
+    roots = [ET.parse(STRINGS_XML).getroot()]
+    for path in sorted(STRINGS_XML.parent.glob("*.xml")):
+        if path != STRINGS_XML:
+            roots.append(ET.parse(path).getroot())
     names = ("device_phone_name", "device_link_connected",
              "device_phone_kicker", "device_computer_kicker")
+    def resolve(name: str, chain: tuple[str, ...] = ()) -> str:
+        if name in chain:
+            raise RuntimeError(f"{name} has a circular string reference")
+        candidates = [item for root in roots for item in root if item.get("name") == name
+                      and (item.tag == "string" or (item.tag == "item" and item.get("type") == "string"))
+                      and item.get("product") in (None, "", "default")]
+        if not candidates:
+            raise RuntimeError(f"{name} is missing from default values")
+        if len(candidates) != 1:
+            raise RuntimeError(f"{name} has duplicate default string resources")
+        element = candidates[0]
+        raw = "".join(element.itertext()).strip(" \t\r\n")
+        has_span = any(not child.tag.startswith("{") for child in element.iter() if child is not element)
+        if not has_span:
+            if raw.startswith(("@", "?")):
+                android_text_events(element, name=name)
+            match = re.fullmatch(r"@string/([A-Za-z_][A-Za-z0-9_.]*)", raw)
+            if match:
+                return resolve(match[1], (*chain, name))
+            reference = re.fullmatch(r"@([+*]?)(?:[^/:]+:)?([^/:]+)/(.+)", raw, re.DOTALL)
+            resource_types = {"anim", "animator", "array", "attr", "bool", "color", "dimen", "drawable",
+                              "font", "fraction", "id", "integer", "interpolator", "layout", "macro",
+                              "menu", "mipmap", "navigation", "plurals", "raw", "string", "style",
+                              "styleable", "transition", "xml", "configVarying", "^attr-private"}
+            resource_type, separator, named_type = reference[2].partition(".") if reference else ("", "", "")
+            unsupported = reference and resource_type in resource_types and (not separator or named_type) and (
+                reference[1] != "+" or resource_type == "id")
+            attribute = (re.fullmatch(r"\?(?:[^/:]+:)?attr/.+", raw, re.DOTALL)
+                         or re.fullmatch(r"\?(?:[^/:]+:[^/]+|[^/:]+)", raw, re.DOTALL))
+            if raw in ("@null", "@empty") or unsupported or attribute:
+                raise RuntimeError(f"{name} uses an unsupported resource reference")
+        if not len(element):
+            return decode_android_string(element.text or "", name=name)
+        return decode_android_element(element, name=name)
+
     labels = {}
     for name in names:
-        element = strings.find(f"string[@name='{name}']")
-        if element is None:
-            raise RuntimeError(f"{name} is missing from strings.xml")
-        labels[name] = decode_android_string("".join(element.itertext()))
-        if name != "device_link_connected" and not labels[name].strip():
+        labels[name] = resolve(name)
+        if not labels[name].strip():
             raise RuntimeError(f"{name} must not be blank")
     lines = labels["device_link_connected"].split("\n")
     if len(lines) > 2 or not all(line.strip() for line in lines):

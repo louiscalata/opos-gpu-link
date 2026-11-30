@@ -50,10 +50,12 @@ public final class AnswerFailureLabelTest {
                     throw new AssertionError(name + " must stay neutral but read: " + shown);
             }
         }
-        equal("Connect the MacBook by USB-C, compare its 6-digit code, then tap Allow on the phone.",
-                ComputerWords.apply(string(strings, "info_replace_pc_steps"), "MacBook"));
-        if (string(strings, "info_replace_pc_steps").contains("NVIDIA"))
-            throw new AssertionError("Info pairing steps must not call the computer an NVIDIA PC");
+        equal("Connect the computer by USB-C. If the 6-digit codes match, tap Allow on the phone.",
+                string(strings, "info_replace_pc_steps"));
+        // The page-level Retry shows for an expired answer ID, so the message names its label.
+        equal("No answer appeared. Tap " + string(strings, "lane_retry") + ".",
+                string(strings, "answer_id_missing"));
+        equal("No answer appeared.", string(strings, "answer_id_missing_no_retry"));
         System.out.println("AnswerFailureLabelTest: OK");
     }
 

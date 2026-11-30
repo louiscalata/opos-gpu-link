@@ -146,6 +146,122 @@ class ServerStallTests(unittest.TestCase):
             self.assertEqual(phone.leases, 1, code)
             self.assertNotIn("loading", phone.status_states, code)
 
+    def test_garbled_prefix_drains_when_lane_has_a_different_error(self):
+        prefix = "safe text " * 70
+        for code in ("fallback_failed", "model_start"):
+            with self.subTest(code=code):
+                phone, clock = Phone(), [0.0]
+
+                def factory(job):
+                    source = Source(prefix, error=True)
+                    source.error_code = code
+                    source.drain_garbled = True
+                    return source
+
+                reactor = worker.AnswerWorker(phone, factory, emit=lambda _line: None, clock=lambda: clock[0])
+                self.assertTrue(drive(reactor, clock, lambda: phone.state == "failed"))
+                self.assertEqual(phone.text, prefix)
+                self.assertEqual(phone.errors, [code])
+                self.assertEqual(phone.leases, 1)
+
+    def test_garbled_prefix_survives_lost_ack_with_unicode(self):
+        prefix = "Safe café 漢字. " * 60
+
+        class LostAckPhone(Phone):
+            def __init__(self):
+                super().__init__()
+                self.lost = False
+
+            def hello(self):
+                self.epoch = b"epoch"
+
+            def send(self, method, target, raw=b""):
+                if method == "POST" and not self.lost:
+                    self.lost = True
+                    super().send(method, target, raw)
+                    raise ConnectionResetError("lost acknowledgement")
+                if method == "POST" and self.lost:
+                    body = worker.proto.loads(raw, worker.proto.TEXT_BODY_LIMIT)
+                    if body["offset"] < len(self.text.encode()):
+                        return 409, {"stored": len(self.text.encode())}
+                return super().send(method, target, raw)
+
+        phone = LostAckPhone()
+        phone.state, phone.lease = "answering", "lease"
+        source = Source(prefix, error=True)
+        source.error_code, source.drain_garbled = "fallback_failed", True
+        clock = [0.0]
+        reactor = worker.AnswerWorker(phone, lambda _job: source, emit=lambda _line: None, clock=lambda: clock[0])
+        reactor.job = {"lease": "lease", "partial": "", "question": "Q"}
+        reactor.source = source
+        reactor.step()
+        self.assertIsNotNone(reactor.pending)
+        self.assertEqual(phone.state, "answering")
+        self.assertTrue(drive(reactor, clock, lambda: phone.state == "failed"))
+        self.assertEqual(phone.text, prefix)
+        self.assertEqual(phone.errors, ["fallback_failed"])
+
+    def test_garbled_drain_transport_failure_has_a_bounded_retry_window(self):
+        class OfflinePostPhone(Phone):
+            def hello(self):
+                self.epoch = b"epoch"
+
+            def send(self, method, target, raw=b""):
+                raise ConnectionResetError("offline")
+
+        phone, clock = OfflinePostPhone(), [0.0]
+        phone.state, phone.lease = "answering", "lease"
+        source = Source("safe text", error=True)
+        source.error_code, source.drain_garbled = "fallback_failed", True
+        reactor = worker.AnswerWorker(phone, lambda _job: source, emit=lambda _line: None,
+                                      clock=lambda: clock[0], give_up_after=3)
+        reactor.job = {"lease": "lease", "partial": "", "question": "Q"}
+        reactor.source = source
+        with self.assertRaises(worker.GiveUpError):
+            drive(reactor, clock, lambda: False, limit=80)
+
+    def test_garbled_drain_discards_pending_post_when_phone_ends_lease(self):
+        class EndedLeasePhone(Phone):
+            def __init__(self, reason):
+                super().__init__()
+                self.reason = reason
+                self.posts = 0
+
+            def hello(self):
+                self.epoch = b"epoch"
+
+            def send(self, method, target, raw=b""):
+                if method == "POST":
+                    self.posts += 1
+                    raise ConnectionResetError("offline")
+                return 204, {}
+
+            def status(self, lease=None, tokens=None, tps=None, error=None, state=None):
+                if self.posts and lease == self.lease:
+                    if self.reason == "expired":
+                        return 404, {"error": "lease"}
+                    return 200, {"cancel": lease}
+                return super().status(lease, tokens, tps, error, state)
+
+        for reason in ("expired", "cancelled"):
+            with self.subTest(reason=reason):
+                phone, clock = EndedLeasePhone(reason), [0.0]
+                phone.state, phone.lease = "answering", "lease"
+                source = Source("safe text", error=True)
+                source.error_code, source.drain_garbled = "fallback_failed", True
+                reactor = worker.AnswerWorker(phone, lambda _job: source, emit=lambda _line: None,
+                                              clock=lambda: clock[0])
+                reactor.job = {"lease": phone.lease, "partial": "", "question": "Q"}
+                reactor.source = source
+                reactor.step()
+                self.assertIsNotNone(reactor.pending)
+                clock[0] = reactor.retry_at
+                reactor.step()
+                self.assertIsNone(reactor.job)
+                self.assertIsNone(reactor.pending)
+                self.assertEqual(phone.posts, 1)
+                self.assertEqual(phone.errors, [])
+
 
 class HoldBookkeepingTests(unittest.TestCase):
     def test_slow_probe_is_spaced_from_its_end(self):

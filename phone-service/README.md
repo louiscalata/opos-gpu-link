@@ -17,6 +17,8 @@ It starts two loopback servers and stops both on Ctrl-C:
 
 Pairing and answers are stored in `~/.local/state/opos`, or `$XDG_STATE_HOME/opos` when set. `--state-dir DIR` uses `DIR/opos`. Options: `--port`, `--app-port`, `--no-app-api`, `--label`, `--model FILE.gguf` (a model file the computer may copy) and `--state-dir`.
 
+The app API advertises Ask request-ID version 2 and a per-service epoch. The Android app uses these fields to match a saved answer to its Send after a disconnect. The service refuses duplicate request IDs that it has tracked in this service run or that still appear in retained answer history. An Ask carrying an epoch from an earlier service run is refused even if its answer has left retained history. It returns HTTP 409 without a not-started proof. Refresh the snapshot and reconcile the pending request before sending a new one. A definitive refusal can confirm that a request with the current epoch never started. Older clients can continue to send questions without an epoch or request ID.
+
 The phone lane is optional. To answer on the phone too, run an OpenAI-compatible server on the phone's loopback, such as llama.cpp's `llama-server`, and point the runner at it:
 
 ```sh
@@ -27,15 +29,17 @@ Port 8080 here is the phone's own model server, not a port on the computer.
 
 Without it, the phone lane shows as not ready and questions go to the computer.
 
-The demo phone's lead card is AceInstruct 1.5B by NVIDIA. Its pool has `m1` Nemotron Mini 4B by NVIDIA, `m2` Qwen3.5-2B by Qwen (Alibaba), `m3` LFM2 1.2B by Liquid AI (the baseline comparison), and `m4` Granite 4.1 3B by IBM. This stand-alone service does not load the pool. Those cards need the full OPOS phone app and its local model files; those files are not included here.
+In the full OPOS setup, the phone's lead card is AceInstruct 1.5B by NVIDIA. Its pool has `m1` Nemotron Mini 4B by NVIDIA, `m2` Qwen3.5-2B by Qwen (Alibaba), `m3` LFM2 1.2B by Liquid AI (the baseline comparison), and `m4` Granite 4.1 3B by IBM. This stand-alone service does not load the pool. Those cards need the full OPOS phone app and its local model files; those files are not included here.
 
 ## Pairing controls
 
 Once a computer is paired, Allow, Not now (deny), Reopen and Forget need a valid proof made with the control key. On first start the service creates the key in `app-control.json` (mode 0600, next to the pairing file). It is separate from the computer's key and bound to the current pairing: Forget, or Allow saving a different computer, replaces it with a new key (written atomically, mode 0600) that has not been handed out yet. A forgotten computer's copy is then useless. The paired computer fetches it over the signed `GET /v1/app-control` route (at most 6 a minute) and installs it in the app. The app then signs each pairing action with it over the challenge in the snapshot (`gpu.link.control`); the challenge changes after every accepted proof. `forget` must name the computer with `expect`. The `control_check` action tests a proof and changes nothing else.
 
-A pairing saved before the control key existed keeps working, with no re-pairing. The service creates the control key next to the saved pairing, and the companion delivers it on every connect, so after a new pairing the app gets the new key on that computer's first connect. Until the app has the key, Allow, Not now, Reopen and Forget on the phone are refused while a computer is paired; the app says "Plug the phone into the paired Mac with the companion running, then try again." The same applies when the app still holds a stale key from an earlier pairing. Questions and answers keep working. The app's Info page shows "Pairing controls": "Not set up" while the key is missing or the service refuses it as stale, and "Ready" once a `control_check` succeeds. The row is hidden when the phone service is not reachable, or when the service does not require a proof (an older service or the kill switch).
+Reopen succeeds only when there are refusals to clear; otherwise it answers "There are no pairing refusals to clear."
 
-The in-phone web page (`src/opos/ai_page.py`) no longer has Allow, Not now, Reopen or Forget buttons. It says "Allow or forget a computer in the OPOS app." instead.
+A pairing saved before the control key existed keeps working, with no re-pairing. The service creates the control key next to the saved pairing, and the companion delivers it on every connect, so after a new pairing the app gets the new key on that computer's first connect. Until the app has the key, Allow, Not now, Reopen and Forget on the phone are refused while a computer is paired; the app says "Plug the phone into the paired computer with the companion running, then try again." The same applies when the app still holds a stale key from an earlier pairing. Questions and answers keep working. The app's Info page shows "Pairing controls": "Not set up" while the key is missing or the service refuses it as stale, and "Ready" once a `control_check` succeeds. The row is hidden when the phone service is not reachable, or when the service does not require a proof (an older service or the kill switch).
+
+The in-phone web page (`src/opos/ai_page.py`) directs you to the OPOS app for pairing controls.
 
 First pairing: while no computer is paired, Allow, Not now and Reopen are accepted without a proof. Reopen is included because the app has no key to sign with yet, so otherwise three Not nows would close pairing until a restart. A valid proof is also fine, and a wrong one is ignored in this state rather than refused. "No computer is paired" comes from the saved pairing file, so it survives restarts and only returns when the pairing is actually cleared (Forget, or the recovery below). Forget and `control_check` still need a proof in this state. Strict mode (below) requires a proof for Allow, Not now and Reopen too.
 

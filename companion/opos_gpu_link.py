@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import TypeVar
 
 import gpu_link_discover
+from gpu_link_paths import data_dir as _default_data_dir
 from gpu_link_worker import (
     AnswerWorker,
     GuardRetryBudget,
@@ -67,6 +68,7 @@ FORBIDDEN_PC_PORTS = {
 SERIAL = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
 PORT = re.compile(r"[1-9][0-9]{0,4}\Z")
 DEFAULT_SERVER = "http://127.0.0.1:1235/v1/chat/completions"
+ADB_UNAVAILABLE = "adb is unavailable; install or select Android platform tools"
 
 # Android's H5 + S5 + B5 sizes and optical values. Positive Tk font sizes are
 # points; on macOS, 1 pt is roughly 1 px. Tk does not render tracking, so the
@@ -419,7 +421,7 @@ def authorized_devices(adb: str, runner=subprocess.run) -> list[tuple[str, bool]
         result = runner([adb, "devices", "-l"], stdout=subprocess.PIPE,
                         stderr=subprocess.PIPE, timeout=5, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise CompanionError("adb is unavailable; install or select Android platform tools") from error
+        raise CompanionError(ADB_UNAVAILABLE) from error
     if result.returncode != 0:
         raise CompanionError("adb could not list phones; check Android platform tools")
     found = []
@@ -1118,7 +1120,7 @@ class RuntimeSource:
     def __init__(self, factory, runtime, lane_id, job, ready=lambda: True):
         self.factory, self.runtime, self.lane_id, self.job = factory, runtime, lane_id, job
         self.source, self.ready = None, ready
-        self.closed = self.recorded = False
+        self.closed = self.recorded = self.defer_resolution = False
         self.crash_version = runtime.crashes.get(lane_id, 0)
         self.code = None
 
@@ -1130,13 +1132,35 @@ class RuntimeSource:
     def error_code(self):
         return self.code or getattr(self.source, "error_code", "server")
 
+    @property
+    def drain_garbled(self):
+        return getattr(self.source, "error_code", None) == "garbled"
+
     def snapshot(self):
+        if self.closed:
+            return self.job["partial"].encode(), False, "stop", None, False
+        if self.runtime.stopping.is_set():
+            data = self.source.snapshot()[0] if self.source is not None else self.job["partial"].encode()
+            return data, False, "stop", None, False
+        self.runtime.resolve_start_failure(self.lane_id)
         if self.source is None:
-            if self.closed or self.runtime.stopping.is_set() or self.lane_id in self.runtime.pending:
+            if self.lane_id in self.runtime.pending:
                 return self.job["partial"].encode(), False, "stop", None, False
             plan = self.runtime.fallback_plan
+            lane_status = plan.status(self.lane_id) if plan is not None else None
+            if lane_status == "swapping":
+                return self.job["partial"].encode(), False, "stop", None, False
+            if lane_status == "down":
+                if not self.recorded:
+                    self.recorded = True
+                    status = self.runtime.record_failure(self.lane_id, self.job, "model_start")
+                    if status == "fallback_failed":
+                        self.code = "fallback_failed"
+                    elif status in {"swapping", "start_deferred", "restarting"}:
+                        return self.job["partial"].encode(), False, "stop", None, False
+                return self.job["partial"].encode(), True, "stop", None, True
             if plan is not None and plan.refuses(self.lane_id, self.job["question"]):
-                self.code = "fallback_failed"
+                self.code = "model_start" if lane_status == "server_failed" else "fallback_failed"
                 return self.job["partial"].encode(), True, "stop", None, True
             if not self.ready():
                 return self.job["partial"].encode(), False, "stop", None, False
@@ -1147,6 +1171,14 @@ class RuntimeSource:
                 self.source.error_code = "model_start"
             self.crash_version = self.runtime.crashes.get(self.lane_id, 0)
         snapshot = self.source.snapshot()
+        if self.recorded and self.defer_resolution and self.lane_id in self.runtime.pending:
+            return snapshot[0], False, snapshot[2], snapshot[3], False
+        if self.recorded and self.runtime.fallback_plan is not None:
+            status = self.runtime.fallback_plan.status(self.lane_id, self.job["question"])
+            if status == "fallback_failed":
+                self.code = "fallback_failed"
+            elif status == "server_failed":
+                self.code = "model_start"
         crashed = self.runtime.crashes.get(self.lane_id, 0) != self.crash_version
         if crashed and not snapshot[-1]:
             snapshot = (*snapshot[:4], True)
@@ -1158,14 +1190,33 @@ class RuntimeSource:
                       "model_start" if isinstance(self.source, LazyServerSource) and self.source.source is None
                       else "stream_error")
             status = self.runtime.record_failure(self.lane_id, self.job, reason)
+            if status in {"start_deferred", "restarting"}:
+                self.defer_resolution = True
+                return snapshot[0], False, snapshot[2], snapshot[3], False
             if status == "fallback_failed":
                 self.code = "fallback_failed"
+            elif status == "server_failed":
+                self.code = "model_start"
         return snapshot
 
     def close(self):
         self.closed = True
         if self.source is not None:
             self.source.close()
+
+
+def runtime_server_ready(runtime, lane_id, url):
+    if runtime is not None:
+        runtime.resolve_start_failure(lane_id)
+        if lane_id in runtime.pending:
+            return False
+        plan = runtime.fallback_plan
+        status = plan.status(lane_id) if plan is not None else None
+        if status == "swapping":
+            return False
+        if status in {"down", "fallback_failed", "server_failed"}:
+            return True
+    return model_server_answers(url)
 
 
 WORKER_STOP_BUDGET = 6.0   # one shared deadline for the worker and every lane, not 6 s each
@@ -1282,12 +1333,25 @@ def runtime_event_line(event: dict) -> str | None:
         model = None
     if event.get("status") == "fallback_failed" and event.get("reason") == "file":
         return "Error: The replacement model file is missing or could not be verified."
+    if event.get("status") == "fallback_failed" and event.get("reason") == "catalog":
+        return "Error: The replacement model is not in the model catalog."
+    if event.get("status") == "fallback_failed" and event.get("reason") == "downloads_disabled":
+        return "Error: The replacement model is missing, and downloads are disabled."
     if event.get("status") == "fallback_failed" and event.get("reason") == "download":
-        return "Error: Could not get the replacement model from the catalog."
+        return "Error: Could not download the replacement model."
+    if event.get("status") == "fallback_failed" and event.get("reason") == "thread":
+        return "Error: Could not start replacement setup. Restart GPU Link."
+    if event.get("status") == "fallback_failed" and event.get("reason") == "thread_ready":
+        return "This answer stopped. Original model remains available."
+    if event.get("status") == "fallback_failed" and event.get("reason") == "thread_wait":
+        return "Replacement setup did not start. Waiting for model server restart."
     if event.get("status") == "supervisor_error" and event.get("reason") == "restore":
         return "Error: The original model server could not be put back under supervision."
+    if event.get("status") == "supervisor_error" and event.get("reason") == "quarantine":
+        return "Error: Replacement setup failed. Restart GPU Link."
     named = {
         "restart_pending": "Model server for {} stopped. Restarting it.",
+        "restart_failed": "Model server restart attempt for {} failed.",
         "restarted": "Model server for {} restarted.",
         "fallback": "A replacement for {} is ready after recovery.",
         "gave_up": "Error: Model server for {} stopped. Check its log, then retry.",
@@ -1297,10 +1361,11 @@ def runtime_event_line(event: dict) -> str | None:
         return named[event["status"]].format(model)
     return {
         "restart_pending": "Model server stopped. Restarting it.",
+        "restart_failed": "Model server restart attempt failed.",
         "restarted": "Model server restarted.",
         "fallback": "A model is ready after recovery.",
         "gave_up": "Error: Model server stopped. Check its log, then retry.",
-        "port_busy": "Error: Model port is busy. Free it, then retry.",
+        "port_busy": "Error: Model port is busy. Free it, then restart GPU Link.",
         "ownership_refused": "Error: Model server changed. Check the running server.",
         "cleanup_failed": "Error: Model server did not stop. Check the running server.",
         "fallback_failed": "Error: The replacement model did not start. Check its log.",
@@ -1382,12 +1447,23 @@ class Companion:
         self.next_connect_probe = 0.0
         self.connect_dialog: _DialogLifetime | None = None
         self.dialog_probes: list[threading.Thread] = []
+        self.dialog_probes_lock = threading.Lock()
+        self.detached_polls = 0
+        self.final_check_polls: int | None = None
         self.window_stop_thread: threading.Thread | None = None
         self.window_stop_done: threading.Event | None = None
         self.window_stop_timed_out = False
 
     def _wait_connect_dialog(self, lifetime: _DialogLifetime) -> None:
         self.connect_dialog = lifetime
+
+        def refresh():
+            if self.running:
+                self._poll_connect_liveness()
+                lifetime.after(100, refresh)
+
+        if self.connect_thread is not None:
+            lifetime.after(100, refresh)
         try:
             self.root.wait_window(lifetime.top)
         finally:
@@ -1401,9 +1477,10 @@ class Companion:
         result = Future()
         worker = threading.Thread(target=_complete_future, args=(result, probe),
                                   name="opos-dialog-probe", daemon=True)
-        self.dialog_probes[:] = [thread for thread in self.dialog_probes if thread.is_alive()]
-        worker.start()
-        self.dialog_probes.append(worker)
+        with self.dialog_probes_lock:
+            self.dialog_probes[:] = [thread for thread in self.dialog_probes if thread.is_alive()]
+            worker.start()
+            self.dialog_probes.append(worker)
 
         def poll():
             if not current():
@@ -1512,6 +1589,8 @@ class Companion:
         def approved() -> bool:
             try:
                 return authenticated_idle(pc)
+            except http.client.HTTPException:
+                raise
             except (OSError, ToolError, CompanionError):
                 return False
 
@@ -1521,9 +1600,17 @@ class Companion:
                 final = self.clock() >= deadline
                 if not self.link_present():
                     raise RetryLater(USB_LINK_UNVERIFIED)
-                if approved():
+                try:
+                    phone_approved = approved()
+                except http.client.HTTPException:
                     if not self.link_present():
-                        raise RetryLater(USB_LINK_UNVERIFIED)
+                        raise RetryLater(USB_LINK_UNVERIFIED) from None
+                    if final:
+                        raise
+                    phone_approved = False
+                if not self.link_present():
+                    raise RetryLater(USB_LINK_UNVERIFIED)
+                if phone_approved:
                     return self.running
                 if final:
                     break
@@ -1556,6 +1643,7 @@ class Companion:
                              fonts["small"], color=DIALOG_SECONDARY)
         note.pack(padx=24, pady=(0, 14), anchor="w")
         accepted = False
+        dismissed = False
         expired = False
         final_started = False
         probe_active = False
@@ -1564,13 +1652,24 @@ class Companion:
         def close():
             lifetime.close()
 
-        def check_phone():
+        def dismiss():
+            nonlocal dismissed
+            dismissed = True
+            close()
+
+        def check_phone(final):
             if not self.link_present() or not self.running or lifetime.closed:
                 return False, False
-            if approved():
-                present = self.running and not lifetime.closed and self.link_present()
-                return present, present
-            return True, False
+            try:
+                phone_approved = approved()
+            except http.client.HTTPException:
+                if self.running and not lifetime.closed and not self.link_present():
+                    raise RetryLater(USB_LINK_UNVERIFIED) from None
+                if final:
+                    raise
+                phone_approved = False
+            present = self.running and not lifetime.closed and self.link_present()
+            return present, present and phone_approved
 
         def show_expired():
             note.configure(text=PAIRING_EXPIRED, fg=DIALOG_ERROR)
@@ -1616,18 +1715,21 @@ class Companion:
             final = expired
             if final:
                 final_started = True
+                self.final_check_polls = self.detached_polls
             probe_active = True
-            self._dialog_probe(lifetime, check_phone, lambda result: phone_checked(result, final))
+            self._dialog_probe(lifetime, lambda: check_phone(final), lambda result: phone_checked(result, final))
 
-        deny = _dialog_button(self.tk, top, "Not now", fonts["small"], command=close)
+        deny = _dialog_button(self.tk, top, "Not now", fonts["small"], command=dismiss)
         deny.pack(padx=24, pady=(0, 18), anchor="e")
         deny.focus_set()
-        top.bind("<Escape>", lambda event: close())
-        top.bind("<Return>", lambda event: close())
-        top.protocol("WM_DELETE_WINDOW", close)
+        top.bind("<Escape>", lambda event: dismiss())
+        top.bind("<Return>", lambda event: dismiss())
+        top.protocol("WM_DELETE_WINDOW", dismiss)
         update_countdown()
         lifetime.after(750, probe)
         self._wait_connect_dialog(lifetime)
+        if not accepted and not dismissed and self.final_check_polls not in (None, self.detached_polls):
+            raise RetryLater(USB_LINK_UNVERIFIED)
         return accepted
 
     def link_present(self) -> bool:
@@ -1637,6 +1739,7 @@ class Companion:
             return False
 
     def ensure_permission(self) -> None:
+        self._expire_grant()
         if self.granted:
             return
         if self.headless:
@@ -1943,11 +2046,10 @@ class Companion:
             return ServerSource(job, self.args.server, self.args.model, main_budget)
 
         def main_ready():
-            """A held answer resumes once the lead model server answers again."""
-            if runtime is not None and self.args.model in runtime.pending:
-                return False
+            """Allow a held answer to resume or handle a terminal lane."""
             lane = runtime.lane(self.args.model) if runtime is not None else None
-            return model_server_answers(lane["url"] if lane is not None else self.args.server)
+            return runtime_server_ready(runtime, self.args.model,
+                                        lane["url"] if lane is not None else self.args.server)
         extra_models = getattr(self.args, "extra_models", [])
 
         def emit(message):
@@ -1962,8 +2064,8 @@ class Companion:
                 line = "Answer resumed." if match and int(match.group(1)) else "Answer started."
             elif message == "Answer held: model server recovering":
                 line = "Answer paused. Waiting for the model server."
-            elif message == "Model server answering again; resuming":
-                line = "Model server recovered. Resuming the answer."
+            elif message == "Checking held answer again":
+                line = "Checking whether the answer can resume."
             elif message.startswith("Answer stopped: chat-completions server error"):
                 line = "Error: The model could not finish. Check the model server, then retry."
             elif message.startswith("Answer cancelled"):
@@ -2027,7 +2129,7 @@ class Companion:
                     runtime.listen(runtime_event)
                 enabled = advertise() if extra_models else False
                 if stop.is_set() or self.generation != generation:
-                    return  # stopped while advertising: start no lanes, enter no reactor
+                    return
                 if enabled:
                     if not hasattr(self, "extra_checked"):
                         self.extra_checked, self.extra_checked_lock = set(), threading.Lock()
@@ -2050,12 +2152,10 @@ class Companion:
                                                     self.extra_checked, self.extra_checked_lock, budget)
 
                         def lane_ready(ident=model["id"]):
-                            if runtime is not None and ident in runtime.pending:
-                                return False
                             lane = runtime.lane(ident) if runtime is not None else None
                             url = (lane["url"] if lane is not None else
                                    getattr(self.args, "model_servers", {}).get(ident, self.args.server))
-                            return model_server_answers(url)
+                            return runtime_server_ready(runtime, ident, url)
 
                         def lane_run(client=lane_pc, source_factory=factory, server_ready=lane_ready):
                             while not stop.is_set():
@@ -2119,12 +2219,16 @@ class Companion:
                     return result.result()
             return None
         finally:
-            join_within(self.dialog_probes, WORKER_STOP_BUDGET)
-            self.dialog_probes[:] = [probe for probe in self.dialog_probes if probe.is_alive()]
+            with self.dialog_probes_lock:
+                probes = tuple(self.dialog_probes)
+            join_within(probes, WORKER_STOP_BUDGET)
+            with self.dialog_probes_lock:
+                self.dialog_probes[:] = [probe for probe in self.dialog_probes if probe.is_alive()]
 
     def _start_window_connect(self, forward_ok: bool) -> None:
         result = self.connect_result = Future()
         self.next_connect_probe = 0.0
+        self.final_check_polls = None
 
         def run():
             error = None
@@ -2134,23 +2238,20 @@ class Companion:
                 error = caught if isinstance(caught, Exception) else RetryLater("Connection check interrupted.")
                 if error is not caught:
                     error.__cause__ = caught
-                if not isinstance(error, RetryLater) or self.session_pc is None:
-                    try:
-                        self.bridge.remove_own_forward()
-                    except Exception as cleanup_error:
-                        if isinstance(error, CompanionError):
-                            try:
-                                self._note("Error: Could not remove the USB forward.")
-                            except (OSError, ValueError):
-                                pass
-                        else:
-                            error = RetryLater("Error: Could not remove the USB forward. Retrying.")
-                            error.__cause__ = cleanup_error
             finally:
+                keeps_session = isinstance(error, RetryLater) and self.session_pc is not None
                 try:
-                    if not self.running and (self.bridge.port is not None
-                                             or self.bridge.provisional_port is not None):
+                    if not self.running or (error is not None and not keeps_session):
                         self.bridge.remove_own_forward()
+                except Exception as cleanup_error:
+                    if isinstance(error, CompanionError):
+                        try:
+                            self._note("Error: Could not remove the USB forward.")
+                        except (OSError, ValueError):
+                            pass
+                    else:
+                        error = RetryLater("Error: Could not remove the USB forward. Retrying.")
+                        error.__cause__ = cleanup_error
                 finally:
                     self.events.put(lambda: result.set_result(error))
 
@@ -2168,7 +2269,6 @@ class Companion:
         self.session_pc = None
         port = self.bridge.create_forward()
         if not self.running:
-            self.bridge.remove_own_forward()
             return
         self.session_endpoint = f"127.0.0.1:{port}"
         launch_failed = False
@@ -2190,7 +2290,6 @@ class Companion:
             return False
 
         if not self.running:
-            self.bridge.remove_own_forward()
             return
         key = self.keys.load()
         if key is None:
@@ -2202,11 +2301,9 @@ class Companion:
             launch_failed = open_models_screen()
             self._check_connection_permission(on_window)
             if not self.running:
-                self.bridge.remove_own_forward()
                 return
             authenticated = authenticated_idle(pc)
             if not self.running:
-                self.bridge.remove_own_forward()
                 return
             if not authenticated:
                 status, state = self.bridge.enrol(pc)
@@ -2219,13 +2316,11 @@ class Companion:
                     raise CompanionError("Error: Phone did not accept pairing. Check the phone, then retry.")
                 approved = on_window(lambda: self.wait_for_phone_allow(pc, deadline))
                 if not self.running:
-                    self.bridge.remove_own_forward()
                     return
                 if not approved:
                     raise CompanionError(PAIRING_EXPIRED if self.clock() >= deadline else
                                          "Error: Pairing was not allowed. Replug to try again.")
             if not self.running:
-                self.bridge.remove_own_forward()
                 return
             self.keys.save_first_allow(key)
             self.pending_key = None
@@ -2233,11 +2328,9 @@ class Companion:
         else:
             pc = PC(f"127.0.0.1:{port}", key, self.args.label)
             if not self.running:
-                self.bridge.remove_own_forward()
                 return
             authenticated = authenticated_idle(pc)
             if not self.running:
-                self.bridge.remove_own_forward()
                 return
             if not authenticated:
                 raise CompanionError("Error: Saved pairing was rejected. Tap Forget on the phone, then restart GPU Link with pairing reset for this phone.")
@@ -2245,7 +2338,6 @@ class Companion:
             launch_failed = open_models_screen()
             self._check_connection_permission(on_window)
         if not self.running:
-            self.bridge.remove_own_forward()
             return
         if not self.link_present():
             raise RetryLater(USB_LINK_UNVERIFIED)
@@ -2281,7 +2373,7 @@ class Companion:
     def _retry_app_control(self) -> None:
         """Retry a failed key delivery off the UI thread while this connection stays online.
 
-        Each attempt uses its own PC so it never shares signing state with the answer
+        Each attempt uses its own link object so it never shares signing state with the answer
         worker. Attempts stop when the session ends; a reconnect delivers afresh.
         """
         thread = self.app_control_thread
@@ -2335,6 +2427,7 @@ class Companion:
         return getter() if callable(getter) else getattr(self.status, "last", None)
 
     def _start_preflight(self) -> None:
+        self._expire_grant()
         if not self.running or not self.granted:
             return
         if self.preflight_thread is not None:
@@ -2490,18 +2583,37 @@ class Companion:
         self.link_probe_result = None
         return result
 
-    def _track_detachment(self, present: bool) -> None:
+    def _expire_grant(self) -> None:
         if (self.granted and not getattr(self.args, "always_allow", False)
                 and self.detached_at is not None and self.clock() - self.detached_at >= 120):
             self.granted = False
+
+    def _track_detachment(self, present: bool) -> None:
+        self._expire_grant()
         if present:
             self.detached_at = None
         elif self.granted and self.detached_at is None:
             self.detached_at = self.clock()
 
+    def _poll_connect_liveness(self) -> None:
+        self._expire_grant()
+        probe = (self._window_liveness() if self.link_probe_thread is not None
+                 or self.clock() >= self.next_connect_probe else None)
+        if probe is not None:
+            self.next_connect_probe = self.clock() + 1
+            if probe[3] is None:
+                if not probe[0]:
+                    self.detached_polls += 1
+                self._track_detachment(probe[0])
+        self._refresh_main_window()
+
     def tick(self) -> None:
         if not self.running:
             return
+        self._expire_grant()
+        runtime = getattr(self.args, "runtime", None)
+        if runtime is not None:
+            runtime.resolve_start_failures()
         self._refresh_advertisement()
         while self.running and not self.events.empty():
             event = self.events.get_nowait()
@@ -2520,13 +2632,7 @@ class Companion:
         try:
             if connecting:
                 if not self.connect_result.done():
-                    probe = (self._window_liveness() if self.link_probe_thread is not None
-                             or self.clock() >= self.next_connect_probe else None)
-                    if probe is not None:
-                        self.next_connect_probe = self.clock() + 1
-                        if probe[3] is None:
-                            self._track_detachment(probe[0])
-                    self._refresh_main_window()
+                    self._poll_connect_liveness()
                     self.root.after(100, self.tick)
                     return
                 if self.link_probe_thread is not None:
@@ -2538,6 +2644,8 @@ class Companion:
                     if probe[3] is None:
                         self._track_detachment(probe[0])
                         completed_probe_detached = not probe[0]
+                completed_probe_detached |= (self.final_check_polls is not None
+                                             and self.final_check_polls != self.detached_polls)
                 error = self.connect_result.result()
                 self.connect_thread = self.connect_result = None
                 if error is not None:
@@ -2747,10 +2855,16 @@ class Companion:
                 self.cleanup_ok = False
                 self._stop_worker()
                 return
+        link_probe = self.link_probe_thread
+        if link_probe is not None:
+            link_probe.join(WORKER_STOP_BUDGET)
         if self.preflight_thread is not None:
             self.preflight_thread.join(2)
         self._stop_worker()
-        self.bridge.remove_own_forward()
+        # A window connector removes its own forward as it exits; remove only what it left.
+        if (self.headless or self.connect_thread is None or self.bridge.port is not None
+                or self.bridge.provisional_port is not None):
+            self.bridge.remove_own_forward()
         self.session_pc = None
         self.cleanup_ok = self._cleanup_done()
 
@@ -2769,9 +2883,15 @@ class Companion:
             self.root.protocol("WM_DELETE_WINDOW", self.root.destroy)
 
     def _cleanup_done(self) -> bool:
+        if not self.headless:
+            with self.dialog_probes_lock:
+                if any(probe.is_alive() for probe in self.dialog_probes):
+                    return False
+            link_probe = self.link_probe_thread
+            if link_probe is not None and link_probe.is_alive():
+                return False
         return ((self.worker is None or not self.worker.is_alive())
                 and not any(lane.is_alive() for lane in getattr(self, "lane_workers", []))
-                and (self.headless or not any(probe.is_alive() for probe in self.dialog_probes))
                 and (self.preflight_thread is None or not self.preflight_thread.is_alive())
                 and self.bridge.port is None and self.bridge.provisional_port is None)
 
@@ -2793,6 +2913,10 @@ class Companion:
                     # Let the one cleanup owner finish; a second pass would race it.
                     self.window_stop_timed_out = True
                     self.cleanup_ok = False
+                if self.connect_thread is not None:
+                    self.connect_thread.join(WINDOW_STOP_JOIN_BUDGET)
+                    if not self.window_stop_timed_out and not self.connect_thread.is_alive():
+                        self.cleanup_ok = self._cleanup_done()
             else:
                 self._cancel_preflight()
                 was_running = self.running
@@ -2912,14 +3036,25 @@ def resolve_launch_adb(adb: str, runner=subprocess.run, system=None) -> str:
     run-windows.ps1) used to pass --adb through unchanged, so a PATH or
     Homebrew binary could fail the forward owner check. Detection lives in
     gpu_link_autosetup so the launcher and these entry points share it.
+    Without that module, use the selected executable through PATH or its explicit path.
     """
-    import gpu_link_autosetup as setup
-
+    try:
+        import gpu_link_autosetup as setup
+    except ModuleNotFoundError as error:
+        if error.name != "gpu_link_autosetup":
+            raise
+        found = shutil.which(adb)
+        if not found:
+            raise CompanionError(ADB_UNAVAILABLE) from error
+        try:
+            return str(Path(found).resolve())
+        except OSError:
+            return str(Path(found).absolute())
     try:
         return str(setup.ensure_adb(Path("."), explicit=adb, allow_download=False,
                                     runner=runner, system=system))
     except RuntimeError as error:
-        raise CompanionError("adb is unavailable; install or select Android platform tools") from error
+        raise CompanionError(ADB_UNAVAILABLE) from error
 
 
 def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
@@ -2945,9 +3080,15 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
         finally:
             guard.close()
     if data_dir is None:
-        from gpu_link_autosetup import data_dir as default_data_dir
-
-        data_dir = default_data_dir()
+        try:
+            from gpu_link_autosetup import data_dir as default_data_dir
+        except ModuleNotFoundError as error:
+            if error.name != "gpu_link_autosetup":
+                raise
+            data_dir = _default_data_dir(Path(__file__).resolve().parent,
+                                         frozen=bool(getattr(sys, "frozen", False)))
+        else:
+            data_dir = default_data_dir()
     args.data_dir = Path(data_dir)
     args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
     computer_noun()  # one short local query now, never on the Tk thread or a worker later

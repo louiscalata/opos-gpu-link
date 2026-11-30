@@ -3,6 +3,7 @@
 
 import os
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from opos import gpu_link
@@ -79,6 +80,15 @@ class DisplayLabelTest(unittest.TestCase):
         self.assertEqual(gpu_link.display_model_maker(
             "Other.gguf (fallback for Granite-4.1-3B)", "Local"), "Local")
         self.assertEqual(gpu_link.display_model_maker("granite_other.gguf", "Local"), "IBM")
+
+    def test_fallback_labels_follow_the_shared_rule(self):
+        rows = (Path(__file__).resolve().parents[2] / "docs" / "fallback-labels.tsv").read_text("utf-8")
+        cases = [row.split("\t") for row in rows.splitlines() if row and not row.startswith("#")]
+        self.assertTrue(cases)
+        for reported, shown, serving in cases:
+            with self.subTest(reported=reported):
+                self.assertEqual(gpu_link.display_model_name(reported), shown)
+                self.assertEqual(gpu_link.serving_model_name(reported), serving)
 
     def test_model_row_keeps_engine_id_and_source_metadata(self):
         source = {"id": "lfm2-1.2b", "label": "LFM2 1.2B", "maker": "Liquid AI", "gpu": None}

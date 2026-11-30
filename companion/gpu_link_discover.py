@@ -106,12 +106,13 @@ def _probe(scheme: str, host: str, port: int, origin: str) -> dict | None:
         connection.close()
 
 
-def discover(probe_urls=(), allow_protected=False) -> list[dict]:
-    """Probe explicit candidates first, then the environment and built-in defaults."""
+def discover(probe_urls=(), allow_protected=False, *, include_defaults=True) -> list[dict]:
+    """Probe explicit candidates, optionally followed by environment and built-in defaults."""
     probe_urls = tuple(probe_urls)
+    defaults = (os.environ.get("OPENAI_BASE_URL", ""), *DEFAULT_URLS) if include_defaults else ()
     backends = []
     seen = set()
-    for url in (*probe_urls, os.environ.get("OPENAI_BASE_URL", ""), *DEFAULT_URLS):
+    for url in (*probe_urls, *defaults):
         try:
             scheme, host, port, origin = probe_origin(url)
         except ValueError:
