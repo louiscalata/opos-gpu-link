@@ -5,19 +5,29 @@ final class PairingFailure {
 
     private String text = "";
     private LostDecision lostDecision = LostDecision.NONE;
+    private String requestCode = "";
 
-    void responseLost(boolean allowing) {
+    void responseLost(boolean allowing, String code) {
         lostDecision = allowing ? LostDecision.ALLOW : LostDecision.DENY;
+        requestCode = PairingPrompt.formatCode(code);
     }
 
-    void ended(boolean paired, String actionProblem, String expiry) {
-        if (lostDecision == LostDecision.ALLOW && paired
-                || lostDecision == LostDecision.DENY && !paired) {
+    void observe(String code, int seconds, long sinceReportedMs, boolean pending,
+                 boolean paired, String actionProblem, String expiry) {
+        String formattedCode = PairingPrompt.formatCode(code);
+        if (pending && !formattedCode.isEmpty() && !requestCode.isEmpty()
+                && !requestCode.equals(formattedCode)) {
+            clear();
+        }
+        if (pending && requestCode.isEmpty()) requestCode = formattedCode;
+        if (!pending && lostDecision == LostDecision.ALLOW && paired
+                || !pending && lostDecision == LostDecision.DENY && !paired) {
             clear();
             return;
         }
-        if (lostDecision != LostDecision.NONE) return;
-        String problem = actionProblem.isEmpty() ? expiry : actionProblem;
+        if (!pending && lostDecision != LostDecision.NONE) return;
+        String problem = pending ? actionProblem
+                : PairingPrompt.lapsed(seconds, sinceReportedMs) ? expiry : actionProblem;
         if (!problem.isEmpty()) text = problem;
     }
 
@@ -33,5 +43,6 @@ final class PairingFailure {
     void clear() {
         text = "";
         lostDecision = LostDecision.NONE;
+        requestCode = "";
     }
 }
