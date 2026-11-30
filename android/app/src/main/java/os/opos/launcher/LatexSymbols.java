@@ -43,7 +43,10 @@ final class LatexSymbols {
                     + "|longrightarrow|longleftarrow|times|cdot|approx|leq|geq|neq|infty|ldots)"
                     + "(?![A-Za-z])");
     private static final Pattern INLINE = Pattern.compile(
-            "\\$([^$\\n]{1,80}?)\\$|\\\\\\(([^\\n]{1,80}?)\\\\\\)");
+            // Open "$" only where math follows (a command, or a bare number before the close),
+            // so a prose dollar sign cannot pair with a later formula.
+            "\\$(?=[^$\\n]{0,80}?\\\\[A-Za-z]|\\s*\\d[\\d,.]*\\s*\\$)([^$\\n]{1,80}?)\\$"
+                    + "|\\\\\\(([^\\n]{1,80}?)\\\\\\)");
     private static final Pattern NUMBER = Pattern.compile("\\s*\\d[\\d,.]*\\s*");
     private static final Pattern TEXT_WRAP = Pattern.compile(
             "\\\\(?:text|mathrm|textbf|mathbf|operatorname)\\{([^{}]*)\\}");

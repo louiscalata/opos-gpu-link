@@ -13,6 +13,10 @@ public final class LatexSymbolsTest {
         equal("A \u2192 B", LatexSymbols.clean("A \\rightarrow B"));
         equal("Zorblax in 1820.", LatexSymbols.clean("Zorblax in $1820$."));
         equal("about 3.5 GHz", LatexSymbols.clean("about $3.5$ GHz"));
+        // A prose dollar sign does not pair with a later formula (Codex review, 2026-11-30).
+        equal("The literal $ means money; next, \u2192 continue.",
+                LatexSymbols.clean("The literal $ means money; next, $\\rightarrow$ continue."));
+        equal("costs $5, then A \u2192 B", LatexSymbols.clean("costs $5, then A $\\to$ B"));
         // Left as written: money, untranslatable math, code, and plain text.
         equal("costs $5 or $10", LatexSymbols.clean("costs $5 or $10"));
         equal("$\\frac{a}{b}$", LatexSymbols.clean("$\\frac{a}{b}$"));
