@@ -1354,7 +1354,7 @@ def runtime_event_line(event: dict) -> str | None:
         "restart_failed": "Model server restart attempt for {} failed.",
         "restarted": "Model server for {} restarted.",
         "fallback": "A replacement for {} is ready after recovery.",
-        "gave_up": "Error: Model server for {} stopped. Check its log, then retry.",
+        "gave_up": "Error: Model server for {} could not be restarted. Check its log, then retry.",
         "fallback_failed": "Error: The replacement for {} did not start. Check its log.",
     }
     if model is not None and event.get("status") in named:
@@ -1364,7 +1364,7 @@ def runtime_event_line(event: dict) -> str | None:
         "restart_failed": "Model server restart attempt failed.",
         "restarted": "Model server restarted.",
         "fallback": "A model is ready after recovery.",
-        "gave_up": "Error: Model server stopped. Check its log, then retry.",
+        "gave_up": "Error: Model server could not be restarted. Check its log, then retry.",
         "port_busy": "Error: Model port is busy. Free it, then restart GPU Link.",
         "ownership_refused": "Error: Model server changed. Check the running server.",
         "cleanup_failed": "Error: Model server did not stop. Check the running server.",
