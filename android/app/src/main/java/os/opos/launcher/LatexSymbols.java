@@ -44,12 +44,13 @@ final class LatexSymbols {
                     + "(?![A-Za-z])");
     private static final Pattern INLINE = Pattern.compile(
             "\\$([^$\\n]{1,80}?)\\$|\\\\\\(([^\\n]{1,80}?)\\\\\\)");
+    private static final Pattern NUMBER = Pattern.compile("\\s*\\d[\\d,.]*\\s*");
     private static final Pattern TEXT_WRAP = Pattern.compile(
             "\\\\(?:text|mathrm|textbf|mathbf|operatorname)\\{([^{}]*)\\}");
     private static final Pattern COMMAND = Pattern.compile("\\\\([A-Za-z]+)");
 
     static String clean(String value) {
-        if (value == null || value.indexOf('\\') < 0) return value;
+        if (value == null || (value.indexOf('\\') < 0 && value.indexOf('$') < 0)) return value;
         StringBuilder out = new StringBuilder(value.length());
         boolean fenced = false;
         int lineStart = 0;
@@ -93,13 +94,14 @@ final class LatexSymbols {
     }
 
     private static String cleanPlain(String text) {
-        if (text.indexOf('\\') < 0) return text;
+        if (text.indexOf('\\') < 0 && text.indexOf('$') < 0) return text;
         Matcher inline = INLINE.matcher(text);
         StringBuilder out = new StringBuilder(text.length());
         int at = 0;
         while (inline.find()) {
             String math = inline.group(1) != null ? inline.group(1) : inline.group(2);
-            String converted = math.indexOf('\\') < 0 ? null : convert(math);
+            String converted = NUMBER.matcher(math).matches() ? math.trim()
+                    : math.indexOf('\\') < 0 ? null : convert(math);
             out.append(text, at, inline.start());
             out.append(converted == null ? inline.group() : converted);
             at = inline.end();

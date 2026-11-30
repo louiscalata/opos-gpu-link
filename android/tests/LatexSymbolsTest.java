@@ -11,6 +11,8 @@ public final class LatexSymbolsTest {
         equal("about 3 GHz", LatexSymbols.clean("about $\\text{3 GHz}$"));
         equal("CPU \u2192 GPU", LatexSymbols.clean("CPU \\(\\to\\) GPU"));
         equal("A \u2192 B", LatexSymbols.clean("A \\rightarrow B"));
+        equal("Zorblax in 1820.", LatexSymbols.clean("Zorblax in $1820$."));
+        equal("about 3.5 GHz", LatexSymbols.clean("about $3.5$ GHz"));
         // Left as written: money, untranslatable math, code, and plain text.
         equal("costs $5 or $10", LatexSymbols.clean("costs $5 or $10"));
         equal("$\\frac{a}{b}$", LatexSymbols.clean("$\\frac{a}{b}$"));
