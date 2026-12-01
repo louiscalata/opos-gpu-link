@@ -1,40 +1,64 @@
 package os.opos.launcher;
 
-/** Frame appearance derived from the existing lane state. */
+/** Shared frame state and motion policy for answer cards and scoreboard rows. */
 final class LaneFrameStroke {
     enum Kind { WAITING, ACTIVE, DONE, ERROR }
 
     static final float WAITING_WIDTH_DP = 0.5f;
     static final float ACTIVE_WIDTH_DP = 2f;
     static final float RESULT_WIDTH_DP = 1f;
+    static final long TURN_MS = 2400L;
 
     final Kind kind;
     final String color;
     final float widthDp;
-    final boolean pulse;
+    final boolean paused;
+    final boolean animate;
+    final float phase;
 
-    private LaneFrameStroke(Kind kind, String color, float widthDp, boolean pulse) {
+    private LaneFrameStroke(Kind kind, String color, float widthDp, boolean paused,
+                            boolean animate, float phase) {
         this.kind = kind;
         this.color = color;
         this.widthDp = widthDp;
-        this.pulse = pulse;
+        this.paused = paused;
+        this.animate = animate;
+        this.phase = phase;
     }
 
     static LaneFrameStroke fromText(CharSequence state) {
+        return fromText(state, false, false, 0f);
+    }
+
+    static LaneFrameStroke fromText(CharSequence state, boolean cablePaused,
+                                    boolean reducedMotion, float phase) {
         UiPalette.Tone tone = UiPalette.tone(state);
         if (tone == UiPalette.Tone.ERROR) {
             return new LaneFrameStroke(Kind.ERROR, UiPalette.ERROR_DARK,
-                    RESULT_WIDTH_DP, false);
+                    RESULT_WIDTH_DP, false, false, 0f);
         }
         if (tone == UiPalette.Tone.OK) {
             return new LaneFrameStroke(Kind.DONE, UiPalette.OK_DARK,
-                    RESULT_WIDTH_DP, false);
+                    RESULT_WIDTH_DP, false, false, 0f);
+        }
+        if (cablePaused && (WorkingIndicator.working(state)
+                || UiPalette.tone(state) == UiPalette.Tone.PAUSED)) {
+            return new LaneFrameStroke(Kind.ACTIVE, UiPalette.WHITE,
+                    ACTIVE_WIDTH_DP, true, false, unit(phase));
         }
         if (WorkingIndicator.working(state)) {
             return new LaneFrameStroke(Kind.ACTIVE, UiPalette.WHITE,
-                    ACTIVE_WIDTH_DP, true);
+                    ACTIVE_WIDTH_DP, false, !reducedMotion, reducedMotion ? 0f : unit(phase));
         }
         return new LaneFrameStroke(Kind.WAITING, UiPalette.STROKE,
-                WAITING_WIDTH_DP, false);
+                WAITING_WIDTH_DP, false, false, 0f);
+    }
+
+    static float unit(float value) {
+        return value - (float) Math.floor(value);
+    }
+
+    static float phase(long elapsedMs) {
+        return unit((elapsedMs % TURN_MS) / (float) TURN_MS);
     }
 }

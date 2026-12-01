@@ -6,23 +6,34 @@ public final class LaneFrameStrokeTest {
         equal(LaneFrameStroke.Kind.WAITING, waiting.kind);
         equal(UiPalette.STROKE, waiting.color);
         equal(LaneFrameStroke.WAITING_WIDTH_DP, waiting.widthDp);
-        check(!waiting.pulse);
+        check(!waiting.animate);
 
         LaneFrameStroke active = LaneFrameStroke.fromText("Streaming…");
         equal(LaneFrameStroke.Kind.ACTIVE, active.kind);
         equal(UiPalette.WHITE, active.color);
         equal(2f, active.widthDp);
-        check(active.pulse);
+        check(active.animate);
+        check(!active.paused);
+        LaneFrameStroke paused = LaneFrameStroke.fromText("Streaming…", true, false, .25f);
+        equal(LaneFrameStroke.Kind.ACTIVE, paused.kind);
+        check(paused.paused && !paused.animate);
+        equal(.25f, paused.phase);
+        LaneFrameStroke still = LaneFrameStroke.fromText("Thinking…", false, true, .25f);
+        check(!still.animate);
+        equal(0f, still.phase);
+        equal(0f, LaneFrameStroke.phase(0));
+        equal(.5f, LaneFrameStroke.phase(1200));
+        equal(0f, LaneFrameStroke.phase(2400));
 
         LaneFrameStroke done = LaneFrameStroke.fromText("Done · 1.2 s");
         equal(LaneFrameStroke.Kind.DONE, done.kind);
         equal(UiPalette.OK_DARK, done.color);
-        check(!done.pulse);
+        check(!done.animate);
 
         LaneFrameStroke failed = LaneFrameStroke.fromText("Failed: unavailable");
         equal(LaneFrameStroke.Kind.ERROR, failed.kind);
         equal(UiPalette.ERROR_DARK, failed.color);
-        check(!failed.pulse);
+        check(!failed.animate);
 
         equal(LaneFrameStroke.Kind.WAITING,
                 LaneFrameStroke.fromText("Paused · waiting").kind);

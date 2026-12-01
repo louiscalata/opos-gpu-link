@@ -27,6 +27,7 @@ import android.graphics.drawable.StateListDrawable;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Rect;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -186,6 +187,7 @@ public final class MainActivity extends Activity {
     private final Map<String, String> laneRetryRebind = new HashMap<>();
     private final Map<View, NewspaperLayoutDecision.RevealOnce> revealStates = new IdentityHashMap<>();
     private final Map<View, ValueAnimator> laneStrokeAnimations = new IdentityHashMap<>();
+    private final Map<View, View> laneStrokeOverlays = new IdentityHashMap<>();
     private final List<String> paneOrder = new ArrayList<>();
     private final List<String> displayedPanes = new ArrayList<>();
     private final MenuState menuState = new MenuState();
@@ -1819,6 +1821,7 @@ public final class MainActivity extends Activity {
                 typography.jetbrainsMonoMedium, themeColor(R.color.newspaper_ink),
                 themeColor(R.color.newspaper_ok),
                 themeColor(R.color.newspaper_error));
+        frontScoreboard.setReducedMotion(reduceMotionEnabled);
         frontScoreboard.setId(R.id.scoreboard);
         frontScoreboard.setContentDescription("Scoreboard");
         frontScoreboard.setRowClickListener(row -> {
@@ -1928,17 +1931,8 @@ public final class MainActivity extends Activity {
                     && !"loading".equals(state);
             setVisibilityIfNeeded(article.card, active ? View.VISIBLE : View.GONE);
             if (row == null) continue;
-            String line = row.model + " · " + row.where + " · " + row.state.glyph + " "
-                    + row.state.word + " · " + row.elapsedText();
+            String line = row.model + " · " + row.where + " · " + row.elapsedText();
             SpannableStringBuilder styled = new SpannableStringBuilder(line);
-            int stateStart = row.model.length() + row.where.length() + 6;
-            int tone = row.state == ScoreboardLedger.State.DONE
-                    ? themeColor(R.color.newspaper_ok)
-                    : row.state == ScoreboardLedger.State.FAILED
-                            ? themeColor(R.color.newspaper_error)
-                            : themeColor(R.color.newspaper_ink);
-            styled.setSpan(new ForegroundColorSpan(tone), stateStart, stateStart + 1,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             int timeStart = line.lastIndexOf(" · ") + 3;
             styled.setSpan(new TypefaceSpan(typography.jetbrainsMonoMedium), timeStart,
                     line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -3154,6 +3148,7 @@ public final class MainActivity extends Activity {
             if (!item.getValue().enter(true)) continue;
             if (skip == null) {
                 reduceMotionEnabled = readReducedMotion();
+                if (frontScoreboard != null) frontScoreboard.setReducedMotion(reduceMotionEnabled);
                 skip = reduceMotionEnabled;
             }
             if (NewspaperLayoutDecision.animateReveal(firstLayout, skip)) {
@@ -3375,7 +3370,6 @@ public final class MainActivity extends Activity {
             showWaiting();
         }
         if (SEND_LANE.busy()) {
-            setMainStatus(getString(R.string.thinking));
             updateButtons();
         }
         schedule(0);
@@ -3472,6 +3466,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        for (ValueAnimator animator : laneStrokeAnimations.values()) animator.cancel();
+        laneStrokeAnimations.clear();
         if (focusMotion != null) focusMotion.cancel();
         unregisterFocusBack();
         handler.removeCallbacks(poll);
@@ -3501,6 +3497,13 @@ public final class MainActivity extends Activity {
             articleDialog = null;
         }
         super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) for (ValueAnimator animator : laneStrokeAnimations.values()) animator.pause();
+        else for (ValueAnimator animator : laneStrokeAnimations.values()) animator.resume();
     }
 
     private boolean isBusy() { return acting || SEND_LANE.busy(); }
@@ -5279,10 +5282,10 @@ public final class MainActivity extends Activity {
             line = pcWords(R.string.cable_checking);
         } else if (outcome == AnswerOutcome.Result.FAILED) {
             line = getString(R.string.answers_failed);
-        } else if (outcome == AnswerOutcome.Result.STOPPED) {
-            line = getString(R.string.answer_stopped);
-        } else if (outcome == AnswerOutcome.Result.FINISHED) {
-            line = getString(R.string.answer_done);
+        } else if (outcome == AnswerOutcome.Result.STOPPED
+                || outcome == AnswerOutcome.Result.FINISHED) {
+            line = connection == Connection.CONNECTED ? getString(R.string.ready_to_ask)
+                    : pcWords(R.string.gpu_unavailable);
         } else if (connection == Connection.CONNECTED) {
             line = getString(R.string.ready_to_ask);
         } else if (connection == Connection.PREPARING) {
@@ -5934,7 +5937,10 @@ public final class MainActivity extends Activity {
         // For a stopped lane, set the new words while hidden; updateWorking reveals them.
         setIfChanged(stateView, text);
         applyTone(stateView);
-        if (card != null) applyLaneFrameStroke(card, text);
+        if (card != null) applyLaneFrameStroke(card, text,
+                PaneKeys.pc(matchingArticle == null ? "" : matchingArticle.pane)
+                        && !Boolean.TRUE.equals(cableConnected)
+                        && UiPalette.tone(text) == UiPalette.Tone.PAUSED);
         if (matchingArticle != null) updateWorking(matchingArticle);
         // Waiting -> answering -> Done / Stopped / Paused: the new line fades in once. Words
         // and seconds inside one kind change silently, so streaming never flickers.
@@ -6303,6 +6309,7 @@ public final class MainActivity extends Activity {
     }
 
     private void setMainStatus(String text) {
+        if (isAnswerProgressStatus(text)) text = getString(R.string.ready_to_ask);
         setIfChanged(status, text);
         refreshFrontPageMasthead();
         applyTone(status);
@@ -6311,6 +6318,14 @@ public final class MainActivity extends Activity {
             setIfChanged(expandedStatus, text);
             applyTone(expandedStatus);
         }
+    }
+
+    private boolean isAnswerProgressStatus(String text) {
+        String value = text == null ? "" : text.trim();
+        return value.equals(getString(R.string.streaming)) || value.equals(getString(R.string.thinking))
+                || value.equals(getString(R.string.answer_done))
+                || value.equals(getString(R.string.answer_stopped))
+                || value.equals(getString(R.string.stopping));
     }
 
     private void updateCompactLaneStatus() {
@@ -6691,7 +6706,6 @@ public final class MainActivity extends Activity {
         stopWaitingForId = false;
         acting = true;
         handler.removeCallbacks(poll);
-        setMainStatus(getString(R.string.stopping));
         updateButtons();
         network.execute(() -> {
             JSONObject updated = null;
@@ -7132,7 +7146,6 @@ public final class MainActivity extends Activity {
         if (retrying && !needsReconcile && retryChecked == null) {
             acting = true;
             handler.removeCallbacks(poll);
-            setMainStatus(getString(R.string.thinking));
             updateButtons();
             network.execute(() -> {
                 try {
@@ -9217,28 +9230,116 @@ public final class MainActivity extends Activity {
     }
 
     private void applyLaneFrameStroke(View card, CharSequence state) {
-        LaneFrameStroke stroke = LaneFrameStroke.fromText(state);
+        applyLaneFrameStroke(card, state, false);
+    }
+
+    private void applyLaneFrameStroke(View card, CharSequence state, boolean cablePaused) {
+        LaneFrameStroke stroke = LaneFrameStroke.fromText(state, cablePaused,
+                reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled(), 0f);
         ValueAnimator previous = laneStrokeAnimations.remove(card);
         if (previous != null) previous.cancel();
-        String color = stroke.kind == LaneFrameStroke.Kind.ERROR ? palette.error()
-                : stroke.kind == LaneFrameStroke.Kind.DONE ? palette.ok()
-                : stroke.kind == LaneFrameStroke.Kind.ACTIVE ? UiPalette.WHITE : palette.stroke();
-        GradientDrawable background = panelDrawable(color, dp(stroke.widthDp));
-        card.setBackground(background);
-        if (!stroke.pulse || reduceMotionEnabled) return;
-        ValueAnimator pulse = ValueAnimator.ofObject(new ArgbEvaluator(),
-                parseHex(UiPalette.WHITE), parseHex(palette.stroke()));
-        pulse.setDuration(1100);
-        pulse.setRepeatMode(ValueAnimator.REVERSE);
-        pulse.setRepeatCount(ValueAnimator.INFINITE);
-        pulse.setInterpolator(new DecelerateInterpolator());
-        pulse.addUpdateListener(animation -> {
-            if (card.getBackground() == background) {
-                background.setStroke(dp(stroke.widthDp), (Integer) animation.getAnimatedValue());
+        card.setBackground(panelDrawable(stroke.kind == LaneFrameStroke.Kind.ERROR ? palette.error()
+                : stroke.kind == LaneFrameStroke.Kind.DONE ? palette.ok() : palette.stroke(),
+                dp(stroke.widthDp)));
+        if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate) {
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+            animator.setDuration(LaneFrameStroke.TURN_MS);
+            animator.setRepeatCount(ValueAnimator.INFINITE);
+            animator.setInterpolator(new LinearInterpolator());
+            animator.addUpdateListener(value -> {
+                View overlay = laneStrokeOverlays.get(card);
+                if (overlay != null) {
+                    overlay.setTag(value.getAnimatedFraction());
+                    overlay.invalidate();
+                }
+                card.invalidate();
+            });
+            laneStrokeAnimations.put(card, animator);
+            animator.start();
+        }
+        View overlay = laneStrokeOverlays.get(card);
+        if (stroke.kind == LaneFrameStroke.Kind.ACTIVE) {
+            if (overlay == null) {
+                overlay = new LaneStrokeOverlay(this);
+                laneStrokeOverlays.put(card, overlay);
+                card.getOverlay().add(overlay);
             }
-        });
-        laneStrokeAnimations.put(card, pulse);
-        pulse.start();
+            overlay.setTag(stroke.phase);
+            overlay.setContentDescription(null);
+        } else if (overlay != null) {
+            card.getOverlay().remove(overlay);
+            laneStrokeOverlays.remove(card);
+        }
+        card.setContentDescription(strokeContentDescription(state));
+    }
+
+    private String strokeContentDescription(CharSequence state) {
+        LaneFrameStroke stroke = LaneFrameStroke.fromText(state);
+        String label = stroke.kind == LaneFrameStroke.Kind.ACTIVE ? "answering"
+                : stroke.kind == LaneFrameStroke.Kind.DONE ? "done"
+                : stroke.kind == LaneFrameStroke.Kind.ERROR ? "error" : "queued";
+        return cardModelName(state) + ", " + label;
+    }
+
+    private String cardModelName(CharSequence state) {
+        for (PaneViews article : paneViews.values()) {
+            if (article.state.getText() == state || article.state.getText().toString().contentEquals(state)) {
+                return ModelDisplay.label(article.label);
+            }
+        }
+        return getString(R.string.app_name);
+    }
+
+    private void detachLaneFrame(View card) {
+        ValueAnimator animator = laneStrokeAnimations.remove(card);
+        if (animator != null) animator.cancel();
+        View overlay = laneStrokeOverlays.remove(card);
+        if (overlay != null) card.getOverlay().remove(overlay);
+    }
+
+    private static final class LaneStrokeOverlay extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds = new RectF();
+        private final MainActivity activity;
+
+        LaneStrokeOverlay(MainActivity activity) {
+            super(activity);
+            this.activity = activity;
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!(getTag() instanceof Float)) return;
+            float phase = (Float) getTag();
+            float width = activity.dp(LaneFrameStroke.ACTIVE_WIDTH_DP);
+            bounds.set(width / 2f, width / 2f, getWidth() - width / 2f,
+                    getHeight() - width / 2f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(width);
+            paint.setColor(parseHex(activity.palette.ok()));
+            canvas.drawRect(bounds, paint);
+            paint.setColor(Color.WHITE);
+            float perimeter = 2f * (bounds.width() + bounds.height());
+            drawArc(canvas, (phase * perimeter + bounds.width() * .6f) % perimeter,
+                    perimeter * .6f);
+        }
+
+        private void drawArc(Canvas canvas, float offset, float remaining) {
+            float[] xs = {bounds.left, bounds.right, bounds.right, bounds.left, bounds.left};
+            float[] ys = {bounds.top, bounds.top, bounds.bottom, bounds.bottom, bounds.top};
+            for (int side = 0; side < 4 && remaining > 0f; side++) {
+                float length = side % 2 == 0 ? bounds.width() : bounds.height();
+                if (offset >= length) { offset -= length; continue; }
+                float take = Math.min(remaining, length - offset);
+                canvas.drawLine(xs[side] + (xs[side + 1] - xs[side]) * offset / length,
+                        ys[side] + (ys[side + 1] - ys[side]) * offset / length,
+                        xs[side] + (xs[side + 1] - xs[side]) * (offset + take) / length,
+                        ys[side] + (ys[side + 1] - ys[side]) * (offset + take) / length, paint);
+                remaining -= take;
+                offset = 0f;
+            }
+        }
     }
 
     private void applyTone(TextView view) {
@@ -9318,7 +9419,9 @@ public final class MainActivity extends Activity {
         }
         if (notesTab != null) styleNotesDock();
         for (PaneViews pane : paneViews.values()) {
-            applyCardStroke(pane.card, UiPalette.tone(pane.state.getText()));
+            applyLaneFrameStroke(pane.card, pane.state.getText(), PaneKeys.pc(pane.pane)
+                    && !Boolean.TRUE.equals(cableConnected)
+                    && UiPalette.tone(pane.state.getText()) == UiPalette.Tone.PAUSED);
             applyTone(pane.state);
             applyTone(pane.kicker);
         }

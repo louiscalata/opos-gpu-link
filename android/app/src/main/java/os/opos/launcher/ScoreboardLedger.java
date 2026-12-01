@@ -29,6 +29,7 @@ final class ScoreboardLedger {
         final Long elapsedMs;
         final int words;
         final String accessibilityLabel;
+        final String frameDescription;
 
         private Row(String pane, String model, String where, State state,
                     Long elapsedMs, int words) {
@@ -39,6 +40,9 @@ final class ScoreboardLedger {
             this.elapsedMs = elapsedMs;
             this.words = words;
             this.accessibilityLabel = label(model, where, state, elapsedMs, words);
+            this.frameDescription = model + ", " + (state == State.DONE ? "done"
+                    : state == State.FAILED ? "error" : state == State.WORKING
+                    || state == State.PAUSED ? "answering" : "queued");
         }
 
         String elapsedText() {
