@@ -668,13 +668,9 @@ class ServerSource:
             except OSError:
                 pass  # The reader may already have closed its connection.
         self.worker.join(4)
-        if self.worker.is_alive():
-            if os.name == "nt":
-                # Windows cannot wake a thread blocked in recv from another thread (neither shutdown nor close does).
-                # The shutdown above already sent FIN, so the server drops the stream; the daemon thread ends when the
-                # peer closes or the 30 s read timeout fires, and its late bytes are ignored because stop is set.
-                return
-            raise ToolError("server stream did not stop")
+        # A normal Stop must not become a server failure or tear down the phone session just
+        # because this reader has not observed the socket shutdown yet. The shutdown above
+        # ends generation at the server; late bytes are ignored because stop is set.
 
 
 # A model server that stalls or crashes mid-answer is a recoverable fault: the phone keeps the
