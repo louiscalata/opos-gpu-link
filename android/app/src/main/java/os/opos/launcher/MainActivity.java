@@ -9198,10 +9198,11 @@ public final class MainActivity extends Activity {
             drawable = new LaneStrokeDrawable(parseHex(palette.ok()),
                     parseHex(palette.stroke()), dp(stroke.widthDp),
                     stroke.kind == LaneFrameStroke.Kind.ACTIVE, stroke.animate, stroke.phase,
-                    stroke.fill);
+                    stroke.fill, stroke.kind, getResources().getDisplayMetrics().scaledDensity);
             card.setBackground(drawable);
         }
         final LaneStrokeDrawable activeDrawable = drawable;
+        activeDrawable.setKind(stroke.kind);
         activeDrawable.setState(stroke.animate, stroke.paused);
         ValueAnimator running = laneStrokeAnimations.get(card);
         if (stroke.paused && running != null && running.isRunning()) running.pause();
@@ -9276,6 +9277,8 @@ public final class MainActivity extends Activity {
         private final RectF bounds = new RectF();
         private final int green, gray;
         private final float width;
+        private final float markTextSize;
+        private LaneFrameStroke.Kind kind;
         private final boolean active;
         private boolean animate, paused;
         private float phase;
@@ -9283,8 +9286,11 @@ public final class MainActivity extends Activity {
         private boolean animating;
 
         LaneStrokeDrawable(int green, int gray, float width, boolean active,
-                           boolean animate, float phase, float fill) {
+                           boolean animate, float phase, float fill, LaneFrameStroke.Kind kind,
+                           float scaledDensity) {
             this.green = green; this.gray = gray; this.width = width;
+            this.kind = kind;
+            markTextSize = 12f * scaledDensity;
             this.active = active; this.animate = animate; this.phase = phase; this.fill = fill;
         }
 
@@ -9299,6 +9305,7 @@ public final class MainActivity extends Activity {
             paused = isPaused;
             invalidateSelf();
         }
+        void setKind(LaneFrameStroke.Kind value) { kind = value; invalidateSelf(); }
 
         @Override public void draw(Canvas canvas) {
             android.graphics.Rect rect = getBounds();
@@ -9310,7 +9317,10 @@ public final class MainActivity extends Activity {
                     ? new android.graphics.DashPathEffect(new float[]{6f, 4f}, 0f) : null);
             paint.setColor(active ? green : gray);
             canvas.drawRect(bounds, paint);
-            if (!active) return;
+            if (!active) {
+                drawCornerMark(canvas, kind);
+                return;
+            }
             if (fill < 1f) {
                 paint.setColor(Color.WHITE);
                 canvas.save();
@@ -9333,6 +9343,21 @@ public final class MainActivity extends Activity {
             float perimeter = 2f * (bounds.width() + bounds.height());
             drawArc(canvas, (phase * perimeter + bounds.width() * .6f) % perimeter,
                     perimeter * .6f);
+        }
+
+        private void drawCornerMark(Canvas canvas, LaneFrameStroke.Kind kind) {
+            String mark = kind == LaneFrameStroke.Kind.DONE ? "✓" : "✕";
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(Math.max(width * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
+                    markTextSize * LaneFrameStroke.MARK_SIZE_TEXT_RATIO));
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextAlign(Paint.Align.RIGHT);
+            float inset = Math.max(width / 2f, paint.getTextSize() * 0.08f);
+            float x = bounds.right + width / 2f - inset;
+            float y = bounds.top + width / 2f + paint.getTextSize() * 0.82f;
+            canvas.drawText(mark, x, y, paint);
+            paint.setTextAlign(Paint.Align.LEFT);
         }
 
         private void drawArc(Canvas canvas, float offset, float remaining) {

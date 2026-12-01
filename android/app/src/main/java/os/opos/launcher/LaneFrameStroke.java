@@ -7,6 +7,8 @@ final class LaneFrameStroke {
     static final float WAITING_WIDTH_DP = 0.5f;
     static final float ACTIVE_WIDTH_DP = 2f;
     static final float RESULT_WIDTH_DP = 1f;
+    static final float MARK_SIZE_TEXT_RATIO = 0.72f;
+    static final float MARK_SIZE_STROKE_RATIO = 3f;
     static final long TURN_MS = 2400L;
 
     final Kind kind;
