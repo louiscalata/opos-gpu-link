@@ -8920,35 +8920,34 @@ public final class MainActivity extends Activity {
             modelReadiness.add(reachable && !offline && model != null && model.optBoolean("ready")
                     ? getString(R.string.ready_to_ask) : getString(R.string.model_not_ready));
         }
-        ScreenTimeoutPreflight.Result timeout = ScreenTimeoutPreflight.assess(
-                Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, -1));
-        String timeoutText = !timeout.known ? getString(R.string.info_screen_timeout_unknown)
-                : timeout.shorterThanTenMinutes
-                ? getString(R.string.info_screen_timeout_short, timeout.duration)
-                : getString(R.string.info_screen_timeout_value, timeout.duration);
         String name = pc == null ? pcWords(R.string.info_no_pc)
                 : pcLabel(gpu).isEmpty() ? pcWords(R.string.pc) : pcLabel(gpu);
         List<InfoSections.Section> sections = InfoSections.build(name,
                 pc == null ? "" : pcFingerprint(pc), infoPcStatus(pcConnection(gpu)),
                 infoPairingStatus(pcState.pairing), "", false,
                 modelNames.toArray(new String[0]), modelReadiness.toArray(new String[0]),
+                appVersionName(), getString(R.string.info_text_size_value,
+                        Math.round(getResources().getConfiguration().fontScale * 100f)),
                 getString(UiSettings.themeCaption(uiSettings.themePreference())),
-                getString(R.string.info_answer_progress_value), getString(R.string.info_keep_screen_on),
-                timeoutText, getString(R.string.info_cover_layout), pcWords(R.string.forget_pc),
+                getString(R.string.info_layout), getString(R.string.info_pair_again),
+                pcWords(R.string.forget_pc),
                 new InfoSections.Copy(getString(R.string.info_section_computer),
                         getString(R.string.info_section_models), getString(R.string.info_section_display),
                         getString(R.string.info_field_name), getString(R.string.info_field_id),
                         getString(R.string.info_field_status), getString(R.string.info_field_pairing),
-                        getString(R.string.info_field_pairing_setup), getString(R.string.info_field_theme),
-                        getString(R.string.info_field_answer_progress),
-                        getString(R.string.info_field_keep_screen_on),
-                        getString(R.string.info_field_screen_timeout),
-                        getString(R.string.info_field_cover_layout)));
+                        getString(R.string.info_field_pairing_setup),
+                        getString(R.string.info_field_app_version),
+                        getString(R.string.info_pair_again), getString(R.string.forget_pc),
+                        getString(R.string.info_field_text_size),
+                        getString(R.string.info_field_theme), getString(R.string.info_layout)));
         LinearLayout content = dialog.findViewById(R.id.info_content);
         content.removeAllViews();
+        LayoutPreference layoutPreference = new LayoutPreference(getPreferences(MODE_PRIVATE));
         InfoPageBuilder.build(this, content, sections, typography,
-                themeColor(R.color.newspaper_ink), themeColor(R.color.you_asked_label),
-                themeColor(R.color.newspaper_stroke));
+                themeColor(R.color.newspaper_ink), themeColor(R.color.newspaper_paper),
+                themeColor(R.color.you_asked_label),
+                themeColor(R.color.newspaper_stroke), layoutPreference.get(), choice ->
+                        layoutPreference.set(choice));
         TextView forgetError = new TextView(this);
         forgetError.setId(R.id.info_forget_error);
         forgetError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -8957,6 +8956,20 @@ public final class MainActivity extends Activity {
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
         forgetPc.setFilterTouchesWhenObscured(true);
         forgetPc.setOnClickListener(view -> showForgetConfirmation(dialog));
+        View pairAgain = dialog.findViewById(R.id.info_pair_again);
+        pairAgain.setFilterTouchesWhenObscured(true);
+        pairAgain.setOnClickListener(view -> {
+            dialog.dismiss();
+            JSONObject currentGpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
+            JSONObject currentLink = currentGpu == null ? null : currentGpu.optJSONObject("link");
+            if (currentLink != null && currentLink.optJSONObject("pending") != null) {
+                if (pairing != null) pairing.requestFocus();
+            } else {
+                showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                        .setMessage(R.string.info_replace_pc_steps)
+                        .setPositiveButton(R.string.close, null));
+            }
+        });
         updateInfoPcRows(dialog, gpu, pcConnection(gpu));
         TextView themeValue = dialog.findViewById(R.id.info_theme_value);
         LinearLayout choices = new LinearLayout(this);
@@ -8974,6 +8987,14 @@ public final class MainActivity extends Activity {
         }
         applyPaletteToDialog(dialog);
         if (displaySection) scrollInfoToDisplay(dialog);
+    }
+
+    private String appVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+            return getString(R.string.info_unavailable);
+        }
     }
 
     private void scrollInfoToDisplay(Dialog dialog) {
