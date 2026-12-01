@@ -21,6 +21,7 @@ final class FrameStateDrawable extends Drawable {
     private final float density;
     private int left, top, right, bottom;
     private boolean retried;
+    private boolean showQueuedEdge = true;
     private int currentAlpha = 255;
     private int green = GREEN, red = RED, gray = DIM_GRAY, neutral = WHITE;
     private float textSize = 16f;
@@ -49,6 +50,8 @@ final class FrameStateDrawable extends Drawable {
     void setAnimatedAlpha(int alpha) { currentAlpha = alpha; }
 
     void setRetried(boolean value) { retried = value; }
+
+    void setShowQueuedEdge(boolean value) { showQueuedEdge = value; }
 
     boolean isAnimated() { return frame.animated; }
 
@@ -113,7 +116,7 @@ final class FrameStateDrawable extends Drawable {
         canvas.drawLine(right, top, right, bottom, paint);
         canvas.drawLine(right, bottom, left, bottom, paint);
         canvas.drawLine(left, bottom, left, top, paint);
-        FrameStatePolicy.Style edge = FrameStatePolicy.queuedEdge(frame, retried);
+        FrameStatePolicy.Style edge = showQueuedEdge ? FrameStatePolicy.queuedEdge(frame, retried) : null;
         if (edge != null) {
             float leadingWidth = 3f * density;
             paint.setColor(color(edge));

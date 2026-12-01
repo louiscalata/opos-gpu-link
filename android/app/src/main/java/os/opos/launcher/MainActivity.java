@@ -1905,6 +1905,10 @@ public final class MainActivity extends Activity {
     private void updateBusFrames(boolean fromCallback) {
         if (fromCallback) busFramePosted = false;
         if (displayLayoutSlot == null || !displayLayoutSlot.showsBus()) return;
+        if (fromCallback && (reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled())) {
+            updateBusFrames(false);
+            return;
+        }
         boolean animate = false;
         List<BusSpineModel.Stop> stops = busSpine.stops();
         long elapsed = SystemClock.elapsedRealtime();
@@ -9462,16 +9466,17 @@ public final class MainActivity extends Activity {
             if (previous != null) previous.cancel();
             priorDrawable = null;
         }
+        float width = stroke.widthDp * getResources().getDisplayMetrics().density;
         LaneStrokeDrawable drawable = priorDrawable;
         if (drawable == null) {
             drawable = new LaneStrokeDrawable(parseHex(palette.ok()),
-                    parseHex(palette.error()), dp(stroke.widthDp), stroke.kind,
+                    parseHex(palette.error()), width, stroke.kind,
                     stroke.alpha, stroke.paused,
                     getResources().getDisplayMetrics().scaledDensity);
             card.setBackground(drawable);
         }
         final LaneStrokeDrawable activeDrawable = drawable;
-        activeDrawable.setState(stroke.animate, stroke.paused, stroke.alpha, stroke.kind);
+        activeDrawable.setState(stroke.paused, stroke.alpha, stroke.kind, width);
         ValueAnimator running = laneStrokeAnimations.get(card);
         if (!stroke.animate && running != null) {
             running.cancel();
@@ -9513,6 +9518,7 @@ public final class MainActivity extends Activity {
                 : stroke.kind == LaneFrameStroke.Kind.DONE ? "done"
                 : stroke.kind == LaneFrameStroke.Kind.ERROR ? "error"
                 : stroke.kind == LaneFrameStroke.Kind.STOPPED ? "stopped" : "queued";
+        if (WorkingIndicator.preparing(state)) label = state.toString();
         return cardModelName(state) + ", " + label;
     }
 
@@ -9538,12 +9544,12 @@ public final class MainActivity extends Activity {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds = new RectF();
         private final int green, red;
-        private final float width;
+        private float width;
         private final float markTextSize;
         private final android.graphics.DashPathEffect pausedDash =
                 new android.graphics.DashPathEffect(new float[] {6f, 4f}, 0f);
         private LaneFrameStroke.Kind kind;
-        private boolean animate, paused;
+        private boolean paused;
         private int alpha;
 
         LaneStrokeDrawable(int green, int red, float width, LaneFrameStroke.Kind kind,
@@ -9556,8 +9562,8 @@ public final class MainActivity extends Activity {
         }
 
         void setAlphaValue(int value) { alpha = value; invalidateSelf(); }
-        void setState(boolean motion, boolean isPaused, int opacity, LaneFrameStroke.Kind newKind) {
-            animate = motion;
+        void setState(boolean isPaused, int opacity, LaneFrameStroke.Kind newKind, float strokeWidth) {
+            width = strokeWidth;
             paused = isPaused;
             alpha = opacity;
             kind = newKind;

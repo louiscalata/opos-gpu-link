@@ -244,25 +244,24 @@ final class ScoreboardView extends ViewGroup {
                               float left, float right, float top, float height, float density) {
         sharedFrame.setTextSize(textSizePx);
         sharedFrame.setRetried(retriedLane.test(row.pane));
-        sharedFrame.draw(canvas, left, top, right, top + height, frameForRow.apply(row));
+        FrameStatePolicy.Frame frame = frameForRow.apply(row);
+        sharedFrame.setFrame(frame);
+        sharedFrame.draw(canvas, left, top, right, top + height, frame);
     }
 
-    void setReducedMotion(boolean off) { reducedMotion = off; invalidate(); }
+    void setReducedMotion(boolean off) {
+        reducedMotion = off;
+        if (hasActiveRows && isShown()) scheduleFrame();
+        invalidate();
+    }
 
     private void scheduleFrame() {
-        if (frameScheduled || !isAttachedToWindow()) return;
+        if (frameScheduled || !isAttachedToWindow() || reducedMotion
+                || !ValueAnimator.areAnimatorsEnabled()) return;
         frameScheduled = true;
         postOnAnimation(() -> {
             frameScheduled = false;
-            long now = android.os.SystemClock.elapsedRealtime();
-            if (displayRows != null) for (int i = 0; i < displayRows.rows.size(); i++) {
-                ScoreboardLedger.Row row = displayRows.rows.get(i);
-                if (FrameStatePolicy.laneState(row.state) == FrameStatePolicy.State.ANSWERING) {
-                    sharedFrame.setAnimatedAlpha(FrameStatePolicy.breathingAlpha(now));
-                    invalidate((int) getPaddingLeft(), (int) rowTops[i],
-                            getWidth() - getPaddingRight(), (int) (rowTops[i] + rowHeights[i]));
-                }
-            }
+            invalidate();
             if (hasActiveRows && isShown() && !reducedMotion
                     && ValueAnimator.areAnimatorsEnabled()) scheduleFrame();
         });

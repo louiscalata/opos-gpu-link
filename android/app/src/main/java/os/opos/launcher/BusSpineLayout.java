@@ -90,18 +90,19 @@ final class BusSpineLayout extends LinearLayout {
     }
 
     void updateFrame(int stopIndex, FrameStatePolicy.Frame frame, boolean retried) {
-        frames.get(stopIndex).setFrame(frame);
-        frames.get(stopIndex).setRetried(retried);
-        TextView row = rows.get(stopIndex);
-        int inset = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
-        row.invalidate(inset, inset, row.getWidth() - inset, row.getHeight() - inset);
+        FrameStateDrawable drawable = frames.get(stopIndex);
+        drawable.setFrame(frame);
+        drawable.setRetried(retried);
+        drawable.setShowQueuedEdge(ScoreboardLedger.State.QUEUED.word.equals(stops.get(stopIndex).state)
+                && !stops.get(stopIndex).pane.isEmpty());
+        rows.get(stopIndex).invalidate();
     }
 
     void updateFrameAlpha(int stopIndex, int alpha) {
-        frames.get(stopIndex).setAnimatedAlpha(alpha);
-        TextView row = rows.get(stopIndex);
-        int inset = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
-        row.invalidate(inset, inset, row.getWidth() - inset, row.getHeight() - inset);
+        FrameStateDrawable frame = frames.get(stopIndex);
+        if (!frame.isAnimated()) return;
+        frame.setAnimatedAlpha(alpha);
+        rows.get(stopIndex).invalidate();
     }
 
     private static String fullText(BusSpineModel.Stop stop) {
