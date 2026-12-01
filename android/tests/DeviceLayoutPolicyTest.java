@@ -61,6 +61,35 @@ public final class DeviceLayoutPolicyTest {
                 DeviceLayoutPolicy.linkState(true, false, true, false, false));
         eq(DeviceLayoutPolicy.LinkState.WAITING,
                 DeviceLayoutPolicy.linkState(null, true, true, false, false));
+        for (int cableIndex = 0; cableIndex < 3; cableIndex++) {
+            Boolean cable = cableIndex == 0 ? null : cableIndex == 1 ? Boolean.FALSE : Boolean.TRUE;
+            for (int mask = 0; mask < 16; mask++) {
+                boolean connected = (mask & 1) != 0;
+                boolean paused = (mask & 2) != 0;
+                boolean error = (mask & 4) != 0;
+                boolean streaming = (mask & 8) != 0;
+                DeviceLayoutPolicy.SnapshotState projection = DeviceLayoutPolicy.snapshotState(
+                        cable, connected, paused, error, streaming);
+                DeviceLayoutPolicy.LinkState expectedBand = error
+                        ? DeviceLayoutPolicy.LinkState.ERROR : paused
+                        ? DeviceLayoutPolicy.LinkState.PAUSED
+                        : cable == Boolean.FALSE ? DeviceLayoutPolicy.LinkState.CABLE_OUT
+                        : Boolean.TRUE.equals(cable) && (connected || streaming)
+                        ? DeviceLayoutPolicy.LinkState.CONNECTED
+                        : DeviceLayoutPolicy.LinkState.WAITING;
+                eq(expectedBand, projection.band);
+                String expectedLine = expectedBand == DeviceLayoutPolicy.LinkState.PAUSED
+                        ? "Paused" : expectedBand == DeviceLayoutPolicy.LinkState.CABLE_OUT
+                        ? "Disconnected" : expectedBand == DeviceLayoutPolicy.LinkState.ERROR
+                        ? "Error" : expectedBand == DeviceLayoutPolicy.LinkState.CONNECTED
+                        && streaming ? "Streaming"
+                        : expectedBand == DeviceLayoutPolicy.LinkState.CONNECTED
+                        ? "Connected" : "Waiting";
+                eq(expectedLine, projection.status);
+                eq(expectedLine.equals("Streaming") ? "Working" : expectedLine,
+                        projection.lane);
+            }
+        }
         eq("Galaxy Z Flip 6",
                 DeviceLayoutPolicy.phoneName(" Galaxy Z Flip 6 ", "SM-F741U", "Phone"));
         eq("Galaxy Z Flip 6", DeviceLayoutPolicy.phoneName("", "SM-F741U", "Phone"));

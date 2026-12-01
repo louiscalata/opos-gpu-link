@@ -3,7 +3,7 @@ package os.opos.launcher;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Keep green on success and live work, not on heat or the fastest line. */
+/** Keep green on success, with other live states in ink. */
 public final class GreenRuleTest {
     public static void main(String[] args) throws Exception {
         for (UiPalette.Theme theme : UiPalette.Theme.values()) {
@@ -32,10 +32,10 @@ public final class GreenRuleTest {
                         && activity.contains("heatMeter.setBackgroundColor(chip == null ? Color.TRANSPARENT : parseHex(chip));"),
                 "heat meter uses its tested colours");
         String working = between(activity, "private void setWorkingText(",
-                "/** Shows or hides one lane's working line;");
-        check(working.contains("int green = parseHex(palette.ok());")
-                        && working.contains("spans.bullet = new AlphaColorSpan(green);"),
-                "live working bullet keeps success green");
+                "private void updateWorking(");
+        check(working.contains("int ink = themeColor(R.color.newspaper_ink);")
+                        && working.contains("spans.bullet = new AlphaColorSpan(ink);"),
+                "live working bullet uses ink");
         // setWorkingText styles only what WorkingIndicator.styling returns: the line is
         // normalised (null to "") before any span is computed or the text is built.
         int plan = working.indexOf("WorkingIndicator.Styling plan = WorkingIndicator.styling(line);");

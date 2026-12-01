@@ -12,6 +12,19 @@ final class DeviceLayoutPolicy {
     enum Side { PHONE, COMPUTER, UNKNOWN }
     enum LinkState { CONNECTED, CABLE_OUT, PAUSED, ERROR, WAITING }
 
+    /** One projection of the snapshot's computer link and answer state for every UI surface. */
+    static final class SnapshotState {
+        final LinkState band;
+        final String status;
+        final String lane;
+
+        private SnapshotState(LinkState band, String status, String lane) {
+            this.band = band;
+            this.status = status;
+            this.lane = lane;
+        }
+    }
+
     private DeviceLayoutPolicy() {}
 
     static String linkColor(LinkState state, UiPalette palette) {
@@ -59,6 +72,26 @@ final class DeviceLayoutPolicy {
         if (paused) return LinkState.PAUSED;
         if (Boolean.TRUE.equals(cable) && (connected || streaming)) return LinkState.CONNECTED;
         return LinkState.WAITING;
+    }
+
+    static SnapshotState snapshotState(Boolean cable, boolean connected, boolean paused,
+            boolean error, boolean lanesStreaming) {
+        LinkState band = error ? LinkState.ERROR : paused ? LinkState.PAUSED
+                : Boolean.FALSE.equals(cable) ? LinkState.CABLE_OUT
+                : Boolean.TRUE.equals(cable) && (connected || lanesStreaming)
+                ? LinkState.CONNECTED : LinkState.WAITING;
+        if (band == LinkState.PAUSED) {
+            return new SnapshotState(band, "Paused", "Paused");
+        }
+        if (band == LinkState.CABLE_OUT) {
+            return new SnapshotState(band, "Disconnected", "Disconnected");
+        }
+        if (band == LinkState.ERROR) return new SnapshotState(band, "Error", "Error");
+        if (band == LinkState.CONNECTED && lanesStreaming) {
+            return new SnapshotState(band, "Streaming", "Working");
+        }
+        return new SnapshotState(band, band == LinkState.CONNECTED ? "Connected" : "Waiting",
+                band == LinkState.CONNECTED ? "Connected" : "Waiting");
     }
 
     static int linkLabel(LinkState state) {
