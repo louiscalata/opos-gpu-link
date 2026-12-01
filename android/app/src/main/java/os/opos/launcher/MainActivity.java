@@ -187,7 +187,6 @@ public final class MainActivity extends Activity {
     private final Map<String, String> laneRetryRebind = new HashMap<>();
     private final Map<View, NewspaperLayoutDecision.RevealOnce> revealStates = new IdentityHashMap<>();
     private final Map<View, ValueAnimator> laneStrokeAnimations = new IdentityHashMap<>();
-    private final Map<View, View> laneStrokeOverlays = new IdentityHashMap<>();
     private final List<String> paneOrder = new ArrayList<>();
     private final List<String> displayedPanes = new ArrayList<>();
     private final MenuState menuState = new MenuState();
@@ -3420,6 +3419,8 @@ public final class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         syncWorkingAnimation();
+        if (!hasFocus) for (ValueAnimator animator : laneStrokeAnimations.values()) animator.pause();
+        else for (ValueAnimator animator : laneStrokeAnimations.values()) animator.resume();
     }
 
     @Override
@@ -3521,12 +3522,6 @@ public final class MainActivity extends Activity {
     }
 
     @Override
-    public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        if (!hasFocus) for (ValueAnimator animator : laneStrokeAnimations.values()) animator.pause();
-        else for (ValueAnimator animator : laneStrokeAnimations.values()) animator.resume();
-    }
-
     private boolean isBusy() { return acting || SEND_LANE.busy(); }
 
     private void schedule(long delayMs) {
@@ -9280,37 +9275,35 @@ public final class MainActivity extends Activity {
                 reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled(), 0f);
         ValueAnimator previous = laneStrokeAnimations.remove(card);
         if (previous != null) previous.cancel();
-        card.setBackground(panelDrawable(stroke.kind == LaneFrameStroke.Kind.ERROR ? palette.error()
-                : stroke.kind == LaneFrameStroke.Kind.DONE ? palette.ok() : palette.stroke(),
-                dp(stroke.widthDp)));
+        LaneStrokeDrawable drawable = new LaneStrokeDrawable(parseHex(palette.ok()),
+                parseHex(palette.stroke()), dp(stroke.widthDp),
+                stroke.kind == LaneFrameStroke.Kind.ACTIVE, stroke.animate, stroke.phase);
+        if (stroke.paused && card.getBackground() instanceof LaneStrokeDrawable) {
+            drawable.setPhase(((LaneStrokeDrawable) card.getBackground()).phase());
+        }
+        card.setBackground(drawable);
         if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate) {
             ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
             animator.setDuration(LaneFrameStroke.TURN_MS);
             animator.setRepeatCount(ValueAnimator.INFINITE);
             animator.setInterpolator(new LinearInterpolator());
             animator.addUpdateListener(value -> {
-                View overlay = laneStrokeOverlays.get(card);
-                if (overlay != null) {
-                    overlay.setTag(value.getAnimatedFraction());
-                    overlay.invalidate();
-                }
+                drawable.setPhase((float) (value.getCurrentPlayTime()
+                        % LaneFrameStroke.TURN_MS) / LaneFrameStroke.TURN_MS);
                 card.invalidate();
             });
             laneStrokeAnimations.put(card, animator);
             animator.start();
         }
-        View overlay = laneStrokeOverlays.get(card);
-        if (stroke.kind == LaneFrameStroke.Kind.ACTIVE) {
-            if (overlay == null) {
-                overlay = new LaneStrokeOverlay(this);
-                laneStrokeOverlays.put(card, overlay);
-                card.getOverlay().add(overlay);
-            }
-            overlay.setTag(stroke.phase);
-            overlay.setContentDescription(null);
-        } else if (overlay != null) {
-            card.getOverlay().remove(overlay);
-            laneStrokeOverlays.remove(card);
+        if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate) {
+            ValueAnimator fill = ValueAnimator.ofFloat(0f, 1f);
+            fill.setDuration(1200L);
+            fill.setInterpolator(new LinearInterpolator());
+            fill.addUpdateListener(value -> {
+                drawable.setFill(value.getAnimatedFraction());
+                card.invalidate();
+            });
+            fill.start();
         }
         card.setContentDescription(strokeContentDescription(state));
     }
@@ -9335,32 +9328,55 @@ public final class MainActivity extends Activity {
     private void detachLaneFrame(View card) {
         ValueAnimator animator = laneStrokeAnimations.remove(card);
         if (animator != null) animator.cancel();
-        View overlay = laneStrokeOverlays.remove(card);
-        if (overlay != null) card.getOverlay().remove(overlay);
     }
 
-    private static final class LaneStrokeOverlay extends View {
+    private static final class LaneStrokeDrawable extends android.graphics.drawable.Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds = new RectF();
-        private final MainActivity activity;
+        private final int green, gray;
+        private final float width;
+        private final boolean active, animate;
+        private float phase;
+        private float fill = 1f;
 
-        LaneStrokeOverlay(MainActivity activity) {
-            super(activity);
-            this.activity = activity;
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LaneStrokeDrawable(int green, int gray, float width, boolean active,
+                           boolean animate, float phase) {
+            this.green = green; this.gray = gray; this.width = width;
+            this.active = active; this.animate = animate; this.phase = phase;
         }
 
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (!(getTag() instanceof Float)) return;
-            float phase = (Float) getTag();
-            float width = activity.dp(LaneFrameStroke.ACTIVE_WIDTH_DP);
-            bounds.set(width / 2f, width / 2f, getWidth() - width / 2f,
-                    getHeight() - width / 2f);
+        void setPhase(float value) { phase = value; invalidateSelf(); }
+        float phase() { return phase; }
+        void setFill(float value) { fill = value; invalidateSelf(); }
+
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect rect = getBounds();
+            bounds.set(width / 2f, width / 2f, rect.width() - width / 2f,
+                    rect.height() - width / 2f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(width);
-            paint.setColor(parseHex(activity.palette.ok()));
+            paint.setPathEffect(null);
+            paint.setColor(active ? green : gray);
             canvas.drawRect(bounds, paint);
+            if (!active) return;
+            if (fill < 1f) {
+                paint.setColor(Color.WHITE);
+                canvas.save();
+                canvas.clipRect(bounds.left, bounds.top, bounds.left + bounds.width() * fill,
+                        bounds.bottom);
+                canvas.drawRect(bounds, paint);
+                canvas.restore();
+                return;
+            }
+            if (!animate) {
+                paint.setColor(Color.WHITE);
+                canvas.save();
+                canvas.clipRect(bounds.left, bounds.top, bounds.right,
+                        bounds.top + bounds.height() * .6f);
+                canvas.drawRect(bounds, paint);
+                canvas.restore();
+                return;
+            }
             paint.setColor(Color.WHITE);
             float perimeter = 2f * (bounds.width() + bounds.height());
             drawArc(canvas, (phase * perimeter + bounds.width() * .6f) % perimeter,
@@ -9382,6 +9398,12 @@ public final class MainActivity extends Activity {
                 offset = 0f;
             }
         }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) {
+            paint.setColorFilter(filter); invalidateSelf();
+        }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private void applyTone(TextView view) {
