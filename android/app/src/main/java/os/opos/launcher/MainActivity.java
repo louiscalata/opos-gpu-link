@@ -79,6 +79,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
+import android.widget.HorizontalScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -372,6 +373,8 @@ public final class MainActivity extends Activity {
     private LinearLayout notebookControls, notebookList, notebookHeaderRow, notebookToolbarRow;
     private ScrollView notesNotebookScroll, notebookRowsScroll;
     private Button notebookPickerButton, addNotebookButton, addNoteButton, rewriteButton;
+    private HorizontalScrollView notebookTimelineStrip;
+    private LinearLayout notebookTimelineTicks;
     private AlertDialog rewriteProgress;
     private TextView notebookTimeline;
     private String notebookTimelineFullLabel;
@@ -1609,8 +1612,15 @@ public final class MainActivity extends Activity {
         notebookTimeline.setId(R.id.notes_timeline);
         notebookTimeline.setContentDescription(getString(R.string.notes_timeline_description));
         notebookTimeline.setFocusable(true);
-        notebookTimeline.setOnClickListener(view -> jumpTimeline());
-        notebookToolbarRow.addView(notebookTimeline, new LinearLayout.LayoutParams(
+        notebookTimeline.setClickable(false);
+        notebookTimeline.setText(R.string.notes_timeline);
+        notebookToolbarRow.addView(notebookTimeline, touchParams());
+        notebookTimelineStrip = new HorizontalScrollView(this);
+        notebookTimelineStrip.setHorizontalScrollBarEnabled(false);
+        notebookTimelineTicks = new LinearLayout(this);
+        notebookTimelineTicks.setOrientation(LinearLayout.HORIZONTAL);
+        notebookTimelineStrip.addView(notebookTimelineTicks);
+        notebookToolbarRow.addView(notebookTimelineStrip, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         notebookControls.addView(notebookToolbarRow, touchParams());
         notebookControls.addView(notebookHeaderRow, touchParams());
@@ -2096,13 +2106,25 @@ public final class MainActivity extends Activity {
                     note.createdAtMs));
         }
         List<NotebookTimeline.Tick> ticks = NotebookTimeline.ticks(items,
-                java.time.ZoneId.systemDefault(), dp(120), dp(48));
-        StringBuilder labels = new StringBuilder(getString(R.string.notes_timeline));
-        for (NotebookTimeline.Tick tick : ticks) labels.append("  ").append(tick.label);
+                java.time.ZoneId.systemDefault(), dp(480), dp(48));
+        notebookTimelineTicks.removeAllViews();
+        for (NotebookTimeline.Tick tick : ticks) {
+            Button date = outlineButton(tick.label);
+            date.setContentDescription(getString(R.string.notes_timeline_jump, tick.label));
+            date.setMinHeight(dp(48));
+            date.setOnClickListener(view -> {
+                if (tick.index < 0 || tick.index >= rows.size()) return;
+                NotebookStore.Note target = rows.get(tick.index);
+                View row = noteRows.get(target.id);
+                if (row != null) notebookRowsScroll.smoothScrollTo(0, row.getTop());
+            });
+            notebookTimelineTicks.addView(date, touchParams());
+        }
+        String labels = getString(R.string.notes_timeline);
         if (!ticks.isEmpty()) {
             notebookTimeline.setTag(ticks);
         } else notebookTimeline.setTag(null);
-        return labels.toString();
+        return labels;
     }
 
     @SuppressWarnings("unchecked")

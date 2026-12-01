@@ -244,6 +244,7 @@
     <string name="rewrite_applied_undo">Rewritten · Undo</string>
     <string name="rewrite_undo_description">Restore the previous note text</string>
     <string name="rewrite_cancelled">Rewrite cancelled</string>
+    <string name="notes_timeline_jump">Jump to notes from %1$s</string>
     <string name="rewrite_button">Rewrite note</string>
     <string name="rewrite_title">Rewrite note</string>
     <string name="rewrite_tidy">Tidy</string>
