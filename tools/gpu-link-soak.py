@@ -153,27 +153,40 @@ def _wait_for_first_text(source, timeout=20):
     return source.first_text_at is not None and source.worker.is_alive()
 
 
-def _real_round(number, phones, lane, queue, source_type, backend):
+def _real_round(number, phones, lane, queue, source_type, backend, long_answers=False):
     sources = []
     completed = cancels = cable_pulls = 0
-    waits, stuck = [], []
+    waits, durations, lengths, stuck = [], [], [], []
     try:
         for index in range(phones):
-            event = ("cancel" if index == 0 and number % 10 == 0 else
+            event = ("answer" if long_answers else
+                     "cancel" if index == 0 and number % 10 == 0 else
                      "cable" if index == 1 and number % 12 == 0 else "answer")
-            question = ("Write 100 short numbered sentences, each ending with a period."
-                        if event != "answer" else "Reply with one short sentence about a computer.")
+            if long_answers:
+                question = "Write 24 short numbered sentences about how a computer stores data."
+            elif event != "answer":
+                question = "Write 100 short numbered sentences, each ending with a period."
+            else:
+                question = "Reply with one short sentence about a computer."
             job = {"question": question, "partial": "", "lease": f"{number}:{index}"}
             source = source_type(job, lane["url"], lane["id"], scheduler=queue,
                                  phone=f"sim-phone-{index + 1}", backend=backend)
             sources.append((event, source))
+        if long_answers and not all(source.worker.is_alive() for _, source in sources):
+            stuck.append(f"round {number}: requests did not overlap")
+        deadline = time.monotonic() + 60
         for index, (event, source) in enumerate(sources):
             if event == "answer":
-                source.worker.join(20)
-                if source.worker.is_alive() or source.error or not source.data:
+                source.worker.join(max(0, deadline - time.monotonic()) if long_answers else 20)
+                if (source.worker.is_alive() or source.error or not source.data
+                        or long_answers and (len(source.data) < 512 or source.first_text_at is None
+                                             or source.finish != "stop")):
                     stuck.append(f"round {number} phone {index + 1}: answer incomplete")
                 else:
                     completed += 1
+                    lengths.append(len(source.data))
+                    if source.finished_at is not None:
+                        durations.append(source.finished_at - source.started_at)
             elif _wait_for_first_text(source):
                 source.close()
                 if source.worker.is_alive():
@@ -191,14 +204,15 @@ def _real_round(number, phones, lane, queue, source_type, backend):
             source.close()
     if queue.active is not None or queue.waiting_phones():
         stuck.append(f"round {number}: model turn queue did not drain")
-    return completed, cancels, cable_pulls, waits, stuck
+    return completed, cancels, cable_pulls, waits, durations, lengths, stuck
 
 
 def run_real_mlx_soak(*, mlx_python: str, mlx_model: str, rounds: int, phones: int,
-                      emit: Callable[[str], None] = print) -> dict[str, Any]:
+                      long_answers: bool = False, emit: Callable[[str], None] = print) -> dict[str, Any]:
     """Exercise the owned MLX runtime and shared turn queue with simulated phone identities."""
     import os
     import sys
+    import tempfile
     from pathlib import Path
     from unittest.mock import patch
 
@@ -223,8 +237,14 @@ def run_real_mlx_soak(*, mlx_python: str, mlx_model: str, rounds: int, phones: i
     class TimedSource(ServerSource):
         def __init__(self, *args, **kwargs):
             self.started_at = time.monotonic()
-            self.first_text_at = None
+            self.first_text_at = self.finished_at = None
             super().__init__(*args, **kwargs)
+
+        def _run(self):
+            try:
+                super()._run()
+            finally:
+                self.finished_at = time.monotonic()
 
         def _event(self, value):
             if self.first_text_at is None and any(choice.get("delta", {}).get("content")
@@ -233,40 +253,57 @@ def run_real_mlx_soak(*, mlx_python: str, mlx_model: str, rounds: int, phones: i
             return super()._event(value)
 
     selected_port = setup.choose_port(start=38400)
-    args = setup.arguments(["--backend", "mlx", "--mlx-python", mlx_python,
-                            "--mlx-model", mlx_model, "--port", str(selected_port),
-                            "--no-phone", "--offline", "--no-download"])
+    scratch = tempfile.TemporaryDirectory(prefix="gpu-link-mlx-soak-")
     started = time.monotonic()
-    runtime = setup.start_runtime(args, setup.plan(args))
+    runtime = None
     queue = TimedQueue()
     first_text_waits: list[float] = []
+    completion_waits: list[float] = []
+    answer_lengths: list[int] = []
     stuck: list[str] = []
-    completed = cancels = cable_pulls = 0
+    completed = cancels = cable_pulls = rounds_completed = number = 0
     try:
+        args = setup.arguments(["--backend", "mlx", "--mlx-python", mlx_python,
+                                "--mlx-model", mlx_model, "--port", str(selected_port),
+                                "--data-dir", scratch.name, "--log-dir", scratch.name,
+                                "--no-phone", "--offline", "--no-download"])
+        runtime = setup.start_runtime(args, setup.plan(args))
         lane = runtime.lanes[0]
         if not MLX.ready(runtime.servers[0], timeout=5):
             raise RuntimeError("owned MLX runtime lost readiness before soak")
         with patch.dict(os.environ, {"OPOS_GPU_LINK_GUARD": "0", "OPOS_GPU_LINK_SYSTEM_PROMPT": "0"}):
             for number in range(1, rounds + 1):
-                done, cancelled, pulled, waits, failures = _real_round(number, phones, lane, queue,
-                                                                       TimedSource, MLX)
+                done, cancelled, pulled, waits, durations, lengths, failures = _real_round(
+                    number, phones, lane, queue, TimedSource, MLX, long_answers)
                 completed += done
                 cancels += cancelled
                 cable_pulls += pulled
                 first_text_waits.extend(waits)
+                completion_waits.extend(durations)
+                answer_lengths.extend(lengths)
                 stuck.extend(failures)
                 if number % 10 == 0:
                     emit(f"Real MLX soak: {number}/{rounds} rounds")
                 if stuck:
                     break
+                rounds_completed = number
     finally:
-        runtime.stop()
-    return {"backend": "mlx", "rounds_requested": rounds, "rounds_completed": number,
+        try:
+            if runtime is not None:
+                runtime.stop()
+        finally:
+            scratch.cleanup()
+    return {"backend": "mlx", "long_answers": long_answers,
+            "rounds_requested": rounds, "rounds_completed": rounds_completed,
+            "requests": number * phones,
             "phones": phones, "answers_completed": completed, "cancels": cancels,
             "cable_pulls": cable_pulls, "stuck_states": stuck,
             "wait_samples": len(first_text_waits),
             "wait_p50_s": round(_percentile(first_text_waits, 0.50), 3) if first_text_waits else None,
             "wait_p95_s": round(_percentile(first_text_waits, 0.95), 3) if first_text_waits else None,
+            "completion_p50_s": round(_percentile(completion_waits, 0.50), 3) if completion_waits else None,
+            "completion_p95_s": round(_percentile(completion_waits, 0.95), 3) if completion_waits else None,
+            "min_answer_bytes": min(answer_lengths) if answer_lengths else None,
             "queue_wait_p50_s": round(_percentile(queue.waits, 0.50), 3) if queue.waits else None,
             "queue_wait_p95_s": round(_percentile(queue.waits, 0.95), 3) if queue.waits else None,
             "elapsed_s": round(time.monotonic() - started, 2),
@@ -279,6 +316,7 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
                         help="simulated rounds (default 250, minimum 200); with --real-mlx, real rounds (default 50)")
     parser.add_argument("--seed", type=int, default=271)
     parser.add_argument("--real-mlx", action="store_true", help="run owned MLX with simulated phones")
+    parser.add_argument("--long-answers", action="store_true", help="complete long answers from both simulated phones")
     parser.add_argument("--mlx-python", help="existing local MLX venv Python")
     parser.add_argument("--mlx-model", help="existing local MLX model directory")
     parser.add_argument("--phones", type=_positive_int, default=2)
@@ -289,8 +327,8 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
         if args.rounds is None:
             args.rounds = 50
     else:
-        if args.mlx_python or args.mlx_model:
-            parser.error("MLX paths require --real-mlx")
+        if args.mlx_python or args.mlx_model or args.long_answers:
+            parser.error("MLX options require --real-mlx")
         if args.rounds is None:
             args.rounds = 250
         if args.rounds < 200:
@@ -302,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
     args = arguments(argv)
     if args.real_mlx:
         stats = run_real_mlx_soak(mlx_python=args.mlx_python, mlx_model=args.mlx_model,
-                                  rounds=args.rounds, phones=args.phones)
+                                  rounds=args.rounds, phones=args.phones, long_answers=args.long_answers)
         print("REAL_MLX_SOAK=" + json.dumps(stats, sort_keys=True))
         return 0 if not stats["stuck_states"] and stats["rounds_completed"] == args.rounds else 1
     result = MultiPhoneSoak(args.seed).run(args.rounds)

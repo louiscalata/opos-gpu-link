@@ -32,6 +32,69 @@ class SoakTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     soak.arguments(argv)
 
+    def test_long_answers_require_real_mlx_and_two_phones(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            soak.arguments(["--long-answers"])
+        args = soak.arguments(["--real-mlx", "--long-answers", "--mlx-python", "python",
+                               "--mlx-model", "model", "--rounds", "10", "--phones", "2"])
+        self.assertTrue(args.long_answers)
+        self.assertEqual(args.rounds * args.phones, 20)
+
+    def test_long_real_round_requires_overlapping_substantial_answers(self) -> None:
+        class Worker:
+            def __init__(self) -> None:
+                self.alive = True
+
+            def is_alive(self) -> bool:
+                return self.alive
+
+            def join(self, _timeout: float) -> None:
+                self.alive = False
+
+        class Source:
+            def __init__(self, job, size):
+                self.job = job
+                self.data = b"x" * size
+                self.error = False
+                self.finish = "stop"
+                self.started_at, self.first_text_at, self.finished_at = 1.0, 1.1, 2.0
+                self.worker = Worker()
+
+            def close(self) -> None:
+                pass
+
+        class Queue:
+            active = None
+
+            def waiting_phones(self):
+                return ()
+
+        made = []
+
+        def source_type(job, _url, _model, **_options):
+            source = Source(job, 512)
+            made.append(source)
+            return source
+
+        result = soak._real_round(1, 2, {"url": "unused", "id": "model"}, Queue(),
+                                  source_type, None, long_answers=True)
+        self.assertEqual(result[:3], (2, 0, 0))
+        self.assertEqual(result[4:6], ([1.0, 1.0], [512, 512]))
+        self.assertEqual(len(result[3]), 2)
+        self.assertTrue(all(0 < wait < 0.2 for wait in result[3]))
+        self.assertEqual(result[-1], [])
+        self.assertTrue(all("24 short numbered sentences" in source.job["question"] for source in made))
+
+        made.clear()
+        def short_source(job, _url, _model, **_options):
+            source = Source(job, 511)
+            made.append(source)
+            return source
+        result = soak._real_round(1, 2, {"url": "unused", "id": "model"}, Queue(),
+                                  short_source, None, long_answers=True)
+        self.assertEqual(result[0], 0)
+        self.assertEqual(len(result[-1]), 2)
+
     def test_seeded_two_phone_scenarios_complete_fairly_without_stuck_state(self) -> None:
         first = soak.MultiPhoneSoak(seed=271).run(250)
         second = soak.MultiPhoneSoak(seed=271).run(250)
