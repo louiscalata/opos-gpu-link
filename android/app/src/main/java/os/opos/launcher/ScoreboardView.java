@@ -35,6 +35,7 @@ final class ScoreboardView extends ViewGroup {
     private ScoreboardLedger.RowLayout[] rowLayouts = new ScoreboardLedger.RowLayout[0];
     private boolean phoneLaneQueued;
     private final String phoneQueueLabel;
+    private java.util.function.Predicate<String> retriedLane = pane -> false;
     private final FrameStateDrawable sharedFrame;
     private final Function<ScoreboardLedger.Row, FrameStatePolicy.Frame> frameForRow;
 
@@ -84,6 +85,10 @@ final class ScoreboardView extends ViewGroup {
         else frameScheduled = false;
         requestLayout();
         invalidate();
+    }
+
+    void setRetriedLane(java.util.function.Predicate<String> retriedLane) {
+        this.retriedLane = retriedLane;
     }
 
     void setPhoneLaneQueued(boolean queued) {
@@ -200,6 +205,7 @@ final class ScoreboardView extends ViewGroup {
     private void drawRowFrame(Canvas canvas, ScoreboardLedger.Row row,
                               float left, float right, float top, float height, float density) {
         sharedFrame.setTextSize(textSizePx);
+        sharedFrame.setRetried(retriedLane.test(row.pane));
         sharedFrame.draw(canvas, left, top, right, top + height, frameForRow.apply(row));
     }
 

@@ -174,6 +174,7 @@ public final class MainActivity extends Activity {
     private String suppressArticleClick;
     private final Map<String, Long> answerDurations = new HashMap<>();
     private final Map<String, Long> answerFinishedAt = new HashMap<>();
+    private final Map<String, String> retriedPreviousIds = new HashMap<>();
     private final Map<String, String> latestRequestIds = new HashMap<>();
     private final Map<String, String> previousAnswerIds = new HashMap<>();
     private final Map<String, PaneViews> paneViews = new LinkedHashMap<>();
@@ -1801,6 +1802,7 @@ public final class MainActivity extends Activity {
                 themeColor(R.color.newspaper_ok),
                 themeColor(R.color.newspaper_error), row -> ledgerFrame(row.pane,
                         FrameStatePolicy.laneState(row.state), row.state == ScoreboardLedger.State.PAUSED));
+        frontScoreboard.setRetriedLane(this::retriedLane);
         frontScoreboard.setReducedMotion(reduceMotionEnabled);
         frontScoreboard.setId(R.id.scoreboard);
         frontScoreboard.setAccessibilityPaneTitle(getString(R.string.scoreboard_title));
@@ -1911,13 +1913,19 @@ public final class MainActivity extends Activity {
             }
             FrameStatePolicy.Frame frame = ledgerFrame(stop.pane, stop.frameState,
                     stop.frameState == FrameStatePolicy.State.ANSWERING && "Paused".equals(stop.state));
-            busSpine.updateFrame(i, frame);
+            busSpine.updateFrame(i, frame, retriedLane(stop.pane));
             animate |= frame.animated;
         }
         if (animate && resumed && !busFramePosted && busSpine.isAttachedToWindow()) {
             busFramePosted = true;
             busSpine.postOnAnimation(busFrame);
         }
+    }
+
+    private boolean retriedLane(String pane) {
+        JSONObject answer = answerOf(snapshot, pane);
+        return retriedPreviousIds.containsKey(pane) && (answer == null
+                || !answer.optString("id").equals(retriedPreviousIds.get(pane)));
     }
 
     private FrameStatePolicy.Frame ledgerFrame(String pane, FrameStatePolicy.State state, boolean paused) {
@@ -6746,6 +6754,7 @@ public final class MainActivity extends Activity {
         acting = true;
         stopWaitingForId = false;
         laneRetryRebind.put(pane, oldId);
+        retriedPreviousIds.put(pane, oldId);
         handler.removeCallbacks(poll);
         setIfChanged(error, pairingFailure.errorLine(answerProblem()));
         updateButtons();
@@ -7579,6 +7588,7 @@ public final class MainActivity extends Activity {
             revealCoverRun = true;
             revealSubmittedQuestion = visible && !quitting;
             laneHealth.reset();
+            retriedPreviousIds.clear();
             laneRetryRebind.clear();
             latestRequestIds.clear();
             latestRequestedPanes.clear();
@@ -7601,6 +7611,7 @@ public final class MainActivity extends Activity {
             JSONObject previousAnswer = answerOf(before, pane);
             String previousId = previousAnswer == null ? "" : previousAnswer.optString("id");
             previousAnswerIds.put(pane, previousId);
+            if (retrying) retriedPreviousIds.put(pane, previousId);
             JSONObject answer = answerOf(updated, pane);
             if (answer == null || !sentQuestion.equals(answer.optString("question"))) continue;
             String id = answer.optString("id");

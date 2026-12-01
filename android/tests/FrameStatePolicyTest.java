@@ -6,6 +6,11 @@ public final class FrameStatePolicyTest {
         eq(FrameStatePolicy.Style.GREEN, resolve(FrameStatePolicy.State.DONE, false, false, 0, 0).style);
         eq(FrameStatePolicy.Style.RED, resolve(FrameStatePolicy.State.ERROR, false, false, 0, 0).style);
         eq(FrameStatePolicy.Style.WHITE, resolve(FrameStatePolicy.State.CONNECTED, false, false, 0, 0).style);
+        FrameStatePolicy.Frame queued = resolve(FrameStatePolicy.State.QUEUED, false, false, 0, 0);
+        eq(FrameStatePolicy.Style.GREEN, FrameStatePolicy.queuedEdge(queued, false));
+        eq(FrameStatePolicy.Style.RED, FrameStatePolicy.queuedEdge(queued, true));
+        check(FrameStatePolicy.queuedEdge(
+                resolve(FrameStatePolicy.State.ANSWERING, false, false, 0, 0), true) == null);
         eq(128, resolve(FrameStatePolicy.State.QUEUED, false, false, 0, 0).alpha);
         eq(242, resolve(FrameStatePolicy.State.ANSWERING, true, false, 900, 0).alpha);
         eq(242, FrameStatePolicy.breathingAlpha(0));

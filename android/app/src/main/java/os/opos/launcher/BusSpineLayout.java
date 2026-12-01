@@ -79,8 +79,9 @@ final class BusSpineLayout extends LinearLayout {
         addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
     }
 
-    void updateFrame(int stopIndex, FrameStatePolicy.Frame frame) {
+    void updateFrame(int stopIndex, FrameStatePolicy.Frame frame, boolean retried) {
         frames.get(stopIndex).setFrame(frame);
+        frames.get(stopIndex).setRetried(retried);
         TextView row = rows.get(stopIndex);
         int inset = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
         row.invalidate(inset, inset, row.getWidth() - inset, row.getHeight() - inset);

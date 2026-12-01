@@ -20,6 +20,7 @@ final class FrameStateDrawable extends Drawable {
             FrameStatePolicy.State.QUEUED, false, false, 0, 0);
     private final float density;
     private int left, top, right, bottom;
+    private boolean retried;
     private int currentAlpha = 255;
     private int green = GREEN, red = RED, gray = DIM_GRAY, neutral = WHITE;
     private float textSize = 16f;
@@ -46,6 +47,8 @@ final class FrameStateDrawable extends Drawable {
     }
 
     void setAnimatedAlpha(int alpha) { currentAlpha = alpha; }
+
+    void setRetried(boolean value) { retried = value; }
 
     boolean isAnimated() { return frame.animated; }
 
@@ -90,7 +93,7 @@ final class FrameStateDrawable extends Drawable {
                 ? LaneFrameStroke.ACTIVE_WIDTH_DP
                 : frame.style == FrameStatePolicy.Style.DIM_GRAY ? LaneFrameStroke.WAITING_WIDTH_DP
                 : LaneFrameStroke.RESULT_WIDTH_DP;
-        float strokeWidth = Math.max(1f, widthDp * density);
+        float strokeWidth = widthDp * density;
         float inset = strokeWidth / 2f;
         left += inset;
         right -= inset;
@@ -110,6 +113,14 @@ final class FrameStateDrawable extends Drawable {
         canvas.drawLine(right, top, right, bottom, paint);
         canvas.drawLine(right, bottom, left, bottom, paint);
         canvas.drawLine(left, bottom, left, top, paint);
+        FrameStatePolicy.Style edge = FrameStatePolicy.queuedEdge(frame, retried);
+        if (edge != null) {
+            float leadingWidth = 3f * density;
+            paint.setColor(color(edge));
+            paint.setStrokeWidth(leadingWidth);
+            float x = left - inset + leadingWidth / 2f;
+            canvas.drawLine(x, top - inset, x, bottom + inset, paint);
+        }
         paint.setAlpha(255);
         paint.setPathEffect(null);
         Mark mark = markBounds(left, top, right, bottom, strokeWidth, frame);

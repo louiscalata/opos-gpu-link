@@ -46,6 +46,10 @@ final class FrameStatePolicy {
         return new Frame(Style.WHITE, 255, false, "", "");
     }
 
+    static Style queuedEdge(Frame frame, boolean retried) {
+        return frame.style == Style.DIM_GRAY ? (retried ? Style.RED : Style.GREEN) : null;
+    }
+
     static int breathingAlpha(long elapsedMs) {
         double phase = Math.floorMod(elapsedMs, BREATH_PERIOD_MS) / (double) BREATH_PERIOD_MS;
         double eased = (1d - Math.cos(phase * Math.PI * 2d)) / 2d;

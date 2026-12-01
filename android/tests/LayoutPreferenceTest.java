@@ -76,9 +76,9 @@ public final class LayoutPreferenceTest {
                 FrameStatePolicy.State.ANSWERING, false, false, 900, 0f);
         eq(FrameStatePolicy.Style.WHITE, answeringFrame.style);
         eq(true, answeringFrame.animated);
-        bus.updateFrame(0, pausedFrame);
+        bus.updateFrame(0, pausedFrame, false);
         bus.updateFrame(stops.size() - 1, FrameStatePolicy.resolve(
-                phones.get(0).frameState, false, false, 900, 0f));
+                phones.get(0).frameState, false, false, 900, 0f), true);
 
         eq(true, frontChoice.performClick());
         eq(View.VISIBLE, frontPage.getVisibility());
