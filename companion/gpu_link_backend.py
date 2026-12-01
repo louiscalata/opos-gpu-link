@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 from abc import ABC, abstractmethod
@@ -11,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+MODEL_REPLY_CAP = 65536
 
 @dataclass(frozen=True)
 class BackendCapabilities:
@@ -39,6 +41,18 @@ class ModelBackend(ABC):
     def start(self, binary, model_path, port, env, log_dir, backend, key_file,
               alias="opos-gpu-link", ctx=8192, profile=None, device=None):
         """Start an owned server and return its process handle."""
+
+    @abstractmethod
+    def answers(self, get):
+        """Check whether an endpoint replies to a bounded readiness probe."""
+
+    @abstractmethod
+    def identifies(self, get, route, model, notes):
+        """Check whether an endpoint is serving the expected model."""
+
+    @contextmanager
+    def restart_command(self, argv, key):
+        yield list(argv)
 
     @staticmethod
     def stop(server, quiet=False):
@@ -113,12 +127,83 @@ class ModelBackend(ABC):
             attach_socket(None)
 
 
+def _model_file_names(name: str) -> set[str]:
+    """The lowercase basename and stem (without .gguf) of a model id or file path."""
+    base = re.split(r"[\\/]", name.strip())[-1].lower()
+    return {base, base[:-len(".gguf")] if base.endswith(".gguf") else base} - {""}
+
+
+def llama_model_listed_as(listed, model: str) -> bool:
+    """True when a models-route id/name/model names the configured model.
+
+    The companion's own llama-server runs with --alias set to the lane id, so its id
+    equals model exactly. llama-server started without --alias lists the model file
+    path instead, so a listed path also counts when its basename or stem matches model
+    (or model's own basename or stem when model is a path), case-insensitively.
+    """
+    if not isinstance(listed, str) or not listed.strip():
+        return False
+    if listed == model:
+        return True
+    wanted = _model_file_names(model) | ({model.strip().lower()} if model.strip() else set())
+    return bool(_model_file_names(listed) & wanted)
+
+
 class LlamaCppBackend(ModelBackend):
     name = "llamacpp"
     executable_name = "llama-server"
     key_file_flag = "--api-key-file"
     health_path = "/health"
     capabilities = BackendCapabilities(prompt_cache=True, slots=False)
+
+    def answers(self, get):
+        return any(200 <= status < 300 for status, _ in get((self.health_path,), 1024))
+
+    def identifies(self, get, route, model, notes):
+        replies = get((self.health_path, route), MODEL_REPLY_CAP)
+
+        def decoded(reply, path):
+            status, body = reply
+            if not 200 <= status < 300:
+                return None
+            if len(body) > MODEL_REPLY_CAP:
+                if isinstance(notes, list):
+                    notes.append(f"Model server identity not checked: its {path} reply is over "
+                                 f"{MODEL_REPLY_CAP // 1024} KiB.")
+                return None
+            try:
+                return json.loads(body)
+            except Exception:  # bad JSON or bytes, or nesting deep enough to raise RecursionError
+                return None
+
+        health = decoded(next(replies, (0, b"")), self.health_path)
+        if not isinstance(health, dict) or health.get("status") != "ok":
+            replies.close()
+            return False
+        listing = decoded(next(replies, (0, b"")), route)
+        replies.close()
+        if not isinstance(listing, dict):
+            return False
+        for key, fields in (("data", ("id",)), ("models", ("model", "name"))):
+            entries = listing.get(key)
+            if isinstance(entries, list) and any(
+                    isinstance(entry, dict) and any(llama_model_listed_as(entry.get(field), model)
+                                                    for field in fields)
+                    for entry in entries):
+                return True
+        return False
+
+    @contextmanager
+    def restart_command(self, argv, key):
+        from gpu_link_autosetup import write_key_file
+
+        key_file = write_key_file(key)
+        try:
+            command = list(argv)
+            command[command.index(self.key_file_flag) + 1] = str(key_file)
+            yield command
+        finally:
+            shutil.rmtree(key_file.parent, ignore_errors=True)
 
     @staticmethod
     def packaging_manifest(system, machine):

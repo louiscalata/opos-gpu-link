@@ -35,6 +35,7 @@ from typing import TypeVar
 
 import gpu_link_discover
 from gpu_link_backend import LLAMACPP, add_backend_argument
+from gpu_link_backend import MODEL_REPLY_CAP as MODEL_REPLY_CAP
 from gpu_link_paths import data_dir as _default_data_dir
 from gpu_link_worker import (
     AnswerWorker,
@@ -795,7 +796,7 @@ def model_server_answers(url: str, timeout: float = 1.5) -> bool:
     2xx counts. A 2xx alone does not say which server answered; see
     model_server_identified() for that.
     """
-    return any(200 <= status < 300 for status, _ in _model_server_get(url, (LLAMACPP.health_path,), timeout, 1024))
+    return LLAMACPP.answers(lambda paths, limit: _model_server_get(url, paths, timeout, limit))
 
 
 def models_path(path: str) -> str:
@@ -804,79 +805,14 @@ def models_path(path: str) -> str:
     return (path[:-len(suffix)] if path.endswith(suffix) else "/v1") + "/models"
 
 
-MODEL_REPLY_CAP = 65536  # bytes read from /health or the models route for identity
-
-
-def _model_file_names(name: str) -> set[str]:
-    """The lowercase basename and stem (without .gguf) of a model id or file path."""
-    base = re.split(r"[\\/]", name.strip())[-1].lower()
-    return {base, base[:-len(".gguf")] if base.endswith(".gguf") else base} - {""}
-
-
-def model_listed_as(listed, model: str) -> bool:
-    """True when a models-route id/name/model names the configured model.
-
-    The companion's own llama-server runs with --alias set to the lane id, so its id
-    equals model exactly. llama-server started without --alias lists the model file
-    path instead, so a listed path also counts when its basename or stem matches model
-    (or model's own basename or stem when model is a path), case-insensitively.
-    """
-    if not isinstance(listed, str) or not listed.strip():
-        return False
-    if listed == model:
-        return True
-    wanted = _model_file_names(model) | ({model.strip().lower()} if model.strip() else set())
-    return bool(_model_file_names(listed) & wanted)
-
-
-def model_server_identified(url: str, model: str, timeout: float = 1.5, notes=None) -> bool:
-    """True only when the expected model server answers, not merely something on its port.
-
-    /health must return llama.cpp's {"status": "ok"} body and the models route must list
-    model by id (or by name or model in llama.cpp's own "models" list); a listed model
-    file path matches by basename or stem (see model_listed_as). A foreign service on a
-    busy port, or another llama.cpp server with a different model, fails this.
-
-    A reply over MODEL_REPLY_CAP also fails; when notes is a list its reason is appended
-    so the caller can say so instead of failing silently.
-    """
+def model_server_identified(url: str, model: str, timeout: float = 1.5, notes=None, *, backend=LLAMACPP) -> bool:
+    """Check the expected model before clearing a stale server failure."""
     try:
         _, _, parsed = endpoint(url)
     except ToolError:
         return False
-    route = models_path(parsed.path)
-    replies = _model_server_get(url, (LLAMACPP.health_path, route), timeout, MODEL_REPLY_CAP)
-
-    def decoded(reply, path):
-        status, body = reply
-        if not 200 <= status < 300:
-            return None
-        if len(body) > MODEL_REPLY_CAP:
-            if isinstance(notes, list):
-                notes.append(f"Model server identity not checked: its {path} reply is over "
-                             f"{MODEL_REPLY_CAP // 1024} KiB.")
-            return None
-        try:
-            return json.loads(body)
-        except Exception:  # bad JSON or bytes, or nesting deep enough to raise RecursionError
-            return None
-
-    health = decoded(next(replies, (0, b"")), LLAMACPP.health_path)
-    if not isinstance(health, dict) or health.get("status") != "ok":
-        replies.close()
-        return False
-    listing = decoded(next(replies, (0, b"")), route)
-    replies.close()
-    if not isinstance(listing, dict):
-        return False
-    for key, fields in (("data", ("id",)), ("models", ("model", "name"))):
-        entries = listing.get(key)
-        if isinstance(entries, list) and any(
-                isinstance(entry, dict) and any(model_listed_as(entry.get(field), model)
-                                                for field in fields)
-                for entry in entries):
-            return True
-    return False
+    return backend.identifies(lambda paths, limit: _model_server_get(url, paths, timeout, limit),
+                              models_path(parsed.path), model, notes)
 
 
 def model_server_preflight(url: str, model: str, cancelled=lambda: False,

@@ -2771,18 +2771,16 @@ class Runtime:
                 or port in LAUNCH_FORBIDDEN or tuple(argv) != record["argv"]
                 or not any(s.port == port and self._owns(s, record) for s in self.servers)):
             raise ValueError("Restart requires our recorded slot and command")
-        key_file = write_key_file(self.key)
-        command = list(record["argv"])
-        command[command.index(LLAMACPP.key_file_flag) + 1] = str(key_file)
         process = child_pid = None
         try:
-            with record["log_path"].open("ab") as log:
-                process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
-                                           env=record["env"], **record["options"])
-                child_pid = process.pid
-            child = LaunchedServer(process, port, record["log_path"], record["alias"])
-            if not wait_healthy(child, cancelled=self.stopping.is_set):
-                raise OSError("Owned model restart did not become ready")
+            with LLAMACPP.restart_command(record["argv"], self.key) as command:
+                with record["log_path"].open("ab") as log:
+                    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                                               env=record["env"], **record["options"])
+                    child_pid = process.pid
+                child = LaunchedServer(process, port, record["log_path"], record["alias"])
+                if not wait_healthy(child, cancelled=self.stopping.is_set):
+                    raise OSError("Owned model restart did not become ready")
             # The watchdog replays the canonical recorded argv, not the expired
             # temporary credential pathname used by this individual child.
             process.args = list(record["argv"])
@@ -2793,8 +2791,6 @@ class Runtime:
             if process is not None:
                 self._cleanup_child(LaunchedServer(process, port, record["log_path"], record["alias"]), child_pid)
             raise
-        finally:
-            shutil.rmtree(key_file.parent, ignore_errors=True)
 
     def _cleanup_child(self, server, pid):
         """Retain failed cleanup ownership so shutdown can try again safely."""
