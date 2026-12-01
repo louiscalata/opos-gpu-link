@@ -19,7 +19,7 @@ class DemoDeployDryRunTests(unittest.TestCase):
             "2. ./android/scripts/build-debug-apk.sh",
             "3. /sdk/adb -s SERIAL exec-out run-as os.opos.launcher tar",
             "4. /sdk/adb -s SERIAL install -r",
-            "5. python3 gpu_link_login_agent.py --model-path /models/bolt.gguf --serial SERIAL --adb /sdk/adb install",
+            '5. "$python" gpu_link_login_agent.py --python "$python" --port "$port" --serial "$agent_serial" --adb "$agent_adb" --model-path "$agent_model" --log-dir "$agent_log_dir" install',
             "6. wait for Ready for questions on the phone",
             "build and verify APK with host debug keystore",
             "back up app data before install",
@@ -31,6 +31,9 @@ class DemoDeployDryRunTests(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertNotRegex(output, r"(?i)\buninstall\b|\bclear\s+data\b")
         self.assertIn("DRY RUN", output)
+        self.assertIn("git archive --format=tar main | ssh m5-tb", output)
+        self.assertIn('mkdir -p \\"$tree\\" && tar -xf - -C \\"$tree\\"', output)
+        self.assertIn("--python \"$python\" --port \"$port\" --serial \"$agent_serial\" --adb \"$agent_adb\" --model-path \"$agent_model\" --log-dir \"$agent_log_dir\" install", output)
 
 
 if __name__ == "__main__":
