@@ -227,6 +227,10 @@ final class CoverScreenPolicy {
         return cover && state != NotesSheet.State.COLLAPSED;
     }
 
+    static boolean hideSummaryForOpenNotes(NotesSheet.State state) {
+        return state != NotesSheet.State.COLLAPSED;
+    }
+
     /** Summary shrinks to its readable minimum, then the whole dock becomes a scroll footer. */
     static int pinnedSummaryHeight(int availablePx, int chromePx, int resultsMinPx,
                                    int notesPx, int summaryMinPx, int summaryMaxPx) {

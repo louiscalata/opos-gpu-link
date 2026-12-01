@@ -1599,7 +1599,7 @@ public final class MainActivity extends Activity {
         notebookTimeline.setFocusable(true);
         notebookTimeline.setOnClickListener(view -> jumpTimeline());
         notebookToolbarRow.addView(notebookTimeline, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         notebookControls.addView(notebookToolbarRow, touchParams());
         notebookControls.addView(notebookHeaderRow, touchParams());
         notebookControls.addView(notebookRowsScroll);
@@ -1638,7 +1638,11 @@ public final class MainActivity extends Activity {
         notebookControls.addView(notes, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         notebookControls.addOnLayoutChangeListener((view, left, top, right, bottom,
-                oldLeft, oldTop, oldRight, oldBottom) -> resizeCoverNotesList());
+                oldLeft, oldTop, oldRight, oldBottom) -> resizeNotesList());
+        notebookHeaderRow.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> resizeNotesList());
+        notebookToolbarRow.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> resizeNotesList());
         notesNotebookScroll = new ScrollView(this);
         notesNotebookScroll.setFillViewport(false);
         notesCard.removeView(notebookControls);
@@ -2282,7 +2286,8 @@ public final class MainActivity extends Activity {
                     selectedNoteIndex = 0;
                     notes.setText(rows.isEmpty() ? "" : rows.get(0).text);
                     renderNotebookList();
-                }));
+                }).setNeutralButton(R.string.notes_new_notebook,
+                        (dialog, which) -> createNotebook()));
     }
 
     private void createNotebook() {
@@ -9289,7 +9294,7 @@ public final class MainActivity extends Activity {
             bottomDock.addView(summaryCard, params);
         }
         summaryCard.setVisibility(View.VISIBLE);
-        if (CoverScreenPolicy.hideSummaryForNotes(coverMode, notesSheetState)) {
+        if (CoverScreenPolicy.hideSummaryForOpenNotes(notesSheetState)) {
             summaryCard.setVisibility(View.GONE);
         }
         applyDockVisibility();
@@ -9526,6 +9531,7 @@ public final class MainActivity extends Activity {
         } else {
             summaryH = summaryMinPx();
         }
+        if (!coverMode && notesSheetState != NotesSheet.State.COLLAPSED) summaryH = 0;
         if (coverMode) {
             boolean open = CoverScreenPolicy.hideSummaryForNotes(coverMode, notesSheetState);
             available = NotesSheet.coverAvailablePx(hostH, insetTop, insetBottom,
@@ -9536,6 +9542,7 @@ public final class MainActivity extends Activity {
     }
 
     private int notesHalfH() {
+        if (!coverMode && notesSheetState != NotesSheet.State.COLLAPSED) return notesFullH();
         return NotesSheet.halfHeight(notesSheetAvailable(), notesCollapsedH());
     }
 
@@ -9571,7 +9578,7 @@ public final class MainActivity extends Activity {
                 notes.setLayoutParams(editorParams);
             } else {
                 editorParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                if (CoverScreenPolicy.hideSummaryForNotes(coverMode, notesSheetState)
+                if (coverMode && CoverScreenPolicy.hideSummaryForNotes(coverMode, notesSheetState)
                         && editorParams instanceof LinearLayout.LayoutParams) {
                     LinearLayout.LayoutParams weighted = (LinearLayout.LayoutParams) editorParams;
                     weighted.height = 0;
@@ -9582,7 +9589,7 @@ public final class MainActivity extends Activity {
                 notes.setLayoutParams(editorParams);
             }
             notes.setVisibility(View.VISIBLE);
-            notes.setMinHeight(CoverScreenPolicy.hideSummaryForNotes(coverMode, notesSheetState)
+            notes.setMinHeight(coverMode && CoverScreenPolicy.hideSummaryForNotes(coverMode, notesSheetState)
                     ? dp(NotesCompact.editorMinDp(notes.getText())) : 0);
             notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
         }
@@ -9625,7 +9632,8 @@ public final class MainActivity extends Activity {
         if (updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())) {
             applyResultsContentPadding();
         }
-        int target = CoverScreenPolicy.notesOpenFullHeight(coverMode, state)
+        int target = (coverMode && CoverScreenPolicy.notesOpenFullHeight(coverMode, state))
+                || (!coverMode && NotesSheet.openFullHeight(state))
                 ? notesFullH()
                 : NotesSheet.height(state, notesCollapsedH(), notesHalfH(), notesFullH());
         cancelNotesSheetMotion();
@@ -9639,8 +9647,8 @@ public final class MainActivity extends Activity {
     }
 
     private void applyCoverNotesSummaryVisibility() {
-        if (!coverMode || summaryCard == null) return;
-        summaryCard.setVisibility(CoverScreenPolicy.hideSummaryForNotes(coverMode, notesSheetState)
+        if (summaryCard == null) return;
+        summaryCard.setVisibility(CoverScreenPolicy.hideSummaryForOpenNotes(notesSheetState)
                 ? View.GONE : View.VISIBLE);
     }
 
@@ -9657,7 +9665,8 @@ public final class MainActivity extends Activity {
             params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             notebookRowsScroll.setLayoutParams(params);
         }
-        if (notesNotebookScroll != null) notesNotebookScroll.setFillViewport(coverOpen);
+        if (notesNotebookScroll != null) notesNotebookScroll.setFillViewport(
+                notesSheetState != NotesSheet.State.COLLAPSED);
         if (coverOpen) {
             notebookControls.requestLayout();
         }
@@ -9739,10 +9748,37 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void resizeNotesList() {
+        if (coverMode) {
+            resizeCoverNotesList();
+            return;
+        }
+        if (notesSheetState == NotesSheet.State.COLLAPSED || notebookRowsScroll == null
+                || notebookList == null || notes == null) return;
+        int body = Math.max(0, currentNotesSheetHeight() - notesCollapsedH());
+        int chrome = notebookToolbarRow.getMeasuredHeight() + notebookHeaderRow.getMeasuredHeight();
+        int row = notebookList.getChildCount() == 0 ? 0
+                : notebookList.getChildAt(0).getMeasuredHeight();
+        int list = NotesSheet.innerListHeightPx(body, chrome, notebookList.getMeasuredHeight(), row);
+        ViewGroup.LayoutParams listParams = notebookRowsScroll.getLayoutParams();
+        if (listParams.height != list) {
+            listParams.height = list;
+            notebookRowsScroll.setLayoutParams(listParams);
+        }
+        int line = notes.getLineHeight();
+        int editorMin = line * 8;
+        notes.setMinHeight(editorMin);
+        int available = notesSheetAvailable();
+        int desired = NotesSheet.innerOpenHeightPx(available, notesCollapsedH(), chrome,
+                row, line, 8);
+        if (notesSheetState != NotesSheet.State.COLLAPSED
+                && currentNotesSheetHeight() != desired) applyNotesSheetHeight(desired);
+    }
+
     private void applyCoverNotesControls() {
         if (addNoteButton == null || notebookHeaderRow == null || notebookControls == null
                 || notebookTimeline == null || notebookToolbarRow == null) return;
-        boolean compactCover = CoverScreenPolicy.hideSummaryForNotes(coverMode, notesSheetState);
+        boolean compactCover = notesSheetState != NotesSheet.State.COLLAPSED;
         if (notebookPickerButton != null) {
             LinearLayout.LayoutParams pickerParams = (LinearLayout.LayoutParams)
                     notebookPickerButton.getLayoutParams();
@@ -9781,7 +9817,30 @@ public final class MainActivity extends Activity {
             if (rewriteButton.getParent() != notebookToolbarRow) {
                 notebookToolbarRow.addView(rewriteButton, weightedTouchParams());
             }
+            if (notebookPickerButton != null) {
+                ViewParent pickerParent = notebookPickerButton.getParent();
+                if (pickerParent instanceof ViewGroup && pickerParent != notebookHeaderRow) {
+                    ((ViewGroup) pickerParent).removeView(notebookPickerButton);
+                }
+                if (notebookPickerButton.getParent() != notebookHeaderRow) {
+                    notebookHeaderRow.addView(notebookPickerButton, 0, weightedTouchParams());
+                }
+                ViewParent addParent = addNoteButton.getParent();
+                if (addParent instanceof ViewGroup && addParent != notebookHeaderRow) {
+                    ((ViewGroup) addParent).removeView(addNoteButton);
+                }
+                if (addNoteButton.getParent() != notebookHeaderRow) {
+                    notebookHeaderRow.addView(addNoteButton, weightedTouchParams());
+                }
+                addNotebookButton.setVisibility(View.GONE);
+            }
         } else {
+            if (notebookPickerButton != null && notebookPickerButton.getParent() == notebookHeaderRow) {
+                notebookHeaderRow.removeView(notebookPickerButton);
+            }
+            if (addNoteButton.getParent() == notebookHeaderRow) {
+                notebookHeaderRow.removeView(addNoteButton);
+            }
             if (timelineParent == notebookToolbarRow) {
                 notebookToolbarRow.removeView(notebookTimeline);
                 notebookControls.addView(notebookTimeline, 0, new LinearLayout.LayoutParams(
@@ -9805,6 +9864,7 @@ public final class MainActivity extends Activity {
                 notebookControls.addView(addNoteButton,
                         notebookControls.indexOfChild(addNotebookButton) + 1, touchParams());
             }
+            addNotebookButton.setVisibility(View.VISIBLE);
         }
     }
 

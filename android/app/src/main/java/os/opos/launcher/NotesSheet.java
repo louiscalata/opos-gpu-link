@@ -178,6 +178,27 @@ final class NotesSheet {
         return Math.min(Math.max(0, measuredRowsPx), Math.min(remaining, budget));
     }
 
+    /** Inner sheet height needed for measured controls, three note rows, and editor lines. */
+    static int innerOpenHeightPx(int availablePx, int collapsedPx, int measuredChromePx,
+                                 int measuredRowPx, int measuredEditorLinePx, int lineCount) {
+        int rows = Math.max(0, measuredRowPx) * 3;
+        int editor = Math.max(0, measuredEditorLinePx) * Math.max(8, lineCount);
+        return Math.min(Math.max(collapsedPx, availablePx),
+                Math.max(collapsedPx, measuredChromePx + rows + editor));
+    }
+
+    /** Inner note rows stay within three measured rows and scroll when more notes exist. */
+    static int innerListHeightPx(int availableBodyPx, int measuredChromePx,
+                                 int measuredRowsPx, int measuredRowPx) {
+        int remaining = Math.max(0, availableBodyPx - Math.max(0, measuredChromePx));
+        int cap = Math.max(0, measuredRowPx) * 3;
+        return Math.min(Math.max(0, measuredRowsPx), Math.min(remaining, cap));
+    }
+
+    static boolean openFullHeight(State state) {
+        return state != State.COLLAPSED;
+    }
+
     /**
      * The Summary / Notes dock steps aside (INVISIBLE: not drawn, no touches, not read by
      * TalkBack; its reserve stays, so the page does not jump) while words are being typed

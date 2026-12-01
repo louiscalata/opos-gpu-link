@@ -121,6 +121,15 @@ public final class NotesSheetTest {
         equal(100, NotesSheet.coverListHeightPx(600, 300, 400, 80));
         equal(80, NotesSheet.coverListHeightPx(600, 300, 80, 80));
         equal(0, NotesSheet.coverListHeightPx(200, 300, 80, 48));
+        equal(592, NotesSheet.innerOpenHeightPx(1000, 48, 240, 64, 20, 8));
+        equal(500, NotesSheet.innerOpenHeightPx(500, 48, 240, 64, 20, 8));
+        equal(192, NotesSheet.innerListHeightPx(400, 200, 500, 64));
+        equal(100, NotesSheet.innerListHeightPx(400, 200, 100, 64));
+        check(CoverScreenPolicy.hideSummaryForOpenNotes(NotesSheet.State.FULL));
+        check(!CoverScreenPolicy.hideSummaryForOpenNotes(NotesSheet.State.COLLAPSED));
+        check(!CoverScreenPolicy.hideSummaryForNotes(false, NotesSheet.State.FULL));
+        check(NotesSheet.openFullHeight(NotesSheet.State.HALF));
+        check(!NotesSheet.openFullHeight(NotesSheet.State.COLLAPSED));
         System.out.println("NotesSheetTest: OK");
     }
 
