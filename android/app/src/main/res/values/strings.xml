@@ -237,6 +237,13 @@
     <string name="notes_save">Save</string>
     <string name="notes_deleted_undo">Note deleted · Undo</string>
     <string name="notes_undo_delete_description">Undo note deletion</string>
+    <string name="rewrite_before_label">Before</string>
+    <string name="rewrite_after_label">After</string>
+    <string name="rewrite_replace_description">Replace the note with the rewritten text</string>
+    <string name="rewrite_option_description">Rewrite option: %1$s</string>
+    <string name="rewrite_applied_undo">Rewritten · Undo</string>
+    <string name="rewrite_undo_description">Restore the previous note text</string>
+    <string name="rewrite_cancelled">Rewrite cancelled</string>
     <string name="rewrite_button">Rewrite note</string>
     <string name="rewrite_title">Rewrite note</string>
     <string name="rewrite_tidy">Tidy</string>

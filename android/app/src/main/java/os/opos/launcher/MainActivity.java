@@ -263,6 +263,11 @@ public final class MainActivity extends Activity {
     private final NoteUndoQueue<NotebookStore.Note> noteUndoQueue = new NoteUndoQueue<>();
     private TextView noteUndoBar;
     private final Runnable commitNoteDelete = this::commitPendingNoteDelete;
+    private FrameLayout rewritePanel;
+    private RewriteRequest.Mode rewriteMode = RewriteRequest.Mode.TIDY;
+    private RewriteRequest.Shape rewriteShape = RewriteRequest.Shape.PROSE;
+    private String rewriteSource = "", rewriteResult = "";
+    private TextView rewriteProgressLine;
     private NotesSheet.State notesSheetState = NotesSheet.State.COLLAPSED;
     private boolean summaryExpanded;
     /** The full report; the dock shows it as rows fitted to its width. */
@@ -2034,6 +2039,22 @@ public final class MainActivity extends Activity {
                         index + 1, note.text));
                 row.setOnClickListener(view -> openNote(note));
                 row.setOnLongClickListener(view -> { queueNoteDelete(note); return true; });
+                float[] swipeStartX = {-1f};
+                row.setOnTouchListener((view, event) -> {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        swipeStartX[0] = event.getRawX();
+                        return false;
+                    }
+                    if (event.getActionMasked() == MotionEvent.ACTION_UP
+                            && swipeStartX[0] >= 0f
+                            && swipeStartX[0] - event.getRawX() > dp(80)) {
+                        queueNoteDelete(note);
+                        swipeStartX[0] = -1f;
+                        return true;
+                    }
+                    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) swipeStartX[0] = -1f;
+                    return false;
+                });
                 noteRows.put(note.id, row);
                 notebookList.addView(row, touchParams());
             }
@@ -2095,61 +2116,174 @@ public final class MainActivity extends Activity {
 
     private void showRewriteChoices() {
         if (notes == null || notes.length() == 0) return;
+        rewriteSource = notes.getText().toString();
+        rewriteResult = "";
+        rewriteMode = RewriteRequest.Mode.TIDY;
+        rewriteShape = RewriteRequest.Shape.PROSE;
+        renderRewritePanel(false);
+    }
+
+    private void renderRewritePanel(boolean previewReady) {
+        if (notesPageRoot == null) return;
+        if (rewritePanel != null) notesPageRoot.removeView(rewritePanel);
+        rewritePanel = new FrameLayout(this);
+        rewritePanel.setBackground(panelDrawable(palette.stroke()));
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(4));
-        TextView errorLine = bodyText("");
-        errorLine.setId(R.id.notes_rewrite_error);
-        errorLine.setTextColor(themeColor(R.color.newspaper_error));
-        errorLine.setVisibility(View.GONE);
-        RadioGroup modes = new RadioGroup(this);
-        modes.setOrientation(RadioGroup.HORIZONTAL);
-        RadioButton tidy = rewriteChoice(R.id.notes_rewrite_tidy, R.string.rewrite_tidy);
-        RadioButton shorten = rewriteChoice(R.id.notes_rewrite_shorten, R.string.rewrite_shorten);
-        modes.addView(tidy);
-        modes.addView(shorten);
-        RadioGroup shapes = new RadioGroup(this);
-        shapes.setOrientation(RadioGroup.HORIZONTAL);
-        RadioButton prose = rewriteChoice(R.id.notes_rewrite_prose, R.string.rewrite_prose);
-        RadioButton structured = rewriteChoice(
-                R.id.notes_rewrite_structured, R.string.rewrite_structured);
-        shapes.addView(prose);
-        shapes.addView(structured);
-        android.content.SharedPreferences preferences = getPreferences(MODE_PRIVATE);
-        String lastShape = preferences.getString("notes_rewrite_shape", "PROSE");
-        ("STRUCTURED".equals(lastShape) ? structured : prose).setChecked(true);
-        String lastMode = preferences.getString("notes_rewrite_mode", "");
-        if ("TIDY".equals(lastMode)) tidy.setChecked(true);
-        else if ("SHORTEN".equals(lastMode)) shorten.setChecked(true);
-        TextView shapeLabel = labelText(getString(R.string.rewrite_shape_label));
-        content.addView(errorLine);
-        content.addView(modes);
-        content.addView(shapeLabel);
-        content.addView(shapes);
-        AlertDialog dialog = new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                .setTitle(R.string.rewrite_title)
-                .setView(content)
-                .setNegativeButton(R.string.rewrite_cancel, null)
-                .setPositiveButton(R.string.rewrite_run, null)
-                .create();
-        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
-        openAlerts.add(dialog);
-        dialog.show();
-        applyPaletteToAlert(dialog);
-        Button run = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        run.setId(R.id.notes_rewrite_run);
-        run.setEnabled(modes.getCheckedRadioButtonId() != -1);
-        modes.setOnCheckedChangeListener((group, checked) -> run.setEnabled(checked != -1));
-        run.setOnClickListener(view -> {
-            RewriteRequest.Mode mode = modes.getCheckedRadioButtonId() == R.id.notes_rewrite_tidy
-                    ? RewriteRequest.Mode.TIDY : RewriteRequest.Mode.SHORTEN;
-            RewriteRequest.Shape shape = shapes.getCheckedRadioButtonId()
-                    == R.id.notes_rewrite_structured
-                    ? RewriteRequest.Shape.STRUCTURED : RewriteRequest.Shape.PROSE;
-            preferences.edit().putString("notes_rewrite_mode", mode.name())
-                    .putString("notes_rewrite_shape", shape.name()).apply();
-            startRewrite(notes.getText().toString(), mode, shape, dialog, errorLine);
+        content.setPadding(dp(16), dp(12), dp(16), dp(12));
+        TextView heading = headingText(getString(R.string.rewrite_title));
+        content.addView(heading);
+        LinearLayout modeChips = new LinearLayout(this);
+        modeChips.setOrientation(LinearLayout.HORIZONTAL);
+        Button tidy = outlineButton(getString(R.string.rewrite_tidy));
+        tidy.setId(R.id.notes_rewrite_tidy);
+        Button shorten = outlineButton(getString(R.string.rewrite_shorten));
+        shorten.setId(R.id.notes_rewrite_shorten);
+        styleRewriteChip(tidy, rewriteMode == RewriteRequest.Mode.TIDY);
+        styleRewriteChip(shorten, rewriteMode == RewriteRequest.Mode.SHORTEN);
+        modeChips.addView(tidy, weightedTouchParams());
+        modeChips.addView(shorten, weightedTouchParams());
+        tidy.setOnClickListener(view -> { rewriteMode = RewriteRequest.Mode.TIDY; renderRewritePanel(false); });
+        shorten.setOnClickListener(view -> { rewriteMode = RewriteRequest.Mode.SHORTEN; renderRewritePanel(false); });
+        content.addView(modeChips);
+        LinearLayout shapeChips = new LinearLayout(this);
+        shapeChips.setOrientation(LinearLayout.HORIZONTAL);
+        Button prose = outlineButton(getString(R.string.rewrite_prose));
+        prose.setId(R.id.notes_rewrite_prose);
+        Button structured = outlineButton(getString(R.string.rewrite_structured));
+        structured.setId(R.id.notes_rewrite_structured);
+        styleRewriteChip(prose, rewriteShape == RewriteRequest.Shape.PROSE);
+        styleRewriteChip(structured, rewriteShape == RewriteRequest.Shape.STRUCTURED);
+        shapeChips.addView(prose, weightedTouchParams());
+        shapeChips.addView(structured, weightedTouchParams());
+        prose.setOnClickListener(view -> { rewriteShape = RewriteRequest.Shape.PROSE; renderRewritePanel(false); });
+        structured.setOnClickListener(view -> { rewriteShape = RewriteRequest.Shape.STRUCTURED; renderRewritePanel(false); });
+        content.addView(labelText(getString(R.string.rewrite_shape_label)));
+        content.addView(shapeChips);
+        rewriteProgressLine = bodyText("");
+        rewriteProgressLine.setId(R.id.notes_rewrite_error);
+        content.addView(rewriteProgressLine);
+        if (previewReady) {
+            content.addView(labelText(getString(R.string.rewrite_before_label)));
+            TextView before = bodyText(rewriteSource);
+            before.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            content.addView(before);
+            content.addView(labelText(getString(R.string.rewrite_after_label)));
+            TextView after = bodyText(rewriteResult);
+            after.setId(R.id.notes_rewrite_preview);
+            after.setTextIsSelectable(true);
+            content.addView(after);
+        }
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button discard = outlineButton(getString(R.string.rewrite_discard));
+        discard.setOnClickListener(view -> closeRewritePanel());
+        actions.addView(discard, weightedTouchParams());
+        if (previewReady) {
+            Button replace = outlineButton(getString(R.string.rewrite_accept));
+            replace.setId(R.id.notes_rewrite_accept);
+            replace.setContentDescription(getString(R.string.rewrite_replace_description));
+            replace.setOnClickListener(view -> applyRewriteResult());
+            actions.addView(replace, weightedTouchParams());
+        } else {
+            Button run = outlineButton(getString(R.string.rewrite_run));
+            run.setId(R.id.notes_rewrite_run);
+            run.setOnClickListener(view -> runRewritePanel());
+            actions.addView(run, weightedTouchParams());
+        }
+        content.addView(actions);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(content);
+        rewritePanel.addView(scroll, new FrameLayout.LayoutParams(-1, -2));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1,
+                Math.min(dp(440), Math.max(dp(240), notesPageRoot.getHeight() * 3 / 4)), Gravity.BOTTOM);
+        notesPageRoot.addView(rewritePanel, params);
+        rewritePanel.bringToFront();
+        if (previewReady) rewriteProgressLine.setVisibility(View.GONE);
+    }
+
+    private void styleRewriteChip(Button button, boolean selected) {
+        button.setContentDescription(getString(R.string.rewrite_option_description, button.getText()));
+        if (selected) button.setBackgroundColor(themeColor(R.color.newspaper_ink));
+        button.setTextColor(themeColor(selected ? R.color.newspaper_paper : R.color.newspaper_ink));
+        button.setMinHeight(dp(48));
+    }
+
+    private void runRewritePanel() {
+        if (rewriteFuture != null && !rewriteFuture.isDone()) return;
+        rewriteCancelled.set(false);
+        rewriteProgressLine.setText(R.string.rewrite_running_detail);
+        LinearLayout actions = (LinearLayout) ((LinearLayout) ((ScrollView) rewritePanel.getChildAt(0))
+                .getChildAt(0)).getChildAt(((LinearLayout) ((ScrollView) rewritePanel.getChildAt(0))
+                        .getChildAt(0)).getChildCount() - 1);
+        Button cancel = outlineButton(getString(R.string.rewrite_cancel));
+        cancel.setId(R.id.notes_rewrite_cancel);
+        cancel.setOnClickListener(view -> { cancelRewrite(); rewriteProgressLine.setText(R.string.rewrite_cancelled); });
+        actions.removeAllViews();
+        actions.addView(cancel, weightedTouchParams());
+        rewriteFuture = rewriteNetwork.submit(() -> {
+            long started = SystemClock.elapsedRealtime();
+            try {
+                String result = RewriteModel.rewrite(rewriteSource, rewriteMode, rewriteShape, request -> {
+                    if (Thread.currentThread().isInterrupted()
+                            || SystemClock.elapsedRealtime() - started > 180_000) {
+                        throw new IOException("Rewrite timed out");
+                    }
+                    return RewriteModel.parseReply(postRewriteRequest(request));
+                });
+                runOnUiThread(() -> {
+                    if (isFinishing() || rewriteCancelled.get()) return;
+                    rewriteResult = result;
+                    renderRewritePanel(true);
+                });
+            } catch (IOException | RuntimeException failure) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || rewriteCancelled.get()) return;
+                    rewriteProgressLine.setText(R.string.rewrite_unavailable);
+                    LinearLayout runningActions = (LinearLayout) ((LinearLayout) ((ScrollView) rewritePanel
+                            .getChildAt(0)).getChildAt(0)).getChildAt(((LinearLayout) ((ScrollView) rewritePanel
+                                    .getChildAt(0)).getChildAt(0)).getChildCount() - 1);
+                    runningActions.removeAllViews();
+                    Button run = outlineButton(getString(R.string.rewrite_run));
+                    run.setId(R.id.notes_rewrite_run);
+                    run.setOnClickListener(view -> runRewritePanel());
+                    runningActions.addView(run, weightedTouchParams());
+                    Button discard = outlineButton(getString(R.string.rewrite_discard));
+                    discard.setOnClickListener(view -> closeRewritePanel());
+                    runningActions.addView(discard, weightedTouchParams());
+                });
+            }
         });
+    }
+
+    private void applyRewriteResult() {
+        String prior = notes.getText().toString();
+        notes.setText(rewriteResult);
+        notes.setSelection(notes.length());
+        saveActiveNote(rewriteResult, true);
+        closeRewritePanel();
+        if (noteUndoBar != null) {
+            noteUndoBar.setText(getString(R.string.rewrite_applied_undo));
+            noteUndoBar.setContentDescription(getString(R.string.rewrite_undo_description));
+            noteUndoBar.setVisibility(View.VISIBLE);
+            noteUndoBar.setOnClickListener(view -> {
+                notes.setText(prior);
+                notes.setSelection(notes.length());
+                saveActiveNote(prior, true);
+                noteUndoBar.setVisibility(View.GONE);
+            });
+            handler.postDelayed(() -> { if (noteUndoBar != null) noteUndoBar.setVisibility(View.GONE); },
+                    NoteUndoQueue.WINDOW_MS);
+        }
+    }
+
+    private void closeRewritePanel() {
+        if (rewriteFuture != null && !rewriteFuture.isDone()) cancelRewrite();
+        if (rewritePanel != null && rewritePanel.getParent() instanceof ViewGroup) {
+            ((ViewGroup) rewritePanel.getParent()).removeView(rewritePanel);
+        }
+        rewritePanel = null;
     }
 
     private RadioButton rewriteChoice(int id, int label) {
@@ -9549,6 +9683,7 @@ public final class MainActivity extends Activity {
 
     private void queueNoteDelete(NotebookStore.Note note) {
         if (noteUndoQueue.pending()) commitPendingNoteDelete();
+        configureNoteDeleteUndo();
         noteUndoQueue.enqueue(note);
         renderNotebookList();
         if (noteUndoBar != null) {
@@ -9557,6 +9692,17 @@ public final class MainActivity extends Activity {
         }
         handler.removeCallbacks(commitNoteDelete);
         handler.postDelayed(commitNoteDelete, NoteUndoQueue.WINDOW_MS);
+    }
+
+    private void configureNoteDeleteUndo() {
+        if (noteUndoBar == null) return;
+        noteUndoBar.setContentDescription(getString(R.string.notes_undo_delete_description));
+        noteUndoBar.setOnClickListener(view -> {
+            handler.removeCallbacks(commitNoteDelete);
+            NotebookStore.Note note = noteUndoQueue.undo();
+            if (note != null) renderNotebookList();
+            noteUndoBar.setVisibility(View.GONE);
+        });
     }
 
     private void commitPendingNoteDelete() {
@@ -9568,6 +9714,7 @@ public final class MainActivity extends Activity {
 
     private void closeNotesPage() {
         if (notesPageRoot == null) return;
+        closeRewritePanel();
         saveActiveNote(notes.getText().toString());
         if (activeNoteId != null && !activeNoteId.isEmpty()
                 && !NotesPageState.persist(notes.getText().toString())) activeNoteId = "";
@@ -9591,6 +9738,7 @@ public final class MainActivity extends Activity {
     }
 
     private void leaveNoteEditor() {
+        closeRewritePanel();
         saveActiveNote(notes.getText().toString());
         if (activeNoteId != null && !activeNoteId.isEmpty()
                 && !NotesPageState.persist(notes.getText().toString())) {
