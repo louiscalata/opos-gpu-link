@@ -329,6 +329,9 @@
     <string name="layout_mixed">Mixed</string>
     <string name="layout_mixed_computer">Computer</string>
     <string name="layout_mixed_phone">Phone</string>
+    <string name="connection_help">USB-C · Connection help</string>
+    <string name="connection_help_title">Connect your computer</string>
+    <string name="connection_help_steps">Use a USB-C data cable. Then open GPU Link Companion on your computer.</string>
 </resources>
 
 

@@ -246,6 +246,7 @@ public final class MainActivity extends Activity {
     };
     private TextView cableBannerTitle, cableBannerBody;
     private LinearLayout cableBanner;
+    private Button connectionHelp;
     private LinearLayout deviceBand, devicePhone, deviceComputer;
     private DeviceBandLine frontDeviceBand;
     private TextView devicePhoneKicker, devicePhoneName, deviceComputerKicker,
@@ -1652,6 +1653,10 @@ public final class MainActivity extends Activity {
         content.addView(deviceBand, 0);
         content.removeView(question);
         content.addView(question, 1);
+        connectionHelp = outlineButton(getString(R.string.connection_help));
+        connectionHelp.setVisibility(View.GONE);
+        connectionHelp.setOnClickListener(view -> showConnectionHelp());
+        content.addView(connectionHelp);
 
         LinearLayout phoneCard = findViewById(R.id.phone_card);
         LinearLayout gpuCard = findViewById(R.id.gpu_card);
@@ -5715,6 +5720,11 @@ public final class MainActivity extends Activity {
             deviceBand.setContentDescription(description);
         }
         styleDeviceBand();
+        if (connectionHelp != null) {
+            connectionHelp.setVisibility(deviceLinkState == DeviceLayoutPolicy.LinkState.CONNECTED
+                    || pending != null ? View.GONE : View.VISIBLE);
+            styleChromeOutline(connectionHelp);
+        }
         if (frontPageEnabled && deviceBand.getParent() instanceof ViewGroup) {
             ViewGroup parent = (ViewGroup) deviceBand.getParent();
             refreshFrontPageDeviceBand(name, parent, parent.indexOfChild(deviceBand));
@@ -5750,6 +5760,34 @@ public final class MainActivity extends Activity {
         return ShownLanes.outcome(latestRequestedPanes, shown,
                 answerField(snapshot, shown, "id"), latestRequestIds,
                 answerField(snapshot, shown, "state"));
+    }
+
+    private void showConnectionHelp() {
+        Dialog dialog = new Dialog(this, R.style.LinkDialogTheme);
+        openAlerts.add(dialog);
+        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(12));
+        TextView title = headingText(getString(R.string.connection_help_title));
+        title.setAccessibilityHeading(true);
+        content.addView(title);
+        if (deviceLinkState != DeviceLayoutPolicy.LinkState.WAITING) {
+            content.addView(bodyText(getString(DeviceLayoutPolicy.linkLabel(deviceLinkState))));
+        }
+        content.addView(bodyText(getString(R.string.connection_help_steps)));
+        Button close = outlineButton(getString(R.string.close));
+        close.setOnClickListener(view -> dialog.dismiss());
+        content.addView(close);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        dialog.setContentView(scroll);
+        Window window = dialog.getWindow();
+        if (window != null) window.setGravity(Gravity.BOTTOM);
+        dialog.show();
+        if (window != null) window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT);
+        applyPaletteToAlert(dialog);
     }
 
     /** Cable-out banner sits under the masthead. The device band owns the link state. */
