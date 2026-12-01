@@ -3800,11 +3800,19 @@ public final class MainActivity extends Activity {
         String stateWords = "answering".equals(state) && answerText.isEmpty()
                 ? getString(R.string.thinking)
                 : answerWords(paneName, state, id, answerText, failureCode);
-        boolean pcPaused = PcPausePolicy.paused(paneName, state, cableConnected);
+        DeviceLayoutPolicy.SnapshotState projection = DeviceLayoutPolicy.snapshotState(
+                cableConnected, pcConnection(snapshot.optJSONObject("gpu")) == Connection.CONNECTED,
+                "paused".equals(state) || PcPausePolicy.paused(paneName, state, cableConnected),
+                "failed".equals(state), "answering".equals(state));
+        boolean pcPaused = PaneKeys.pc(paneName)
+                ? "Paused".equals(projection.lane)
+                : PcPausePolicy.paused(paneName, state, cableConnected);
         if (pcPaused) {
             stateWords = pcWords(R.string.gpu_paused);
         } else if (isGpu && awaitingReplugSnapshot && open(answer)) {
             stateWords = pcWords(R.string.cable_checking);
+        } else if (PaneKeys.pc(paneName) && "Working".equals(projection.lane)) {
+            stateWords = getString(R.string.streaming);
         }
         if (extra) {
             setLiveSpeed(article, LiveSpeedLabel.text(pane.opt("live_speed"), state,
@@ -4061,6 +4069,11 @@ public final class MainActivity extends Activity {
         if (!shown.contains("phone")) phoneWork = null;
         if (!shown.contains("gpu")) gpuWork = null;
         Connection connection = pcConnection(gpu);
+        boolean pcPaused = pausedAfterFreshSnapshot
+                || Boolean.FALSE.equals(cableConnected) && (pcOpen || hasVisiblePcWork());
+        boolean pcError = offline || pc != null && "error".equals(pc.optString("state"));
+        DeviceLayoutPolicy.SnapshotState linkState = DeviceLayoutPolicy.snapshotState(
+                cableConnected, connection == Connection.CONNECTED, pcPaused, pcError, streaming);
         AnswerOutcome.Result outcome = AnswerOutcome.visible(
                 currentAnswerOutcome(), connection == Connection.CONNECTED);
         // composerStop() is true while any shown lane is still open, so a shown lane that is
@@ -4078,7 +4091,7 @@ public final class MainActivity extends Activity {
         } else if (pending != null) {
             line = ComputerWords.apply(getString(R.string.pairing_pending),
                     ComputerWords.noun(computerLabel(pending)));
-        } else if (pausedAfterFreshSnapshot) {
+        } else if (linkState.status.equals("Paused")) {
             line = pcWords(R.string.gpu_paused);
         } else if (stopWaitingForId) {
             line = getString(R.string.stop_not_ready);
@@ -4087,7 +4100,7 @@ public final class MainActivity extends Activity {
         } else if (open(gpuWork) && connection == Connection.DISCONNECTED
                 && !streaming) {
             line = pcWords(R.string.waiting_for_pc);
-        } else if (streaming) {
+        } else if ("Streaming".equals(linkState.status)) {
             line = getString(R.string.streaming);
         } else if (open(phoneWork) || open(gpuWork) || extraOpen) {
             line = getString(R.string.thinking);
@@ -4113,7 +4126,7 @@ public final class MainActivity extends Activity {
             line = pcWords(R.string.gpu_unavailable);
         }
         setMainStatus(line);
-        renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisiblePcWork());
+        renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisiblePcWork(), linkState);
         if (infoDialog != null && infoDialog.isShowing()) {
             updateInfoPcRows(infoDialog, gpu, connection);
         }
@@ -4168,6 +4181,11 @@ public final class MainActivity extends Activity {
     }
 
     private void renderDeviceBand(boolean linkConnected) {
+        renderDeviceBand(linkConnected, null);
+    }
+
+    private void renderDeviceBand(boolean linkConnected,
+            DeviceLayoutPolicy.SnapshotState suppliedProjection) {
         if (deviceBand == null) return;
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
@@ -4177,8 +4195,12 @@ public final class MainActivity extends Activity {
         if (name.isEmpty()) name = computerLabel(pending);
         if (name.isEmpty()) name = ComputerWords.title(ComputerWords.current());
         boolean errorState = offline || pc != null && "error".equals(pc.optString("state"));
-        deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected,
-                hasVisibleStreamingPcAnswer(), pausedAfterFreshSnapshot, errorState);
+        DeviceLayoutPolicy.SnapshotState projection = suppliedProjection == null
+                ? DeviceLayoutPolicy.snapshotState(
+                cableConnected, linkConnected, pausedAfterFreshSnapshot
+                        || Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork(), errorState,
+                hasVisibleStreamingPcAnswer()) : suppliedProjection;
+        deviceLinkState = projection.band;
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
@@ -4243,6 +4265,16 @@ public final class MainActivity extends Activity {
 
     private void renderLinkBanner(boolean linkConnected, boolean computerWorkVisible) {
         renderDeviceBand(linkConnected);
+        renderCableBanner(computerWorkVisible);
+    }
+
+    private void renderLinkBanner(boolean linkConnected, boolean computerWorkVisible,
+            DeviceLayoutPolicy.SnapshotState projection) {
+        renderDeviceBand(linkConnected, projection);
+        renderCableBanner(computerWorkVisible);
+    }
+
+    private void renderCableBanner(boolean computerWorkVisible) {
         if (cableBanner == null) return;
         String noun = ComputerWords.current();
         boolean banner = !coverMode && LinkBanner.showBanner(cableConnected, computerWorkVisible);
@@ -4878,7 +4910,7 @@ public final class MainActivity extends Activity {
 
     private static final class WorkingSpans {
         String line = "";
-        int green, ink;
+        int ink;
         AlphaColorSpan bullet;
         final AlphaColorSpan[] dots = new AlphaColorSpan[WorkingIndicator.DOT_COUNT];
     }
@@ -4886,11 +4918,10 @@ public final class MainActivity extends Activity {
     private void setWorkingText(TextView view, WorkingSpans spans, String line) {
         // One helper normalises the line and computes every span range from that same text.
         WorkingIndicator.Styling plan = WorkingIndicator.styling(line);
-        int green = parseHex(palette.ok());
         int ink = themeColor(R.color.newspaper_ink);
-        if (plan.text.equals(spans.line) && green == spans.green && ink == spans.ink) return;
+        if (plan.text.equals(spans.line) && ink == spans.ink) return;
         SpannableString styled = new SpannableString(plan.text);
-        spans.bullet = new AlphaColorSpan(green);
+        spans.bullet = new AlphaColorSpan(ink);
         int bulletEnd = plan.bulletEnd;
         if (bulletEnd > 0) styled.setSpan(spans.bullet, 0, bulletEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         int[][] dotSpans = plan.dotSpans;
@@ -4904,11 +4935,10 @@ public final class MainActivity extends Activity {
         view.setTextColor(ink);
         view.setText(styled, TextView.BufferType.SPANNABLE);
         spans.line = plan.text;
-        spans.green = green;
         spans.ink = ink;
     }
 
-    /** Shows or hides one lane's working line; only its bullet is green. */
+    /** Shows or hides one lane's working line in ink. */
     private void updateWorking(PaneViews article) {
         if (article == null || article.working == null) return;
         TextView view = article.working;
