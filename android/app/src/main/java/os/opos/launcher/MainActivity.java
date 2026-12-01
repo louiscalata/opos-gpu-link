@@ -9200,24 +9200,25 @@ public final class MainActivity extends Activity {
                     stroke.kind == LaneFrameStroke.Kind.ACTIVE, stroke.animate, stroke.phase);
             card.setBackground(drawable);
         }
+        final LaneStrokeDrawable activeDrawable = drawable;
         if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate
                 && !laneStrokeAnimations.containsKey(card)) {
-            drawable.setAnimating(true);
+            activeDrawable.setAnimating(true);
             ValueAnimator animator = ValueAnimator.ofFloat(stroke.phase, 1f);
             animator.setDuration(LaneFrameStroke.TURN_MS);
             animator.setRepeatCount(ValueAnimator.INFINITE);
             animator.setInterpolator(new LinearInterpolator());
             animator.addUpdateListener(value -> {
-                drawable.setPhase((float) (value.getCurrentPlayTime()
+                activeDrawable.setPhase((float) (value.getCurrentPlayTime()
                         % LaneFrameStroke.TURN_MS) / LaneFrameStroke.TURN_MS);
                 card.invalidate();
             });
             animator.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
-                    drawable.setAnimating(false);
+                    activeDrawable.setAnimating(false);
                 }
                 @Override public void onAnimationCancel(android.animation.Animator animation) {
-                    drawable.setAnimating(false);
+                    activeDrawable.setAnimating(false);
                 }
             });
             laneStrokeAnimations.put(card, animator);
@@ -9229,7 +9230,7 @@ public final class MainActivity extends Activity {
                 fill.setDuration((long) (1200L * (1f - stroke.fill)));
                 fill.setInterpolator(new LinearInterpolator());
                 fill.addUpdateListener(value -> {
-                    drawable.setFill((Float) value.getAnimatedValue());
+                    activeDrawable.setFill((Float) value.getAnimatedValue());
                     card.invalidate();
                 });
                 fill.start();
