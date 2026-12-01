@@ -122,6 +122,7 @@ public final class MainActivity extends Activity {
     private static final int ELAPSED_DISPLAY_SP = 28;
     private static final String TIMING_CARD_KEY = "timing";
     private static final String PREF_UNRESOLVED_ASK = "ask_post_unresolved";
+    private static final String PREF_UNRESOLVED_ASK_AT = "ask_post_unresolved_at";
     private static final String PREF_ASK_BASELINE = "ask_post_baseline";
     /** Static so a rebuilt activity retires a Send still in flight from the one it replaced. */
     private static final SendState.MarkerOwner ASK_MARKER_OWNER = new SendState.MarkerOwner();
@@ -220,10 +221,6 @@ public final class MainActivity extends Activity {
     private List<NewspaperSummary.Lane> timingLanes;
     /** Race headline under the rows of the timing card ("Fastest so far: MacBook · 28.4 s"). */
     private TextView timingLeader;
-    /** Design lab (experimental, Settings): a monospace view above the lanes. Off by default. */
-    private TextView labView;
-    private int labTick;
-    private final Runnable labTicker = this::tickLab;
     /** One animator draws every on-screen live line; text is never reset on a frame. */
     private ValueAnimator workingAnimator;
     private final ArrayList<PaneViews> animatedWorking = new ArrayList<>();
@@ -244,7 +241,6 @@ public final class MainActivity extends Activity {
     private PowerManager.OnThermalStatusChangedListener heatListener;
     private boolean heatRegistered;
     private int heatStatus = -1;
-    private LinearLayout settingsLabList;
     private TextView notesTabLabel;
     private NotesSheet.State notesSheetState = NotesSheet.State.COLLAPSED;
     private boolean summaryExpanded;
@@ -1126,8 +1122,6 @@ public final class MainActivity extends Activity {
     }
 
     private void arrangeCoverArticles() {
-        // Design lab on the cover: the link schematic only, above the lanes (off by default).
-        addLabView();
         coverShown = CoverScreenPolicy.visiblePanes(
                 paneOrder, coverStates(), coverShown, CoverScreenPolicy.MAX_PANES);
         mountedPanes.clear();
@@ -1879,7 +1873,6 @@ public final class MainActivity extends Activity {
         if (coverMode) {
             arrangeCoverArticles();
         } else if (columnCount == 1) {
-            addLabView();
             List<String> ordered = orderedDevicePanes();
             mountedPanes.clear();
             mountedPanes.addAll(ordered);
@@ -1894,7 +1887,6 @@ public final class MainActivity extends Activity {
         } else {
             // Phone answers stay left; computer answers stay right. The primary
             // computer answer leads its column.
-            addLabView();
             if (!landscapeLayout) putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, 0);
             List<String> ordered = orderedDevicePanes();
             mountedPanes.clear();
@@ -2265,7 +2257,6 @@ public final class MainActivity extends Activity {
         lastCollapseFraction = -1f;
         if (resultsScroll != null) setHeaderCollapse(resultsScroll.getScrollY());
         getSystemService(NotificationManager.class).cancel(LinkWatcherService.LINK_ID);
-        tickLab();
         syncWorkingAnimation();
         startHeatMeter();
         // onRestoreInstanceState has finished before a retained result can clear the draft.
@@ -2283,7 +2274,6 @@ public final class MainActivity extends Activity {
         SEND_LANE.detach(sendListener);
         resumed = false;
         stopHeatMeter();
-        handler.removeCallbacks(labTicker);
         stopWorkingAnimation();
         super.onPause();
     }
@@ -2671,6 +2661,12 @@ public final class MainActivity extends Activity {
             return;
         }
         snapshot = data;
+        if (pendingAsk == null && askRecovery.unknownUncertain()) {
+            long since = getPreferences(MODE_PRIVATE).getLong(PREF_UNRESOLVED_ASK_AT, 0);
+            if (askRecovery.expiredUnknown(System.currentTimeMillis(), since)) {
+                clearAskRecovery();
+            }
+        }
         for (String pane : new String[]{"phone", "gpu", "m1", "m2", "m3", "m4",
                 "g1", "g2", "g3"}) {
             JSONObject work = answerOf(data, pane);
@@ -2780,6 +2776,13 @@ public final class MainActivity extends Activity {
                 pendingAsk.retrying ? AskRecoveryPolicy.AskKind.RETRY
                         : AskRecoveryPolicy.AskKind.SEND,
                 askAnswers(data, pendingAsk.requested), true);
+        if (decision.next == AskRecoveryPolicy.Next.HOLD
+                && askRecovery.expiredWithoutStart(askAnswers(data, pendingAsk.requested), true,
+                        SystemClock.elapsedRealtime(), pendingAsk.startedAtMs,
+                        System.currentTimeMillis(), pendingAsk.submittedAtWallMs)) {
+            clearAskRecovery();
+            return;
+        }
         if (decision.next != AskRecoveryPolicy.Next.BIND) return;
         if (!pendingAsk.bound) {
             String acceptedQuestion = acceptedQuestion(data, pendingAsk);
@@ -2797,18 +2800,23 @@ public final class MainActivity extends Activity {
             if (changed) saveLatestRequest();
         }
         if (decision.complete) {
-            if (retainedUncertainAsk == pendingAsk) {
-                retainedUncertainAsk = null;
-                retainedUncertainToken = retainedUncertainOwner = 0;
-            }
-            pendingAsk = null;
-            if (draftSendToken == pendingAskToken) draftSendToken = 0;
-            pendingAskToken = 0;
-            askRecovery.resolve();
-            ASK_MARKER_OWNER.reset();
-            getPreferences(MODE_PRIVATE).edit()
-                    .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE).apply();
+            clearAskRecovery();
         }
+    }
+
+    private void clearAskRecovery() {
+        if (retainedUncertainAsk == pendingAsk) {
+            retainedUncertainAsk = null;
+            retainedUncertainToken = retainedUncertainOwner = 0;
+        }
+        pendingAsk = null;
+        if (draftSendToken == pendingAskToken) draftSendToken = 0;
+        pendingAskToken = 0;
+        askRecovery.resolve();
+        ASK_MARKER_OWNER.reset();
+        getPreferences(MODE_PRIVATE).edit()
+                .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE)
+                .remove(PREF_UNRESOLVED_ASK_AT).apply();
     }
 
     private static String acceptedQuestion(JSONObject data, PendingAsk submitted) {
@@ -2844,7 +2852,8 @@ public final class MainActivity extends Activity {
         draftSendToken = 0;
         ASK_MARKER_OWNER.reset();
         getPreferences(MODE_PRIVATE).edit()
-                .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE).apply();
+                .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE)
+                .remove(PREF_UNRESOLVED_ASK_AT).apply();
         clearLatestRequest();
         answerStarts.clear();
         answerDurations.clear();
@@ -3129,6 +3138,10 @@ public final class MainActivity extends Activity {
             pendingAsk = null;
             askRecovery.syncUnknownMarker(false);
             return;
+        }
+        if (preferences.getLong(PREF_UNRESOLVED_ASK_AT, 0) <= 0) {
+            preferences.edit().putLong(PREF_UNRESOLVED_ASK_AT,
+                    System.currentTimeMillis()).apply();
         }
         try {
             AskRecoveryRecord record = AskRecoveryRecord.decode(
@@ -3800,11 +3813,19 @@ public final class MainActivity extends Activity {
         String stateWords = "answering".equals(state) && answerText.isEmpty()
                 ? getString(R.string.thinking)
                 : answerWords(paneName, state, id, answerText, failureCode);
-        boolean pcPaused = PcPausePolicy.paused(paneName, state, cableConnected);
+        DeviceLayoutPolicy.SnapshotState projection = DeviceLayoutPolicy.snapshotState(
+                cableConnected, pcConnection(snapshot.optJSONObject("gpu")) == Connection.CONNECTED,
+                "paused".equals(state) || PcPausePolicy.paused(paneName, state, cableConnected),
+                "failed".equals(state), "answering".equals(state));
+        boolean pcPaused = PaneKeys.pc(paneName)
+                ? "Paused".equals(projection.lane)
+                : PcPausePolicy.paused(paneName, state, cableConnected);
         if (pcPaused) {
             stateWords = pcWords(R.string.gpu_paused);
         } else if (isGpu && awaitingReplugSnapshot && open(answer)) {
             stateWords = pcWords(R.string.cable_checking);
+        } else if (PaneKeys.pc(paneName) && "Working".equals(projection.lane)) {
+            stateWords = getString(R.string.streaming);
         }
         if (extra) {
             setLiveSpeed(article, LiveSpeedLabel.text(pane.opt("live_speed"), state,
@@ -4061,6 +4082,11 @@ public final class MainActivity extends Activity {
         if (!shown.contains("phone")) phoneWork = null;
         if (!shown.contains("gpu")) gpuWork = null;
         Connection connection = pcConnection(gpu);
+        boolean pcPaused = pausedAfterFreshSnapshot
+                || Boolean.FALSE.equals(cableConnected) && (pcOpen || hasVisiblePcWork());
+        boolean pcError = offline || pc != null && "error".equals(pc.optString("state"));
+        DeviceLayoutPolicy.SnapshotState linkState = DeviceLayoutPolicy.snapshotState(
+                cableConnected, connection == Connection.CONNECTED, pcPaused, pcError, streaming);
         AnswerOutcome.Result outcome = AnswerOutcome.visible(
                 currentAnswerOutcome(), connection == Connection.CONNECTED);
         // composerStop() is true while any shown lane is still open, so a shown lane that is
@@ -4078,7 +4104,7 @@ public final class MainActivity extends Activity {
         } else if (pending != null) {
             line = ComputerWords.apply(getString(R.string.pairing_pending),
                     ComputerWords.noun(computerLabel(pending)));
-        } else if (pausedAfterFreshSnapshot) {
+        } else if (linkState.status.equals("Paused")) {
             line = pcWords(R.string.gpu_paused);
         } else if (stopWaitingForId) {
             line = getString(R.string.stop_not_ready);
@@ -4087,7 +4113,7 @@ public final class MainActivity extends Activity {
         } else if (open(gpuWork) && connection == Connection.DISCONNECTED
                 && !streaming) {
             line = pcWords(R.string.waiting_for_pc);
-        } else if (streaming) {
+        } else if ("Streaming".equals(linkState.status)) {
             line = getString(R.string.streaming);
         } else if (open(phoneWork) || open(gpuWork) || extraOpen) {
             line = getString(R.string.thinking);
@@ -4113,7 +4139,7 @@ public final class MainActivity extends Activity {
             line = pcWords(R.string.gpu_unavailable);
         }
         setMainStatus(line);
-        renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisiblePcWork());
+        renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisiblePcWork(), linkState);
         if (infoDialog != null && infoDialog.isShowing()) {
             updateInfoPcRows(infoDialog, gpu, connection);
         }
@@ -4168,6 +4194,11 @@ public final class MainActivity extends Activity {
     }
 
     private void renderDeviceBand(boolean linkConnected) {
+        renderDeviceBand(linkConnected, null);
+    }
+
+    private void renderDeviceBand(boolean linkConnected,
+            DeviceLayoutPolicy.SnapshotState suppliedProjection) {
         if (deviceBand == null) return;
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
@@ -4177,8 +4208,12 @@ public final class MainActivity extends Activity {
         if (name.isEmpty()) name = computerLabel(pending);
         if (name.isEmpty()) name = ComputerWords.title(ComputerWords.current());
         boolean errorState = offline || pc != null && "error".equals(pc.optString("state"));
-        deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected,
-                hasVisibleStreamingPcAnswer(), pausedAfterFreshSnapshot, errorState);
+        DeviceLayoutPolicy.SnapshotState projection = suppliedProjection == null
+                ? DeviceLayoutPolicy.snapshotState(
+                cableConnected, linkConnected, pausedAfterFreshSnapshot
+                        || Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork(), errorState,
+                hasVisibleStreamingPcAnswer()) : suppliedProjection;
+        deviceLinkState = projection.band;
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
@@ -4243,6 +4278,16 @@ public final class MainActivity extends Activity {
 
     private void renderLinkBanner(boolean linkConnected, boolean computerWorkVisible) {
         renderDeviceBand(linkConnected);
+        renderCableBanner(computerWorkVisible);
+    }
+
+    private void renderLinkBanner(boolean linkConnected, boolean computerWorkVisible,
+            DeviceLayoutPolicy.SnapshotState projection) {
+        renderDeviceBand(linkConnected, projection);
+        renderCableBanner(computerWorkVisible);
+    }
+
+    private void renderCableBanner(boolean computerWorkVisible) {
         if (cableBanner == null) return;
         String noun = ComputerWords.current();
         boolean banner = !coverMode && LinkBanner.showBanner(cableConnected, computerWorkVisible);
@@ -4338,79 +4383,6 @@ public final class MainActivity extends Activity {
                 battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0);
         batteryNotice.setVisibility(low ? View.VISIBLE : View.GONE);
         setIfChanged(batteryNotice, low ? getString(R.string.battery_low) : "");
-    }
-
-    private String labMode() {
-        return coverMode ? DesignLab.coverMode(uiSettings.designLab()) : uiSettings.designLab();
-    }
-
-    /** Adds the Design lab card above the lanes when the experimental setting is on. */
-    private void addLabView() {
-        if (DesignLab.OFF.equals(labMode())) {
-            handler.removeCallbacks(labTicker);
-            return;
-        }
-        if (labView == null) {
-            labView = new TextView(this);
-            labView.setTypeface(typography.jetbrainsMonoMedium);
-            // dp: the frame is a fixed-width drawing (hidden from TalkBack); it must not wrap
-            // at large font scales. Width in columns is measured from the view below.
-            labView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            labView.setHorizontallyScrolling(true);
-            labView.setIncludeFontPadding(false);
-            labView.setLineSpacing(0f, 1.15f);
-            labView.setPadding(dp(8), dp(8), dp(8), dp(8));
-            labView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-        if (labView.getParent() instanceof ViewGroup) {
-            ((ViewGroup) labView.getParent()).removeView(labView);
-        }
-        labView.setBackground(panelDrawable(palette.stroke()));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = dp(LaneCardLayout.CARD_GAP_DP);
-        answers.addView(labView, params);
-        tickLab();
-    }
-
-    /** One Design lab frame. Freezes with reduced motion; stops when off or in the background. */
-    private void tickLab() {
-        handler.removeCallbacks(labTicker);
-        String mode = labMode();
-        if (labView == null || DesignLab.OFF.equals(mode) || !resumed
-                || labView.getParent() == null) return;
-        if (!reduceMotionEnabled) labTick++;
-        int width = labColumns();
-        String frame;
-        if (DesignLab.BELTS.equals(mode)) {
-            List<DesignLab.Lane> belts = new ArrayList<>();
-            if (timingLanes != null) {
-                for (NewspaperSummary.Lane lane : timingLanes) {
-                    if (!lane.included) continue;
-                    belts.add(new DesignLab.Lane(lane.label, lane.words,
-                            DesignLab.beltFor(lane.state)));
-                }
-            }
-            frame = DesignLab.belts(labTick, belts, width);
-        } else {
-            frame = DesignLab.schematic(labTick,
-                    DesignLab.link(cableConnected, hasVisiblePcWork()),
-                    ComputerWords.title(ComputerWords.current()),
-                    getString(coverMode ? R.string.device_phone_name : R.string.phone_heading),
-                    width);
-        }
-        labView.setTextColor(themeColor(R.color.newspaper_ink));
-        setIfChanged(labView, frame);
-        // With reduced motion the frame only follows state changes, about once a second.
-        handler.postDelayed(labTicker, reduceMotionEnabled ? 1000 : DesignLab.TICK_MS);
-    }
-
-    /** Columns of monospace text that fit the card; 40 until the view is measured. */
-    private int labColumns() {
-        int inner = labView.getWidth() - labView.getPaddingLeft() - labView.getPaddingRight();
-        float cell = labView.getPaint().measureText("M");
-        if (inner <= 0 || cell <= 0) return 40;
-        return (int) Math.floor(inner / cell);
     }
 
     private boolean hasVisiblePcWork() {
@@ -4878,7 +4850,7 @@ public final class MainActivity extends Activity {
 
     private static final class WorkingSpans {
         String line = "";
-        int green, ink;
+        int ink;
         AlphaColorSpan bullet;
         final AlphaColorSpan[] dots = new AlphaColorSpan[WorkingIndicator.DOT_COUNT];
     }
@@ -4886,11 +4858,10 @@ public final class MainActivity extends Activity {
     private void setWorkingText(TextView view, WorkingSpans spans, String line) {
         // One helper normalises the line and computes every span range from that same text.
         WorkingIndicator.Styling plan = WorkingIndicator.styling(line);
-        int green = parseHex(palette.ok());
         int ink = themeColor(R.color.newspaper_ink);
-        if (plan.text.equals(spans.line) && green == spans.green && ink == spans.ink) return;
+        if (plan.text.equals(spans.line) && ink == spans.ink) return;
         SpannableString styled = new SpannableString(plan.text);
-        spans.bullet = new AlphaColorSpan(green);
+        spans.bullet = new AlphaColorSpan(ink);
         int bulletEnd = plan.bulletEnd;
         if (bulletEnd > 0) styled.setSpan(spans.bullet, 0, bulletEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         int[][] dotSpans = plan.dotSpans;
@@ -4904,11 +4875,10 @@ public final class MainActivity extends Activity {
         view.setTextColor(ink);
         view.setText(styled, TextView.BufferType.SPANNABLE);
         spans.line = plan.text;
-        spans.green = green;
         spans.ink = ink;
     }
 
-    /** Shows or hides one lane's working line; only its bullet is green. */
+    /** Shows or hides one lane's working line in ink. */
     private void updateWorking(PaneViews article) {
         if (article == null || article.working == null) return;
         TextView view = article.working;
@@ -6044,6 +6014,7 @@ public final class MainActivity extends Activity {
                                 submitted.startedAtMs, submitted.submittedAtWallMs,
                                 bootCount(), submitted.retrying, packageUpdatedAtMs()).encode();
                         return preferences.edit().putString(PREF_ASK_BASELINE, baseline)
+                                .putLong(PREF_UNRESOLVED_ASK_AT, System.currentTimeMillis())
                                 .putBoolean(PREF_UNRESOLVED_ASK, true).commit();
                     } catch (IOException invalid) {
                         return false;
@@ -6051,7 +6022,7 @@ public final class MainActivity extends Activity {
                 }
                 @Override public void clearUnresolved() {
                     preferences.edit().putBoolean(PREF_UNRESOLVED_ASK, false)
-                            .remove(PREF_ASK_BASELINE).apply();
+                            .remove(PREF_ASK_BASELINE).remove(PREF_UNRESOLVED_ASK_AT).apply();
                 }
             };
             SendState.Decision admission = sendState.admit(marker, prompt.getText().toString());
@@ -6238,7 +6209,7 @@ public final class MainActivity extends Activity {
             }
             if (draftSendToken == token) draftSendToken = 0;
             getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_UNRESOLVED_ASK, false)
-                    .remove(PREF_ASK_BASELINE).apply();
+                    .remove(PREF_ASK_BASELINE).remove(PREF_UNRESOLVED_ASK_AT).apply();
             SEND_LANE.consume(token);
             if (!visible || quitting) return;
             reachable = true;
@@ -6254,7 +6225,7 @@ public final class MainActivity extends Activity {
             if (draftSendToken == token) draftSendToken = 0;
             askRecovery.resolve();
             getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_UNRESOLVED_ASK, false)
-                    .remove(PREF_ASK_BASELINE).apply();
+                    .remove(PREF_ASK_BASELINE).remove(PREF_UNRESOLVED_ASK_AT).apply();
             SEND_LANE.consume(token);
             if (!visible || quitting) return;
             if (outcome.failure instanceof AiClient.NotDispatchedException) {
@@ -8320,7 +8291,6 @@ public final class MainActivity extends Activity {
             if (settingsDialog == dialog) {
                 settingsDialog = null;
                 settingsPage = null;
-                settingsLabList = null;
             }
         });
         ScrollView scroll = new ScrollView(this);
@@ -8344,19 +8314,6 @@ public final class MainActivity extends Activity {
         LinearLayout themeList = new LinearLayout(this);
         themeList.setOrientation(LinearLayout.VERTICAL);
         page.addView(themeList);
-        TextView labHeading = headingText(getString(R.string.settings_design_lab));
-        labHeading.setPadding(0, dp(16), 0, dp(4));
-        TextView labNote = stateText(getString(R.string.settings_design_lab_note));
-        labNote.setTextColor(themeColor(R.color.you_asked_label));
-        LinearLayout labList = new LinearLayout(this);
-        labList.setOrientation(LinearLayout.VERTICAL);
-        if (!coverMode) {
-            page.addView(labHeading);
-            page.addView(labNote);
-            page.addView(labList);
-            settingsLabList = labList;
-            bindDesignLabList(labList);
-        }
         scroll.addView(page);
         // Keep the Settings title below the status bar (same as the Info sheet).
         padForSystemBars(scroll);
@@ -8385,10 +8342,6 @@ public final class MainActivity extends Activity {
                 if (!uiSettings.setTheme(choice)) return;
                 applyUi();
                 updateOptionRows(themeList, themes, choice);
-                if (settingsLabList != null) {
-                    updateOptionRows(settingsLabList,
-                            DesignLab.MODES.toArray(new String[0]), uiSettings.designLab());
-                }
                 view.sendAccessibilityEvent(
                         android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
             });
@@ -8396,26 +8349,6 @@ public final class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             params.topMargin = dp(coverMode ? Space.XS : Space.S);
             themeList.addView(row, params);
-        }
-    }
-
-    private void bindDesignLabList(LinearLayout labList) {
-        labList.removeAllViews();
-        String current = uiSettings.designLab();
-        for (String id : DesignLab.MODES) {
-            LinearLayout row = optionRow(getString(DesignLab.caption(id)), "", id.equals(current));
-            final String choice = id;
-            row.setOnClickListener(view -> {
-                if (!uiSettings.setDesignLab(choice)) return;
-                arrangeArticles();
-                updateOptionRows(labList, DesignLab.MODES.toArray(new String[0]), choice);
-                view.sendAccessibilityEvent(
-                        android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
-            });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            params.topMargin = dp(coverMode ? Space.XS : Space.S);
-            labList.addView(row, params);
         }
     }
 

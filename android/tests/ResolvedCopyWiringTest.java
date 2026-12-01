@@ -19,8 +19,6 @@ public final class ResolvedCopyWiringTest {
                 + "ComputerWords.title(ComputerWords.current())));");
         String render = between(source, "private void renderDeviceBand(",
                 "private void styleDeviceBand(");
-        require(render, "deviceLinkState = DeviceLayoutPolicy.linkState(cableConnected, linkConnected, "
-                + "hasVisibleStreamingPcAnswer(), pausedAfterFreshSnapshot, errorState);");
         require(source, "return ShownLanes.streaming(shown, answerField(snapshot, shown, \"state\"), displayed);");
         require(render, "setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));");
         require(render, "String description = getString(DeviceLayoutPolicy.description(deviceLinkState), "
@@ -38,7 +36,6 @@ public final class ResolvedCopyWiringTest {
         require(heat, "setIfChanged(heatMeter, getString(HeatMeter.label(compactHeat), word));");
         require(heat, "heatMeter.setContentDescription(getString(R.string.heat_description, word));");
         require(source, "optionRow(getString(UiSettings.themeCaption(id)),");
-        require(source, "optionRow(getString(DesignLab.caption(id)),");
         require(source, "notes.setHint(R.string.notes_empty_hint);");
         require(source, "ClipData.newPlainText(getString(R.string.save_to_notes), block);");
         System.out.println("ResolvedCopyWiringTest: OK");

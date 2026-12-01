@@ -126,6 +126,15 @@ final class AskRecoveryPolicy {
         return uncertain != null || unknownUncertain;
     }
 
+    boolean unknownUncertain() {
+        return unknownUncertain;
+    }
+
+    boolean expiredUnknown(long wallMs, long submittedAtWallMs) {
+        return unknownUncertain && submittedAtWallMs > 0 && wallMs >= submittedAtWallMs
+                && wallMs - submittedAtWallMs >= ID_WAIT_MS;
+    }
+
     Decision beforeAsk(AskKind kind, Map<String, Answer> fresh, boolean usable) {
         if (kind == null) throw new IllegalArgumentException("Ask kind required");
         // An ordinary Send and Try again have the same duplicate-POST boundary.
@@ -142,16 +151,41 @@ final class AskRecoveryPolicy {
                     && (uncertain.requestId.isEmpty()
                     ? uncertain.question.equals(current.question)
                         && Double.isFinite(current.asked) && current.asked > 0
-                        && current.asked >= previous.asked
-                    : uncertain.requestId.equals(current.requestId))
-                    && !current.state.isEmpty()) {
+                        && current.asked >= previous.asked && !current.state.isEmpty()
+                    : uncertain.requestId.equals(current.requestId))) {
                 advanced.add(entry.getKey());
             }
         }
+        boolean identifiedRequest = !uncertain.requestId.isEmpty() && !advanced.isEmpty();
         return advanced.isEmpty()
                 ? new Decision(Next.HOLD, advanced, false)
                 : new Decision(Next.BIND, advanced,
-                        advanced.size() == uncertain.before.size());
+                        identifiedRequest || advanced.size() == uncertain.before.size());
+    }
+
+    boolean expiredWithoutStart(Map<String, Answer> fresh, boolean usable,
+                                long elapsedMs, long submittedAtElapsedMs,
+                                long wallMs, long submittedAtWallMs) {
+        boolean elapsedExpired = submittedAtElapsedMs > 0 && elapsedMs >= submittedAtElapsedMs
+                && elapsedMs - submittedAtElapsedMs >= ID_WAIT_MS;
+        boolean wallExpired = submittedAtWallMs > 0 && wallMs >= submittedAtWallMs
+                && wallMs - submittedAtWallMs >= ID_WAIT_MS;
+        if (!usable || fresh == null || uncertain == null || (!elapsedExpired && !wallExpired)) {
+            return false;
+        }
+        for (Map.Entry<String, Answer> entry : uncertain.before.entrySet()) {
+            Answer current = fresh.get(entry.getKey());
+            if (current != null && !current.id.isEmpty()
+                    && !current.id.equals(entry.getValue().id)
+                    && (uncertain.requestId.isEmpty()
+                    ? uncertain.question.equals(current.question)
+                        && Double.isFinite(current.asked) && current.asked > 0
+                        && current.asked >= entry.getValue().asked
+                    : uncertain.requestId.equals(current.requestId))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     void resolve() {
