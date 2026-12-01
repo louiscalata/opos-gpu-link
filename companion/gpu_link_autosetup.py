@@ -3247,7 +3247,7 @@ def looks_like_text(text: str | None) -> bool:
     return len(words) >= 2
 
 
-def check_lane_output(port: int, key: str, alias: str = ALIAS, timeout=60):
+def check_lane_output(port: int, key: str | None, alias: str = ALIAS, timeout=60, *, model_backend=LLAMACPP):
     """Ask the lane for a few words. Returns (ok, detail). Catches GPU backends that
     load and run fast but return empty text (seen: Gemma 3 on an RX 580 via MoltenVK)."""
     import http.client
@@ -3258,12 +3258,14 @@ def check_lane_output(port: int, key: str, alias: str = ALIAS, timeout=60):
         request["reasoning_effort"] = effort
         if effort == "none":
             request["chat_template_kwargs"] = {"enable_thinking": False}
-    body = json.dumps(request)
+    body = json.dumps(model_backend.chat_payload(request))
     conn = None
     try:
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
-        conn.request("POST", LLAMACPP.chat_path, body,
-                     {"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        conn.request("POST", model_backend.chat_path, body, headers)
         response = conn.getresponse()
         if response.status != 200:
             return False, "the model server returned an error"

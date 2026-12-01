@@ -283,12 +283,13 @@ def _http_deadline(port: int, timeout: float, *, allowed_ports: frozenset[int] |
         connection.close()
 
 
-def server_healthy(port: int, timeout: float = 2.0, *, allowed_ports: frozenset[int] | None = None) -> bool:
+def server_healthy(port: int, timeout: float = 2.0, *, allowed_ports: frozenset[int] | None = None,
+                   model_backend=LLAMACPP) -> bool:
     if not _allowed_port(port, allowed_ports):
         return False
     try:
         with _http_deadline(port, timeout, allowed_ports=allowed_ports) as connection:
-            return LLAMACPP.check_health(connection, read=True)
+            return model_backend.check_health(connection, read=True)
     except (OSError, http.client.HTTPException):
         return False
 
@@ -637,13 +638,17 @@ def preflight_port_free(port: int) -> bool:
     return port_available(port)
 
 
-def warmup_text(server, key: str, timeout: float) -> str:
-    body = json.dumps({"model": getattr(server, "alias", "opos-gpu-link"), "max_tokens": 256,
-                       "temperature": 0.2, "repeat_penalty": 1.1, "stream": False,
-                       "messages": [{"role": "user", "content": "Explain in two sentences what a GPU does."}]})
+def warmup_text(server, key: str | None, timeout: float, *, model_backend=LLAMACPP) -> str:
+    body = json.dumps(model_backend.chat_payload({"model": getattr(server, "alias", "opos-gpu-link"),
+                                                  "max_tokens": 256, "temperature": 0.2,
+                                                  "repeat_penalty": 1.1, "stream": False,
+                                                  "messages": [{"role": "user", "content":
+                                                                "Explain in two sentences what a GPU does."}]}))
     with _http_deadline(server.port, timeout) as connection:
-        connection.request("POST", LLAMACPP.chat_path, body,
-                           {"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        connection.request("POST", model_backend.chat_path, body, headers)
         response = connection.getresponse()
         raw = response.read(1024 * 1024 + 1)
         if response.status != 200 or len(raw) > 1024 * 1024:
