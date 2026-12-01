@@ -36,6 +36,7 @@ final class ScoreboardView extends View {
     private boolean reducedMotion;
     private float pausedPhase;
     private long pausedAt;
+    private boolean rowWasPaused;
     private RowClickListener rowClickListener;
     private Runnable expandListener;
     private float textSizePx;
@@ -198,6 +199,10 @@ final class ScoreboardView extends View {
                               float left, float right, float top, float height, float density) {
         boolean paused = row.state == ScoreboardLedger.State.PAUSED
                 && "gpu".equals(row.pane);
+        if (paused != rowWasPaused) {
+            rowWasPaused = paused;
+            pausedAt = 0;
+        }
         String stateText = row.state == ScoreboardLedger.State.WORKING ? "Streaming…"
                 : paused ? "Paused" : row.state == ScoreboardLedger.State.DONE ? "Done"
                 : row.state == ScoreboardLedger.State.FAILED ? "Failed" : "Queued";
@@ -237,7 +242,28 @@ final class ScoreboardView extends View {
             canvas.drawRect(frameBounds, framePaint);
         }
         framePaint.setPathEffect(null);
+        drawCornerMark(canvas, row.state, density);
+        if (paused) drawPausedMark(canvas, density);
         framePaint.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawCornerMark(Canvas canvas, ScoreboardLedger.State state, float density) {
+        if (state != ScoreboardLedger.State.DONE && state != ScoreboardLedger.State.FAILED) return;
+        String mark = state == ScoreboardLedger.State.DONE ? "✓" : "✕";
+        float strokeWidth = Math.max(1f, state == ScoreboardLedger.State.DONE
+                || state == ScoreboardLedger.State.FAILED
+                ? LaneFrameStroke.RESULT_WIDTH_DP * density : density);
+        framePaint.setStyle(Paint.Style.FILL);
+        framePaint.setColor(0xFFFFFFFF);
+        framePaint.setTextSize(Math.max(strokeWidth * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
+                textSizePx * LaneFrameStroke.MARK_SIZE_TEXT_RATIO));
+        framePaint.setTypeface(Typeface.DEFAULT_BOLD);
+        framePaint.setTextAlign(Paint.Align.RIGHT);
+        float inset = Math.max(strokeWidth / 2f, framePaint.getTextSize() * 0.1f);
+        float x = frameBounds.right + strokeWidth / 2f - inset;
+        float y = frameBounds.top + strokeWidth / 2f + framePaint.getTextSize() * 0.82f;
+        canvas.drawText(mark, x, y, framePaint);
+        framePaint.setTextAlign(Paint.Align.LEFT);
     }
 
     private float phaseForRow(boolean paused) {
@@ -249,8 +275,27 @@ final class ScoreboardView extends View {
             }
             return pausedPhase;
         }
-        pausedAt = 0;
+        if (pausedAt != 0) {
+            float phase = pausedPhase;
+            pausedAt = 0;
+            return phase;
+        }
         return LaneFrameStroke.phase(elapsed);
+    }
+
+    private void drawPausedMark(Canvas canvas, float density) {
+        float strokeWidth = LaneFrameStroke.ACTIVE_WIDTH_DP * density;
+        framePaint.setStyle(Paint.Style.FILL);
+        framePaint.setColor(0xFFFFFFFF);
+        framePaint.setTextSize(Math.max(strokeWidth * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
+                textSizePx * LaneFrameStroke.MARK_SIZE_TEXT_RATIO));
+        framePaint.setTypeface(Typeface.DEFAULT_BOLD);
+        framePaint.setTextAlign(Paint.Align.RIGHT);
+        float inset = Math.max(strokeWidth / 2f, framePaint.getTextSize() * 0.1f);
+        float x = frameBounds.right + strokeWidth / 2f - inset;
+        float y = frameBounds.top + strokeWidth / 2f + framePaint.getTextSize() * 0.82f;
+        canvas.drawText("‖", x, y, framePaint);
+        framePaint.setTextAlign(Paint.Align.LEFT);
     }
 
     private void drawArc(Canvas canvas, RectF bounds, float offset, float remaining) {
