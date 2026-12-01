@@ -780,6 +780,11 @@ public final class MainActivity extends Activity {
             crease = feature.bounds();
             updateWindowLayout(getResources().getConfiguration());
         });
+        if (state == null && !preferences.getBoolean("welcome_seen", false)) {
+            screen.post(() -> {
+                if (!isFinishing() && !isDestroyed() && !pairingShowing()) showWelcome();
+            });
+        }
         if (state != null && state.getBoolean("compose_focus", false)) {
             // Rebuilt for a new screen (fold, cover) with the editor open: reopen it, no motion.
             screen.post(() -> {
@@ -5762,6 +5767,54 @@ public final class MainActivity extends Activity {
                 answerField(snapshot, shown, "state"));
     }
 
+    private void showWelcome() {
+        // Mark on dismissal so a layout rebuild during welcome can show it again.
+        Dialog dialog = new Dialog(this, R.style.LinkDialogTheme);
+        openAlerts.add(dialog);
+        dialog.setOnDismissListener(ignored -> {
+            openAlerts.remove(dialog);
+            if (!isChangingConfigurations() && !recreating) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("welcome_seen", true).apply();
+            }
+        });
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(12));
+        TextView title = headingText(getString(R.string.welcome_title));
+        title.setAccessibilityHeading(true);
+        content.addView(title);
+        content.addView(bodyText(getString(R.string.welcome_steps)));
+        Button install = outlineButton(getString(R.string.welcome_install_companion));
+        install.setOnClickListener(view -> openCompanionSetup());
+        content.addView(install);
+        Button setup = outlineButton(getString(coverMode
+                ? R.string.welcome_open_phone : R.string.welcome_get_started));
+        setup.setOnClickListener(view -> {
+            dialog.dismiss();
+            showConnectionHelp();
+        });
+        content.addView(setup);
+        Button phone = outlineButton(getString(R.string.welcome_ask_phone));
+        phone.setOnClickListener(view -> dialog.dismiss());
+        content.addView(phone);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        dialog.setContentView(scroll);
+        dialog.show();
+        applyPaletteToAlert(dialog);
+    }
+
+    private void openCompanionSetup() {
+        String url = getString(R.string.welcome_companion_setup_url);
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_TEXT, url);
+        Intent open = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        Intent chooser = Intent.createChooser(share, getString(R.string.welcome_install_companion));
+        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{open});
+        startActivity(chooser);
+    }
+
     private void showConnectionHelp() {
         Dialog dialog = new Dialog(this, R.style.LinkDialogTheme);
         openAlerts.add(dialog);
@@ -5776,6 +5829,7 @@ public final class MainActivity extends Activity {
             content.addView(bodyText(getString(DeviceLayoutPolicy.linkLabel(deviceLinkState))));
         }
         content.addView(bodyText(getString(R.string.connection_help_steps)));
+        if (coverMode) content.addView(bodyText(getString(R.string.welcome_open_phone)));
         Button close = outlineButton(getString(R.string.close));
         close.setOnClickListener(view -> dialog.dismiss());
         content.addView(close);
