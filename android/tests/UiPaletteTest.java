@@ -99,6 +99,15 @@ public final class UiPaletteTest {
         check(ErrorCopy.errorLine("Stuck — paused although the cable is back"), "stuck stays an error line");
         // A stuck lane that mentions a pause is still an error.
         equal(UiPalette.Tone.ERROR, UiPalette.tone("Stuck — paused although the cable is back"));
+        // In-progress and user-stopped states use ink in cards, summaries, and status lines.
+        for (UiPalette palette : new UiPalette[]{dark, light}) {
+            for (String state : new String[]{"Working", "Streaming…", "Queued",
+                    "Waiting for its turn…", "Paused", "Paused — will continue later", "Stopped"}) {
+                equal(palette.ink(), palette.colorForTone(UiPalette.tone(state)));
+            }
+            equal(palette.ok(), palette.colorForTone(UiPalette.tone("Done")));
+            equal(palette.error(), palette.colorForTone(UiPalette.tone("Failed")));
+        }
         equal(UiPalette.Tone.OK, UiPalette.tone("Done · 7.9 s"));
         equal(UiPalette.Tone.OK, UiPalette.tone("DONE"));
         equal(UiPalette.Tone.OK, UiPalette.tone("Ready"));

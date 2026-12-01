@@ -201,14 +201,9 @@
     <string name="settings_description">Show display settings</string>
     <string name="settings_ui">Display</string>
     <string name="settings_theme">Theme</string>
-    <string name="settings_design_lab">Connection view</string>
-    <string name="settings_design_lab_note">Show the connection above the answers. Off hides it. On the cover screen, either view shows the connection diagram.</string>
     <string name="settings_theme_dark">Dark (default)</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_system">Follow system</string>
-    <string name="settings_design_lab_off">Off (default)</string>
-    <string name="settings_design_lab_schematic">Connection diagram</string>
-    <string name="settings_design_lab_belts">Answer progress</string>
     <string name="settings_selected">Selected</string>
     <string name="save_to_notes">Save to Notes</string>
     <string name="notes_empty_hint">Tap to add a note</string>
