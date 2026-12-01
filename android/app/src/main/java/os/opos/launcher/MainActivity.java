@@ -1834,7 +1834,7 @@ public final class MainActivity extends Activity {
             scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
-        if (frontScoreboard.getParent() != null) setupBusSpine(frontScoreboard);
+        setupBusSpine(frontScoreboard);
         if (coverMode) setupCoverLaneTabs();
     }
 
@@ -2050,7 +2050,6 @@ public final class MainActivity extends Activity {
             detach(answers);
             foldSpine.addView(deviceBand);
             foldSpine.addView(frontScoreboard);
-            setupBusSpine(frontScoreboard);
             reading.addView(question);
             reading.addView(answers);
             int gutter = dp(formFactor.foldGutterDp);
@@ -2070,7 +2069,6 @@ public final class MainActivity extends Activity {
                     dp(getResources().getConfiguration().screenHeightDp)));
         } else {
             resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(deviceBand) + 1);
-            setupBusSpine(frontScoreboard);
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -2091,8 +2089,10 @@ public final class MainActivity extends Activity {
         formFactor = result;
         if (foldSplit()) {
             ViewGroup.LayoutParams splitParams = foldReadingSplit.getLayoutParams();
-            if (height > 0 && splitParams.height != height) {
-                splitParams.height = height;
+            int paneHeight = height - resultsContent.getPaddingTop() - resultsContent.getPaddingBottom()
+                    - resultsScroll.getPaddingTop() - resultsScroll.getPaddingBottom();
+            if (paneHeight > 0 && splitParams.height != paneHeight) {
+                splitParams.height = paneHeight;
                 foldReadingSplit.setLayoutParams(splitParams);
             }
             int[] location = new int[2];
@@ -2139,6 +2139,7 @@ public final class MainActivity extends Activity {
                 for (ScoreboardLedger.Row row : rows) {
                     if (displayableFoldAnswer(row.pane)) {
                         visibleLane = row.pane;
+                        if (readingLane.isEmpty()) readingLane = visibleLane;
                         break;
                     }
                 }
@@ -5116,9 +5117,13 @@ public final class MainActivity extends Activity {
     }
 
     private int yInScrollContent(View view) {
+        return yInScrollContent(view, resultsScroll);
+    }
+
+    private int yInScrollContent(View view, ScrollView scroll) {
         int y = 0;
         View current = view;
-        while (current != null && current != resultsScroll) {
+        while (current != null && current != scroll) {
             y += current.getTop();
             if (!(current.getParent() instanceof View)) break;
             current = (View) current.getParent();
@@ -5172,14 +5177,15 @@ public final class MainActivity extends Activity {
         if (resultsScroll == null) return null;
         List<View> cards = pageCards();
         if (cards.isEmpty()) return null;
+        ScrollView scroll = foldReadingScroll == null ? resultsScroll : foldReadingScroll;
         int[] bottoms = new int[cards.size()];
         for (int i = 0; i < bottoms.length; i++) {
-            bottoms[i] = yInScrollContent(cards.get(i)) + cards.get(i).getHeight();
+            bottoms[i] = yInScrollContent(cards.get(i), scroll) + cards.get(i).getHeight();
         }
-        int scrollY = resultsScroll.getScrollY();
+        int scrollY = scroll.getScrollY();
         View card = cards.get(PageScrollAnchor.pickAnchorIndex(scrollY, bottoms));
         return new PageScrollAnchor.Position(pageCardKey(card), scrollY,
-                yInScrollContent(card), card.getHeight());
+                yInScrollContent(card, scroll), card.getHeight());
     }
 
     private boolean allowPageAnchorRestore() {
@@ -5201,28 +5207,29 @@ public final class MainActivity extends Activity {
     private void restorePageAnchor(PageScrollAnchor.Position anchor, boolean reflow) {
         int restore = pageReader.nextRestore();
         if (anchor == null || resultsScroll == null) return;
+        ScrollView scroll = foldReadingScroll == null ? resultsScroll : foldReadingScroll;
         PageScrollAnchor.Restore position = new PageScrollAnchor.Restore(
-                anchor.scrollY(), false, reflow ? resultsScroll.getScrollY() : anchor.scrollY());
+                anchor.scrollY(), false, reflow ? scroll.getScrollY() : anchor.scrollY());
         pageRestore = position;
         Runnable apply = () -> {
             if (pageReader.superseded(restore) || !allowPageAnchorRestore()) return;
-            int current = resultsScroll.getScrollY();
+            int current = scroll.getScrollY();
             View card = anchor.resolve(this::pageCard);
             if (card == null || card.getParent() == null) return;
-            View content = resultsScroll.getChildAt(0);
-            int max = ScrollPolicy.maxScroll(content.getHeight(), resultsScroll.getHeight(),
-                    resultsScroll.getPaddingTop(), resultsScroll.getPaddingBottom());
+            View content = scroll.getChildAt(0);
+            int max = ScrollPolicy.maxScroll(content.getHeight(), scroll.getHeight(),
+                    scroll.getPaddingTop(), scroll.getPaddingBottom());
             int bandBottom = deviceBand == null || deviceBand.getParent() != content ? 0
-                    : yInScrollContent(deviceBand) + deviceBand.getHeight();
-            int next = pageReader.target(anchor, yInScrollContent(card), card.getHeight(),
+                    : yInScrollContent(deviceBand, scroll) + deviceBand.getHeight();
+            int next = pageReader.target(anchor, yInScrollContent(card, scroll), card.getHeight(),
                     max, bandBottom, reflow);
             next = position.next(current, next, 0, false, false);
-            if (next != PageScrollAnchor.Restore.SKIP && next != current) resultsScroll.scrollTo(0, next);
-            setHeaderCollapse(resultsScroll.getScrollY());
+            if (next != PageScrollAnchor.Restore.SKIP && next != current) scroll.scrollTo(0, next);
+            if (scroll == resultsScroll) setHeaderCollapse(scroll.getScrollY());
         };
-        resultsScroll.post(apply);
+        scroll.post(apply);
         if (!reduceMotionEnabled) {
-            resultsScroll.postDelayed(apply,
+            scroll.postDelayed(apply,
                     MotionPolicy.wallClockMs(LaneCardLayout.GROW_MS, animatorScale()));
         }
     }
