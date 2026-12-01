@@ -3108,21 +3108,93 @@ public final class MainActivity extends Activity {
 
     private void chooseNotebook() {
         List<NotebookStore.Notebook> books = notebookStore.notebooks();
-        String[] choices = new String[books.size() + 3];
-        for (int i = 0; i < books.size(); i++) choices[i] = books.get(i).title;
-        choices[books.size()] = getString(R.string.notes_new_notebook);
-        choices[books.size() + 1] = getString(R.string.notes_rename_notebook);
-        choices[books.size() + 2] = getString(R.string.notes_delete_notebook);
-        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_choose_notebook_title)
-                .setItems(choices, (dialog, which) -> {
-                    if (which < books.size()) {
-                        saveActiveNote(notes.getText().toString(), true);
-                        activeNotebookId = books.get(which).id;
-                        activeNoteId = "";
-                        notes.setText("");
-                        renderNotebookList();
-                    } else if (which == books.size()) createNotebook();
-                    else if (which == books.size() + 1) renameNotebook();
+        books.sort((left, right) -> left.title.compareToIgnoreCase(right.title));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(8), dp(16), dp(8));
+        content.setFocusableInTouchMode(true);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setMinimumHeight(dp(48));
+        search.setHint(R.string.notes_search_notebooks);
+        typography.body(search, typography.bodySp());
+        content.addView(search, touchParams());
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(rows);
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        AlertDialog dialog = showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.notes_directory_title)
+                .setView(content)
+                .setNeutralButton(R.string.notes_new_notebook, (ignored, which) -> createNotebook())
+                .setPositiveButton(R.string.notes_manage_notebook, (ignored, which) -> manageNotebook())
+                .setNegativeButton(R.string.cancel, null));
+        Runnable filter = () -> {
+            rows.removeAllViews();
+            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            boolean hasResults = false;
+            if (query.isEmpty()) {
+                NotebookStore.Notebook active = activeNotebook();
+                if (active != null) {
+                    rows.addView(labelText(getString(R.string.notes_current_notebook)));
+                    addNotebookDirectoryRow(rows, active, dialog);
+                    hasResults = true;
+                }
+                if (books.size() > 1) {
+                    rows.addView(labelText(getString(R.string.notes_other_notebooks)));
+                }
+            }
+            for (NotebookStore.Notebook book : books) {
+                if (query.isEmpty() && book.id.equals(activeNotebookId)) continue;
+                if (!book.title.toLowerCase(Locale.ROOT).contains(query)) continue;
+                addNotebookDirectoryRow(rows, book, dialog);
+                hasResults = true;
+            }
+            if (!hasResults) rows.addView(bodyText(getString(R.string.notes_no_matching_notebooks)));
+            scroll.scrollTo(0, 0);
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                filter.run();
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+        content.requestFocus();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        filter.run();
+    }
+
+    private void addNotebookDirectoryRow(LinearLayout rows, NotebookStore.Notebook book,
+                                         AlertDialog dialog) {
+        Button row = outlineButton(book.title);
+        row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        typography.body(row, typography.bodySp());
+        if (book.id.equals(activeNotebookId)) {
+            row.setSelected(true);
+            row.setContentDescription(getString(R.string.notes_notebook_selected, book.title));
+        }
+        row.setOnClickListener(view -> {
+            dialog.dismiss();
+            if (book.id.equals(activeNotebookId)) return;
+            saveActiveNote(notes.getText().toString(), true);
+            activeNotebookId = book.id;
+            activeNoteId = "";
+            notes.setText("");
+            renderNotebookList();
+        });
+        rows.addView(row, touchParams());
+    }
+
+    private void manageNotebook() {
+        String[] actions = {getString(R.string.notes_rename_notebook),
+                getString(R.string.notes_delete_notebook)};
+        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.notes_manage_notebook)
+                .setItems(actions, (ignored, which) -> {
+                    if (which == 0) renameNotebook();
                     else confirmDeleteNotebook();
                 }));
     }

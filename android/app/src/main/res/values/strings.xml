@@ -339,6 +339,13 @@
     <string name="rewrite_shorten_bullets">Shorten to bullets</string>
     <string name="notes_save_action">Save</string>
     <string name="notes_save_answer_failed">Could not save the answer to this notebook.</string>
+    <string name="notes_directory_title">Notebooks</string>
+    <string name="notes_search_notebooks">Search notebooks</string>
+    <string name="notes_current_notebook">Current notebook</string>
+    <string name="notes_other_notebooks">Other notebooks</string>
+    <string name="notes_manage_notebook">Manage</string>
+    <string name="notes_notebook_selected">%1$s, selected</string>
+    <string name="notes_no_matching_notebooks">No matching notebooks</string>
 </resources>
 
 
