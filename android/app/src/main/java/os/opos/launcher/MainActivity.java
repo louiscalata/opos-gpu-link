@@ -1818,6 +1818,11 @@ public final class MainActivity extends Activity {
                 coverExcerptPane = pane;
                 expandArticle(pane);
             } else {
+                if (panel == DeviceProfile.Kind.FOLD8_OUTER) {
+                    readingLane = pane;
+                    expandArticle(pane);
+                    return;
+                }
                 if (foldFrontPage() && !foldSplit()) {
                     readingLane = pane;
                     updateFrontPageScoreboard(timingLanes);
@@ -2037,7 +2042,8 @@ public final class MainActivity extends Activity {
             split.addView(reading, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             resultsContent.addView(split, 0);
         } else {
-            resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(deviceBand) + 1);
+            View lead = panel == DeviceProfile.Kind.FOLD8_OUTER ? question : deviceBand;
+            resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(lead) + 1);
             setupBusSpine(frontScoreboard);
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
@@ -2126,7 +2132,8 @@ public final class MainActivity extends Activity {
                     && !"queued".equals(state) && !"waiting".equals(state)
                     && !"loading".equals(state);
             setVisibilityIfNeeded(article.card,
-                    active && !coverMode && (!singleAnswer || article.pane.equals(visibleLane))
+                    active && !coverMode && panel != DeviceProfile.Kind.FOLD8_OUTER
+                            && (!singleAnswer || article.pane.equals(visibleLane))
                             ? View.VISIBLE : View.GONE);
             if (row == null) continue;
             String line = row.model + " · " + row.where + " · " + row.elapsedText();
