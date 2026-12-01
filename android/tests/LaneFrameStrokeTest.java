@@ -21,6 +21,13 @@ public final class LaneFrameStrokeTest {
         LaneFrameStroke still = LaneFrameStroke.fromText("Thinking…", false, true, .25f);
         check(!still.animate);
         equal(0f, still.phase);
+        LaneFrameStroke reducedPaused = LaneFrameStroke.fromText("Paused", true, true, .75f);
+        check(reducedPaused.paused && !reducedPaused.animate);
+        equal(.75f, reducedPaused.phase);
+        LaneFrameStroke filling = LaneFrameStroke.fromText("Streaming…", false, false,
+                .25f, .5f);
+        equal(.25f, filling.phase);
+        equal(.5f, filling.fill);
         equal(0f, LaneFrameStroke.phase(0));
         equal(.5f, LaneFrameStroke.phase(1200));
         equal(0f, LaneFrameStroke.phase(2400));

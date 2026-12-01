@@ -3230,8 +3230,7 @@ public final class MainActivity extends Activity {
                     AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
                 CharSequence state = article.state.getText();
-                info.setContentDescription(WorkingIndicator.working(state)
-                        ? WorkingIndicator.spoken(state, article.words) : state);
+                info.setContentDescription(strokeContentDescription(state));
             }
         });
         expandedState.addOnLayoutChangeListener((view, left, top, right, bottom,
@@ -3324,15 +3323,9 @@ public final class MainActivity extends Activity {
         if (!article.pane.equals(expandedPane) || expandedAnswer == null) return;
         setIfChanged(expandedTitle, article.heading.getText().toString());
         setIfChanged(expandedByline, article.byline.getText().toString());
-        if (WorkingIndicator.working(article.state.getText())) {
-            setWorkingText(expandedState, expandedWorkingSpans,
-                    WorkingIndicator.line(article.state.getText()));
-            setIfChanged(expandedWorkingCount, WorkingIndicator.count(article.words));
-        } else {
-            expandedWorkingSpans.line = "";
-            setIfChanged(expandedWorkingCount, "");
-            setIfChanged(expandedState, article.state.getText().toString());
-        }
+        expandedWorkingSpans.line = "";
+        setIfChanged(expandedWorkingCount, "");
+        setIfChanged(expandedState, "");
         boolean changed = !article.rawAnswer.equals(expandedAnswer.getTag());
         boolean done = article.lastRenderedState.equals("done");
         boolean paused = article.lastRenderedState.equals("paused");
@@ -5943,10 +5936,7 @@ public final class MainActivity extends Activity {
             }
         }
         // Hide the raw live label before changing it; TalkBack should hear only "Working".
-        if (matchingArticle != null && WorkingIndicator.working(text)
-                && stateView.getVisibility() != View.GONE) {
-            stateView.setVisibility(View.GONE);
-        }
+        if (matchingArticle != null) stateView.setVisibility(View.GONE);
         String kindBefore = MotionPolicy.stateKind(UiPalette.tone(stateView.getText()),
                 WorkingIndicator.working(stateView.getText()));
         // For a stopped lane, set the new words while hidden; updateWorking reveals them.
@@ -5961,9 +5951,7 @@ public final class MainActivity extends Activity {
         // and seconds inside one kind change silently, so streaming never flickers.
         String kindAfter = MotionPolicy.stateKind(UiPalette.tone(text), WorkingIndicator.working(text));
         if (initialRevealDone && MotionPolicy.fadeOnStateChange(kindBefore, kindAfter, reduceMotionEnabled)) {
-            View shown = matchingArticle != null && matchingArticle.workingRow != null
-                    && matchingArticle.workingRow.getVisibility() == View.VISIBLE
-                    ? matchingArticle.workingRow : stateView;
+            View shown = matchingArticle == null ? stateView : matchingArticle.card;
             fadeIn(shown, MotionPolicy.Kind.STATE);
         }
         syncWorkingAnimation();
@@ -5996,8 +5984,7 @@ public final class MainActivity extends Activity {
             @Override public void onInitializeAccessibilityNodeInfo(View host,
                     AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setContentDescription(WorkingIndicator.spoken(
-                        article.state.getText(), article.words));
+                info.setContentDescription(strokeContentDescription(article.state.getText()));
             }
         });
         view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -6068,21 +6055,8 @@ public final class MainActivity extends Activity {
     /** Shows or hides one lane's working line in ink. */
     private void updateWorking(PaneViews article) {
         if (article == null || article.working == null) return;
-        TextView view = article.working;
-        if (!WorkingIndicator.working(article.state.getText())) {
-            if (article.workingRow.getVisibility() != View.GONE) {
-                article.workingRow.setVisibility(View.GONE);
-            }
-            if (article.state.getVisibility() != View.VISIBLE) article.state.setVisibility(View.VISIBLE);
-            return;
-        }
-        String line = WorkingIndicator.line(article.state.getText());
-        setWorkingText(view, article.workingSpans, line);
-        setIfChanged(article.workingCount, WorkingIndicator.count(article.words));
-        if (article.state.getVisibility() != View.GONE) article.state.setVisibility(View.GONE);
-        if (article.workingRow.getVisibility() != View.VISIBLE) {
-            article.workingRow.setVisibility(View.VISIBLE);
-        }
+        article.workingRow.setVisibility(View.GONE);
+        article.state.setVisibility(View.GONE);
     }
 
     private void drawWorkingFrame(TextView view, WorkingSpans spans, float frame, boolean still) {
@@ -6111,69 +6085,7 @@ public final class MainActivity extends Activity {
 
     /** Only visible live lines receive frames; scrolling and layout changes resync the list. */
     private void syncWorkingAnimation() {
-        boolean articleOpen = articleDialog != null && articleDialog.isShowing();
-        boolean summaryOpen = summaryDialog != null && summaryDialog.isShowing();
-        boolean inViewport = !articleOpen && !summaryOpen
-                && resultsScroll != null && resultsScroll.isShown()
-                && resultsScroll.hasWindowFocus()
-                && resultsScroll.getGlobalVisibleRect(workingViewport);
-        boolean motionOff = readReducedMotion();
-        boolean animatorsEnabled = ValueAnimator.areAnimatorsEnabled();
-        animatedWorking.clear();
-        for (PaneViews article : paneViews.values()) {
-            boolean live = article.workingRow != null
-                    && article.workingRow.getVisibility() == View.VISIBLE;
-            boolean onScreen = inViewport && live && article.working.isAttachedToWindow()
-                    && article.working.isShown()
-                    && article.working.getGlobalVisibleRect(workingBounds)
-                    && Rect.intersects(workingViewport, workingBounds);
-            if (WorkingIndicator.animate(live, onScreen, resumed, motionOff, animatorsEnabled)) {
-                animatedWorking.add(article);
-            } else if (live) {
-                drawWorkingFrame(article, 0f, true);
-            }
-        }
-        boolean expandedLive = articleOpen && !summaryOpen && expandedState != null
-                && !expandedWorkingSpans.line.isEmpty();
-        boolean expandedOnScreen = expandedLive && expandedState.isAttachedToWindow()
-                && expandedState.isShown() && expandedState.hasWindowFocus()
-                && expandedState.getGlobalVisibleRect(workingBounds);
-        expandedWorkingAnimated = WorkingIndicator.animate(expandedLive, expandedOnScreen,
-                resumed, motionOff, animatorsEnabled);
-        if (expandedLive && !expandedWorkingAnimated) {
-            drawWorkingFrame(expandedState, expandedWorkingSpans, 0f, true);
-        }
-        if (animatedWorking.isEmpty() && !expandedWorkingAnimated) {
-            stopWorkingAnimation();
-            return;
-        }
-        if (workingAnimator == null) {
-            workingAnimator = ValueAnimator.ofFloat(0f, 1f);
-            workingAnimator.setDuration(WorkingIndicator.CYCLE_MS);
-            workingAnimator.setRepeatCount(ValueAnimator.INFINITE);
-            workingAnimator.setInterpolator(new LinearInterpolator());
-            workingAnimator.addUpdateListener(animation -> {
-                if (!ValueAnimator.areAnimatorsEnabled()) {
-                    syncWorkingAnimation();
-                    return;
-                }
-                float frame = animation.getAnimatedFraction();
-                for (int i = 0; i < animatedWorking.size(); i++) {
-                    drawWorkingFrame(animatedWorking.get(i), frame, false);
-                }
-                if (expandedWorkingAnimated) {
-                    drawWorkingFrame(expandedState, expandedWorkingSpans, frame, false);
-                }
-            });
-        }
-        float frame = workingAnimator.isRunning() ? workingAnimator.getAnimatedFraction() : 0f;
-        for (int i = 0; i < animatedWorking.size(); i++) {
-            drawWorkingFrame(animatedWorking.get(i), frame, false);
-        }
-        if (expandedWorkingAnimated) {
-            drawWorkingFrame(expandedState, expandedWorkingSpans, frame, false);
-        }
-        if (!workingAnimator.isRunning()) workingAnimator.start();
+        stopWorkingAnimation();
     }
 
     private boolean setQuestionHeadline(TextView view, String fullText) {
@@ -9270,19 +9182,28 @@ public final class MainActivity extends Activity {
     }
 
     private void applyLaneFrameStroke(View card, CharSequence state, boolean cablePaused) {
+        LaneStrokeDrawable priorDrawable = card.getBackground() instanceof LaneStrokeDrawable
+                ? (LaneStrokeDrawable) card.getBackground() : null;
+        float phase = priorDrawable == null ? 0f : priorDrawable.phase();
         LaneFrameStroke stroke = LaneFrameStroke.fromText(state, cablePaused,
-                reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled(), 0f);
-        ValueAnimator previous = laneStrokeAnimations.remove(card);
-        if (previous != null) previous.cancel();
-        LaneStrokeDrawable drawable = new LaneStrokeDrawable(parseHex(palette.ok()),
-                parseHex(palette.stroke()), dp(stroke.widthDp),
-                stroke.kind == LaneFrameStroke.Kind.ACTIVE, stroke.animate, stroke.phase);
-        if (stroke.paused && card.getBackground() instanceof LaneStrokeDrawable) {
-            drawable.setPhase(((LaneStrokeDrawable) card.getBackground()).phase());
+                reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled(), phase,
+                priorDrawable == null ? 0f : priorDrawable.fill());
+        if (stroke.kind != LaneFrameStroke.Kind.ACTIVE) {
+            ValueAnimator previous = laneStrokeAnimations.remove(card);
+            if (previous != null) previous.cancel();
+            priorDrawable = null;
         }
-        card.setBackground(drawable);
-        if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate) {
-            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        LaneStrokeDrawable drawable = priorDrawable;
+        if (drawable == null) {
+            drawable = new LaneStrokeDrawable(parseHex(palette.ok()),
+                    parseHex(palette.stroke()), dp(stroke.widthDp),
+                    stroke.kind == LaneFrameStroke.Kind.ACTIVE, stroke.animate, stroke.phase);
+            card.setBackground(drawable);
+        }
+        if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate
+                && !laneStrokeAnimations.containsKey(card)) {
+            drawable.setAnimating(true);
+            ValueAnimator animator = ValueAnimator.ofFloat(stroke.phase, 1f);
             animator.setDuration(LaneFrameStroke.TURN_MS);
             animator.setRepeatCount(ValueAnimator.INFINITE);
             animator.setInterpolator(new LinearInterpolator());
@@ -9291,18 +9212,28 @@ public final class MainActivity extends Activity {
                         % LaneFrameStroke.TURN_MS) / LaneFrameStroke.TURN_MS);
                 card.invalidate();
             });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    drawable.setAnimating(false);
+                }
+                @Override public void onAnimationCancel(android.animation.Animator animation) {
+                    drawable.setAnimating(false);
+                }
+            });
             laneStrokeAnimations.put(card, animator);
             animator.start();
         }
         if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate) {
-            ValueAnimator fill = ValueAnimator.ofFloat(0f, 1f);
-            fill.setDuration(1200L);
-            fill.setInterpolator(new LinearInterpolator());
-            fill.addUpdateListener(value -> {
-                drawable.setFill(value.getAnimatedFraction());
-                card.invalidate();
-            });
-            fill.start();
+            if (stroke.fill < 1f) {
+                ValueAnimator fill = ValueAnimator.ofFloat(stroke.fill, 1f);
+                fill.setDuration((long) (1200L * (1f - stroke.fill)));
+                fill.setInterpolator(new LinearInterpolator());
+                fill.addUpdateListener(value -> {
+                    drawable.setFill((Float) value.getAnimatedValue());
+                    card.invalidate();
+                });
+                fill.start();
+            }
         }
         card.setContentDescription(strokeContentDescription(state));
     }
@@ -9337,6 +9268,7 @@ public final class MainActivity extends Activity {
         private final boolean active, animate;
         private float phase;
         private float fill = 1f;
+        private boolean animating;
 
         LaneStrokeDrawable(int green, int gray, float width, boolean active,
                            boolean animate, float phase) {
@@ -9346,6 +9278,9 @@ public final class MainActivity extends Activity {
 
         void setPhase(float value) { phase = value; invalidateSelf(); }
         float phase() { return phase; }
+        float fill() { return fill; }
+        boolean isAnimating() { return animating; }
+        void setAnimating(boolean value) { animating = value; }
         void setFill(float value) { fill = value; invalidateSelf(); }
 
         @Override public void draw(Canvas canvas) {
