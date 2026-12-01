@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: tools/demo-deploy.sh [--dry-run] [--smoke-question TEXT] [REF [SSH_HOST [ADB_SERIAL [ADB_PATH [MODEL_PATH]]]]]
+Usage: tools/demo-deploy.sh [--dry-run] [--ssh-config FILE] [--java-home DIR] [--android-sdk DIR] [--smoke-question TEXT] [REF [SSH_HOST [ADB_SERIAL [ADB_PATH [MODEL_PATH]]]]]
 
 Defaults: main, m5-tb. ADB_PATH and MODEL_PATH are required unless using --dry-run.
 EOF
@@ -17,9 +17,14 @@ serial_arg=
 adb_arg=
 model_arg=
 log_dir_arg=
+ssh_config=${DEMO_SSH_CONFIG:-}
+host_env=""
 while (($#)); do
     case "$1" in
         --dry-run) dry_run=1; shift ;;
+        --java-home) (($# >= 2)) || { usage >&2; exit 2; }; host_env+="JAVA_HOME=$(printf %q "$2") "; shift 2 ;;
+        --android-sdk) (($# >= 2)) || { usage >&2; exit 2; }; host_env+="ANDROID_SDK_ROOT=$(printf %q "$2") "; shift 2 ;;
+        --ssh-config) (($# >= 2)) || { usage >&2; exit 2; }; ssh_config=$2; shift 2 ;;
         --smoke-question) (($# >= 2)) || { usage >&2; exit 2; }; smoke_question=$2; shift 2 ;;
         --python|--port|--serial|--agent-adb|--model-path|--log-dir)
             (($# >= 2)) || { usage >&2; exit 2; }
@@ -47,11 +52,6 @@ if ((!dry_run)) && [[ -z $serial || -z $adb || -z $model ]]; then
     exit 2
 fi
 
-quote_command() {
-    printf '%q ' "$@"
-    printf '\n'
-}
-
 host_script=$(cat <<'HOST_SCRIPT'
 set -euo pipefail
 setopt sh_word_split
@@ -64,28 +64,60 @@ mkdir -p "$root" || fail "cannot create deployment directory: $root"
 stamp=${tree##*/}
 [[ -d $tree ]] || fail "deployment archive was not extracted: $tree"
 
+plist="$HOME/Library/LaunchAgents/os.opos.gpulink.companion.plist"
 if [[ ! -d "$tree/companion/runtime" ]]; then
-    running_tree=$(python3 - <<'PY'
-import plistlib
-from pathlib import Path
-p = Path.home() / "Library/LaunchAgents/os.opos.gpulink.companion.plist"
-try:
-    data = plistlib.loads(p.read_bytes())
-    print(data.get("WorkingDirectory", ""))
-except (OSError, plistlib.InvalidFileException):
-    pass
-PY
-    )
-    if [[ -n $running_tree && -d "$running_tree/companion/runtime" ]]; then
+    running_tree=$(plutil -extract WorkingDirectory raw -o - "$plist" 2>/dev/null || true)
+    if [[ -n $running_tree && -d "$running_tree/runtime" ]]; then
         log "copy companion runtime from the running tree"
         mkdir -p "$tree/companion/runtime" || fail "cannot create runtime directory"
-        cp -R "$running_tree/companion/runtime/." "$tree/companion/runtime/" || fail "runtime copy failed"
+        cp -R "$running_tree/runtime/." "$tree/companion/runtime/" || fail "runtime copy failed"
     fi
 fi
+[[ -d "$tree/companion/runtime" ]] || fail "companion runtime is missing and could not be copied from the current agent"
+
+detect_java_home() {
+    local candidate detected
+    candidate=${JAVA_HOME:-}
+    if [[ -n $candidate && -x "$candidate/bin/java" ]] && "$candidate/bin/java" -version 2>&1 | grep -Eq 'version "17([.]|")'; then
+        JAVA_HOME=$candidate
+        return 0
+    fi
+    detected=
+    if [[ -x /usr/libexec/java_home ]]; then
+        detected=$(/usr/libexec/java_home -v 17 2>/dev/null || true)
+    fi
+    for candidate in "$detected" /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home /usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home /Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home /Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home /Library/Java/JavaVirtualMachines/*17*.jdk/Contents/Home(N); do
+        if [[ -n $candidate && -x "$candidate/bin/java" ]] && "$candidate/bin/java" -version 2>&1 | grep -Eq 'version "17([.]|")'; then
+            JAVA_HOME=$candidate
+            return 0
+        fi
+    done
+    fail "JDK 17 was not found; pass --java-home DIR or install JDK 17"
+}
+
+detect_android_sdk() {
+    local candidate
+    candidate=${ANDROID_SDK_ROOT:-}
+    if [[ -n $candidate && -x "$candidate/build-tools/37.0.0/apksigner" ]]; then
+        ANDROID_SDK_ROOT=$candidate
+        return 0
+    fi
+    for candidate in "$HOME/Library/Android/sdk" "$HOME/Android/Sdk" /opt/homebrew/share/android-commandlinetools /usr/local/share/android-commandlinetools; do
+        if [[ -x "$candidate/build-tools/37.0.0/apksigner" ]]; then
+            ANDROID_SDK_ROOT=$candidate
+            return 0
+        fi
+    done
+    fail "Android SDK build-tools 37.0.0 were not found; pass --android-sdk DIR or install the Android SDK"
+}
+
+detect_java_home
+detect_android_sdk
+export JAVA_HOME ANDROID_SDK_ROOT
 
 log "build and verify APK with host debug keystore"
 cd "$tree"
-JAVA_HOME=${JAVA_HOME:?host JAVA_HOME must point to JDK 17} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:?host ANDROID_SDK_ROOT must point to Android SDK} ./android/scripts/build-debug-apk.sh || fail "APK build failed"
+./android/scripts/build-debug-apk.sh || fail "APK build failed"
 "$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$tree/android/app/build/outputs/apk/debug/app-debug.apk" || fail "APK signer verification failed"
 
 log "back up app data before install"
@@ -98,6 +130,9 @@ log "install APK with adb install -r"
 log "install login agent"
 cd "$tree/companion"
 plist="$HOME/Library/LaunchAgents/os.opos.gpulink.companion.plist"
+previous_plist="$root/$stamp-previous-companion.plist"
+[[ -f $plist ]] || fail "current companion plist is unavailable; refusing to replace the running agent"
+cp "$plist" "$previous_plist" || fail "could not back up current companion plist"
 plist_values=$(python3 - "$plist" <<'PY'
 import plistlib
 import sys
@@ -120,7 +155,7 @@ while i < len(args):
 print("\n".join([python] + [keys[k] for k in ("--port", "--serial", "--adb", "--model-path", "--log-dir")]))
 PY
 )
-plist_lines=($=plist_values)
+plist_lines=("${(@f)plist_values}")
 plist_python=${plist_lines[1]:-}
 plist_port=${plist_lines[2]:-}
 plist_serial=${plist_lines[3]:-}
@@ -136,9 +171,15 @@ fi
 [[ -n $python ]] || fail "no Python 3.10+ interpreter found; pass --python or install Python 3.10+"
 "$python" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' || fail "Python 3.10 or newer is required: $python"
 port=${port_override:-$plist_port}
-agent_serial=${serial_override:-$serial:-$plist_serial}
-agent_adb=${adb_override:-$adb:-$plist_adb}
-agent_model=${model_override:-$model:-$plist_model}
+agent_serial=$plist_serial
+[[ -z $serial ]] || agent_serial=$serial
+[[ -z $serial_override ]] || agent_serial=$serial_override
+agent_adb=$plist_adb
+[[ -z $adb ]] || agent_adb=$adb
+[[ -z $adb_override ]] || agent_adb=$adb_override
+agent_model=$plist_model
+[[ -z $model ]] || agent_model=$model
+[[ -z $model_override ]] || agent_model=$model_override
 agent_log_dir=${log_dir_override:-$plist_log_dir}
 agent_args=(--python "$python")
 [[ -z $port ]] || agent_args+=(--port "$port")
@@ -146,16 +187,43 @@ agent_args=(--python "$python")
 [[ -z $agent_adb ]] || agent_args+=(--adb "$agent_adb")
 [[ -z $agent_model ]] || agent_args+=(--model-path "$agent_model")
 [[ -z $agent_log_dir ]] || agent_args+=(--log-dir "$agent_log_dir")
+rollback_armed=1
+deployment_complete=0
+rollback_agent() {
+    local exit_status=$?
+    trap - EXIT
+    if ((rollback_armed && exit_status != 0 && !deployment_complete)); then
+        printf 'ERROR: deployment failed after agent install; reinstalling the previous companion agent\n' >&2
+        launchctl bootout "gui/$(id -u)/os.opos.gpulink.companion" >/dev/null 2>&1 || true
+        if cp "$previous_plist" "$plist" && launchctl bootstrap "gui/$(id -u)" "$plist"; then
+            printf 'Previous companion agent reinstalled from %s\n' "$previous_plist" >&2
+        else
+            printf 'ERROR: previous companion agent could not be reinstalled from %s\n' "$previous_plist" >&2
+        fi
+    fi
+    exit "$exit_status"
+}
+trap rollback_agent EXIT
 "$python" gpu_link_login_agent.py "${agent_args[@]}" install || fail "login agent install failed"
 
 log "wait for companion readiness"
 logfile="$HOME/Library/Logs/OPOS GPU Link/companion.out.log"
 ready=0
+check_companion_errors() {
+    if [[ -f $logfile ]] && grep -Fq 'A model or tool is missing' "$logfile"; then
+        fail "companion log reports a missing model or tool"
+    fi
+    if [[ -f $logfile ]] && grep -Fq 'USB tools are missing' "$logfile"; then
+        fail "companion log reports missing USB tools"
+    fi
+}
 for ((i=0; i<120; i++)); do
-    if [[ -f $logfile ]] && rg -Fq 'Ready for questions on the phone' "$logfile"; then ready=1; break; fi
+    check_companion_errors
+    if [[ -f $logfile ]] && grep -Fq 'Ready for questions on the phone' "$logfile"; then ready=1; break; fi
     sleep 1
 done
 ((ready)) || fail "readiness text not found in $logfile"
+check_companion_errors
 
 if [[ -n $question ]]; then
     log "send smoke question on inner display and confirm answer"
@@ -164,11 +232,14 @@ if [[ -n $question ]]; then
     "$adb" -s "$serial" shell input -d 0 keyevent 66 || fail "could not submit smoke question"
     answered=0
     for ((i=0; i<120; i++)); do
-        if rg -Fq 'Answer started' "$logfile"; then answered=1; break; fi
+        check_companion_errors
+        if grep -Fq 'Answer started' "$logfile"; then answered=1; break; fi
         sleep 1
     done
     ((answered)) || fail "Answer started not found in $logfile"
 fi
+check_companion_errors
+deployment_complete=1
 log "deployment complete"
 HOST_SCRIPT
 )
@@ -194,11 +265,16 @@ fi
 stamp=$(date +%Y%m%d-%H%M%S)
 tree="$HOME/Library/Application Support/OPOS GPU Link/deployments/$stamp"
 remote_args+=("$tree")
-git archive --format=tar "$ref" | ssh "$host" "mkdir -p \"$tree\" && tar -xf - -C \"$tree\"" || {
+ssh_opts=()
+[[ -z $ssh_config ]] || ssh_opts=(-F "$ssh_config")
+git archive --format=tar "$ref" | ssh "${ssh_opts[@]}" "$host" "mkdir -p \"$tree\" && tar -xf - -C \"$tree\"" || {
     printf 'ERROR: local archive transfer failed for ref %s\n' "$ref" >&2
     exit 1
 }
-printf '%s\n' "$host_script" | ssh "$host" zsh -s -- "${remote_args[@]}" || {
+# ssh joins arguments into one command line, so quote each one (empty values included).
+remote_cmd="${host_env}zsh -s --"
+for remote_arg in "${remote_args[@]}"; do remote_cmd+=" $(printf '%q' "$remote_arg")"; done
+printf '%s\n' "$host_script" | ssh "${ssh_opts[@]}" "$host" "$remote_cmd" || {
     printf 'ERROR: deploy failed on SSH host %s\n' "$host" >&2
     exit 1
 }

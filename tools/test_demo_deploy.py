@@ -1,4 +1,8 @@
+import os
+import plistlib
 import subprocess
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -34,6 +38,179 @@ class DemoDeployDryRunTests(unittest.TestCase):
         self.assertIn("git archive --format=tar main | ssh m5-tb", output)
         self.assertIn('mkdir -p \\"$tree\\" && tar -xf - -C \\"$tree\\"', output)
         self.assertIn("--python \"$python\" --port \"$port\" --serial \"$agent_serial\" --adb \"$agent_adb\" --model-path \"$agent_model\" --log-dir \"$agent_log_dir\" install", output)
+
+
+@unittest.skipUnless(os.path.exists("/bin/zsh"),
+                     "the host deploy script runs under zsh; /bin/zsh is not installed here")
+class DemoDeployHostScriptTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="demo deploy ")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+        self.home = self.base / "host home"
+        self.bin = self.base / "stub commands"
+        self.home.mkdir()
+        self.bin.mkdir()
+        self.trace = self.base / "trace"
+        self.old_tree = self.base / "previous deployment"
+        (self.old_tree / "companion" / "runtime").mkdir(parents=True)
+        (self.old_tree / "companion" / "runtime" / "fixture.dat").write_text("runtime")
+        launch_agents = self.home / "Library" / "LaunchAgents"
+        launch_agents.mkdir(parents=True)
+        self.plist = launch_agents / "os.opos.gpulink.companion.plist"
+        self.old_plist = {
+            "WorkingDirectory": str(self.old_tree / "companion"),
+            "ProgramArguments": [
+                "/stub/python3", "--port", "38400", "--serial", "OLD-SERIAL",
+                "--adb", "/old/adb", "--model-path", "/old/model.gguf",
+                "--log-dir", "/old/logs",
+            ],
+        }
+        self.plist.write_bytes(plistlib.dumps(self.old_plist))
+        self.new_plist_fixture = self.base / "new-agent.plist"
+        self.new_plist_fixture.write_bytes(plistlib.dumps({
+            "WorkingDirectory": "/new/deployment/companion",
+            "ProgramArguments": ["/stub/python3", "--serial", "NEW-SERIAL"],
+        }))
+        self.jdk = self.base / "JDK 17"
+        (self.jdk / "bin").mkdir(parents=True)
+        self._write(self.jdk / "bin" / "java", '#!/bin/sh\necho \'java version "17.0.1"\' >&2\n')
+        self.sdk = self.base / "Android SDK"
+        signer = self.sdk / "build-tools" / "37.0.0" / "apksigner"
+        signer.parent.mkdir(parents=True)
+        self._write(signer, '#!/bin/sh\nprintf "apksigner %s\\n" "$*" >> "$TRACE"\n')
+        self.real_python = os.path.realpath(os.environ.get("PYTHON", "/usr/bin/python3"))
+        self._write(self.bin / "python3", self._python_stub())
+        self._write(self.bin / "adb", '#!/bin/bash\nprintf "adb" >> "$TRACE"; printf " <%s>" "$@" >> "$TRACE"; printf "\\n" >> "$TRACE"\n')
+        self._write(self.bin / "launchctl", '#!/bin/bash\nprintf "launchctl" >> "$TRACE"; printf " <%s>" "$@" >> "$TRACE"; printf "\\n" >> "$TRACE"\n')
+        self._write(self.bin / "plutil", '#!/bin/bash\nprintf "plutil %s\\n" "$*" >> "$TRACE"; printf "%s\\n" "$PREVIOUS_TREE/companion"\n')
+        self._write(self.bin / "sleep", '#!/bin/sh\nexit 0\n')
+        self._write(self.bin / "ssh", self._ssh_stub())
+        self._write(self.bin / "apksigner", '#!/bin/sh\nexit 0\n')
+        (self.home / "Library" / "Logs" / "OPOS GPU Link").mkdir(parents=True)
+
+    def _write(self, path, contents):
+        path.write_text(contents)
+        path.chmod(0o755)
+
+    def _python_stub(self):
+        return textwrap.dedent(f"""\
+            #!/bin/bash
+            if [[ ${{1:-}} == -c ]]; then exit 0; fi
+            if [[ ${{1:-}} == gpu_link_login_agent.py ]]; then
+                printf 'agent' >> "$TRACE"; printf ' <%s>' "$@" >> "$TRACE"; printf '\\n' >> "$TRACE"
+                "$REAL_PYTHON" - "$@" <<'PY'
+            import os
+            import pathlib
+            import shutil
+            import sys
+            home = pathlib.Path(os.environ['HOME'])
+            plist = home / 'Library/LaunchAgents/os.opos.gpulink.companion.plist'
+            shutil.copyfile(os.environ['NEW_PLIST_FIXTURE'], plist)
+            log = home / 'Library/Logs/OPOS GPU Link/companion.out.log'
+            mode = os.environ['LOG_MODE']
+            text = {{'ready': 'Ready for questions on the phone\\n',
+                    'model': 'A model or tool is missing\\n',
+                    'usb': 'USB tools are missing\\n',
+                    'timeout': ''}}[mode]
+            log.write_text(text)
+            PY
+                if [[ $LOG_MODE == install-fail ]]; then exit 1; fi
+                "$BIN/launchctl" bootout gui/501/os.opos.gpulink.companion
+                "$BIN/launchctl" bootstrap gui/501 "$HOME/Library/LaunchAgents/os.opos.gpulink.companion.plist"
+                exit 0
+            fi
+            exec "{self.real_python}" "$@"
+        """)
+
+    def _ssh_stub(self):
+        return textwrap.dedent("""\
+            #!/bin/bash
+            printf 'ssh' >> "$TRACE"; printf ' <%s>' "$@" >> "$TRACE"; printf '\\n' >> "$TRACE"
+            command=${!#}
+            if [[ $command == mkdir\\ -p\\ \\"* ]]; then
+                rest=${command#mkdir -p \\"}
+                tree=${rest%%\\"*}
+                mkdir -p "$tree/android/scripts" "$tree/companion"
+                cat > "$tree/android/scripts/build-debug-apk.sh" <<'BUILD'
+            #!/bin/bash
+            mkdir -p android/app/build/outputs/apk/debug
+            : > android/app/build/outputs/apk/debug/app-debug.apk
+            printf 'build\\n' >> "$TRACE"
+            BUILD
+                chmod +x "$tree/android/scripts/build-debug-apk.sh"
+                cat >/dev/null
+                exit 0
+            fi
+            exec /bin/zsh -c "$command"
+        """)
+
+    def _run_deploy(self, mode):
+        env = os.environ.copy()
+        env.update({
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "HOME": str(self.home),
+            "TRACE": str(self.trace),
+            "BIN": str(self.bin),
+            "REAL_PYTHON": self.real_python,
+            "NEW_PLIST_FIXTURE": str(self.new_plist_fixture),
+            "PREVIOUS_TREE": str(self.old_tree),
+            "LOG_MODE": mode,
+            "DEMO_SSH_CONFIG": str(self.base / "fleet ssh config"),
+        })
+        return subprocess.run(
+            ["bash", str(SCRIPT), "--java-home", str(self.jdk), "--android-sdk", str(self.sdk),
+             "--python", str(self.bin / "python3"), "main", "m5-tb", "SERIAL-NEW",
+             str(self.bin / "adb"), "/models/bolt model.gguf"],
+            env=env, capture_output=True, text=True, timeout=30,
+        )
+
+    def test_runs_generated_zsh_with_empty_optional_args_and_preserves_runtime_and_agent_values(self):
+        result = self._run_deploy("ready")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        trace = self.trace.read_text()
+        self.assertEqual(trace.count("ssh <-F>"), 2)
+        self.assertIn("<-F> <" + str(self.base / "fleet ssh config") + "> <m5-tb>", trace)
+        self.assertIn("<SERIAL-NEW>", trace)
+        self.assertIn("<" + str(self.bin / "adb") + ">", trace)
+        self.assertIn("</models/bolt model.gguf>", trace)
+        self.assertIn("<--serial> <SERIAL-NEW>", trace)
+        self.assertIn("<--adb> <" + str(self.bin / "adb") + ">", trace)
+        self.assertIn("<--model-path> </models/bolt model.gguf>", trace)
+        self.assertIn("/models/bolt\\ model.gguf ''", trace)
+        self.assertNotIn("SERIAL-NEW:-", trace)
+        deployed_runtime = list((self.home / "Library/Application Support/OPOS GPU Link/deployments").glob("*/companion/runtime/fixture.dat"))
+        self.assertEqual(len(deployed_runtime), 1)
+        self.assertEqual(deployed_runtime[0].read_text(), "runtime")
+        self.assertIn("deployment complete", result.stdout)
+
+    def test_readiness_timeout_reinstalls_previous_agent(self):
+        result = self._run_deploy("timeout")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("reinstalling the previous companion agent", result.stderr)
+        self.assertIn("Previous companion agent reinstalled", result.stderr)
+        self.assertEqual(plistlib.loads(self.plist.read_bytes()), self.old_plist)
+        trace = self.trace.read_text()
+        self.assertEqual(trace.count("launchctl <bootstrap>"), 2)
+        self.assertIn("readiness text not found", result.stderr)
+
+    def test_model_or_usb_errors_in_log_reinstall_previous_agent(self):
+        for mode, expected in (("model", "missing model or tool"), ("usb", "missing USB tools")):
+            with self.subTest(mode=mode):
+                self.trace.unlink(missing_ok=True)
+                self.plist.write_bytes(plistlib.dumps(self.old_plist))
+                result = self._run_deploy(mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected, result.stderr)
+                self.assertIn("Previous companion agent reinstalled", result.stderr)
+                self.assertEqual(plistlib.loads(self.plist.read_bytes()), self.old_plist)
+
+    def test_agent_install_failure_also_reinstalls_previous_agent(self):
+        result = self._run_deploy("install-fail")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("login agent install failed", result.stderr)
+        self.assertIn("Previous companion agent reinstalled", result.stderr)
+        self.assertEqual(plistlib.loads(self.plist.read_bytes()), self.old_plist)
 
 
 if __name__ == "__main__":
