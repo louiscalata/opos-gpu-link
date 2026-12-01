@@ -1,17 +1,23 @@
-# Foldable layout policy wiring
+# Bus layout wiring for phase B
 
-These policies are pure Java and deliberately do not read Android services. `MainActivity` supplies the current app window dimensions, density, font scale, fold posture, and model hint.
+The Bus building blocks live in `android/app/src/main/java/os/opos/launcher/BusSpineModel.java`, `BusSpineLayout.java`, `FrameStatePolicy.java`, `FrameStateDrawable.java`, `LayoutChoice.java`, `LayoutPreference.java`, and `InfoDisplayLayoutRow.java`. This phase does not wire them into the app.
 
-## Profile and layout selection
+## MainActivity
 
-At `MainActivity.currentLayoutMode(Configuration)` (around line 883), replace the display-id-only `CoverScreenPolicy.select(...)` decision with `DeviceProfile.identify(config.screenWidthDp, config.screenHeightDp, getResources().getDisplayMetrics().density, posture, Build.MODEL)`, then pass the profile and dimensions to `FormFactorLayoutPolicy.resolve(...)`. Obtain posture from Android's window/folding feature callback where available; map CLOSED, OPENED, other known states, and unavailable state to `DeviceProfile.Posture`. Dimensions plus posture remain authoritative; model is only a tiebreak.
+In `onCreate`, alongside `uiSettings`, create `LayoutPreference layoutPreference = new LayoutPreference(getPreferences(MODE_PRIVATE))`. Its `get()` method returns `FRONT_PAGE` when unset or invalid.
 
-Consume `Result.layout` at `onCreate` layout selection around line 687 and in `onConfigurationChanged` around lines 915–923. Map `COVER_LEDGER` to the Flip cover family, `CANDYBAR_FRONT_PAGE` to the compact single-answer Front Page, and `TWO_PANE` to the master/detail Fold layout. On Fold 8 CLOSED outer dimensions (about 555 × 876 dp), the Front Page policy must retain its ledger at font scale 1.5. On OPENED inner dimensions (1088 × 821 dp), use `ledgerWidthDp` for the left spine and reserve `foldGutterDp` around the crease; the dossier does not establish physical crease coordinates, so the gutter remains a starting layout reserve.
+In `setupFrontPageChrome()` (`MainActivity.java`, currently around line 1812), keep constructing `frontScoreboard` for `FRONT_PAGE`. For `BUS`, construct the spine from current lane snapshot data with `BusSpineModel.full(macStop, phoneName, phoneStops, connected, pairingCode, pairing, selectedCable)`, then create `BusSpineLayout`. Translate lane state to `FrameStatePolicy.State`; preserve phone queue order. The stop listener receives the selected `BusSpineModel.Stop` and should open the full-height answer inspector. In `arrangeArticles()` (currently around line 2984), add either `frontScoreboard` or `BusSpineLayout` to `answers` at the existing scoreboard insertion point.
 
-Feed `rowBudget` and `bodyTextSp` into the layout builders where ledger rows and answer text are created. Keep insets in the available-height calculation before calling `resolve`, so cutout, status bar, composer, navigation, and gesture areas do not consume the content budget.
+Call `updateFrame(stopIndex, frame)` when lane state changes and from a UI frame callback while an answering stop is active. Compute elapsed active time modulo `FrameStatePolicy.SPIN_PERIOD_MS`; this gives one linear turn every 2.4 seconds. On cable pull, capture the current Mac frame phase and pass it as `frozenMacPhaseDegrees`, set `cablePaused`, and leave the stop data unchanged. On replug, resume active elapsed time with the paused interval excluded.
 
-## Fold continuity
+For pairing, pass the server's actual code through `pairingCode`; `BusSpineModel.full` formats six digits as `NNN NNN`. Connected cable frames are neutral white; a pulled cable is dashed and labeled `Paused`.
 
-At `onConfigurationChanged` around lines 915–919, capture `PostureContinuity` before `recreate()`. Populate it from the current question, lane states and answer text in `snapshot`, the current selected lane from `laneSelection`, composer text, and `capturePageAnchor()`. At `onCreate` restore around lines 720–745, apply that value to the new layout before the first render and restore `scrollAnchor` after measurement. This replaces/organizes the existing `foldSnapshot` plus `foldPosition` path; avoid a parallel snapshot path. Include an active composer draft even when no request is pending.
+## InfoPageBuilder
 
-No protected UI or Notes/Info implementation files are changed by this policy layer.
+In `InfoPageBuilder.build(...)`, add `InfoDisplayLayoutRow.build(context, selected, ink, paper, typography.bodySp(), listener)` to the Display group. `selected` comes from `layoutPreference.get()`. In the listener, call `layoutPreference.set(choice)` and rebuild the main content so the saved layout takes effect. The two option labels are `LayoutChoice.FRONT_PAGE.label` and `LayoutChoice.BUS.label`. The segmented options already provide a 48dp minimum touch height and selected-state accessibility descriptions.
+
+The current Info display controls are attached under the Theme row from `MainActivity.showInfo(boolean)` after `InfoPageBuilder.build(...)`; place the new row in `InfoPageBuilder` before that existing controls block so Display contains both choices and the existing controls.
+
+## Cover
+
+When `coverMode` is true and Bus is selected, use `BusSpineModel.cover(...)` with the active phone first in `phones`, the available cover height, and the current font scale. It returns the Mac, cable, active phone, then `+N` when another row fits. `coverRowHeightDp(fontScale)` determines the one-line stop height; `minimumCoverHeightDp(fontScale)` is the minimum height for Mac, cable, and one phone. Build the rows with `BusSpineLayout(..., cover=true, ...)`, passing `typography.bodySp()` and `typography.labelSp()` for the full and compact sizes, and place it at the same `answers` insertion point as the full-screen spine. Keep the existing Front Page cover path unchanged.
