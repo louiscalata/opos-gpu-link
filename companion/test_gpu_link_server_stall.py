@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -264,6 +265,76 @@ class ServerStallTests(unittest.TestCase):
 
 
 class HoldBookkeepingTests(unittest.TestCase):
+    def test_rapid_phone_stops_keep_the_server_and_phone_session_warm(self):
+        session = object()
+        server = object()
+        sources = []
+
+        class RunningSource(Source):
+            def __init__(self, data, error=False, done=False):
+                super().__init__(data, error, done)
+                self.close_count = 0
+
+            def close(self):
+                self.close_count += 1
+
+        def factory(job):
+            source = RunningSource(job["partial"], done=False)
+            source.server = server
+            sources.append(source)
+            return source
+
+        phone = Phone()
+        phone.session = session
+        cancelled = [None]
+
+        def status(lease=None, *_args, **_kwargs):
+            if cancelled[0] == lease:
+                cancelled[0] = None
+                phone.state, phone.lease = "waiting", None
+                return 200, {"cancel": lease}
+            return 200, {"cancel": None}
+
+        phone.status = status
+        clock = [0.0]
+        reactor = worker.AnswerWorker(phone, factory, emit=lambda _line: None,
+                                      clock=lambda: clock[0])
+        reactor._work()
+        for _ in range(5):
+            cancelled[0] = reactor.job["lease"]
+            reactor._status()
+            self.assertIsNone(reactor.job)
+            reactor._work()  # a Send immediately after Stop gets a fresh lease
+            self.assertIsNotNone(reactor.job)
+            clock[0] += 0.01
+
+        self.assertEqual(len(sources), 6)
+        self.assertTrue(all(source.server is server for source in sources))
+        self.assertEqual([source.close_count for source in sources], [1] * 5 + [0])
+        self.assertIs(phone.session, session)
+        self.assertEqual(phone.errors, [])
+
+    def test_slow_reader_join_does_not_turn_stop_into_a_stream_failure(self):
+        source = worker.ServerSource.__new__(worker.ServerSource)
+        source.stop = threading.Event()
+        source.lock = threading.Lock()
+        source.sock = None
+
+        class SlowReader:
+            def __init__(self):
+                self.joined = None
+
+            def join(self, timeout):
+                self.joined = timeout
+
+            def is_alive(self):
+                return True
+
+        source.worker = SlowReader()
+        source.close()
+        self.assertTrue(source.stop.is_set())
+        self.assertEqual(source.worker.joined, 4)
+
     def test_slow_probe_is_spaced_from_its_end(self):
         clock, probes = [0.0], []
 
