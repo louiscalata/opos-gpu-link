@@ -6,7 +6,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-/** Pins the timing card heading to its card, and the waiting copy to Mac wording. */
+/** Checks the heading on the saved History timing card. */
 public final class TimingCardTest {
     private static final Pattern NON_CODE = Pattern.compile(
             "\"\"\"(?:\\\\.|(?!\"\"\").)*\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*'|/\\*.*?\\*/|//[^\\n]*",
@@ -15,23 +15,12 @@ public final class TimingCardTest {
             "\\btonight\\b", Pattern.CASE_INSENSITIVE);
 
     public static void main(String[] args) throws Exception {
-        equal("THIS RUN", TestStrings.string("timing_label"));
+        equal("TIMING", TestStrings.string("timing_label"));
         retiredHeadingIsGone();
         sourceCodeDropsCommentsAndLiterals();
 
         String activity = sourceCode(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        String live = method(activity, "private void setupNewspaper()");
-        headingOnCard(activity, live, "timingCard", "box");
-        rejects(() -> headingOnCard(activity, live
-                .replace("timingKicker = labelText(",
-                        "notesCard = box(); timingKicker = labelText(")
-                .replace("timingCard.addView(timingKicker)", "notesCard.addView(timingKicker)"),
-                "timingCard", "box"));
-        rejects(() -> headingOnCard(activity, live.replace("timingCard.addView(timingKicker);",
-                "timingCard.addView(timingKicker); notesCard.addView(timingKicker);"),
-                "timingCard", "box"));
-
         String saved = method(activity, "private void showBackIssue(");
         headingOnCard(activity, saved, "timing", "savedBox");
         rejects(() -> headingOnCard(activity, saved
@@ -43,7 +32,6 @@ public final class TimingCardTest {
         rejects(() -> savedCardLeavesLiveCardAlone(
                 saved.replace("timing.addView(savedTimingCount)", "timing.addView(timingCount)")));
 
-        waitingCopyNamesTheMac();
         System.out.println("TimingCardTest: OK");
     }
 
@@ -88,24 +76,6 @@ public final class TimingCardTest {
 
     private static void savedCardLeavesLiveCardAlone(String saved) {
         equal(0, count(saved, "\\btiming(?:Kicker|Count|Card)\\b"));
-    }
-
-    private static void waitingCopyNamesTheMac() throws Exception {
-        String waiting = TestStrings.string("timing_waiting").replace("\\n", "\n");
-        equal("Mac waiting\nPhone waiting", ComputerWords.apply(waiting, "Mac"));
-        equal("MacBook waiting\nPhone waiting", ComputerWords.apply(waiting, "MacBook"));
-
-        StringBuilder code = new StringBuilder();
-        try (Stream<Path> files = Files.walk(Path.of("app/src/main/java"))) {
-            for (Path f : files.filter(f -> f.toString().endsWith(".java")).toList()) {
-                code.append(sourceCode(f)).append('\n');
-            }
-        }
-        int uses = count(code.toString(), "R\\.string\\.timing_waiting\\b");
-        if (uses == 0) throw new AssertionError("timing_waiting is not used");
-        if (count(code.toString(), "\\bpcWords\\s*\\(\\s*R\\.string\\.timing_waiting\\b") != uses) {
-            throw new AssertionError("timing_waiting reaches the screen without pcWords()");
-        }
     }
 
     private static String method(String code, String signature) {

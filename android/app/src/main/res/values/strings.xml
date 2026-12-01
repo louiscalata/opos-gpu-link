@@ -310,21 +310,8 @@
     <string name="history_not_asked_now">Not asked this time</string>
     <string name="notes_tab_open">Open Notes</string>
     <string name="notes_tab_close">Close Notes</string>
-    <string name="summary_open">Open Summary</string>
-    <string name="summary_close">Close Summary</string>
-    <string name="summary_title">Summary</string>
     <string name="summary_label">SUMMARY</string>
-    <string name="summary_cue_open">\u0020· Open</string>
-    <string name="summary_cue_close">\u0020· Close</string>
-    <string name="summary_cue_more">\u0020· %1$d more</string>
-    <plurals name="summary_more_lines">
-        <item quantity="one">%1$s. %2$d more line</item>
-        <item quantity="other">%1$s. %2$d more lines</item>
-    </plurals>
-    <string name="summary_empty">Ask the models to compare their answers.</string>
-    <string name="timing_label">THIS RUN</string>
-    <string name="timing_initial_time">0.0 s</string>
-    <string name="timing_waiting">PC waiting\nPhone waiting</string>
+    <string name="timing_label">TIMING</string>
     <string name="notes_saved">Saved to Notes</string>
     <string name="model_selection_title">Model Selection</string>
     <string name="model_selection_note">Phone models answer one at a time. Computer models can answer together.</string>
