@@ -339,6 +339,7 @@ public final class MainActivity extends Activity {
     private final WorkingSpans expandedWorkingSpans = new WorkingSpans();
     private boolean expandedWorkingAnimated;
     private ScrollView expandedScroll;
+    private Button expandedSaveToNotes;
     private NewspaperLayoutDecision.FollowTail expandedFollow;
     private boolean expandedTouching;
     private boolean expandedWasPaused;
@@ -3711,6 +3712,9 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
         body.topMargin = dp(Space.L);
         page.addView(expandedScroll, body);
+        expandedSaveToNotes = outlineButton(getString(R.string.save_to_notes));
+        expandedSaveToNotes.setOnClickListener(view -> saveCardToNotes(pane));
+        page.addView(expandedSaveToNotes, touchParams());
         dialog.setContentView(page);
         dialog.setOnDismissListener(ignored -> {
             if (articleDialog == dialog) {
@@ -3723,6 +3727,7 @@ public final class MainActivity extends Activity {
                 expandedTitle = null;
                 expandedByline = null;
                 expandedScroll = null;
+                expandedSaveToNotes = null;
                 expandedFollow = null;
                 expandedTouching = false;
                 expandedUserScrolled = false;
@@ -3748,6 +3753,7 @@ public final class MainActivity extends Activity {
 
     private void updateExpanded(PaneViews article) {
         if (!article.pane.equals(expandedPane) || expandedAnswer == null) return;
+        expandedSaveToNotes.setVisibility(canSaveAnswer(article) ? View.VISIBLE : View.GONE);
         setIfChanged(expandedTitle, article.heading.getText().toString());
         setIfChanged(expandedByline, article.byline.getText().toString());
         expandedWorkingSpans.line = "";
@@ -11096,7 +11102,9 @@ public final class MainActivity extends Activity {
                     highlightNotesTarget(false);
                     CharSequence text = event.getClipData() != null && event.getClipData().getItemCount() > 0
                             ? event.getClipData().getItemAt(0).getText() : null;
-                    if (text != null) appendToNotes(text.toString());
+                    if (text != null && !TextUtils.isEmpty(text.toString().trim())) {
+                        saveAnswerInNotebook(activeNotebookId, text.toString());
+                    }
                     notesDragActive = false;
                     return true;
                 case DragEvent.ACTION_DRAG_ENDED:
@@ -11117,21 +11125,14 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void appendToNotes(String addition) {
-        if (notes == null) return;
-        String next = NotesDrop.append(notes.getText().toString(), addition);
-        notes.setText(next);
-        notes.setSelection(next.length());
-        applyNotesCompact();
-        showNotesConfirmation();
-        if (notesSheetState == NotesSheet.State.COLLAPSED) {
-            setNotesSheetState(NotesSheet.State.HALF, true);
-        }
+    private boolean canSaveAnswer(PaneViews article) {
+        return article != null && notebookStore != null && legacyMigrationComplete
+                && !article.rawAnswer.trim().isEmpty();
     }
 
     private void saveCardToNotes(String pane) {
         PaneViews article = paneViews.get(pane);
-        if (article == null || !NotesDrop.available(notesVisible())) return;
+        if (!canSaveAnswer(article)) return;
         String text = noteFromArticle(article);
         List<NotebookStore.Notebook> books = notebookStore.notebooks();
         if (books.isEmpty()) return;
@@ -11172,6 +11173,9 @@ public final class MainActivity extends Activity {
                     java.util.Collections.emptyList()));
             renderNotebookList();
             showNotesConfirmation();
+            if (articleDialog != null) {
+                Toast.makeText(this, R.string.notes_saved, Toast.LENGTH_SHORT).show();
+            }
         } catch (IllegalArgumentException failure) {
             showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                     .setMessage(R.string.notes_save_answer_failed)
@@ -11206,7 +11210,7 @@ public final class MainActivity extends Activity {
                             article.words);
                 }
                 info.setContentDescription(description);
-                if (NotesDrop.available(notesVisible())) {
+                if (canSaveAnswer(article)) {
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
                             AccessibilityNodeInfo.ACTION_LONG_CLICK,
                             getString(R.string.save_to_notes)));
@@ -11214,8 +11218,7 @@ public final class MainActivity extends Activity {
             }
 
             @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
-                if (NotesDrop.available(notesVisible())
-                        && action == AccessibilityNodeInfo.ACTION_LONG_CLICK) {
+                if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK && canSaveAnswer(article)) {
                     saveCardToNotes(article.pane);
                     return true;
                 }
