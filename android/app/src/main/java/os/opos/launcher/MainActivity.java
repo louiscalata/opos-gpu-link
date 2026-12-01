@@ -5515,7 +5515,8 @@ public final class MainActivity extends Activity {
         heatMeter.setTextColor(parseHex(HeatMeter.textColor(status, palette)));
         heatMeter.setBackgroundColor(chip == null ? Color.TRANSPARENT : parseHex(chip));
         heatMeter.setContentDescription(getString(R.string.heat_description, word));
-        heatMeter.setVisibility(View.VISIBLE);
+        // The Front Page shows heat in its one-line masthead; the old row stays hidden there.
+        heatMeter.setVisibility(frontPageEnabled ? View.GONE : View.VISIBLE);
         refreshFrontPageMasthead();
         if (coverMode) applyCoverSpacePolicy();
     }
