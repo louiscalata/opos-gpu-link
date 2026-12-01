@@ -74,6 +74,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.provider.Settings;
 import android.widget.Button;
@@ -7907,7 +7908,8 @@ public final class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable text) {
                 // Every edit lands in the card field at once, so the draft revision sees it
                 // and an acknowledged Send never clears words typed after it.
-                if (composeFocus.editing()) copyFocusTextToPrompt();
+                if (ComposerDraftSync.shouldCopyEditorToPrompt(composeFocus.editing(),
+                        text.toString(), prompt.getText().toString())) copyFocusTextToPrompt();
                 if (focusErrorWanted) {
                     focusErrorWanted = false;
                     focusError.setVisibility(View.GONE);
@@ -8272,7 +8274,11 @@ public final class MainActivity extends Activity {
     private void syncPromptToFocusEditor() {
         if (focusEditor == null || !composeFocus.editing()) return;
         String text = prompt.getText().toString();
-        if (text.equals(focusEditor.getText().toString())) return;
+        Editable editorText = focusEditor.getText();
+        boolean composing = BaseInputConnection.getComposingSpanStart(editorText) >= 0
+                || BaseInputConnection.getComposingSpanEnd(editorText) >= 0;
+        if (!ComposerDraftSync.shouldCopyPromptToEditor(true, composing, text,
+                editorText.toString())) return;
         focusEditor.setText(text);
         focusEditor.setSelection(focusEditor.length());
     }
