@@ -781,7 +781,15 @@ public final class MainActivity extends Activity {
         });
         if (state != null && state.getBoolean("compose_focus", false)) {
             // Rebuilt for a new screen (fold, cover) with the editor open: reopen it, no motion.
-            screen.post(() -> openComposeFocus(false));
+            screen.post(() -> {
+                openComposeFocus(false);
+                if (focusEditor == null || !composeFocus.editing()) return;
+                int length = focusEditor.length();
+                int start = state.getInt("compose_selection_start", length);
+                int end = state.getInt("compose_selection_end", length);
+                focusEditor.setSelection(Math.max(0, Math.min(start, length)),
+                        Math.max(0, Math.min(end, length)));
+            });
         }
     }
 
@@ -3783,7 +3791,11 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
-        if (composeFocus.editing() && focusEditor != null) copyFocusTextToPrompt();
+        if (composeFocus.editing() && focusEditor != null) {
+            state.putInt("compose_selection_start", focusEditor.getSelectionStart());
+            state.putInt("compose_selection_end", focusEditor.getSelectionEnd());
+            copyFocusTextToPrompt();
+        }
         state.putString("prompt", prompt.getText().toString());
         state.putLong("draft_revision", draftRevision);
         state.putLong("draft_send_token", draftSendToken);
