@@ -1,5 +1,6 @@
 package os.opos.launcher;
 
+import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -9,6 +10,7 @@ import android.view.View;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
+import android.view.animation.DecelerateInterpolator;
 
 /** Text-only ledger renderer. Supply the bundled JetBrains Mono face and theme colors. */
 final class ScoreboardView extends View {
@@ -23,6 +25,10 @@ final class ScoreboardView extends View {
     private int ink;
     private int success;
     private int error;
+    private int activeStroke;
+    private int waitingStroke;
+    private int rowPulse = 255;
+    private ValueAnimator pulseAnimator;
     private RowClickListener rowClickListener;
     private Runnable expandListener;
     private float textSizePx;
@@ -42,6 +48,8 @@ final class ScoreboardView extends View {
         ink = inkColor;
         success = successColor;
         error = errorColor;
+        activeStroke = 0xFFFFFFFF;
+        waitingStroke = 0xFF5C5C5C;
         setClickable(true);
         setFocusable(true);
     }
@@ -50,11 +58,15 @@ final class ScoreboardView extends View {
         ink = inkColor;
         success = successColor;
         error = errorColor;
+        activeStroke = 0xFFFFFFFF;
         invalidate();
     }
 
     void setRows(ScoreboardLedger.DisplayRows rows) {
+        boolean hadActive = hasActiveRows();
         displayRows = rows;
+        boolean hasActive = hasActiveRows();
+        if (hadActive != hasActive) updatePulse(hasActive);
         requestLayout();
         invalidate();
     }
@@ -130,6 +142,7 @@ final class ScoreboardView extends View {
             ScoreboardLedger.Row row = displayRows.rows.get(i);
             float top = getPaddingTop() + headingOffset + i * rowHeightPx;
             rowTops[i] = top;
+            drawRowFrame(canvas, row, left, right, top, rowHeightPx, density);
             float y = baseline + headingOffset + i * rowHeightPx;
             float glyphWidth = paint.measureText(row.state.glyph + " ");
             float whereWidth = paint.measureText(row.where);
@@ -180,6 +193,52 @@ final class ScoreboardView extends View {
             canvas.drawText(ellipsize("Phone models answer one at a time.", right - left),
                     left, waitingLineTop + (baseline - getPaddingTop()), paint);
         }
+    }
+
+    private boolean hasActiveRows() {
+        if (displayRows == null) return false;
+        for (ScoreboardLedger.Row row : displayRows.rows) {
+            if (row.state == ScoreboardLedger.State.WORKING) return true;
+        }
+        return false;
+    }
+
+    private void updatePulse(boolean active) {
+        if (pulseAnimator != null) {
+            pulseAnimator.cancel();
+            pulseAnimator = null;
+        }
+        rowPulse = 255;
+        if (!active) return;
+        pulseAnimator = ValueAnimator.ofInt(255, 112);
+        pulseAnimator.setDuration(1100);
+        pulseAnimator.setRepeatMode(ValueAnimator.REVERSE);
+        pulseAnimator.setRepeatCount(ValueAnimator.INFINITE);
+        pulseAnimator.setInterpolator(new DecelerateInterpolator());
+        pulseAnimator.addUpdateListener(animation -> {
+            rowPulse = (Integer) animation.getAnimatedValue();
+            postInvalidateOnAnimation();
+        });
+        pulseAnimator.start();
+    }
+
+    private void drawRowFrame(Canvas canvas, ScoreboardLedger.Row row,
+                              float left, float right, float top, float height, float density) {
+        int color = row.state == ScoreboardLedger.State.DONE ? success
+                : row.state == ScoreboardLedger.State.FAILED ? error
+                : row.state == ScoreboardLedger.State.WORKING ? activeStroke : waitingStroke;
+        float width = row.state == ScoreboardLedger.State.WORKING
+                ? 2f * density : row.state == ScoreboardLedger.State.DONE
+                || row.state == ScoreboardLedger.State.FAILED ? density : Math.max(1f, density * .5f);
+        if (row.state == ScoreboardLedger.State.WORKING) {
+            color = (rowPulse << 24) | (color & 0x00FFFFFF);
+        }
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(width);
+        paint.setColor(color);
+        canvas.drawRect(left + width / 2, top + width / 2,
+                right - width / 2, top + height - width / 2, paint);
+        paint.setStyle(Paint.Style.FILL);
     }
 
     @Override public boolean performClick() {

@@ -1,6 +1,7 @@
 package os.opos.launcher;
 
 import android.animation.AnimatorListenerAdapter;
+import android.animation.ArgbEvaluator;
 import android.animation.LayoutTransition;
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -184,6 +185,7 @@ public final class MainActivity extends Activity {
     private final Map<String, Boolean> laneRetryReady = new HashMap<>();
     private final Map<String, String> laneRetryRebind = new HashMap<>();
     private final Map<View, NewspaperLayoutDecision.RevealOnce> revealStates = new IdentityHashMap<>();
+    private final Map<View, ValueAnimator> laneStrokeAnimations = new IdentityHashMap<>();
     private final List<String> paneOrder = new ArrayList<>();
     private final List<String> displayedPanes = new ArrayList<>();
     private final MenuState menuState = new MenuState();
@@ -1303,6 +1305,10 @@ public final class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
     private void applySmoothGrowth() {
         enableSmoothGrowth(answers);
         for (PaneViews pane : paneViews.values()) enableSmoothGrowth(pane.card);
@@ -1828,6 +1834,10 @@ public final class MainActivity extends Activity {
             else updateSummary();
         });
         frontScoreboard.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+        ViewGroup scoreParent = (ViewGroup) deviceBand.getParent();
+        int scoreIndex = scoreParent.indexOfChild(deviceBand) + 1;
+        scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
     }
 
@@ -1890,10 +1900,22 @@ public final class MainActivity extends Activity {
         frontScoreboardRows = rows;
         float fontScale = getResources().getConfiguration().fontScale;
         boolean compact = (coverMode || fontScale >= 1.5f) && !scoreboardExpanded;
-        frontScoreboard.setRows(ScoreboardLedger.display(rows, compact, fontScale,
-                scoreboardExpanded));
-        frontScoreboard.setPhoneLaneQueued(ScoreboardLedger.phoneLaneQueued(rows));
-        if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
+        frontScoreboard.setRows(coverMode ? ScoreboardLedger.coverLead(rows, fontScale)
+                : ScoreboardLedger.display(rows, compact, fontScale, scoreboardExpanded));
+        frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
+        if (coverMode) {
+            boolean hasAnswer = false;
+            for (ScoreboardLedger.Row row : rows) {
+                if (row.state == ScoreboardLedger.State.DONE
+                        || row.state == ScoreboardLedger.State.WORKING) {
+                    hasAnswer = true;
+                    break;
+                }
+            }
+            if (question != null) question.setVisibility(hasAnswer ? View.GONE : View.VISIBLE);
+            if (hasAnswer && !rows.isEmpty()) coverExcerptPane = rows.get(0).pane;
+            frontScoreboard.post(this::fitCoverScoreboard);
+        }
         for (PaneViews article : paneViews.values()) {
             ScoreboardLedger.Row row = null;
             for (ScoreboardLedger.Row candidate : rows) {
@@ -1922,9 +1944,10 @@ public final class MainActivity extends Activity {
                     line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             article.heading.setText(styled);
             article.heading.setContentDescription(row.accessibilityLabel);
-            article.heading.setSingleLine(false);
-            article.heading.setMaxLines(Integer.MAX_VALUE);
-            article.heading.setEllipsize(null);
+            article.heading.setVisibility(coverMode ? View.GONE : View.VISIBLE);
+            article.heading.setSingleLine(coverMode);
+            article.heading.setMaxLines(coverMode ? 1 : Integer.MAX_VALUE);
+            article.heading.setEllipsize(coverMode ? TextUtils.TruncateAt.END : null);
             typography.body(article.heading, typography.bodySp());
             article.kicker.setVisibility(View.GONE);
             article.byline.setVisibility(View.GONE);
@@ -1940,20 +1963,14 @@ public final class MainActivity extends Activity {
         frontScoreboard.setVisibility(View.VISIBLE);
         frontScoreboard.requestLayout();
         frontScoreboard.post(() -> {
-            int[] scrollLocation = new int[2];
-            int[] bandLocation = new int[2];
-            resultsScroll.getLocationOnScreen(scrollLocation);
-            deviceBand.getLocationOnScreen(bandLocation);
-            int bandBottom = bandLocation[1] - scrollLocation[1] + deviceBand.getHeight();
-            int available = resultsScroll.getHeight() - bandBottom
-                    - dp(CoverScreenPolicy.MIN_ACTION_ROW_DP);
-            int line = Math.max(1, Math.round(48 * getResources().getDisplayMetrics().density));
-            int rows = CoverScreenPolicy.scoreboardRows(available, line,
-                    Math.round(getResources().getConfiguration().fontScale * 10));
-            frontScoreboard.setRows(ScoreboardLedger.display(frontScoreboardRows, true,
-                    getResources().getConfiguration().fontScale, false, Math.max(1, rows)));
+            frontScoreboard.setRows(ScoreboardLedger.coverLead(frontScoreboardRows,
+                    getResources().getConfiguration().fontScale));
             frontScoreboard.setVisibility(View.VISIBLE);
             updateCoverExcerpt();
+            if (!frontScoreboardRows.isEmpty()) {
+                resultsScroll.post(() -> resultsScroll.scrollTo(0,
+                        Math.max(0, frontScoreboard.getTop() - dp(24))));
+            }
         });
     }
 
@@ -2981,10 +2998,6 @@ public final class MainActivity extends Activity {
     private void arrangeArticles() {
         if (answers == null || timingCard == null) return;
         answers.removeAllViews();
-        if (frontPageEnabled && frontScoreboard != null) {
-            answers.addView(frontScoreboard, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        }
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
         columns.removeAllViews();
@@ -5921,7 +5934,7 @@ public final class MainActivity extends Activity {
         // For a stopped lane, set the new words while hidden; updateWorking reveals them.
         setIfChanged(stateView, text);
         applyTone(stateView);
-        if (card != null) applyCardStroke(card, UiPalette.tone(text));
+        if (card != null) applyLaneFrameStroke(card, text);
         if (matchingArticle != null) updateWorking(matchingArticle);
         // Waiting -> answering -> Done / Stopped / Paused: the new line fades in once. Words
         // and seconds inside one kind change silently, so streaming never flickers.
@@ -9174,9 +9187,13 @@ public final class MainActivity extends Activity {
     }
 
     private GradientDrawable panelDrawable(String strokeHex) {
+        return panelDrawable(strokeHex, cardStrokePx());
+    }
+
+    private GradientDrawable panelDrawable(String strokeHex, int strokeWidthPx) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(themeColor(R.color.newspaper_paper));
-        drawable.setStroke(cardStrokePx(), parseHex(strokeHex));
+        drawable.setStroke(Math.max(1, strokeWidthPx), parseHex(strokeHex));
         return drawable;
     }
 
@@ -9197,6 +9214,31 @@ public final class MainActivity extends Activity {
 
     private void applyCardStroke(View card, UiPalette.Tone tone) {
         if (card != null) card.setBackground(panelDrawable(palette.cardStroke(tone)));
+    }
+
+    private void applyLaneFrameStroke(View card, CharSequence state) {
+        LaneFrameStroke stroke = LaneFrameStroke.fromText(state);
+        ValueAnimator previous = laneStrokeAnimations.remove(card);
+        if (previous != null) previous.cancel();
+        String color = stroke.kind == LaneFrameStroke.Kind.ERROR ? palette.error()
+                : stroke.kind == LaneFrameStroke.Kind.DONE ? palette.ok()
+                : stroke.kind == LaneFrameStroke.Kind.ACTIVE ? UiPalette.WHITE : palette.stroke();
+        GradientDrawable background = panelDrawable(color, dp(stroke.widthDp));
+        card.setBackground(background);
+        if (!stroke.pulse || reduceMotionEnabled) return;
+        ValueAnimator pulse = ValueAnimator.ofObject(new ArgbEvaluator(),
+                parseHex(UiPalette.WHITE), parseHex(palette.stroke()));
+        pulse.setDuration(1100);
+        pulse.setRepeatMode(ValueAnimator.REVERSE);
+        pulse.setRepeatCount(ValueAnimator.INFINITE);
+        pulse.setInterpolator(new DecelerateInterpolator());
+        pulse.addUpdateListener(animation -> {
+            if (card.getBackground() == background) {
+                background.setStroke(dp(stroke.widthDp), (Integer) animation.getAnimatedValue());
+            }
+        });
+        laneStrokeAnimations.put(card, pulse);
+        pulse.start();
     }
 
     private void applyTone(TextView view) {
