@@ -627,7 +627,8 @@ class ServerSource:
             while not self.stop.is_set():
                 with self.lock:
                     prefix = self.data.decode()
-                    self.guard = GuardState(initial_text=prefix, salad=self._new_salad()) if self.guard_enabled else None
+                    self.guard = GuardState(initial_text=prefix, max_bytes=proto.MAX_ANSWER_BYTES,
+                                            salad=self._new_salad()) if self.guard_enabled else None
                     self.generated_bytes = len(self.data)
                     self.attempt_reason = None
                     self.tokens, self.finish = None, "stop"

@@ -154,6 +154,29 @@ class GuardStreamTests(unittest.TestCase):
         self.assertEqual(len(fake.requests), 2)
         self.assertTrue(all(response.read_count == 2 for response in fake.responses))
 
+    def test_long_answer_below_phone_byte_limit_is_not_rejected_by_character_limit(self):
+        text = " ".join(f"word{index}" for index in range(1100))
+        self.assertGreater(len(text), 8192)
+        self.assertLess(len(text.encode()), worker.proto.MAX_ANSWER_BYTES)
+        fake = FakeHTTP(lambda _body, _index: answer(text))
+        with patch.object(worker.http.client, "HTTPConnection", fake):
+            source = worker.ServerSource(job(), URL, "model")
+            data, _, _, _, error = self.finish(source)
+        self.assertFalse(error)
+        self.assertEqual(data, text.encode())
+        self.assertEqual(len(fake.requests), 1)
+
+    def test_unicode_answer_at_phone_byte_limit_is_not_rejected(self):
+        text = "".join(chr(0x4E00 + index) for index in range(worker.proto.MAX_ANSWER_BYTES // 3))
+        self.assertEqual(len(text.encode()), worker.proto.MAX_ANSWER_BYTES)
+        fake = FakeHTTP(lambda _body, _index: answer(text))
+        with patch.object(worker.http.client, "HTTPConnection", fake):
+            source = worker.ServerSource(job(), URL, "model")
+            data, _, _, _, error = self.finish(source)
+        self.assertFalse(error)
+        self.assertEqual(data, text.encode())
+        self.assertEqual(len(fake.requests), 1)
+
     def test_retry_keeps_sampling_values_that_were_already_safer(self):
         fake = FakeHTTP(lambda _body, index: answer("8" * 200) if index == 0 else answer("Finished."))
         settings = {"temperature": 0.2, "repeat_penalty": 1.3, "top_p": 0.98}
