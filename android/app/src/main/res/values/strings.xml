@@ -335,6 +335,8 @@
     <string name="layout_bus_description">A vertical spine links MacBook, USB-C and phone models.</string>
     <string name="notes_row_delete">Delete</string>
     <string name="notes_row_delete_description">Delete %1$s</string>
+    <string name="rewrite_tidy_prose">Tidy prose</string>
+    <string name="rewrite_shorten_bullets">Shorten to bullets</string>
 </resources>
 
 

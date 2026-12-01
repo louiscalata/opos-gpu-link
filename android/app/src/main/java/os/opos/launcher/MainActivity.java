@@ -2766,46 +2766,28 @@ public final class MainActivity extends Activity {
         content.setPadding(dp(16), dp(12), dp(16), dp(12));
         TextView heading = headingText(getString(R.string.rewrite_title));
         content.addView(heading);
-        LinearLayout modeChips = new LinearLayout(this);
-        modeChips.setOrientation(LinearLayout.HORIZONTAL);
-        Button tidy = outlineButton(getString(R.string.rewrite_tidy));
+        Button tidy = outlineButton(getString(R.string.rewrite_tidy_prose));
         tidy.setId(R.id.notes_rewrite_tidy);
-        Button shorten = outlineButton(getString(R.string.rewrite_shorten));
+        tidy.setOnClickListener(view -> runRewritePreset(
+                RewriteRequest.Mode.TIDY, RewriteRequest.Shape.PROSE));
+        content.addView(tidy, touchParams());
+        Button shorten = outlineButton(getString(R.string.rewrite_shorten_bullets));
         shorten.setId(R.id.notes_rewrite_shorten);
-        styleRewriteChip(tidy, rewriteMode == RewriteRequest.Mode.TIDY);
-        styleRewriteChip(shorten, rewriteMode == RewriteRequest.Mode.SHORTEN);
-        modeChips.addView(tidy, weightedTouchParams());
-        modeChips.addView(shorten, weightedTouchParams());
-        tidy.setOnClickListener(view -> { rewriteMode = RewriteRequest.Mode.TIDY; renderRewritePanel(false); });
-        shorten.setOnClickListener(view -> { rewriteMode = RewriteRequest.Mode.SHORTEN; renderRewritePanel(false); });
-        content.addView(modeChips);
-        LinearLayout shapeChips = new LinearLayout(this);
-        shapeChips.setOrientation(LinearLayout.HORIZONTAL);
-        Button prose = outlineButton(getString(R.string.rewrite_prose));
-        prose.setId(R.id.notes_rewrite_prose);
-        Button structured = outlineButton(getString(R.string.rewrite_structured));
-        structured.setId(R.id.notes_rewrite_structured);
-        styleRewriteChip(prose, rewriteShape == RewriteRequest.Shape.PROSE);
-        styleRewriteChip(structured, rewriteShape == RewriteRequest.Shape.STRUCTURED);
-        shapeChips.addView(prose, weightedTouchParams());
-        shapeChips.addView(structured, weightedTouchParams());
-        prose.setOnClickListener(view -> { rewriteShape = RewriteRequest.Shape.PROSE; renderRewritePanel(false); });
-        structured.setOnClickListener(view -> { rewriteShape = RewriteRequest.Shape.STRUCTURED; renderRewritePanel(false); });
-        content.addView(labelText(getString(R.string.rewrite_shape_label)));
-        content.addView(shapeChips);
+        shorten.setOnClickListener(view -> runRewritePreset(
+                RewriteRequest.Mode.SHORTEN, RewriteRequest.Shape.STRUCTURED));
+        content.addView(shorten, touchParams());
         rewriteProgressLine = bodyText("");
         rewriteProgressLine.setId(R.id.notes_rewrite_error);
         content.addView(rewriteProgressLine);
         if (previewReady) {
-            content.addView(labelText(getString(R.string.rewrite_before_label)));
-            TextView before = bodyText(rewriteSource);
-            before.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            content.addView(before);
-            content.addView(labelText(getString(R.string.rewrite_after_label)));
-            TextView after = bodyText(rewriteResult);
-            after.setId(R.id.notes_rewrite_preview);
-            after.setTextIsSelectable(true);
-            content.addView(after);
+            content.addView(headingText(getString(R.string.rewrite_preview_title)));
+            LinearLayout comparison = new LinearLayout(this);
+            boolean columns = rewritePanelWidthDp() >= 400
+                    && getResources().getConfiguration().fontScale <= 1.2f;
+            comparison.setOrientation(columns ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            addRewriteComparison(comparison, R.string.rewrite_before_label, rewriteSource, false, columns);
+            addRewriteComparison(comparison, R.string.rewrite_after_label, rewriteResult, true, columns);
+            content.addView(comparison);
         }
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -2818,11 +2800,6 @@ public final class MainActivity extends Activity {
             replace.setContentDescription(getString(R.string.rewrite_replace_description));
             replace.setOnClickListener(view -> applyRewriteResult());
             actions.addView(replace, weightedTouchParams());
-        } else {
-            Button run = outlineButton(getString(R.string.rewrite_run));
-            run.setId(R.id.notes_rewrite_run);
-            run.setOnClickListener(view -> runRewritePanel());
-            actions.addView(run, weightedTouchParams());
         }
         content.addView(actions);
         ScrollView scroll = new ScrollView(this);
@@ -2849,23 +2826,51 @@ public final class MainActivity extends Activity {
         if (previewReady) rewriteProgressLine.setVisibility(View.GONE);
     }
 
-    private void styleRewriteChip(Button button, boolean selected) {
-        button.setContentDescription(getString(R.string.rewrite_option_description, button.getText()));
-        if (selected) button.setBackgroundColor(themeColor(R.color.newspaper_ink));
-        button.setTextColor(themeColor(selected ? R.color.newspaper_paper : R.color.newspaper_ink));
-        button.setMinHeight(dp(48));
+    private float rewritePanelWidthDp() {
+        return notesPageRoot.getWidth() / getResources().getDisplayMetrics().density;
+    }
+
+    private void addRewriteComparison(LinearLayout parent, int label, String text,
+                                      boolean result, boolean columns) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
+        card.setBackground(panelDrawable(palette.stroke()));
+        card.addView(labelText(getString(label)));
+        TextView body = bodyText(text);
+        if (result) {
+            body.setId(R.id.notes_rewrite_preview);
+            body.setTextIsSelectable(true);
+        }
+        card.addView(body);
+        LinearLayout.LayoutParams params = columns
+                ? new LinearLayout.LayoutParams(0, -2, 1f) : new LinearLayout.LayoutParams(-1, -2);
+        if (result && columns) params.leftMargin = dp(8);
+        if (result && !columns) params.topMargin = dp(8);
+        parent.addView(card, params);
+    }
+
+    private void runRewritePreset(RewriteRequest.Mode mode, RewriteRequest.Shape shape) {
+        if (rewriteFuture != null && !rewriteFuture.isDone()) return;
+        rewriteMode = mode;
+        rewriteShape = shape;
+        renderRewritePanel(false);
+        runRewritePanel();
     }
 
     private void runRewritePanel() {
         if (rewriteFuture != null && !rewriteFuture.isDone()) return;
         rewriteCancelled.set(false);
+        FrameLayout runningPanel = rewritePanel;
         rewriteProgressLine.setText(R.string.rewrite_running_detail);
         LinearLayout actions = (LinearLayout) ((LinearLayout) ((ScrollView) rewritePanel.getChildAt(0))
                 .getChildAt(0)).getChildAt(((LinearLayout) ((ScrollView) rewritePanel.getChildAt(0))
                         .getChildAt(0)).getChildCount() - 1);
         Button cancel = outlineButton(getString(R.string.rewrite_cancel));
         cancel.setId(R.id.notes_rewrite_cancel);
-        cancel.setOnClickListener(view -> { cancelRewrite(); rewriteProgressLine.setText(R.string.rewrite_cancelled); });
+        cancel.setOnClickListener(view -> { cancelRewrite();
+            renderRewritePanel(false);
+            rewriteProgressLine.setText(R.string.rewrite_cancelled); });
         actions.removeAllViews();
         actions.addView(cancel, weightedTouchParams());
         rewriteFuture = rewriteNetwork.submit(() -> {
@@ -2879,25 +2884,15 @@ public final class MainActivity extends Activity {
                     return RewriteModel.parseReply(postRewriteRequest(request));
                 });
                 runOnUiThread(() -> {
-                    if (isFinishing() || rewriteCancelled.get()) return;
+                    if (isFinishing() || rewritePanel != runningPanel || rewriteCancelled.get()) return;
                     rewriteResult = result;
                     renderRewritePanel(true);
                 });
             } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> {
-                    if (isFinishing() || rewriteCancelled.get()) return;
+                    if (isFinishing() || rewritePanel != runningPanel || rewriteCancelled.get()) return;
+                    renderRewritePanel(false);
                     rewriteProgressLine.setText(R.string.rewrite_unavailable);
-                    LinearLayout runningActions = (LinearLayout) ((LinearLayout) ((ScrollView) rewritePanel
-                            .getChildAt(0)).getChildAt(0)).getChildAt(((LinearLayout) ((ScrollView) rewritePanel
-                                    .getChildAt(0)).getChildAt(0)).getChildCount() - 1);
-                    runningActions.removeAllViews();
-                    Button run = outlineButton(getString(R.string.rewrite_run));
-                    run.setId(R.id.notes_rewrite_run);
-                    run.setOnClickListener(view -> runRewritePanel());
-                    runningActions.addView(run, weightedTouchParams());
-                    Button discard = outlineButton(getString(R.string.rewrite_discard));
-                    discard.setOnClickListener(view -> closeRewritePanel());
-                    runningActions.addView(discard, weightedTouchParams());
                 });
             }
         });
