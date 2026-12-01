@@ -337,6 +337,10 @@
     <string name="compose_open_action">Open the editor</string>
     <string name="compose_close_description">Close the editor and keep your question</string>
     <string name="compose_not_sent">Not sent yet. Your question is kept.</string>
+    <string name="fold_status_temperature">%1$s · Phone %2$s</string>
+    <string name="fold_ledger_row">%1$s · %2$s · %3$s</string>
+    <string name="fold_ledger_all">All models (%1$d)</string>
+    <string name="fold_ledger_empty">No model activity</string>
 </resources>
 
 

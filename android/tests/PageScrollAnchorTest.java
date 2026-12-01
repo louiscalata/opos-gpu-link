@@ -77,6 +77,9 @@ public final class PageScrollAnchorTest {
         equal(0, reader.target(top, 480, 300, 800, 240, false));
 
         PageScrollAnchor.Position folded = new PageScrollAnchor.Position("gpu", 550, 400, 300);
+        PageScrollAnchor.Restore rebuilt = new PageScrollAnchor.Restore(folded.scrollY(), false, 0);
+        equal(800, rebuilt.next(0, 800, 0, false, true));
+        equal(PageScrollAnchor.Restore.SKIP, rebuilt.next(820, 801, 0, false, true));
         Map<String, Integer> coverTops = Map.of("phone", 270, "gpu", 500);
         equal(500, folded.resolve(coverTops::get).intValue());
         equal(true, folded.resolve(Map.of("phone", 270)::get) == null);

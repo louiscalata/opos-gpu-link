@@ -149,8 +149,8 @@ public final class MainActivity extends Activity {
             Executors.newSingleThreadExecutor(), new Handler(Looper.getMainLooper())::post);
     private static volatile boolean resumed;
     /** Kept only across a layout-family recreate, so a fold does not blank the newspaper. */
-    private static JSONObject foldSnapshot;
-    private static PageScrollAnchor.Position foldPosition;
+    private record RetainedPage(JSONObject snapshot, PostureContinuity continuity) {}
+    private RetainedPage retainedPage;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final ExecutorService rewriteNetwork = Executors.newSingleThreadExecutor();
@@ -286,6 +286,16 @@ public final class MainActivity extends Activity {
     private boolean frontPageEnabled;
     private boolean scoreboardExpanded;
     private OneLineMasthead frontMasthead;
+    private TextView foldStatus;
+    private LinearLayout foldLedger;
+    private LinearLayout foldSpine;
+    private View foldGutter;
+    private String readingLane = "";
+    private final FoldingWindow foldingWindow = new FoldingWindow();
+    private DeviceProfile.Posture posture = DeviceProfile.Posture.UNKNOWN;
+    private Rect crease;
+    private DeviceProfile.Kind panel;
+    private FormFactorLayoutPolicy.Result formFactor;
     private TextView frontDateline;
     private ScoreboardView frontScoreboard;
     private List<ScoreboardLedger.Row> frontScoreboardRows = Collections.emptyList();
@@ -674,11 +684,22 @@ public final class MainActivity extends Activity {
         gpuHeading = findViewById(R.id.gpu_heading);
         gpuState = findViewById(R.id.gpu_state);
         gpuAnswer = findViewById(R.id.gpu_answer);
+        RetainedPage carried = getLastNonConfigurationInstance() instanceof RetainedPage page
+                ? page : null;
+        PostureContinuity continuity = carried == null ? null : carried.continuity();
+        if (continuity != null) {
+            readingLane = continuity.selectedLane;
+            coverExcerptPane = continuity.selectedLane;
+        }
         if (state != null) {
             prompt.setText(state.getString("prompt", ""));
             draftRevision = state.getLong("draft_revision", 0);
             draftSendToken = state.getLong("draft_send_token", 0);
             sendState.restore(state.getString("not_sent"));
+        }
+        if (continuity != null) {
+            prompt.setText(continuity.composerDraft);
+            prompt.setSelection(prompt.length());
         }
         prompt.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
@@ -698,7 +719,11 @@ public final class MainActivity extends Activity {
         });
         makePromptOpenFocus();
 
-        layoutMode = currentLayoutMode(getResources().getConfiguration());
+        Configuration config = getResources().getConfiguration();
+        DeviceProfile profile = currentDeviceProfile(config);
+        panel = profile.kind;
+        formFactor = resolveLayout(profile, config, config.screenHeightDp);
+        layoutMode = currentLayoutMode(profile, formFactor);
         coverMode = CoverScreenPolicy.cover(layoutMode);
         frontPageEnabled = true;
         setupNewspaper();
@@ -731,29 +756,35 @@ public final class MainActivity extends Activity {
             if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) askModels();
             return true;
         });
-        JSONObject carried = foldSnapshot;
-        foldSnapshot = null;
-        PageScrollAnchor.Position carriedPosition = foldPosition;
-        foldPosition = null;
-        if (carried != null) {
+        if (carried != null && carried.snapshot() != null) {
             foldRestored = true;
             cableConnected = LinkWatcherService.cableConnected(this);
             reachable = true;
-            showSnapshot(carried);
-            reachable = false;
-            for (PaneViews article : paneViews.values()) {
-                if (open(answerOf(carried, article.pane)) && !isPausedDateline(article)) {
-                    setLaneState(article.state, article.card, getString(R.string.checking));
+            JSONObject data = carried.snapshot();
+            continuity.restoreLanes((pane, laneState, text) -> {
+                JSONObject answer = answerOf(data, pane);
+                if (answer == null) return;
+                try {
+                    answer.put("state", laneState);
+                    answer.put("text", text);
+                } catch (JSONException invalid) {
+                    throw new IllegalStateException(invalid);
                 }
-            }
-            updateCompactLaneStatus();
+            });
+            showSnapshot(data, continuity);
+            reachable = false;
             setMainStatus(getString(R.string.checking_connection));
             renderLinkBanner(false, hasVisiblePcWork());
             updateButtons();
-            restorePageAnchor(carriedPosition, true);
+            restoreAfterLayout(continuity.scrollAnchor);
         } else {
             showWaiting();
         }
+        foldingWindow.observe(this, feature -> {
+            posture = feature.posture();
+            crease = feature.bounds();
+            updateWindowLayout(getResources().getConfiguration());
+        });
         if (state != null && state.getBoolean("compose_focus", false)) {
             // Rebuilt for a new screen (fold, cover) with the editor open: reopen it, no motion.
             screen.post(() -> openComposeFocus(false));
@@ -798,13 +829,11 @@ public final class MainActivity extends Activity {
     }
 
     private void applyScreenSize() {
-        layoutMode = currentLayoutMode(getResources().getConfiguration());
-        coverMode = CoverScreenPolicy.cover(layoutMode);
         landscapeLayout = layoutMode == CoverScreenPolicy.Mode.WIDE;
         compactLayout = layoutMode == CoverScreenPolicy.Mode.COMPACT || coverMode;
         typography.useCover(coverMode);
         typography.defaults(screen);
-        if (frontPageEnabled && frontMasthead != null) {
+        if (frontPageEnabled && (frontMasthead != null || foldStatus != null)) {
             refreshFrontPageMasthead();
             if (frontDateline != null) frontDateline.setVisibility(coverMode ? View.GONE : View.VISIBLE);
             header.setMinimumHeight(dp(OneLineMastheadPolicy.heightDp(
@@ -894,16 +923,31 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
-    private CoverScreenPolicy.Mode currentLayoutMode(Configuration config) {
-        int displayId = 0;
-        try {
-            android.view.Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay()
-                    : getWindowManager().getDefaultDisplay();
-            if (display != null) displayId = display.getDisplayId();
-        } catch (RuntimeException ignored) {
-            // Fall back to size alone.
-        }
-        return CoverScreenPolicy.select(config.screenWidthDp, config.screenHeightDp, displayId);
+    private DeviceProfile currentDeviceProfile(Configuration config) {
+        return DeviceProfile.identify(config.screenWidthDp, config.screenHeightDp,
+                getResources().getDisplayMetrics().density, posture, Build.MODEL);
+    }
+
+    private FormFactorLayoutPolicy.Result resolveLayout(DeviceProfile profile, Configuration config,
+                                                         int availableHeightDp) {
+        return FormFactorLayoutPolicy.resolve(profile, config.screenWidthDp,
+                Math.max(1, availableHeightDp), config.fontScale);
+    }
+
+    private CoverScreenPolicy.Mode currentLayoutMode(DeviceProfile profile,
+                                                     FormFactorLayoutPolicy.Result result) {
+        android.view.Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay()
+                : getWindowManager().getDefaultDisplay();
+        return FormFactorLayoutPolicy.pageMode(profile, result,
+                display == null ? 0 : display.getDisplayId());
+    }
+
+    private boolean foldFrontPage() {
+        return panel == DeviceProfile.Kind.FOLD8_OUTER || panel == DeviceProfile.Kind.FOLD8_INNER;
+    }
+
+    private boolean foldSplit() {
+        return foldFrontPage() && formFactor.layout == FormFactorLayoutPolicy.Layout.TWO_PANE;
     }
 
     /**
@@ -926,14 +970,25 @@ public final class MainActivity extends Activity {
             applyDockVisibility();
             return;
         }
-        if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(newConfig))) {
+        if ((changes & (ActivityInfo.CONFIG_SCREEN_SIZE | ActivityInfo.CONFIG_ORIENTATION)) != 0) {
+            posture = DeviceProfile.Posture.UNKNOWN;
+            crease = null;
+        }
+        updateWindowLayout(newConfig);
+    }
+
+    private void updateWindowLayout(Configuration config) {
+        if (recreating) return;
+        DeviceProfile profile = currentDeviceProfile(config);
+        FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, config.screenHeightDp);
+        if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(profile, result))
+                || panel != profile.kind) {
+            retainedPage = captureRetainedPage();
             if (focusMotion != null) focusMotion.cancel();
-            foldSnapshot = pairingPending ? null : snapshot;
-            foldPosition = foldSnapshot == null ? null : capturePageAnchor();
             recreating = true;
             recreate();
         } else {
-            // Same layout family but a new window size (split-screen, pop-up, Flex Window resize).
+            if (foldFrontPage()) refreshFoldLayout();
             arrangeArticles();
             applyUi();
             settleComposeFocus();
@@ -1831,6 +1886,10 @@ public final class MainActivity extends Activity {
         int index = parent.indexOfChild(deviceBand);
         parent.removeView(deviceBand);
         refreshFrontPageDeviceBand(ComputerWords.title(ComputerWords.current()), parent, index);
+        if (foldFrontPage()) {
+            setupFoldLedger();
+            return;
+        }
         frontScoreboard = new ScoreboardView(this, typography.textRegular,
                 typography.jetbrainsMonoMedium, themeColor(R.color.newspaper_ink),
                 themeColor(R.color.newspaper_ok),
@@ -1862,6 +1921,27 @@ public final class MainActivity extends Activity {
         if (!frontPageEnabled || header == null || status == null) return;
         String temperature = HeatMeter.known(heatStatus)
                 ? getString(HeatMeter.word(heatStatus)) : "";
+        if (foldFrontPage()) {
+            if (foldStatus == null) {
+                TextView title = headingText(getString(R.string.app_name));
+                title.setId(R.id.title);
+                title.setMinHeight(dp(48));
+                title.setGravity(Gravity.CENTER_VERTICAL);
+                title.setFocusable(true);
+                title.setContentDescription(getString(R.string.masthead_menu_description,
+                        getString(R.string.app_name)));
+                title.setAccessibilityDelegate(mastheadButtonRole());
+                title.setOnClickListener(view -> toggleMenu());
+                header.addView(title, 0);
+                foldStatus = bodyText("");
+                foldStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                header.addView(foldStatus, 1);
+            }
+            setIfChanged(foldStatus, temperature.isEmpty() ? status.getText().toString()
+                    : getString(R.string.fold_status_temperature, status.getText(), temperature));
+            applyTone(foldStatus);
+            return;
+        }
         String phone = "Phone";
         if (frontMasthead == null) {
             frontMasthead = new OneLineMasthead(this, status.getText().toString(), phone,
@@ -1911,15 +1991,148 @@ public final class MainActivity extends Activity {
                 Math.max(0, yInScrollContent(article.card) - dp(Space.S))));
     }
 
+    private void setupFoldLedger() {
+        foldLedger = new LinearLayout(this);
+        foldLedger.setId(R.id.scoreboard);
+        foldLedger.setOrientation(LinearLayout.VERTICAL);
+        if (foldSplit()) {
+            LinearLayout split = new LinearLayout(this);
+            split.setOrientation(LinearLayout.HORIZONTAL);
+            foldSpine = new LinearLayout(this);
+            foldSpine.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout reading = new LinearLayout(this);
+            reading.setOrientation(LinearLayout.VERTICAL);
+            foldGutter = new View(this);
+            foldGutter.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            detach(deviceBand);
+            detach(question);
+            detach(answers);
+            foldSpine.addView(deviceBand);
+            foldSpine.addView(foldLedger);
+            reading.addView(question);
+            reading.addView(answers);
+            int gutter = dp(formFactor.foldGutterDp);
+            int half = dp(getResources().getConfiguration().screenWidthDp) / 2 - dp(12);
+            int spineWidth = Math.max(0, half - gutter / 2);
+            split.addView(foldSpine, new LinearLayout.LayoutParams(spineWidth,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            setFoldWidth(foldSpine, spineWidth,
+                    Math.max(0, spineWidth - dp(formFactor.ledgerWidthDp)));
+            split.addView(foldGutter, new LinearLayout.LayoutParams(gutter, 1));
+            split.addView(reading, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            resultsContent.addView(split, 0);
+        } else {
+            resultsContent.addView(foldLedger, resultsContent.indexOfChild(deviceBand) + 1);
+        }
+        resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) {
+                view.post(this::refreshFoldLayout);
+            }
+        });
+    }
+
+    private void refreshFoldLayout() {
+        if (recreating || foldLedger == null) return;
+        Configuration config = getResources().getConfiguration();
+        DeviceProfile profile = currentDeviceProfile(config);
+        int height = resultsScroll.getHeight();
+        int available = height > 0 ? Math.round(height / profile.density) : config.screenHeightDp;
+        FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, available);
+        if (result.layout != formFactor.layout) return;
+        formFactor = result;
+        if (foldSplit()) {
+            int[] location = new int[2];
+            resultsContent.getLocationInWindow(location);
+            int start = location[0] + resultsContent.getPaddingLeft();
+            int width = resultsContent.getWidth() - resultsContent.getPaddingLeft()
+                    - resultsContent.getPaddingRight();
+            if (width > 0) {
+                int center = start + width / 2;
+                int gutter = dp(result.foldGutterDp);
+                if (crease != null && crease.height() > crease.width()
+                        && crease.centerX() > start && crease.centerX() < start + width) {
+                    center = crease.centerX();
+                    gutter = Math.max(gutter, crease.width());
+                }
+                int left = Math.max(0, center - start - gutter / 2);
+                setFoldWidth(foldSpine, left, Math.max(0, left - dp(result.ledgerWidthDp)));
+                setFoldWidth(foldGutter, gutter, 0);
+            }
+        }
+        renderFoldLedger();
+    }
+
+    private void setFoldWidth(View view, int width, int endPadding) {
+        ViewGroup.LayoutParams params = view.getLayoutParams();
+        if (params.width != width) {
+            params.width = width;
+            view.setLayoutParams(params);
+        }
+        if (view.getPaddingRight() != endPadding) view.setPadding(0, 0, endPadding, 0);
+    }
+
+    private void renderFoldLedger() {
+        int count = scoreboardExpanded ? frontScoreboardRows.size()
+                : Math.min(formFactor.rowBudget, frontScoreboardRows.size());
+        int total = count + (count < frontScoreboardRows.size() ? 1 : 0);
+        int children = Math.max(1, total);
+        while (foldLedger.getChildCount() > children) foldLedger.removeViewAt(children);
+        while (foldLedger.getChildCount() < children) {
+            TextView item = bodyText("");
+            item.setMinHeight(dp(48));
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            foldLedger.addView(item);
+        }
+        for (int i = 0; i < children; i++) {
+            TextView item = (TextView) foldLedger.getChildAt(i);
+            ScoreboardLedger.Row row = i < count ? frontScoreboardRows.get(i) : null;
+            boolean more = i < total && row == null;
+            String label = row != null ? getString(R.string.fold_ledger_row,
+                    row.model, row.state.word, row.elapsedText()) : more
+                    ? getString(R.string.fold_ledger_all, frontScoreboardRows.size())
+                    : getString(R.string.fold_ledger_empty);
+            setIfChanged(item, label);
+            item.setTextColor(themeColor(R.color.newspaper_ink));
+            item.setSelected(row != null && row.pane.equals(readingLane));
+            item.setOnClickListener(row != null ? view -> {
+                readingLane = row.pane;
+                updateFrontPageScoreboard(timingLanes);
+                scrollToPane(readingLane);
+            } : more ? view -> {
+                scoreboardExpanded = true;
+                renderFoldLedger();
+            } : null);
+            item.setClickable(row != null || more);
+            item.setFocusable(row != null || more);
+        }
+    }
+
     private void updateFrontPageScoreboard(List<NewspaperSummary.Lane> lanes) {
-        if (frontScoreboard == null) return;
+        if (frontScoreboard == null && foldLedger == null) return;
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
         frontScoreboardRows = rows;
         float fontScale = getResources().getConfiguration().fontScale;
         boolean compact = (coverMode || fontScale >= 1.5f) && !scoreboardExpanded;
-        frontScoreboard.setRows(coverMode ? ScoreboardLedger.coverLead(rows, fontScale)
-                : ScoreboardLedger.display(rows, compact, fontScale, scoreboardExpanded));
-        frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
+        if (frontScoreboard != null) {
+            frontScoreboard.setRows(coverMode ? ScoreboardLedger.coverLead(rows, fontScale)
+                    : ScoreboardLedger.display(rows, compact, fontScale, scoreboardExpanded));
+            frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
+        }
+        boolean singleAnswer = foldFrontPage() && !foldSplit();
+        String visibleLane = readingLane;
+        if (singleAnswer) {
+            if (!displayableFoldAnswer(visibleLane)) {
+                visibleLane = "";
+                for (ScoreboardLedger.Row row : rows) {
+                    if (displayableFoldAnswer(row.pane)) {
+                        visibleLane = row.pane;
+                        break;
+                    }
+                }
+            }
+        }
+        if (foldLedger != null) renderFoldLedger();
         if (coverMode) {
             boolean hasAnswer = false;
             for (ScoreboardLedger.Row row : rows) {
@@ -1930,7 +2143,7 @@ public final class MainActivity extends Activity {
                 }
             }
             if (question != null) question.setVisibility(hasAnswer ? View.GONE : View.VISIBLE);
-            if (hasAnswer && !rows.isEmpty()) coverExcerptPane = rows.get(0).pane;
+            if (hasAnswer && !rows.isEmpty() && !foldRestored) coverExcerptPane = rows.get(0).pane;
             frontScoreboard.post(this::fitCoverScoreboard);
         }
         for (PaneViews article : paneViews.values()) {
@@ -1943,7 +2156,9 @@ public final class MainActivity extends Activity {
             boolean active = row != null && answerShown(article.pane, answer)
                     && !"queued".equals(state) && !"waiting".equals(state)
                     && !"loading".equals(state);
-            setVisibilityIfNeeded(article.card, active ? View.VISIBLE : View.GONE);
+            setVisibilityIfNeeded(article.card,
+                    active && (!singleAnswer || article.pane.equals(visibleLane))
+                            ? View.VISIBLE : View.GONE);
             if (row == null) continue;
             String line = row.model + " · " + row.where + " · " + row.elapsedText();
             SpannableStringBuilder styled = new SpannableStringBuilder(line);
@@ -1964,6 +2179,21 @@ public final class MainActivity extends Activity {
             article.workingRow.setVisibility(View.GONE);
         }
         if (coverMode) updateCoverExcerpt();
+    }
+
+    private boolean displayableFoldAnswer(String pane) {
+        if (pane.isEmpty()) return false;
+        JSONObject answer = answerOf(snapshot, pane);
+        if (answer == null || !answerShown(pane, answer)) return false;
+        String state = answer.optString("state");
+        return !"queued".equals(state) && !"waiting".equals(state) && !"loading".equals(state);
+    }
+
+    private int answerBodySp() {
+        if (!foldFrontPage()) return typography.bodySp();
+        // The policy returns a scaled target. TextView applies the system scale to SP.
+        float fontScale = getResources().getConfiguration().fontScale;
+        return Math.round(formFactor.bodyTextSp / Math.max(0.8f, Math.min(fontScale, 1.5f)));
     }
 
     private void fitCoverScoreboard() {
@@ -3113,7 +3343,7 @@ public final class MainActivity extends Activity {
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
         columns.removeAllViews();
-        int columnCount = DeviceLayoutPolicy.columns(
+        int columnCount = foldFrontPage() ? 1 : DeviceLayoutPolicy.columns(
                 getResources().getConfiguration().screenWidthDp, coverMode, paneOrder.size());
         if (coverMode && !frontPageEnabled) {
             arrangeCoverArticles();
@@ -3123,7 +3353,7 @@ public final class MainActivity extends Activity {
             mountedPanes.addAll(ordered);
             for (int i = 0; i < ordered.size(); i++) {
                 PaneViews pane = paneViews.get(ordered.get(i));
-                typography.body(pane.answer, typography.bodySp());
+                typography.body(pane.answer, answerBodySp());
                 putWrapCard(answers, pane.card, LaneCardLayout.MIN_LANE_DP,
                         LaneCardLayout.gapDp(i));
             }
@@ -3186,7 +3416,7 @@ public final class MainActivity extends Activity {
             detach(noSelectionCard);
         } else if (noSelectionCard.getParent() != answers) {
             detach(noSelectionCard);
-            answers.addView(noSelectionCard, frontPageEnabled ? 1 : 0, new LinearLayout.LayoutParams(
+            answers.addView(noSelectionCard, frontPageEnabled ? Math.min(1, answers.getChildCount()) : 0, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
             resultsScroll.post(() -> revealVisible(false));
@@ -3539,6 +3769,7 @@ public final class MainActivity extends Activity {
         // Keep measured start/duration so the timing card does not fall back to dashes
         // after a flip, cover switch, or brief background. elapsedRealtime
         // survives process death until reboot; it is persisted in saveLatestRequest.
+        if (isChangingConfigurations() && retainedPage == null) retainedPage = captureRetainedPage();
         snapshot = null;
         updateNoSelectionCard();
         stopWaitingForId = false;
@@ -3556,6 +3787,28 @@ public final class MainActivity extends Activity {
         applyComposerState();
         updateButtons();
         super.onStop();
+    }
+
+    private RetainedPage captureRetainedPage() {
+        JSONObject data = pairingPending ? null : snapshot;
+        List<String> panes = data == null ? Collections.emptyList() : paneNames(data);
+        PageScrollAnchor.Position anchor = data == null ? null : capturePageAnchor();
+        String selected = coverMode ? coverExcerptPane : readingLane;
+        if (foldFrontPage() && !foldSplit() && !mountedPanes.isEmpty()) {
+            selected = mountedPanes.get(0);
+        }
+        selected = PostureContinuity.selectLane(selected, anchor,
+                laneSelection.selected(panes, readyPanes(data)));
+        CharSequence draft = composeFocus.editing() && focusEditor != null
+                ? focusEditor.getText() : prompt.getText();
+        return new RetainedPage(data, new PostureContinuity(
+                data == null ? "" : latestQuestion, answerField(data, panes, "state"),
+                answerField(data, panes, "text"), selected, draft.toString(), anchor));
+    }
+
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return retainedPage == null ? captureRetainedPage() : retainedPage;
     }
 
     @Override
@@ -3580,6 +3833,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        foldingWindow.close();
         flushActiveNote();
         notePersistence.shutdown();
         for (ValueAnimator animator : laneStrokeAnimations.values()) animator.cancel();
@@ -3587,10 +3841,6 @@ public final class MainActivity extends Activity {
         if (focusMotion != null) focusMotion.cancel();
         unregisterFocusBack();
         handler.removeCallbacks(poll);
-        if (isFinishing()) {
-            foldSnapshot = null;
-            foldPosition = null;
-        }
         if (quitting) network.shutdown();
         else network.shutdownNow();
         cancelRewrite();
@@ -3864,6 +4114,10 @@ public final class MainActivity extends Activity {
     }
 
     private void showSnapshot(JSONObject data) {
+        showSnapshot(data, null);
+    }
+
+    private void showSnapshot(JSONObject data, PostureContinuity continuity) {
         offline = false;
         awaitingReplugSnapshot = false;
         if (pendingAsk == null && !SEND_LANE.busy()) askRecovery.syncUnknownMarker(
@@ -3966,7 +4220,9 @@ public final class MainActivity extends Activity {
         String previousQuestion = latestQuestion;
         latestQuestion = latestRequestedPanes.isEmpty()
                 ? chooseQuestion(data) : lastSubmittedQuestion;
-        latestQuestion = FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion);
+        latestQuestion = continuity == null
+                ? FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion)
+                : continuity.question;
         boolean revealQuestion = false;
         if (TextUtils.isEmpty(latestQuestion)) {
             revealSubmittedQuestion = false;
@@ -3990,7 +4246,7 @@ public final class MainActivity extends Activity {
         renderAnswers(!newCoverQuestion);
         updateModelSelectionRows();
         updateLaneRetry(data);
-        if (revealQuestion || newCoverQuestion) revealCoverQuestion();
+        if (continuity == null && (revealQuestion || newCoverQuestion)) revealCoverQuestion();
         archiveCompletedQuestion();
         restoreFailedDraftIfUntouched();
         renderStatus();
@@ -4842,7 +5098,10 @@ public final class MainActivity extends Activity {
         List<View> cards = new ArrayList<>();
         for (String pane : paneOrder) {
             PaneViews article = paneViews.get(pane);
-            if (article != null && article.card.getParent() != null) cards.add(article.card);
+            if (article != null && article.card.getParent() != null
+                    && (!foldFrontPage() || article.card.getVisibility() == View.VISIBLE)) {
+                cards.add(article.card);
+            }
         }
         if (timingCard != null && timingCard.getParent() != null) cards.add(timingCard);
         cards.sort((left, right) -> Integer.compare(yInScrollContent(left), yInScrollContent(right)));
@@ -4881,10 +5140,22 @@ public final class MainActivity extends Activity {
                 coverDockInResults() && findDockAccessibilityFocus(bottomDock) != null);
     }
 
+    private void restoreAfterLayout(PageScrollAnchor.Position anchor) {
+        if (anchor == null) return;
+        resultsScroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                resultsScroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                restorePageAnchor(anchor, true);
+                return true;
+            }
+        });
+    }
+
     private void restorePageAnchor(PageScrollAnchor.Position anchor, boolean reflow) {
         int restore = pageReader.nextRestore();
         if (anchor == null || resultsScroll == null) return;
-        PageScrollAnchor.Restore position = new PageScrollAnchor.Restore(anchor.scrollY(), false);
+        PageScrollAnchor.Restore position = new PageScrollAnchor.Restore(
+                anchor.scrollY(), false, reflow ? resultsScroll.getScrollY() : anchor.scrollY());
         pageRestore = position;
         Runnable apply = () -> {
             if (pageReader.superseded(restore) || !allowPageAnchorRestore()) return;
@@ -9212,6 +9483,10 @@ public final class MainActivity extends Activity {
             frontThumbBar.updateFontScale(getResources().getConfiguration().fontScale);
         }
         if (frontDateline != null) frontDateline.setTextColor(themeColor(R.color.newspaper_ink));
+        if (foldLedger != null) {
+            refreshFrontPageMasthead();
+            renderFoldLedger();
+        }
         if (frontScoreboard != null) {
             frontScoreboard.updatePalette(themeColor(R.color.newspaper_ink),
                     themeColor(R.color.newspaper_ok), themeColor(R.color.newspaper_error));
@@ -9790,7 +10065,7 @@ public final class MainActivity extends Activity {
             typography.state(pane.state);
             typography.tabular(pane.state);
             typography.state(pane.speed);
-            typography.body(pane.answer, typography.bodySp());
+            typography.body(pane.answer, answerBodySp());
             if (pane.working != null) {
                 typography.state(pane.working);
                 typography.state(pane.workingCount);
