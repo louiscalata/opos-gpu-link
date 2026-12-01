@@ -9076,8 +9076,14 @@ public final class MainActivity extends Activity {
         TextView themeValue = dialog.findViewById(R.id.info_theme_value);
         LinearLayout choices = new LinearLayout(this);
         choices.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout display = (LinearLayout) themeValue.getParent().getParent();
-        display.addView(choices, display.indexOfChild((View) themeValue.getParent()) + 1);
+        // The Info page builder nests rows differently per layout: never assume the theme row's
+        // grandparent is a LinearLayout (it crashed with a DecorView on the Flip inner screen).
+        View themeRow = themeValue == null ? null : (themeValue.getParent() instanceof View
+                ? (View) themeValue.getParent() : null);
+        LinearLayout display = themeRow != null && themeRow.getParent() instanceof LinearLayout
+                ? (LinearLayout) themeRow.getParent() : content;
+        int themeRowAt = themeRow == null ? -1 : display.indexOfChild(themeRow);
+        display.addView(choices, themeRowAt >= 0 ? themeRowAt + 1 : display.getChildCount());
         bindSettingsLists(choices);
         dialog.findViewById(R.id.info_close).setOnClickListener(view -> dialog.dismiss());
         Window window = dialog.getWindow();
