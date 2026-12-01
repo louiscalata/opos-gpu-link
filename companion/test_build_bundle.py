@@ -48,6 +48,33 @@ class NoAdbTests(unittest.TestCase):
         stage_adb.assert_called_once()
         self.assertEqual(stage_adb.call_args.args[0], "Linux")
 
+    def test_mlx_bundle_uses_local_sidecar_without_llama_download(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            companion = root / "companion"
+            companion.mkdir()
+            out = root / "bundles"
+
+            def fake_run(cmd, **_kwargs):
+                if "PyInstaller" in cmd:
+                    binary = out / "Darwin-arm64" / "opos-gpu-link"
+                    binary.parent.mkdir(parents=True)
+                    binary.write_bytes(b"fixture")
+                return mock.Mock(returncode=0, stderr=b"fixture codesign")
+
+            with mock.patch.object(b, "HERE", companion), \
+                    mock.patch.object(b.platform, "system", return_value="Darwin"), \
+                    mock.patch.object(b.platform, "machine", return_value="arm64"), \
+                    mock.patch.object(b.a, "official_bundle_llama_archives", return_value=[]), \
+                    mock.patch.object(b.a, "download") as download, \
+                    mock.patch.object(b, "stage_mlx_runtime") as stage, \
+                    mock.patch.object(b.subprocess, "run", side_effect=fake_run):
+                b.main(["--no-adb", "--with-mlx", "--mlx-python", "/local/venv/bin/python",
+                        "--mlx-model", "/local/model", "--out", str(out)])
+            download.assert_not_called()
+            stage.assert_called_once_with(Path("/local/venv/bin/python"), Path("/local/model"),
+                                          out / "Darwin-arm64" / "runtime", replace=True)
+
 
 if __name__ == "__main__":
     unittest.main()

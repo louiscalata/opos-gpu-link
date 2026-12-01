@@ -139,3 +139,50 @@ LM Studio's just-in-time loading keeps only one auto-loaded model at a time. If 
 ## Answer checks and recovery
 
 See [Streamed answer checks](README.md#streamed-answer-checks) and [Model recovery and validation](README.md#model-recovery-and-validation) in the companion guide.
+
+## MLX on Apple silicon
+
+The managed launcher defaults to llama.cpp. To use MLX, supply a local directory
+with MLX weights, tokenizer and config, and a native arm64 Python environment
+with [mlx-lm 0.32.2](https://github.com/ml-explore/mlx-lm/releases/tag/v0.32.2).
+Stage both existing local assets inside the deployment's `companion/runtime/`
+directory, then test startup without a phone. Staging copies on Apple silicon
+use APFS clones when available and never fetch packages or models.
+
+```sh
+python3 gpu_link_mlx_stage.py \
+  --mlx-python /absolute/path/to/mlx-venv/bin/python \
+  --mlx-model /absolute/path/to/mlx-model \
+  --runtime-dir runtime
+python3 gpu_link_autosetup.py --backend mlx \
+  --mlx-python "$PWD/runtime/mlx-venv/bin/python" \
+  --mlx-model "$PWD/runtime/mlx-models/mlx-model" --no-phone --offline
+```
+
+The server binds to loopback on a free port and uses the supplied directory
+offline. It serves one model and exposes no slot or prompt-cache controls to the
+companion. The llama.cpp GGUF catalog, fallback swaps and perplexity judge
+apply to the llama.cpp backend.
+
+The staged manifest lets `gpu_link_login_agent.py print --backend mlx` resolve
+both paths in the deployment tree. Use `install` in place of `print` when ready
+to switch the login agent. Remove `--no-phone` to link a phone. The deployment
+helper accepts host-local `--backend mlx --mlx-python PATH --mlx-model DIR`
+and stages both assets before installing its agent. A bundle can carry the same
+sidecar runtime without a download:
+
+```sh
+python3 build_bundle.py --no-adb --with-mlx \
+  --mlx-python /absolute/path/to/mlx-venv/bin/python \
+  --mlx-model /absolute/path/to/mlx-model
+```
+
+The bundle's `runtime/` sidecar contains the copied environment and model.
+Pass those paths with `--backend mlx --mlx-python … --mlx-model …` to its
+launcher. Run the real-server smoke test with the staged Python from
+`companion/` to verify streaming, cancellation and restart.
+
+```sh
+OPOS_GPU_LINK_MLX_SMOKE_MODEL="$PWD/runtime/mlx-models/mlx-model" \
+  runtime/mlx-venv/bin/python -B -m unittest test_gpu_link_backend.MlxSmoke -v
+```

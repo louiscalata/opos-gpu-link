@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 import gpu_link_salad
+from gpu_link_backend import LLAMACPP, StreamError
 from gpu_link_guard import GuardState
 from opos import gpu_link_proto as proto
 
@@ -513,7 +514,8 @@ class ServerSource:
     # the answer pauses and resumes like a crash (error code "server"), instead of waiting 30 s.
     FIRST_BYTE_SECONDS = 30
 
-    def __init__(self, job, url, model, retry_budget=None, *, scheduler=None, phone=None):
+    def __init__(self, job, url, model, retry_budget=None, *, scheduler=None, phone=None, backend=LLAMACPP):
+        self.backend = backend
         self.host, self.port, self.url = endpoint(url)
         self.model, self.job = model, job
         self.scheduler, self.phone = scheduler, phone
@@ -620,50 +622,36 @@ class ServerSource:
 
     def _stream_once(self, prefix):
         """Own exactly one request; a guard return closes it before any retry."""
-        connection_type = http.client.HTTPSConnection if self.url.scheme == "https" else http.client.HTTPConnection
-        connection = connection_type(self.host, self.port, timeout=2)
+        def attach_socket(wire):
+            with self.lock:
+                self.sock = wire
+
+        messages = default_system_message([{"role": "user", "content": self.job["question"]}])
+        if prefix:
+            messages.append({"role": "assistant", "content": prefix})
+        body = {"model": self.model, "messages": messages, "stream": True, "stream_options": {"include_usage": True}}
+        if self.scheduler is not None:
+            body["max_tokens"] = MULTI_TURN_TOKENS
+        sampling = self.job.get("sampling", {})
+        for name in ("temperature", "top_p", "repeat_penalty"):
+            if name in sampling:
+                body[name] = sampling[name]
+        if self.guard_enabled:
+            body["seed"] = self.seed
+            if self.safer_sampling:
+                body.update(temperature=min(sampling.get("temperature", 1.0), GUARD_RETRY_TEMPERATURE),
+                            top_p=GUARD_RETRY_TOP_P,
+                            repeat_penalty=max(sampling.get("repeat_penalty", 1.0), GUARD_RETRY_REPEAT_PENALTY))
+        effort = os.environ.get("OPOS_GPU_LINK_REASONING_EFFORT", "none").strip()
+        if effort and effort != "default":
+            body["reasoning_effort"] = effort  # "none": skip hidden thinking so text starts in about a second
         try:
-            messages = default_system_message([{"role": "user", "content": self.job["question"]}])
-            if prefix:
-                messages.append({"role": "assistant", "content": prefix})
-            body = {"model": self.model, "messages": messages, "stream": True, "stream_options": {"include_usage": True}}
-            if self.scheduler is not None:
-                body["max_tokens"] = MULTI_TURN_TOKENS
-            sampling = self.job.get("sampling", {})
-            for name in ("temperature", "top_p", "repeat_penalty"):
-                if name in sampling:
-                    body[name] = sampling[name]
-            if self.guard_enabled:
-                body["seed"] = self.seed
-                if self.safer_sampling:
-                    body.update(temperature=min(sampling.get("temperature", 1.0), GUARD_RETRY_TEMPERATURE),
-                                top_p=GUARD_RETRY_TOP_P,
-                                repeat_penalty=max(sampling.get("repeat_penalty", 1.0), GUARD_RETRY_REPEAT_PENALTY))
-            effort = os.environ.get("OPOS_GPU_LINK_REASONING_EFFORT", "none").strip()
-            if effort and effort != "default":
-                body["reasoning_effort"] = effort  # "none": skip hidden thinking so text starts in about a second
-            payload = json.dumps(body, ensure_ascii=False).encode()
-            connection.connect()
-            with self.lock:
-                self.sock = connection.sock
-                self.sock.settimeout(self.FIRST_BYTE_SECONDS)
-            if self.stop.is_set():
-                return
-            target = self.url.path + ("?" + self.url.query if self.url.query else "")
-            connection.request(
-                "POST", target, payload,
-                {"Content-Type": "application/json", "Accept-Encoding": "identity", **server_auth_headers()}
-            )
-            with connection.getresponse() as response:
-                if response.status != 200 or response.getheader("Content-Encoding") not in (None, "identity"):
-                    raise ToolError("chat-completions server refused stream")
-                if response.getheader("Content-Type", "").split(";")[0] != "text/event-stream":
-                    raise ToolError("chat-completions server must stream events")
-                self._read(response)
-        finally:
-            connection.close()
-            with self.lock:
-                self.sock = None
+            with self.backend.stream(self.host, self.port, self.url, body, server_auth_headers(),
+                                     self.stop.is_set, attach_socket, self.FIRST_BYTE_SECONDS) as response:
+                if response is not None:
+                    self._read(response)
+        except StreamError as error:
+            raise ToolError(str(error)) from error
 
     @staticmethod
     def _new_salad():

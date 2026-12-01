@@ -2,7 +2,7 @@
 """Start the GPU Link companion when you log in to your Mac.
 
 Writes a per-user LaunchAgent (~/Library/LaunchAgents/os.opos.gpulink.companion.plist)
-that runs gpu_link_autosetup.py from this checkout, offline, on its own llama-server and
+that runs gpu_link_autosetup.py from this checkout, offline, on its own model server and
 fixed ports, so the phone finds the computer as soon as you sign in and plug in the cable.
 No admin rights, nothing system-wide, and no network access beyond localhost.
 
@@ -25,6 +25,9 @@ import sys
 import time
 from pathlib import Path
 
+from gpu_link_backend import LLAMACPP, MLX, add_backend_argument, add_mlx_arguments, validate_mlx_arguments
+from gpu_link_mlx_stage import staged_paths
+
 LABEL = "os.opos.gpulink.companion"
 DEFAULT_PORT = 38400
 HERE = Path(__file__).resolve().parent
@@ -38,11 +41,15 @@ def agent_path(home: Path | None = None) -> Path:
 def companion_args(python: str, companion_dir: Path, *, port: int = DEFAULT_PORT,
                    model_path: str | None = None, serial: str | tuple[str, ...] | list[str] | None = None,
                    phone_names: dict[str, str] | list[str] | None = None,
-                   adb: str | None = None, log_dir: str | None = None) -> list[str]:
+                   adb: str | None = None, log_dir: str | None = None,
+                   backend: str = LLAMACPP.name,
+                   mlx_python: str | None = None, mlx_model: str | None = None) -> list[str]:
     """The companion command line: offline, strict ports, own server, no prompts."""
     args = [python, "-u", "-B", str(companion_dir / "gpu_link_autosetup.py"),
             "--offline", "--strict-ports", "--own-server", "--port", str(port),
             "--no-extras", "--no-pause"]
+    if backend == MLX.name:
+        args += ["--backend", backend, "--mlx-python", mlx_python, "--mlx-model", mlx_model]
     for value in ([serial] if isinstance(serial, str) else serial or []):
         args += ["--serial", value]
     names = (f"{serial}={name}" for serial, name in phone_names.items()) if isinstance(phone_names, dict) else phone_names or []
@@ -69,7 +76,7 @@ def build_plist(args: list[str], companion_dir: Path, log_dir: Path) -> dict:
         # Time to stop the model server(s) cleanly after SIGTERM before launchd kills the job.
         "ExitTimeOut": 30,
         "ProcessType": "Interactive",
-        # Owned llama-servers stay in this job's process group, so launchd stops them with the
+        # Owned model servers stay in this job's process group, so launchd stops them with the
         # job even after a crash (see gpu_link_autosetup.server_session_options).
         "EnvironmentVariables": {"PATH": LAUNCHD_PATH, "PYTHONUNBUFFERED": "1",
                                  "OPOS_GPU_LINK_JOB_GROUP": "1"},
@@ -138,6 +145,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("action", choices=["install", "uninstall", "status", "print"])
     p.add_argument("--python", default=sys.executable, help="Python to run the companion with")
+    add_backend_argument(p)
+    add_mlx_arguments(p)
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--model-path", help="model file to prefer; check startup for the model used")
     p.add_argument("--serial", action="append", help="phone USB serial; repeat for more than one phone")
@@ -146,6 +155,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--log-dir", help="companion receipts directory (passed to --log-dir)")
     p.add_argument("--no-start", action="store_true", help="install for next login only")
     a = p.parse_args(argv)
+    if a.backend == MLX.name and a.mlx_python is None and a.mlx_model is None:
+        staged = staged_paths(HERE / "runtime")
+        if staged is not None:
+            a.mlx_python, a.mlx_model = map(str, staged)
+    validate_mlx_arguments(p, a)
 
     if a.action in {"uninstall", "status"} and len(argv if argv is not None else sys.argv[1:]) > 1:
         p.error("uninstall and status do not accept install options")
@@ -170,7 +184,8 @@ def main(argv: list[str] | None = None) -> int:
     args = companion_args(executable(a.python), HERE, port=a.port,
                           model_path=absolute(a.model_path), serial=a.serial,
                           phone_names=a.phone_name,
-                          adb=executable(a.adb), log_dir=absolute(a.log_dir))
+                          adb=executable(a.adb), log_dir=absolute(a.log_dir), backend=a.backend,
+                          mlx_python=executable(a.mlx_python), mlx_model=absolute(a.mlx_model))
     data = plistlib.dumps(build_plist(args, HERE, agent_logs))
     if a.action == "print":
         sys.stdout.write(data.decode())

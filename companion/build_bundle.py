@@ -21,6 +21,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import gpu_link_autosetup as a  # noqa: E402
+from gpu_link_backend import LLAMACPP  # noqa: E402
+from gpu_link_mlx_stage import stage_mlx_runtime  # noqa: E402
 
 
 def stage_adb(system, cache, work, stage):
@@ -41,6 +43,9 @@ def stage_adb(system, cache, work, stage):
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--with-llama", action="store_true")
+    p.add_argument("--with-mlx", action="store_true", help="carry a local MLX venv and model beside the bundle")
+    p.add_argument("--mlx-python", type=Path, help="Python executable in the existing MLX venv")
+    p.add_argument("--mlx-model", type=Path, help="existing local MLX model directory")
     p.add_argument("--no-adb", action="store_true",
                    help="do not pack adb; users install Google's Android SDK Platform-Tools themselves")
     p.add_argument("--noavx-vulkan", type=Path,
@@ -50,6 +55,11 @@ def main(argv=None):
     p.add_argument("--name", default="opos-gpu-link")
     args = p.parse_args(argv)
     system, machine = platform.system(), platform.machine()
+    if args.with_mlx:
+        if system != "Darwin" or machine != "arm64" or not args.mlx_python or not args.mlx_model:
+            p.error("--with-mlx needs Apple silicon, --mlx-python and --mlx-model")
+    elif args.mlx_python or args.mlx_model:
+        p.error("--mlx-python and --mlx-model require --with-mlx")
     work = HERE.parent / "build-work" / f"{system}-{machine}"
     shutil.rmtree(work, ignore_errors=True)
     stage = work / "bundled"
@@ -59,14 +69,13 @@ def main(argv=None):
         print("adb: not bundled (--no-adb)")
     else:
         stage_adb(system, cache, work, stage)
-    if args.with_llama or (system == "Darwin" and machine == "arm64"):
+    manifest = LLAMACPP.packaging_manifest(system, machine)
+    if args.with_llama or (system == "Darwin" and machine == "arm64" and not args.with_mlx):
         gpu = a.detect_gpu()
-        suffix, cudart = a.llama_asset(system, machine, gpu)
-        names = [f"llama-{a.LLAMA_TAG}-bin-{suffix}"] + ([cudart.format(tag=a.LLAMA_TAG)] if cudart else [])
-        for name in names:
+        for name in a.llama_archive_names(system, machine, gpu):
             lp = a.pins.LLAMA[name]
-            arc = a.download(a.GITHUB_RELEASE.format(tag=a.LLAMA_TAG, name=name), cache / name, name, lp["sha256"], lp["size"])
-            a.extract(arc, stage / "llama")
+            arc = a.download(a.GITHUB_RELEASE.format(tag=manifest.version, name=name), cache / name, name, lp["sha256"], lp["size"])
+            a.extract(arc, stage / manifest.runtime)
     pin = a.pins.NOAVX_VULKAN_MACOS_X64
     if pin and system == "Darwin" and machine.lower() in ("x86_64", "amd64"):
         archive = args.noavx_vulkan or cache / pin["name"]
@@ -79,11 +88,11 @@ def main(argv=None):
         print("bundled", pin["name"], pin["sha256"])
     # Windows and Linux: pack pinned CUDA + Vulkan archives (extracted on first start,
     # matching the GPU). Windows CUDA 12.4 is omitted to keep the size from doubling.
-    for name in a.official_bundle_llama_archives(system, machine):
+    for name in manifest.archives if not args.with_mlx or args.with_llama else ():
         lp = a.pins.LLAMA[name]
         dest = stage / "llama-archives"
         dest.mkdir(parents=True, exist_ok=True)
-        arc = a.download(a.GITHUB_RELEASE.format(tag=a.LLAMA_TAG, name=name), cache / name, name, lp["sha256"], lp["size"])
+        arc = a.download(a.GITHUB_RELEASE.format(tag=manifest.version, name=name), cache / name, name, lp["sha256"], lp["size"])
         shutil.copy2(arc, dest / name)
         print("bundled", name, lp["sha256"], lp["size"], "bytes")
     sep = ";" if system == "Windows" else ":"
@@ -104,6 +113,8 @@ def main(argv=None):
            str(HERE / "gpu_link_autosetup.py")]
     subprocess.run(cmd, check=True)
     binary = args.out / f"{system}-{machine}" / (args.name + (".exe" if system == "Windows" else ""))
+    if args.with_mlx:
+        stage_mlx_runtime(args.mlx_python, args.mlx_model, binary.parent / "runtime", replace=True)
     if system == "Darwin":
         subprocess.run(["codesign", "--force", "--sign", "-", str(binary)], check=True)
         print(subprocess.run(["codesign", "-dv", str(binary)], stderr=subprocess.PIPE).stderr.decode())

@@ -34,6 +34,8 @@ from pathlib import Path
 from typing import TypeVar
 
 import gpu_link_discover
+from gpu_link_backend import BACKENDS, LLAMACPP, MLX, add_backend_argument
+from gpu_link_backend import MODEL_REPLY_CAP as MODEL_REPLY_CAP
 from gpu_link_paths import data_dir as _default_data_dir
 from gpu_link_worker import (
     AnswerWorker,
@@ -786,7 +788,7 @@ def _model_server_get(url: str, paths, timeout: float, limit: int):
         connection.close()
 
 
-def model_server_answers(url: str, timeout: float = 1.5) -> bool:
+def model_server_answers(url: str, timeout: float = 1.5, *, backend=LLAMACPP) -> bool:
     """True when the model server replies to a small HTTP request in time.
 
     A stopped or hung server still accepts TCP connections, so listening alone does not
@@ -794,7 +796,7 @@ def model_server_answers(url: str, timeout: float = 1.5) -> bool:
     2xx counts. A 2xx alone does not say which server answered; see
     model_server_identified() for that.
     """
-    return any(200 <= status < 300 for status, _ in _model_server_get(url, ("/health",), timeout, 1024))
+    return backend.answers(lambda paths, limit: _model_server_get(url, paths, timeout, limit))
 
 
 def models_path(path: str) -> str:
@@ -803,85 +805,20 @@ def models_path(path: str) -> str:
     return (path[:-len(suffix)] if path.endswith(suffix) else "/v1") + "/models"
 
 
-MODEL_REPLY_CAP = 65536  # bytes read from /health or the models route for identity
-
-
-def _model_file_names(name: str) -> set[str]:
-    """The lowercase basename and stem (without .gguf) of a model id or file path."""
-    base = re.split(r"[\\/]", name.strip())[-1].lower()
-    return {base, base[:-len(".gguf")] if base.endswith(".gguf") else base} - {""}
-
-
-def model_listed_as(listed, model: str) -> bool:
-    """True when a models-route id/name/model names the configured model.
-
-    The companion's own llama-server runs with --alias set to the lane id, so its id
-    equals model exactly. llama-server started without --alias lists the model file
-    path instead, so a listed path also counts when its basename or stem matches model
-    (or model's own basename or stem when model is a path), case-insensitively.
-    """
-    if not isinstance(listed, str) or not listed.strip():
-        return False
-    if listed == model:
-        return True
-    wanted = _model_file_names(model) | ({model.strip().lower()} if model.strip() else set())
-    return bool(_model_file_names(listed) & wanted)
-
-
-def model_server_identified(url: str, model: str, timeout: float = 1.5, notes=None) -> bool:
-    """True only when the expected model server answers, not merely something on its port.
-
-    /health must return llama.cpp's {"status": "ok"} body and the models route must list
-    model by id (or by name or model in llama.cpp's own "models" list); a listed model
-    file path matches by basename or stem (see model_listed_as). A foreign service on a
-    busy port, or another llama.cpp server with a different model, fails this.
-
-    A reply over MODEL_REPLY_CAP also fails; when notes is a list its reason is appended
-    so the caller can say so instead of failing silently.
-    """
+def model_server_identified(url: str, model: str, timeout: float = 1.5, notes=None, *, backend=LLAMACPP) -> bool:
+    """Check the expected model before clearing a stale server failure."""
     try:
         _, _, parsed = endpoint(url)
     except ToolError:
         return False
-    route = models_path(parsed.path)
-    replies = _model_server_get(url, ("/health", route), timeout, MODEL_REPLY_CAP)
-
-    def decoded(reply, path):
-        status, body = reply
-        if not 200 <= status < 300:
-            return None
-        if len(body) > MODEL_REPLY_CAP:
-            if isinstance(notes, list):
-                notes.append(f"Model server identity not checked: its {path} reply is over "
-                             f"{MODEL_REPLY_CAP // 1024} KiB.")
-            return None
-        try:
-            return json.loads(body)
-        except Exception:  # bad JSON or bytes, or nesting deep enough to raise RecursionError
-            return None
-
-    health = decoded(next(replies, (0, b"")), "/health")
-    if not isinstance(health, dict) or health.get("status") != "ok":
-        replies.close()
-        return False
-    listing = decoded(next(replies, (0, b"")), route)
-    replies.close()
-    if not isinstance(listing, dict):
-        return False
-    for key, fields in (("data", ("id",)), ("models", ("model", "name"))):
-        entries = listing.get(key)
-        if isinstance(entries, list) and any(
-                isinstance(entry, dict) and any(model_listed_as(entry.get(field), model)
-                                                for field in fields)
-                for entry in entries):
-            return True
-    return False
+    return backend.identifies(lambda paths, limit: _model_server_get(url, paths, timeout, limit),
+                              models_path(parsed.path), model, notes)
 
 
 def model_server_preflight(url: str, model: str, cancelled=lambda: False,
                            first_event_timeout: float = 90,
                            completion_timeout: float = 10,
-                           retry_on_timeout: bool = False) -> bool | None:
+                           retry_on_timeout: bool = False, *, backend=LLAMACPP) -> bool | None:
     """Require an exact-model choice finish and SSE DONE from the chat route."""
     host, port, parsed = endpoint(url)
     connection_type = (http.client.HTTPSConnection if parsed.scheme == "https"
@@ -898,7 +835,7 @@ def model_server_preflight(url: str, model: str, cancelled=lambda: False,
     effort = os.environ.get("OPOS_GPU_LINK_REASONING_EFFORT", "none").strip()
     if effort and effort != "default":
         request["reasoning_effort"] = effort
-    payload = json.dumps(request).encode()
+    payload = json.dumps(backend.chat_payload(request)).encode()
     watchdog_stop = threading.Event()
     timed_out = threading.Event()
     watchdog = None
@@ -1001,7 +938,8 @@ class LazyServerSource:
     """Keep a lane warm and responsive while its first SSE preflight loads a model."""
 
     def __init__(self, job, url, model, checked, checked_lock, retry_budget=None,
-                 *, scheduler=None, phone=None):
+                 *, scheduler=None, phone=None, **backend_options):
+        self.backend_options = backend_options
         self.job, self.url, self.model = job, url, model
         self.checked, self.checked_lock = checked, checked_lock
         self.retry_budget = retry_budget
@@ -1033,7 +971,7 @@ class LazyServerSource:
             try:
                 try:
                     result = model_server_preflight(self.url, self.model, cancelled=self.stop.is_set,
-                                                    retry_on_timeout=True)
+                                                    retry_on_timeout=True, **self.backend_options)
                 finally:
                     if ticket is not None:
                         self.scheduler.release(ticket)
@@ -1056,10 +994,11 @@ class LazyServerSource:
         try:
             if self.scheduler is not None:
                 source = ServerSource(self.job, self.url, self.model, self.retry_budget,
-                                      scheduler=self.scheduler, phone=self.phone)
+                                      scheduler=self.scheduler, phone=self.phone, **self.backend_options)
             else:
-                source = (ServerSource(self.job, self.url, self.model, self.retry_budget)
-                          if self.retry_budget is not None else ServerSource(self.job, self.url, self.model))
+                source = (ServerSource(self.job, self.url, self.model, self.retry_budget, **self.backend_options)
+                          if self.retry_budget is not None else
+                          ServerSource(self.job, self.url, self.model, **self.backend_options))
         except (OSError, ValueError, TypeError, ToolError):
             with self.lock:
                 self.error = True
@@ -1224,7 +1163,7 @@ class RuntimeSource:
             self.source.close()
 
 
-def runtime_server_ready(runtime, lane_id, url):
+def runtime_server_ready(runtime, lane_id, url, **options):
     if runtime is not None:
         runtime.resolve_start_failure(lane_id)
         if lane_id in runtime.pending:
@@ -1235,7 +1174,7 @@ def runtime_server_ready(runtime, lane_id, url):
             return False
         if status in {"down", "fallback_failed", "server_failed"}:
             return True
-    return model_server_answers(url)
+    return model_server_answers(url, **options)
 
 
 WORKER_STOP_BUDGET = 6.0   # one shared deadline for the worker and every lane, not 6 s each
@@ -2037,20 +1976,21 @@ class Companion:
         runtime = getattr(self.args, "runtime", None)
         scheduler = getattr(self.args, "scheduler", None)
         phone_name = getattr(self.args, "phone_name", None)
+        backend_options = self._backend_options()
 
         def server_source(job, url, model, budget):
             if scheduler is not None:
                 return ServerSource(job, url, model, budget,
-                                    scheduler=scheduler, phone=self.args.serial)
-            return ServerSource(job, url, model, budget)
+                                    scheduler=scheduler, phone=self.args.serial, **backend_options)
+            return ServerSource(job, url, model, budget, **backend_options)
 
         def lazy_source(job, url, model, budget):
             if scheduler is not None:
                 return LazyServerSource(job, url, model, self.extra_checked,
                                         self.extra_checked_lock, budget,
-                                        scheduler=scheduler, phone=self.args.serial)
+                                        scheduler=scheduler, phone=self.args.serial, **backend_options)
             return LazyServerSource(job, url, model, self.extra_checked,
-                                    self.extra_checked_lock, budget)
+                                    self.extra_checked_lock, budget, **backend_options)
         # Resolve the served model label for every status, including startup,
         # reconnects, a lead-only show, and a later fallback swap.
         def lead_label():
@@ -2072,7 +2012,7 @@ class Companion:
             """Allow a held answer to resume or handle a terminal lane."""
             lane = runtime.lane(self.args.model) if runtime is not None else None
             return runtime_server_ready(runtime, self.args.model,
-                                        lane["url"] if lane is not None else self.args.server)
+                                        lane["url"] if lane is not None else self.args.server, **backend_options)
         extra_models = getattr(self.args, "extra_models", [])
 
         def emit(message):
@@ -2181,7 +2121,7 @@ class Companion:
                             lane = runtime.lane(ident) if runtime is not None else None
                             url = (lane["url"] if lane is not None else
                                    getattr(self.args, "model_servers", {}).get(ident, self.args.server))
-                            return runtime_server_ready(runtime, ident, url)
+                            return runtime_server_ready(runtime, ident, url, **backend_options)
 
                         def lane_run(client=lane_pc, source_factory=factory, server_ready=lane_ready):
                             while not stop.is_set():
@@ -2454,6 +2394,15 @@ class Companion:
         getter = getattr(self.status, "get", None)
         return getter() if callable(getter) else getattr(self.status, "last", None)
 
+    def _identity_model(self):
+        runtime = getattr(self.args, "runtime", None)
+        lane = runtime.lane(self.args.model) if runtime is not None else None
+        return lane.get("listed_model", self.args.model) if lane is not None else self.args.model
+
+    def _backend_options(self):
+        backend = BACKENDS.get(getattr(self.args, "backend", None), LLAMACPP)
+        return {} if backend is LLAMACPP else {"backend": backend}
+
     def _start_preflight(self) -> None:
         self._expire_grant()
         if not self.running or not self.granted:
@@ -2468,6 +2417,7 @@ class Companion:
         self.preflight_identity_mark = None
         self.preflight_identity_notes = []
         held_at_start = self._stale_errors_to_check()
+        backend_options = self._backend_options()
         self.status.set("Checking the model.")
 
         def run():
@@ -2481,7 +2431,7 @@ class Companion:
                     else:
                         try:
                             self.preflight_result = model_server_preflight(
-                                self.args.server, self.args.model, cancelled=cancel.is_set)
+                                self.args.server, self.args.model, cancelled=cancel.is_set, **backend_options)
                         finally:
                             if ticket is not None:
                                 scheduler.release(ticket)
@@ -2499,7 +2449,8 @@ class Companion:
                     self.preflight_identity_mark = self._identity_mark()
                     answered = bool(
                         (held_at_start or self._stale_errors_to_check())
-                        and model_server_identified(self.args.server, self.args.model, notes=notes))
+                        and model_server_identified(self.args.server, self._identity_model(), notes=notes,
+                                                    **backend_options))
             finally:
                 # Always assigned, so an exception in the check cannot leave a stale answer.
                 self.preflight_answered = answered
@@ -3139,6 +3090,7 @@ class MultiCompanion:
 
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0] or None)
+    add_backend_argument(parser)
     parser.add_argument("--serial", action="append",
                         help="authorized USB adb device serial; repeat for more than one phone")
     parser.add_argument("--phone-name", action="append", default=[], metavar="SERIAL=NAME",
@@ -3207,6 +3159,10 @@ def arguments(argv=None):
         explicit_url, port, args.probe_url, args.allow_protected_port,
     ):
         parser.error("protected backend port requires the exact URL in --probe-url and --allow-protected-port")
+    if args.backend == MLX.name and not args.reset_pairing:
+        if explicit_url is None:
+            parser.error("--backend mlx needs --server or --lm-url; use gpu_link_autosetup.py to start MLX")
+        args.model = args.model or MLX.default_model
     args.auto_discover = explicit_url is None
     if args.reset_pairing and len(args.serials) != 1:
         parser.error("--reset-pairing requires exactly one explicit --serial")
