@@ -3521,7 +3521,6 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    @Override
     private boolean isBusy() { return acting || SEND_LANE.busy(); }
 
     private void schedule(long delayMs) {
@@ -9319,7 +9318,7 @@ public final class MainActivity extends Activity {
     private String cardModelName(CharSequence state) {
         for (PaneViews article : paneViews.values()) {
             if (article.state.getText() == state || article.state.getText().toString().contentEquals(state)) {
-                return ModelDisplay.label(article.label);
+                return article.heading.getText().toString();
             }
         }
         return getString(R.string.app_name);
