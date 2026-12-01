@@ -129,6 +129,20 @@ public final class NotebookStoreTest {
         store.upsert(new NotebookStore.Note("9998", "100", 1, "room again",
                 List.of(), List.of()));
         equal(4, store.notes("100").size());
+        Map<String, String> cleanupValues = new HashMap<>();
+        HistoryStore.Store cleanupMemory = new HistoryStore.Store() {
+            public String get(String key) { return cleanupValues.get(key); }
+            public void update(Map<String, String> writes, List<String> removals) {
+                for (String key : removals) cleanupValues.remove(key);
+                cleanupValues.putAll(writes);
+            }
+        };
+        NotebookStore cleanup = new NotebookStore(cleanupMemory);
+        cleanup.upsert(new NotebookStore.Notebook("1", 1, "Inbox"));
+        cleanup.upsert(new NotebookStore.Note("2", "1", 2, "", List.of(), List.of()));
+        cleanup.upsert(new NotebookStore.Note("3", "1", 3, " ", List.of(), List.of()));
+        cleanup.deleteExactEmptyNotes();
+        equal(List.of("3"), cleanup.notes("1").stream().map(note -> note.id).toList());
         System.out.println("NotebookStoreTest: OK");
     }
 

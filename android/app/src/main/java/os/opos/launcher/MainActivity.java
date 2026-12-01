@@ -260,6 +260,7 @@ public final class MainActivity extends Activity {
     private TextView notesTabLabel;
     private FrameLayout notesPageRoot;
     private boolean notesPageEditor;
+    private boolean emptyNoteCleanupComplete;
     private final NoteUndoQueue<NotebookStore.Note> noteUndoQueue = new NoteUndoQueue<>();
     private TextView noteUndoBar;
     private final Runnable commitNoteDelete = this::commitPendingNoteDelete;
@@ -1991,6 +1992,10 @@ public final class MainActivity extends Activity {
 
     private void renderNotebookList() {
         if (notebookStore == null || notebookList == null) return;
+        if (!emptyNoteCleanupComplete) {
+            notebookStore.deleteExactEmptyNotes();
+            emptyNoteCleanupComplete = true;
+        }
         notebookList.removeAllViews();
         notebookHeaderRow.removeAllViews();
         List<NotebookStore.Notebook> books = notebookStore.notebooks();

@@ -138,6 +138,16 @@ final class NotebookStore {
         store.update(writes, Collections.singletonList(NOTE_PREFIX + id));
     }
 
+    /** Removes only the exact-empty placeholders written by the earlier Notes flow. */
+    void deleteExactEmptyNotes() {
+        List<String> removals = new ArrayList<>();
+        for (String id : ids(NOTE_INDEX, MAX_NOTES)) {
+            Note note = note(id);
+            if (note != null && note.text.isEmpty()) removals.add(id);
+        }
+        for (String id : removals) deleteNote(id);
+    }
+
     private Notebook notebook(String id) {
         try {
             DataInputStream input = open(NOTEBOOK_PREFIX + id);
