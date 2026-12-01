@@ -846,10 +846,12 @@ public final class MainActivity extends Activity {
 
     /** On a short inner screen, the input and device band share a row above the answer columns. */
     private void arrangeLandscapeTopRow() {
+        if (frontPageEnabled || deviceBand == null) return;
         LinearLayout root = (LinearLayout) screen;
-        LinearLayout composer = findViewById(R.id.composer);
+        LinearLayout composer = composerView();
+        if (composer == null) return;
         int index = root.indexOfChild(composer);
-        if (frontPageEnabled || index < 0 || deviceBand == null) return;
+        if (index < 0) return;
         root.removeView(composer);
         detach(deviceBand);
         LinearLayout topRow = new LinearLayout(this);
@@ -1071,8 +1073,9 @@ public final class MainActivity extends Activity {
 
     private void reserveCoverActionRow(int rowHeight) {
         if (!coverMode) return;
-        LinearLayout composer = findViewById(R.id.composer);
+        LinearLayout composer = composerView();
         LinearLayout row = findViewById(R.id.input_row);
+        if (composer == null || row == null) return;
         int rowMinimum = Math.max(rowHeight, dp(CoverScreenPolicy.MIN_ACTION_ROW_DP))
                 + row.getPaddingTop() + row.getPaddingBottom();
         row.setMinimumHeight(rowMinimum);
@@ -1086,7 +1089,7 @@ public final class MainActivity extends Activity {
                         compactLayout, keyboardVisible, landscapeLayout));
         boolean largeFontInner = NewspaperLayoutDecision.stackedHeader(
                 getResources().getConfiguration().fontScale, compactLayout, landscapeLayout);
-        LinearLayout composer = findViewById(R.id.composer);
+        LinearLayout composer = composerView();
         LinearLayout row = findViewById(R.id.input_row);
         if (composer != null) {
             composer.setBackgroundColor(themeColor(R.color.newspaper_paper));
@@ -1236,7 +1239,8 @@ public final class MainActivity extends Activity {
                 : CoverLayoutPolicy.mastheadHeightDp(compactLayout, keyboardVisible);
         mastheadBlock.setVisibility(mastheadDp == 0 ? View.GONE : View.VISIBLE);
         applyComposerRowHeight(keyboardVisible);
-        ((LinearLayout) findViewById(R.id.composer)).setPadding(dp(12),
+        LinearLayout composer = composerView();
+        if (composer != null) composer.setPadding(dp(12),
                 keyboardVisible ? 0 : dp(Space.XS), dp(12),
                 keyboardVisible ? 0 : dp(coverMode ? Space.XS : Space.S));
         if (coverMode) reserveCoverActionRow(dp(CoverScreenPolicy.composerRowDp(keyboardVisible)));
@@ -1264,9 +1268,21 @@ public final class MainActivity extends Activity {
     }
 
     private void applyComposerState() {
-        findViewById(R.id.composer).setVisibility(View.VISIBLE);
-        prompt.setVisibility(View.VISIBLE);
-        findViewById(R.id.question_label).setVisibility(View.GONE);
+        ComposerViews views = ComposerViews.of(composerView(), prompt,
+                findViewById(R.id.question_label));
+        LinearLayout composer = composerView();
+        View questionLabel = findViewById(R.id.question_label);
+        if (views.showComposer && composer != null) composer.setVisibility(View.VISIBLE);
+        if (views.showPrompt && prompt != null) prompt.setVisibility(View.VISIBLE);
+        if (views.hideQuestionLabel && questionLabel != null) {
+            questionLabel.setVisibility(View.GONE);
+        }
+    }
+
+    private LinearLayout composerView() {
+        View composer = findViewById(R.id.composer);
+        if (composer == null) composer = findViewById(R.id.front_composer);
+        return composer instanceof LinearLayout ? (LinearLayout) composer : null;
     }
 
     private int dp(int value) {
@@ -1519,7 +1535,8 @@ public final class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        findViewById(R.id.question_label).setVisibility(View.GONE);
+        View questionLabel = findViewById(R.id.question_label);
+        if (questionLabel != null) questionLabel.setVisibility(View.GONE);
         typography.state(phoneState);
         typography.state(gpuState);
         applyPairingTypography();
@@ -9152,7 +9169,7 @@ public final class MainActivity extends Activity {
             prompt.setHintTextColor(themeColor(R.color.you_asked_label));
             prompt.setTextColor(themeColor(R.color.newspaper_ink));
         }
-        LinearLayout composer = findViewById(R.id.composer);
+        LinearLayout composer = composerView();
         LinearLayout row = findViewById(R.id.input_row);
         if (composer != null) composer.setBackgroundColor(themeColor(R.color.newspaper_paper));
         if (row != null) row.setBackgroundColor(themeColor(R.color.newspaper_paper));
@@ -9286,7 +9303,8 @@ public final class MainActivity extends Activity {
         typography.body(error, typography.bodySp());
         typography.retry(retry);
         for (Button laneRetry : laneRetryButtons.values()) typography.retry(laneRetry);
-        typography.kicker(findViewById(R.id.question_label));
+        View questionLabel = findViewById(R.id.question_label);
+        if (questionLabel instanceof TextView) typography.kicker((TextView) questionLabel);
         applyPairingTypography();
         if (deviceBand != null) {
             typography.kicker(devicePhoneKicker);
@@ -9881,12 +9899,14 @@ public final class MainActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT));
             if (frontPageEnabled) {
                 notesDock.setVisibility(View.GONE);
-                LinearLayout composer = findViewById(R.id.composer);
-                composer.setId(R.id.front_composer);
-                detach(composer);
-                bottomDock.addView(composer, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                LinearLayout composer = composerView();
+                if (composer != null) {
+                    composer.setId(R.id.front_composer);
+                    detach(composer);
+                    bottomDock.addView(composer, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT));
+                }
                 frontThumbBar = new ThumbBar(this, palette,
                         getResources().getConfiguration().fontScale,
                         ThumbBarPolicy.Destination.ASK);
