@@ -64,6 +64,18 @@ final class FormFactorLayoutPolicy {
                 Math.max(14, Math.round(16 * scale)), Math.max(0, widthDp - 32), 0, height);
     }
 
+    static CoverScreenPolicy.Mode pageMode(DeviceProfile profile, Result result, int displayId) {
+        if (profile.kind == DeviceProfile.Kind.GENERIC
+                || profile.kind == DeviceProfile.Kind.FLIP6_INNER) {
+            return CoverScreenPolicy.select(profile.widthDp, profile.heightDp, displayId);
+        }
+        return switch (result.layout) {
+            case COVER_LEDGER -> CoverScreenPolicy.Mode.COVER;
+            case CANDYBAR_FRONT_PAGE -> CoverScreenPolicy.Mode.COMPACT;
+            case TWO_PANE -> CoverScreenPolicy.Mode.WIDE;
+        };
+    }
+
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
     }

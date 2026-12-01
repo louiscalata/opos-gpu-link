@@ -723,7 +723,7 @@ public final class MainActivity extends Activity {
         DeviceProfile profile = currentDeviceProfile(config);
         panel = profile.kind;
         formFactor = resolveLayout(profile, config, config.screenHeightDp);
-        layoutMode = currentLayoutMode(config, profile, formFactor);
+        layoutMode = currentLayoutMode(profile, formFactor);
         coverMode = CoverScreenPolicy.cover(layoutMode);
         frontPageEnabled = true;
         setupNewspaper();
@@ -934,18 +934,11 @@ public final class MainActivity extends Activity {
                 Math.max(1, availableHeightDp), config.fontScale);
     }
 
-    private CoverScreenPolicy.Mode currentLayoutMode(Configuration config, DeviceProfile profile,
+    private CoverScreenPolicy.Mode currentLayoutMode(DeviceProfile profile,
                                                      FormFactorLayoutPolicy.Result result) {
-        if (profile.kind != DeviceProfile.Kind.GENERIC) {
-            return switch (result.layout) {
-                case COVER_LEDGER -> CoverScreenPolicy.Mode.COVER;
-                case CANDYBAR_FRONT_PAGE -> CoverScreenPolicy.Mode.COMPACT;
-                case TWO_PANE -> CoverScreenPolicy.Mode.WIDE;
-            };
-        }
         android.view.Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay()
                 : getWindowManager().getDefaultDisplay();
-        return CoverScreenPolicy.select(config.screenWidthDp, config.screenHeightDp,
+        return FormFactorLayoutPolicy.pageMode(profile, result,
                 display == null ? 0 : display.getDisplayId());
     }
 
@@ -988,7 +981,7 @@ public final class MainActivity extends Activity {
         if (recreating) return;
         DeviceProfile profile = currentDeviceProfile(config);
         FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, config.screenHeightDp);
-        if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(config, profile, result))
+        if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(profile, result))
                 || panel != profile.kind) {
             retainedPage = captureRetainedPage();
             if (focusMotion != null) focusMotion.cancel();
