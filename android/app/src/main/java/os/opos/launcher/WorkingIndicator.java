@@ -75,6 +75,10 @@ final class WorkingIndicator {
     static final String STREAMING = "Streaming…";
     static final String THINKING = "Thinking…";
 
+    static boolean preparing(CharSequence stateWords) {
+        return "Loading model".equals(label(stateWords));
+    }
+
     /** True only for the exact live lane labels "Streaming…" and "Thinking…". */
     static boolean working(CharSequence stateWords) {
         String s = label(stateWords);

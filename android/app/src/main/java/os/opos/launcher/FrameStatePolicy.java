@@ -61,6 +61,7 @@ final class FrameStatePolicy {
         switch (state) {
             case DONE: return State.DONE;
             case FAILED: return State.ERROR;
+            case WARMING:
             case WORKING: return State.ANSWERING;
             case PAUSED: return State.PAUSED;
             default: return State.QUEUED;

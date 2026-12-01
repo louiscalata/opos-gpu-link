@@ -15,6 +15,10 @@ public final class LaneFrameStrokeTest {
         equal(1.5f, active.widthDp);
         check(active.animate);
         check(!active.paused);
+        LaneFrameStroke warming = LaneFrameStroke.fromText("Loading model");
+        equal(LaneFrameStroke.Kind.ACTIVE, warming.kind);
+        equal(active.widthDp, warming.widthDp);
+        check(warming.animate);
         LaneFrameStroke paused = LaneFrameStroke.fromText("Streaming…", true, false, 700L);
         equal(LaneFrameStroke.Kind.ACTIVE, paused.kind);
         check(paused.paused && !paused.animate);

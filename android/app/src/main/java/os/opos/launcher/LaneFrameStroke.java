@@ -41,7 +41,7 @@ final class LaneFrameStroke {
             return new LaneFrameStroke(Kind.ACTIVE, UiPalette.WHITE, ACTIVE_WIDTH_DP,
                     true, false, 255);
         }
-        if (WorkingIndicator.working(state)) return new LaneFrameStroke(Kind.ACTIVE,
+        if (WorkingIndicator.working(state) || WorkingIndicator.preparing(state)) return new LaneFrameStroke(Kind.ACTIVE,
                 UiPalette.WHITE, ACTIVE_WIDTH_DP, false, !reducedMotion,
                 reducedMotion ? FrameStatePolicy.ANSWERING_MAX_ALPHA
                         : FrameStatePolicy.breathingAlpha(elapsedMs));

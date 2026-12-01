@@ -93,7 +93,7 @@ final class ScoreboardView extends ViewGroup {
             getChildAt(i).setContentDescription(description);
         }
         hasActiveRows = false;
-        for (ScoreboardLedger.Row row : rows.rows) hasActiveRows |= row.state == ScoreboardLedger.State.WORKING;
+        for (ScoreboardLedger.Row row : rows.rows) hasActiveRows |= FrameStatePolicy.laneState(row.state) == FrameStatePolicy.State.ANSWERING;
         if (hasActiveRows && isShown()) scheduleFrame();
         else frameScheduled = false;
         requestLayout();
@@ -257,7 +257,7 @@ final class ScoreboardView extends ViewGroup {
             long now = android.os.SystemClock.elapsedRealtime();
             if (displayRows != null) for (int i = 0; i < displayRows.rows.size(); i++) {
                 ScoreboardLedger.Row row = displayRows.rows.get(i);
-                if (row.state == ScoreboardLedger.State.WORKING) {
+                if (FrameStatePolicy.laneState(row.state) == FrameStatePolicy.State.ANSWERING) {
                     sharedFrame.setAnimatedAlpha(FrameStatePolicy.breathingAlpha(now));
                     invalidate((int) getPaddingLeft(), (int) rowTops[i],
                             getWidth() - getPaddingRight(), (int) (rowTops[i] + rowHeights[i]));
@@ -271,7 +271,7 @@ final class ScoreboardView extends ViewGroup {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         if (displayRows != null && isShown()) for (ScoreboardLedger.Row row : displayRows.rows) {
-            if (row.state == ScoreboardLedger.State.WORKING) { scheduleFrame(); break; }
+            if (FrameStatePolicy.laneState(row.state) == FrameStatePolicy.State.ANSWERING) { scheduleFrame(); break; }
         }
     }
 

@@ -5398,7 +5398,8 @@ public final class MainActivity extends Activity {
             stateWords = pcWords(R.string.gpu_paused);
         } else if (isGpu && awaitingReplugSnapshot && open(answer)) {
             stateWords = pcWords(R.string.cable_checking);
-        } else if (PaneKeys.pc(paneName) && "Working".equals(projection.lane)) {
+        } else if (PaneKeys.pc(paneName) && "Working".equals(projection.lane)
+                && !"loading".equals(state)) {
             stateWords = getString(R.string.streaming);
         }
         if (extra) {
@@ -5440,11 +5441,11 @@ public final class MainActivity extends Activity {
             return pcWords(AnswerFailureLabel.resource(isGpu, answerText, "garbled"));
         }
         switch (state) {
+            case "loading":
+                return getString(R.string.answer_loading);
             case "queued":
             case "waiting":
-            case "loading":
-                return PaneKeys.extra(pane) ? getString(R.string.waiting_turn)
-                        : getString(R.string.thinking);
+                return getString(R.string.waiting_turn);
             case "answering":
                 return getString(R.string.streaming);
             case "paused":

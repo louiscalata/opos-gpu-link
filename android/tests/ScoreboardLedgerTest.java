@@ -51,6 +51,11 @@ public final class ScoreboardLedgerTest {
         equal("AceInstruct 1.5B, phone, working, 247 words",
                 rows.get(2).accessibilityLabel);
         equal(6, ScoreboardLedger.rows(lanes).size());
+        ScoreboardLedger.Row warming = ScoreboardLedger.rows(Arrays.asList(
+                lane("Warming model", "Loading model", null, 0, "phone"))).get(0);
+        equal(ScoreboardLedger.State.WARMING, warming.state);
+        equal(FrameStatePolicy.State.ANSWERING, FrameStatePolicy.laneState(warming.state));
+        check(warming.accessibilityLabel.contains("preparing model"));
     }
 
     private static NewspaperSummary.Lane lane(String model, String state, Long elapsed,

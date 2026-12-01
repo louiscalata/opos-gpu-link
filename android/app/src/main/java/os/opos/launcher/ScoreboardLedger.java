@@ -9,7 +9,7 @@ import java.util.Locale;
 /** Pure scoreboard rows derived from the current answer snapshot. */
 final class ScoreboardLedger {
     enum State {
-        DONE("Done"), WORKING("Working"), QUEUED("Queued"),
+        DONE("Done"), WORKING("Working"), WARMING("Preparing model"), QUEUED("Queued"),
         PAUSED("Paused"), STOPPED("Stopped"), FAILED("Failed");
 
         final String word;
@@ -110,6 +110,7 @@ final class ScoreboardLedger {
         if (value.startsWith("stopped") || value.startsWith("cancelled")) return State.STOPPED;
         if (value.startsWith("paused") || "paused".equals(lane.timingMarker)) return State.PAUSED;
         if (value.startsWith("queued") || value.startsWith("waiting for its turn")) return State.QUEUED;
+        if (WorkingIndicator.preparing(lane.state)) return State.WARMING;
         if (WorkingIndicator.working(lane.state) || lane.pending) return State.WORKING;
         if (lane.state == null || lane.state.trim().isEmpty()
                 || "—".equals(lane.state.trim())) return State.QUEUED;
@@ -119,7 +120,8 @@ final class ScoreboardLedger {
     private static int rank(State state) {
         switch (state) {
             case DONE: return 0;
-            case WORKING: return 1;
+            case WORKING:
+            case WARMING: return 1;
             case QUEUED: return 2;
             case PAUSED: return 3;
             case STOPPED: return 4;
