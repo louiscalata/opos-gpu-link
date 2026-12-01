@@ -12,10 +12,9 @@ final class InfoDisplayLayoutRow {
 
     private InfoDisplayLayoutRow() {}
 
-    static LinearLayout build(Context context, LayoutChoice selected, int ink, int paper,
-                              int textSizeSp, Listener listener) {
+    static LinearLayout build(Context context, LayoutChoice selected, int ink, int textSizeSp, Listener listener) {
         LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         TextView[] options = new TextView[LayoutChoice.values().length];
@@ -24,14 +23,16 @@ final class InfoDisplayLayoutRow {
         for (LayoutChoice choice : LayoutChoice.values()) {
             TextView option = new TextView(context);
             options[index++] = option;
-            option.setText(choice.label);
+            int description = choice == LayoutChoice.FRONT_PAGE
+                    ? R.string.layout_front_description : R.string.layout_bus_description;
+            option.setContentDescription(choice.label + ". " + context.getString(description));
             option.setTextSize(textSizeSp);
-            option.setGravity(Gravity.CENTER);
+            option.setGravity(Gravity.CENTER_VERTICAL);
             option.setPadding(dp(context, Space.M), dp(context, Space.S),
                     dp(context, Space.M), dp(context, Space.S));
             option.setMinHeight(dp(context, 48));
             option.setMinimumHeight(dp(context, 48));
-            updateOption(option, choice, current[0], ink, paper);
+            updateOption(option, choice, current[0], ink, context);
             option.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             option.setClickable(true);
             option.setFocusable(true);
@@ -47,21 +48,23 @@ final class InfoDisplayLayoutRow {
             option.setOnClickListener(view -> {
                 current[0] = choice;
                 for (int i = 0; i < options.length; i++) {
-                    updateOption(options[i], LayoutChoice.values()[i], current[0], ink, paper);
+                    updateOption(options[i], LayoutChoice.values()[i], current[0], ink, context);
                 }
                 if (listener != null) listener.onLayoutChoice(choice);
             });
-            row.addView(option, new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(option, new LinearLayout.LayoutParams(-1, -2));
         }
         return row;
     }
 
     private static void updateOption(TextView option, LayoutChoice choice,
-                                     LayoutChoice selected, int ink, int paper) {
+                                     LayoutChoice selected, int ink, Context context) {
         boolean active = choice == selected;
-        option.setTextColor(active ? paper : ink);
-        option.setBackgroundColor(active ? ink : paper);
+        int description = choice == LayoutChoice.FRONT_PAGE
+                ? R.string.layout_front_description : R.string.layout_bus_description;
+        option.setText((active ? "◉  " : "○  ") + choice.label + "\n"
+                + context.getString(description));
+        option.setTextColor(ink);
         option.setSelected(active);
     }
 

@@ -58,7 +58,7 @@ final class InfoPageBuilder {
                     label.setAccessibilityHeading(true);
                     container.addView(label);
                     LinearLayout layoutRow = InfoDisplayLayoutRow.build(context, layoutChoice,
-                            ink, paper, typography.bodySp(), listener);
+                            ink, typography.bodySp(), listener);
                     container.addView(layoutRow);
                     continue;
                 }

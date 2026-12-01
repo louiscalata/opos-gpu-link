@@ -43,7 +43,7 @@ public final class LayoutPreferenceTest {
         page.addView(composer, params);
         DisplayLayoutSlot slot = new DisplayLayoutSlot(preference, frontPage, bus);
         LinearLayout choices = InfoDisplayLayoutRow.build(context, preference.get(),
-                0xffffffff, 0xff000000, 16, slot::select);
+                0xffffffff, 16, slot::select);
         View frontChoice = choices.getChildAt(0);
         View busChoice = choices.getChildAt(1);
 
