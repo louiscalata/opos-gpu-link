@@ -9,14 +9,12 @@ import java.util.Locale;
 /** Pure scoreboard rows derived from the current answer snapshot. */
 final class ScoreboardLedger {
     enum State {
-        DONE("✓", "Done"), WORKING("●", "Working"), QUEUED("○", "Queued"),
-        PAUSED("◐", "Paused"), STOPPED("■", "Stopped"), FAILED("✕", "Failed");
+        DONE("Done"), WORKING("Working"), QUEUED("Queued"),
+        PAUSED("Paused"), STOPPED("Stopped"), FAILED("Failed");
 
-        final String glyph;
         final String word;
 
-        State(String glyph, String word) {
-            this.glyph = glyph;
+        State(String word) {
             this.word = word;
         }
     }
@@ -29,7 +27,6 @@ final class ScoreboardLedger {
         final Long elapsedMs;
         final int words;
         final String accessibilityLabel;
-        final String frameDescription;
 
         private Row(String pane, String model, String where, State state,
                     Long elapsedMs, int words) {
@@ -40,9 +37,6 @@ final class ScoreboardLedger {
             this.elapsedMs = elapsedMs;
             this.words = words;
             this.accessibilityLabel = label(model, where, state, elapsedMs, words);
-            this.frameDescription = model + ", " + (state == State.DONE ? "done"
-                    : state == State.FAILED ? "error" : state == State.WORKING
-                    || state == State.PAUSED ? "answering" : "queued");
         }
 
         String elapsedText() {
@@ -54,24 +48,18 @@ final class ScoreboardLedger {
     static final class DisplayRows {
         final List<Row> rows;
         final boolean compact;
-        final boolean showWords;
-        final boolean showColumnHeadings;
-        final int hiddenCount;
+        final boolean stackMetrics;
         final String footer;
 
-        private DisplayRows(List<Row> rows, boolean compact, boolean showWords,
-                            boolean showColumnHeadings,
-                            int hiddenCount, String footer) {
-            this.rows = Collections.unmodifiableList(rows);
+        private DisplayRows(List<Row> rows, boolean compact, boolean stackMetrics, String footer) {
+            this.rows = Collections.unmodifiableList(new ArrayList<>(rows));
             this.compact = compact;
-            this.showWords = showWords;
-            this.showColumnHeadings = showColumnHeadings;
-            this.hiddenCount = hiddenCount;
+            this.stackMetrics = stackMetrics;
             this.footer = footer;
         }
 
-        String allLabel() {
-            return hiddenCount == 0 ? "" : "All " + (rows.size() + hiddenCount);
+        String jumpTarget(int index) {
+            return rows.get(index).pane;
         }
     }
 
@@ -95,30 +83,18 @@ final class ScoreboardLedger {
         return rows;
     }
 
-    static DisplayRows display(List<Row> rows, boolean cover, float fontScale,
-                               boolean expanded) {
-        return display(rows, cover, fontScale, expanded, Integer.MAX_VALUE);
+    static DisplayRows display(List<Row> rows, boolean cover, float fontScale) {
+        return new DisplayRows(rows, cover, !cover && fontScale >= 1.5f,
+                cover ? "" : footer(rows));
     }
 
-    static DisplayRows display(List<Row> rows, boolean cover, float fontScale,
-                               boolean expanded, int maxRows) {
-        List<Row> all = rows == null ? Collections.emptyList() : rows;
-        boolean compact = cover && !expanded;
-        boolean showAll = compact && all.size() > 3;
-        boolean showWords = fontScale < 1.5f;
-        boolean showHeadings = showWords && !cover;
-        int count = Math.min(all.size(), compact ? Math.min(3, all.size()) : all.size());
-        count = Math.min(count, Math.max(0, maxRows));
-        List<Row> visible = new ArrayList<>(all.subList(0, count));
-        return new DisplayRows(visible, compact, showWords, showHeadings,
-                compact && all.size() > count ? all.size() - count : 0, footer(all));
-    }
+    enum RowLayout { INLINE, TIME_ONLY, STACKED }
 
-    static DisplayRows coverLead(List<Row> rows, float fontScale) {
-        List<Row> all = rows == null ? Collections.emptyList() : rows;
-        List<Row> visible = all.isEmpty() ? Collections.emptyList()
-                : new ArrayList<>(all.subList(0, 1));
-        return new DisplayRows(visible, true, fontScale < 1.5f, false, 0, "");
+    static RowLayout rowLayout(DisplayRows display, float width, float name,
+                               float time, float words, float gap) {
+        boolean fits = name + time + words + 2 * gap <= width;
+        if (display.compact) return fits ? RowLayout.INLINE : RowLayout.TIME_ONLY;
+        return display.stackMetrics || !fits ? RowLayout.STACKED : RowLayout.INLINE;
     }
 
     static String footer(List<Row> rows) {

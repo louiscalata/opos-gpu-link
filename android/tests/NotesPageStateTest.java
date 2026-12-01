@@ -7,6 +7,12 @@ public final class NotesPageStateTest {
             throw new AssertionError();
         }
         if (!NotesPageState.persist("x") || NotesPageState.persist("")) throw new AssertionError();
+        if (NotesPageState.inlineIndex(true, 2) != 3
+                || NotesPageState.inlineIndex(true, 0) != 1
+                || NotesPageState.inlineIndex(true, -1) != -1
+                || NotesPageState.inlineIndex(false, 2) != -1) {
+            throw new AssertionError("Cover Notes should follow the scoreboard in the results");
+        }
         NoteIdGenerator ids = new NoteIdGenerator();
         if (ids.next(100L).equals(ids.next(100L))) throw new AssertionError("duplicate ids");
         NoteUndoQueue<String> queue = new NoteUndoQueue<>();

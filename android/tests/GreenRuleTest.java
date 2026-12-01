@@ -22,11 +22,6 @@ public final class GreenRuleTest {
         // MainActivity is Android-only, so host tests inspect the display wiring here.
         String activity = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        String fill = between(activity, "private void fillTimingRows(",
-                "List<TimingRows.Row> rows = TimingRows.parse(timing);");
-        check(fill.contains("timingLeader.setTextColor(parseHex(palette.ink()));"),
-                "fastest line uses ink");
-        check(!fill.contains("palette.ok()"), "fastest line never uses success green");
         check(activity.contains("heatMeter.setTextColor(parseHex(HeatMeter.textColor(status, palette)));")
                         && activity.contains("String chip = HeatMeter.chipColor(status, palette);")
                         && activity.contains("heatMeter.setBackgroundColor(chip == null ? Color.TRANSPARENT : parseHex(chip));"),

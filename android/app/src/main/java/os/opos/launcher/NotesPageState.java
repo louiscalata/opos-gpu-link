@@ -7,5 +7,9 @@ final class NotesPageState {
     static View open() { return View.LIST; }
     static View edit() { return View.EDITOR; }
     static View back(View current) { return current == View.EDITOR ? View.LIST : View.CLOSED; }
+    static int inlineIndex(boolean cover, int scoreboardIndex) {
+        return cover && scoreboardIndex >= 0 ? scoreboardIndex + 1 : -1;
+    }
+
     static boolean persist(String text) { return text != null && !text.isEmpty(); }
 }

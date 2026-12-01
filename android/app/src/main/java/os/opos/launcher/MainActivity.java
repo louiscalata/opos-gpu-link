@@ -122,7 +122,6 @@ import os.opos.launcher.SettingsPcState.Connection;
 /** Native models screen. The phone-local OPOS service owns answers, trust and link state. */
 public final class MainActivity extends Activity {
     private static final long LINK_STATUS_HOLD_MS = 3500;
-    private static final int TIMING_CARD_MIN_DP = 96;
     private static final int BACK_ISSUE_TIMING_MIN_DP = 140;
     private static final int BACK_ISSUE_ARCHIVE_MIN_DP = 200;
     private static final int BACK_ISSUE_SUMMARY_MIN_DP = 100;
@@ -133,7 +132,6 @@ public final class MainActivity extends Activity {
     private static final int COLLAPSED_MASTHEAD_SP = 20;
     // Elapsed time is the card's display number, kept large for a quick comparison.
     private static final int ELAPSED_DISPLAY_SP = 28;
-    private static final String TIMING_CARD_KEY = "timing";
     private static final String PREF_UNRESOLVED_ASK = "ask_post_unresolved";
     private static final String PREF_UNRESOLVED_ASK_AT = "ask_post_unresolved_at";
     private static final String PREF_ASK_BASELINE = "ask_post_baseline";
@@ -166,7 +164,6 @@ public final class MainActivity extends Activity {
     private final Runnable coverResultsCheck = this::ensureCoverResultsArea;
     private final Map<String, Long> answerStarts = new HashMap<>();
     private final Map<TextView, String> pcLabelledViews = new java.util.WeakHashMap<>();
-    private final Map<TextView, SummaryPaintPolicy.Paint> summaryPaints = new java.util.WeakHashMap<>();
     private Typography typography;
     private UiSettings uiSettings;
     private UiPalette palette = new UiPalette(UiPalette.Theme.DARK);
@@ -175,7 +172,6 @@ public final class MainActivity extends Activity {
     private Runnable pendingNotesDrag;
     private float notesDragDownX, notesDragDownY;
     private boolean notesDragActive;
-    private TextView coverNotesDropTarget;
     private String suppressArticleClick;
     private final Map<String, Long> answerDurations = new HashMap<>();
     private final Map<String, Long> answerFinishedAt = new HashMap<>();
@@ -223,10 +219,10 @@ public final class MainActivity extends Activity {
     };
 
     private View screen, pairing, pairingClosed;
-    private ScrollView resultsScroll, summaryScroll;
+    private ScrollView resultsScroll;
     private final Runnable settleDeviceBand = this::clearDeviceBand;
     private final PageScrollAnchor.Reader pageReader = new PageScrollAnchor.Reader();
-    private LinearLayout header, answers, leftColumn, rightColumn, summaryCard, summaryRow,
+    private LinearLayout header, answers, leftColumn, rightColumn,
             noSelectionCard;
     private TextView noSelectionMessage;
     private Button noSelectionButton;
@@ -235,10 +231,9 @@ public final class MainActivity extends Activity {
     private int expandedMastheadHeightPx;
     private LinearLayout columns;
     private LinearLayout resultsContent;
-    private LinearLayout timingCard, notesCard, notesDock, notesTabRow, notesTab, bottomDock;
+    private LinearLayout notesCard, notesDock, notesTabRow, notesTab, bottomDock;
     private List<NewspaperSummary.Lane> timingLanes;
     /** Race headline under the rows of the timing card ("Fastest: MacBook · 28.4 s"). */
-    private TextView timingLeader;
     /** One animator draws every on-screen live line; text is never reset on a frame. */
     private ValueAnimator workingAnimator;
     private final ArrayList<PaneViews> animatedWorking = new ArrayList<>();
@@ -262,6 +257,7 @@ public final class MainActivity extends Activity {
     private int heatStatus = -1;
     private TextView notesTabLabel;
     private FrameLayout notesPageRoot;
+    private int coverNotesReturnY;
     private LinearLayout notesPageHeader;
     private TextView notesSavedStatus;
     private boolean notesPageEditor;
@@ -283,12 +279,9 @@ public final class MainActivity extends Activity {
     private long rewritePanelSourceRevision;
     private TextView rewriteProgressLine;
     private NotesSheet.State notesSheetState = NotesSheet.State.COLLAPSED;
-    private boolean summaryExpanded;
     private boolean frontPageEnabled;
-    private boolean scoreboardExpanded;
     private OneLineMasthead frontMasthead;
     private TextView foldStatus;
-    private LinearLayout foldLedger;
     private LinearLayout foldSpine;
     private View foldGutter;
     private String readingLane = "";
@@ -299,13 +292,10 @@ public final class MainActivity extends Activity {
     private FormFactorLayoutPolicy.Result formFactor;
     private TextView frontDateline;
     private ScoreboardView frontScoreboard;
-    private List<ScoreboardLedger.Row> frontScoreboardRows = Collections.emptyList();
     private String coverExcerptPane = "";
     private ThumbBar frontThumbBar;
     /** The full report; the dock shows it as rows fitted to its width. */
-    private String summaryReport = "";
     /** Dock rows below the whole lines shown, counted in the heading. */
-    private int summaryHiddenLines;
     private ValueAnimator notesSheetAnimator;
     private Choreographer.FrameCallback notesSpringCallback;
     private float notesSpringPos;
@@ -314,7 +304,6 @@ public final class MainActivity extends Activity {
     private long notesSpringLastFrameNs;
     private int insetLeft, insetTop, insetRight, insetBottom;
     private boolean notesSheetDragging;
-    private boolean movingNotesDock;
     private boolean notesConfirming;
     private float notesSheetDownY;
     private int notesSheetStartHeight;
@@ -335,9 +324,9 @@ public final class MainActivity extends Activity {
     private final PairingFailure pairingFailure = new PairingFailure();
     private int lastPairingProblem;
     private TextView phoneState, phoneAnswer, gpuHeading, gpuState, gpuAnswer;
-    private LinearLayout timingRows;
-    private TextView timingKicker, timingCount, timingProvenance, timingText,
-            summaryHeading, summaryText,
+    private String historyTiming = "";
+    private String historyElapsed = "—";
+    private TextView
             expandedState, expandedWorkingCount, expandedAnswer,
             expandedStatus, expandedTitle, expandedByline;
     private final WorkingSpans expandedWorkingSpans = new WorkingSpans();
@@ -389,8 +378,7 @@ public final class MainActivity extends Activity {
     private JSONObject snapshot;
     private Dialog infoDialog;
     private Connection infoPcConnection = Connection.UNKNOWN;
-    private Dialog modelSelectionDialog, historyDialog, backIssueDialog, summaryDialog;
-    private TextView fullSummaryText;
+    private Dialog modelSelectionDialog, historyDialog, backIssueDialog;
     private Dialog quitProgressDialog;
     private final List<Dialog> openAlerts = new ArrayList<>();
     private PageScrollAnchor.Restore pageRestore;
@@ -461,14 +449,10 @@ public final class MainActivity extends Activity {
     private CoverScreenPolicy.Mode layoutMode = CoverScreenPolicy.Mode.FULL;
     private boolean coverMode;
     private boolean coverCompactMasthead;
-    private int coverPinnedSummaryPx = -1;
     private Button pendingCoverRetryReveal;
     private int pendingCoverRetryScrollY;
     private String coverCancelledAnswerId = "";
-    private boolean coverRetryFitsAboveDock;
-    private boolean dockFocusRestorePending;
     private boolean coverDockFitDirty;
-    private int dockFocusRestoreVersion;
     private List<String> coverShown = new ArrayList<>();
     /** Lane cards mounted by the last arrangeArticles(): the cover's pick or the inner page. */
     private final List<String> mountedPanes = new ArrayList<>();
@@ -810,15 +794,9 @@ public final class MainActivity extends Activity {
                 boolean imeVisible = windowInsets.isVisible(WindowInsets.Type.ime());
                 pageImeVisible = imeVisible;
                 applyDockVisibility();
-                boolean collapseSummary = landscapeLayout && imeVisible && summaryExpanded;
-                if (collapseSummary) {
-                    summaryExpanded = false;
-                    pinSummaryBar();
-                } else {
-                    applyScreenBottomReserve();
-                }
+                applyScreenBottomReserve();
                 if (landscapeLayout && notesSheetState != NotesSheet.State.COLLAPSED
-                        && (collapseSummary || insetBottom != previousInsetBottom)) {
+                        && insetBottom != previousInsetBottom) {
                     setNotesSheetState(notesSheetState, false);
                 }
                 // The focused editor floats above the page; the page keeps its resting layout.
@@ -1014,7 +992,7 @@ public final class MainActivity extends Activity {
         screen.getViewTreeObserver().addOnGlobalLayoutListener(this::applyCoverSpacePolicy);
     }
 
-    /** The pinned Notes and Summary dock must not squeeze Ask or Reconnect on the cover. */
+    /** Fit cover chrome around the results and reconnect action. */
     private void applyCoverSpacePolicy() {
         if (!coverMode || screen.getHeight() <= 0) return;
         if (coverDockFitDirty && screen.isLayoutRequested()) return;
@@ -1073,8 +1051,7 @@ public final class MainActivity extends Activity {
             screen.requestLayout();
             return;
         }
-        int dockChrome = compactImeVisible || coverCompactMasthead ? essential : fullChrome;
-        updateCoverDock(available, dockChrome, laneMin, retryHeight);
+        coverDockFitDirty = false;
         int chromeAvailable = retryVisible ? available - collapsedDockReserve()
                 : screen.getHeight() - screen.getPaddingTop() - screen.getPaddingBottom();
         CoverScreenPolicy.Chrome chrome = CoverScreenPolicy.chromeForSpace(
@@ -1090,7 +1067,6 @@ public final class MainActivity extends Activity {
         if (retry == null || screen.isLayoutRequested() || resultsScroll.getHeight() <= 0
                 || resultsScroll.isLayoutRequested() || retry.isLayoutRequested()
                 || retry.getHeight() <= 0) return;
-        if (dockFocusRestorePending) return;
         if (resultsScroll.getScrollY() != pendingCoverRetryScrollY) {
             pendingCoverRetryReveal = null;
             return;
@@ -1115,7 +1091,7 @@ public final class MainActivity extends Activity {
                         + article.answer.getTotalPaddingTop() + article.answer.getLineHeight());
             }
             int viewportHeight = resultsScroll.getHeight();
-            if (bottomDock != null && bottomDock.isShown() && !coverDockInResults()) {
+            if (bottomDock != null && bottomDock.isShown()) {
                 // Closing the sheet schedules a new layout. Keep the reveal through the animation.
                 if (notesSheetState != NotesSheet.State.COLLAPSED
                         || currentNotesSheetHeight() > notesCollapsedH()) return;
@@ -1135,7 +1111,7 @@ public final class MainActivity extends Activity {
             pendingCoverRetryScrollY = scrollTop;
             if (!CoverScreenPolicy.keepRetryRevealPending(
                     scrollTop <= retryTop && retryBottom <= scrollTop + viewportHeight,
-                    scrollTop != oldScrollTop, dockFocusRestorePending)) {
+                    scrollTop != oldScrollTop, false)) {
                 pendingCoverRetryReveal = null;
             }
             return;
@@ -1262,7 +1238,6 @@ public final class MainActivity extends Activity {
 
     private boolean coverUserBusy() {
         if (articleDialog != null && articleDialog.isShowing()) return true;
-        if (summaryDialog != null && summaryDialog.isShowing()) return true;
         boolean touching = false;
         for (PaneViews article : paneViews.values()) touching |= article.touching;
         long now = SystemClock.uptimeMillis();
@@ -1317,7 +1292,6 @@ public final class MainActivity extends Activity {
         answers.addView(coverMore, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         updateCoverMore();
-        pinSummaryBar();
     }
 
     private void setCompactKeyboardMode(boolean keyboardVisible) {
@@ -1386,9 +1360,7 @@ public final class MainActivity extends Activity {
     private void applySmoothGrowth() {
         enableSmoothGrowth(answers);
         for (PaneViews pane : paneViews.values()) enableSmoothGrowth(pane.card);
-        if (timingCard != null) enableSmoothGrowth(timingCard);
         if (notesCard != null) enableSmoothGrowth(notesCard);
-        if (summaryCard != null) enableSmoothGrowth(summaryCard);
     }
 
     private void enableSmoothGrowth(ViewGroup group) {
@@ -1424,6 +1396,7 @@ public final class MainActivity extends Activity {
         final ScrollView bodyScroll;
         final NewspaperLayoutDecision.FollowTail follow =
                 new NewspaperLayoutDecision.FollowTail();
+        String modelLabel = "";
         String renderedAnswerId = "";
         String rawAnswer = "";
         int words;
@@ -1692,29 +1665,6 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         chooseModelParams.topMargin = dp(8);
         noSelectionCard.addView(noSelectionButton, chooseModelParams);
-        timingCard = box();
-        timingKicker = labelText(getString(R.string.timing_label));
-        timingCard.addView(timingKicker);
-        timingCount = elapsedText(getString(R.string.timing_initial_time));
-        timingCard.addView(timingCount);
-        timingProvenance = stateText("");
-        typography.tabular(timingProvenance);
-        timingCard.addView(timingProvenance);
-        // timingText keeps the plain text for History; timingRows is what the card shows.
-        timingText = stateText("");
-        timingText.setVisibility(View.GONE);
-        timingCard.addView(timingText);
-        timingRows = new LinearLayout(this);
-        timingRows.setOrientation(LinearLayout.VERTICAL);
-        timingRows.setPadding(0, dp(Space.S), 0, 0);
-        timingCard.addView(timingRows, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        timingLeader = headingText("");
-        typography.tabular(timingLeader);
-        timingLeader.setPadding(0, dp(Space.S), 0, 0);
-        timingLeader.setVisibility(View.GONE);
-        timingCard.addView(timingLeader);
-        setTimingRows(pcWords(R.string.timing_waiting));
         notesCard = box();
         notes = new LinedNotesEditText(this);
         notes.setId(R.id.notes_editor);
@@ -1808,56 +1758,6 @@ public final class MainActivity extends Activity {
         renderNotebookList();
         notesCard.setOnDragListener(notesTargetListener());
         applyNotesCompact();
-        summaryCard = box();
-        summaryHeading = headingText(getString(R.string.summary_label));
-        summaryCard.addView(summaryHeading);
-        summaryReport = getString(R.string.summary_empty);
-        summaryText = bodyText(summaryReport);
-        summaryScroll = new ScrollView(this) {
-            @Override
-            public boolean dispatchTouchEvent(MotionEvent event) {
-                if (event.getActionMasked() == MotionEvent.ACTION_DOWN
-                        && (canScrollVertically(1) || canScrollVertically(-1))) {
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                }
-                return super.dispatchTouchEvent(event);
-            }
-
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                Layout layout = summaryText.getLayout();
-                if (layout == null) return;
-                int pad = getPaddingTop() + getPaddingBottom();
-                int budget = summaryCapPx() - summaryCard.getPaddingTop()
-                        - summaryCard.getPaddingBottom() - pad;
-                for (int i = 0; i < summaryCard.indexOfChild(this); i++) {
-                    View above = summaryCard.getChildAt(i);
-                    if (above.getVisibility() != GONE) budget -= above.getMeasuredHeight();
-                }
-                int[] lineBottoms = summaryLineBottoms(layout);
-                int textPx = summaryText.getMeasuredHeight();
-                int shown = NotesSheet.summaryVisibleLines(textPx, lineBottoms, budget);
-                setMeasuredDimension(getMeasuredWidth(), pad
-                        + (shown == lineBottoms.length ? textPx : lineBottoms[shown - 1]));
-                countSummaryLinesBelow(lineBottoms, getScrollY() + getMeasuredHeight() - pad);
-            }
-        };
-        summaryScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
-            Layout layout = summaryText.getLayout();
-            if (layout == null) return;
-            countSummaryLinesBelow(summaryLineBottoms(layout), y + view.getHeight()
-                    - view.getPaddingTop() - view.getPaddingBottom());
-        });
-        summaryText.addOnLayoutChangeListener((view, left, top, right, bottom,
-                oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (right - left != oldRight - oldLeft) view.post(this::fitSummaryRows);
-        });
-        summaryScroll.setVerticalScrollBarEnabled(true);
-        summaryScroll.addView(summaryText, new ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        summaryCard.addView(summaryScroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         resultsScroll.post(() -> {
             revealVisible(true);
             initialRevealDone = true;
@@ -1889,35 +1789,35 @@ public final class MainActivity extends Activity {
         int index = parent.indexOfChild(deviceBand);
         parent.removeView(deviceBand);
         refreshFrontPageDeviceBand(ComputerWords.title(ComputerWords.current()), parent, index);
-        if (foldFrontPage()) {
-            setupFoldLedger();
-            return;
-        }
         frontScoreboard = new ScoreboardView(this, typography.textRegular,
                 typography.jetbrainsMonoMedium, themeColor(R.color.newspaper_ink),
                 themeColor(R.color.newspaper_ok),
                 themeColor(R.color.newspaper_error));
         frontScoreboard.setReducedMotion(reduceMotionEnabled);
         frontScoreboard.setId(R.id.scoreboard);
-        frontScoreboard.setContentDescription("Scoreboard");
-        frontScoreboard.setRowClickListener(row -> {
+        frontScoreboard.setAccessibilityPaneTitle(getString(R.string.scoreboard_title));
+        frontScoreboard.setRowClickListener(pane -> {
+            if (!displayableFoldAnswer(pane)) return;
             if (coverMode) {
-                coverExcerptPane = row.pane;
+                coverExcerptPane = pane;
                 updateCoverExcerpt();
-            } else scrollToPane(row.pane);
-        });
-        frontScoreboard.setExpandListener(() -> {
-            scoreboardExpanded = true;
-            if (coverMode) frontScoreboard.setRows(ScoreboardLedger.display(frontScoreboardRows,
-                    true, getResources().getConfiguration().fontScale, true));
-            else updateSummary();
+            } else {
+                if (foldFrontPage() && !foldSplit()) {
+                    readingLane = pane;
+                    updateFrontPageScoreboard(timingLanes);
+                }
+                scrollToPane(pane);
+            }
         });
         frontScoreboard.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+        if (foldFrontPage()) {
+            setupFoldLedger();
+            return;
+        }
         ViewGroup scoreParent = (ViewGroup) deviceBand.getParent();
         int scoreIndex = scoreParent.indexOfChild(deviceBand) + 1;
         scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
     }
 
     private void refreshFrontPageMasthead() {
@@ -1995,9 +1895,6 @@ public final class MainActivity extends Activity {
     }
 
     private void setupFoldLedger() {
-        foldLedger = new LinearLayout(this);
-        foldLedger.setId(R.id.scoreboard);
-        foldLedger.setOrientation(LinearLayout.VERTICAL);
         if (foldSplit()) {
             LinearLayout split = new LinearLayout(this);
             split.setOrientation(LinearLayout.HORIZONTAL);
@@ -2011,7 +1908,7 @@ public final class MainActivity extends Activity {
             detach(question);
             detach(answers);
             foldSpine.addView(deviceBand);
-            foldSpine.addView(foldLedger);
+            foldSpine.addView(frontScoreboard);
             reading.addView(question);
             reading.addView(answers);
             int gutter = dp(formFactor.foldGutterDp);
@@ -2025,7 +1922,7 @@ public final class MainActivity extends Activity {
             split.addView(reading, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             resultsContent.addView(split, 0);
         } else {
-            resultsContent.addView(foldLedger, resultsContent.indexOfChild(deviceBand) + 1);
+            resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(deviceBand) + 1);
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -2036,7 +1933,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshFoldLayout() {
-        if (recreating || foldLedger == null) return;
+        if (recreating || frontScoreboard == null) return;
         Configuration config = getResources().getConfiguration();
         DeviceProfile profile = currentDeviceProfile(config);
         int height = resultsScroll.getHeight();
@@ -2063,7 +1960,6 @@ public final class MainActivity extends Activity {
                 setFoldWidth(foldGutter, gutter, 0);
             }
         }
-        renderFoldLedger();
     }
 
     private void setFoldWidth(View view, int width, int endPadding) {
@@ -2075,53 +1971,12 @@ public final class MainActivity extends Activity {
         if (view.getPaddingRight() != endPadding) view.setPadding(0, 0, endPadding, 0);
     }
 
-    private void renderFoldLedger() {
-        int count = scoreboardExpanded ? frontScoreboardRows.size()
-                : Math.min(formFactor.rowBudget, frontScoreboardRows.size());
-        int total = count + (count < frontScoreboardRows.size() ? 1 : 0);
-        int children = Math.max(1, total);
-        while (foldLedger.getChildCount() > children) foldLedger.removeViewAt(children);
-        while (foldLedger.getChildCount() < children) {
-            TextView item = bodyText("");
-            item.setMinHeight(dp(48));
-            item.setGravity(Gravity.CENTER_VERTICAL);
-            foldLedger.addView(item);
-        }
-        for (int i = 0; i < children; i++) {
-            TextView item = (TextView) foldLedger.getChildAt(i);
-            ScoreboardLedger.Row row = i < count ? frontScoreboardRows.get(i) : null;
-            boolean more = i < total && row == null;
-            String label = row != null ? getString(R.string.fold_ledger_row,
-                    row.model, row.state.word, row.elapsedText()) : more
-                    ? getString(R.string.fold_ledger_all, frontScoreboardRows.size())
-                    : getString(R.string.fold_ledger_empty);
-            setIfChanged(item, label);
-            item.setTextColor(themeColor(R.color.newspaper_ink));
-            item.setSelected(row != null && row.pane.equals(readingLane));
-            item.setOnClickListener(row != null ? view -> {
-                readingLane = row.pane;
-                updateFrontPageScoreboard(timingLanes);
-                scrollToPane(readingLane);
-            } : more ? view -> {
-                scoreboardExpanded = true;
-                renderFoldLedger();
-            } : null);
-            item.setClickable(row != null || more);
-            item.setFocusable(row != null || more);
-        }
-    }
-
     private void updateFrontPageScoreboard(List<NewspaperSummary.Lane> lanes) {
-        if (frontScoreboard == null && foldLedger == null) return;
+        if (frontScoreboard == null) return;
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
-        frontScoreboardRows = rows;
         float fontScale = getResources().getConfiguration().fontScale;
-        boolean compact = (coverMode || fontScale >= 1.5f) && !scoreboardExpanded;
-        if (frontScoreboard != null) {
-            frontScoreboard.setRows(coverMode ? ScoreboardLedger.coverLead(rows, fontScale)
-                    : ScoreboardLedger.display(rows, compact, fontScale, scoreboardExpanded));
-            frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
-        }
+        frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode, fontScale));
+        frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
         boolean singleAnswer = foldFrontPage() && !foldSplit();
         String visibleLane = readingLane;
         if (singleAnswer) {
@@ -2135,7 +1990,6 @@ public final class MainActivity extends Activity {
                 }
             }
         }
-        if (foldLedger != null) renderFoldLedger();
         if (coverMode) {
             boolean hasAnswer = false;
             for (ScoreboardLedger.Row row : rows) {
@@ -2146,8 +2000,6 @@ public final class MainActivity extends Activity {
                 }
             }
             if (question != null) question.setVisibility(hasAnswer ? View.GONE : View.VISIBLE);
-            if (hasAnswer && !rows.isEmpty() && !foldRestored) coverExcerptPane = rows.get(0).pane;
-            frontScoreboard.post(this::fitCoverScoreboard);
         }
         for (PaneViews article : paneViews.values()) {
             ScoreboardLedger.Row row = null;
@@ -2199,30 +2051,14 @@ public final class MainActivity extends Activity {
         return Math.round(formFactor.bodyTextSp / Math.max(0.8f, Math.min(fontScale, 1.5f)));
     }
 
-    private void fitCoverScoreboard() {
-        if (!coverMode || frontScoreboard == null || frontScoreboard.getParent() == null) return;
-        frontScoreboard.setVisibility(View.VISIBLE);
-        frontScoreboard.requestLayout();
-        frontScoreboard.post(() -> {
-            frontScoreboard.setRows(ScoreboardLedger.coverLead(frontScoreboardRows,
-                    getResources().getConfiguration().fontScale));
-            frontScoreboard.setVisibility(View.VISIBLE);
-            updateCoverExcerpt();
-            if (!frontScoreboardRows.isEmpty()) {
-                resultsScroll.post(() -> resultsScroll.scrollTo(0,
-                        Math.max(0, frontScoreboard.getTop() - dp(24))));
-            }
-        });
-    }
-
     private void updateCoverExcerpt() {
         if (!coverMode || paneViews.isEmpty()) return;
         PaneViews selected = paneViews.get(coverExcerptPane);
-        if (selected == null || selected.card.getVisibility() != View.VISIBLE) {
+        if (selected == null || !displayableFoldAnswer(selected.pane)) {
             selected = null;
             for (String pane : paneOrder) {
                 PaneViews candidate = paneViews.get(pane);
-                if (candidate != null && candidate.card.getVisibility() == View.VISIBLE) {
+                if (candidate != null && displayableFoldAnswer(candidate.pane)) {
                     selected = candidate;
                     coverExcerptPane = pane;
                     break;
@@ -3344,7 +3180,7 @@ public final class MainActivity extends Activity {
     }
 
     private void arrangeArticles() {
-        if (answers == null || timingCard == null) return;
+        if (answers == null) return;
         answers.removeAllViews();
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
@@ -3363,16 +3199,9 @@ public final class MainActivity extends Activity {
                 putWrapCard(answers, pane.card, LaneCardLayout.MIN_LANE_DP,
                         LaneCardLayout.gapDp(i));
             }
-            if (!frontPageEnabled) {
-                putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, LaneCardLayout.CARD_GAP_DP);
-            }
-            pinSummaryBar();
         } else {
             // Phone answers stay left; computer answers stay right. The primary
             // computer answer leads its column.
-            if (!frontPageEnabled && !landscapeLayout) {
-                putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, 0);
-            }
             List<String> ordered = orderedDevicePanes();
             mountedPanes.clear();
             mountedPanes.addAll(ordered);
@@ -3402,10 +3231,6 @@ public final class MainActivity extends Activity {
                             target.getChildCount() == 0 ? 0 : LaneCardLayout.CARD_GAP_DP);
                 }
             }
-            if (landscapeLayout && !frontPageEnabled) {
-                putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, LaneCardLayout.CARD_GAP_DP);
-            }
-            pinSummaryBar();
         }
         updateNoSelectionCard();
         resultsScroll.post(() -> {
@@ -3856,7 +3681,6 @@ public final class MainActivity extends Activity {
         if (modelSelectionDialog != null) modelSelectionDialog.dismiss();
         if (historyDialog != null) historyDialog.dismiss();
         if (backIssueDialog != null) backIssueDialog.dismiss();
-        if (summaryDialog != null) summaryDialog.dismiss();
         if (settingsDialog != null) settingsDialog.dismiss();
         for (Dialog alert : openAlerts) alert.dismiss();
         openAlerts.clear();
@@ -4471,7 +4295,8 @@ public final class MainActivity extends Activity {
     private void nameGpuLane(PaneViews view, JSONObject gpu) {
         if (view == null) return;
         String model = leadReportedModel(gpu);
-        setIfChanged(view.heading, leadTitle(gpu));
+        view.modelLabel = leadTitle(gpu);
+        setIfChanged(view.heading, view.modelLabel);
         setIfChanged(view.byline, LeadModelByline.text(leadComputer(gpu), model,
                 pcWords(R.string.pc)));
     }
@@ -4495,7 +4320,8 @@ public final class MainActivity extends Activity {
                 textField(model, "maker"), answered),
                 namedModel);
         String where = PaneKeys.shownWhere(pane, textField(model, "where"));
-        setIfChanged(view.heading, label);
+        view.modelLabel = label;
+        setIfChanged(view.heading, view.modelLabel);
         setIfChanged(view.byline, ModelMaker.details("", maker, where));
     }
 
@@ -4509,8 +4335,9 @@ public final class MainActivity extends Activity {
         // that answer's, so fall back to the place alone rather than show a stale model.
         String where = phone == null || phone.isNull("where") ? "" : phone.optString("where", "");
         boolean shown = answer != null && answerShown("phone", answer);
-        setIfChanged(view.heading, PhoneByline.titleForCard(reported, answered,
-                answer != null, shown, getString(R.string.phone_heading)));
+        view.modelLabel = PhoneByline.titleForCard(reported, answered,
+                answer != null, shown, getString(R.string.phone_heading));
+        setIfChanged(view.heading, view.modelLabel);
         setIfChanged(view.byline, PhoneByline.forCard(reported, answered, answer != null,
                 shown, PaneKeys.shownWhere("phone", where)));
     }
@@ -5109,7 +4936,6 @@ public final class MainActivity extends Activity {
                 cards.add(article.card);
             }
         }
-        if (timingCard != null && timingCard.getParent() != null) cards.add(timingCard);
         cards.sort((left, right) -> Integer.compare(yInScrollContent(left), yInScrollContent(right)));
         return cards;
     }
@@ -5118,12 +4944,12 @@ public final class MainActivity extends Activity {
         for (Map.Entry<String, PaneViews> entry : paneViews.entrySet()) {
             if (entry.getValue().card == card) return entry.getKey();
         }
-        return card == timingCard ? TIMING_CARD_KEY : null;
+        return null;
     }
 
     private View pageCard(String key) {
         PaneViews article = paneViews.get(key);
-        return article != null ? article.card : TIMING_CARD_KEY.equals(key) ? timingCard : null;
+        return article == null ? null : article.card;
     }
 
     private PageScrollAnchor.Position capturePageAnchor() {
@@ -5142,8 +4968,7 @@ public final class MainActivity extends Activity {
 
     private boolean allowPageAnchorRestore() {
         return CoverScreenPolicy.allowPageAnchorRestore(
-                coverMode, !coverCancelledAnswerId.isEmpty(),
-                coverDockInResults() && findDockAccessibilityFocus(bottomDock) != null);
+                coverMode, !coverCancelledAnswerId.isEmpty(), false);
     }
 
     private void restoreAfterLayout(PageScrollAnchor.Position anchor) {
@@ -5232,11 +5057,10 @@ public final class MainActivity extends Activity {
             setLiveSpeed(article, "");
             updateExpanded(article);
         }
-        setSummaryReport("");
-        setTimingRows("");
-        setIfChanged(timingCount, "—");
-        setIfChanged(timingProvenance, "");
-        updateFrontPageScoreboard(Collections.emptyList());
+        historyTiming = "";
+        historyElapsed = "—";
+        timingLanes = Collections.emptyList();
+        updateFrontPageScoreboard(timingLanes);
     }
 
     /**
@@ -5446,13 +5270,12 @@ public final class MainActivity extends Activity {
     private void updateSummary() {
         List<NewspaperSummary.Lane> lanes = new ArrayList<>();
         boolean allClosed = !latestRequestedPanes.isEmpty();
-        boolean anyInterrupted = false;
         for (String pane : orderedDevicePanes()) {
             PaneViews article = paneViews.get(pane);
             if (article == null) continue;
             JSONObject answer = answerOf(snapshot, pane);
             String id = answer == null ? "" : answer.optString("id");
-            String shortLabel = article.heading.getText().toString();
+            String shortLabel = article.modelLabel;
             boolean included = latestRequestedPanes.isEmpty()
                     ? answer != null && !latestQuestion.isEmpty()
                     && latestQuestion.equals(answer.optString("question"))
@@ -5463,7 +5286,6 @@ public final class MainActivity extends Activity {
                     || id.equals(latestRequestIds.get(pane));
             boolean interrupted = included && currentId && PaneKeys.pc(pane)
                     && answerTiming.interrupted(id);
-            anyInterrupted |= interrupted;
             long nowMs = SystemClock.elapsedRealtime();
             long pauseMs = PaneKeys.pc(pane) ? answerTiming.pauseMs(id, nowMs) : 0;
             boolean pauseMeasured = PaneKeys.pc(pane) && answerTiming.pauseMeasured(id);
@@ -5496,10 +5318,9 @@ public final class MainActivity extends Activity {
                     || open(answer));
             if (pendingId || pendingAnswer) allClosed = false;
         }
-        setTimingRows(NewspaperSummary.timing(lanes), lanes);
-        setIfChanged(timingProvenance, AnswerTimingPolicy.overallLabel(anyInterrupted));
-        applyTone(timingProvenance);
-        if (questionStartedAtMs <= 0) setIfChanged(timingCount, "—");
+        timingLanes = lanes;
+        historyTiming = NewspaperSummary.timing(lanes);
+        if (questionStartedAtMs <= 0) historyElapsed = "—";
         else {
             long elapsed = allClosed && overallElapsedMs >= 0 ? overallElapsedMs
                     : Math.max(0, SystemClock.elapsedRealtime() - questionStartedAtMs);
@@ -5516,9 +5337,8 @@ public final class MainActivity extends Activity {
                 }
                 elapsed = overallElapsedMs;
             }
-            setIfChanged(timingCount, NewspaperSummary.seconds(elapsed));
+            historyElapsed = NewspaperSummary.seconds(elapsed);
         }
-        setSummaryReport(NewspaperSummary.report(lanes));
         updateFrontPageScoreboard(lanes);
     }
 
@@ -5585,8 +5405,7 @@ public final class MainActivity extends Activity {
         }
         try {
             historyStore.upsert(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
-                    lastSubmittedQuestion, timingText.getText().toString(),
-                    timingCount.getText().toString(), lanes, anyInterrupted, sourceId));
+                    lastSubmittedQuestion, historyTiming, historyElapsed, lanes, anyInterrupted, sourceId));
         } catch (IllegalArgumentException failure) {
             error.setText(R.string.history_save_failed);
         }
@@ -6026,85 +5845,25 @@ public final class MainActivity extends Activity {
         forgetPc.setEnabled(rows.canForget && !isBusy());
     }
 
-    /** Keep the plain timing text for History and update the aligned two-column list. */
-    private void setTimingRows(String timing) {
-        setTimingRows(timing, null);
-    }
-
-    private void setTimingRows(String timing, List<NewspaperSummary.Lane> lanes) {
-        timingLanes = lanes;
-        setIfChanged(timingText, timing);
-        fillTimingRows(timingRows, timing, lanes);
-    }
-
-    /**
-     * Label column on the left, tabular figures right-aligned on a shared edge. Rows with the
-     * same shape are updated in place, so TalkBack focus stays on the row it was on.
-     */
-    private void fillTimingRows(LinearLayout container, String timing,
-                                List<NewspaperSummary.Lane> lanes) {
-        int maxWords = RaceLine.maxWords(lanes);
-        if (timingLeader != null && container == timingRows) {
-            // The leader belongs to the live timing card only. While a question runs its line
-            // keeps its space (INVISIBLE), so the answers below do not jump when it appears.
-            String leader = lanes == null ? "" : RaceLine.leader(lanes);
-            setIfChanged(timingLeader, leader.isEmpty() ? " " : leader);
-            timingLeader.setVisibility(!leader.isEmpty() ? View.VISIBLE
-                    : lanes == null ? View.GONE : View.INVISIBLE);
-            timingLeader.setTextColor(parseHex(palette.ink()));
-        }
-        List<TimingRows.Row> rows = TimingRows.parse(timing);
-        List<NewspaperSummary.Lane> rowLanes = TimingRows.matchingLanes(rows, lanes);
-        String shape = TimingRows.shape(rows, rowLanes);
-        boolean rebuild = !shape.equals(container.getTag(R.id.timing_rows_shape));
-        if (rebuild) {
-            container.removeAllViews();
-            container.setTag(R.id.timing_rows_shape, shape);
-        }
-        int child = 0;
-        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
-            TimingRows.Row row = rows.get(rowIndex);
+    private void fillTimingRows(LinearLayout container, String timing) {
+        for (TimingRows.Row row : TimingRows.parse(timing)) {
             if (row.note()) {
-                TextView note = rebuild ? addTimingNote(container)
-                        : (TextView) container.getChildAt(child);
-                child++;
-                setIfChanged(note, row.label);
+                TextView note = addTimingNote(container);
+                note.setText(row.label);
                 applyTone(note);
                 keepColor(note);
                 continue;
             }
-            NewspaperSummary.Lane lane = rowLanes.get(rowIndex);
-            LinearLayout line = rebuild ? addTimingLine(container, TimingRows.focusable(lane))
-                    : (LinearLayout) container.getChildAt(child);
-            child++;
+            LinearLayout line = addTimingLine(container);
             TextView label = (TextView) line.getChildAt(0);
             TextView value = (TextView) line.getChildAt(1);
-            setIfChanged(label, row.label);
-            setIfChanged(value, row.value);
-            int color = parseHex(palette.colorForTone(TimingRows.tone(row, lane)));
+            label.setText(row.label);
+            value.setText(row.value);
+            int color = parseHex(palette.colorForTone(TimingRows.tone(row, null)));
             label.setTextColor(color);
             value.setTextColor(color);
             keepColor(label);
             keepColor(value);
-            if (TimingRows.focusable(lane)) {
-                line.setTag(R.id.timing_row_on_focus,
-                        RaceLine.rowDescription(row.label, row.value, lane.words));
-                String description = TimingRows.viewDescription(row, lane);
-                if (!TextUtils.equals(description, line.getContentDescription())) {
-                    line.setContentDescription(description);
-                }
-                TextView bar = rebuild ? addTimingBar(container)
-                        : (TextView) container.getChildAt(child);
-                child++;
-                boolean hasBar = TimingRows.hasBar(lane, maxWords);
-                bar.setVisibility(hasBar ? View.VISIBLE : View.GONE);
-                if (hasBar) {
-                    // Words so far against the longest lane, labelled in words so the bar is
-                    // never read as the time printed on the row above.
-                    setIfChanged(bar, RaceLine.barWithWords(lane.words, maxWords, RaceLine.CELLS));
-                    bar.setTextColor(color);
-                }
-            }
         }
     }
 
@@ -6117,7 +5876,7 @@ public final class MainActivity extends Activity {
         return note;
     }
 
-    private LinearLayout addTimingLine(LinearLayout container, boolean focusable) {
+    private LinearLayout addTimingLine(LinearLayout container) {
         LinearLayout line = new LinearLayout(this);
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setGravity(Gravity.BOTTOM);
@@ -6136,118 +5895,7 @@ public final class MainActivity extends Activity {
         line.addView(value, valueParams);
         container.addView(line, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        if (focusable) {
-            // One TalkBack stop per row that reads the description, not label and time apart.
-            line.setScreenReaderFocusable(true);
-            // Read the latest word count on focus without changing the description per word.
-            line.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                @Override public void onInitializeAccessibilityNodeInfo(View host,
-                        AccessibilityNodeInfo info) {
-                    super.onInitializeAccessibilityNodeInfo(host, info);
-                    CharSequence description = (CharSequence) host.getTag(R.id.timing_row_on_focus);
-                    if (description != null) info.setContentDescription(description);
-                }
-            });
-            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
         return line;
-    }
-
-    private TextView addTimingBar(LinearLayout container) {
-        TextView bar = new TextView(this);
-        bar.setTypeface(typography.jetbrainsMonoMedium);
-        // dp, not sp: the bar is decorative (hidden from TalkBack) and must stay one
-        // line at large font scales; the row above it carries the words.
-        bar.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-        bar.setIncludeFontPadding(false);
-        bar.setMaxLines(1);
-        bar.setPadding(0, 0, 0, dp(Space.XS));
-        bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        container.addView(bar, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        return bar;
-    }
-
-    private int[] summaryLineBottoms(Layout layout) {
-        int[] lineBottoms = new int[layout.getLineCount()];
-        for (int i = 0; i < lineBottoms.length; i++) {
-            lineBottoms[i] = summaryText.getTotalPaddingTop() + layout.getLineBottom(i);
-        }
-        return lineBottoms;
-    }
-
-    private void countSummaryLinesBelow(int[] lineBottoms, int viewBottomPx) {
-        int hidden = NotesSheet.summaryLinesBelow(lineBottoms, viewBottomPx);
-        if (hidden == summaryHiddenLines) return;
-        summaryHiddenLines = hidden;
-        summaryHeading.post(() -> setSummaryHeadingCue(summaryExpanded));
-    }
-
-    private void setSummaryReport(String report) {
-        summaryReport = report;
-        fitSummaryRows();
-        paintSummaryReport(fullSummaryText, report, ErrorCopy.lineRanges(report));
-    }
-
-    /** One dock row per report line where it fits; a longer line breaks between its values. */
-    private void fitSummaryRows() {
-        int width = summaryText.getWidth() - summaryText.getTotalPaddingLeft()
-                - summaryText.getTotalPaddingRight();
-        NewspaperSummary.Dock dock = NewspaperSummary.dockReport(summaryReport,
-                width <= 0 ? Float.MAX_VALUE : width, summaryText.getPaint()::measureText);
-        paintSummaryReport(summaryText, dock.text, dock.ranges);
-    }
-
-    private void paintSummaryReport(TextView view, String text, List<ErrorCopy.Range> ranges) {
-        if (view == null) return;
-        int ink = themeColor(R.color.newspaper_ink);
-        int error = parseHex(palette.error());
-        int bodySp = typography.bodySp();
-        if (!SummaryPaintPolicy.needsPaint(summaryPaints.get(view), text, ink, error, bodySp)) return;
-        typography.body(view, bodySp);
-        SpannableStringBuilder styled = new SpannableStringBuilder(text);
-        if (styled.length() > 0) {
-            styled.setSpan(new ForegroundColorSpan(ink), 0, styled.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        for (ErrorCopy.Range range : ranges) {
-            if (!range.error) continue;
-            styled.setSpan(new ForegroundColorSpan(error), range.start, range.end,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        view.setTextColor(ink);
-        view.setText(styled);
-        summaryPaints.put(view, new SummaryPaintPolicy.Paint(text, ink, error, bodySp));
-    }
-
-    /** The pinned preview scrolls past its whole lines; this page shows the full report. */
-    private void showSummaryPage() {
-        if (summaryDialog != null && summaryDialog.isShowing()) return;
-        if (isFinishing() || isDestroyed()) return;
-        Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme);
-        summaryDialog = dialog;
-        dialog.setOnDismissListener(ignored -> {
-            if (summaryDialog == dialog) {
-                summaryDialog = null;
-                fullSummaryText = null;
-                syncWorkingAnimation();
-            }
-        });
-        LinearLayout root = pageRoot();
-        root.addView(pageBar(getString(R.string.summary_title), getString(R.string.close),
-                view -> dialog.dismiss()));
-        ScrollView scroll = new ScrollView(this);
-        fullSummaryText = bodyText("");
-        fullSummaryText.setTextIsSelectable(true);
-        fullSummaryText.setPadding(0, dp(12), 0, dp(16));
-        scroll.addView(fullSummaryText);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        paintSummaryReport(fullSummaryText, summaryReport, ErrorCopy.lineRanges(summaryReport));
-        showFullPage(dialog, root);
-        applyPaletteToDialog(dialog);
-        syncWorkingAnimation();
     }
 
     /** A string resource with "PC" replaced by the paired computer's noun (MacBook, Mac or PC). */
@@ -6595,7 +6243,7 @@ public final class MainActivity extends Activity {
         resultsScroll.post(() -> {
             if (!visible || quitting || !requestedHeadline.equals(latestQuestion)
                     || resultsScroll.getScrollY() != scheduledScrollY
-                    || dockFocusRestorePending || findDockAccessibilityFocus(bottomDock) != null
+                    || findDockAccessibilityFocus(bottomDock) != null
                     || question.getVisibility() != View.VISIBLE
                     || !coverCancelledAnswerId.isEmpty()) return;
             int top = Math.max(0, yInScrollContent(question));
@@ -6926,10 +6574,6 @@ public final class MainActivity extends Activity {
         if (cancelledAnswerChanged) {
             coverDockFitDirty = true;
             screen.requestLayout();
-        }
-        if (coverMode && !coverDockFitDirty
-                && updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())) {
-            applyResultsContentPadding();
         }
         if (autoPane != null && !isBusy() && visible) {
             laneHealth.markAutoRetried(autoPane, autoQuestion);
@@ -7844,7 +7488,7 @@ public final class MainActivity extends Activity {
         prompt.setFocusableInTouchMode(false);
         prompt.setLongClickable(false);
         prompt.setOnClickListener(view -> openComposeFocus(true));
-        // Typed into directly (hardware keyboard): the Notes handle and Summary step aside.
+        // Typed into directly (hardware keyboard): the dock steps aside.
         prompt.setOnFocusChangeListener((view, focused) -> applyDockVisibility());
         prompt.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host,
@@ -7861,7 +7505,7 @@ public final class MainActivity extends Activity {
         FrameLayout root = findViewById(R.id.root);
         focusLayer = new FrameLayout(this);
         focusLayer.setVisibility(View.GONE);
-        // Above every root sibling, including the Summary / Notes dock that pinSummaryBar()
+        // Above every root sibling, including the bottom dock that setupNotesDock()
         // brings to front later: Z orders drawing and touches, child order alone does not.
         // No outline, so the Z casts no shadow (the lift is outline and scrim only).
         focusLayer.setOutlineProvider(null);
@@ -8537,8 +8181,7 @@ public final class MainActivity extends Activity {
     /**
      * The only writer of the dock's visibility. It is hidden (INVISIBLE: no drawing, touches,
      * focus or TalkBack) while a pairing request shows, since it is in front of Allow / Not now
-     * in the same root, and steps aside while words are typed outside it, so the Notes handle
-     * and Summary never sit over them.
+     * in the same root, and steps aside while words are typed outside it, so the dock never sits over the editor.
      */
     private void applyDockVisibility() {
         if (bottomDock == null) return;
@@ -8551,10 +8194,6 @@ public final class MainActivity extends Activity {
                         hardKeyboard);
         int visibility = hidden ? View.INVISIBLE : View.VISIBLE;
         if (bottomDock.getVisibility() != visibility) bottomDock.setVisibility(visibility);
-        if (hidden && dockFocusRestorePending) {
-            dockFocusRestorePending = false;
-            dockFocusRestoreVersion++;
-        }
     }
 
     private void registerFocusBack() {
@@ -9055,7 +8694,7 @@ public final class MainActivity extends Activity {
         LinearLayout timingRows = new LinearLayout(this);
         timingRows.setOrientation(LinearLayout.VERTICAL);
         timingRows.setPadding(0, dp(Space.S), 0, 0);
-        fillTimingRows(timingRows, issue.timing, null);
+        fillTimingRows(timingRows, issue.timing);
         timing.addView(timingRows);
         timing.setMinimumHeight(dp(BACK_ISSUE_TIMING_MIN_DP));
         if (compactLayout) {
@@ -9494,10 +9133,6 @@ public final class MainActivity extends Activity {
             frontThumbBar.updateFontScale(getResources().getConfiguration().fontScale);
         }
         if (frontDateline != null) frontDateline.setTextColor(themeColor(R.color.newspaper_ink));
-        if (foldLedger != null) {
-            refreshFrontPageMasthead();
-            renderFoldLedger();
-        }
         if (frontScoreboard != null) {
             frontScoreboard.updatePalette(themeColor(R.color.newspaper_ink),
                     themeColor(R.color.newspaper_ok), themeColor(R.color.newspaper_error));
@@ -9861,25 +9496,16 @@ public final class MainActivity extends Activity {
         styleDeviceBand();
         styleNotesDock();
         syncErrorVisibility();
-        if (timingCard != null) timingCard.setBackground(panelDrawable(palette.stroke()));
         if (noSelectionCard != null) {
             noSelectionCard.setBackground(panelDrawable(palette.stroke()));
             recolorChrome(noSelectionCard, paper, ink, label);
         }
-        if (summaryCard != null) summaryCard.setBackground(panelDrawable(palette.stroke()));
         if (bottomDock != null) {
             recolorChrome(bottomDock,
                     themeColor(R.color.newspaper_paper),
                     themeColor(R.color.newspaper_ink),
                     themeColor(R.color.you_asked_label));
         }
-        if (summaryText != null) {
-            setSummaryReport(summaryReport);
-        }
-        if (timingRows != null && timingText != null) {
-            fillTimingRows(timingRows, timingText.getText().toString(), timingLanes);
-        }
-        if (notesTab != null) styleNotesDock();
         for (PaneViews pane : paneViews.values()) {
             applyLaneFrameStroke(pane.card, pane.state.getText(), PaneKeys.pc(pane.pane)
                     && !Boolean.TRUE.equals(cableConnected)
@@ -9888,7 +9514,6 @@ public final class MainActivity extends Activity {
             applyTone(pane.kicker);
         }
         applyTone(status);
-        if (timingProvenance != null) applyTone(timingProvenance);
         applyErrorView();
         styleErrorButton(retry, retry != null && retry.getVisibility() == View.VISIBLE);
         if (send != null) stylePrimaryButton(send);
@@ -9905,7 +9530,6 @@ public final class MainActivity extends Activity {
         if (settings != null) styleChromeOutline(settings);
         if (settingsDialog != null && settingsDialog.isShowing()) applyPaletteToDialog(settingsDialog);
         if (infoDialog != null && infoDialog.isShowing()) applyPaletteToDialog(infoDialog);
-        if (summaryDialog != null && summaryDialog.isShowing()) applyPaletteToDialog(summaryDialog);
     }
 
     private void stylePrimaryButton(Button button) {
@@ -9961,7 +9585,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (view instanceof TextView
-                && view != status && view != error && view != timingProvenance
+                && view != status && view != error
                 && view != pairingCountdown
                 && view.getTag(R.id.keeps_color) == null
                 && (paneViews == null || !isPaneStateOrKicker(view))) {
@@ -10048,23 +9672,6 @@ public final class MainActivity extends Activity {
         }
         if (question != null) applyQuestionLayout(question);
         if (notesTabLabel != null) typography.kicker(notesTabLabel);
-        if (summaryHeading != null) typography.headline(summaryHeading, typography.headingSp());
-        if (summaryText != null) {
-            // Rows are fitted with this paint, so it takes the new body type first.
-            typography.body(summaryText, typography.bodySp());
-            setSummaryReport(summaryReport);
-        }
-        if (timingKicker != null) typography.kicker(timingKicker);
-        if (timingCount != null) {
-            typography.headline(timingCount, ELAPSED_DISPLAY_SP);
-            typography.tabular(timingCount);
-        }
-        if (timingProvenance != null) typography.state(timingProvenance);
-        if (timingText != null) typography.state(timingText);
-        if (timingLeader != null) {
-            typography.headline(timingLeader, typography.headingSp());
-            typography.tabular(timingLeader);
-        }
         if (cableBannerTitle != null) typography.headline(cableBannerTitle, typography.headingSp());
         if (cableBannerBody != null) typography.body(cableBannerBody, typography.bodySp());
         if (heatMeter != null) typography.body(heatMeter, typography.bodySp());
@@ -10083,11 +9690,6 @@ public final class MainActivity extends Activity {
                 pane.workingSpans.line = "";
                 updateWorking(pane);
             }
-        }
-        if (timingRows != null && timingText != null) {
-            // New type sizes need new views, so the rows rebuild.
-            timingRows.setTag(R.id.timing_rows_shape, null);
-            fillTimingRows(timingRows, timingText.getText().toString(), timingLanes);
         }
         if (notes != null) typography.body(notes, typography.bodySp());
         if (noSelectionMessage != null) typography.body(noSelectionMessage, typography.bodySp());
@@ -10173,23 +9775,18 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Reserve the Notes tab height plus the card gap at the bottom of the results. */
+    /** Keep the results clear of the bottom dock. */
     private void applyResultsContentPadding() {
         View content = resultsContent;
         int notesH = 0;
-        int summaryH = 0;
         if (!frontPageEnabled && notesDock != null && notesDock.getVisibility() == View.VISIBLE) {
             notesH = notesDock.getHeight();
             if (notesH <= 0) notesH = currentNotesSheetHeight();
         }
-        if (!frontPageEnabled && summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
-                && bottomDock != null && summaryCard.getParent() == bottomDock) {
-            summaryH = summaryReserveHeight(summaryCard.getHeight());
-        }
-        int bottom = NotesSheet.contentBottomPad(notesH, summaryH, collapsedDockReserve(),
+        int bottom = NotesSheet.contentBottomPad(notesH, 0, collapsedDockReserve(),
                 dp(LaneCardLayout.CARD_GAP_DP));
         if (content != null) {
-            content.setPadding(dp(12), dp(4), dp(12), coverDockInResults() ? 0 : bottom);
+            content.setPadding(dp(12), dp(4), dp(12), bottom);
         }
         if (resultsScroll != null) {
             resultsScroll.setClipToPadding(true);
@@ -10197,83 +9794,6 @@ public final class MainActivity extends Activity {
                     resultsScroll.getPaddingRight(), 0);
         }
         applyScreenBottomReserve();
-    }
-
-    private boolean coverDockInResults() {
-        return coverMode && bottomDock != null && resultsContent != null
-                && bottomDock.getParent() == resultsContent;
-    }
-
-    private boolean coverRetryAboveDock() {
-        return !coverCancelledAnswerId.isEmpty() && coverRetryFitsAboveDock;
-    }
-
-    private void updateCoverDock(int available, int chrome, int laneMin, int retryHeight) {
-        if (bottomDock == null || summaryCard == null || summaryCard.getParent() != bottomDock) {
-            coverPinnedSummaryPx = -1;
-            coverRetryFitsAboveDock = false;
-            coverDockFitDirty = false;
-            return;
-        }
-        int previousCap = summaryCapPx();
-        int summaryHeight = CoverScreenPolicy.pinnedSummaryHeight(available, chrome, laneMin,
-                notesCollapsedH(), summaryMinPx(), dp(NotesSheet.SUMMARY_MAX_COVER_DP));
-        coverRetryFitsAboveDock = CoverScreenPolicy.retryFitsAboveDock(available, chrome,
-                notesCollapsedH(), summaryMinPx(), retryHeight);
-        coverDockFitDirty = false;
-        boolean pinChanged = coverPinnedSummaryPx != summaryHeight;
-        coverPinnedSummaryPx = summaryHeight;
-        boolean capChanged = previousCap != summaryCapPx();
-        boolean moved = updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH());
-        if (!pinChanged && !capChanged && !moved) return;
-        if (capChanged) summaryScroll.requestLayout();
-        applyResultsContentPadding();
-    }
-
-    private boolean updateCoverDockParent(boolean notesBodyVisible) {
-        // Keep the tab attached until its touch stream finishes.
-        if (!coverMode || bottomDock == null || movingNotesDock || notesSheetVelocity != null
-                || coverDockFitDirty
-                || (notesSpringCallback != null && notesSheetState == NotesSheet.State.COLLAPSED)) {
-            return false;
-        }
-        boolean inline = CoverScreenPolicy.inlineDock(coverPinnedSummaryPx,
-                notesSheetState != NotesSheet.State.COLLAPSED || notesBodyVisible,
-                coverRetryAboveDock());
-        ViewGroup parent = inline ? resultsContent : notesOverlayHost();
-        if (bottomDock.getParent() == parent) return false;
-        View focused = findDockAccessibilityFocus(bottomDock);
-        List<View> focusTargets = new ArrayList<>();
-        for (View view = focused; view != null && view != bottomDock;
-                view = (View) view.getParent()) {
-            focusTargets.add(view);
-            // Keep a readable target in the same section if its content disappears.
-            if (view == summaryCard) focusTargets.add(summaryHeading);
-            if (view == notesDock) focusTargets.add(notesTab);
-        }
-        movingNotesDock = true;
-        try {
-            detach(bottomDock);
-        } finally {
-            movingNotesDock = false;
-        }
-        if (inline) {
-            parent.addView(bottomDock, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        } else {
-            parent.addView(bottomDock, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.BOTTOM));
-            applyBottomDockInsets(insetLeft, insetRight, insetBottom);
-            bringNotesDockToFront();
-        }
-        if (!focusTargets.isEmpty() && bottomDock.isShown()) {
-            restoreDockAccessibilityFocus(focusTargets);
-        } else if (dockFocusRestorePending) {
-            dockFocusRestorePending = false;
-            dockFocusRestoreVersion++;
-        }
-        return true;
     }
 
     private static View findDockAccessibilityFocus(View view) {
@@ -10304,58 +9824,6 @@ public final class MainActivity extends Activity {
         return inDock;
     }
 
-    private void restoreDockAccessibilityFocus(List<View> focusTargets) {
-        bottomDock.requestLayout();
-        dockFocusRestorePending = true;
-        int version = ++dockFocusRestoreVersion;
-        ViewTreeObserver observer = bottomDock.getViewTreeObserver();
-        observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
-            @Override
-            public boolean onPreDraw() {
-                if (version != dockFocusRestoreVersion) {
-                    ViewTreeObserver current = bottomDock.getViewTreeObserver();
-                    if (current.isAlive()) current.removeOnPreDrawListener(this);
-                    return true;
-                }
-                if (!bottomDock.isLaidOut() || bottomDock.isLayoutRequested()) return true;
-                ViewTreeObserver current = bottomDock.getViewTreeObserver();
-                if (current.isAlive()) current.removeOnPreDrawListener(this);
-                for (View target : focusTargets) {
-                    if (!canRestoreDockAccessibilityFocus(target)) continue;
-                    Rect bounds = new Rect();
-                    target.getDrawingRect(bounds);
-                    target.requestRectangleOnScreen(bounds, true);
-                    if (!target.getLocalVisibleRect(bounds)) continue;
-                    if (target.performAccessibilityAction(
-                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)) break;
-                }
-                dockFocusRestorePending = false;
-                if (pendingCoverRetryReveal != null) {
-                    pendingCoverRetryScrollY = resultsScroll.getScrollY();
-                    resultsScroll.post(MainActivity.this::revealCoverRetry);
-                }
-                return true;
-            }
-        });
-    }
-
-    /** Keep the Ask box and results above the collapsed Notes tab + Summary bar. */
-    private int summaryCapPx() {
-        int maximum = dp(NotesSheet.summaryMaxDp(coverMode, landscapeLayout, summaryExpanded));
-        return coverMode ? CoverScreenPolicy.summaryCapPx(
-                coverPinnedSummaryPx, summaryMinPx(), maximum,
-                coverRetryAboveDock()) : maximum;
-    }
-
-    private int summaryMinPx() {
-        return dp(NotesSheet.summaryMinDp(landscapeLayout));
-    }
-
-    private int summaryReserveHeight(int measured) {
-        if (landscapeLayout) return summaryCapPx();
-        return Math.max(summaryMinPx(), measured);
-    }
-
     private int collapsedDockReserve() {
         // A dock stepped aside while typing (INVISIBLE) keeps its reserve: the page never jumps.
         if (bottomDock == null || bottomDock.getVisibility() == View.GONE) return 0;
@@ -10369,17 +9837,7 @@ public final class MainActivity extends Activity {
             }
             return height;
         }
-        // A tight cover keeps the full results viewport even while open Notes overlays it.
-        if (coverMode && coverPinnedSummaryPx == 0) return 0;
-        if (coverMode && coverPinnedSummaryPx > 0) return notesCollapsedH() + coverPinnedSummaryPx;
-        int summaryH = 0;
-        if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
-                && summaryCard.getParent() == bottomDock) {
-            summaryH = summaryReserveHeight(summaryCard.getHeight());
-        } else {
-            summaryH = summaryMinPx();
-        }
-        return notesCollapsedH() + summaryH;
+        return notesCollapsedH();
     }
 
     private void applyScreenBottomReserve() {
@@ -10387,128 +9845,6 @@ public final class MainActivity extends Activity {
         int reserve = collapsedDockReserve();
         screen.setPadding(insetLeft, insetTop, insetRight, insetBottom + reserve);
         applyBottomDockInsets(insetLeft, insetRight, insetBottom);
-    }
-
-    private void setSummaryHeadingCue(boolean expanded) {
-        String title = getString(R.string.summary_label);
-        String cue = (summaryHiddenLines > 0
-                ? getString(R.string.summary_cue_more, summaryHiddenLines) : "")
-                + getString(expanded ? R.string.summary_cue_close : R.string.summary_cue_open);
-        SpannableStringBuilder heading = new SpannableStringBuilder(title + cue);
-        heading.setSpan(new TypefaceSpan(typography.interMedium), title.length(), heading.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        int cuePx = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
-                typography.labelSp(), getResources().getDisplayMetrics()));
-        heading.setSpan(new AbsoluteSizeSpan(cuePx, false), title.length(),
-                heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        summaryHeading.setText(heading);
-        String action = getString(expanded ? R.string.summary_close : R.string.summary_open);
-        summaryHeading.setContentDescription(summaryHiddenLines > 0
-                ? getResources().getQuantityString(R.plurals.summary_more_lines,
-                        summaryHiddenLines, action, summaryHiddenLines)
-                : action);
-    }
-
-    private void pinSummaryBar() {
-        if (summaryCard == null) return;
-        if (frontPageEnabled) {
-            summaryCard.setVisibility(View.GONE);
-            return;
-        }
-        if (bottomDock == null) {
-            FrameLayout stage = findViewById(R.id.results_stage);
-            if (stage == null) return;
-            setupNotesDock();
-        }
-        if (bottomDock == null) return;
-        summaryCard.setLayoutTransition(null);
-        summaryCard.animate().cancel();
-        summaryCard.setAlpha(1f);
-        summaryCard.setTranslationY(0f);
-        summaryCard.setMinimumHeight(summaryMinPx());
-        int summaryVerticalPad = dp(landscapeLayout ? 4 : LaneCardLayout.CARD_PADDING_DP);
-        summaryCard.setPadding(dp(LaneCardLayout.CARD_PADDING_DP), summaryVerticalPad,
-                dp(LaneCardLayout.CARD_PADDING_DP), summaryVerticalPad);
-        if (landscapeLayout) {
-            summaryCard.setPadding(dp(LaneCardLayout.CARD_PADDING_DP), 0,
-                    dp(LaneCardLayout.CARD_PADDING_DP), 0);
-            if (summaryRow == null) {
-                summaryRow = new LinearLayout(this);
-                summaryRow.setOrientation(LinearLayout.HORIZONTAL);
-                summaryRow.setGravity(Gravity.CENTER_VERTICAL);
-                detach(summaryHeading);
-                summaryCard.addView(summaryRow, 0, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, dp(NotesSheet.SUMMARY_WIDE_DP)));
-                summaryRow.addView(summaryHeading, new LinearLayout.LayoutParams(0,
-                        LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-                summaryScroll.setPadding(0, 0, dp(8), dp(8));
-                summaryScroll.setLayoutParams(new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        0, 1f));
-                summaryHeading.setGravity(Gravity.CENTER_VERTICAL);
-                summaryHeading.setSingleLine(true);
-                summaryHeading.setEllipsize(TextUtils.TruncateAt.END);
-                summaryHeading.setFocusable(true);
-                summaryHeading.setAccessibilityDelegate(mastheadButtonRole());
-                summaryHeading.setOnClickListener(view -> {
-                    if (!summaryExpanded && notesSheetState != NotesSheet.State.COLLAPSED) {
-                        setNotesSheetState(NotesSheet.State.COLLAPSED, false);
-                    }
-                    summaryExpanded = !summaryExpanded;
-                    pinSummaryBar();
-                    setNotesSheetState(notesSheetState, false);
-                });
-                LinearLayout tabRow = (LinearLayout) notesTab.getParent();
-                tabRow.setVisibility(View.GONE);
-                detach(notesTab);
-                notesTab.setPadding(dp(12), 0, dp(12), 0);
-                notesTab.setMinimumWidth(dp(48));
-                summaryRow.addView(notesTab, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(NotesSheet.SUMMARY_WIDE_DP)));
-                notes.setAccessibilityTraversalAfter(notesTab.getId());
-            }
-            setSummaryHeadingCue(summaryExpanded);
-        } else if (NotesSheet.summaryOpensFullPage(landscapeLayout)) {
-            summaryCard.setClickable(true);
-            summaryCard.setFocusable(false);
-            // Keep the preview readable on its own after the open action.
-            summaryCard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            summaryCard.setOnClickListener(view -> showSummaryPage());
-            // The body scroll takes touches, so a tap on a model line opens the report too.
-            summaryText.setOnClickListener(view -> showSummaryPage());
-            // TalkBack reads the lines; the heading stays the one open action.
-            summaryText.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                @Override
-                public void onInitializeAccessibilityNodeInfo(View host,
-                        AccessibilityNodeInfo info) {
-                    super.onInitializeAccessibilityNodeInfo(host, info);
-                    info.setClickable(false);
-                    info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
-                }
-            });
-            summaryHeading.setFocusable(true);
-            summaryHeading.setMinimumHeight(dp(coverMode ? 0 : 48));
-            summaryHeading.setGravity(Gravity.CENTER_VERTICAL);
-            setSummaryHeadingCue(false);
-            summaryHeading.setAccessibilityDelegate(mastheadButtonRole());
-            summaryHeading.setOnClickListener(view -> showSummaryPage());
-        }
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                landscapeLayout ? summaryCapPx() : LinearLayout.LayoutParams.WRAP_CONTENT);
-        if (summaryCard.getParent() == bottomDock) {
-            summaryCard.setLayoutParams(params);
-        } else {
-            detach(summaryCard);
-            bottomDock.addView(summaryCard, params);
-        }
-        summaryCard.setVisibility(View.VISIBLE);
-        if (!frontPageEnabled && CoverScreenPolicy.hideSummaryForOpenNotes(notesSheetState)) {
-            summaryCard.setVisibility(View.GONE);
-        }
-        applyDockVisibility();
-        bringNotesDockToFront();
-        applyResultsContentPadding();
     }
 
     private void setupNotesDock() {
@@ -10628,6 +9964,10 @@ public final class MainActivity extends Activity {
             notesCard.setOnDragListener(notesTargetListener());
             stage.addOnLayoutChangeListener((view, left, top, right, bottom,
                     oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (notesPageRoot != null) {
+                    resizeCoverNotes(notesPageRoot);
+                    return;
+                }
                 if (notesSheetDragging) return;
                 if (notesSpringCallback != null) {
                     if (bottom - top != oldBottom - oldTop) {
@@ -10652,7 +9992,6 @@ public final class MainActivity extends Activity {
         if (frontThumbBar != null) frontThumbBar.updateFontScale(
                 getResources().getConfiguration().fontScale);
         applyDockVisibility();
-        pinSummaryBar();
         applyResultsContentPadding();
         updateNotesTab();
         styleNotesDock();
@@ -10670,11 +10009,7 @@ public final class MainActivity extends Activity {
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
             page.setPadding(dp(16), dp(8), dp(16), dp(8));
-            padForSystemBars(page);
-            if (coverMode) page.setPadding(page.getPaddingLeft(),
-                    page.getPaddingTop() + dp(OneLineMastheadPolicy.heightDp(
-                            getResources().getConfiguration().fontScale)),
-                    page.getPaddingRight(), page.getPaddingBottom());
+            if (!coverMode) padForSystemBars(page);
             notesPageHeader = new LinearLayout(this);
             notesPageHeader.setGravity(Gravity.CENTER_VERTICAL);
             TextView back = outlineLabel(getString(R.string.notes_back));
@@ -10728,18 +10063,34 @@ public final class MainActivity extends Activity {
                     Gravity.BOTTOM);
             noteUndoBar.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             notesPageRoot.setOnApplyWindowInsetsListener((view, insets) -> {
-                undoParams.bottomMargin = insets.getSystemWindowInsetBottom();
+                undoParams.bottomMargin = coverMode ? 0 : insets.getSystemWindowInsetBottom();
                 noteUndoBar.setLayoutParams(undoParams);
                 return insets;
             });
             notesPageRoot.addView(noteUndoBar, undoParams);
         }
-        ViewGroup host = notesOverlayHost();
-        if (notesPageRoot.getParent() == null) host.addView(notesPageRoot,
-                new FrameLayout.LayoutParams(-1, -1));
+        if (notesPageRoot.getParent() == null) {
+            int inlineIndex = NotesPageState.inlineIndex(coverMode,
+                    resultsContent.indexOfChild(frontScoreboard));
+            if (inlineIndex >= 0) {
+                coverNotesReturnY = resultsScroll.getScrollY();
+                FrameLayout coverNotes = notesPageRoot;
+                resultsContent.addView(coverNotes, inlineIndex, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, resultsScroll.getHeight()));
+                coverNotes.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) ->
+                        resizeCoverNotes(view));
+                resultsScroll.post(() -> {
+                    if (notesPageRoot == coverNotes) {
+                        resultsScroll.scrollTo(0, yInScrollContent(frontScoreboard));
+                    }
+                });
+            } else {
+                notesOverlayHost().addView(notesPageRoot, new FrameLayout.LayoutParams(-1, -1));
+            }
+        }
         notesPageRoot.requestApplyInsets();
-        notesPageRoot.bringToFront();
         applyCoverNotesControls();
+        notesCard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         notesPageEditor = false;
         applyDockVisibility();
         registerNotesBack();
@@ -10747,6 +10098,16 @@ public final class MainActivity extends Activity {
         if (notebookToolbarRow != null) notebookToolbarRow.setVisibility(View.GONE);
         if (rewriteButton != null) rewriteButton.setVisibility(View.GONE);
         applyPageAccessibility();
+    }
+
+    private void resizeCoverNotes(View page) {
+        if (page != notesPageRoot || page.getParent() != resultsContent) return;
+        int height = resultsScroll.getHeight();
+        ViewGroup.LayoutParams params = page.getLayoutParams();
+        if (height > 0 && params.height != height) {
+            params.height = height;
+            page.setLayoutParams(params);
+        }
     }
 
     private TextView outlineLabel(String text) {
@@ -10798,9 +10159,14 @@ public final class MainActivity extends Activity {
         notesPageRoot.removeAllViews();
         notesPageHeader = null;
         notesSavedStatus = null;
-        ViewGroup host = notesOverlayHost();
-        host.removeView(notesPageRoot);
+        boolean inline = notesPageRoot.getParent() == resultsContent;
+        detach(notesPageRoot);
         notesPageRoot = null;
+        if (inline) {
+            resultsScroll.post(() -> {
+                if (notesPageRoot == null) resultsScroll.scrollTo(0, coverNotesReturnY);
+            });
+        }
         unregisterNotesBack();
         (frontPageEnabled ? notesDock : bottomDock).addView(notesCard,
                 new LinearLayout.LayoutParams(-1, 0));
@@ -10902,14 +10268,10 @@ public final class MainActivity extends Activity {
     }
 
     private GradientDrawable folderTabDrawable(boolean highlight) {
-        return folderTabDrawable(highlight, false);
-    }
-
-    private GradientDrawable folderTabDrawable(boolean highlight, boolean inkOutline) {
         GradientDrawable tab = new GradientDrawable();
         tab.setColor(themeColor(R.color.newspaper_paper));
         tab.setStroke(highlight ? dp(2) : cardStrokePx(),
-                parseHex(highlight || inkOutline ? palette.ink() : palette.stroke()));
+                parseHex(highlight ? palette.ink() : palette.stroke()));
         float radius = dp(10);
         tab.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
         return tab;
@@ -10961,13 +10323,10 @@ public final class MainActivity extends Activity {
 
     private void bringNotesDockToFront() {
         bottomDock.bringToFront();
-        if (coverNotesDropTarget != null && coverNotesDropTarget.isShown()) {
-            coverNotesDropTarget.bringToFront();
-        }
     }
 
     private void applyBottomDockInsets(int left, int right, int bottom) {
-        if (bottomDock == null || coverDockInResults()) return;
+        if (bottomDock == null) return;
         ViewGroup.LayoutParams raw = bottomDock.getLayoutParams();
         if (!(raw instanceof ViewGroup.MarginLayoutParams)) return;
         ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) raw;
@@ -10988,21 +10347,7 @@ public final class MainActivity extends Activity {
             // Before insets land, fall back to the laid-out screen height.
             available = Math.max(0, screen.getHeight());
         }
-        int summaryH = 0;
-        if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
-                && bottomDock != null && summaryCard.getParent() == bottomDock) {
-            summaryH = summaryReserveHeight(summaryCard.getHeight());
-        } else {
-            summaryH = summaryMinPx();
-        }
-        if (!coverMode && notesSheetState != NotesSheet.State.COLLAPSED) summaryH = 0;
-        if (coverMode) {
-            boolean open = CoverScreenPolicy.hideSummaryForNotes(coverMode, notesSheetState);
-            available = NotesSheet.coverAvailablePx(hostH, insetTop, insetBottom,
-                    summaryH, open);
-            return Math.max(notesCollapsedH(), available);
-        }
-        return Math.max(notesCollapsedH(), available - summaryH);
+        return Math.max(notesCollapsedH(), available);
     }
 
     private int notesHalfH() {
@@ -11022,7 +10367,6 @@ public final class MainActivity extends Activity {
     private void applyNotesSheetHeight(int total) {
         if (notesCard == null) return;
         int body = Math.max(0, total - notesCollapsedH());
-        updateCoverDockParent(body > 0);
         notesCard.setImportantForAccessibility(body > 0 ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ViewGroup.LayoutParams params = notesCard.getLayoutParams();
@@ -11057,7 +10401,7 @@ public final class MainActivity extends Activity {
                     ? dp(NotesCompact.editorMinDp(notes.getText())) : 0);
             notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
         }
-        if (bottomDock != null && !coverDockInResults()) {
+        if (bottomDock != null) {
             bringNotesDockToFront();
             bottomDock.requestLayout();
         } else if (bottomDock == null && notesDock != null) {
@@ -11085,17 +10429,9 @@ public final class MainActivity extends Activity {
     }
 
     private void setNotesSheetState(NotesSheet.State state, boolean animate, float velocityPxPerSec) {
-        if (landscapeLayout && state != NotesSheet.State.COLLAPSED && summaryExpanded) {
-            summaryExpanded = false;
-            pinSummaryBar();
-        }
         notesSheetState = state;
-        applyCoverNotesSummaryVisibility();
         applyCoverNotesTimeline();
         applyNotesCompact();
-        if (updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())) {
-            applyResultsContentPadding();
-        }
         int target = (coverMode && CoverScreenPolicy.notesOpenFullHeight(coverMode, state))
                 || (!coverMode && NotesSheet.openFullHeight(state))
                 ? notesFullH()
@@ -11108,13 +10444,6 @@ public final class MainActivity extends Activity {
         }
         startNotesSpring(target, velocityPxPerSec);
         updateNotesTab();
-    }
-
-    private void applyCoverNotesSummaryVisibility() {
-        if (!coverMode || frontPageEnabled || summaryCard == null) return;
-        summaryCard.setVisibility(!frontPageEnabled
-                && CoverScreenPolicy.hideSummaryForOpenNotes(notesSheetState)
-                ? View.GONE : View.VISIBLE);
     }
 
     private void applyCoverNotesTimeline() {
@@ -11406,19 +10735,13 @@ public final class MainActivity extends Activity {
                         cancelNotesSheetMotion();
                     }
                     if (notesSheetDragging) {
-                        if (coverDockInResults()) {
-                            bottomDock.setTranslationY(Math.max(
-                                    notesCollapsedH() - notesFullH(), Math.min(0f, dy)));
-                        } else {
-                            int height = Math.max(notesCollapsedH(), Math.min(notesFullH(),
-                                    notesSheetStartHeight - Math.round(dy)));
-                            applyNotesSheetHeight(height);
-                        }
+                        int height = Math.max(notesCollapsedH(), Math.min(notesFullH(),
+                                notesSheetStartHeight - Math.round(dy)));
+                        applyNotesSheetHeight(height);
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    if (coverDockInResults()) bottomDock.setTranslationY(0f);
                     float velocity = 0f;
                     if (notesSheetVelocity != null) {
                         notesSheetVelocity.addMovement(event);
@@ -11437,18 +10760,9 @@ public final class MainActivity extends Activity {
                             return true;
                         }
                         int height = currentNotesSheetHeight();
-                        boolean inlineDrag = coverDockInResults();
-                        if (inlineDrag) {
-                            height = Math.max(notesCollapsedH(), Math.min(notesFullH(),
-                                    notesSheetStartHeight - Math.round(event.getRawY() - notesSheetDownY)));
-                        }
                         NotesSheet.State next = NotesSheet.snap(height,
                                 notesCollapsedH(), notesHalfH(), notesFullH(), velocity);
-                        if (inlineDrag && next != NotesSheet.State.COLLAPSED) applyNotesSheetHeight(height);
                         setNotesSheetState(next, true, -velocity);
-                    }
-                    if (updateCoverDockParent(currentNotesSheetHeight() > notesCollapsedH())) {
-                        applyResultsContentPadding();
                     }
                     return true;
                 default:
@@ -11526,34 +10840,11 @@ public final class MainActivity extends Activity {
         ClipData clip = ClipData.newPlainText(getString(R.string.save_to_notes), block);
         notesDragActive = true;
         View.DragShadowBuilder shadow = notesDragShadow(article.card);
-        if (coverDockInResults()) showCoverNotesDropTarget();
         if (origin.startDragAndDrop(clip, shadow, block, 0)) {
             suppressArticleClick = pane;
         } else {
             notesDragActive = false;
-            if (coverNotesDropTarget != null) coverNotesDropTarget.setVisibility(View.INVISIBLE);
         }
-    }
-
-    private void showCoverNotesDropTarget() {
-        // The dock can be below a long answer. Keep a target outside the results scroll.
-        if (coverNotesDropTarget == null) {
-            coverNotesDropTarget = labelText(getString(R.string.save_to_notes));
-            coverNotesDropTarget.setGravity(Gravity.CENTER);
-            coverNotesDropTarget.setPadding(dp(Space.L), 0, dp(Space.L), 0);
-            coverNotesDropTarget.setMinimumHeight(notesCollapsedH());
-            coverNotesDropTarget.setOnDragListener(notesTargetListener());
-            coverNotesDropTarget.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            notesOverlayHost().addView(coverNotesDropTarget);
-        }
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        params.setMargins(insetLeft, 0, insetRight, insetBottom);
-        coverNotesDropTarget.setLayoutParams(params);
-        highlightNotesTarget(coverNotesDropTarget, false);
-        coverNotesDropTarget.bringToFront();
-        coverNotesDropTarget.setVisibility(View.VISIBLE);
     }
 
     private View.DragShadowBuilder notesDragShadow(View card) {
@@ -11588,31 +10879,27 @@ public final class MainActivity extends Activity {
                     boolean accept = NotesDrop.accepts(notesDropVisible(),
                             event.getClipDescription() != null && event.getClipDescription()
                                     .hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN));
-                    if (view == coverNotesDropTarget) {
-                        // A view that rejects the start never receives ACTION_DRAG_ENDED.
-                        if (!accept) view.setVisibility(View.INVISIBLE);
-                    } else if (accept) {
-                        highlightNotesTarget(view, true);
+                    if (accept) {
+                        highlightNotesTarget(true);
                     }
                     return accept;
                 case DragEvent.ACTION_DRAG_ENTERED:
-                    highlightNotesTarget(view, true);
+                    highlightNotesTarget(true);
                     return true;
                 case DragEvent.ACTION_DRAG_LOCATION:
                     return true;
                 case DragEvent.ACTION_DRAG_EXITED:
-                    highlightNotesTarget(view, false);
+                    highlightNotesTarget(false);
                     return true;
                 case DragEvent.ACTION_DROP:
-                    highlightNotesTarget(view, false);
+                    highlightNotesTarget(false);
                     CharSequence text = event.getClipData() != null && event.getClipData().getItemCount() > 0
                             ? event.getClipData().getItemAt(0).getText() : null;
                     if (text != null) appendToNotes(text.toString());
                     notesDragActive = false;
                     return true;
                 case DragEvent.ACTION_DRAG_ENDED:
-                    if (view == coverNotesDropTarget) view.setVisibility(View.INVISIBLE);
-                    highlightNotesTarget(view, false);
+                    highlightNotesTarget(false);
                     notesDragActive = false;
                     return true;
                 default:
@@ -11621,12 +10908,7 @@ public final class MainActivity extends Activity {
         };
     }
 
-    private void highlightNotesTarget(View target, boolean on) {
-        if (target == coverNotesDropTarget) {
-            NotesDrop.styleCoverTarget(coverNotesDropTarget, themeColor(R.color.newspaper_ink),
-                    folderTabDrawable(on, true));
-            return;
-        }
+    private void highlightNotesTarget(boolean on) {
         if (notesTab != null) notesTab.setBackground(landscapeLayout
                 ? (on ? panelDrawable(palette.ink()) : null) : folderTabDrawable(on));
         if (notesCard != null) {

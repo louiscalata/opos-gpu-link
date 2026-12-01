@@ -256,21 +256,6 @@ public final class ComposeFocusWiringTest {
         String hidePairing = between(source, "private void hidePairingUi()", "\n    }\n");
         before(hidePairing, "pairing.setVisibility(View.GONE);", "applyDockVisibility();");
         require(finish, "applyDockVisibility();");
-        // The handle and the strip live only inside the dock, so the dock's rule covers them.
-        String pin = between(source, "private void pinSummaryBar()", "private void setupNotesDock()");
-        if (count(source, "addView(summaryCard") != 1) {
-            throw new AssertionError("Summary strip has one parent");
-        }
-        require(pin, "bottomDock.addView(summaryCard, params);");
-        if (count(source, "addView(notesDock") != 1) {
-            throw new AssertionError("Notes handle has one parent");
-        }
-        require(source, "bottomDock.addView(notesDock,");
-        if (count(source, ".addView(notesTab,") != 2) {
-            throw new AssertionError("Notes handle parents changed");
-        }
-        require(source, "notesTabRow.addView(notesTab,");
-        require(source, "summaryRow.addView(notesTab,");
         System.out.println("ComposeFocusWiringTest: OK");
     }
 
