@@ -126,6 +126,13 @@ final class CoverScreenPolicy {
         return Math.max(0, totalPanes - shownPanes);
     }
 
+    /** Rows above an excerpt on the short cover page; keep a three row ledger when it fits. */
+    static int scoreboardRows(int availablePx, int rowHeightPx, int fontScale) {
+        if (rowHeightPx <= 0) return 0;
+        int preferred = fontScale >= 15 ? 2 : 3;
+        return Math.min(preferred, Math.max(0, availablePx / rowHeightPx));
+    }
+
     static String moreLabel(int hidden) {
         if (hidden <= 0) return "";
         return "+" + hidden + (hidden == 1 ? " more model" : " more models")

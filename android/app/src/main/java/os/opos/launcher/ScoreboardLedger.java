@@ -93,15 +93,21 @@ final class ScoreboardLedger {
 
     static DisplayRows display(List<Row> rows, boolean cover, float fontScale,
                                boolean expanded) {
+        return display(rows, cover, fontScale, expanded, Integer.MAX_VALUE);
+    }
+
+    static DisplayRows display(List<Row> rows, boolean cover, float fontScale,
+                               boolean expanded, int maxRows) {
         List<Row> all = rows == null ? Collections.emptyList() : rows;
         boolean compact = cover && !expanded;
         boolean showAll = compact && all.size() > 3;
         boolean showWords = fontScale < 1.5f;
         boolean showHeadings = showWords && !cover;
-        int count = compact ? Math.min(3, all.size()) : all.size();
+        int count = Math.min(all.size(), compact ? Math.min(3, all.size()) : all.size());
+        count = Math.min(count, Math.max(0, maxRows));
         List<Row> visible = new ArrayList<>(all.subList(0, count));
         return new DisplayRows(visible, compact, showWords, showHeadings,
-                showAll ? all.size() - count : 0, footer(all));
+                compact && all.size() > count ? all.size() - count : 0, footer(all));
     }
 
     static String footer(List<Row> rows) {

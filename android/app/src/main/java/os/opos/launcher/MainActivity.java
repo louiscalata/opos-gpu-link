@@ -283,6 +283,8 @@ public final class MainActivity extends Activity {
     private OneLineMasthead frontMasthead;
     private TextView frontDateline;
     private ScoreboardView frontScoreboard;
+    private List<ScoreboardLedger.Row> frontScoreboardRows = Collections.emptyList();
+    private String coverExcerptPane = "";
     private ThumbBar frontThumbBar;
     /** The full report; the dock shows it as rows fitted to its width. */
     private String summaryReport = "";
@@ -680,7 +682,7 @@ public final class MainActivity extends Activity {
 
         layoutMode = currentLayoutMode(getResources().getConfiguration());
         coverMode = CoverScreenPolicy.cover(layoutMode);
-        frontPageEnabled = !coverMode;
+        frontPageEnabled = true;
         setupNewspaper();
         reduceMotionEnabled = readReducedMotion();
         applySmoothGrowth();
@@ -784,6 +786,12 @@ public final class MainActivity extends Activity {
         compactLayout = layoutMode == CoverScreenPolicy.Mode.COMPACT || coverMode;
         typography.useCover(coverMode);
         typography.defaults(screen);
+        if (frontPageEnabled && frontMasthead != null) {
+            refreshFrontPageMasthead();
+            if (frontDateline != null) frontDateline.setVisibility(coverMode ? View.GONE : View.VISIBLE);
+            header.setMinimumHeight(dp(OneLineMastheadPolicy.heightDp(
+                    getResources().getConfiguration().fontScale)));
+        }
         // Buttons built before coverMode was set still have inner-screen padding and min height.
         for (Button laneRetry : laneRetryButtons.values()) applyLaneRetryMetrics(laneRetry);
         applyComposerRowHeight(false);
@@ -917,8 +925,12 @@ public final class MainActivity extends Activity {
 
     /** Cover-only chrome: smaller masthead and no dateline. */
     private void applyCoverChrome() {
-        typography.display(bigMasthead, CoverScreenPolicy.MASTHEAD_SP);
-        if (mastheadBlock.getChildCount() > 1) mastheadBlock.getChildAt(1).setVisibility(View.GONE);
+        if (frontMasthead != null) frontMasthead.updateStyle(palette,
+                getResources().getConfiguration().fontScale);
+        else {
+            typography.display(bigMasthead, CoverScreenPolicy.MASTHEAD_SP);
+            if (mastheadBlock.getChildCount() > 1) mastheadBlock.getChildAt(1).setVisibility(View.GONE);
+        }
         status.setMinLines(1);
         status.setMaxLines(2);
         status.setEllipsize(TextUtils.TruncateAt.END);
@@ -1182,7 +1194,7 @@ public final class MainActivity extends Activity {
 
     /** Re-ranks the visible panes (never under a reader's finger) and refreshes LIVE/PAUSED chips. */
     private void refreshCover() {
-        if (!coverMode || paneOrder.isEmpty() || answers == null) return;
+        if (!coverMode || frontPageEnabled || paneOrder.isEmpty() || answers == null) return;
         Map<String, String> states = coverStates();
         List<String> wanted = CoverScreenPolicy.visiblePanes(
                 paneOrder, states, coverShown, CoverScreenPolicy.MAX_PANES);
@@ -1775,6 +1787,8 @@ public final class MainActivity extends Activity {
         header.removeAllViews();
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(dp(12), dp(Space.XS), dp(12), dp(Space.XS));
+        header.setMinimumHeight(dp(OneLineMastheadPolicy.heightDp(
+                getResources().getConfiguration().fontScale)));
         info.setVisibility(View.GONE);
         settings.setVisibility(View.GONE);
         status.setVisibility(View.GONE);
@@ -1789,6 +1803,7 @@ public final class MainActivity extends Activity {
                 + " · Phone + computer GPU");
         header.addView(frontDateline, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        frontDateline.setVisibility(coverMode ? View.GONE : View.VISIBLE);
         ViewGroup parent = (ViewGroup) deviceBand.getParent();
         int index = parent.indexOfChild(deviceBand);
         parent.removeView(deviceBand);
@@ -1799,12 +1814,20 @@ public final class MainActivity extends Activity {
                 themeColor(R.color.newspaper_error));
         frontScoreboard.setId(R.id.scoreboard);
         frontScoreboard.setContentDescription("Scoreboard");
-        frontScoreboard.setRowClickListener(row -> scrollToPane(row.pane));
+        frontScoreboard.setRowClickListener(row -> {
+            if (coverMode) {
+                coverExcerptPane = row.pane;
+                updateCoverExcerpt();
+            } else scrollToPane(row.pane);
+        });
         frontScoreboard.setExpandListener(() -> {
             scoreboardExpanded = true;
-            updateSummary();
+            if (coverMode) frontScoreboard.setRows(ScoreboardLedger.display(frontScoreboardRows,
+                    true, getResources().getConfiguration().fontScale, true));
+            else updateSummary();
         });
         frontScoreboard.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+        if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
     }
 
     private void refreshFrontPageMasthead() {
@@ -1856,10 +1879,12 @@ public final class MainActivity extends Activity {
     private void updateFrontPageScoreboard(List<NewspaperSummary.Lane> lanes) {
         if (frontScoreboard == null) return;
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
+        frontScoreboardRows = rows;
         float fontScale = getResources().getConfiguration().fontScale;
-        boolean compact = fontScale >= 1.5f && !scoreboardExpanded;
+        boolean compact = (coverMode || fontScale >= 1.5f) && !scoreboardExpanded;
         frontScoreboard.setRows(ScoreboardLedger.display(rows, compact, fontScale,
                 scoreboardExpanded));
+        if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
         for (PaneViews article : paneViews.values()) {
             ScoreboardLedger.Row row = null;
             for (ScoreboardLedger.Row candidate : rows) {
@@ -1897,6 +1922,44 @@ public final class MainActivity extends Activity {
             article.state.setVisibility(View.GONE);
             article.speed.setVisibility(View.GONE);
             article.workingRow.setVisibility(View.GONE);
+        }
+        if (coverMode) updateCoverExcerpt();
+    }
+
+    private void fitCoverScoreboard() {
+        if (!coverMode || frontScoreboard == null || frontScoreboard.getParent() == null) return;
+        frontScoreboard.setVisibility(View.VISIBLE);
+        frontScoreboard.requestLayout();
+        frontScoreboard.post(() -> {
+            int bandBottom = deviceBand.getBottom();
+            int available = Math.max(0, resultsScroll.getHeight() - bandBottom
+                    - dp(CoverScreenPolicy.MIN_ACTION_ROW_DP));
+            int line = Math.max(1, Math.round(48 * getResources().getDisplayMetrics().density));
+            int rows = CoverScreenPolicy.scoreboardRows(available, line,
+                    Math.round(getResources().getConfiguration().fontScale * 10));
+            frontScoreboard.setRows(ScoreboardLedger.display(frontScoreboardRows, true,
+                    getResources().getConfiguration().fontScale, false, Math.max(1, rows)));
+            frontScoreboard.setVisibility(View.VISIBLE);
+            updateCoverExcerpt();
+        });
+    }
+
+    private void updateCoverExcerpt() {
+        if (!coverMode || paneViews.isEmpty()) return;
+        PaneViews selected = paneViews.get(coverExcerptPane);
+        if (selected == null || selected.card.getVisibility() != View.VISIBLE) {
+            selected = null;
+            for (String pane : paneOrder) {
+                PaneViews candidate = paneViews.get(pane);
+                if (candidate != null && candidate.card.getVisibility() == View.VISIBLE) {
+                    selected = candidate;
+                    coverExcerptPane = pane;
+                    break;
+                }
+            }
+        }
+        for (PaneViews article : paneViews.values()) {
+            article.card.setVisibility(article == selected ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -2914,7 +2977,7 @@ public final class MainActivity extends Activity {
         columns.removeAllViews();
         int columnCount = DeviceLayoutPolicy.columns(
                 getResources().getConfiguration().screenWidthDp, coverMode, paneOrder.size());
-        if (coverMode) {
+        if (coverMode && !frontPageEnabled) {
             arrangeCoverArticles();
         } else if (columnCount == 1) {
             List<String> ordered = orderedDevicePanes();
@@ -9814,7 +9877,7 @@ public final class MainActivity extends Activity {
             bottomDock.addView(summaryCard, params);
         }
         summaryCard.setVisibility(View.VISIBLE);
-        if (CoverScreenPolicy.hideSummaryForOpenNotes(notesSheetState)) {
+        if (!frontPageEnabled && CoverScreenPolicy.hideSummaryForOpenNotes(notesSheetState)) {
             summaryCard.setVisibility(View.GONE);
         }
         applyDockVisibility();
@@ -9982,6 +10045,10 @@ public final class MainActivity extends Activity {
             page.setOrientation(LinearLayout.VERTICAL);
             page.setPadding(dp(16), dp(8), dp(16), dp(8));
             padForSystemBars(page);
+            if (coverMode) page.setPadding(page.getPaddingLeft(),
+                    page.getPaddingTop() + dp(OneLineMastheadPolicy.heightDp(
+                            getResources().getConfiguration().fontScale)),
+                    page.getPaddingRight(), page.getPaddingBottom());
             notesPageHeader = new LinearLayout(this);
             notesPageHeader.setGravity(Gravity.CENTER_VERTICAL);
             TextView back = outlineLabel(getString(R.string.notes_back));
@@ -10418,8 +10485,9 @@ public final class MainActivity extends Activity {
     }
 
     private void applyCoverNotesSummaryVisibility() {
-        if (summaryCard == null) return;
-        summaryCard.setVisibility(CoverScreenPolicy.hideSummaryForOpenNotes(notesSheetState)
+        if (!coverMode || frontPageEnabled || summaryCard == null) return;
+        summaryCard.setVisibility(!frontPageEnabled
+                && CoverScreenPolicy.hideSummaryForOpenNotes(notesSheetState)
                 ? View.GONE : View.VISIBLE);
     }
 
@@ -10471,7 +10539,7 @@ public final class MainActivity extends Activity {
     private boolean coverNotesHidPageButtons;
 
     private void applyCoverNotesMastheadClearance() {
-        if (bigMasthead == null || notesTabRow == null || notesTab == null) return;
+        if (frontPageEnabled || bigMasthead == null || notesTabRow == null || notesTab == null) return;
         boolean reserve = coverMode && notesSheetState != NotesSheet.State.COLLAPSED
                 && getResources().getConfiguration().fontScale >= 1.3f;
         if (!reserve) {

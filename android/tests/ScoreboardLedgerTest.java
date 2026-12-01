@@ -45,6 +45,14 @@ public final class ScoreboardLedgerTest {
         equal(3, largeCover.rows.size());
         equal("All 6", largeCover.allLabel());
         check(!largeCover.showWords);
+        ScoreboardLedger.DisplayRows fitted = ScoreboardLedger.display(rows, true, 1.5f,
+                false, 2);
+        equal(2, fitted.rows.size());
+        equal("All 6", fitted.allLabel());
+        ScoreboardLedger.DisplayRows threeRows = ScoreboardLedger.display(rows, true, 1f,
+                false, 3);
+        equal(3, threeRows.rows.size());
+        equal("All 6", threeRows.allLabel());
         equal("AceInstruct 1.5B, phone, working, 247 words",
                 rows.get(2).accessibilityLabel);
     }
