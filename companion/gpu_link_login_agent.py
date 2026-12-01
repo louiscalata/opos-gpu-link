@@ -108,6 +108,24 @@ def wait_unloaded(loaded=None, sleep=time.sleep, timeout_s: float = 40.0) -> boo
     return True
 
 
+def rotate_logs(log_dir: Path, max_bytes: int = 5 * 1024 * 1024, backups: int = 2) -> None:
+    """Bound launchd logs between runs; launchd owns the open descriptors while running."""
+    if max_bytes <= 0 or backups < 0:
+        raise ValueError("log rotation limits must be positive")
+    for name in ("companion.out.log", "companion.err.log"):
+        current = log_dir / name
+        if not current.exists() or current.stat().st_size <= max_bytes:
+            continue
+        oldest = log_dir / f"{name}.{backups}"
+        if oldest.exists():
+            oldest.unlink()
+        for index in range(backups - 1, 0, -1):
+            source = log_dir / f"{name}.{index}"
+            if source.exists():
+                source.replace(log_dir / f"{name}.{index + 1}")
+        current.replace(log_dir / f"{name}.1")
+
+
 def _domain() -> str:
     return f"gui/{os.getuid()}"
 
@@ -123,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--log-dir", help="companion receipts directory (passed to --log-dir)")
     p.add_argument("--no-start", action="store_true", help="install for next login only")
     a = p.parse_args(argv)
+
+    if a.action in {"uninstall", "status"} and len(argv if argv is not None else sys.argv[1:]) > 1:
+        p.error("uninstall and status do not accept install options")
 
     plist_file = agent_path()
     if a.action == "status":
@@ -155,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     if not wait_unloaded():
         print("the previous companion agent did not stop within 40 s; try again", file=sys.stderr)
         return 1
+    rotate_logs(agent_logs)
     plist_file.write_bytes(data)
     print(f"wrote {plist_file}")
     if a.no_start:

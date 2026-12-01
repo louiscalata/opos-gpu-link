@@ -119,6 +119,22 @@ class ServerStallTests(unittest.TestCase):
         self.assertTrue(drive(self.reactor, self.clock, lambda: self.phone.state == "done"))
         self.assertEqual(self.phone.errors, [])
 
+    def test_idle_status_is_not_ready_when_server_probe_fails_and_is_not_repeated(self):
+        messages, statuses, ready = [], [], [False]
+        self.phone.status = lambda *args, **kwargs: (statuses.append(kwargs.get("state")) or (200, {"cancel": None}))
+        reactor = worker.AnswerWorker(self.phone, lambda _job: None, emit=messages.append,
+                                      clock=lambda: self.clock[0], server_ready=lambda: ready[0])
+        reactor._status()
+        self.clock[0] += 1
+        reactor._status()
+        ready[0] = True
+        self.clock[0] += 1
+        reactor._status()
+        self.clock[0] += 1
+        reactor._status()
+        self.assertEqual(messages.count("Status ready"), 1)
+        self.assertEqual(messages.count("Status unavailable"), 1)
+
     def test_repeated_failures_without_progress_end_in_the_error(self):
         def failing(job):
             self.jobs.append(job)
