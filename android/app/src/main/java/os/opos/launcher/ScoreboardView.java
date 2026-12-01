@@ -1,0 +1,241 @@
+package os.opos.launcher;
+
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.Rect;
+import android.content.Context;
+import android.view.View;
+import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeProvider;
+
+/** Text-only ledger renderer. Supply the bundled JetBrains Mono face and theme colors. */
+final class ScoreboardView extends View {
+    interface RowClickListener {
+        void onRowClick(ScoreboardLedger.Row row);
+    }
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private ScoreboardLedger.DisplayRows displayRows;
+    private Typeface mono;
+    private int ink;
+    private int success;
+    private int error;
+    private RowClickListener rowClickListener;
+    private Runnable expandListener;
+    private float textSizePx;
+    private float rowHeightPx;
+    private float[] rowTops = new float[0];
+    private final Rect rowBounds = new Rect();
+    private final AccessibilityNodeProvider accessibilityProvider = new LedgerNodeProvider();
+    private float expandTop;
+
+    ScoreboardView(Context context, Typeface jetBrainsMono, int inkColor,
+                   int successColor, int errorColor) {
+        super(context);
+        mono = jetBrainsMono;
+        ink = inkColor;
+        success = successColor;
+        error = errorColor;
+        setClickable(true);
+        setFocusable(true);
+    }
+
+    void setRows(ScoreboardLedger.DisplayRows rows) {
+        displayRows = rows;
+        requestLayout();
+        invalidate();
+    }
+
+    void setRowClickListener(RowClickListener listener) {
+        rowClickListener = listener;
+    }
+
+    void setExpandListener(Runnable listener) {
+        expandListener = listener;
+    }
+
+    @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        float density = getResources().getDisplayMetrics().density;
+        float scaled = getResources().getDisplayMetrics().scaledDensity;
+        textSizePx = 12f * scaled;
+        rowHeightPx = Math.max(48f * density, textSizePx * 2.4f);
+        int rows = displayRows == null ? 0 : displayRows.rows.size();
+        boolean footer = displayRows != null && !displayRows.footer.isEmpty();
+        boolean expand = displayRows != null && displayRows.hiddenCount > 0;
+        boolean headings = displayRows != null && displayRows.showColumnHeadings;
+        float height = getPaddingTop() + getPaddingBottom() + rows * rowHeightPx
+                + (headings ? rowHeightPx : 0)
+                + (footer ? rowHeightPx : 0) + (expand ? rowHeightPx : 0);
+        setMeasuredDimension(resolveSize(getSuggestedMinimumWidth(), widthMeasureSpec),
+                resolveSize((int) Math.ceil(height), heightMeasureSpec));
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (displayRows == null) return;
+        paint.setTypeface(mono);
+        paint.setTextSize(textSizePx);
+        paint.setColor(ink);
+        paint.setFontFeatureSettings("tnum");
+        float density = getResources().getDisplayMetrics().density;
+        float left = getPaddingLeft();
+        float right = getWidth() - getPaddingRight();
+        float baseline = getPaddingTop() + (rowHeightPx - (paint.descent() - paint.ascent())) / 2f
+                - paint.ascent();
+        float headingOffset = displayRows.showColumnHeadings ? rowHeightPx : 0;
+        if (displayRows.showColumnHeadings) {
+            paint.setColor(ink);
+            float stateX = right - paint.measureText("WORDS") - paint.measureText("TIME")
+                    - paint.measureText("WHERE") - paint.measureText("STATE")
+                    - 32f * density;
+            canvas.drawText("MODEL", left, baseline, paint);
+            canvas.drawText("STATE", stateX, baseline, paint);
+            canvas.drawText("WHERE", right - paint.measureText("WORDS")
+                    - paint.measureText("TIME") - paint.measureText("WHERE") - 16f * density,
+                    baseline, paint);
+            canvas.drawText("TIME", right - paint.measureText("WORDS")
+                    - paint.measureText("TIME") - 8f * density, baseline, paint);
+            canvas.drawText("WORDS", right - paint.measureText("WORDS"), baseline, paint);
+            drawRule(canvas, left, right, getPaddingTop() + rowHeightPx, density);
+        }
+        rowTops = new float[displayRows.rows.size()];
+        for (int i = 0; i < displayRows.rows.size(); i++) {
+            ScoreboardLedger.Row row = displayRows.rows.get(i);
+            float top = getPaddingTop() + headingOffset + i * rowHeightPx;
+            rowTops[i] = top;
+            float y = baseline + headingOffset + i * rowHeightPx;
+            float glyphWidth = paint.measureText(row.state.glyph + " ");
+            float whereWidth = paint.measureText(row.where);
+            float timeWidth = paint.measureText(row.elapsedText());
+            float wordsWidth = displayRows.showWords ? paint.measureText(row.words + "w") : 0;
+            float gap = 8f * density;
+            float wordsX = right - wordsWidth;
+            float timeX = right - timeWidth - (displayRows.showWords ? wordsWidth + gap : 0);
+            float whereX = timeX - whereWidth - gap;
+            float stateWidth = paint.measureText(row.state.word);
+            float stateX = whereX - stateWidth - gap;
+            float modelX = left + glyphWidth;
+            float maxNameWidth = Math.max(0, stateX - modelX - gap);
+            paint.setColor(row.state == ScoreboardLedger.State.DONE ? success
+                    : row.state == ScoreboardLedger.State.FAILED ? error : ink);
+            canvas.drawText(row.state.glyph, left, y, paint);
+            paint.setColor(ink);
+            canvas.drawText(ellipsize(row.model, maxNameWidth), modelX, y, paint);
+            canvas.drawText(row.state.word, stateX, y, paint);
+            canvas.drawText(row.where, whereX, y, paint);
+            canvas.drawText(row.elapsedText(), timeX, y, paint);
+            if (displayRows.showWords) canvas.drawText(row.words + "w", wordsX, y, paint);
+            if (i + 1 < displayRows.rows.size()) drawRule(canvas, left, right, top + rowHeightPx, density);
+        }
+        float footerTop = getPaddingTop() + headingOffset + displayRows.rows.size() * rowHeightPx;
+        float y = baseline + headingOffset + displayRows.rows.size() * rowHeightPx;
+        if (!displayRows.footer.isEmpty()) {
+            paint.setColor(ink);
+            canvas.drawText(ellipsize(displayRows.footer, right - left), left, y, paint);
+            drawRule(canvas, left, right, footerTop + rowHeightPx, density);
+        }
+        expandTop = footerTop + (!displayRows.footer.isEmpty() ? rowHeightPx : 0);
+        if (displayRows.hiddenCount > 0) {
+            paint.setColor(ink);
+            canvas.drawText(displayRows.allLabel(), left, baseline
+                    + (displayRows.rows.size() + (!displayRows.footer.isEmpty() ? 1 : 0)) * rowHeightPx,
+                    paint);
+        }
+    }
+
+    @Override public boolean performClick() {
+        super.performClick();
+        return true;
+    }
+
+    @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.setClassName(android.widget.TableLayout.class.getName());
+        info.setContentDescription("Scoreboard");
+        for (int i = 0; i < virtualChildCount(); i++) info.addChild(this, i);
+    }
+
+    @Override public AccessibilityNodeProvider getAccessibilityNodeProvider() {
+        return accessibilityProvider;
+    }
+
+    private int virtualChildCount() {
+        return rowTops.length + (displayRows != null && displayRows.hiddenCount > 0 ? 1 : 0);
+    }
+
+    private final class LedgerNodeProvider extends AccessibilityNodeProvider {
+        @Override public AccessibilityNodeInfo createAccessibilityNodeInfo(int virtualViewId) {
+            if (virtualViewId < 0 || virtualViewId >= virtualChildCount()) return null;
+            AccessibilityNodeInfo info = AccessibilityNodeInfo.obtain();
+            info.setSource(ScoreboardView.this, virtualViewId);
+            info.setParent(ScoreboardView.this);
+            info.setPackageName(getContext().getPackageName());
+            info.setClassName("android.widget.Button");
+            info.setFocusable(true);
+            info.setClickable(true);
+            boolean expand = virtualViewId == rowTops.length;
+            info.setContentDescription(expand ? displayRows.allLabel()
+                    : displayRows.rows.get(virtualViewId).accessibilityLabel);
+            float top = expand ? expandTop : rowTops[virtualViewId];
+            rowBounds.set(getPaddingLeft(), (int) top, getWidth() - getPaddingRight(),
+                    (int) (top + rowHeightPx));
+            info.setBoundsInParent(rowBounds);
+            Rect screen = new Rect(rowBounds);
+            int[] location = new int[2];
+            getLocationOnScreen(location);
+            screen.offset(location[0], location[1]);
+            info.setBoundsInScreen(screen);
+            info.setVisibleToUser(getVisibility() == VISIBLE);
+            return info;
+        }
+
+        @Override public boolean performAction(int virtualViewId, int action, android.os.Bundle args) {
+            if (action != AccessibilityNodeInfo.ACTION_CLICK || virtualViewId < 0
+                    || virtualViewId >= virtualChildCount()) return false;
+            if (virtualViewId == rowTops.length) {
+                if (expandListener != null) expandListener.run();
+            } else if (rowClickListener != null) {
+                rowClickListener.onRowClick(displayRows.rows.get(virtualViewId));
+            }
+            return true;
+        }
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (event.getAction() == MotionEvent.ACTION_UP) {
+            float y = event.getY();
+            for (int i = 0; i < rowTops.length; i++) {
+                if (y >= rowTops[i] && y < rowTops[i] + rowHeightPx) {
+                    performClick();
+                    if (rowClickListener != null) rowClickListener.onRowClick(displayRows.rows.get(i));
+                    return true;
+                }
+            }
+            if (displayRows != null && displayRows.hiddenCount > 0
+                    && y >= expandTop && y < expandTop + rowHeightPx) {
+                performClick();
+                if (expandListener != null) expandListener.run();
+                return true;
+            }
+        }
+        return event.getAction() == MotionEvent.ACTION_DOWN
+                || event.getAction() == MotionEvent.ACTION_MOVE;
+    }
+
+    private void drawRule(Canvas canvas, float left, float right, float y, float density) {
+        paint.setColor(ink);
+        paint.setStrokeWidth(Math.max(1f, density));
+        canvas.drawLine(left, y, right, y, paint);
+    }
+
+    private String ellipsize(String value, float maxWidth) {
+        if (paint.measureText(value) <= maxWidth) return value;
+        String shortened = value;
+        while (!shortened.isEmpty() && paint.measureText(shortened + "…") > maxWidth) {
+            shortened = shortened.substring(0, shortened.length() - 1);
+        }
+        return shortened + "…";
+    }
+}
