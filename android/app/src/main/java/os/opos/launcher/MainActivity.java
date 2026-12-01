@@ -2318,6 +2318,23 @@ public final class MainActivity extends Activity {
                 row.setClickable(true);
                 row.setContentDescription(getString(R.string.notes_open_note,
                         index + 1, noteRowLabel(note)));
+                row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                    @Override public void onInitializeAccessibilityNodeInfo(View host,
+                            android.view.accessibility.AccessibilityNodeInfo info) {
+                        super.onInitializeAccessibilityNodeInfo(host, info);
+                        info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                                R.id.notes_undo_delete, getString(R.string.notes_menu_delete)));
+                    }
+
+                    @Override public boolean performAccessibilityAction(View host, int action,
+                            android.os.Bundle args) {
+                        if (action == R.id.notes_undo_delete) {
+                            queueNoteDelete(note);
+                            return true;
+                        }
+                        return super.performAccessibilityAction(host, action, args);
+                    }
+                });
                 TextView title = headingText(noteTitle(note));
                 title.setSingleLine(true);
                 title.setEllipsize(TextUtils.TruncateAt.END);
@@ -2340,7 +2357,8 @@ public final class MainActivity extends Activity {
                     }
                     if (event.getActionMasked() == MotionEvent.ACTION_UP
                             && swipeStartX[0] >= 0f
-                            && swipeStartX[0] - event.getRawX() > dp(80)) {
+                            && NotesSwipePolicy.shouldDelete(swipeStartX[0], event.getRawX(),
+                                    dp(NotesSwipePolicy.THRESHOLD_DP))) {
                         queueNoteDelete(note);
                         swipeStartX[0] = -1f;
                         return true;
@@ -2584,7 +2602,9 @@ public final class MainActivity extends Activity {
         scroll.addView(content);
         rewritePanel.addView(scroll, new FrameLayout.LayoutParams(-1, -2));
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1,
-                Math.min(dp(440), Math.max(dp(240), notesPageRoot.getHeight() * 3 / 4)), Gravity.BOTTOM);
+                Math.min(dp(560), Math.max(dp(240), notesPageRoot.getHeight() * 3 / 4)), Gravity.BOTTOM);
+        rewritePanel.setBackground(panelDrawable(palette.stroke()));
+        rewritePanel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         notesPageRoot.addView(rewritePanel, params);
         rewritePanel.bringToFront();
         if (previewReady) rewriteProgressLine.setVisibility(View.GONE);
@@ -2651,6 +2671,7 @@ public final class MainActivity extends Activity {
             return;
         }
         String prior = notes.getText().toString();
+        RewriteUndo undo = new RewriteUndo(prior);
         notes.setText(rewriteResult);
         notes.setSelection(notes.length());
         saveActiveNote(rewriteResult, true);
@@ -2660,7 +2681,7 @@ public final class MainActivity extends Activity {
             noteUndoBar.setContentDescription(getString(R.string.rewrite_undo_description));
             noteUndoBar.setVisibility(View.VISIBLE);
             noteUndoBar.setOnClickListener(view -> {
-                notes.setText(prior);
+                notes.setText(undo.restore());
                 notes.setSelection(notes.length());
                 saveActiveNote(prior, true);
                 noteUndoBar.setVisibility(View.GONE);
