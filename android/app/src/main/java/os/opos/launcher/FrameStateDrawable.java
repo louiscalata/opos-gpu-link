@@ -18,9 +18,33 @@ final class FrameStateDrawable extends Drawable {
     private FrameStatePolicy.Frame frame = FrameStatePolicy.resolve(
             FrameStatePolicy.State.QUEUED, false, false, 0, 0);
     private int left, top, right, bottom;
+    private float textSize = 16f;
+
+    void setTextSize(float value) { textSize = Math.max(1f, value); }
 
     void setFrame(FrameStatePolicy.Frame value) {
         if (value != null) frame = value;
+    }
+
+    static final class Mark {
+        final String text;
+        final float left, top, right, bottom;
+        final int color;
+        Mark(String text, float left, float top, float right, float bottom, int color) {
+            this.text = text; this.left = left; this.top = top;
+            this.right = right; this.bottom = bottom; this.color = color;
+        }
+        float width() { return right - left; }
+        float height() { return bottom - top; }
+    }
+
+    Mark markBounds(float left, float top, float right, float bottom, float strokeWidth,
+                    FrameStatePolicy.Frame value) {
+        if (value == null || value.mark.isEmpty()) return null;
+        float size = Math.max(strokeWidth * 2.5f, textSize * 0.55f);
+        float inset = strokeWidth + size * 0.18f;
+        return new Mark(value.mark, right - inset - size, top + inset,
+                right - inset, top + inset + size, WHITE);
     }
 
     public void setBounds(int left, int top, int right, int bottom) {
@@ -59,6 +83,14 @@ final class FrameStateDrawable extends Drawable {
             canvas.drawLine(right, bottom, left, bottom, paint);
             canvas.drawLine(left, bottom, left, top, paint);
             paint.setPathEffect(null);
+        }
+        Mark mark = markBounds(left, top, right, bottom, strokeWidth, frame);
+        if (mark != null) {
+            paint.setColor(mark.color);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(mark.height());
+            canvas.drawText(mark.text, mark.left, mark.bottom, paint);
+            paint.setStyle(Paint.Style.STROKE);
         }
     }
 

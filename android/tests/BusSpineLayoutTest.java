@@ -24,6 +24,9 @@ public final class BusSpineLayoutTest {
         List<BusSpineModel.Stop> pairing = BusSpineModel.full(mac, "Z Flip6", phones,
                 false, "482 913", true, false);
         eq("Pairing… 482 913", pairing.get(1).model);
+        eq("Pairing", pairing.get(1).state);
+        eq("Pairing", BusSpineModel.full(mac, "Z Flip6", phones,
+                true, "482 913", true, false).get(1).state);
         eq(FrameStatePolicy.State.CONNECTED, BusSpineModel.full(mac, "Z Flip6", phones,
                 true, "", false, false).get(1).frameState);
     }
@@ -35,6 +38,21 @@ public final class BusSpineLayoutTest {
                 stop(BusSpineModel.Kind.PHONE_MODEL, "Claude Sonnet"),
                 stop(BusSpineModel.Kind.PHONE_MODEL, "GPT"));
         for (float scale : new float[] {0.8f, 1.5f}) {
+            int rowHeight = BusSpineModel.coverRowHeightDp(scale);
+            eq(0, BusSpineModel.cover(mac, phones, true, "", false,
+                    rowHeight - 1, scale).size());
+            List<BusSpineModel.Stop> twoRows = BusSpineModel.cover(mac, phones,
+                    true, "", false, rowHeight * 2, scale);
+            eq(2, twoRows.size());
+            eq(BusSpineModel.Kind.MAC_MODEL, twoRows.get(0).kind);
+            eq(BusSpineModel.Kind.PHONE_MODEL, twoRows.get(1).kind);
+            List<BusSpineModel.Stop> threeRows = BusSpineModel.cover(mac, phones,
+                    true, "", false, rowHeight * 3, scale);
+            eq(3, threeRows.size());
+            eq(BusSpineModel.Kind.CABLE, threeRows.get(1).kind);
+            List<BusSpineModel.Stop> fourRows = BusSpineModel.cover(mac, phones,
+                    true, "", false, rowHeight * 4, scale);
+            eq(BusSpineModel.Kind.MORE, fourRows.get(3).kind);
             int available = BusSpineModel.minimumCoverHeightDp(scale);
             List<BusSpineModel.Stop> cover = BusSpineModel.cover(mac, phones,
                     true, "", false, available, scale);
@@ -53,6 +71,10 @@ public final class BusSpineLayoutTest {
                 FrameStatePolicy.State.ANSWERING);
         eq("Gemini 3, Answering, 1.2s, 34 words", stop.contentDescription());
         eq("Full answer body", stop.fullAnswer);
+        BusSpineModel.Stop done = new BusSpineModel.Stop(BusSpineModel.Kind.PHONE_MODEL,
+                "Gemini 3", "Complete", "1.2s", 34, "body", "excerpt", false,
+                FrameStatePolicy.State.DONE);
+        eq("Gemini 3, done, 1.2s, 34 words", done.contentDescription());
     }
 
     private static List<String> labels(List<BusSpineModel.Stop> stops) {

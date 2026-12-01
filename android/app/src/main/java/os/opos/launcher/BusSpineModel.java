@@ -40,7 +40,9 @@ final class BusSpineModel {
         }
 
         String contentDescription() {
-            return model + ", " + state + ", " + time + ", " + words + " words";
+            String spokenState = frameState.accessibilityState.isEmpty()
+                    ? state : frameState.accessibilityState;
+            return model + ", " + spokenState + ", " + time + ", " + words + " words";
         }
     }
 
@@ -64,13 +66,17 @@ final class BusSpineModel {
         int rowHeight = coverRowHeightDp(fontScale);
         int fitRows = Math.max(0, availableHeightDp / rowHeight);
         List<Stop> result = new ArrayList<>();
-        result.add(mac);
-        if (fitRows > 1) result.add(cable(connected, pairingCode, pairing, false));
         List<Stop> models = new ArrayList<>();
         if (phones != null) for (Stop phone : phones) if (phone != null) models.add(phone);
-        if (fitRows > 2 && !models.isEmpty()) result.add(models.get(0));
-        int hidden = Math.max(0, models.size() - (result.size() > 2 ? 1 : 0));
-        if (hidden > 0 && fitRows > 3) {
+        if (fitRows >= 1) result.add(mac);
+        if (fitRows == 2) {
+            if (!models.isEmpty()) result.add(models.get(0));
+            return Collections.unmodifiableList(result);
+        }
+        if (fitRows >= 3) result.add(cable(connected, pairingCode, pairing, false));
+        if (fitRows >= 3 && !models.isEmpty()) result.add(models.get(0));
+        int hidden = Math.max(0, models.size() - (fitRows >= 3 && !models.isEmpty() ? 1 : 0));
+        if (hidden > 0 && fitRows >= 4) {
             result.add(new Stop(Kind.MORE, "+" + hidden, "Queued", "—", 0,
                     "", false, FrameStatePolicy.State.QUEUED));
         }
@@ -93,7 +99,7 @@ final class BusSpineModel {
         String label = pairing ? "Pairing… " + code : connected ? "USB-C" : "Paused";
         FrameStatePolicy.State frame = connected || pairing
                 ? FrameStatePolicy.State.CONNECTED : FrameStatePolicy.State.PAUSED;
-        return new Stop(Kind.CABLE, label, connected ? "Connected" : pairing ? "Pairing" : "Paused",
+        return new Stop(Kind.CABLE, label, pairing ? "Pairing" : connected ? "Connected" : "Paused",
                 "—", 0, "", selected, frame);
     }
 

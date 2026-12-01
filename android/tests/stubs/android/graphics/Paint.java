@@ -2,10 +2,18 @@ package android.graphics;
 
 public class Paint {
     public static final int ANTI_ALIAS_FLAG = 1;
-    public enum Style { STROKE }
+    public enum Style { STROKE, FILL }
+    private int color;
+    private float strokeWidth;
+    private float textSize;
     public Paint(int flags) {}
-    public void setColor(int color) {}
-    public void setStrokeWidth(float width) {}
+    public void setColor(int color) { this.color = color; }
+    public int getColor() { return color; }
+    public void setStrokeWidth(float width) { strokeWidth = width; }
+    public float getStrokeWidth() { return strokeWidth; }
+    public void setTextSize(float size) { textSize = size; }
+    public float getTextSize() { return textSize; }
+    public float getTextWidth(String value) { return value.length() * textSize * 0.6f; }
     public void setStyle(Style style) {}
     public void setPathEffect(PathEffect effect) {}
 }

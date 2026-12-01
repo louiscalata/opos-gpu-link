@@ -46,6 +46,7 @@ final class BusSpineLayout extends LinearLayout {
                 row.setBackground(new ColorDrawable(ink));
             } else {
                 FrameStateDrawable frame = new FrameStateDrawable();
+                frame.setTextSize((cover ? compactSizeSp : bodySizeSp) * fontScale);
                 boolean freezeMac = cablePaused && stop.kind == BusSpineModel.Kind.MAC_MODEL
                         && stop.frameState == FrameStatePolicy.State.ANSWERING;
                 frame.setFrame(FrameStatePolicy.resolve(stop.frameState, reducedMotion,
