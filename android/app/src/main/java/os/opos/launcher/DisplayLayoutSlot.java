@@ -25,7 +25,7 @@ final class DisplayLayoutSlot {
     }
 
     private void show(LayoutChoice choice) {
-        frontPage.setVisibility(choice == LayoutChoice.BUS ? View.GONE : View.VISIBLE);
-        bus.setVisibility(choice == LayoutChoice.BUS ? View.VISIBLE : View.GONE);
+        frontPage.setVisibility(choice != LayoutChoice.FRONT_PAGE ? View.GONE : View.VISIBLE);
+        bus.setVisibility(choice != LayoutChoice.FRONT_PAGE ? View.VISIBLE : View.GONE);
     }
 }

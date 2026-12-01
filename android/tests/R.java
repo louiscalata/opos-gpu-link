@@ -23,6 +23,8 @@ final class R {
     }
 
     static final class string {
+        static final int layout_mixed = 1001, layout_mixed_computer = 1002,
+                layout_mixed_phone = 1003;
         static final int gpu_failed = 1;
         static final int phone_failed = 2;
         static final int gpu_failed_partial = 3;

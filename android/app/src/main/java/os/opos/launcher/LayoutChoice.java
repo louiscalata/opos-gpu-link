@@ -2,7 +2,8 @@ package os.opos.launcher;
 
 enum LayoutChoice {
     FRONT_PAGE("front_page", "Front Page"),
-    BUS("bus", "Bus");
+    BUS("bus", "Bus"),
+    MIXED("mixed", "Mixed");
 
     final String id;
     final String label;

@@ -1839,7 +1839,7 @@ public final class MainActivity extends Activity {
             scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
-        if (frontScoreboard.getParent() != null) setupBusSpine(frontScoreboard);
+        if (displayLayoutSlot == null && frontScoreboard.getParent() != null) setupBusSpine(frontScoreboard);
         if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
     }
 
@@ -1850,6 +1850,10 @@ public final class MainActivity extends Activity {
         parent.addView(busSpine, parent.indexOfChild(ledger) + 1, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         displayLayoutSlot = new DisplayLayoutSlot(layoutPreference, ledger, busSpine);
+        busSpine.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft) view.post(this::refreshBusSpine);
+        });
         if (coverMode) {
             resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                     oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -1898,7 +1902,10 @@ public final class MainActivity extends Activity {
                 ? Math.round((height - yInScrollContent(deviceBand) - deviceBand.getHeight())
                         / getResources().getDisplayMetrics().density)
                 : getResources().getConfiguration().screenHeightDp;
-        List<BusSpineModel.Stop> stops = coverMode
+        boolean mixed = layoutPreference.get() == LayoutChoice.MIXED;
+        int widthDp = Math.round(busSpine.getWidth() / getResources().getDisplayMetrics().density);
+        busSpine.setMixed(mixed, !coverMode && BusSpineModel.parallelGroups(widthDp, fontScale));
+        List<BusSpineModel.Stop> stops = mixed ? BusSpineModel.mixed(mac, phones) : coverMode
                 ? BusSpineModel.cover(mac, phones, connected, code, pending != null, availableDp, fontScale)
                 : BusSpineModel.full(mac, devicePhoneName.getText().toString(), phones, connected,
                         code, pending != null, false);

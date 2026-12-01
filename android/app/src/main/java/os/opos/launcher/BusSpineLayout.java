@@ -18,6 +18,9 @@ final class BusSpineLayout extends LinearLayout {
     private final List<FrameStateDrawable> frames = new ArrayList<>();
     private final StopListener listener;
     private final boolean cover;
+    private final LinearLayout macGroup;
+    private final LinearLayout phoneGroup;
+    private boolean mixed;
     private final Paint branch = new Paint(0);
     private List<BusSpineModel.Stop> stops = Collections.emptyList();
 
@@ -26,6 +29,44 @@ final class BusSpineLayout extends LinearLayout {
         this.cover = cover;
         this.listener = listener;
         setOrientation(VERTICAL);
+        macGroup = group(R.string.layout_mixed_computer);
+        phoneGroup = group(R.string.layout_mixed_phone);
+    }
+
+    private LinearLayout group(int label) {
+        LinearLayout group = new LinearLayout(getContext());
+        group.setOrientation(VERTICAL);
+        TextView heading = new TextView(getContext());
+        heading.setText(getContext().getString(label));
+        heading.setAccessibilityHeading(true);
+        heading.setPadding(dp(Space.S), dp(Space.XS), dp(Space.S), dp(Space.XS));
+        group.addView(heading);
+        return group;
+    }
+
+    void setMixed(boolean value, boolean wide) {
+        if (mixed != value) {
+            removeAllViews();
+            macGroup.removeViews(1, macGroup.getChildCount() - 1);
+            phoneGroup.removeViews(1, phoneGroup.getChildCount() - 1);
+            rows.clear();
+            frames.clear();
+            mixed = value;
+            if (mixed) {
+                addView(macGroup);
+                addView(phoneGroup);
+            }
+        }
+        int orientation = mixed && wide ? HORIZONTAL : VERTICAL;
+        setOrientation(orientation);
+        if (mixed) {
+            for (LinearLayout group : new LinearLayout[]{macGroup, phoneGroup}) {
+                boolean parallel = orientation == HORIZONTAL;
+                group.setLayoutParams(new LayoutParams(
+                        parallel ? 0 : LayoutParams.MATCH_PARENT,
+                        LayoutParams.WRAP_CONTENT, parallel ? 1 : 0));
+            }
+        }
     }
 
     List<BusSpineModel.Stop> stops() { return stops; }
@@ -35,10 +76,16 @@ final class BusSpineLayout extends LinearLayout {
         this.stops = stops;
         setBackgroundColor(paper);
         branch.setColor(ink);
+        for (LinearLayout group : new LinearLayout[]{macGroup, phoneGroup}) {
+            TextView heading = (TextView) group.getChildAt(0);
+            heading.setTextColor(ink);
+            heading.setTextSize(compactSizeSp);
+        }
         branch.setStrokeWidth(getResources().getDisplayMetrics().density);
         while (rows.size() > stops.size()) {
             int last = rows.size() - 1;
-            removeViewAt(last);
+            TextView row = rows.get(last);
+            ((LinearLayout) row.getParent()).removeView(row);
             rows.remove(last);
             frames.remove(last);
         }
@@ -54,7 +101,7 @@ final class BusSpineLayout extends LinearLayout {
                     ? "" : row.getContentDescription())) row.setContentDescription(description);
             row.setTextColor(ink);
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getLayoutParams();
-            int inset = stop.kind == BusSpineModel.Kind.PHONE_MODEL ? dp(Space.M) : 0;
+            int inset = !mixed && stop.kind == BusSpineModel.Kind.PHONE_MODEL ? dp(Space.M) : 0;
             if (params.leftMargin != inset) {
                 params.leftMargin = inset;
                 row.setLayoutParams(params);
@@ -72,6 +119,7 @@ final class BusSpineLayout extends LinearLayout {
 
     @Override protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
+        if (mixed) return;
         TextView first = null;
         TextView last = null;
         float x = getPaddingLeft() + branch.getStrokeWidth() / 2;
@@ -104,7 +152,9 @@ final class BusSpineLayout extends LinearLayout {
         row.setBackground(frame);
         rows.add(row);
         frames.add(frame);
-        addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        LinearLayout parent = !mixed ? this : stops.get(index).kind == BusSpineModel.Kind.MAC_MODEL
+                ? macGroup : phoneGroup;
+        parent.addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
     }
 
     void updateFrame(int stopIndex, FrameStatePolicy.Frame frame) {

@@ -8,8 +8,19 @@ public final class BusSpineLayoutTest {
         orderingAndCableCopy();
         coverFitsAtFontScales();
         contentDescription();
+        parallelGroups();
         activePhoneLeadsOnlyOnCover();
         System.out.println("BusSpineLayoutTest: OK");
+    }
+
+    private static void parallelGroups() {
+        BusSpineModel.Stop mac = stop(BusSpineModel.Kind.MAC_MODEL, "Bolt");
+        BusSpineModel.Stop phone = stop(BusSpineModel.Kind.PHONE_MODEL, "Ace");
+        eq(List.of(mac, phone), BusSpineModel.mixed(mac, List.of(phone)));
+        check(!BusSpineModel.parallelGroups(350, 0.8f));
+        check(BusSpineModel.parallelGroups(500, 0.8f));
+        check(!BusSpineModel.parallelGroups(500, 1.5f));
+        check(BusSpineModel.parallelGroups(600, 1.5f));
     }
 
     private static void orderingAndCableCopy() {

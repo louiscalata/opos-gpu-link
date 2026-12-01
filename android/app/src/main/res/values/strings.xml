@@ -326,6 +326,9 @@
     <string name="fold_status_temperature">%1$s · Phone %2$s</string>
     <string name="scoreboard_title">Scoreboard</string>
     <string name="scoreboard_phone_queue">Phone models answer one at a time.</string>
+    <string name="layout_mixed">Mixed</string>
+    <string name="layout_mixed_computer">Computer</string>
+    <string name="layout_mixed_phone">Phone</string>
 </resources>
 
 
