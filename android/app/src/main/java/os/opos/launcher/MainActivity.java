@@ -28,6 +28,7 @@ import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.graphics.Rect;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -9453,7 +9454,7 @@ public final class MainActivity extends Activity {
                     markTextSize * LaneFrameStroke.MARK_SIZE_TEXT_RATIO));
             paint.setTypeface(Typeface.DEFAULT_BOLD);
             paint.setTextAlign(Paint.Align.RIGHT);
-            float inset = Math.max(width / 2f, paint.getTextSize() * 0.08f);
+            float inset = Math.max(width / 2f, paint.getTextSize() * 0.1f);
             float x = bounds.right + width / 2f - inset;
             float y = bounds.top + width / 2f + paint.getTextSize() * 0.82f;
             canvas.drawText(mark, x, y, paint);
