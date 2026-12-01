@@ -2,6 +2,7 @@ package os.opos.launcher;
 
 import android.content.Context;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -20,7 +21,10 @@ final class PairingSheetBuilder {
         int pad = cover ? 12 : 24;
         page.setPadding(dp(context, pad), dp(context, cover ? 8 : 16),
                 dp(context, pad), dp(context, pad));
-        page.setBackgroundColor(paper);
+        GradientDrawable frame = new GradientDrawable();
+        frame.setColor(paper);
+        frame.setStroke(dp(context, 1), ink);
+        page.setBackground(frame);
 
         TextView title = new TextView(context);
         title.setId(R.id.pairing_header);
@@ -40,7 +44,6 @@ final class PairingSheetBuilder {
         code.setGravity(Gravity.CENTER);
         code.setTypeface(typography.jetbrainsMonoMedium);
         code.setTextSize(cover ? PairingSheetModel.COVER_CODE_SP : PairingSheetModel.INNER_CODE_SP);
-        page.addView(code, new LinearLayout.LayoutParams(-1, -2));
 
         TextView instruction = new TextView(context);
         instruction.setId(R.id.pairing_disclosure);
@@ -48,7 +51,13 @@ final class PairingSheetBuilder {
         instruction.setTextColor(ink);
         instruction.setGravity(Gravity.CENTER);
         typography.body(instruction, typography.bodySp());
-        page.addView(instruction, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams instructionParams = new LinearLayout.LayoutParams(-1, -2);
+        instructionParams.topMargin = dp(context, 8);
+        page.addView(instruction, instructionParams);
+        LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(-1, -2);
+        codeParams.topMargin = dp(context, 12);
+        codeParams.bottomMargin = dp(context, 12);
+        page.addView(code, codeParams);
 
         LinearLayout actions = new LinearLayout(context);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -58,10 +67,16 @@ final class PairingSheetBuilder {
         Button notNow = button(context, model.notNow, ink, onNotNow);
         notNow.setId(R.id.deny_pc);
         notNow.setFilterTouchesWhenObscured(true);
-        actions.addView(allow, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        actions.addView(notNow, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        GradientDrawable secondary = new GradientDrawable();
+        secondary.setColor(paper);
+        secondary.setStroke(dp(context, 1), ink);
+        notNow.setBackground(secondary);
+        allow.setBackgroundColor(ink);
+        allow.setTextColor(paper);
+        actions.addView(notNow, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams allowParams = new LinearLayout.LayoutParams(0, -2, 1);
+        allowParams.leftMargin = dp(context, 8);
+        actions.addView(allow, allowParams);
         page.addView(actions);
         return page;
     }
