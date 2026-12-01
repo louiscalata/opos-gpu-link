@@ -54,9 +54,11 @@ class NoAdbTests(unittest.TestCase):
             companion = root / "companion"
             companion.mkdir()
             out = root / "bundles"
+            calls = {}
 
             def fake_run(cmd, **_kwargs):
                 if "PyInstaller" in cmd:
+                    calls["pyinstaller"] = cmd
                     binary = out / "Darwin-arm64" / "opos-gpu-link"
                     binary.parent.mkdir(parents=True)
                     binary.write_bytes(b"fixture")
@@ -74,6 +76,7 @@ class NoAdbTests(unittest.TestCase):
             download.assert_not_called()
             stage.assert_called_once_with(Path("/local/venv/bin/python"), Path("/local/model"),
                                           out / "Darwin-arm64" / "runtime", replace=True)
+            self.assertIn(f"{companion / 'gpu_link_mlx_server.py'}:.", calls["pyinstaller"])
 
 
 if __name__ == "__main__":

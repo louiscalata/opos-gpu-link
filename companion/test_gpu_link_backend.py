@@ -190,6 +190,12 @@ class MlxContract(BackendContract, unittest.TestCase):
     def test_empty_model_listing_is_not_ready(self):
         self.assertIsNone(self.backend.models_reply(200, b'{"data": []}'))
 
+    def test_missing_wrapper_refuses_launch(self):
+        with patch.object(self.backend, "wrapper_path", self.root / "missing-wrapper.py"):
+            with self.assertRaisesRegex(ValueError, "wrapper is missing"):
+                self.backend.start(sys.executable, self.root / "model", self.port + 1,
+                                   self.child_env, self.root, "mlx", None)
+
     def test_warmup_obeys_stop(self):
         self.assertTrue(self.backend.ready(self.server, timeout=8))
         stop = threading.Event()
@@ -205,16 +211,20 @@ class MlxContract(BackendContract, unittest.TestCase):
         package.mkdir()
         (package / "__init__.py").touch()
         self.script.rename(package / "server.py")
+        self.fake_wrapper = package / "server.py"
         self.child_env = dict(os.environ, PYTHONPATH=str(self.root))
-        return self.backend.start(sys.executable, model_dir, port, self.child_env,
-                                  self.root, "mlx", None)
+        with patch.object(self.backend, "wrapper_path", self.fake_wrapper):
+            return self.backend.start(sys.executable, model_dir, port, self.child_env,
+                                      self.root, "mlx", None)
 
     def test_managed_runtime_and_login_agent_use_selected_backend(self):
         self.backend.stop(self.server, quiet=True)
         args = setup.arguments(["--backend", "mlx", "--mlx-python", sys.executable,
                                 "--mlx-model", self.listed_model, "--log-dir", str(self.root),
                                 "--port", str(self.port), "--no-download"])
-        with patch.dict(os.environ, self.child_env), patch.object(setup, "watchdog_enabled", return_value=False):
+        with (patch.dict(os.environ, self.child_env),
+              patch.object(setup, "watchdog_enabled", return_value=False),
+              patch.object(self.backend, "wrapper_path", self.fake_wrapper)):
             info = setup.plan(args)
             runtime = setup.start_runtime(args, info)
         self.addCleanup(runtime.stop)
@@ -263,6 +273,58 @@ class MlxContract(BackendContract, unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "darwin", "requires macOS and MLX")
 class MlxSmoke(unittest.TestCase):
+    def test_real_allocator_limits_are_applied(self):
+        if not os.environ.get("OPOS_GPU_LINK_MLX_SMOKE_MODEL"):
+            self.skipTest("set OPOS_GPU_LINK_MLX_SMOKE_MODEL to enable real MLX checks")
+        try:
+            import mlx.core as mx
+            from gpu_link_mlx_server import configure_allocator
+        except ImportError as error:
+            self.skipTest(str(error))
+        server = configure_allocator()
+        info = mx.device_info()
+        budget = min(12 * 1024**3, info["memory_size"] // 4, info["max_recommended_working_set_size"])
+        cache = min(512 * 1024**2, budget // 16)
+        self.assertEqual(mx.get_memory_limit(), budget)
+        self.assertEqual(mx.set_cache_limit(cache), cache)
+        self.assertEqual(mx.set_wired_limit(budget), budget)
+        self.assertEqual(server.maybe_set_recommended_wired_limit(), budget)
+        print("MLX_MEMORY_GUARD=" + json.dumps({"memory_limit_bytes": budget,
+                                              "wired_limit_bytes": budget,
+                                              "cache_limit_bytes": cache}))
+
+    def test_invalid_real_model_stops_owned_server(self):
+        if not os.environ.get("OPOS_GPU_LINK_MLX_SMOKE_MODEL"):
+            self.skipTest("set OPOS_GPU_LINK_MLX_SMOKE_MODEL to enable real MLX checks")
+        try:
+            importlib.import_module("mlx_lm.server")
+        except ImportError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as tmp:
+            model = Path(tmp) / "invalid-model"
+            model.mkdir()
+            (model / "config.json").write_text("{}")
+            port = setup.choose_port()
+            args = setup.arguments(["--backend", "mlx", "--mlx-python", sys.executable,
+                                    "--mlx-model", str(model), "--port", str(port), "--log-dir", tmp,
+                                    "--no-phone", "--no-download"])
+            launched = []
+            real_start, real_ready, real_warmup = MLX.start, MLX.ready, MLX.warmup
+
+            def capture_start(*positional, **keywords):
+                server = real_start(*positional, **keywords)
+                launched.append(server)
+                return server
+
+            with (patch.object(MLX, "start", side_effect=capture_start),
+                  patch.object(MLX, "ready", side_effect=lambda server: real_ready(server, timeout=10)),
+                  patch.object(MLX, "warmup", side_effect=lambda server, stop: real_warmup(server, stop, 5))):
+                with self.assertRaises((OSError, RuntimeError, ValueError)):
+                    setup.start_runtime(args, setup.plan(args))
+            self.assertEqual(len(launched), 1)
+            self.assertIsNotNone(launched[0].process.poll())
+            self.assertFalse(MLX.health(port))
+
     def test_real_prompt_cache_reuses_system_prefix(self):
         model_dir = os.environ.get("OPOS_GPU_LINK_MLX_SMOKE_MODEL")
         if not model_dir:

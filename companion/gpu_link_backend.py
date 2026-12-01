@@ -276,6 +276,7 @@ class LlamaCppBackend(ModelBackend):
 class MlxBackend(ModelBackend):
     name = "mlx"
     default_model = "default_model"
+    wrapper_path = Path(__file__).resolve().with_name("gpu_link_mlx_server.py")
     health_path = "/v1/models"
     capabilities = BackendCapabilities(prompt_cache=True, slots=False)
 
@@ -324,7 +325,7 @@ class MlxBackend(ModelBackend):
             }]
         return payload
 
-    def warmup(self, server, stop=None):
+    def warmup(self, server, stop=None, timeout=120):
         url = urlsplit(self.chat_url(server))
         body = {"model": self.model_identity(server), "stream": True, "max_tokens": 2,
                 "messages": [{"role": "user", "content": "Warm up."}]}
@@ -354,7 +355,7 @@ class MlxBackend(ModelBackend):
             watcher.start()
         try:
             with self.stream(url.hostname, url.port, url, body, {},
-                             stop.is_set if stop else lambda: False, attach, 120) as response:
+                             stop.is_set if stop else lambda: False, attach, timeout) as response:
                 if response is None:
                     raise OSError("MLX warmup cancelled")
                 for _ in range(64):
@@ -376,7 +377,9 @@ class MlxBackend(ModelBackend):
             raise ValueError("--mlx-model must name a local model directory")
         if not Path(binary).is_file() or not os.access(binary, os.X_OK):
             raise ValueError("--mlx-python must name an executable Python interpreter")
-        command = [str(binary), "-m", "mlx_lm.server", "--model", str(model_path),
+        if not self.wrapper_path.is_file():
+            raise ValueError("MLX server wrapper is missing")
+        command = [str(binary), str(self.wrapper_path), "--model", str(model_path),
                    "--host", "127.0.0.1", "--port", str(port), "--prompt-cache-size", "2"]
         # /v1/models scans the Hugging Face hub cache before listing the local model.
         hub_cache = log_dir.resolve() / "mlx-hub"

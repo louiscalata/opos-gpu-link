@@ -109,8 +109,10 @@ def main(argv=None):
            "--exclude-module", "tkinter", "--exclude-module", "_tkinter",
            "--add-data", f"{stage}{sep}bundled",
            "--add-data", f"{HERE / 'demo_system_prompt.txt'}{sep}.",
-           "--add-data", f"{HERE / 'demo_prompts.json'}{sep}.",
-           str(HERE / "gpu_link_autosetup.py")]
+           "--add-data", f"{HERE / 'demo_prompts.json'}{sep}."]
+    if args.with_mlx:
+        cmd.extend(["--add-data", f"{HERE / 'gpu_link_mlx_server.py'}{sep}."])
+    cmd.append(str(HERE / "gpu_link_autosetup.py"))
     subprocess.run(cmd, check=True)
     binary = args.out / f"{system}-{machine}" / (args.name + (".exe" if system == "Windows" else ""))
     if args.with_mlx:
