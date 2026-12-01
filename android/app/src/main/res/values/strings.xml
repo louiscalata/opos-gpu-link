@@ -337,6 +337,8 @@
     <string name="notes_row_delete_description">Delete %1$s</string>
     <string name="rewrite_tidy_prose">Tidy prose</string>
     <string name="rewrite_shorten_bullets">Shorten to bullets</string>
+    <string name="notes_save_action">Save</string>
+    <string name="notes_save_answer_failed">Could not save the answer to this notebook.</string>
 </resources>
 
 

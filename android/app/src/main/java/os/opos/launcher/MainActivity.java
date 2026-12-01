@@ -10997,7 +10997,51 @@ public final class MainActivity extends Activity {
     private void saveCardToNotes(String pane) {
         PaneViews article = paneViews.get(pane);
         if (article == null || !NotesDrop.available(notesVisible())) return;
-        appendToNotes(noteFromArticle(article));
+        String text = noteFromArticle(article);
+        List<NotebookStore.Notebook> books = notebookStore.notebooks();
+        if (books.isEmpty()) return;
+        RadioGroup choices = new RadioGroup(this);
+        choices.setPadding(dp(16), 0, dp(16), 0);
+        String[] selected = {books.get(0).id};
+        for (NotebookStore.Notebook book : books) {
+            RadioButton option = new RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setText(book.title);
+            option.setMinHeight(dp(48));
+            option.setButtonTintList(ColorStateList.valueOf(themeColor(R.color.newspaper_ink)));
+            choices.addView(option, new RadioGroup.LayoutParams(-1, -2));
+            option.setOnClickListener(view -> selected[0] = book.id);
+            if (book.id.equals(activeNotebookId)) {
+                selected[0] = book.id;
+                choices.check(option.getId());
+            }
+        }
+        if (choices.getCheckedRadioButtonId() == View.NO_ID) {
+            choices.check(choices.getChildAt(0).getId());
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(choices);
+        AlertDialog dialog = showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.save_to_notes)
+                .setView(scroll)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.notes_save_action, (ignored, which) ->
+                        saveAnswerInNotebook(selected[0], text)));
+        stylePrimaryButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE));
+    }
+
+    private void saveAnswerInNotebook(String notebookId, String text) {
+        try {
+            notebookStore.upsert(new NotebookStore.Note(nextNoteId(), notebookId,
+                    System.currentTimeMillis(), text, java.util.Collections.emptyList(),
+                    java.util.Collections.emptyList()));
+            renderNotebookList();
+            showNotesConfirmation();
+        } catch (IllegalArgumentException failure) {
+            showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                    .setMessage(R.string.notes_save_answer_failed)
+                    .setPositiveButton(R.string.close, null));
+        }
     }
 
     private String noteFromArticle(PaneViews article) {
