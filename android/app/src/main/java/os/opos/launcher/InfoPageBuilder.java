@@ -16,6 +16,8 @@ final class InfoPageBuilder {
         for (InfoSections.Section section : sections) {
             TextView heading = text(context, section.title, ink, typography.headingSp());
             heading.setContentDescription(section.title);
+            heading.setAccessibilityHeading(true);
+            heading.setFocusable(true);
             typography.headline(heading, typography.headingSp());
             heading.setPadding(0, dp(context, 20), 0, dp(context, 8));
             container.addView(heading);
@@ -32,6 +34,16 @@ final class InfoPageBuilder {
                     action.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     action.setPadding(dp(context, 12), 0, dp(context, 12), 0);
                     action.setMinHeight(dp(context, 48));
+                    action.setMinimumHeight(dp(context, 48));
+                    action.setClickable(true);
+                    action.setFocusable(true);
+                    action.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                        @Override public void onInitializeAccessibilityNodeInfo(View host,
+                                android.view.accessibility.AccessibilityNodeInfo info) {
+                            super.onInitializeAccessibilityNodeInfo(host, info);
+                            info.setClassName(android.widget.Button.class.getName());
+                        }
+                    });
                     container.addView(action);
                     continue;
                 }
@@ -50,10 +62,13 @@ final class InfoPageBuilder {
                 LinearLayout line = new LinearLayout(context);
                 line.setOrientation(LinearLayout.VERTICAL);
                 line.setPadding(0, dp(context, 10), 0, dp(context, 10));
+                line.setFocusable(true);
+                line.setScreenReaderFocusable(true);
                 if (!row.label.isEmpty()) {
                     TextView label = text(context, row.label, muted, typography.labelSp());
                     typography.kicker(label);
                     label.setId(labelId(row.label));
+                    label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     line.addView(label);
                 }
                 TextView value = text(context, row.value, ink, typography.bodySp());
@@ -61,6 +76,8 @@ final class InfoPageBuilder {
                 value.setId(valueId(row.label));
                 if (row.mono) value.setTypeface(typography.jetbrainsMonoMedium);
                 line.addView(value);
+                line.setContentDescription(row.label.isEmpty() ? row.value
+                        : row.label + ": " + row.value);
                 container.addView(line);
             }
         }
