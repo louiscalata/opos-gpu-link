@@ -284,10 +284,8 @@ public final class MainActivity extends Activity {
     private NotesSheet.State notesSheetState = NotesSheet.State.COLLAPSED;
     private boolean summaryExpanded;
     private boolean frontPageEnabled;
-    private boolean scoreboardExpanded;
     private OneLineMasthead frontMasthead;
     private TextView foldStatus;
-    private LinearLayout foldLedger;
     private LinearLayout foldSpine;
     private View foldGutter;
     private String readingLane = "";
@@ -298,7 +296,6 @@ public final class MainActivity extends Activity {
     private FormFactorLayoutPolicy.Result formFactor;
     private TextView frontDateline;
     private ScoreboardView frontScoreboard;
-    private List<ScoreboardLedger.Row> frontScoreboardRows = Collections.emptyList();
     private String coverExcerptPane = "";
     private ThumbBar frontThumbBar;
     /** The full report; the dock shows it as rows fitted to its width. */
@@ -1423,6 +1420,7 @@ public final class MainActivity extends Activity {
         final ScrollView bodyScroll;
         final NewspaperLayoutDecision.FollowTail follow =
                 new NewspaperLayoutDecision.FollowTail();
+        String modelLabel = "";
         String renderedAnswerId = "";
         String rawAnswer = "";
         int words;
@@ -1888,30 +1886,31 @@ public final class MainActivity extends Activity {
         int index = parent.indexOfChild(deviceBand);
         parent.removeView(deviceBand);
         refreshFrontPageDeviceBand(ComputerWords.title(ComputerWords.current()), parent, index);
-        if (foldFrontPage()) {
-            setupFoldLedger();
-            return;
-        }
         frontScoreboard = new ScoreboardView(this, typography.textRegular,
                 typography.jetbrainsMonoMedium, themeColor(R.color.newspaper_ink),
                 themeColor(R.color.newspaper_ok),
                 themeColor(R.color.newspaper_error));
         frontScoreboard.setReducedMotion(reduceMotionEnabled);
         frontScoreboard.setId(R.id.scoreboard);
-        frontScoreboard.setContentDescription("Scoreboard");
-        frontScoreboard.setRowClickListener(row -> {
+        frontScoreboard.setAccessibilityPaneTitle(getString(R.string.scoreboard_title));
+        frontScoreboard.setRowClickListener(pane -> {
+            if (!displayableFoldAnswer(pane)) return;
             if (coverMode) {
-                coverExcerptPane = row.pane;
+                coverExcerptPane = pane;
                 updateCoverExcerpt();
-            } else scrollToPane(row.pane);
-        });
-        frontScoreboard.setExpandListener(() -> {
-            scoreboardExpanded = true;
-            if (coverMode) frontScoreboard.setRows(ScoreboardLedger.display(frontScoreboardRows,
-                    true, getResources().getConfiguration().fontScale, true));
-            else updateSummary();
+            } else {
+                if (foldFrontPage() && !foldSplit()) {
+                    readingLane = pane;
+                    updateFrontPageScoreboard(timingLanes);
+                }
+                scrollToPane(pane);
+            }
         });
         frontScoreboard.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+        if (foldFrontPage()) {
+            setupFoldLedger();
+            return;
+        }
         ViewGroup scoreParent = (ViewGroup) deviceBand.getParent();
         int scoreIndex = scoreParent.indexOfChild(deviceBand) + 1;
         scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
@@ -1993,9 +1992,6 @@ public final class MainActivity extends Activity {
     }
 
     private void setupFoldLedger() {
-        foldLedger = new LinearLayout(this);
-        foldLedger.setId(R.id.scoreboard);
-        foldLedger.setOrientation(LinearLayout.VERTICAL);
         if (foldSplit()) {
             LinearLayout split = new LinearLayout(this);
             split.setOrientation(LinearLayout.HORIZONTAL);
@@ -2009,7 +2005,7 @@ public final class MainActivity extends Activity {
             detach(question);
             detach(answers);
             foldSpine.addView(deviceBand);
-            foldSpine.addView(foldLedger);
+            foldSpine.addView(frontScoreboard);
             reading.addView(question);
             reading.addView(answers);
             int gutter = dp(formFactor.foldGutterDp);
@@ -2023,7 +2019,7 @@ public final class MainActivity extends Activity {
             split.addView(reading, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             resultsContent.addView(split, 0);
         } else {
-            resultsContent.addView(foldLedger, resultsContent.indexOfChild(deviceBand) + 1);
+            resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(deviceBand) + 1);
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -2034,7 +2030,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshFoldLayout() {
-        if (recreating || foldLedger == null) return;
+        if (recreating || frontScoreboard == null) return;
         Configuration config = getResources().getConfiguration();
         DeviceProfile profile = currentDeviceProfile(config);
         int height = resultsScroll.getHeight();
@@ -2061,7 +2057,6 @@ public final class MainActivity extends Activity {
                 setFoldWidth(foldGutter, gutter, 0);
             }
         }
-        renderFoldLedger();
     }
 
     private void setFoldWidth(View view, int width, int endPadding) {
@@ -2073,53 +2068,12 @@ public final class MainActivity extends Activity {
         if (view.getPaddingRight() != endPadding) view.setPadding(0, 0, endPadding, 0);
     }
 
-    private void renderFoldLedger() {
-        int count = scoreboardExpanded ? frontScoreboardRows.size()
-                : Math.min(formFactor.rowBudget, frontScoreboardRows.size());
-        int total = count + (count < frontScoreboardRows.size() ? 1 : 0);
-        int children = Math.max(1, total);
-        while (foldLedger.getChildCount() > children) foldLedger.removeViewAt(children);
-        while (foldLedger.getChildCount() < children) {
-            TextView item = bodyText("");
-            item.setMinHeight(dp(48));
-            item.setGravity(Gravity.CENTER_VERTICAL);
-            foldLedger.addView(item);
-        }
-        for (int i = 0; i < children; i++) {
-            TextView item = (TextView) foldLedger.getChildAt(i);
-            ScoreboardLedger.Row row = i < count ? frontScoreboardRows.get(i) : null;
-            boolean more = i < total && row == null;
-            String label = row != null ? getString(R.string.fold_ledger_row,
-                    row.model, row.state.word, row.elapsedText()) : more
-                    ? getString(R.string.fold_ledger_all, frontScoreboardRows.size())
-                    : getString(R.string.fold_ledger_empty);
-            setIfChanged(item, label);
-            item.setTextColor(themeColor(R.color.newspaper_ink));
-            item.setSelected(row != null && row.pane.equals(readingLane));
-            item.setOnClickListener(row != null ? view -> {
-                readingLane = row.pane;
-                updateFrontPageScoreboard(timingLanes);
-                scrollToPane(readingLane);
-            } : more ? view -> {
-                scoreboardExpanded = true;
-                renderFoldLedger();
-            } : null);
-            item.setClickable(row != null || more);
-            item.setFocusable(row != null || more);
-        }
-    }
-
     private void updateFrontPageScoreboard(List<NewspaperSummary.Lane> lanes) {
-        if (frontScoreboard == null && foldLedger == null) return;
+        if (frontScoreboard == null) return;
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
-        frontScoreboardRows = rows;
         float fontScale = getResources().getConfiguration().fontScale;
-        boolean compact = coverMode && !scoreboardExpanded;
-        if (frontScoreboard != null) {
-            frontScoreboard.setRows(coverMode ? ScoreboardLedger.cover(rows, fontScale)
-                    : ScoreboardLedger.display(rows, compact, fontScale, scoreboardExpanded));
-            frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
-        }
+        frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode, fontScale));
+        frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
         boolean singleAnswer = foldFrontPage() && !foldSplit();
         String visibleLane = readingLane;
         if (singleAnswer) {
@@ -2133,7 +2087,6 @@ public final class MainActivity extends Activity {
                 }
             }
         }
-        if (foldLedger != null) renderFoldLedger();
         if (coverMode) {
             boolean hasAnswer = false;
             for (ScoreboardLedger.Row row : rows) {
@@ -4451,7 +4404,8 @@ public final class MainActivity extends Activity {
     private void nameGpuLane(PaneViews view, JSONObject gpu) {
         if (view == null) return;
         String model = leadReportedModel(gpu);
-        setIfChanged(view.heading, leadTitle(gpu));
+        view.modelLabel = leadTitle(gpu);
+        setIfChanged(view.heading, view.modelLabel);
         setIfChanged(view.byline, LeadModelByline.text(leadComputer(gpu), model,
                 pcWords(R.string.pc)));
     }
@@ -4475,7 +4429,8 @@ public final class MainActivity extends Activity {
                 textField(model, "maker"), answered),
                 namedModel);
         String where = PaneKeys.shownWhere(pane, textField(model, "where"));
-        setIfChanged(view.heading, label);
+        view.modelLabel = label;
+        setIfChanged(view.heading, view.modelLabel);
         setIfChanged(view.byline, ModelMaker.details("", maker, where));
     }
 
@@ -4489,8 +4444,9 @@ public final class MainActivity extends Activity {
         // that answer's, so fall back to the place alone rather than show a stale model.
         String where = phone == null || phone.isNull("where") ? "" : phone.optString("where", "");
         boolean shown = answer != null && answerShown("phone", answer);
-        setIfChanged(view.heading, PhoneByline.titleForCard(reported, answered,
-                answer != null, shown, getString(R.string.phone_heading)));
+        view.modelLabel = PhoneByline.titleForCard(reported, answered,
+                answer != null, shown, getString(R.string.phone_heading));
+        setIfChanged(view.heading, view.modelLabel);
         setIfChanged(view.byline, PhoneByline.forCard(reported, answered, answer != null,
                 shown, PaneKeys.shownWhere("phone", where)));
     }
@@ -5432,7 +5388,7 @@ public final class MainActivity extends Activity {
             if (article == null) continue;
             JSONObject answer = answerOf(snapshot, pane);
             String id = answer == null ? "" : answer.optString("id");
-            String shortLabel = article.heading.getText().toString();
+            String shortLabel = article.modelLabel;
             boolean included = latestRequestedPanes.isEmpty()
                     ? answer != null && !latestQuestion.isEmpty()
                     && latestQuestion.equals(answer.optString("question"))
@@ -9469,10 +9425,6 @@ public final class MainActivity extends Activity {
             frontThumbBar.updateFontScale(getResources().getConfiguration().fontScale);
         }
         if (frontDateline != null) frontDateline.setTextColor(themeColor(R.color.newspaper_ink));
-        if (foldLedger != null) {
-            refreshFrontPageMasthead();
-            renderFoldLedger();
-        }
         if (frontScoreboard != null) {
             frontScoreboard.updatePalette(themeColor(R.color.newspaper_ink),
                     themeColor(R.color.newspaper_ok), themeColor(R.color.newspaper_error));

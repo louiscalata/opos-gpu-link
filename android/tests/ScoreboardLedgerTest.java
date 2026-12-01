@@ -1,6 +1,5 @@
 package os.opos.launcher;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -34,50 +33,32 @@ public final class ScoreboardLedgerTest {
                 lane("Phone", "Done", 10L, 2, "phone"),
                 lane("MacBook", "Queued", null, 0, "gpu")))));
 
-        ScoreboardLedger.DisplayRows cover = ScoreboardLedger.display(rows, true, 1f, false);
-        equal(3, cover.rows.size());
-        equal(3, cover.hiddenCount);
-        equal("All 6", cover.allLabel());
-        check(cover.showWords);
-        ScoreboardLedger.DisplayRows expanded = ScoreboardLedger.display(rows, true, 1f, true);
-        equal(6, expanded.rows.size());
-        equal(0, expanded.hiddenCount);
-        ScoreboardLedger.DisplayRows large = ScoreboardLedger.display(rows, false, 1.5f, false);
-        equal(6, large.rows.size());
+        ScoreboardLedger.DisplayRows cover = ScoreboardLedger.display(rows, true, 1.5f);
+        equal(rows, cover.rows);
+        equal("0.6s", cover.rows.get(0).elapsedText());
+        equal("—", cover.rows.get(5).elapsedText());
+        equal("", cover.footer);
+        equal(ScoreboardLedger.RowLayout.INLINE,
+                ScoreboardLedger.rowLayout(cover, 220, 120, 30, 30, 8));
+        equal(ScoreboardLedger.RowLayout.TIME_ONLY,
+                ScoreboardLedger.rowLayout(cover, 150, 120, 30, 30, 8));
+
+        ScoreboardLedger.DisplayRows inner = ScoreboardLedger.display(rows, false, 1f);
+        ScoreboardLedger.DisplayRows large = ScoreboardLedger.display(rows, false, 1.5f);
         equal(ScoreboardLedger.RowLayout.STACKED,
                 ScoreboardLedger.rowLayout(large, 300, 120, 30, 30, 8));
         equal(ScoreboardLedger.RowLayout.STACKED,
-                ScoreboardLedger.rowLayout(ScoreboardLedger.display(rows, false, 1f, false),
-                        150, 120, 30, 30, 8));
-        ScoreboardLedger.DisplayRows largeCover = ScoreboardLedger.display(rows, true, 1.5f, false);
-        equal(3, largeCover.rows.size());
-        equal("All 6", largeCover.allLabel());
-        check(largeCover.showWords);
-        ScoreboardLedger.DisplayRows fitted = ScoreboardLedger.display(rows, true, 1.5f,
-                false, 2);
-        equal(2, fitted.rows.size());
-        ScoreboardLedger.DisplayRows coverLedger = ScoreboardLedger.cover(rows, 0.8f);
-        equal(rows, coverLedger.rows);
-        equal("0.6s", coverLedger.rows.get(0).elapsedText());
-        equal("—", coverLedger.rows.get(5).elapsedText());
-        equal(0, coverLedger.hiddenCount);
-        equal(ScoreboardLedger.State.DONE, coverLedger.rows.get(0).state);
-        check(coverLedger.showWords);
-        equal("", coverLedger.footer);
-        equal(ScoreboardLedger.RowLayout.INLINE,
-                ScoreboardLedger.rowLayout(coverLedger, 220, 120, 30, 30, 8));
-        equal(ScoreboardLedger.RowLayout.TIME_ONLY,
-                ScoreboardLedger.rowLayout(ScoreboardLedger.cover(rows, 1.5f),
-                        150, 120, 30, 30, 8));
-        equal("All 6", fitted.allLabel());
-        ScoreboardLedger.DisplayRows threeRows = ScoreboardLedger.display(rows, true, 1f,
-                false, 3);
-        equal(3, threeRows.rows.size());
-        equal("All 6", threeRows.allLabel());
+                ScoreboardLedger.rowLayout(inner, 150, 120, 30, 30, 8));
+        List<String> expectedTargets = Arrays.asList("gpu", "m2", "phone", "m1", "m3", "g1");
+        equal(expectedTargets.size(), inner.rows.size());
+        equal(expectedTargets.size(), large.rows.size());
+        for (int i = 0; i < expectedTargets.size(); i++) {
+            equal(expectedTargets.get(i), inner.jumpTarget(i));
+            equal(expectedTargets.get(i), large.jumpTarget(i));
+        }
         equal("AceInstruct 1.5B, phone, working, 247 words",
                 rows.get(2).accessibilityLabel);
         equal(6, ScoreboardLedger.rows(lanes).size());
-        equal("All 6", ScoreboardLedger.display(rows, true, 1f, false).allLabel());
     }
 
     private static NewspaperSummary.Lane lane(String model, String state, Long elapsed,

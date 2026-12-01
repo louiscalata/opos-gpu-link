@@ -4,18 +4,16 @@ import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.content.Context;
 import android.view.View;
-import android.view.MotionEvent;
-import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.accessibility.AccessibilityNodeProvider;
+import android.view.ViewGroup;
+import android.widget.Button;
 
 /** Text-only ledger renderer. Supply the bundled JetBrains Mono face and theme colors. */
-final class ScoreboardView extends View {
+final class ScoreboardView extends ViewGroup {
     interface RowClickListener {
-        void onRowClick(ScoreboardLedger.Row row);
+        void onRowClick(String pane);
     }
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -36,17 +34,13 @@ final class ScoreboardView extends View {
     private long pausedAt;
     private boolean rowWasPaused;
     private RowClickListener rowClickListener;
-    private Runnable expandListener;
     private float textSizePx;
     private float rowHeightPx;
     private float[] rowTops = new float[0];
     private float[] rowHeights = new float[0];
     private ScoreboardLedger.RowLayout[] rowLayouts = new ScoreboardLedger.RowLayout[0];
-    private final Rect rowBounds = new Rect();
-    private final AccessibilityNodeProvider accessibilityProvider = new LedgerNodeProvider();
-    private float expandTop;
     private boolean phoneLaneQueued;
-    private float waitingLineTop;
+    private final String phoneQueueLabel;
 
     ScoreboardView(Context context, Typeface serifFace, Typeface jetBrainsMono, int inkColor,
                    int successColor, int errorColor) {
@@ -57,8 +51,8 @@ final class ScoreboardView extends View {
         success = successColor;
         error = errorColor;
         waitingStroke = 0xFF5C5C5C;
-        setClickable(true);
-        setFocusable(true);
+        setWillNotDraw(false);
+        phoneQueueLabel = context.getString(R.string.scoreboard_phone_queue);
     }
 
     void updatePalette(int inkColor, int successColor, int errorColor) {
@@ -70,6 +64,19 @@ final class ScoreboardView extends View {
 
     void setRows(ScoreboardLedger.DisplayRows rows) {
         displayRows = rows;
+        while (getChildCount() > rows.rows.size()) removeViewAt(getChildCount() - 1);
+        while (getChildCount() < rows.rows.size()) {
+            int index = getChildCount();
+            Button target = new Button(getContext());
+            target.setBackground(null);
+            target.setOnClickListener(view -> {
+                if (rowClickListener != null) rowClickListener.onRowClick(displayRows.jumpTarget(index));
+            });
+            addView(target, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            getChildAt(i).setContentDescription(rows.rows.get(i).accessibilityLabel);
+        }
         hasActiveRows = false;
         for (ScoreboardLedger.Row row : rows.rows) hasActiveRows |= row.state == ScoreboardLedger.State.WORKING;
         if (hasActiveRows) scheduleFrame();
@@ -88,10 +95,6 @@ final class ScoreboardView extends View {
         rowClickListener = listener;
     }
 
-    void setExpandListener(Runnable listener) {
-        expandListener = listener;
-    }
-
     @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         float density = getResources().getDisplayMetrics().density;
         float scaled = getResources().getDisplayMetrics().scaledDensity;
@@ -99,7 +102,6 @@ final class ScoreboardView extends View {
         rowHeightPx = Math.max(48f * density, textSizePx * 2.4f);
         int rows = displayRows == null ? 0 : displayRows.rows.size();
         boolean footer = displayRows != null && !displayRows.footer.isEmpty();
-        boolean expand = displayRows != null && displayRows.hiddenCount > 0;
         boolean waitingLine = phoneLaneQueued && rows > 0;
         float width = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
         float gap = 8f * density;
@@ -119,12 +121,24 @@ final class ScoreboardView extends View {
             rowTops[i] = top;
             rowHeights[i] = rowLayouts[i] == ScoreboardLedger.RowLayout.STACKED
                     ? Math.max(rowHeightPx, textSizePx * 3.4f) : rowHeightPx;
+            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(Math.max(0, (int) width),
+                    MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(
+                    Math.round(top + rowHeights[i]) - Math.round(top), MeasureSpec.EXACTLY));
             top += rowHeights[i];
         }
         float height = top + getPaddingBottom() + (footer ? rowHeightPx : 0)
-                + (expand ? rowHeightPx : 0) + (waitingLine ? rowHeightPx : 0);
+                + (waitingLine ? rowHeightPx : 0);
         setMeasuredDimension(resolveSize(getSuggestedMinimumWidth(), widthMeasureSpec),
                 resolveSize((int) Math.ceil(height), heightMeasureSpec));
+    }
+
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        for (int i = 0; i < getChildCount(); i++) {
+            View row = getChildAt(i);
+            int y = Math.round(rowTops[i]);
+            row.layout(getPaddingLeft(), y, getWidth() - getPaddingRight(),
+                    y + row.getMeasuredHeight());
+        }
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -174,20 +188,11 @@ final class ScoreboardView extends View {
             canvas.drawText(ellipsize(displayRows.footer, right - left), left, y, paint);
             drawRule(canvas, left, right, footerTop + rowHeightPx, density);
         }
-        expandTop = footerTop + (!displayRows.footer.isEmpty() ? rowHeightPx : 0);
-        if (displayRows.hiddenCount > 0) {
-            paint.setColor(ink);
-            canvas.drawText(displayRows.allLabel(), left,
-                    expandTop + (baseline - getPaddingTop()), paint);
-        }
-        // Rows below the ledger stack under the column headings too, so each starts where
-        // the previous one ends instead of sharing the footer's line.
-        waitingLineTop = expandTop + (displayRows.hiddenCount > 0 ? rowHeightPx : 0);
         if (phoneLaneQueued && !displayRows.rows.isEmpty()) {
             paint.setColor(ink);
             paint.setTypeface(serif);
-            canvas.drawText(ellipsize("Phone models answer one at a time.", right - left),
-                    left, waitingLineTop + (baseline - getPaddingTop()), paint);
+            canvas.drawText(ellipsize(phoneQueueLabel, right - left), left,
+                    y + (displayRows.footer.isEmpty() ? 0 : rowHeightPx), paint);
         }
     }
 
@@ -333,105 +338,6 @@ final class ScoreboardView extends View {
     @Override protected void onDetachedFromWindow() {
         frameScheduled = false;
         super.onDetachedFromWindow();
-    }
-
-    @Override public boolean performClick() {
-        super.performClick();
-        return true;
-    }
-
-    @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-        super.onInitializeAccessibilityNodeInfo(info);
-        info.setClassName(android.widget.TableLayout.class.getName());
-        info.setContentDescription(phoneLaneQueued
-                ? "Scoreboard. Phone models answer one at a time. " + rowFrameDescriptions()
-                : "Scoreboard. " + rowFrameDescriptions());
-        for (int i = 0; i < virtualChildCount(); i++) info.addChild(this, i);
-    }
-
-    @Override public AccessibilityNodeProvider getAccessibilityNodeProvider() {
-        return accessibilityProvider;
-    }
-
-    private int virtualChildCount() {
-        return rowTops.length + (displayRows != null && displayRows.hiddenCount > 0 ? 1 : 0)
-                + (phoneLaneQueued && displayRows != null && !displayRows.rows.isEmpty() ? 1 : 0);
-    }
-
-    private final class LedgerNodeProvider extends AccessibilityNodeProvider {
-        @Override public AccessibilityNodeInfo createAccessibilityNodeInfo(int virtualViewId) {
-            if (virtualViewId < 0 || virtualViewId >= virtualChildCount()) return null;
-            AccessibilityNodeInfo info = AccessibilityNodeInfo.obtain();
-            info.setSource(ScoreboardView.this, virtualViewId);
-            info.setParent(ScoreboardView.this);
-            info.setPackageName(getContext().getPackageName());
-            info.setClassName("android.widget.Button");
-            info.setFocusable(true);
-            info.setClickable(true);
-            boolean expand = displayRows.hiddenCount > 0 && virtualViewId == rowTops.length;
-            boolean waiting = phoneLaneQueued && !displayRows.rows.isEmpty()
-                    && virtualViewId == rowTops.length + (displayRows.hiddenCount > 0 ? 1 : 0);
-            info.setContentDescription(waiting ? "Phone models answer one at a time."
-                    : expand ? displayRows.allLabel()
-                    : displayRows.rows.get(virtualViewId).accessibilityLabel);
-            float top = waiting ? waitingLineTop : expand ? expandTop : rowTops[virtualViewId];
-            rowBounds.set(getPaddingLeft(), (int) top, getWidth() - getPaddingRight(),
-                    (int) (top + (virtualViewId < rowTops.length ? rowHeights[virtualViewId] : rowHeightPx)));
-            info.setBoundsInParent(rowBounds);
-            Rect screen = new Rect(rowBounds);
-            int[] location = new int[2];
-            getLocationOnScreen(location);
-            screen.offset(location[0], location[1]);
-            info.setBoundsInScreen(screen);
-            info.setVisibleToUser(getVisibility() == VISIBLE);
-            return info;
-        }
-
-        @Override public boolean performAction(int virtualViewId, int action, android.os.Bundle args) {
-            if (action != AccessibilityNodeInfo.ACTION_CLICK || virtualViewId < 0
-                    || virtualViewId >= virtualChildCount()) return false;
-            if (displayRows.hiddenCount > 0 && virtualViewId == rowTops.length) {
-                if (expandListener != null) expandListener.run();
-            } else if (virtualViewId < rowTops.length && rowClickListener != null) {
-                rowClickListener.onRowClick(displayRows.rows.get(virtualViewId));
-            }
-            return true;
-        }
-    }
-
-    private String rowFrameDescriptions() {
-        StringBuilder value = new StringBuilder();
-        if (displayRows != null) for (ScoreboardLedger.Row row : displayRows.rows) {
-            if (value.length() > 0) value.append(". ");
-            value.append(row.frameDescription);
-        }
-        return value.toString();
-    }
-
-    @Override public boolean onTouchEvent(MotionEvent event) {
-        if (event.getAction() == MotionEvent.ACTION_UP) {
-            float y = event.getY();
-            for (int i = 0; i < rowTops.length; i++) {
-                if (y >= rowTops[i] && y < rowTops[i] + rowHeights[i]) {
-                    performClick();
-                    if (rowClickListener != null) rowClickListener.onRowClick(displayRows.rows.get(i));
-                    return true;
-                }
-            }
-            if (displayRows != null && displayRows.hiddenCount > 0
-                    && y >= expandTop && y < expandTop + rowHeightPx) {
-                performClick();
-                if (expandListener != null) expandListener.run();
-                return true;
-            }
-            if (phoneLaneQueued && !displayRows.rows.isEmpty()
-                    && y >= waitingLineTop && y < waitingLineTop + rowHeightPx) {
-                performClick();
-                return true;
-            }
-        }
-        return event.getAction() == MotionEvent.ACTION_DOWN
-                || event.getAction() == MotionEvent.ACTION_MOVE;
     }
 
     private void drawRule(Canvas canvas, float left, float right, float y, float density) {
