@@ -26,6 +26,7 @@ final class InfoDisplayLayoutRow {
             options[index++] = option;
             if (choice == LayoutChoice.MIXED) option.setText(context.getString(R.string.layout_mixed));
             else option.setText(choice.label);
+            option.setTypeface(context.getResources().getFont(R.font.noto_serif_regular));
             option.setTextSize(textSizeSp);
             option.setGravity(Gravity.CENTER);
             option.setPadding(dp(context, Space.M), dp(context, Space.S),

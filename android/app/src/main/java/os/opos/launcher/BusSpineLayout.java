@@ -38,6 +38,7 @@ final class BusSpineLayout extends LinearLayout {
         group.setOrientation(VERTICAL);
         TextView heading = new TextView(getContext());
         heading.setText(getContext().getString(label));
+        heading.setTypeface(getResources().getFont(R.font.noto_serif_bold));
         heading.setAccessibilityHeading(true);
         heading.setPadding(dp(Space.S), dp(Space.XS), dp(Space.S), dp(Space.XS));
         group.addView(heading);
@@ -139,7 +140,8 @@ final class BusSpineLayout extends LinearLayout {
     private void addRow() {
         int index = rows.size();
         TextView row = new TextView(getContext());
-        row.setMaxLines(cover ? 1 : 3);
+        row.setTypeface(getResources().getFont(R.font.noto_serif_regular));
+        row.setMaxLines(cover ? 2 : 3);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(Space.S), dp(cover ? Space.XS : Space.S),
                 dp(Space.L), dp(cover ? Space.XS : Space.S));

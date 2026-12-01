@@ -10,7 +10,8 @@ final class R {
                 source_serif_text_semibold=8, source_serif_text_italic=9,
                 inter_regular=10, inter_medium=11, inter_semibold=12,
                 jetbrains_mono_medium=13, newsreader_16pt_regular=14,
-                newsreader_16pt_italic=15;
+                newsreader_16pt_italic=15, noto_serif_regular=16, noto_serif_bold=17,
+                noto_serif_italic=18, liberation_mono_regular=19;
     }
 
     static final class id {

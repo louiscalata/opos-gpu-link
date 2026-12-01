@@ -77,7 +77,7 @@ final class InfoPageBuilder {
                 TextView value = text(context, row.value, ink, typography.bodySp());
                 typography.body(value, typography.bodySp());
                 value.setId(valueId(row.label));
-                if (row.mono) value.setTypeface(typography.jetbrainsMonoMedium);
+                if (row.mono) value.setTypeface(typography.metrics);
                 line.addView(value);
                 line.setContentDescription(row.label.isEmpty() ? row.value
                         : row.label + ": " + row.value);

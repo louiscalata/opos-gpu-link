@@ -38,3 +38,10 @@ Additional official OFL cuts, copied unmodified except for Android resource file
 - Newsreader, Production Type / The Newsreader Project Authors. Static optical-size TTFs from https://github.com/productiontype/Newsreader (`fonts/static/ttf/`, master as fetched 25 Nov 2026). License: `newsreader/OFL.txt` (OFL 1.1, Copyright 2020 The Newsreader Project Authors). 16pt cuts for body, 72pt Semibold for card headers.
 
 All of the above remain under OFL 1.1. They are bundled, not sold, and not renamed as fonts.
+
+## Serif display and reading set
+
+Noto Serif Regular, Bold, and Italic are copied unmodified from Debian's
+`fonts-noto-core` package. Liberation Mono Regular is copied unmodified from
+Debian's `fonts-liberation` package. Both are available under SIL OFL 1.1.
+See `noto-serif/LICENSE.txt` and `liberation-mono/LICENSE.txt`.

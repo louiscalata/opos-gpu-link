@@ -1814,8 +1814,8 @@ public final class MainActivity extends Activity {
         int index = parent.indexOfChild(deviceBand);
         parent.removeView(deviceBand);
         refreshFrontPageDeviceBand(ComputerWords.title(ComputerWords.current()), parent, index);
-        frontScoreboard = new ScoreboardView(this, typography.textRegular,
-                typography.jetbrainsMonoMedium, themeColor(R.color.newspaper_ink),
+        frontScoreboard = new ScoreboardView(this, typography.face(TypeConfig.body().face),
+                typography.metrics, themeColor(R.color.newspaper_ink),
                 themeColor(R.color.newspaper_ok),
                 themeColor(R.color.newspaper_error), row -> ledgerFrame(row.pane,
                         FrameStatePolicy.laneState(row.state), row.state == ScoreboardLedger.State.PAUSED));
@@ -2156,7 +2156,7 @@ public final class MainActivity extends Activity {
             String line = row.model + " · " + row.where + " · " + row.elapsedText();
             SpannableStringBuilder styled = new SpannableStringBuilder(line);
             int timeStart = line.lastIndexOf(" · ") + 3;
-            styled.setSpan(new TypefaceSpan(typography.jetbrainsMonoMedium), timeStart,
+            styled.setSpan(new TypefaceSpan(typography.metrics), timeStart,
                     line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             article.heading.setText(styled);
             article.heading.setContentDescription(row.accessibilityLabel);

@@ -8,7 +8,7 @@ public final class RetryTypographyTest {
     public static void main(String[] args) throws Exception {
         TypeConfig.Role body = TypeConfig.body();
         equal("B5", body.id);
-        equal(TypeConfig.FACE_TEXT_REGULAR, body.face);
+        equal(TypeConfig.FACE_NOTO_SERIF, body.face);
         equal(17, body.size(false));
         equal(14, body.size(true));
 
