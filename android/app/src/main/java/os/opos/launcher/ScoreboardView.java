@@ -168,18 +168,17 @@ final class ScoreboardView extends View {
         expandTop = footerTop + (!displayRows.footer.isEmpty() ? rowHeightPx : 0);
         if (displayRows.hiddenCount > 0) {
             paint.setColor(ink);
-            canvas.drawText(displayRows.allLabel(), left, baseline
-                    + (displayRows.rows.size() + (!displayRows.footer.isEmpty() ? 1 : 0)) * rowHeightPx,
-                    paint);
+            canvas.drawText(displayRows.allLabel(), left,
+                    expandTop + (baseline - getPaddingTop()), paint);
         }
-        waitingLineTop = baseline + (displayRows.rows.size()
-                + (!displayRows.footer.isEmpty() ? 1 : 0)
-                + (displayRows.hiddenCount > 0 ? 1 : 0)) * rowHeightPx;
+        // Rows below the ledger stack under the column headings too, so each starts where
+        // the previous one ends instead of sharing the footer's line.
+        waitingLineTop = expandTop + (displayRows.hiddenCount > 0 ? rowHeightPx : 0);
         if (phoneLaneQueued && !displayRows.rows.isEmpty()) {
             paint.setColor(ink);
             paint.setTypeface(serif);
             canvas.drawText(ellipsize("Phone models answer one at a time.", right - left),
-                    left, waitingLineTop, paint);
+                    left, waitingLineTop + (baseline - getPaddingTop()), paint);
         }
     }
 
