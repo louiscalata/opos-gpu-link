@@ -265,6 +265,7 @@ def listener_snapshot() -> set[str] | None:
 @contextmanager
 def own_server(args: argparse.Namespace, model: str) -> Iterator[tuple[str, str, dict[str, Any]]]:
     import gpu_link_autosetup as setup
+    from gpu_link_backend import LLAMACPP
     binary, model_file = Path(args.llama_server).resolve(), Path(args.model_file).resolve()
     if not binary.is_file() or not os.access(binary, os.X_OK) or not model_file.is_file():
         raise ValueError("own-server needs an existing executable --llama-server and local --model-file")
@@ -285,7 +286,7 @@ def own_server(args: argparse.Namespace, model: str) -> Iterator[tuple[str, str,
             key_file.unlink(missing_ok=True)
             yield completion_url(server.base_url), key, receipt
         finally:
-            server.stop(quiet=True)  # The only process reference eligible for stopping is the one just spawned.
+            LLAMACPP.stop(server, quiet=True)  # The only process reference eligible for stopping is the one just spawned.
             receipt["stopped"] = server.process.poll() is not None
             after = listener_snapshot()
             if before is not None and after is not None:

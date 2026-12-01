@@ -21,6 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import gpu_link_autosetup as a  # noqa: E402
+from gpu_link_backend import LLAMACPP  # noqa: E402
 
 
 def stage_adb(system, cache, work, stage):
@@ -59,14 +60,13 @@ def main(argv=None):
         print("adb: not bundled (--no-adb)")
     else:
         stage_adb(system, cache, work, stage)
+    manifest = LLAMACPP.packaging_manifest(system, machine)
     if args.with_llama or (system == "Darwin" and machine == "arm64"):
         gpu = a.detect_gpu()
-        suffix, cudart = a.llama_asset(system, machine, gpu)
-        names = [f"llama-{a.LLAMA_TAG}-bin-{suffix}"] + ([cudart.format(tag=a.LLAMA_TAG)] if cudart else [])
-        for name in names:
+        for name in a.llama_archive_names(system, machine, gpu):
             lp = a.pins.LLAMA[name]
-            arc = a.download(a.GITHUB_RELEASE.format(tag=a.LLAMA_TAG, name=name), cache / name, name, lp["sha256"], lp["size"])
-            a.extract(arc, stage / "llama")
+            arc = a.download(a.GITHUB_RELEASE.format(tag=manifest.version, name=name), cache / name, name, lp["sha256"], lp["size"])
+            a.extract(arc, stage / manifest.runtime)
     pin = a.pins.NOAVX_VULKAN_MACOS_X64
     if pin and system == "Darwin" and machine.lower() in ("x86_64", "amd64"):
         archive = args.noavx_vulkan or cache / pin["name"]
@@ -79,11 +79,11 @@ def main(argv=None):
         print("bundled", pin["name"], pin["sha256"])
     # Windows and Linux: pack pinned CUDA + Vulkan archives (extracted on first start,
     # matching the GPU). Windows CUDA 12.4 is omitted to keep the size from doubling.
-    for name in a.official_bundle_llama_archives(system, machine):
+    for name in manifest.archives:
         lp = a.pins.LLAMA[name]
         dest = stage / "llama-archives"
         dest.mkdir(parents=True, exist_ok=True)
-        arc = a.download(a.GITHUB_RELEASE.format(tag=a.LLAMA_TAG, name=name), cache / name, name, lp["sha256"], lp["size"])
+        arc = a.download(a.GITHUB_RELEASE.format(tag=manifest.version, name=name), cache / name, name, lp["sha256"], lp["size"])
         shutil.copy2(arc, dest / name)
         print("bundled", name, lp["sha256"], lp["size"], "bytes")
     sep = ";" if system == "Windows" else ":"

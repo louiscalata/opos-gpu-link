@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Process and HTTP contracts for GPU Link model servers."""
+import http.client
+import json
+import os
+import re
+import subprocess
+import time
+from abc import ABC, abstractmethod
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class BackendCapabilities:
+    prompt_cache: bool
+    slots: bool
+
+
+@dataclass(frozen=True)
+class PackagingManifest:
+    runtime: str
+    archives: tuple[str, ...] = ()
+    version: str | None = None
+
+
+class StreamError(ValueError):
+    pass
+
+
+class ModelBackend(ABC):
+    name: str
+    capabilities: BackendCapabilities
+    health_path: str
+    chat_path = "/v1/chat/completions"
+
+    @abstractmethod
+    def start(self, binary, model_path, port, env, log_dir, backend, key_file,
+              alias="opos-gpu-link", ctx=8192, profile=None, device=None):
+        """Start an owned server and return its process handle."""
+
+    @staticmethod
+    def stop(server, quiet=False):
+        server.stop(quiet=quiet)
+
+    @abstractmethod
+    def packaging_manifest(self, system, machine):
+        """Describe deployment artifacts."""
+
+    @staticmethod
+    def model_identity(server):
+        """Return the request model ID for the owned server."""
+        return server.alias
+
+    def chat_url(self, server):
+        return f"{server.base_url}{self.chat_path}"
+
+    def health(self, port, timeout=2):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+        try:
+            return self.check_health(connection)
+        except (OSError, http.client.HTTPException):
+            return False
+        finally:
+            connection.close()
+
+    def check_health(self, connection, *, read=False):
+        connection.request("GET", self.health_path)
+        response = connection.getresponse()
+        if read:
+            response.read(1024)
+        return response.status == 200
+
+    def ready(self, server, timeout=240, cancelled=lambda: False):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if cancelled() or server.process.poll() is not None:
+                return False
+            if self.health(server.port):
+                return True
+            time.sleep(1)
+        return False
+
+    def chat_payload(self, body):
+        return body
+
+    @contextmanager
+    def stream(self, host, port, url, body, headers, cancelled, attach_socket, first_byte_timeout):
+        """Yield an SSE response. The caller can interrupt it via the attached socket."""
+        connection_type = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+        connection = connection_type(host, port, timeout=2)
+        try:
+            payload = json.dumps(self.chat_payload(body), ensure_ascii=False).encode()
+            connection.connect()
+            wire = connection.sock
+            attach_socket(wire)
+            wire.settimeout(first_byte_timeout)
+            if cancelled():
+                yield None
+                return
+            target = url.path + ("?" + url.query if url.query else "")
+            connection.request("POST", target, payload,
+                               {"Content-Type": "application/json", "Accept-Encoding": "identity", **headers})
+            with connection.getresponse() as response:
+                if response.status != 200 or response.getheader("Content-Encoding") not in (None, "identity"):
+                    raise StreamError("chat-completions server refused stream")
+                if response.getheader("Content-Type", "").split(";")[0] != "text/event-stream":
+                    raise StreamError("chat-completions server must stream events")
+                yield response
+        finally:
+            connection.close()
+            attach_socket(None)
+
+
+class LlamaCppBackend(ModelBackend):
+    name = "llamacpp"
+    executable_name = "llama-server"
+    key_file_flag = "--api-key-file"
+    health_path = "/health"
+    capabilities = BackendCapabilities(prompt_cache=True, slots=False)
+
+    @staticmethod
+    def packaging_manifest(system, machine):
+        from gpu_link_autosetup import official_bundle_llama_archives
+        from gpu_link_pins import LLAMA_TAG
+
+        archives = tuple(official_bundle_llama_archives(system, machine))
+        return PackagingManifest("llama", archives, LLAMA_TAG)
+
+    @staticmethod
+    def command(binary, model_path, port, key_file, alias, backend, ctx=8192, profile=None, device=None,
+                       generation_overrides=None, environ=None):
+        from gpu_link_gen import generation_flags
+
+        ngl = "0" if backend == "cpu" else "999"
+        # rx580-old-mac: "-fa off" (flash attention breaks Q8_0 lanes there) and "--no-kv-offload": with the KV cache on
+        # the RX 580 both lanes turn to garbage ("@@@@", "8888", looped fragments) after about 540 generated tokens
+        # (Mac Pro lab, receipts/macpro-rx580-long/); keeping the KV cache in system RAM stays correct (about 15 tok/s).
+        quirks = ["-fa", "off", "--no-kv-offload"] if profile == "rx580-old-mac" else []
+        if device and backend != "cpu" and re.fullmatch(r"[A-Za-z]+\d+", device):
+            quirks += ["--device", device]
+        return [str(binary), "-m", str(model_path), "--host", "127.0.0.1", "--port", str(port),
+                "-ngl", ngl, "-c", str(ctx), "--alias", alias, "-np", "2", "--jinja",
+                LlamaCppBackend.key_file_flag, str(key_file), "--cors-origins", "localhost",
+                "--no-webui", "--no-slots", "-lv", "4", *quirks,
+                *generation_flags(model_path, profile, generation_overrides, environ)]  # -lv 4 does not log prompts
+
+    def start(self, binary, model_path, port, env, log_dir: Path, backend, key_file, alias="opos-gpu-link", ctx=8192,
+                            profile=None, device=None):
+        from gpu_link_autosetup import LAUNCH_FORBIDDEN, LaunchedServer, server_session_options
+
+        if port in LAUNCH_FORBIDDEN:
+            raise ValueError("Refusing a protected launch port")
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / f"llama-server-{port}.log"
+        cmd = self.command(binary, model_path, port, key_file, alias, backend, ctx, profile, device)
+        model_size = Path(model_path).stat().st_size
+        log = log_path.open("wb")
+        kwargs = {"creationflags": 0x08000000} if os.name == "nt" else server_session_options()
+        kwargs["cwd"] = os.getcwd()
+        try:
+            process = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, **kwargs)
+        finally:
+            log.close()
+        server = LaunchedServer(process, port, log_path, alias)
+        server.launch = {"argv": tuple(cmd), "env": dict(env), "log_path": log_path,
+                         "model_path": Path(model_path), "size": model_size,
+                         "alias": alias, "port": port, "options": kwargs, "process": process, "pid": process.pid,
+                         "backend": backend, "profile": profile, "device": device, "ctx": ctx}
+        return server
+
+
+LLAMACPP = LlamaCppBackend()
+
+
+def add_backend_argument(parser):
+    def select(name):
+        if name == "mlx":
+            parser.error("MLX backend is not available in this build")
+        if name != LLAMACPP.name:
+            parser.error(f"unknown model backend: {name} (expected llamacpp)")
+        return name
+
+    parser.add_argument("--backend", default=LLAMACPP.name, type=select, help="model backend (default llamacpp)")

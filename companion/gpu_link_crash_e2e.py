@@ -23,10 +23,10 @@ import tempfile
 import threading
 import time
 import traceback
-import urllib.request
 from pathlib import Path
 
 import gpu_link_autosetup as a
+from gpu_link_backend import LLAMACPP
 from gpu_link_e2e import clear_receipt, stop_runtime, write_receipt
 from gpu_link_guard import garble_reason
 
@@ -44,11 +44,7 @@ def listeners() -> list[str]:
 
 
 def health(port: int, timeout: float = 2.0) -> bool:
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=timeout) as r:
-            return r.status == 200
-    except OSError:
-        return False
+    return LLAMACPP.health(port, timeout)
 
 
 def children_of(pid: int) -> list[int]:
@@ -203,7 +199,7 @@ def part_b(args) -> dict:
     try:
         kid = None
         for _ in range(480):
-            kids = [k for k in children_of(proc.pid) if "llama-server" in cmdline(k)]
+            kids = [k for k in children_of(proc.pid) if LLAMACPP.executable_name in cmdline(k)]
             ready = a.NO_PHONE_READY in log.read_text("utf-8", "replace")
             if kids and ready:
                 words = cmdline(kids[0]).split()
@@ -221,7 +217,7 @@ def part_b(args) -> dict:
             os.kill(kid, signal.SIGKILL)
             t0 = time.monotonic()
             for _ in range(480):
-                kids = [k for k in children_of(proc.pid) if "llama-server" in cmdline(k) and k != kid]
+                kids = [k for k in children_of(proc.pid) if LLAMACPP.executable_name in cmdline(k) and k != kid]
                 lines = log.read_text("utf-8", "replace").splitlines()
                 adopted = next((pid for pid in kids if f"GPU Link: {a.model_restart_line(pid, port)}" in lines), None)
                 if adopted is not None and health(port):

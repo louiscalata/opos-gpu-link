@@ -13,9 +13,11 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from gpu_link_backend import LLAMACPP
+
 PROTECTED_PORTS = frozenset({1234, 1236, 8080, 8081, 8765, 8767, 11434, 11435, 4173})
 DEFAULT_URLS = ("http://127.0.0.1:1235", "http://127.0.0.1:8000")
-TOOLS = ("lms", "llama-server", "ollama")
+TOOLS = ("lms", LLAMACPP.executable_name, "ollama")
 TIMEOUT = 2
 MAX_BODY = 1024 * 1024
 
@@ -45,7 +47,7 @@ def backend_kind(server: str, models: list[dict]) -> str:
     header = server.lower()
     if "lm studio" in header or "lm-studio" in header or "lmstudio" in header:
         return "LM Studio"
-    if "llama.cpp" in header or "llama-server" in header:
+    if "llama.cpp" in header or LLAMACPP.executable_name in header:
         return "llama.cpp"
     if "vllm" in header or any(model.get("owned_by") == "vllm" for model in models):
         return "vLLM"

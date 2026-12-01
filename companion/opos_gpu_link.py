@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import TypeVar
 
 import gpu_link_discover
+from gpu_link_backend import LLAMACPP, add_backend_argument
 from gpu_link_paths import data_dir as _default_data_dir
 from gpu_link_worker import (
     AnswerWorker,
@@ -794,7 +795,7 @@ def model_server_answers(url: str, timeout: float = 1.5) -> bool:
     2xx counts. A 2xx alone does not say which server answered; see
     model_server_identified() for that.
     """
-    return any(200 <= status < 300 for status, _ in _model_server_get(url, ("/health",), timeout, 1024))
+    return any(200 <= status < 300 for status, _ in _model_server_get(url, (LLAMACPP.health_path,), timeout, 1024))
 
 
 def models_path(path: str) -> str:
@@ -844,7 +845,7 @@ def model_server_identified(url: str, model: str, timeout: float = 1.5, notes=No
     except ToolError:
         return False
     route = models_path(parsed.path)
-    replies = _model_server_get(url, ("/health", route), timeout, MODEL_REPLY_CAP)
+    replies = _model_server_get(url, (LLAMACPP.health_path, route), timeout, MODEL_REPLY_CAP)
 
     def decoded(reply, path):
         status, body = reply
@@ -860,7 +861,7 @@ def model_server_identified(url: str, model: str, timeout: float = 1.5, notes=No
         except Exception:  # bad JSON or bytes, or nesting deep enough to raise RecursionError
             return None
 
-    health = decoded(next(replies, (0, b"")), "/health")
+    health = decoded(next(replies, (0, b"")), LLAMACPP.health_path)
     if not isinstance(health, dict) or health.get("status") != "ok":
         replies.close()
         return False
@@ -3139,6 +3140,7 @@ class MultiCompanion:
 
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0] or None)
+    add_backend_argument(parser)
     parser.add_argument("--serial", action="append",
                         help="authorized USB adb device serial; repeat for more than one phone")
     parser.add_argument("--phone-name", action="append", default=[], metavar="SERIAL=NAME",

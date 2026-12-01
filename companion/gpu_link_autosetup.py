@@ -49,6 +49,7 @@ RESOURCES = Path(getattr(sys, "_MEIPASS", HERE))  # where PyInstaller unpacks bu
 sys.path.insert(0, str(HERE))
 import gpu_link_discover  # noqa: E402
 import gpu_link_pins as pins  # noqa: E402
+from gpu_link_backend import LLAMACPP, add_backend_argument  # noqa: E402
 from gpu_link_health import (  # noqa: E402
     PROTECTED_PIDS,
     FallbackPlan,
@@ -1908,20 +1909,8 @@ def write_key_file(key: str, directory: Path | None = None) -> Path:
 
 def server_command(binary, model_path, port, key_file, alias, backend, ctx=CTX, profile=None, device=None,
                    generation_overrides=None, environ=None):
-    from gpu_link_gen import generation_flags
-
-    ngl = "0" if backend == "cpu" else "999"
-    # rx580-old-mac: "-fa off" (flash attention breaks Q8_0 lanes there) and "--no-kv-offload": with the KV cache on
-    # the RX 580 both lanes turn to garbage ("@@@@", "8888", looped fragments) after about 540 generated tokens
-    # (Mac Pro lab, receipts/macpro-rx580-long/); keeping the KV cache in system RAM stays correct (about 15 tok/s).
-    quirks = ["-fa", "off", "--no-kv-offload"] if profile == PROFILE_RX580 else []
-    if device and backend != "cpu" and re.fullmatch(r"[A-Za-z]+\d+", device):
-        quirks += ["--device", device]
-    return [str(binary), "-m", str(model_path), "--host", "127.0.0.1", "--port", str(port),
-            "-ngl", ngl, "-c", str(ctx), "--alias", alias, "-np", str(SLOTS), "--jinja",
-            "--api-key-file", str(key_file), "--cors-origins", "localhost",
-            "--no-webui", "--no-slots", "-lv", "4", *quirks,
-            *generation_flags(model_path, profile, generation_overrides, environ)]  # -lv 4 does not log prompts
+    return LLAMACPP.command(binary, model_path, port, key_file, alias, backend, ctx, profile, device,
+                            generation_overrides, environ)
 
 
 JOB_GROUP_ENV = "OPOS_GPU_LINK_JOB_GROUP"
@@ -1940,47 +1929,11 @@ def server_session_options(environ=None) -> dict:
 
 def launch_llama_server(binary, model_path, port, env, log_dir: Path, backend, key_file, alias=ALIAS, ctx=CTX,
                         profile=None, device=None):
-    if port in LAUNCH_FORBIDDEN:
-        raise ValueError("Refusing a protected launch port")
-    log_dir.mkdir(parents=True, exist_ok=True)
-    log_path = log_dir / f"llama-server-{port}.log"
-    cmd = server_command(binary, model_path, port, key_file, alias, backend, ctx, profile, device)
-    model_size = Path(model_path).stat().st_size
-    log = log_path.open("wb")
-    kwargs = {"creationflags": 0x08000000} if os.name == "nt" else server_session_options()
-    kwargs["cwd"] = os.getcwd()
-    try:
-        process = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, **kwargs)
-    finally:
-        log.close()
-    server = LaunchedServer(process, port, log_path, alias)
-    server.launch = {"argv": tuple(cmd), "env": dict(env), "log_path": log_path,
-                     "model_path": Path(model_path), "size": model_size,
-                     "alias": alias, "port": port, "options": kwargs, "process": process, "pid": process.pid,
-                     "backend": backend, "profile": profile, "device": device, "ctx": ctx}
-    return server
+    return LLAMACPP.start(binary, model_path, port, env, log_dir, backend, key_file, alias, ctx, profile, device)
 
 
 def wait_healthy(server: LaunchedServer, timeout=240, cancelled=lambda: False):
-    import http.client
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if cancelled():
-            return False
-        if server.process.poll() is not None:
-            return False
-        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=2)
-        try:
-            conn.request("GET", "/health")
-            status = conn.getresponse().status
-            if status == 200:
-                return True
-        except (OSError, http.client.HTTPException):
-            pass
-        finally:
-            conn.close()
-        time.sleep(1)
-    return False
+    return LLAMACPP.ready(server, timeout, cancelled)
 
 
 OFFLOAD = re.compile(r"offloaded (\d+)/(\d+) layers to GPU")
@@ -2621,6 +2574,7 @@ def arguments(argv=None):
     p.add_argument("--json", action="store_true", help="print --detect-only results as JSON")
     p.add_argument("--strict-ports", action="store_true",
                    help="skip reserved ports when looking for a model server")
+    add_backend_argument(p)
     p.add_argument("--own-server", action="store_true", help="start a model server here instead of using one already running")
     p.add_argument("--port", type=int, default=DEFAULT_LAUNCH_PORT, help="first port to try for our servers")
     p.add_argument("--model-path", help="model file to prefer; another local model may be used if it is missing")
@@ -2819,7 +2773,7 @@ class Runtime:
             raise ValueError("Restart requires our recorded slot and command")
         key_file = write_key_file(self.key)
         command = list(record["argv"])
-        command[command.index("--api-key-file") + 1] = str(key_file)
+        command[command.index(LLAMACPP.key_file_flag) + 1] = str(key_file)
         process = child_pid = None
         try:
             with record["log_path"].open("ab") as log:
@@ -3072,7 +3026,7 @@ class Runtime:
             if not wait_healthy(new_server, cancelled=self.stopping.is_set):
                 raise RuntimeError("Fallback model did not become ready")
             canonical = list(command)
-            canonical[canonical.index("--api-key-file") + 1] = old["argv"][old["argv"].index("--api-key-file") + 1]
+            canonical[canonical.index(LLAMACPP.key_file_flag) + 1] = old["argv"][old["argv"].index(LLAMACPP.key_file_flag) + 1]
             child.args = canonical
             record = dict(old, argv=tuple(canonical), model_path=path, size=candidate.size,
                           process=child, pid=child.pid)
@@ -3287,7 +3241,7 @@ def check_lane_output(port: int, key: str, alias: str = ALIAS, timeout=60):
     conn = None
     try:
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
-        conn.request("POST", "/v1/chat/completions", body,
+        conn.request("POST", LLAMACPP.chat_path, body,
                      {"Content-Type": "application/json", "Authorization": "Bearer " + key})
         response = conn.getresponse()
         if response.status != 200:
@@ -3434,7 +3388,7 @@ def start_runtime(args, info, runner=subprocess.run):
                 banner([f"RUNNING ON CPU - the GPU is NOT being used for {label}.", *evidence,
                         f"Log: {server.log_path}"])
             served = label
-            lane = {"id": alias, "url": f"{server.base_url}/v1/chat/completions", "label": served,
+            lane = {"id": alias, "url": LLAMACPP.chat_url(server), "label": served,
                     "maker": display_maker(served, entry.get("maker") or maker_of(entry.get("name") or ""))[:32],
                     "on_gpu": on_gpu, "gpu_output_bad": gpu_output_bad, "port": port, "size_mb": entry["size_mb"]}
             if index == 0:

@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from gpu_link_backend import LLAMACPP
 from gpu_link_guard import garble_reason
 
 
@@ -287,10 +288,7 @@ def server_healthy(port: int, timeout: float = 2.0, *, allowed_ports: frozenset[
         return False
     try:
         with _http_deadline(port, timeout, allowed_ports=allowed_ports) as connection:
-            connection.request('GET', '/health')
-            response = connection.getresponse()
-            response.read(1024)
-            return response.status == 200
+            return LLAMACPP.check_health(connection, read=True)
     except (OSError, http.client.HTTPException):
         return False
 
@@ -413,7 +411,7 @@ class Watchdog:
         if not isinstance(process, subprocess.Popen) or not getattr(process, '_child_created', False):
             raise ValueError('Runtime server must hold our child Popen, never a PID')
         command = tuple(str(part) for part in process.args) if isinstance(process.args, (list, tuple)) else ()
-        if '--api-key-file' in command and self.process_factory is subprocess.Popen:
+        if LLAMACPP.key_file_flag in command and self.process_factory is subprocess.Popen:
             raise ValueError('Authenticated Runtime restart requires a private-key recreating process_factory')
         return self._record(process, target.port, command, dict(options), target)
 
@@ -644,7 +642,7 @@ def warmup_text(server, key: str, timeout: float) -> str:
                        "temperature": 0.2, "repeat_penalty": 1.1, "stream": False,
                        "messages": [{"role": "user", "content": "Explain in two sentences what a GPU does."}]})
     with _http_deadline(server.port, timeout) as connection:
-        connection.request("POST", "/v1/chat/completions", body,
+        connection.request("POST", LLAMACPP.chat_path, body,
                            {"Content-Type": "application/json", "Authorization": "Bearer " + key})
         response = connection.getresponse()
         raw = response.read(1024 * 1024 + 1)
