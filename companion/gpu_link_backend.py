@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Process and HTTP contracts for GPU Link model servers."""
+from __future__ import annotations
+
 import http.client
 import json
 import os
