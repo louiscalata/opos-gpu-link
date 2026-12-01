@@ -363,6 +363,20 @@
     <string name="notes_editor_body_field">Body</string>
     <string name="notes_editor_empty">Enter a title or body.</string>
     <string name="notes_editor_save_failed">Could not save this note. Check its length and the notebook’s available space.</string>
+    <string name="layout_mixed">Mixed</string>
+    <string name="layout_mixed_description">Separate computer and phone groups sit side by side when space allows.</string>
+    <string name="layout_mixed_computer">Computer</string>
+    <string name="layout_mixed_phone">Phone</string>
+    <string name="connection_help">USB-C · Connection help</string>
+    <string name="connection_help_title">Connect your computer</string>
+    <string name="connection_help_steps">Use a USB-C data cable. Then open GPU Link Companion on your computer.</string>
+    <string name="welcome_title">Ask once. Compare every answer.</string>
+    <string name="welcome_steps">Install GPU Link Companion on your computer, connect a USB-C data cable, then match the code on both screens.</string>
+    <string name="welcome_install_companion">Install companion on your computer</string>
+    <string name="welcome_get_started">Get started</string>
+    <string name="welcome_ask_phone">Ask phone models</string>
+    <string name="welcome_open_phone">Open the phone to finish pairing</string>
+    <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
 </resources>
 
 

@@ -22,7 +22,7 @@ final class DisplayLayoutSlot {
     }
 
     boolean showsBus() {
-        return visible && preference.get() == LayoutChoice.BUS;
+        return visible && preference.get() != LayoutChoice.FRONT_PAGE;
     }
 
     void setVisible(boolean value) {
@@ -31,7 +31,7 @@ final class DisplayLayoutSlot {
     }
 
     private void show(LayoutChoice choice) {
-        frontPage.setVisibility(visible && choice != LayoutChoice.BUS ? View.VISIBLE : View.GONE);
-        bus.setVisibility(visible && choice == LayoutChoice.BUS ? View.VISIBLE : View.GONE);
+        frontPage.setVisibility(visible && choice == LayoutChoice.FRONT_PAGE ? View.VISIBLE : View.GONE);
+        bus.setVisibility(visible && choice != LayoutChoice.FRONT_PAGE ? View.VISIBLE : View.GONE);
     }
 }

@@ -1,6 +1,8 @@
 package os.opos.launcher;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -17,6 +19,10 @@ final class BusSpineLayout extends LinearLayout {
     private final StopListener listener;
     private final boolean cover;
     private java.util.function.Function<String, String> pausePrompt = pane -> "";
+    private final LinearLayout macGroup;
+    private final LinearLayout phoneGroup;
+    private boolean mixed;
+    private final Paint branch = new Paint(0);
     private List<BusSpineModel.Stop> stops = Collections.emptyList();
 
     BusSpineLayout(Context context, boolean cover, StopListener listener) {
@@ -24,6 +30,45 @@ final class BusSpineLayout extends LinearLayout {
         this.cover = cover;
         this.listener = listener;
         setOrientation(VERTICAL);
+        macGroup = group(R.string.layout_mixed_computer);
+        phoneGroup = group(R.string.layout_mixed_phone);
+    }
+
+    private LinearLayout group(int label) {
+        LinearLayout group = new LinearLayout(getContext());
+        group.setOrientation(VERTICAL);
+        TextView heading = new TextView(getContext());
+        heading.setText(getContext().getString(label));
+        heading.setTypeface(getResources().getFont(R.font.noto_serif_bold));
+        heading.setAccessibilityHeading(true);
+        heading.setPadding(dp(Space.S), dp(Space.XS), dp(Space.S), dp(Space.XS));
+        group.addView(heading);
+        return group;
+    }
+
+    void setMixed(boolean value, boolean wide) {
+        if (mixed != value) {
+            clearRows();
+            removeAllViews();
+            mixed = value;
+            if (mixed) {
+                addView(macGroup);
+                addView(phoneGroup);
+            }
+        }
+        int orientation = mixed && wide ? HORIZONTAL : VERTICAL;
+        setOrientation(orientation);
+        if (mixed) {
+            for (LinearLayout group : new LinearLayout[]{macGroup, phoneGroup}) {
+                boolean parallel = orientation == HORIZONTAL;
+                int width = parallel ? 0 : LayoutParams.MATCH_PARENT;
+                LayoutParams params = (LayoutParams) group.getLayoutParams();
+                if (params == null || params.width != width) {
+                    group.setLayoutParams(new LayoutParams(
+                            width, LayoutParams.WRAP_CONTENT, parallel ? 1 : 0));
+                }
+            }
+        }
     }
 
     void setPausePrompt(java.util.function.Function<String, String> prompt) { pausePrompt = prompt; }
@@ -32,11 +77,27 @@ final class BusSpineLayout extends LinearLayout {
 
     void setStops(List<BusSpineModel.Stop> stops, int ink, int paper, int success,
                   int error, float fontScale, int bodySizeSp, int compactSizeSp) {
+        if (mixed) {
+            for (int i = 0; i < Math.min(rows.size(), stops.size()); i++) {
+                if (rowParent(stops.get(i)) != rows.get(i).getParent()) {
+                    clearRows();
+                    break;
+                }
+            }
+        }
         this.stops = stops;
         setBackgroundColor(paper);
+        branch.setColor(ink);
+        for (LinearLayout group : new LinearLayout[]{macGroup, phoneGroup}) {
+            TextView heading = (TextView) group.getChildAt(0);
+            heading.setTextColor(ink);
+            heading.setTextSize(compactSizeSp);
+        }
+        branch.setStrokeWidth(getResources().getDisplayMetrics().density);
         while (rows.size() > stops.size()) {
             int last = rows.size() - 1;
-            removeViewAt(last);
+            TextView row = rows.get(last);
+            ((LinearLayout) row.getParent()).removeView(row);
             rows.remove(last);
             frames.remove(last);
         }
@@ -53,12 +114,18 @@ final class BusSpineLayout extends LinearLayout {
                 text += "\n" + prompt;
                 description += ", " + prompt;
             }
-            row.setMaxLines(lanePaused ? Integer.MAX_VALUE : cover ? 1 : 3);
+            row.setMaxLines(lanePaused ? Integer.MAX_VALUE : cover ? 2 : 3);
             if (!text.contentEquals(row.getText())) row.setText(text);
             if (!description.contentEquals(row.getContentDescription() == null
                     ? "" : row.getContentDescription())) row.setContentDescription(description);
             row.setTextColor(stop.frameState == FrameStatePolicy.State.DONE
                     ? FrameStateDrawable.WHITE : ink);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getLayoutParams();
+            int inset = !mixed && stop.kind == BusSpineModel.Kind.PHONE_MODEL ? dp(Space.M) : 0;
+            if (params.leftMargin != inset) {
+                params.leftMargin = inset;
+                row.setLayoutParams(params);
+            }
             int textSizeSp = cover ? compactSizeSp : bodySizeSp;
             row.setTextSize(textSizeSp);
             row.setMinHeight(dp(cover ? BusSpineModel.coverRowHeightDp(fontScale) : 64));
@@ -70,10 +137,30 @@ final class BusSpineLayout extends LinearLayout {
         }
     }
 
+    @Override protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (mixed) return;
+        TextView first = null;
+        TextView last = null;
+        float x = getPaddingLeft() + branch.getStrokeWidth() / 2;
+        for (int i = 0; i < stops.size(); i++) {
+            if (stops.get(i).kind != BusSpineModel.Kind.PHONE_MODEL) continue;
+            TextView row = rows.get(i);
+            if (first == null) first = row;
+            last = row;
+            float center = row.getTop() + row.getHeight() / 2f;
+            canvas.drawLine(x, center, row.getLeft(), center, branch);
+        }
+        if (first != null) {
+            canvas.drawLine(x, first.getTop(), x, last.getTop() + last.getHeight() / 2f, branch);
+        }
+    }
+
     private void addRow() {
         int index = rows.size();
         TextView row = new TextView(getContext());
-        row.setMaxLines(cover ? 1 : 3);
+        row.setTypeface(getResources().getFont(R.font.noto_serif_regular));
+        row.setMaxLines(cover ? 2 : 3);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(Space.S), dp(cover ? Space.XS : Space.S),
                 dp(Space.L), dp(cover ? Space.XS : Space.S));
@@ -86,7 +173,19 @@ final class BusSpineLayout extends LinearLayout {
         row.setBackground(frame);
         rows.add(row);
         frames.add(frame);
-        addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        rowParent(stops.get(index)).addView(row,
+                new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+    }
+
+    private LinearLayout rowParent(BusSpineModel.Stop stop) {
+        if (!mixed) return this;
+        return stop.kind == BusSpineModel.Kind.MAC_MODEL ? macGroup : phoneGroup;
+    }
+
+    private void clearRows() {
+        for (TextView row : rows) ((LinearLayout) row.getParent()).removeView(row);
+        rows.clear();
+        frames.clear();
     }
 
     void updateFrame(int stopIndex, FrameStatePolicy.Frame frame, boolean retried) {

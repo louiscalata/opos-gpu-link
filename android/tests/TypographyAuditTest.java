@@ -69,8 +69,8 @@ public final class TypographyAuditTest {
         }
         if (!hits.isEmpty()) throw new AssertionError("Typography audit found: " + hits);
         // Emphasis and italics are real bundled cuts for the body face.
-        equal("textSemibold", TypeConfig.emphasisFace(TypeConfig.body().face));
-        equal("textItalic", TypeConfig.italicFace(TypeConfig.body().face));
+        equal(TypeConfig.FACE_NOTO_SERIF_BOLD, TypeConfig.emphasisFace(TypeConfig.body().face));
+        equal(TypeConfig.FACE_NOTO_SERIF_ITALIC, TypeConfig.italicFace(TypeConfig.body().face));
         equal("smTextBold", TypeConfig.emphasisFace(TypeConfig.FACE_SM_TEXT_REGULAR));
         equal("newsreader16Italic", TypeConfig.italicFace(TypeConfig.FACE_NEWSREADER_16_REGULAR));
         System.out.println("TypographyAuditTest: OK");

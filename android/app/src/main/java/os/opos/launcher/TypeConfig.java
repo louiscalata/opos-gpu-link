@@ -47,6 +47,11 @@ final class TypeConfig {
     static final String FACE_NEWSREADER_16_REGULAR = "newsreader16Regular";
     static final String FACE_NEWSREADER_16_ITALIC = "newsreader16Italic";
 
+    static final String FACE_NOTO_SERIF = "notoSerif";
+    static final String FACE_NOTO_SERIF_BOLD = "notoSerifBold";
+    static final String FACE_NOTO_SERIF_ITALIC = "notoSerifItalic";
+    static final String FACE_LIBERATION_MONO = "liberationMono";
+
     static final Map<String, Role> HEADERS = roles(
             /* Round 1, kept for rollback */
             role("H1", "Subhead 20", FACE_SUBHEAD_BOLD, 20, 17, 1.08f, 0f, false, false, ""),
@@ -64,7 +69,7 @@ final class TypeConfig {
             role("S2", "Inter Soft 11", FACE_INTER_MEDIUM, 11, 10, 1.20f, 0f, false, false, ""),
             role("S3", "Serif 12", FACE_SM_TEXT_REGULAR, 12, 11, 1.25f, 0.02f, false, false, ""),
             role("S4", "Inter Caps 13", FACE_INTER_SEMIBOLD, 13, 11, 1.10f, 0.12f, true, false, ""),
-            role("S5", "Inter 11 tnum", FACE_INTER_MEDIUM, 11, 10, 1.25f, S5_CAPS_TRACKING, true, true, FACE_JETBRAINS_MONO_MEDIUM),
+            role("S5", "Noto Serif 11", FACE_NOTO_SERIF, 11, 10, 1.25f, S5_CAPS_TRACKING, true, true, FACE_LIBERATION_MONO),
             role("S6", "Inter 12 soft", FACE_INTER_REGULAR, 12, 10, 1.28f, 0.02f, false, true, FACE_JETBRAINS_MONO_MEDIUM),
             role("S7", "Inter 12 caps", FACE_INTER_MEDIUM, 12, 10, 1.22f, 0.05f, true, true, FACE_JETBRAINS_MONO_MEDIUM),
             role("S8", "Mono 11", FACE_JETBRAINS_MONO_MEDIUM, 11, 10, 1.30f, 0f, false, true, FACE_JETBRAINS_MONO_MEDIUM)
@@ -74,7 +79,7 @@ final class TypeConfig {
             role("B2", "Compact 17 / 1.25", FACE_SM_TEXT_REGULAR, 17, 14, 1.25f, 0f, false, false, ""),
             role("B3", "Airy 18 / 1.50", FACE_SM_TEXT_REGULAR, 18, 15, 1.50f, 0.01f, false, false, ""),
             role("B4", "Sans 16 / 1.40", FACE_INTER_MEDIUM, 16, 14, 1.40f, 0f, false, false, ""),
-            role("B5", "Text 17 / 1.35", FACE_TEXT_REGULAR, 17, 14, 1.35f, 0f, false, false, ""),
+            role("B5", "Noto Serif 17 / 1.35", FACE_NOTO_SERIF, 17, 14, 1.35f, 0f, false, false, ""),
             role("B6", "Newsreader 17 / 1.45", FACE_NEWSREADER_16_REGULAR, 17, 14, 1.45f, 0f, false, false, ""),
             role("B7", "Text 16 / 1.38", FACE_TEXT_REGULAR, 16, 14, 1.38f, 0f, false, false, ""),
             role("B8", "Text 17 / 1.42", FACE_TEXT_REGULAR, 17, 14, 1.42f, 0.008f, false, false, "")
@@ -87,6 +92,7 @@ final class TypeConfig {
      * (a smeared, glowing stroke); every face here is a bundled static cut.
      */
     static String emphasisFace(String bodyFace) {
+        if (FACE_NOTO_SERIF.equals(bodyFace)) return FACE_NOTO_SERIF_BOLD;
         if (FACE_NEWSREADER_16_REGULAR.equals(bodyFace)) return FACE_NEWSREADER_72_SEMIBOLD;
         if (FACE_SM_TEXT_REGULAR.equals(bodyFace)) return FACE_SM_TEXT_BOLD;
         if (FACE_INTER_REGULAR.equals(bodyFace) || FACE_INTER_MEDIUM.equals(bodyFace)) {
@@ -97,6 +103,7 @@ final class TypeConfig {
 
     /** A real italic cut; never a synthesized slant. */
     static String italicFace(String bodyFace) {
+        if (FACE_NOTO_SERIF.equals(bodyFace)) return FACE_NOTO_SERIF_ITALIC;
         if (FACE_NEWSREADER_16_REGULAR.equals(bodyFace)) return FACE_NEWSREADER_16_ITALIC;
         return FACE_TEXT_ITALIC;
     }

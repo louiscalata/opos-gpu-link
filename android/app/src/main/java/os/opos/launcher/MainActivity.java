@@ -247,6 +247,7 @@ public final class MainActivity extends Activity {
     };
     private TextView cableBannerTitle, cableBannerBody;
     private LinearLayout cableBanner;
+    private Button connectionHelp;
     private LinearLayout deviceBand, devicePhone, deviceComputer;
     private DeviceBandLine frontDeviceBand;
     private TextView devicePhoneKicker, devicePhoneName, deviceComputerKicker,
@@ -299,12 +300,6 @@ public final class MainActivity extends Activity {
     private BusSpineLayout busSpine;
     private final Runnable busFrame = () -> updateBusFrames(true);
     private boolean busFramePosted;
-    private List<ScoreboardLedger.Row> frontScoreboardRows = Collections.emptyList();
-    private LinearLayout coverLaneTabs;
-    private Button coverAnswersTab;
-    private Button coverModelsTab;
-    private Button coverAllModelLanes;
-    private boolean coverShowsModels;
     private String coverExcerptPane = "";
     private ThumbBar frontThumbBar;
     /** The full report; the dock shows it as rows fitted to its width. */
@@ -789,9 +784,22 @@ public final class MainActivity extends Activity {
             crease = feature.bounds();
             updateWindowLayout(getResources().getConfiguration());
         });
+        if (state == null && !preferences.getBoolean("welcome_seen", false)) {
+            screen.post(() -> {
+                if (!isFinishing() && !isDestroyed() && !pairingShowing()) showWelcome();
+            });
+        }
         if (state != null && state.getBoolean("compose_focus", false)) {
             // Rebuilt for a new screen (fold, cover) with the editor open: reopen it, no motion.
-            screen.post(() -> openComposeFocus(false));
+            screen.post(() -> {
+                openComposeFocus(false);
+                if (focusEditor == null || !composeFocus.editing()) return;
+                int length = focusEditor.length();
+                int start = state.getInt("compose_selection_start", length);
+                int end = state.getInt("compose_selection_end", length);
+                focusEditor.setSelection(Math.max(0, Math.min(start, length)),
+                        Math.max(0, Math.min(end, length)));
+            });
         }
     }
 
@@ -1656,6 +1664,10 @@ public final class MainActivity extends Activity {
         content.addView(deviceBand, 0);
         content.removeView(question);
         content.addView(question, 1);
+        connectionHelp = outlineButton(getString(R.string.connection_help));
+        connectionHelp.setVisibility(View.GONE);
+        connectionHelp.setOnClickListener(view -> showConnectionHelp());
+        content.addView(connectionHelp);
 
         LinearLayout phoneCard = findViewById(R.id.phone_card);
         LinearLayout gpuCard = findViewById(R.id.gpu_card);
@@ -1804,8 +1816,8 @@ public final class MainActivity extends Activity {
         int index = parent.indexOfChild(deviceBand);
         parent.removeView(deviceBand);
         refreshFrontPageDeviceBand(ComputerWords.title(ComputerWords.current()), parent, index);
-        frontScoreboard = new ScoreboardView(this, typography.textRegular,
-                typography.jetbrainsMonoMedium, themeColor(R.color.newspaper_ink),
+        frontScoreboard = new ScoreboardView(this, typography.face(TypeConfig.body().face),
+                typography.metrics, themeColor(R.color.newspaper_ink),
                 themeColor(R.color.newspaper_ok),
                 themeColor(R.color.newspaper_error), row -> ledgerFrame(row.pane,
                         FrameStatePolicy.laneState(row.state), row.state == ScoreboardLedger.State.PAUSED));
@@ -1818,7 +1830,10 @@ public final class MainActivity extends Activity {
             if (!displayableFoldAnswer(pane)) return;
             if (coverMode) {
                 coverExcerptPane = pane;
-                showCoverModels(false);
+                expandArticle(pane);
+            } else if (panel == DeviceProfile.Kind.FOLD8_OUTER) {
+                readingLane = pane;
+                expandArticle(pane);
             } else {
                 selectReadingLane(pane);
             }
@@ -1828,19 +1843,20 @@ public final class MainActivity extends Activity {
             setupFoldLedger();
         } else {
             ViewGroup scoreParent = (ViewGroup) deviceBand.getParent();
-            int scoreIndex = scoreParent.indexOfChild(deviceBand) + 1;
+            int scoreIndex = scoreParent.indexOfChild(coverMode ? question : deviceBand) + 1;
             scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         setupBusSpine(frontScoreboard);
-        if (coverMode) setupCoverLaneTabs();
     }
 
     private void setupBusSpine(View ledger) {
         busSpine = new BusSpineLayout(this, coverMode, stop -> {
-            if (coverMode && displayableFoldAnswer(stop.pane)) {
-                coverExcerptPane = stop.pane;
-                showCoverModels(false);
+            if (coverMode || panel == DeviceProfile.Kind.FOLD8_OUTER) {
+                if (!displayableFoldAnswer(stop.pane)) return;
+                if (coverMode) coverExcerptPane = stop.pane;
+                else readingLane = stop.pane;
+                expandArticle(stop.pane);
             } else if (foldSplit()) selectReadingLane(stop.pane);
             else expandArticle(stop.pane);
         });
@@ -1850,6 +1866,10 @@ public final class MainActivity extends Activity {
         parent.addView(busSpine, parent.indexOfChild(ledger) + 1, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         displayLayoutSlot = new DisplayLayoutSlot(layoutPreference, ledger, busSpine);
+        busSpine.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft) view.post(this::refreshBusSpine);
+        });
         refreshBusSpine();
     }
 
@@ -1876,7 +1896,6 @@ public final class MainActivity extends Activity {
             if (!PaneKeys.pc(lane.pane)) continue;
             if (coverMode && !lane.included) continue;
             computers.add(BusSpineModel.fromLane(BusSpineModel.Kind.MAC_MODEL, lane));
-            if (!coverMode) break;
         }
         if (!computers.isEmpty()) mac = computers.get(0);
         List<BusSpineModel.Stop> phones = BusSpineModel.phoneStops(lanes, coverMode);
@@ -1888,7 +1907,11 @@ public final class MainActivity extends Activity {
         boolean connected = Boolean.TRUE.equals(cableConnected)
                 || cableConnected == null && pcConnection(gpu) == Connection.CONNECTED;
         float fontScale = getResources().getConfiguration().fontScale;
-        List<BusSpineModel.Stop> stops = BusSpineModel.full(mac,
+        boolean mixed = layoutPreference.get() == LayoutChoice.MIXED;
+        int widthDp = Math.round(busSpine.getWidth() / getResources().getDisplayMetrics().density);
+        busSpine.setMixed(mixed, !coverMode && BusSpineModel.parallelGroups(widthDp, fontScale));
+        List<BusSpineModel.Stop> stops = mixed ? BusSpineModel.mixed(mac, phones)
+                : BusSpineModel.full(mac,
                 devicePhoneName.getText().toString(), phones, connected, code, pending != null, false);
         if (computers.size() > 1) {
             stops = new ArrayList<>(stops);
@@ -2066,7 +2089,8 @@ public final class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     dp(getResources().getConfiguration().screenHeightDp)));
         } else {
-            resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(deviceBand) + 1);
+            View lead = panel == DeviceProfile.Kind.FOLD8_OUTER ? question : deviceBand;
+            resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(lead) + 1);
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -2126,7 +2150,6 @@ public final class MainActivity extends Activity {
         if (frontScoreboard == null) return;
         if (lanes == null) lanes = Collections.emptyList();
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
-        frontScoreboardRows = rows;
         frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode));
         frontScoreboard.setPhoneLaneQueued(ScoreboardLedger.phoneLaneQueued(rows));
         boolean singleAnswer = foldFrontPage();
@@ -2148,12 +2171,11 @@ public final class MainActivity extends Activity {
             for (ScoreboardLedger.Row candidate : rows) {
                 if (candidate.pane.equals(article.pane)) { row = candidate; break; }
             }
-            if (!coverMode) {
-                boolean active = row != null && displayableFoldAnswer(article.pane);
-                setVisibilityIfNeeded(article.card,
-                        active && (!singleAnswer || article.pane.equals(visibleLane))
-                                ? View.VISIBLE : View.GONE);
-            }
+            boolean active = row != null && displayableFoldAnswer(article.pane);
+            setVisibilityIfNeeded(article.card,
+                    active && !coverMode && panel != DeviceProfile.Kind.FOLD8_OUTER
+                            && (!singleAnswer || article.pane.equals(visibleLane))
+                            ? View.VISIBLE : View.GONE);
             if (row == null) continue;
             setIfChanged(article.heading, row.model);
             article.heading.setContentDescription(row.accessibilityLabel);
@@ -2179,7 +2201,6 @@ public final class MainActivity extends Activity {
             article.speed.setVisibility(View.GONE);
             article.workingRow.setVisibility(View.GONE);
         }
-        if (coverMode) updateCoverExcerpt();
         refreshBusSpine();
     }
 
@@ -2197,74 +2218,6 @@ public final class MainActivity extends Activity {
         // The policy returns a scaled target. TextView applies the system scale to SP.
         float fontScale = getResources().getConfiguration().fontScale;
         return Math.round(formFactor.bodyTextSp / Math.max(0.8f, Math.min(fontScale, 1.5f)));
-    }
-
-    private void setupCoverLaneTabs() {
-        coverLaneTabs = new LinearLayout(this);
-        coverAnswersTab = coverLaneButton(R.string.cover_answer_tab, false);
-        coverModelsTab = coverLaneButton(R.string.cover_models_tab, true);
-        coverLaneTabs.addView(coverAnswersTab, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        coverLaneTabs.addView(coverModelsTab, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        ViewGroup ledgerParent = (ViewGroup) frontScoreboard.getParent();
-        ledgerParent.addView(coverLaneTabs, ledgerParent.indexOfChild(frontScoreboard));
-        coverAllModelLanes = coverLaneButton(R.string.cover_all_model_lanes, true);
-        ViewGroup answerParent = (ViewGroup) answers.getParent();
-        answerParent.addView(coverAllModelLanes, answerParent.indexOfChild(answers) + 1);
-        updateCoverExcerpt();
-    }
-
-    private Button coverLaneButton(int label, boolean models) {
-        Button button = outlineButton(getString(label));
-        button.setAllCaps(false);
-        button.setMinHeight(dp(48));
-        button.setSingleLine(false);
-        button.setOnClickListener(view -> showCoverModels(models));
-        return button;
-    }
-
-    private void showCoverModels(boolean models) {
-        coverShowsModels = models;
-        updateCoverExcerpt();
-        refreshBusSpine();
-        resultsScroll.scrollTo(0, 0);
-    }
-
-    private void styleCoverLaneTab(Button tab, boolean selected) {
-        tab.setSelected(selected);
-        tab.setBackground(panelDrawable(palette.stroke()));
-        tab.setBackgroundTintList(selected
-                ? android.content.res.ColorStateList.valueOf(parseHex(palette.ink())) : null);
-        tab.setTextColor(parseHex(palette.selectionText(selected)));
-    }
-
-    private void updateCoverExcerpt() {
-        if (!coverMode || coverLaneTabs == null) return;
-        boolean hasLanes = !frontScoreboardRows.isEmpty();
-        coverLaneTabs.setVisibility(hasLanes ? View.VISIBLE : View.GONE);
-        coverAllModelLanes.setVisibility(hasLanes && !coverShowsModels ? View.VISIBLE : View.GONE);
-        styleCoverLaneTab(coverAnswersTab, !coverShowsModels);
-        styleCoverLaneTab(coverModelsTab, coverShowsModels);
-        displayLayoutSlot.setVisible(hasLanes && coverShowsModels);
-        PaneViews selected = paneViews.get(coverExcerptPane);
-        if (selected == null || !displayableFoldAnswer(selected.pane)) {
-            selected = null;
-            for (ScoreboardLedger.Row row : frontScoreboardRows) {
-                PaneViews candidate = paneViews.get(row.pane);
-                if (candidate != null && displayableFoldAnswer(candidate.pane)) {
-                    selected = candidate;
-                    coverExcerptPane = candidate.pane;
-                    break;
-                }
-            }
-        }
-        setVisibilityIfNeeded(question, !coverShowsModels && selected == null && question.length() > 0
-                ? View.VISIBLE : View.GONE);
-        for (PaneViews article : paneViews.values()) {
-            setVisibilityIfNeeded(article.card,
-                    article == selected && !coverShowsModels ? View.VISIBLE : View.GONE);
-        }
     }
 
     /** Give the title, live state, and controls their own width on the inner screen. */
@@ -3999,7 +3952,11 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
-        if (composeFocus.editing() && focusEditor != null) copyFocusTextToPrompt();
+        if (composeFocus.editing() && focusEditor != null) {
+            state.putInt("compose_selection_start", focusEditor.getSelectionStart());
+            state.putInt("compose_selection_end", focusEditor.getSelectionEnd());
+            copyFocusTextToPrompt();
+        }
         state.putString("prompt", prompt.getText().toString());
         state.putLong("draft_revision", draftRevision);
         state.putLong("draft_send_token", draftSendToken);
@@ -4429,7 +4386,6 @@ public final class MainActivity extends Activity {
                 coverMode, foldRestored, previousQuestion, latestQuestion, revealCoverRun);
         revealCoverRun = false;
         if (newCoverQuestion) {
-            coverShowsModels = false;
             coverExcerptPane = "";
         }
         renderAnswers(!newCoverQuestion);
@@ -5960,6 +5916,11 @@ public final class MainActivity extends Activity {
             deviceBand.setContentDescription(description);
         }
         styleDeviceBand();
+        if (connectionHelp != null) {
+            connectionHelp.setVisibility(deviceLinkState == DeviceLayoutPolicy.LinkState.CONNECTED
+                    || pending != null ? View.GONE : View.VISIBLE);
+            styleChromeOutline(connectionHelp);
+        }
         if (frontPageEnabled && deviceBand.getParent() instanceof ViewGroup) {
             ViewGroup parent = (ViewGroup) deviceBand.getParent();
             refreshFrontPageDeviceBand(name, parent, parent.indexOfChild(deviceBand));
@@ -5995,6 +5956,83 @@ public final class MainActivity extends Activity {
         return ShownLanes.outcome(latestRequestedPanes, shown,
                 answerField(snapshot, shown, "id"), latestRequestIds,
                 answerField(snapshot, shown, "state"));
+    }
+
+    private void showWelcome() {
+        // Mark on dismissal so a layout rebuild during welcome can show it again.
+        Dialog dialog = new Dialog(this, R.style.LinkDialogTheme);
+        openAlerts.add(dialog);
+        dialog.setOnDismissListener(ignored -> {
+            openAlerts.remove(dialog);
+            if (!isChangingConfigurations() && !recreating) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("welcome_seen", true).apply();
+            }
+        });
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(12));
+        TextView title = headingText(getString(R.string.welcome_title));
+        title.setAccessibilityHeading(true);
+        content.addView(title);
+        content.addView(bodyText(getString(R.string.welcome_steps)));
+        Button install = outlineButton(getString(R.string.welcome_install_companion));
+        install.setOnClickListener(view -> openCompanionSetup());
+        content.addView(install);
+        Button setup = outlineButton(getString(coverMode
+                ? R.string.welcome_open_phone : R.string.welcome_get_started));
+        setup.setOnClickListener(view -> {
+            dialog.dismiss();
+            showConnectionHelp();
+        });
+        content.addView(setup);
+        Button phone = outlineButton(getString(R.string.welcome_ask_phone));
+        phone.setOnClickListener(view -> dialog.dismiss());
+        content.addView(phone);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        dialog.setContentView(scroll);
+        dialog.show();
+        applyPaletteToAlert(dialog);
+    }
+
+    private void openCompanionSetup() {
+        String url = getString(R.string.welcome_companion_setup_url);
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_TEXT, url);
+        Intent open = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        Intent chooser = Intent.createChooser(share, getString(R.string.welcome_install_companion));
+        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{open});
+        startActivity(chooser);
+    }
+
+    private void showConnectionHelp() {
+        Dialog dialog = new Dialog(this, R.style.LinkDialogTheme);
+        openAlerts.add(dialog);
+        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(12));
+        TextView title = headingText(getString(R.string.connection_help_title));
+        title.setAccessibilityHeading(true);
+        content.addView(title);
+        if (deviceLinkState != DeviceLayoutPolicy.LinkState.WAITING) {
+            content.addView(bodyText(getString(DeviceLayoutPolicy.linkLabel(deviceLinkState))));
+        }
+        content.addView(bodyText(getString(R.string.connection_help_steps)));
+        if (coverMode) content.addView(bodyText(getString(R.string.welcome_open_phone)));
+        Button close = outlineButton(getString(R.string.close));
+        close.setOnClickListener(view -> dialog.dismiss());
+        content.addView(close);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        dialog.setContentView(scroll);
+        Window window = dialog.getWindow();
+        if (window != null) window.setGravity(Gravity.BOTTOM);
+        dialog.show();
+        if (window != null) window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT);
+        applyPaletteToAlert(dialog);
     }
 
     /** Cable-out banner sits under the masthead. The device band owns the link state. */

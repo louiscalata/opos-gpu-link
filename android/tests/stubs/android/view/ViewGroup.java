@@ -5,11 +5,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ViewGroup extends View {
+    public static class LayoutParams {}
+    protected void dispatchDraw(android.graphics.Canvas canvas) {}
     private final List<View> children = new ArrayList<>();
     public ViewGroup(Context context) { super(context); }
     public void addView(View child) { addView(child, null); }
-    public void addView(View child, Object params) { children.add(child); child.setParent(this); }
-    public void removeViewAt(int index) { children.remove(index); }
+    public void addView(View child, Object params) { children.add(child); child.setParent(this);
+        if (params instanceof LayoutParams) child.setLayoutParams((LayoutParams) params); }
+    public void removeViewAt(int index) { children.remove(index).setParent(null); }
+    public void removeAllViews() { removeViews(0, children.size()); }
+    public void removeViews(int start, int count) {
+        for (int i = 0; i < count; i++) removeViewAt(start);
+    }
+    public void removeView(View child) {
+        int index = children.indexOf(child);
+        if (index >= 0) removeViewAt(index);
+    }
     public View getChildAt(int index) { return children.get(index); }
     public int getChildCount() { return children.size(); }
     public int indexOfChild(View child) { return children.indexOf(child); }

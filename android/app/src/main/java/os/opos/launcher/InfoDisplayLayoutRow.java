@@ -23,9 +23,7 @@ final class InfoDisplayLayoutRow {
         for (LayoutChoice choice : LayoutChoice.values()) {
             TextView option = new TextView(context);
             options[index++] = option;
-            int description = choice == LayoutChoice.FRONT_PAGE
-                    ? R.string.layout_front_description : R.string.layout_bus_description;
-            option.setContentDescription(choice.label + ". " + context.getString(description));
+            option.setTypeface(context.getResources().getFont(R.font.noto_serif_regular));
             option.setTextSize(textSizeSp);
             option.setGravity(Gravity.CENTER_VERTICAL);
             option.setPadding(dp(context, Space.M), dp(context, Space.S),
@@ -60,10 +58,17 @@ final class InfoDisplayLayoutRow {
     private static void updateOption(TextView option, LayoutChoice choice,
                                      LayoutChoice selected, int ink, Context context) {
         boolean active = choice == selected;
-        int description = choice == LayoutChoice.FRONT_PAGE
-                ? R.string.layout_front_description : R.string.layout_bus_description;
-        option.setText((active ? "◉  " : "○  ") + choice.label + "\n"
-                + context.getString(description));
+        String label = choice == LayoutChoice.MIXED
+                ? context.getString(R.string.layout_mixed) : choice.label;
+        int description;
+        switch (choice) {
+            case BUS: description = R.string.layout_bus_description; break;
+            case MIXED: description = R.string.layout_mixed_description; break;
+            default: description = R.string.layout_front_description; break;
+        }
+        String detail = context.getString(description);
+        option.setText((active ? "◉  " : "○  ") + label + "\n" + detail);
+        option.setContentDescription(label + ". " + detail);
         option.setTextColor(ink);
         option.setSelected(active);
     }

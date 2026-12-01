@@ -95,6 +95,17 @@ final class BusSpineModel {
         return Collections.unmodifiableList(result);
     }
 
+    static List<Stop> mixed(Stop mac, List<Stop> phones) {
+        List<Stop> stops = new ArrayList<>();
+        stops.add(mac);
+        stops.addAll(phones);
+        return Collections.unmodifiableList(stops);
+    }
+
+    static boolean parallelGroups(int widthDp, float fontScale) {
+        return widthDp >= Math.round(400 * Math.max(1f, fontScale));
+    }
+
     static List<Stop> cover(Stop mac, List<Stop> phones,
                             boolean connected, String pairingCode, boolean pairing,
                             int availableHeightDp, float fontScale) {

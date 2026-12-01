@@ -42,7 +42,7 @@ final class PairingSheetBuilder {
         code.setText(model.code);
         code.setTextColor(ink);
         code.setGravity(Gravity.CENTER);
-        code.setTypeface(typography.jetbrainsMonoMedium);
+        code.setTypeface(typography.metrics);
         code.setTextSize(cover ? PairingSheetModel.COVER_CODE_SP : PairingSheetModel.INNER_CODE_SP);
 
         TextView instruction = new TextView(context);

@@ -46,6 +46,21 @@ public final class LayoutPreferenceTest {
                 0xffffffff, 16, slot::select);
         View frontChoice = choices.getChildAt(0);
         View busChoice = choices.getChildAt(1);
+        View mixedChoice = choices.getChildAt(2);
+        eq(context.getString(R.string.layout_mixed) + ". "
+                + context.getString(R.string.layout_mixed_description),
+                mixedChoice.getContentDescription());
+        eq(true, mixedChoice.performClick());
+        eq(LayoutChoice.MIXED, preference.get());
+        eq(true, mixedChoice.isSelected());
+        eq(true, slot.showsBus());
+        eq(View.GONE, frontPage.getVisibility());
+        eq(View.VISIBLE, bus.getVisibility());
+        slot.setVisible(false);
+        eq(false, slot.showsBus());
+        eq(View.GONE, bus.getVisibility());
+        slot.setVisible(true);
+        eq(true, frontChoice.performClick());
 
         eq(View.VISIBLE, frontPage.getVisibility());
         eq(View.GONE, bus.getVisibility());
@@ -104,6 +119,20 @@ public final class LayoutPreferenceTest {
         eq(FrameStatePolicy.State.DONE, tapped.get(1).frameState);
         eq("‖", drawnMark(macRow));
         eq("✓", drawnMark(phoneRow));
+
+        bus.setMixed(true, !cover);
+        bus.setStops(BusSpineModel.mixed(mac, phones), 0xffffffff, 0xff000000,
+                0xff008000, 0xffaa0000, 1.5f, 16, 12);
+        LinearLayout computers = (LinearLayout) bus.getChildAt(0);
+        LinearLayout phoneGroup = (LinearLayout) bus.getChildAt(1);
+        eq(2, computers.getChildCount());
+        eq(2, phoneGroup.getChildCount());
+        bus.setStops(List.of(mac, mac, phones.get(0)), 0xffffffff, 0xff000000,
+                0xff008000, 0xffaa0000, 1.5f, 16, 12);
+        eq(3, computers.getChildCount());
+        eq(2, phoneGroup.getChildCount());
+        eq(true, phoneGroup.getChildAt(1).performClick());
+        eq("Phone answer", tapped.get(2).fullAnswer);
 
     }
 

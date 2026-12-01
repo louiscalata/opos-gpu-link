@@ -19,6 +19,12 @@ public class View implements ViewParent {
     private CharSequence contentDescription;
     private int id;
     private ViewGroup parent;
+    private ViewGroup.LayoutParams layoutParams;
+    public ViewGroup.LayoutParams getLayoutParams() { return layoutParams; }
+    public void setLayoutParams(ViewGroup.LayoutParams params) { layoutParams = params; }
+    public int getTop() { return 0; }
+    public int getLeft() { return 0; }
+    public int getPaddingLeft() { return 0; }
 
     public View() { this(new Context()); }
     public View(Context context) { this.context = context == null ? new Context() : context; }

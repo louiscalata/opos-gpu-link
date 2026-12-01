@@ -26,11 +26,19 @@ final class Typography {
     final Typeface newsreader72Semibold;
     final Typeface newsreader16Regular;
     final Typeface newsreader16Italic;
+    private final Typeface notoSerif;
+    private final Typeface notoSerifBold;
+    private final Typeface notoSerifItalic;
+    final Typeface metrics;
     private boolean cover;
     private TypeChoice choice = TypeChoice.defaults();
 
     Typography(Context context) {
         Resources resources = context.getResources();
+        notoSerif = resources.getFont(R.font.noto_serif_regular);
+        notoSerifBold = resources.getFont(R.font.noto_serif_bold);
+        notoSerifItalic = resources.getFont(R.font.noto_serif_italic);
+        metrics = resources.getFont(R.font.liberation_mono_regular);
         displayBlack = resources.getFont(R.font.source_serif_display_black);
         subheadBold = resources.getFont(R.font.source_serif_subhead_bold);
         subheadSemibold = resources.getFont(R.font.source_serif_subhead_semibold);
@@ -68,7 +76,7 @@ final class Typography {
         if (root instanceof TextView) {
             TextView text = (TextView) root;
             Typeface current = text.getTypeface();
-            text.setTypeface(current != null && current.isBold() ? interSemibold : interMedium);
+            text.setTypeface(current != null && current.isBold() ? notoSerifBold : notoSerif);
         }
         if (root instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) root;
@@ -111,7 +119,8 @@ final class Typography {
         TypeConfig.Role role = choice.subheader();
         String bylineFace = role.face;
         if ("S6".equals(role.id)) bylineFace = TypeConfig.FACE_NEWSREADER_16_ITALIC;
-        else if ("S5".equals(role.id) || "S7".equals(role.id)) bylineFace = TypeConfig.FACE_TEXT_ITALIC;
+        else if ("S5".equals(role.id)) bylineFace = TypeConfig.FACE_NOTO_SERIF_ITALIC;
+        else if ("S7".equals(role.id)) bylineFace = TypeConfig.FACE_TEXT_ITALIC;
         apply(text, role, role.size(cover), false, bylineFace);
     }
 
@@ -160,6 +169,10 @@ final class Typography {
     Typeface face(String id) {
         if (id == null) return textRegular;
         switch (id) {
+            case TypeConfig.FACE_NOTO_SERIF: return notoSerif;
+            case TypeConfig.FACE_NOTO_SERIF_BOLD: return notoSerifBold;
+            case TypeConfig.FACE_NOTO_SERIF_ITALIC: return notoSerifItalic;
+            case TypeConfig.FACE_LIBERATION_MONO: return metrics;
             case TypeConfig.FACE_DISPLAY_BLACK: return displayBlack;
             case TypeConfig.FACE_SUBHEAD_BOLD: return subheadBold;
             case TypeConfig.FACE_SUBHEAD_SEMIBOLD: return subheadSemibold;
