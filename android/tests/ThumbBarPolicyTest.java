@@ -10,7 +10,7 @@ public final class ThumbBarPolicyTest {
         equal("Ask", ThumbBarPolicy.label(ThumbBarPolicy.Destination.ASK));
         equal("Notes", ThumbBarPolicy.label(ThumbBarPolicy.Destination.NOTES));
         equal("Info", ThumbBarPolicy.label(ThumbBarPolicy.Destination.INFO));
-        equal("Ask, selected", ThumbBarPolicy.accessibilityLabel(
+        equal("Ask", ThumbBarPolicy.accessibilityLabel(
                 ThumbBarPolicy.Destination.ASK, true));
         equal("Notes", ThumbBarPolicy.accessibilityLabel(
                 ThumbBarPolicy.Destination.NOTES, false));

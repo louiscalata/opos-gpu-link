@@ -27,6 +27,6 @@ final class ThumbBarPolicy {
     }
 
     static String accessibilityLabel(Destination destination, boolean selected) {
-        return label(destination) + (selected ? ", selected" : "");
+        return label(destination);
     }
 }

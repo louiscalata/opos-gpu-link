@@ -27,7 +27,6 @@ final class ThumbBar extends LinearLayout {
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         setBackgroundColor(Color.parseColor(this.palette.paper()));
         setMinimumHeight(dp(ThumbBarPolicy.heightDp(fontScale)));
         for (ThumbBarPolicy.Destination destination : ThumbBarPolicy.Destination.values()) {
@@ -76,6 +75,14 @@ final class ThumbBar extends LinearLayout {
         item.setPadding(dp(8), dp(4), dp(8), dp(4));
         item.setFocusable(true);
         item.setClickable(true);
+        item.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(android.widget.Button.class.getName());
+                info.setSelected(host.isSelected());
+            }
+        });
         item.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View view) {
                 setSelectedDestination(destination);
@@ -94,7 +101,7 @@ final class ThumbBar extends LinearLayout {
             item.setBackgroundColor(Color.parseColor(this.palette.selectionFill(active)));
             item.setTextColor(Color.parseColor(this.palette.selectionText(active)));
             item.setSelected(active);
-            item.setContentDescription(ThumbBarPolicy.accessibilityLabel(destination, active));
+            item.setContentDescription(ThumbBarPolicy.label(destination));
             item.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         }
     }

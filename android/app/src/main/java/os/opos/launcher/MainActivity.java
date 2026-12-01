@@ -271,6 +271,7 @@ public final class MainActivity extends Activity {
     private TextView noteUndoBar;
     private final Runnable commitNoteDelete = this::commitPendingNoteDelete;
     private FrameLayout rewritePanel;
+    private View rewriteReturnFocus;
     private RewriteRequest.Mode rewriteMode = RewriteRequest.Mode.TIDY;
     private RewriteRequest.Shape rewriteShape = RewriteRequest.Shape.PROSE;
     private String rewriteSource = "", rewriteResult = "";
@@ -2324,12 +2325,20 @@ public final class MainActivity extends Activity {
                 row.setBackground(panelDrawable(palette.stroke()));
                 row.setFocusable(true);
                 row.setClickable(true);
+                row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                    @Override public void onInitializeAccessibilityNodeInfo(View host,
+                            AccessibilityNodeInfo info) {
+                        super.onInitializeAccessibilityNodeInfo(host, info);
+                        info.setClassName(Button.class.getName());
+                    }
+                });
                 row.setContentDescription(getString(R.string.notes_open_note,
                         index + 1, noteRowLabel(note)));
                 row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
                     @Override public void onInitializeAccessibilityNodeInfo(View host,
                             android.view.accessibility.AccessibilityNodeInfo info) {
                         super.onInitializeAccessibilityNodeInfo(host, info);
+                        info.setClassName(Button.class.getName());
                         info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
                                 R.id.notes_undo_delete, getString(R.string.notes_menu_delete)));
                     }
@@ -2523,6 +2532,7 @@ public final class MainActivity extends Activity {
 
     private void showRewriteChoices() {
         if (notes == null || notes.length() == 0) return;
+        rewriteReturnFocus = getCurrentFocus();
         rewriteSource = notes.getText().toString();
         rewriteNoteId = activeNoteId;
         rewriteNotebookId = activeNotebookId;
@@ -2614,8 +2624,19 @@ public final class MainActivity extends Activity {
                 Math.min(dp(560), Math.max(dp(240), notesPageRoot.getHeight() * 3 / 4)), Gravity.BOTTOM);
         rewritePanel.setBackground(panelDrawable(palette.stroke()));
         rewritePanel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        rewritePanel.setFocusable(true);
+        rewritePanel.setAccessibilityPaneTitle(getString(R.string.rewrite_title));
         notesPageRoot.addView(rewritePanel, params);
         rewritePanel.bringToFront();
+        View notesCard = this.notesCard;
+        if (notesCard != null) notesCard.setImportantForAccessibility(
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        rewritePanel.post(() -> {
+            if (rewritePanel == null) return;
+            heading.setFocusable(true);
+            heading.requestFocus();
+            heading.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        });
         if (previewReady) rewriteProgressLine.setVisibility(View.GONE);
     }
 
@@ -2706,6 +2727,14 @@ public final class MainActivity extends Activity {
             ((ViewGroup) rewritePanel.getParent()).removeView(rewritePanel);
         }
         rewritePanel = null;
+        if (notesCard != null) notesCard.setImportantForAccessibility(
+                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        if (rewriteReturnFocus != null && rewriteReturnFocus.getVisibility() == View.VISIBLE) {
+            rewriteReturnFocus.requestFocus();
+            rewriteReturnFocus.performAccessibilityAction(
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        }
+        rewriteReturnFocus = null;
     }
 
     private RadioButton rewriteChoice(int id, int label) {

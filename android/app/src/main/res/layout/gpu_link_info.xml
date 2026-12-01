@@ -29,7 +29,8 @@
         <Button
             android:id="@+id/info_close"
             android:layout_width="88dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:background="@drawable/newspaper_outline"
             android:text="@string/close"
             android:textAllCaps="false"

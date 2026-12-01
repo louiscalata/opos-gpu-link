@@ -17,7 +17,7 @@ final class InfoDisplayLayoutRow {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setContentDescription("Display layout");
+        row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         TextView[] options = new TextView[LayoutChoice.values().length];
         LayoutChoice[] current = {selected == null ? LayoutChoice.FRONT_PAGE : selected};
         int index = 0;
@@ -30,10 +30,20 @@ final class InfoDisplayLayoutRow {
             option.setPadding(dp(context, Space.M), dp(context, Space.S),
                     dp(context, Space.M), dp(context, Space.S));
             option.setMinHeight(dp(context, 48));
+            option.setMinimumHeight(dp(context, 48));
             updateOption(option, choice, current[0], ink, paper);
             option.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             option.setClickable(true);
             option.setFocusable(true);
+            option.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host,
+                        android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName(android.widget.RadioButton.class.getName());
+                    info.setCheckable(true);
+                    info.setChecked(host.isSelected());
+                }
+            });
             option.setOnClickListener(view -> {
                 current[0] = choice;
                 for (int i = 0; i < options.length; i++) {
@@ -52,7 +62,6 @@ final class InfoDisplayLayoutRow {
         boolean active = choice == selected;
         option.setTextColor(active ? paper : ink);
         option.setBackgroundColor(active ? ink : paper);
-        option.setContentDescription(choice.label + (active ? ", selected" : ""));
         option.setSelected(active);
     }
 

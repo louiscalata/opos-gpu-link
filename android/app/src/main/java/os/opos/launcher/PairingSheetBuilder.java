@@ -28,6 +28,8 @@ final class PairingSheetBuilder {
         title.setTextColor(ink);
         title.setGravity(Gravity.CENTER);
         title.setTextSize(typography.headingSp());
+        title.setAccessibilityHeading(true);
+        title.setFocusable(true);
         typography.headline(title, typography.headingSp());
         page.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
@@ -56,8 +58,10 @@ final class PairingSheetBuilder {
         Button notNow = button(context, model.notNow, ink, onNotNow);
         notNow.setId(R.id.deny_pc);
         notNow.setFilterTouchesWhenObscured(true);
-        actions.addView(allow, new LinearLayout.LayoutParams(0, dp(context, 48), 1));
-        actions.addView(notNow, new LinearLayout.LayoutParams(0, dp(context, 48), 1));
+        actions.addView(allow, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        actions.addView(notNow, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         page.addView(actions);
         return page;
     }
@@ -69,6 +73,7 @@ final class PairingSheetBuilder {
         button.setTextColor(ink);
         button.setTypeface(Typeface.DEFAULT);
         button.setMinHeight(dp(context, 48));
+        button.setMinimumHeight(dp(context, 48));
         button.setOnClickListener(view -> { if (action != null) action.run(); });
         return button;
     }

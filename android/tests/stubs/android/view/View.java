@@ -6,6 +6,7 @@ import android.content.res.Resources;
 public class View {
     public static final int IMPORTANT_FOR_ACCESSIBILITY_YES = 1;
     public static final int IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
+    public static final int IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
     public static final int ACCESSIBILITY_LIVE_REGION_POLITE = 1;
     private final Context context;
     private Resources resources;
@@ -23,12 +24,25 @@ public class View {
     public void setBackgroundColor(int color) {}
     public void setMinimumHeight(int height) {}
     public void setSelected(boolean selected) {}
+    public boolean isSelected() { return false; }
+    public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}
+    public void setMinHeight(int height) {}
+    public void setAccessibilityHeading(boolean heading) {}
+    public void setScreenReaderFocusable(boolean focusable) {}
+    public boolean requestFocus() { return true; }
+    public void post(Runnable action) { action.run(); }
+    public void setAccessibilityPaneTitle(CharSequence title) {}
+    public boolean performAccessibilityAction(int action, Object args) { return true; }
     public void setOnClickListener(OnClickListener listener) {}
     public void setFocusable(boolean focusable) {}
     public void setClickable(boolean clickable) {}
     public void setPadding(int left, int top, int right, int bottom) {}
     public void invalidate() {}
     public interface OnClickListener { void onClick(View view); }
+    public static class AccessibilityDelegate {
+        public void onInitializeAccessibilityNodeInfo(View host,
+                android.view.accessibility.AccessibilityNodeInfo info) {}
+    }
     protected void onDraw(android.graphics.Canvas canvas) {}
     public int getHeight() { return 0; }
     public int getWidth() { return 0; }
