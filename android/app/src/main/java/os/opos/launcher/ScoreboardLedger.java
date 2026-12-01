@@ -114,11 +114,9 @@ final class ScoreboardLedger {
                 compact && all.size() > count ? all.size() - count : 0, footer(all));
     }
 
-    static DisplayRows coverLead(List<Row> rows, float fontScale) {
+    static DisplayRows cover(List<Row> rows, float fontScale) {
         List<Row> all = rows == null ? Collections.emptyList() : rows;
-        List<Row> visible = all.isEmpty() ? Collections.emptyList()
-                : new ArrayList<>(all.subList(0, 1));
-        return new DisplayRows(visible, true, fontScale < 1.5f, false, 0, "");
+        return new DisplayRows(new ArrayList<>(all), true, fontScale < 1.5f, false, 0, "");
     }
 
     static String footer(List<Row> rows) {

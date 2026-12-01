@@ -52,12 +52,15 @@ public final class ScoreboardLedgerTest {
         ScoreboardLedger.DisplayRows fitted = ScoreboardLedger.display(rows, true, 1.5f,
                 false, 2);
         equal(2, fitted.rows.size());
-        ScoreboardLedger.DisplayRows coverLead = ScoreboardLedger.coverLead(rows, 0.8f);
-        equal(1, coverLead.rows.size());
-        equal(ScoreboardLedger.State.DONE, coverLead.rows.get(0).state);
-        check(coverLead.showWords);
-        equal("", coverLead.footer);
-        check(!ScoreboardLedger.coverLead(rows, 1.5f).showWords);
+        ScoreboardLedger.DisplayRows coverLedger = ScoreboardLedger.cover(rows, 0.8f);
+        equal(rows, coverLedger.rows);
+        equal("0.6s", coverLedger.rows.get(0).elapsedText());
+        equal("—", coverLedger.rows.get(5).elapsedText());
+        equal(0, coverLedger.hiddenCount);
+        equal(ScoreboardLedger.State.DONE, coverLedger.rows.get(0).state);
+        check(coverLedger.showWords);
+        equal("", coverLedger.footer);
+        check(!ScoreboardLedger.cover(rows, 1.5f).showWords);
         equal("All 6", fitted.allLabel());
         ScoreboardLedger.DisplayRows threeRows = ScoreboardLedger.display(rows, true, 1f,
                 false, 3);

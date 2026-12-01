@@ -1916,7 +1916,6 @@ public final class MainActivity extends Activity {
         int scoreIndex = scoreParent.indexOfChild(deviceBand) + 1;
         scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
     }
 
     private void refreshFrontPageMasthead() {
@@ -2117,7 +2116,7 @@ public final class MainActivity extends Activity {
         float fontScale = getResources().getConfiguration().fontScale;
         boolean compact = (coverMode || fontScale >= 1.5f) && !scoreboardExpanded;
         if (frontScoreboard != null) {
-            frontScoreboard.setRows(coverMode ? ScoreboardLedger.coverLead(rows, fontScale)
+            frontScoreboard.setRows(coverMode ? ScoreboardLedger.cover(rows, fontScale)
                     : ScoreboardLedger.display(rows, compact, fontScale, scoreboardExpanded));
             frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
         }
@@ -2145,8 +2144,6 @@ public final class MainActivity extends Activity {
                 }
             }
             if (question != null) question.setVisibility(hasAnswer ? View.GONE : View.VISIBLE);
-            if (hasAnswer && !rows.isEmpty() && !foldRestored) coverExcerptPane = rows.get(0).pane;
-            frontScoreboard.post(this::fitCoverScoreboard);
         }
         for (PaneViews article : paneViews.values()) {
             ScoreboardLedger.Row row = null;
@@ -2198,30 +2195,14 @@ public final class MainActivity extends Activity {
         return Math.round(formFactor.bodyTextSp / Math.max(0.8f, Math.min(fontScale, 1.5f)));
     }
 
-    private void fitCoverScoreboard() {
-        if (!coverMode || frontScoreboard == null || frontScoreboard.getParent() == null) return;
-        frontScoreboard.setVisibility(View.VISIBLE);
-        frontScoreboard.requestLayout();
-        frontScoreboard.post(() -> {
-            frontScoreboard.setRows(ScoreboardLedger.coverLead(frontScoreboardRows,
-                    getResources().getConfiguration().fontScale));
-            frontScoreboard.setVisibility(View.VISIBLE);
-            updateCoverExcerpt();
-            if (!frontScoreboardRows.isEmpty()) {
-                resultsScroll.post(() -> resultsScroll.scrollTo(0,
-                        Math.max(0, frontScoreboard.getTop() - dp(24))));
-            }
-        });
-    }
-
     private void updateCoverExcerpt() {
         if (!coverMode || paneViews.isEmpty()) return;
         PaneViews selected = paneViews.get(coverExcerptPane);
-        if (selected == null || selected.card.getVisibility() != View.VISIBLE) {
+        if (selected == null || !displayableFoldAnswer(selected.pane)) {
             selected = null;
             for (String pane : paneOrder) {
                 PaneViews candidate = paneViews.get(pane);
-                if (candidate != null && candidate.card.getVisibility() == View.VISIBLE) {
+                if (candidate != null && displayableFoldAnswer(candidate.pane)) {
                     selected = candidate;
                     coverExcerptPane = pane;
                     break;
