@@ -2700,6 +2700,8 @@ class Runtime:
     def _notify(self, event):
         # Events contain only slot/status/revision and the lane's shown model label,
         # never argv, env, key or text.
+        if self.model_backend is MLX and event.get("status") in {"restart_pending", "restart_failed"}:
+            event = dict(event, backend=MLX.name)
         if event.get("lane") and "model" not in event:
             lane = self.lane(event["lane"])
             if lane is not None and lane.get("label"):

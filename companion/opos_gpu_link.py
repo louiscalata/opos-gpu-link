@@ -1079,6 +1079,7 @@ class RuntimeSource:
         self.factory, self.runtime, self.lane_id, self.job = factory, runtime, lane_id, job
         self.source, self.ready = None, ready
         self.closed = self.recorded = self.defer_resolution = False
+        self.terminal_crash = False
         self.crash_version = runtime.crashes.get(lane_id, 0)
         self.code = None
 
@@ -1138,7 +1139,15 @@ class RuntimeSource:
             elif status == "server_failed":
                 self.code = "model_start"
         crashed = self.runtime.crashes.get(self.lane_id, 0) != self.crash_version
-        if crashed and not snapshot[-1]:
+        if self.runtime.model_backend is MLX and self.source is not None:
+            crashed = crashed or any(server.alias == self.lane_id and server.process.poll() is not None
+                                     for server in tuple(self.runtime.servers))
+            if (crashed and (not snapshot[1] or snapshot[-1])
+                    and (not snapshot[-1] or getattr(self.source, "error_code", "server") == "server")):
+                self.terminal_crash = True
+                if self.code is None:
+                    self.code = "server"
+        if crashed and not snapshot[1] and not snapshot[-1]:
             snapshot = (*snapshot[:4], True)
         if snapshot[-1] and not self.recorded and not self.closed:
             self.recorded = True
@@ -1289,6 +1298,9 @@ def runtime_event_line(event: dict) -> str | None:
     model = event.get("model")
     if not (isinstance(model, str) and proto.valid_model_label(model)):
         model = None
+    if event.get("backend") == "mlx" and event.get("status") in {"restart_pending", "restart_failed"}:
+        action = "stopped. Restarting it." if event["status"] == "restart_pending" else "restart attempt failed."
+        return f"Error: Model server for {model} {action}" if model else f"Error: Model server {action}"
     if event.get("status") == "fallback_failed" and event.get("reason") == "file":
         return "Error: The replacement model file is missing or could not be verified."
     if event.get("status") == "fallback_failed" and event.get("reason") == "catalog":

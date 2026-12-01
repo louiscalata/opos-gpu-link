@@ -738,8 +738,7 @@ class ServerSource:
         # ends generation at the server; late bytes are ignored because stop is set.
 
 
-# A model server that stalls or crashes mid-answer is a recoverable fault: the phone keeps the
-# acknowledged text and the answer resumes from it once the server answers again.
+# Transport stalls can resume from acknowledged text; owned MLX process exits are terminal.
 RECOVERABLE_ERRORS = frozenset({"server"})
 RECOVERY_MIN_HOLD = 3.0       # long enough for the phone to see two lease-less statuses and pause
 RECOVERY_MAX_HOLD = 180.0     # then ask for the work again even if no readiness probe said so
@@ -837,7 +836,8 @@ class AnswerWorker:
             code = getattr(self.source, "error_code", "server")
             garbled = code == "garbled" or getattr(self.source, "drain_garbled", False)
             draining = error and garbled and (self.offset < len(data) or self.pending is not None)
-            if error and not draining and code in RECOVERABLE_ERRORS and self._hold_for_recovery():
+            if (error and not draining and code in RECOVERABLE_ERRORS
+                    and not getattr(self.source, "terminal_crash", False) and self._hold_for_recovery()):
                 return
             if error and not draining:
                 self._send_status(self.job["lease"], error=code)

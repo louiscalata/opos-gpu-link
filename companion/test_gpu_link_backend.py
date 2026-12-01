@@ -21,7 +21,8 @@ import gpu_link_autosetup as setup
 import gpu_link_login_agent as login
 import opos_gpu_link as link
 from gpu_link_backend import LLAMACPP, MLX
-from gpu_link_worker import ServerSource
+from gpu_link_worker import AnswerWorker, ServerSource
+from test_gpu_link_server_stall import Phone
 
 FAKE_SERVER = r'''
 import argparse
@@ -203,6 +204,10 @@ class MlxContract(BackendContract, unittest.TestCase):
         with self.assertRaises(OSError):
             self.backend.warmup(self.server, stop)
 
+    def test_mlx_restart_pending_is_an_error_line(self):
+        line = link.runtime_event_line({"backend": "mlx", "status": "restart_pending", "model": "Bolt"})
+        self.assertEqual(line, "Error: Model server for Bolt stopped. Restarting it.")
+
     def launch(self, port):
         model_dir = self.root / "model"
         model_dir.mkdir()
@@ -273,6 +278,99 @@ class MlxContract(BackendContract, unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "darwin", "requires macOS and MLX")
 class MlxSmoke(unittest.TestCase):
+    def test_real_mid_answer_crash_marks_error_and_recovers(self):
+        model_dir = os.environ.get("OPOS_GPU_LINK_MLX_SMOKE_MODEL")
+        if not model_dir:
+            self.skipTest("set OPOS_GPU_LINK_MLX_SMOKE_MODEL to a local MLX model directory")
+        try:
+            importlib.import_module("mlx_lm.server")
+        except ImportError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as tmp:
+            port = setup.choose_port()
+            args = setup.arguments(["--backend", "mlx", "--mlx-python", sys.executable,
+                                    "--mlx-model", model_dir, "--port", str(port), "--log-dir", tmp,
+                                    "--no-phone", "--no-download"])
+            with patch.object(setup, "watchdog_enabled", return_value=True):
+                runtime = setup.start_runtime(args, setup.plan(args))
+            events = []
+            runtime.listen(events.append)
+            lane = runtime.lanes[0]
+            server = runtime.servers[0]
+            old_pid = server.process.pid
+            job = {"lease": "mlx-crash-test", "question": "Count from 1 to 5000, separated by spaces.",
+                   "partial": ""}
+            source = next_answer = None
+            try:
+                with patch.dict(os.environ, {"OPOS_GPU_LINK_GUARD": "0", "OPOS_GPU_LINK_SYSTEM_PROMPT": "0"}):
+                    source = link.RuntimeSource(lambda: ServerSource(job, lane["url"], lane["id"], backend=MLX),
+                                                runtime, lane["id"], job)
+                    source.snapshot()
+                    deadline = time.monotonic() + 15
+                    while time.monotonic() < deadline:
+                        data, done, *_ = source.snapshot()
+                        if data and not done:
+                            break
+                        time.sleep(0.005)
+                    self.assertTrue(data and not done, "MLX stream did not reach a mid-answer state")
+                    server.process.kill()
+                    server.process.wait(5)
+                    phone = Phone()
+                    phone.state, phone.lease = "answering", job["lease"]
+                    answer = AnswerWorker(phone, lambda _job: source, emit=lambda _line: None)
+                    answer.job, answer.source = job, source
+                    answer._status()
+                    self.assertEqual(phone.state, "failed")
+                    self.assertEqual(phone.errors, ["server"])
+                    self.assertTrue(source.terminal_crash)
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and not any(event["status"] == "restarted" for event in events):
+                    time.sleep(0.1)
+                statuses = [event["status"] for event in events]
+                self.assertIn("restart_pending", statuses)
+                self.assertIn("restarted", statuses)
+                self.assertNotEqual(server.process.pid, old_pid)
+                self.assertTrue(MLX.health(server.port))
+                pending = next(event for event in events if event["status"] == "restart_pending")
+                self.assertTrue(link.runtime_event_line(pending).startswith("Error:"))
+                class ShortPhone(Phone):
+                    def send(self, method, target, raw=b""):
+                        status, value = super().send(method, target, raw)
+                        if method == "GET" and status == 200:
+                            value["question"] = "Say hello."
+                        return status, value
+
+                next_phone = ShortPhone()
+                next_sources = []
+
+                def make_source(next_job):
+                    wrapper = link.RuntimeSource(
+                        lambda: ServerSource(next_job, lane["url"], lane["id"], backend=MLX),
+                        runtime, lane["id"], next_job)
+                    next_sources.append(wrapper)
+                    return wrapper
+
+                next_answer = AnswerWorker(next_phone, make_source, emit=lambda _line: None)
+                with patch.dict(os.environ, {"OPOS_GPU_LINK_GUARD": "0", "OPOS_GPU_LINK_SYSTEM_PROMPT": "0"}):
+                    deadline = time.monotonic() + 20
+                    while time.monotonic() < deadline and next_phone.state != "done":
+                        next_answer.step()
+                        time.sleep(0.02)
+                self.assertEqual(next_phone.state, "done")
+                self.assertEqual(next_phone.errors, [])
+                self.assertTrue(next_phone.text)
+                self.assertTrue(next_sources)
+                self.assertFalse(next_sources[0].terminal_crash)
+                print("MLX_CRASH_RESULT=" + json.dumps({"mid_answer_error": phone.errors[0],
+                                                       "restart_pending": True, "restarted": True,
+                                                       "next_answer": True}))
+            finally:
+                if source is not None:
+                    source.close()
+                if next_answer is not None:
+                    next_answer.close()
+                runtime.stop()
+
     def test_real_allocator_limits_are_applied(self):
         if not os.environ.get("OPOS_GPU_LINK_MLX_SMOKE_MODEL"):
             self.skipTest("set OPOS_GPU_LINK_MLX_SMOKE_MODEL to enable real MLX checks")
