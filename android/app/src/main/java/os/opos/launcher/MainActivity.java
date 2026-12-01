@@ -301,6 +301,11 @@ public final class MainActivity extends Activity {
     private final Runnable busFrame = () -> updateBusFrames(true);
     private boolean busFramePosted;
     private List<ScoreboardLedger.Row> frontScoreboardRows = Collections.emptyList();
+    private LinearLayout coverLaneTabs;
+    private Button coverAnswersTab;
+    private Button coverModelsTab;
+    private Button coverAllModelLanes;
+    private boolean coverShowsModels;
     private String coverExcerptPane = "";
     private ThumbBar frontThumbBar;
     /** The full report; the dock shows it as rows fitted to its width. */
@@ -1812,7 +1817,7 @@ public final class MainActivity extends Activity {
             if (!displayableFoldAnswer(pane)) return;
             if (coverMode) {
                 coverExcerptPane = pane;
-                updateCoverExcerpt();
+                showCoverModels(false);
             } else {
                 selectReadingLane(pane);
             }
@@ -1827,12 +1832,15 @@ public final class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         if (frontScoreboard.getParent() != null) setupBusSpine(frontScoreboard);
-        if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
+        if (coverMode) setupCoverLaneTabs();
     }
 
     private void setupBusSpine(View ledger) {
         busSpine = new BusSpineLayout(this, coverMode, stop -> {
-            if (foldSplit()) selectReadingLane(stop.pane);
+            if (coverMode && displayableFoldAnswer(stop.pane)) {
+                coverExcerptPane = stop.pane;
+                showCoverModels(false);
+            } else if (foldSplit()) selectReadingLane(stop.pane);
             else expandArticle(stop.pane);
         });
         busSpine.setId(R.id.bus_spine);
@@ -1857,7 +1865,6 @@ public final class MainActivity extends Activity {
         } else {
             busSpine.removeCallbacks(busFrame);
             busFramePosted = false;
-            if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
         }
     }
 
@@ -1883,15 +1890,8 @@ public final class MainActivity extends Activity {
         boolean connected = Boolean.TRUE.equals(cableConnected)
                 || cableConnected == null && pcConnection(gpu) == Connection.CONNECTED;
         float fontScale = getResources().getConfiguration().fontScale;
-        int height = resultsScroll.getHeight();
-        int availableDp = height > 0
-                ? Math.round((height - yInScrollContent(deviceBand) - deviceBand.getHeight())
-                        / getResources().getDisplayMetrics().density)
-                : getResources().getConfiguration().screenHeightDp;
-        List<BusSpineModel.Stop> stops = coverMode
-                ? BusSpineModel.cover(mac, phones, connected, code, pending != null, availableDp, fontScale)
-                : BusSpineModel.full(mac, devicePhoneName.getText().toString(), phones, connected,
-                        code, pending != null, false);
+        List<BusSpineModel.Stop> stops = BusSpineModel.full(mac,
+                devicePhoneName.getText().toString(), phones, connected, code, pending != null, false);
         busSpine.setStops(stops, themeColor(R.color.newspaper_ink), themeColor(R.color.newspaper_paper),
                 themeColor(R.color.newspaper_ok), themeColor(R.color.newspaper_error),
                 fontScale, typography.bodySp(), typography.labelSp());
@@ -2144,10 +2144,6 @@ public final class MainActivity extends Activity {
                 }
             }
             if (question != null) question.setVisibility(hasAnswer ? View.GONE : View.VISIBLE);
-            if (hasAnswer && !rows.isEmpty() && !foldRestored) coverExcerptPane = rows.get(0).pane;
-            if (displayLayoutSlot == null || !displayLayoutSlot.showsBus()) {
-                frontScoreboard.post(this::fitCoverScoreboard);
-            }
         }
         for (PaneViews article : paneViews.values()) {
             ScoreboardLedger.Row row = null;
@@ -2202,27 +2198,54 @@ public final class MainActivity extends Activity {
         return Math.round(formFactor.bodyTextSp / Math.max(0.8f, Math.min(fontScale, 1.5f)));
     }
 
-    private void fitCoverScoreboard() {
-        if (!coverMode || frontScoreboard == null || frontScoreboard.getVisibility() != View.VISIBLE
-                || frontScoreboard.getParent() == null) return;
-        frontScoreboard.requestLayout();
-        frontScoreboard.post(() -> {
-            if (frontScoreboard.getVisibility() != View.VISIBLE) return;
-            frontScoreboard.setRows(ScoreboardLedger.display(frontScoreboardRows, true,
-                    getResources().getConfiguration().fontScale));
-            updateCoverExcerpt();
-            if (!frontScoreboardRows.isEmpty()) {
-                resultsScroll.post(() -> {
-                    if (frontScoreboard.getVisibility() == View.VISIBLE) {
-                        resultsScroll.scrollTo(0, Math.max(0, frontScoreboard.getTop() - dp(24)));
-                    }
-                });
-            }
-        });
+    private void setupCoverLaneTabs() {
+        coverLaneTabs = new LinearLayout(this);
+        coverAnswersTab = coverLaneButton(R.string.cover_answer_tab, false);
+        coverModelsTab = coverLaneButton(R.string.cover_models_tab, true);
+        coverLaneTabs.addView(coverAnswersTab, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        coverLaneTabs.addView(coverModelsTab, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        ViewGroup ledgerParent = (ViewGroup) frontScoreboard.getParent();
+        ledgerParent.addView(coverLaneTabs, ledgerParent.indexOfChild(frontScoreboard));
+        coverAllModelLanes = coverLaneButton(R.string.cover_all_model_lanes, true);
+        ViewGroup answerParent = (ViewGroup) answers.getParent();
+        answerParent.addView(coverAllModelLanes, answerParent.indexOfChild(answers) + 1);
+        updateCoverExcerpt();
+    }
+
+    private Button coverLaneButton(int label, boolean models) {
+        Button button = outlineButton(getString(label));
+        button.setAllCaps(false);
+        button.setMinHeight(dp(48));
+        button.setSingleLine(false);
+        button.setOnClickListener(view -> showCoverModels(models));
+        return button;
+    }
+
+    private void showCoverModels(boolean models) {
+        coverShowsModels = models;
+        updateCoverExcerpt();
+        refreshBusSpine();
+        resultsScroll.scrollTo(0, 0);
+    }
+
+    private void styleCoverLaneTab(Button tab, boolean selected) {
+        tab.setSelected(selected);
+        tab.setBackground(panelDrawable(palette.stroke()));
+        tab.setBackgroundTintList(selected
+                ? android.content.res.ColorStateList.valueOf(parseHex(palette.ink())) : null);
+        tab.setTextColor(parseHex(palette.selectionText(selected)));
     }
 
     private void updateCoverExcerpt() {
-        if (!coverMode || paneViews.isEmpty()) return;
+        if (!coverMode || coverLaneTabs == null) return;
+        boolean hasLanes = !frontScoreboardRows.isEmpty();
+        coverLaneTabs.setVisibility(hasLanes ? View.VISIBLE : View.GONE);
+        coverAllModelLanes.setVisibility(hasLanes && !coverShowsModels ? View.VISIBLE : View.GONE);
+        styleCoverLaneTab(coverAnswersTab, !coverShowsModels);
+        styleCoverLaneTab(coverModelsTab, coverShowsModels);
+        displayLayoutSlot.setVisible(hasLanes && coverShowsModels);
         PaneViews selected = paneViews.get(coverExcerptPane);
         if (selected == null || !displayableFoldAnswer(selected.pane)) {
             selected = null;
@@ -2236,7 +2259,7 @@ public final class MainActivity extends Activity {
             }
         }
         for (PaneViews article : paneViews.values()) {
-            article.card.setVisibility(article == selected ? View.VISIBLE : View.GONE);
+            article.card.setVisibility(article == selected && !coverShowsModels ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -7611,6 +7634,8 @@ public final class MainActivity extends Activity {
         questionStartedAtMs = startedAtMs;
         overallElapsedMs = -1;
         if (!retrying) {
+            coverShowsModels = false;
+            coverExcerptPane = "";
             revealCoverRun = true;
             revealSubmittedQuestion = visible && !quitting;
             laneHealth.reset();

@@ -7,6 +7,7 @@ final class DisplayLayoutSlot {
     private final LayoutPreference preference;
     private final View frontPage;
     private final View bus;
+    private boolean visible = true;
 
     DisplayLayoutSlot(LayoutPreference preference, View frontPage, View bus) {
         this.preference = preference;
@@ -21,11 +22,16 @@ final class DisplayLayoutSlot {
     }
 
     boolean showsBus() {
-        return bus.getVisibility() == View.VISIBLE;
+        return visible && preference.get() == LayoutChoice.BUS;
+    }
+
+    void setVisible(boolean value) {
+        visible = value;
+        show(preference.get());
     }
 
     private void show(LayoutChoice choice) {
-        frontPage.setVisibility(choice == LayoutChoice.BUS ? View.GONE : View.VISIBLE);
-        bus.setVisibility(choice == LayoutChoice.BUS ? View.VISIBLE : View.GONE);
+        frontPage.setVisibility(visible && choice != LayoutChoice.BUS ? View.VISIBLE : View.GONE);
+        bus.setVisibility(visible && choice == LayoutChoice.BUS ? View.VISIBLE : View.GONE);
     }
 }
