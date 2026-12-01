@@ -2047,6 +2047,8 @@ class Companion:
                 line = "Answer in progress."
             elif message == "Status warming":
                 line = "Loading the model."
+            elif message == "Status unavailable":
+                line = "Error: Model server unavailable. Retrying."
             elif message.startswith("Work received"):
                 match = re.search(r"partial (\d+) bytes", message)
                 line = "Answer resumed." if match and int(match.group(1)) else "Answer started."

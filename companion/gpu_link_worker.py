@@ -703,6 +703,7 @@ class AnswerWorker:
         self.started = clock()
         self.stop_event = None
         self.server_ready = server_ready
+        self.last_status_message = None
         self.holding_since, self.next_ready_check = None, 0
         self.recovery = None  # (question, tries, acknowledged bytes) of the answer last held
 
@@ -798,7 +799,19 @@ class AnswerWorker:
             self.close()
             self.emit("Answer cancelled by phone")
         else:
-            self.emit("Status warming" if state == "loading" else "Status busy" if self.job else "Status ready")
+            if state == "loading":
+                message = "Status warming"
+            elif self.job:
+                message = "Status busy"
+            else:
+                try:
+                    available = self.server_ready is None or bool(self.server_ready())
+                except Exception:
+                    available = False
+                message = "Status ready" if available else "Status unavailable"
+            if message != self.last_status_message:
+                self.emit(message)
+                self.last_status_message = message
 
     def _hold_for_recovery(self):
         """Give the lease back without an error so the phone pauses the answer and keeps its text."""
