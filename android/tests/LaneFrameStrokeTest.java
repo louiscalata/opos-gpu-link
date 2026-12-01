@@ -7,38 +7,23 @@ public final class LaneFrameStrokeTest {
         equal(UiPalette.STROKE, waiting.color);
         equal(LaneFrameStroke.WAITING_WIDTH_DP, waiting.widthDp);
         check(!waiting.animate);
+        equal(128, waiting.alpha);
 
         LaneFrameStroke active = LaneFrameStroke.fromText("Streaming…");
         equal(LaneFrameStroke.Kind.ACTIVE, active.kind);
         equal(UiPalette.WHITE, active.color);
-        equal(2f, active.widthDp);
+        equal(1.5f, active.widthDp);
         check(active.animate);
         check(!active.paused);
-        LaneFrameStroke paused = LaneFrameStroke.fromText("Streaming…", true, false, .25f);
+        LaneFrameStroke paused = LaneFrameStroke.fromText("Streaming…", true, false, 700L);
         equal(LaneFrameStroke.Kind.ACTIVE, paused.kind);
         check(paused.paused && !paused.animate);
-        equal(.25f, paused.phase);
-        LaneFrameStroke still = LaneFrameStroke.fromText("Thinking…", false, true, .25f);
+        LaneFrameStroke still = LaneFrameStroke.fromText("Thinking…", false, true, 700L);
         check(!still.animate);
-        equal(0f, still.phase);
-        LaneFrameStroke reducedPaused = LaneFrameStroke.fromText("Paused", true, true, .75f);
+        equal(242, still.alpha);
+        LaneFrameStroke reducedPaused = LaneFrameStroke.fromText("Paused", true, true, 700L);
         check(reducedPaused.paused && !reducedPaused.animate);
-        equal(.75f, reducedPaused.phase);
-        LaneFrameStroke filling = LaneFrameStroke.fromText("Streaming…", false, false,
-                .25f, .5f);
-        equal(.25f, filling.phase);
-        equal(.5f, filling.fill);
-        equal(0f, LaneFrameStroke.phase(0));
-        equal(.5f, LaneFrameStroke.phase(1200));
-        equal(0f, LaneFrameStroke.phase(2400));
-
-        LaneFramePhase phase = new LaneFramePhase(.2f);
-        equal(.4f, phase.update(.4f, true));
-        equal(.4f, phase.update(.8f, true));
-        check(phase.isPaused());
-        equal(.4f, phase.update(.4f, false));
-        check(!phase.isPaused());
-        equal(.6f, phase.update(.6f, false));
+        equal(255, reducedPaused.alpha);
 
         LaneFrameStroke done = LaneFrameStroke.fromText("Done · 1.2 s");
         equal(LaneFrameStroke.Kind.DONE, done.kind);

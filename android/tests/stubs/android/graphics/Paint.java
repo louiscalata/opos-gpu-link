@@ -6,8 +6,11 @@ public class Paint {
     private int color;
     private float strokeWidth;
     private float textSize;
+    private int alpha = 255;
     public Paint(int flags) {}
     public void setColor(int color) { this.color = color; }
+    public void setAlpha(int value) { alpha = value; }
+    public int getAlpha() { return alpha; }
     public int getColor() { return color; }
     public void setStrokeWidth(float width) { strokeWidth = width; }
     public float getStrokeWidth() { return strokeWidth; }

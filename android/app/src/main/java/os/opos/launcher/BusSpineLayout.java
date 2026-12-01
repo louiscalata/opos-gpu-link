@@ -80,7 +80,16 @@ final class BusSpineLayout extends LinearLayout {
 
     void updateFrame(int stopIndex, FrameStatePolicy.Frame frame) {
         frames.get(stopIndex).setFrame(frame);
-        rows.get(stopIndex).invalidate();
+        TextView row = rows.get(stopIndex);
+        int inset = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
+        row.invalidate(inset, inset, row.getWidth() - inset, row.getHeight() - inset);
+    }
+
+    void updateFrameAlpha(int stopIndex, int alpha) {
+        frames.get(stopIndex).setAnimatedAlpha(alpha);
+        TextView row = rows.get(stopIndex);
+        int inset = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
+        row.invalidate(inset, inset, row.getWidth() - inset, row.getHeight() - inset);
     }
 
     private static String fullText(BusSpineModel.Stop stop) {

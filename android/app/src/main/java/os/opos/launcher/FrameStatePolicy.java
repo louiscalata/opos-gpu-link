@@ -1,26 +1,30 @@
 package os.opos.launcher;
 
-/** Maps a stop's runtime state to its frame appearance and motion. */
+/** Maps runtime state to a frame appearance and breathing opacity. */
 final class FrameStatePolicy {
     enum State { QUEUED, ANSWERING, DONE, ERROR, PAUSED, CONNECTED }
-    enum Style { DIM_GRAY, WHITE, SPLIT, GREEN, RED, DASHED }
+    enum Style { DIM_GRAY, WHITE, GREEN, RED, DASHED }
 
-    static final long SPIN_PERIOD_MS = LaneFrameStroke.TURN_MS;
-    static final float WHITE_SHARE = 0.60f;
+    static final long BREATH_PERIOD_MS = 2800L;
+    static final float QUEUED_WIDTH_DP = 0.75f;
+    static final float ANSWERING_WIDTH_DP = 1.5f;
+    static final float CONNECTED_WIDTH_DP = 1f;
+    static final float RESULT_WIDTH_DP = 1f;
+    static final int QUEUED_ALPHA = 128;
+    static final int ANSWERING_MIN_ALPHA = 128;
+    static final int ANSWERING_MAX_ALPHA = 242;
 
     static final class Frame {
         final Style style;
-        final float whiteShare;
-        final float phaseDegrees;
+        final int alpha;
         final boolean animated;
         final String mark;
         final String accessibilityState;
 
-        private Frame(Style style, float whiteShare, float phaseDegrees, boolean animated,
-                      String mark, String accessibilityState) {
+        private Frame(Style style, int alpha, boolean animated, String mark,
+                      String accessibilityState) {
             this.style = style;
-            this.whiteShare = whiteShare;
-            this.phaseDegrees = phaseDegrees;
+            this.alpha = alpha;
             this.animated = animated;
             this.mark = mark;
             this.accessibilityState = accessibilityState;
@@ -30,40 +34,32 @@ final class FrameStatePolicy {
     private FrameStatePolicy() {}
 
     static Frame resolve(State state, boolean reducedMotion, boolean paused,
-                         long elapsedMs, float frozenPhaseDegrees) {
-        if (state == State.ERROR) return new Frame(Style.RED, 0f, 0f, false, "✕", "error");
-        if (state == State.DONE) return new Frame(Style.GREEN, 0f, 0f, false, "✓", "done");
-        if (state == State.QUEUED) return new Frame(Style.DIM_GRAY, 0f, 0f, false, "", "");
-        if (state == State.PAUSED) return new Frame(Style.DASHED, 0f, 0f, false, "", "");
-        if (state == State.CONNECTED) return new Frame(Style.WHITE, 1f, 0f, false, "", "");
-        if (paused) return new Frame(Style.SPLIT, WHITE_SHARE,
-                normalize(frozenPhaseDegrees), false, "‖", "paused");
-        if (state == State.ANSWERING && reducedMotion) {
-            return new Frame(Style.SPLIT, WHITE_SHARE, 0f, false, "", "");
-        }
+                         long elapsedMs, float ignored) {
+        if (state == State.ERROR) return new Frame(Style.RED, 255, false, "✕", "error");
+        if (state == State.DONE) return new Frame(Style.GREEN, 255, false, "✓", "done");
+        if (state == State.QUEUED) return new Frame(Style.DIM_GRAY, QUEUED_ALPHA, false, "", "");
+        if (state == State.PAUSED || paused) return new Frame(Style.DASHED, 255, false, "‖", "paused");
         if (state == State.ANSWERING) {
-            float phase = phaseDegrees(elapsedMs);
-            return new Frame(Style.SPLIT, WHITE_SHARE, phase, true, "", "");
+            int alpha = reducedMotion ? ANSWERING_MAX_ALPHA : breathingAlpha(elapsedMs);
+            return new Frame(Style.WHITE, alpha, !reducedMotion, "", "Answering");
         }
-        return new Frame(Style.WHITE, 1f, 0f, false, "", "");
+        return new Frame(Style.WHITE, 255, false, "", "");
     }
 
-    static float phaseDegrees(long elapsedMs) {
-        return Math.floorMod(elapsedMs, SPIN_PERIOD_MS) * (360f / SPIN_PERIOD_MS);
+    static int breathingAlpha(long elapsedMs) {
+        double phase = Math.floorMod(elapsedMs, BREATH_PERIOD_MS) / (double) BREATH_PERIOD_MS;
+        double eased = (1d - Math.cos(phase * Math.PI * 2d)) / 2d;
+        return Math.round(ANSWERING_MAX_ALPHA
+                - (ANSWERING_MAX_ALPHA - ANSWERING_MIN_ALPHA) * (float) eased);
     }
 
     static State laneState(ScoreboardLedger.State state) {
         switch (state) {
             case DONE: return State.DONE;
             case FAILED: return State.ERROR;
-            case WORKING:
-            case PAUSED: return State.ANSWERING;
+            case WORKING: return State.ANSWERING;
+            case PAUSED: return State.PAUSED;
             default: return State.QUEUED;
         }
-    }
-
-    private static float normalize(float value) {
-        float result = value % 360f;
-        return result < 0 ? result + 360f : result;
     }
 }

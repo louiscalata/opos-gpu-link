@@ -60,6 +60,11 @@ public class View implements ViewParent {
     public void setClickable(boolean clickable) { this.clickable = clickable; }
     public void setPadding(int left, int top, int right, int bottom) {}
     public void invalidate() {}
+    public void invalidate(int left, int top, int right, int bottom) {}
+    public boolean isAttachedToWindow() { return true; }
+    public boolean isShown() { return visibility == VISIBLE; }
+    public boolean postOnAnimation(Runnable action) { action.run(); return true; }
+    protected void onDetachedFromWindow() {}
     public interface OnClickListener { void onClick(View view); }
     public static class AccessibilityDelegate {
         public void onInitializeAccessibilityNodeInfo(View host,

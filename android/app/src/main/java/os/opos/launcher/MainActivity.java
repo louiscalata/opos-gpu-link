@@ -72,7 +72,6 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
-import android.view.animation.LinearInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.InputMethodManager;
@@ -298,7 +297,6 @@ public final class MainActivity extends Activity {
     private BusSpineLayout busSpine;
     private final Runnable busFrame = () -> updateBusFrames(true);
     private boolean busFramePosted;
-    private final LaneFrameClock ledgerFrameClock = new LaneFrameClock();
     private List<ScoreboardLedger.Row> frontScoreboardRows = Collections.emptyList();
     private String coverExcerptPane = "";
     private ThumbBar frontThumbBar;
@@ -1902,9 +1900,15 @@ public final class MainActivity extends Activity {
         if (displayLayoutSlot == null || !displayLayoutSlot.showsBus()) return;
         boolean animate = false;
         List<BusSpineModel.Stop> stops = busSpine.stops();
+        long elapsed = SystemClock.elapsedRealtime();
         for (int i = 0; i < stops.size(); i++) {
             BusSpineModel.Stop stop = stops.get(i);
             if (fromCallback && stop.frameState != FrameStatePolicy.State.ANSWERING) continue;
+            if (fromCallback) {
+                busSpine.updateFrameAlpha(i, FrameStatePolicy.breathingAlpha(elapsed));
+                animate = true;
+                continue;
+            }
             FrameStatePolicy.Frame frame = ledgerFrame(stop.pane, stop.frameState,
                     stop.frameState == FrameStatePolicy.State.ANSWERING && "Paused".equals(stop.state));
             busSpine.updateFrame(i, frame);
@@ -1917,9 +1921,9 @@ public final class MainActivity extends Activity {
     }
 
     private FrameStatePolicy.Frame ledgerFrame(String pane, FrameStatePolicy.State state, boolean paused) {
-        return ledgerFrameClock.frame(pane, state, paused,
-                reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled(),
-                SystemClock.elapsedRealtime());
+        return FrameStatePolicy.resolve(state,
+                reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled(), paused,
+                SystemClock.elapsedRealtime(), 0f);
     }
 
     private void refreshFrontPageMasthead() {
@@ -2077,17 +2081,8 @@ public final class MainActivity extends Activity {
 
     private void updateFrontPageScoreboard(List<NewspaperSummary.Lane> lanes) {
         if (frontScoreboard == null) return;
-        long now = SystemClock.elapsedRealtime();
         if (lanes == null) lanes = Collections.emptyList();
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
-        Set<String> livePanes = new HashSet<>();
-        for (ScoreboardLedger.Row row : rows) {
-            JSONObject answer = answerOf(snapshot, row.pane);
-            ledgerFrameClock.observe(row.pane, answer == null ? "" : answer.optString("id"),
-                    row.state, now);
-            livePanes.add(row.pane);
-        }
-        ledgerFrameClock.retainPanes(livePanes);
         frontScoreboardRows = rows;
         float fontScale = getResources().getConfiguration().fontScale;
         if (frontScoreboard != null) {
@@ -3713,7 +3708,7 @@ public final class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         syncWorkingAnimation();
-        if (!hasFocus) for (ValueAnimator animator : laneStrokeAnimations.values()) animator.pause();
+            if (!hasFocus) for (ValueAnimator animator : laneStrokeAnimations.values()) animator.pause();
         else for (ValueAnimator animator : laneStrokeAnimations.values()) animator.resume();
     }
 
@@ -9352,10 +9347,9 @@ public final class MainActivity extends Activity {
     private void applyLaneFrameStroke(View card, CharSequence state, boolean cablePaused) {
         LaneStrokeDrawable priorDrawable = card.getBackground() instanceof LaneStrokeDrawable
                 ? (LaneStrokeDrawable) card.getBackground() : null;
-        float phase = priorDrawable == null ? 0f : priorDrawable.phase();
         LaneFrameStroke stroke = LaneFrameStroke.fromText(state, cablePaused,
-                reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled(), phase,
-                priorDrawable == null ? 0f : priorDrawable.fill());
+                reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled(),
+                SystemClock.elapsedRealtime());
         if (stroke.kind != LaneFrameStroke.Kind.ACTIVE) {
             ValueAnimator previous = laneStrokeAnimations.remove(card);
             if (previous != null) previous.cancel();
@@ -9364,57 +9358,36 @@ public final class MainActivity extends Activity {
         LaneStrokeDrawable drawable = priorDrawable;
         if (drawable == null) {
             drawable = new LaneStrokeDrawable(parseHex(palette.ok()),
-                    parseHex(palette.stroke()), dp(stroke.widthDp),
-                    stroke.kind == LaneFrameStroke.Kind.ACTIVE, stroke.animate, stroke.phase,
-                    stroke.fill, stroke.kind, getResources().getDisplayMetrics().scaledDensity);
+                    parseHex(palette.error()), dp(stroke.widthDp), stroke.kind,
+                    stroke.alpha, stroke.paused,
+                    getResources().getDisplayMetrics().scaledDensity);
             card.setBackground(drawable);
         }
         final LaneStrokeDrawable activeDrawable = drawable;
-        activeDrawable.setKind(stroke.kind);
-        phase = activeDrawable.updatePhase(phase, stroke.paused);
-        activeDrawable.setState(stroke.animate, stroke.paused);
+        activeDrawable.setState(stroke.animate, stroke.paused, stroke.alpha, stroke.kind);
         ValueAnimator running = laneStrokeAnimations.get(card);
-        if (stroke.paused && running != null && running.isRunning()) running.pause();
-        else if (!stroke.paused && stroke.animate && running != null && running.isPaused()) {
-            running.resume();
-        } else if (!stroke.animate && running != null) {
+        if (!stroke.animate && running != null) {
             running.cancel();
             laneStrokeAnimations.remove(card);
         }
         if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate
+                && card.isShown() && card.isAttachedToWindow()
                 && !laneStrokeAnimations.containsKey(card)) {
-            activeDrawable.setAnimating(true);
-            ValueAnimator animator = ValueAnimator.ofFloat(stroke.phase, 1f);
-            animator.setDuration(LaneFrameStroke.TURN_MS);
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+            animator.setDuration(LaneFrameStroke.BREATH_PERIOD_MS / 2L);
             animator.setRepeatCount(ValueAnimator.INFINITE);
-            animator.setInterpolator(new LinearInterpolator());
+            animator.setRepeatMode(ValueAnimator.REVERSE);
+            animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
             animator.addUpdateListener(value -> {
-                activeDrawable.setPhase((float) (value.getCurrentPlayTime()
-                        % LaneFrameStroke.TURN_MS) / LaneFrameStroke.TURN_MS);
-                card.invalidate();
-            });
-            animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(android.animation.Animator animation) {
-                    activeDrawable.setAnimating(false);
-                }
-                @Override public void onAnimationCancel(android.animation.Animator animation) {
-                    activeDrawable.setAnimating(false);
-                }
+                int alpha = FrameStatePolicy.ANSWERING_MAX_ALPHA - Math.round(
+                        (FrameStatePolicy.ANSWERING_MAX_ALPHA - FrameStatePolicy.ANSWERING_MIN_ALPHA)
+                                * (float) value.getAnimatedValue());
+                activeDrawable.setAlphaValue(alpha);
+                card.invalidate((int) activeDrawable.bounds.left, (int) activeDrawable.bounds.top,
+                        (int) activeDrawable.bounds.right, (int) activeDrawable.bounds.bottom);
             });
             laneStrokeAnimations.put(card, animator);
             animator.start();
-        }
-        if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate) {
-            if (stroke.fill < 1f) {
-                ValueAnimator fill = ValueAnimator.ofFloat(stroke.fill, 1f);
-                fill.setDuration((long) (1200L * (1f - stroke.fill)));
-                fill.setInterpolator(new LinearInterpolator());
-                fill.addUpdateListener(value -> {
-                    activeDrawable.setFill((Float) value.getAnimatedValue());
-                    card.invalidate();
-                });
-                fill.start();
-            }
         }
         card.setContentDescription(strokeContentDescription(state, stroke.paused));
     }
@@ -9448,44 +9421,32 @@ public final class MainActivity extends Activity {
     private static final class LaneStrokeDrawable extends android.graphics.drawable.Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds = new RectF();
-        private final int green, gray;
+        private final int green, red;
         private final float width;
         private final float markTextSize;
+        private final android.graphics.DashPathEffect pausedDash =
+                new android.graphics.DashPathEffect(new float[] {6f, 4f}, 0f);
         private LaneFrameStroke.Kind kind;
-        private final boolean active;
         private boolean animate, paused;
-        private float phase;
-        private final LaneFramePhase phaseState;
-        private float fill;
-        private boolean animating;
+        private int alpha;
 
-        LaneStrokeDrawable(int green, int gray, float width, boolean active,
-                           boolean animate, float phase, float fill, LaneFrameStroke.Kind kind,
+        LaneStrokeDrawable(int green, int red, float width, LaneFrameStroke.Kind kind,
+                           int alpha, boolean paused,
                            float scaledDensity) {
-            this.green = green; this.gray = gray; this.width = width;
+            this.green = green; this.red = red; this.width = width;
             this.kind = kind;
             markTextSize = 12f * scaledDensity;
-            this.active = active; this.animate = animate; this.phase = phase; this.fill = fill;
-            phaseState = new LaneFramePhase(phase);
+            this.alpha = alpha; this.paused = paused;
         }
 
-        void setPhase(float value) { phase = value; invalidateSelf(); }
-        float updatePhase(float value, boolean isPaused) {
-            phase = phaseState.update(value, isPaused);
-            invalidateSelf();
-            return phase;
-        }
-        float phase() { return phase; }
-        float fill() { return fill; }
-        boolean isAnimating() { return animating; }
-        void setAnimating(boolean value) { animating = value; }
-        void setFill(float value) { fill = value; invalidateSelf(); }
-        void setState(boolean motion, boolean isPaused) {
+        void setAlphaValue(int value) { alpha = value; invalidateSelf(); }
+        void setState(boolean motion, boolean isPaused, int opacity, LaneFrameStroke.Kind newKind) {
             animate = motion;
             paused = isPaused;
+            alpha = opacity;
+            kind = newKind;
             invalidateSelf();
         }
-        void setKind(LaneFrameStroke.Kind value) { kind = value; invalidateSelf(); }
 
         @Override public void draw(Canvas canvas) {
             android.graphics.Rect rect = getBounds();
@@ -9493,44 +9454,24 @@ public final class MainActivity extends Activity {
                     rect.height() - width / 2f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(width);
-            paint.setPathEffect(paused
-                    ? new android.graphics.DashPathEffect(new float[]{6f, 4f}, 0f) : null);
-            paint.setColor(active ? green : gray);
+            paint.setPathEffect(paused ? pausedDash : null);
+            int base = kind == LaneFrameStroke.Kind.DONE ? green
+                    : kind == LaneFrameStroke.Kind.ERROR ? red
+                    : Color.WHITE;
+            paint.setColor(base);
+            paint.setAlpha(alpha);
             canvas.drawRect(bounds, paint);
-            if (!active) {
+            paint.setAlpha(255);
+            if (kind != LaneFrameStroke.Kind.ACTIVE && !paused) {
                 drawCornerMark(canvas, kind);
                 return;
             }
             if (paused) {
                 paint.setColor(Color.WHITE);
-                float perimeter = 2f * (bounds.width() + bounds.height());
-                drawArc(canvas, (phase * perimeter + bounds.width() * .6f) % perimeter,
-                        perimeter * .6f);
                 drawPausedMark(canvas);
                 return;
             }
-            if (fill < 1f) {
-                paint.setColor(Color.WHITE);
-                canvas.save();
-                canvas.clipRect(bounds.left, bounds.top, bounds.left + bounds.width() * fill,
-                        bounds.bottom);
-                canvas.drawRect(bounds, paint);
-                canvas.restore();
-                return;
-            }
-            if (!animate) {
-                paint.setColor(Color.WHITE);
-                canvas.save();
-                canvas.clipRect(bounds.left, bounds.top, bounds.right,
-                        bounds.top + bounds.height() * .6f);
-                canvas.drawRect(bounds, paint);
-                canvas.restore();
-                return;
-            }
-            paint.setColor(Color.WHITE);
-            float perimeter = 2f * (bounds.width() + bounds.height());
-            drawArc(canvas, (phase * perimeter + bounds.width() * .6f) % perimeter,
-                    perimeter * .6f);
+            paint.setPathEffect(null);
         }
 
         private void drawCornerMark(Canvas canvas, LaneFrameStroke.Kind kind) {
@@ -9560,22 +9501,6 @@ public final class MainActivity extends Activity {
             float y = bounds.top + width / 2f + paint.getTextSize() * 0.82f;
             canvas.drawText("‖", x, y, paint);
             paint.setTextAlign(Paint.Align.LEFT);
-        }
-
-        private void drawArc(Canvas canvas, float offset, float remaining) {
-            float[] xs = {bounds.left, bounds.right, bounds.right, bounds.left, bounds.left};
-            float[] ys = {bounds.top, bounds.top, bounds.bottom, bounds.bottom, bounds.top};
-            for (int side = 0; side < 4 && remaining > 0f; side++) {
-                float length = side % 2 == 0 ? bounds.width() : bounds.height();
-                if (offset >= length) { offset -= length; continue; }
-                float take = Math.min(remaining, length - offset);
-                canvas.drawLine(xs[side] + (xs[side + 1] - xs[side]) * offset / length,
-                        ys[side] + (ys[side + 1] - ys[side]) * offset / length,
-                        xs[side] + (xs[side + 1] - xs[side]) * (offset + take) / length,
-                        ys[side] + (ys[side + 1] - ys[side]) * (offset + take) / length, paint);
-                remaining -= take;
-                offset = 0f;
-            }
         }
 
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }

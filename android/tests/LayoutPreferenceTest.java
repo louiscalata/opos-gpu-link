@@ -67,14 +67,18 @@ public final class LayoutPreferenceTest {
         bus.setStops(stops, 0xffffffff, 0xff000000, 0xff008000, 0xffaa0000, 1.5f, 16, 12);
         TextView macRow = (TextView) bus.getChildAt(0);
         TextView phoneRow = (TextView) bus.getChildAt(stops.size() - 1);
-        LaneFrameClock clock = new LaneFrameClock();
-        clock.observe("gpu", "answer-id", ScoreboardLedger.State.WORKING, 0);
-        clock.observe("gpu", "answer-id", ScoreboardLedger.State.PAUSED, 600);
-        FrameStatePolicy.Frame frozen = clock.frame("gpu", mac.frameState, true, false, 900);
-        eq(90f, frozen.phaseDegrees);
-        bus.updateFrame(0, frozen);
-        bus.updateFrame(stops.size() - 1, clock.frame(
-                "phone", phones.get(0).frameState, false, false, 900));
+        FrameStatePolicy.Frame pausedFrame = FrameStatePolicy.resolve(
+                FrameStatePolicy.State.PAUSED, false, false, 900, 0f);
+        eq(FrameStatePolicy.Style.DASHED, pausedFrame.style);
+        eq("‖", pausedFrame.mark);
+        eq(255, pausedFrame.alpha);
+        FrameStatePolicy.Frame answeringFrame = FrameStatePolicy.resolve(
+                FrameStatePolicy.State.ANSWERING, false, false, 900, 0f);
+        eq(FrameStatePolicy.Style.WHITE, answeringFrame.style);
+        eq(true, answeringFrame.animated);
+        bus.updateFrame(0, pausedFrame);
+        bus.updateFrame(stops.size() - 1, FrameStatePolicy.resolve(
+                phones.get(0).frameState, false, false, 900, 0f));
 
         eq(true, frontChoice.performClick());
         eq(View.VISIBLE, frontPage.getVisibility());
@@ -92,11 +96,7 @@ public final class LayoutPreferenceTest {
         eq(FrameStatePolicy.State.DONE, tapped.get(1).frameState);
         eq("‖", drawnMark(macRow));
         eq("✓", drawnMark(phoneRow));
-        eq(frozen.phaseDegrees, clock.frame("gpu", mac.frameState, true, false, 4900).phaseDegrees);
-        clock.observe("gpu", "answer-id", ScoreboardLedger.State.WORKING, 5000);
-        eq(90f, clock.frame("gpu", mac.frameState, false, false, 5000).phaseDegrees);
-        eq(180f, clock.frame("gpu", mac.frameState, false, false, 5600).phaseDegrees);
-        eq(0f, clock.frame("gpu", mac.frameState, false, true, 5600).phaseDegrees);
+
     }
 
     private static NewspaperSummary.Lane lane(String pane, String label, String state, String answer) {
