@@ -44,6 +44,7 @@ final class ScoreboardView extends ViewGroup {
     private int summaryHeight;
     private boolean phoneLaneQueued;
     private final String phoneQueueLabel;
+    private Function<String, String> pausePrompt = pane -> "";
     private java.util.function.Predicate<String> retriedLane = pane -> false;
     private final FrameStateDrawable sharedFrame;
     private final Function<ScoreboardLedger.Row, FrameStatePolicy.Frame> frameForRow;
@@ -86,7 +87,10 @@ final class ScoreboardView extends ViewGroup {
             addView(target, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         }
         for (int i = 0; i < getChildCount(); i++) {
-            getChildAt(i).setContentDescription(rows.rows.get(i).accessibilityLabel);
+            ScoreboardLedger.Row row = rows.rows.get(i);
+            String description = row.accessibilityLabel;
+            if (row.state == ScoreboardLedger.State.PAUSED) description += ", " + pausePrompt.apply(row.pane);
+            getChildAt(i).setContentDescription(description);
         }
         hasActiveRows = false;
         for (ScoreboardLedger.Row row : rows.rows) hasActiveRows |= row.state == ScoreboardLedger.State.WORKING;
@@ -95,6 +99,8 @@ final class ScoreboardView extends ViewGroup {
         requestLayout();
         invalidate();
     }
+
+    void setPausePrompt(Function<String, String> prompt) { pausePrompt = prompt; }
 
     void setRetriedLane(java.util.function.Predicate<String> retriedLane) {
         this.retriedLane = retriedLane;
@@ -137,6 +143,7 @@ final class ScoreboardView extends ViewGroup {
                 metadata = getContext().getString(R.string.answer_comparison_byline,
                         row.where, row.elapsedText(), words);
             }
+            if (row.state == ScoreboardLedger.State.PAUSED) metadata += "\n" + pausePrompt.apply(row.pane);
             details[i] = textLayout(metadata, mono, textSizePx, contentWidth);
             rowTops[i] = top;
             rowHeights[i] = Math.max(rowHeightPx, names[i].getHeight() + details[i].getHeight() + 2 * gap);

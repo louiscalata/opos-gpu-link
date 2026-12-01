@@ -1421,6 +1421,7 @@ public final class MainActivity extends Activity {
         boolean userScrolled, programmaticScroll;
         String lastRenderedState = "";
         /** Live line replacing the plain state while the lane streams or thinks. */
+        TextView recoveryPrompt;
         TextView working;
         TextView workingCount;
         LinearLayout workingRow;
@@ -1810,6 +1811,7 @@ public final class MainActivity extends Activity {
                 themeColor(R.color.newspaper_error), row -> ledgerFrame(row.pane,
                         FrameStatePolicy.laneState(row.state), row.state == ScoreboardLedger.State.PAUSED));
         frontScoreboard.setRetriedLane(this::retriedLane);
+        frontScoreboard.setPausePrompt(this::pausePrompt);
         frontScoreboard.setReducedMotion(reduceMotionEnabled);
         frontScoreboard.setId(R.id.scoreboard);
         frontScoreboard.setAccessibilityPaneTitle(getString(R.string.scoreboard_title));
@@ -1844,6 +1846,7 @@ public final class MainActivity extends Activity {
             else expandArticle(stop.pane);
         });
         busSpine.setId(R.id.bus_spine);
+        busSpine.setPausePrompt(this::pausePrompt);
         ViewGroup parent = (ViewGroup) ledger.getParent();
         parent.addView(busSpine, parent.indexOfChild(ledger) + 1, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -1921,6 +1924,11 @@ public final class MainActivity extends Activity {
             busFramePosted = true;
             busSpine.postOnAnimation(busFrame);
         }
+    }
+
+    private String pausePrompt(String pane) {
+        return getString(PaneKeys.pc(pane) && !Boolean.TRUE.equals(cableConnected)
+                ? R.string.lane_reconnect_prompt : R.string.lane_resume_prompt);
     }
 
     private boolean retriedLane(String pane) {
@@ -2440,7 +2448,10 @@ public final class MainActivity extends Activity {
         answerView.setOnClickListener(open);
         enableSmoothGrowth(card);
         addReveal(card);
-        addLaneRetryButton(pane, card, paneView.workingRow);
+        paneView.recoveryPrompt = bylineText("");
+        paneView.recoveryPrompt.setVisibility(View.GONE);
+        card.addView(paneView.recoveryPrompt, card.indexOfChild(paneView.workingRow) + 1);
+        addLaneRetryButton(pane, card, paneView.recoveryPrompt);
         wireNotesDrag(paneView);
         return paneView;
     }
@@ -6163,11 +6174,13 @@ public final class MainActivity extends Activity {
         // For a stopped lane, set the new words while hidden; updateWorking reveals them.
         setIfChanged(stateView, text);
         applyTone(stateView);
-        if (card != null) applyLaneFrameStroke(card, text,
-                PaneKeys.pc(matchingArticle == null ? "" : matchingArticle.pane)
-                        && !Boolean.TRUE.equals(cableConnected)
-                        && UiPalette.tone(text) == UiPalette.Tone.PAUSED);
-        if (matchingArticle != null) updateWorking(matchingArticle);
+        if (card != null) applyLaneFrameStroke(card, text, UiPalette.tone(text) == UiPalette.Tone.PAUSED);
+        if (matchingArticle != null) {
+            boolean paused = UiPalette.tone(text) == UiPalette.Tone.PAUSED;
+            if (paused) setIfChanged(matchingArticle.recoveryPrompt, pausePrompt(matchingArticle.pane));
+            setVisibilityIfNeeded(matchingArticle.recoveryPrompt, paused ? View.VISIBLE : View.GONE);
+            updateWorking(matchingArticle);
+        }
         // Waiting -> answering -> Done / Stopped / Paused: the new line fades in once. Words
         // and seconds inside one kind change silently, so streaming never flickers.
         String kindAfter = MotionPolicy.stateKind(UiPalette.tone(text), WorkingIndicator.working(text));
@@ -9656,9 +9669,8 @@ public final class MainActivity extends Activity {
                     themeColor(R.color.you_asked_label));
         }
         for (PaneViews pane : paneViews.values()) {
-            applyLaneFrameStroke(pane.card, pane.state.getText(), PaneKeys.pc(pane.pane)
-                    && !Boolean.TRUE.equals(cableConnected)
-                    && UiPalette.tone(pane.state.getText()) == UiPalette.Tone.PAUSED);
+            applyLaneFrameStroke(pane.card, pane.state.getText(),
+                    UiPalette.tone(pane.state.getText()) == UiPalette.Tone.PAUSED);
             applyTone(pane.state);
             applyTone(pane.kicker);
         }

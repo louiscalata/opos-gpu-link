@@ -86,6 +86,8 @@
     <string name="waiting_turn">Waiting for its turn…</string>
     <string name="model_low_memory">Not enough free memory for this model right now.</string>
     <string name="model_start_failed">This model could not start.</string>
+    <string name="lane_reconnect_prompt">Reconnect the cable to resume</string>
+    <string name="lane_resume_prompt">Use Retry to restart</string>
     <string name="lane_paused">Paused</string>
     <string name="gpu_paused">Paused. Resumes when the computer is back.</string>
     <string name="gpu_resumed">GPU answer resumed</string>

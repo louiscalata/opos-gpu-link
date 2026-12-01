@@ -16,6 +16,7 @@ final class BusSpineLayout extends LinearLayout {
     private final List<FrameStateDrawable> frames = new ArrayList<>();
     private final StopListener listener;
     private final boolean cover;
+    private java.util.function.Function<String, String> pausePrompt = pane -> "";
     private List<BusSpineModel.Stop> stops = Collections.emptyList();
 
     BusSpineLayout(Context context, boolean cover, StopListener listener) {
@@ -24,6 +25,8 @@ final class BusSpineLayout extends LinearLayout {
         this.listener = listener;
         setOrientation(VERTICAL);
     }
+
+    void setPausePrompt(java.util.function.Function<String, String> prompt) { pausePrompt = prompt; }
 
     List<BusSpineModel.Stop> stops() { return stops; }
 
@@ -43,8 +46,15 @@ final class BusSpineLayout extends LinearLayout {
             TextView row = rows.get(i);
             FrameStateDrawable frame = frames.get(i);
             String text = cover ? stop.model : fullText(stop);
-            if (!text.contentEquals(row.getText())) row.setText(text);
             String description = stop.contentDescription();
+            boolean lanePaused = !stop.pane.isEmpty() && stop.frameState == FrameStatePolicy.State.PAUSED;
+            if (lanePaused) {
+                String prompt = pausePrompt.apply(stop.pane);
+                text += "\n" + prompt;
+                description += ", " + prompt;
+            }
+            row.setMaxLines(lanePaused ? Integer.MAX_VALUE : cover ? 1 : 3);
+            if (!text.contentEquals(row.getText())) row.setText(text);
             if (!description.contentEquals(row.getContentDescription() == null
                     ? "" : row.getContentDescription())) row.setContentDescription(description);
             row.setTextColor(stop.frameState == FrameStatePolicy.State.DONE
