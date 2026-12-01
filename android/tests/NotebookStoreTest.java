@@ -37,10 +37,19 @@ public final class NotebookStoreTest {
         equal("102", inbox.get(0).id);
         NotebookStore.Note first = inbox.get(1);
         equal("first **note**", first.text);
+        equal("", first.title);
         equal("100", first.notebookId);
         equal(101L, first.createdAtMs);
         equal(List.of("gpu", "memory"), first.tags);
         equal(List.of("55"), first.linkIds);
+
+        store.upsert(new NotebookStore.Note("102", "100", 102, "Cable setup",
+                "second", List.of(), List.of()));
+        NotebookStore.Note titled = reopened.notes("100").get(0);
+        equal("Cable setup", titled.title);
+        equal("second", titled.text);
+        refused(() -> new NotebookStore.Note("1", "100", 1, "é".repeat(129),
+                "Body", List.of(), List.of()));
 
         store.upsert(new NotebookStore.Notebook("300", 50, "Older"));
         store.upsert(new NotebookStore.Notebook("50", 300, "Newer"));

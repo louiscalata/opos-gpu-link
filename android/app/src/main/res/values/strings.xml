@@ -346,6 +346,10 @@
     <string name="notes_manage_notebook">Manage</string>
     <string name="notes_notebook_selected">%1$s, selected</string>
     <string name="notes_no_matching_notebooks">No matching notebooks</string>
+    <string name="notes_editor_title_field">Title</string>
+    <string name="notes_editor_body_field">Body</string>
+    <string name="notes_editor_empty">Enter a title or body.</string>
+    <string name="notes_editor_save_failed">Could not save this note. Check its length and the notebook’s available space.</string>
 </resources>
 
 
