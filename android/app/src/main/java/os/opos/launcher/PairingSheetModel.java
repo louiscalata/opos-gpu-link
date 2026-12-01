@@ -28,14 +28,23 @@ final class PairingSheetModel {
                                     int heightDp, float fontScale) {
         String name = computer == null || computer.trim().isEmpty()
                 ? "computer" : computer.trim();
+        return create(computer, rawCode, widthDp, heightDp, fontScale,
+                "Pair with " + name + "?", "Check that the same code is on the computer",
+                "Allow", "Not now");
+    }
+
+    static PairingSheetModel create(String computer, String rawCode, int widthDp,
+                                    int heightDp, float fontScale, String title,
+                                    String instruction, String allow, String notNow) {
+        String name = computer == null || computer.trim().isEmpty()
+                ? "computer" : computer.trim();
         boolean cover = widthDp > 0 && heightDp > 0
                 && Math.max(widthDp, heightDp) <= 600;
         int codeSp = cover ? COVER_CODE_SP : INNER_CODE_SP;
         String code = PairingPrompt.formatCode(rawCode);
         boolean fits = cover && fitsCover(widthDp, heightDp, fontScale, codeSp,
                 code, name);
-        return new PairingSheetModel("Pair with " + name + "?", code,
-                "Check that the same code is on the computer", "Allow", "Not now", fits);
+        return new PairingSheetModel(title, code, instruction, allow, notNow, fits);
     }
 
     static boolean fitsCover(int widthDp, int heightDp, float fontScale, int codeSp,

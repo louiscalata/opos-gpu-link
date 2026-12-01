@@ -23,6 +23,7 @@ final class PairingSheetBuilder {
         page.setBackgroundColor(paper);
 
         TextView title = new TextView(context);
+        title.setId(R.id.pairing_header);
         title.setText(model.title);
         title.setTextColor(ink);
         title.setGravity(Gravity.CENTER);
@@ -31,6 +32,7 @@ final class PairingSheetBuilder {
         page.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         TextView code = new TextView(context);
+        code.setId(R.id.pairing_code);
         code.setText(model.code);
         code.setTextColor(ink);
         code.setGravity(Gravity.CENTER);
@@ -39,6 +41,7 @@ final class PairingSheetBuilder {
         page.addView(code, new LinearLayout.LayoutParams(-1, -2));
 
         TextView instruction = new TextView(context);
+        instruction.setId(R.id.pairing_disclosure);
         instruction.setText(model.instruction);
         instruction.setTextColor(ink);
         instruction.setGravity(Gravity.CENTER);
@@ -48,7 +51,11 @@ final class PairingSheetBuilder {
         LinearLayout actions = new LinearLayout(context);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button allow = button(context, model.allow, ink, onAllow);
+        allow.setId(R.id.allow_pc);
+        allow.setFilterTouchesWhenObscured(true);
         Button notNow = button(context, model.notNow, ink, onNotNow);
+        notNow.setId(R.id.deny_pc);
+        notNow.setFilterTouchesWhenObscured(true);
         actions.addView(allow, new LinearLayout.LayoutParams(0, dp(context, 48), 1));
         actions.addView(notNow, new LinearLayout.LayoutParams(0, dp(context, 48), 1));
         page.addView(actions);
