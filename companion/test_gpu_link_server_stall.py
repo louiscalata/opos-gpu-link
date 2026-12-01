@@ -93,6 +93,25 @@ class ServerStallTests(unittest.TestCase):
                                            clock=lambda: self.clock[0], give_up_after=30,
                                            server_ready=lambda: self.ready[0])
 
+    def test_terminal_owned_crash_marks_phone_error_without_holding(self):
+        job = {"lease": "crashed-lease", "question": "A question", "partial": ""}
+        self.phone.state, self.phone.lease = "answering", job["lease"]
+        source = Source("partial", error=True)
+        source.terminal_crash = True
+        self.reactor.job, self.reactor.source = job, source
+        self.reactor._status()
+        self.assertEqual(self.phone.state, "failed")
+        self.assertEqual(self.phone.errors, ["server"])
+        self.assertIsNone(self.reactor.holding_since)
+
+        other = Phone()
+        other.state, other.lease = "answering", job["lease"]
+        resumable = worker.AnswerWorker(other, lambda _job: Source("", error=False), emit=lambda _line: None)
+        resumable.job, resumable.source = job, Source("partial", error=True)
+        resumable._status()
+        self.assertEqual(other.errors, [])
+        self.assertIsNotNone(resumable.holding_since)
+
     def test_stall_pauses_then_resumes_from_the_acknowledged_text(self):
         self.assertTrue(drive(self.reactor, self.clock, lambda: self.phone.text == FIRST))
         self.reactor.source.error = True  # the stream times out: the server stopped answering

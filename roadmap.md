@@ -16,3 +16,11 @@ Status: implementation and fake-device checks are complete on `companion/multi-p
 - Test: run both fake-server contracts, the unchanged companion and tools suites, a real MLX stream/cancel/restart smoke test, a temporary deployment check, and a 50-round two-phone simulated soak.
 
 Status: local backend, packaging, and simulated-soak checks are complete on `companion/model-backend`. The live login-agent switch and physical phone checks remain for an explicitly authorized host operation.
+
+## MLX hardening
+
+- Warm start: generate a tiny answer after each owned MLX launch and restart. The fake contract, real MLX stream/cancel/restart smoke, companion suite, tools suite, and Ruff passed. On this Mac, the first content token took 1.017 s without warmup and 0.048 s after warmup in separate fresh-server runs.
+- Prompt cache: installed `mlx-lm` 0.32.2 reuses repeated system prefixes. The owned server now sets a two-entry cache. A 5,301-token prompt took 1.716 s for the first content token with 4 cached tokens and 0.056 s on repeat with 5,289 cached tokens. The installed server does not apply `--prompt-cache-bytes` as a persistent cache limit, so the memory guard uses the entry count and MLX allocator limits.
+- Memory guard: the managed wrapper applies a 12 GiB memory and wired limit and a 512 MiB free allocator cache limit on this 64 GiB Mac, then prevents `mlx-lm` from raising the wired limit during generation. Real MLX checks confirmed the configured values and that an invalid model leaves the owned process stopped. MLX documents its memory limit as a guideline, so this is not a hard guarantee against system swap.
+- Crash recovery: a real MLX child was killed after first answer text. The companion sent `error=server` for that lease, presented the restart as an error, observed `restart_pending` and `restarted`, then completed a new answer through `RuntimeSource` and `AnswerWorker`. The existing llama.cpp resume path remains covered separately.
+- Long answers: ten overlapping pairs from two simulated phones completed 20 of 20 real MLX answers, each at least 1,043 bytes, with no stuck states. First-token p50/p95 was 0.051/1.061 s; completion p50/p95 was 7.803/8.896 s. The owned server stopped, and the system-wide swapout counter did not increase during the run.

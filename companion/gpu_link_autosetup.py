@@ -2700,6 +2700,8 @@ class Runtime:
     def _notify(self, event):
         # Events contain only slot/status/revision and the lane's shown model label,
         # never argv, env, key or text.
+        if self.model_backend is MLX and event.get("status") in {"restart_pending", "restart_failed"}:
+            event = dict(event, backend=MLX.name)
         if event.get("lane") and "model" not in event:
             lane = self.lane(event["lane"])
             if lane is not None and lane.get("label"):
@@ -2800,6 +2802,8 @@ class Runtime:
                 ready = wait_healthy if self.model_backend is LLAMACPP else self.model_backend.ready
                 if not ready(child, cancelled=self.stopping.is_set):
                     raise OSError("Owned model restart did not become ready")
+                if self.model_backend is MLX:
+                    MLX.warmup(child, self.stopping)
             # The watchdog replays the canonical recorded argv, not the expired
             # temporary credential pathname used by this individual child.
             process.args = list(record["argv"])
@@ -3445,6 +3449,7 @@ def start_mlx_runtime(args, info):
         rt.servers.append(server)
         if not MLX.ready(server):
             raise RuntimeError(f"MLX model server did not become ready; see {server.log_path}")
+        MLX.warmup(server, rt.stopping)
         model_id = MLX.model_identity(server)
         rt.lanes = [{"id": model_id, "url": MLX.chat_url(server), "label": label, "lead_label": label,
                      "listed_model": str(model_path), "maker": display_maker(label, "Local"), "port": port, "on_gpu": None}]
