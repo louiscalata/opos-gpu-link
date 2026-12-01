@@ -9197,10 +9197,20 @@ public final class MainActivity extends Activity {
         if (drawable == null) {
             drawable = new LaneStrokeDrawable(parseHex(palette.ok()),
                     parseHex(palette.stroke()), dp(stroke.widthDp),
-                    stroke.kind == LaneFrameStroke.Kind.ACTIVE, stroke.animate, stroke.phase);
+                    stroke.kind == LaneFrameStroke.Kind.ACTIVE, stroke.animate, stroke.phase,
+                    stroke.fill);
             card.setBackground(drawable);
         }
         final LaneStrokeDrawable activeDrawable = drawable;
+        activeDrawable.setState(stroke.animate, stroke.paused);
+        ValueAnimator running = laneStrokeAnimations.get(card);
+        if (stroke.paused && running != null && running.isRunning()) running.pause();
+        else if (!stroke.paused && stroke.animate && running != null && running.isPaused()) {
+            running.resume();
+        } else if (!stroke.animate && running != null) {
+            running.cancel();
+            laneStrokeAnimations.remove(card);
+        }
         if (stroke.kind == LaneFrameStroke.Kind.ACTIVE && !stroke.paused && stroke.animate
                 && !laneStrokeAnimations.containsKey(card)) {
             activeDrawable.setAnimating(true);
@@ -9266,15 +9276,16 @@ public final class MainActivity extends Activity {
         private final RectF bounds = new RectF();
         private final int green, gray;
         private final float width;
-        private final boolean active, animate;
+        private final boolean active;
+        private boolean animate, paused;
         private float phase;
-        private float fill = 1f;
+        private float fill;
         private boolean animating;
 
         LaneStrokeDrawable(int green, int gray, float width, boolean active,
-                           boolean animate, float phase) {
+                           boolean animate, float phase, float fill) {
             this.green = green; this.gray = gray; this.width = width;
-            this.active = active; this.animate = animate; this.phase = phase;
+            this.active = active; this.animate = animate; this.phase = phase; this.fill = fill;
         }
 
         void setPhase(float value) { phase = value; invalidateSelf(); }
@@ -9283,6 +9294,11 @@ public final class MainActivity extends Activity {
         boolean isAnimating() { return animating; }
         void setAnimating(boolean value) { animating = value; }
         void setFill(float value) { fill = value; invalidateSelf(); }
+        void setState(boolean motion, boolean isPaused) {
+            animate = motion;
+            paused = isPaused;
+            invalidateSelf();
+        }
 
         @Override public void draw(Canvas canvas) {
             android.graphics.Rect rect = getBounds();
@@ -9290,7 +9306,8 @@ public final class MainActivity extends Activity {
                     rect.height() - width / 2f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(width);
-            paint.setPathEffect(null);
+            paint.setPathEffect(paused
+                    ? new android.graphics.DashPathEffect(new float[]{6f, 4f}, 0f) : null);
             paint.setColor(active ? green : gray);
             canvas.drawRect(bounds, paint);
             if (!active) return;
