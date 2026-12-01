@@ -2865,8 +2865,9 @@ class Runtime:
             if not isinstance(record, dict):  # A partial/legacy launcher cannot be supervised.
                 continue
             self.launches[server.port] = record
-            self.models[lane["id"]] = Model(lane["label"], record["size"], record["model_path"],
-                                             known_good=False, available=True)
+            if self.model_backend.uses_gguf_catalog:
+                self.models[lane["id"]] = Model(lane["label"], record["size"], record["model_path"],
+                                                 known_good=False, available=True)
         self.fallback_plan = FallbackPlan(available, catalog,
                                          offline=args.no_download or is_offline())
         if self.launches and watchdog_enabled():
