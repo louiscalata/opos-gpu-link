@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 from gpu_link_backend import LLAMACPP, MLX, add_backend_argument, add_mlx_arguments, validate_mlx_arguments
+from gpu_link_mlx_stage import staged_paths
 
 LABEL = "os.opos.gpulink.companion"
 DEFAULT_PORT = 38400
@@ -154,6 +155,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--log-dir", help="companion receipts directory (passed to --log-dir)")
     p.add_argument("--no-start", action="store_true", help="install for next login only")
     a = p.parse_args(argv)
+    if a.backend == MLX.name and a.mlx_python is None and a.mlx_model is None:
+        staged = staged_paths(HERE / "runtime")
+        if staged is not None:
+            a.mlx_python, a.mlx_model = map(str, staged)
     validate_mlx_arguments(p, a)
 
     if a.action in {"uninstall", "status"} and len(argv if argv is not None else sys.argv[1:]) > 1:
