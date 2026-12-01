@@ -80,6 +80,7 @@ public final class NotebookStoreTest {
         equal(NotebookStore.MAX_LINKS, store.notes("100").stream()
                 .filter(note -> note.id.equals("103")).findFirst().orElseThrow().linkIds.size());
         store.deleteNote("103");
+        check(store.notes("100").stream().noneMatch(note -> note.id.equals("103")));
 
         for (int i = 4; i < NotebookStore.MAX_NOTEBOOKS; i++) {
             store.upsert(new NotebookStore.Notebook(Integer.toString(1000 + i), i, "n" + i));

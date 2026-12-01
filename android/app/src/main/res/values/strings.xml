@@ -228,6 +228,15 @@
     <string name="notes_empty_note">Empty note</string>
     <string name="notes_open_note">Open note %1$d. %2$s</string>
     <string name="notes_note_too_long">This note is too long to save.</string>
+    <string name="notes_back">← Notes</string>
+    <string name="notes_back_description">Return to the note list or close Notes</string>
+    <string name="notes_rename_notebook">Rename notebook</string>
+    <string name="notes_delete_notebook">Delete notebook</string>
+    <string name="notes_delete_action">Delete</string>
+    <string name="notes_delete_notebook_confirmation">Delete this notebook and its %1$d notes?</string>
+    <string name="notes_save">Save</string>
+    <string name="notes_deleted_undo">Note deleted · Undo</string>
+    <string name="notes_undo_delete_description">Undo note deletion</string>
     <string name="rewrite_button">Rewrite note</string>
     <string name="rewrite_title">Rewrite note</string>
     <string name="rewrite_tidy">Tidy</string>

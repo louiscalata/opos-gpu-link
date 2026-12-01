@@ -24,4 +24,7 @@
     <item name="notes_rewrite_cancel" type="id" />
     <item name="notes_rewrite_accept" type="id" />
     <item name="notes_rewrite_discard" type="id" />
+    <item name="notes_page" type="id" />
+    <item name="notes_page_back" type="id" />
+    <item name="notes_undo_delete" type="id" />
 </resources>
