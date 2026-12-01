@@ -47,6 +47,7 @@ BODY_LIMIT = 6 * ai_answers.MAX_QUESTION_BYTES + 256
 MAX_LINE = 65536  # one SSE line from the phone model server
 MAX_CONNECTIONS = 16
 MAX_REQUEST_PROOFS = 4096
+PHONE_PROBE_INTERVAL = 2.0
 QUESTIONS = (
     "Explain why the sky looks blue in words a ten-year-old would understand.",
     "Suggest five things neighbours can do together to make a small public garden welcoming.",
@@ -114,6 +115,26 @@ class PhoneModel:
         self.url = f"http://127.0.0.1:{port}{self.path}"
         self.model = model.strip()
         self.label = (label or self.model)[:64]
+        self._probe_lock = threading.Lock()
+        self._probe_at = float("-inf")
+        self._probe_ready = False
+
+    def ready(self) -> bool:
+        """Return cached loopback reachability, probing at most once per interval."""
+        now = time.monotonic()
+        with self._probe_lock:
+            if now - self._probe_at < PHONE_PROBE_INTERVAL:
+                return self._probe_ready
+            self._probe_at = now
+            connection = http.client.HTTPConnection(self.host, self.port, timeout=1.0)
+            try:
+                connection.connect()
+                self._probe_ready = True
+            except (ConnectionError, OSError, TimeoutError, socket.timeout):
+                self._probe_ready = False
+            finally:
+                connection.close()
+            return self._probe_ready
 
     def stream(self, question: str, call: "PhoneCall", timeout: float = 120.0,
                safe_seed: int | None = None):
@@ -139,6 +160,8 @@ class PhoneModel:
                 connection.request("POST", self.path, body, {"Content-Type": "application/json",
                                                              "Accept": "text/event-stream"})
                 response = connection.getresponse()
+                if connection.sock is not None:
+                    connection.sock.settimeout(timeout)
             except (ConnectionError, socket.timeout, TimeoutError, OSError) as err:
                 if call.is_cancelled():
                     return "cancelled"
@@ -147,7 +170,7 @@ class PhoneModel:
                 raise StreamError()
             finish = None
             while True:
-                raw = response.readline(MAX_LINE + 1)
+                raw = response.fp.readline(MAX_LINE + 1)
                 if call.is_cancelled():
                     return "cancelled"
                 if not raw:
@@ -353,7 +376,7 @@ class LinkApi:
                 "phone": {
                     "model": display_model_name((phone["model"] if phone else "") or (self.phone.label if self.phone else "")),
                     "where": (phone["where"] if phone else "") or "on this phone",
-                    "ready": self.phone is not None and not (phone and phone["error"] == "no_model"),
+                    "ready": self.phone is not None and self.phone.ready(),
                     "answer": _shown_answer(phone),
                     "live_speed": phone_job.live_speed if phone_job and phone["state"] == "answering" else None,
                 },
