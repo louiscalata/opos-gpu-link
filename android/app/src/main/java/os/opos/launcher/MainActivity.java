@@ -1828,7 +1828,7 @@ public final class MainActivity extends Activity {
             scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
-        setupBusSpine(frontScoreboard);
+        if (frontScoreboard.getParent() != null) setupBusSpine(frontScoreboard);
         if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
     }
 
@@ -2011,6 +2011,7 @@ public final class MainActivity extends Activity {
             detach(answers);
             foldSpine.addView(deviceBand);
             foldSpine.addView(frontScoreboard);
+            setupBusSpine(frontScoreboard);
             reading.addView(question);
             reading.addView(answers);
             int gutter = dp(formFactor.foldGutterDp);
@@ -2025,6 +2026,7 @@ public final class MainActivity extends Activity {
             resultsContent.addView(split, 0);
         } else {
             resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(deviceBand) + 1);
+            setupBusSpine(frontScoreboard);
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
