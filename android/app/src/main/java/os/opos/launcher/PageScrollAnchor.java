@@ -118,9 +118,13 @@ final class PageScrollAnchor {
         private int expectedY;
 
         Restore(int capturedY, boolean revealHeadline) {
+            this(capturedY, revealHeadline, capturedY);
+        }
+
+        Restore(int capturedY, boolean revealHeadline, int initialY) {
             this.capturedY = capturedY;
             this.revealHeadline = revealHeadline;
-            expectedY = capturedY;
+            expectedY = initialY;
         }
 
         /** A layout pass, not the reader, moved the page from {@code oldY} to {@code y}. */
