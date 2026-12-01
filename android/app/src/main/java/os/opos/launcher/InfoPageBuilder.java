@@ -47,16 +47,14 @@ final class InfoPageBuilder {
                     container.addView(action);
                     continue;
                 }
-                if ("Layout".equals(row.label)) {
+                if (context.getString(R.string.info_layout).equals(row.label)) {
+                    TextView label = text(context, row.label, muted, typography.labelSp());
+                    typography.kicker(label);
+                    label.setAccessibilityHeading(true);
+                    container.addView(label);
                     LinearLayout layoutRow = InfoDisplayLayoutRow.build(context, layoutChoice,
                             ink, paper, typography.bodySp(), listener);
                     container.addView(layoutRow);
-                    TextView unavailable = text(context,
-                            context.getString(R.string.info_bus_layout_unavailable), muted,
-                            typography.labelSp());
-                    unavailable.setId(R.id.info_bus_layout_note);
-                    unavailable.setPadding(0, dp(context, 4), 0, dp(context, 8));
-                    container.addView(unavailable);
                     continue;
                 }
                 LinearLayout line = new LinearLayout(context);

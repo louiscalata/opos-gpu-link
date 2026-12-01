@@ -151,7 +151,7 @@ final class ScoreboardLedger {
         return false;
     }
 
-    private static State state(NewspaperSummary.Lane lane) {
+    static State state(NewspaperSummary.Lane lane) {
         String value = lane.state == null ? "" : lane.state.trim().toLowerCase(Locale.US);
         if (value.startsWith("done") || "unmeasured".equals(lane.timingMarker)) return State.DONE;
         if (ErrorCopy.errorLine(lane.state)) return State.FAILED;

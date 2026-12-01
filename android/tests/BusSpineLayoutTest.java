@@ -8,6 +8,7 @@ public final class BusSpineLayoutTest {
         orderingAndCableCopy();
         coverFitsAtFontScales();
         contentDescription();
+        activePhoneLeadsOnlyOnCover();
         System.out.println("BusSpineLayoutTest: OK");
     }
 
@@ -62,6 +63,17 @@ public final class BusSpineLayoutTest {
             eq(BusSpineModel.Kind.PHONE_MODEL, cover.get(2).kind);
             check(cover.size() * BusSpineModel.coverRowHeightDp(scale) <= available);
         }
+    }
+
+    private static void activePhoneLeadsOnlyOnCover() {
+        List<NewspaperSummary.Lane> queue = Arrays.asList(
+                new NewspaperSummary.Lane("First", "", "Queued", null),
+                new NewspaperSummary.Lane("Second", "Partial answer", "Streaming…", null),
+                new NewspaperSummary.Lane("Third", "", "Queued", null));
+        eq(Arrays.asList("First", "Second", "Third"),
+                labels(BusSpineModel.phoneStops(queue, false)));
+        eq(Arrays.asList("Second", "First", "Third"),
+                labels(BusSpineModel.phoneStops(queue, true)));
     }
 
     private static void contentDescription() {

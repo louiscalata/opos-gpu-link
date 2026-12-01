@@ -5,13 +5,12 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.Rect;
-import android.graphics.RectF;
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.view.View;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
+import java.util.function.Function;
 
 /** Text-only ledger renderer. Supply the bundled JetBrains Mono face and theme colors. */
 final class ScoreboardView extends View {
@@ -24,19 +23,11 @@ final class ScoreboardView extends View {
     private Typeface serif;
     private Typeface mono;
     private int ink;
-    private int success;
-    private int error;
-    private int waitingStroke;
-    private final RectF frameBounds = new RectF();
-    private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float framePhase;
-    private long frameStartMs;
+    private final FrameStateDrawable rowFrame;
+    private final Function<ScoreboardLedger.Row, FrameStatePolicy.Frame> frameForRow;
     private boolean frameScheduled;
     private boolean hasActiveRows;
     private boolean reducedMotion;
-    private float pausedPhase;
-    private long pausedAt;
-    private boolean rowWasPaused;
     private RowClickListener rowClickListener;
     private Runnable expandListener;
     private float textSizePx;
@@ -49,29 +40,31 @@ final class ScoreboardView extends View {
     private float waitingLineTop;
 
     ScoreboardView(Context context, Typeface serifFace, Typeface jetBrainsMono, int inkColor,
-                   int successColor, int errorColor) {
+                   int successColor, int errorColor,
+                   Function<ScoreboardLedger.Row, FrameStatePolicy.Frame> frameForRow) {
         super(context);
+        this.frameForRow = frameForRow;
         serif = serifFace;
         mono = jetBrainsMono;
         ink = inkColor;
-        success = successColor;
-        error = errorColor;
-        waitingStroke = 0xFF5C5C5C;
+        rowFrame = new FrameStateDrawable(getResources().getDisplayMetrics().density);
+        updatePalette(inkColor, successColor, errorColor);
         setClickable(true);
         setFocusable(true);
     }
 
     void updatePalette(int inkColor, int successColor, int errorColor) {
         ink = inkColor;
-        success = successColor;
-        error = errorColor;
+        rowFrame.setPalette(successColor, errorColor, 0xff5c5c5c, inkColor);
         invalidate();
     }
 
     void setRows(ScoreboardLedger.DisplayRows rows) {
         displayRows = rows;
         hasActiveRows = false;
-        for (ScoreboardLedger.Row row : rows.rows) hasActiveRows |= row.state == ScoreboardLedger.State.WORKING;
+        for (ScoreboardLedger.Row row : rows.rows) {
+            hasActiveRows |= row.state == ScoreboardLedger.State.WORKING;
+        }
         if (hasActiveRows) scheduleFrame();
         else frameScheduled = false;
         requestLayout();
@@ -149,7 +142,7 @@ final class ScoreboardView extends View {
             ScoreboardLedger.Row row = displayRows.rows.get(i);
             float top = getPaddingTop() + headingOffset + i * rowHeightPx;
             rowTops[i] = top;
-            drawRowFrame(canvas, row, left, right, top, rowHeightPx, density);
+            drawRowFrame(canvas, row, left, right, top, rowHeightPx);
             float y = baseline + headingOffset + i * rowHeightPx;
             float whereWidth = paint.measureText(row.where);
             paint.setTypeface(mono);
@@ -196,129 +189,15 @@ final class ScoreboardView extends View {
     }
 
     private void drawRowFrame(Canvas canvas, ScoreboardLedger.Row row,
-                              float left, float right, float top, float height, float density) {
-        boolean paused = row.state == ScoreboardLedger.State.PAUSED
-                && "gpu".equals(row.pane);
-        if (paused != rowWasPaused) {
-            rowWasPaused = paused;
-            pausedAt = 0;
-        }
-        String stateText = row.state == ScoreboardLedger.State.WORKING ? "Streaming…"
-                : paused ? "Paused" : row.state == ScoreboardLedger.State.DONE ? "Done"
-                : row.state == ScoreboardLedger.State.FAILED ? "Failed" : "Queued";
-        LaneFrameStroke stroke = LaneFrameStroke.fromText(stateText, paused, reducedMotion
-                || !ValueAnimator.areAnimatorsEnabled(),
-                phaseForRow(paused));
-        framePaint.setStyle(Paint.Style.STROKE);
-        framePaint.setStrokeWidth(Math.max(1f, stroke.widthDp * density));
-        framePaint.setPathEffect(stroke.paused
-                ? new android.graphics.DashPathEffect(new float[]{6f * density, 4f * density}, 0f)
-                : null);
-        frameBounds.set(left + framePaint.getStrokeWidth() / 2f, top + framePaint.getStrokeWidth() / 2f,
-                right - framePaint.getStrokeWidth() / 2f, top + height - framePaint.getStrokeWidth() / 2f);
-        int green = success;
-        int red = error;
-        if (stroke.kind == LaneFrameStroke.Kind.ACTIVE) {
-            if (!stroke.animate) {
-                framePaint.setColor(0xFFFFFFFF);
-                canvas.drawRect(frameBounds, framePaint);
-                framePaint.setColor(green);
-                canvas.save();
-                canvas.clipRect(frameBounds.left, frameBounds.top,
-                        frameBounds.left + frameBounds.width() * .4f, frameBounds.bottom);
-                canvas.drawRect(frameBounds, framePaint);
-                canvas.restore();
-            } else {
-                framePaint.setColor(green);
-                canvas.drawRect(frameBounds, framePaint);
-                framePaint.setColor(0xFFFFFFFF);
-                float perimeter = 2f * (frameBounds.width() + frameBounds.height());
-                drawArc(canvas, frameBounds, (stroke.phase * perimeter + frameBounds.width() * .6f)
-                        % perimeter, perimeter * .6f);
-            }
-        } else {
-            framePaint.setColor(stroke.kind == LaneFrameStroke.Kind.DONE ? green
-                    : stroke.kind == LaneFrameStroke.Kind.ERROR ? red : waitingStroke);
-            canvas.drawRect(frameBounds, framePaint);
-        }
-        framePaint.setPathEffect(null);
-        drawCornerMark(canvas, row.state, density);
-        if (paused) drawPausedMark(canvas, density);
-        framePaint.setStyle(Paint.Style.FILL);
-    }
-
-    private void drawCornerMark(Canvas canvas, ScoreboardLedger.State state, float density) {
-        if (state != ScoreboardLedger.State.DONE && state != ScoreboardLedger.State.FAILED) return;
-        String mark = state == ScoreboardLedger.State.DONE ? "✓" : "✕";
-        float strokeWidth = Math.max(1f, state == ScoreboardLedger.State.DONE
-                || state == ScoreboardLedger.State.FAILED
-                ? LaneFrameStroke.RESULT_WIDTH_DP * density : density);
-        framePaint.setStyle(Paint.Style.FILL);
-        framePaint.setColor(0xFFFFFFFF);
-        framePaint.setTextSize(Math.max(strokeWidth * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
-                textSizePx * LaneFrameStroke.MARK_SIZE_TEXT_RATIO));
-        framePaint.setTypeface(Typeface.DEFAULT_BOLD);
-        framePaint.setTextAlign(Paint.Align.RIGHT);
-        float inset = Math.max(strokeWidth / 2f, framePaint.getTextSize() * 0.1f);
-        float x = frameBounds.right + strokeWidth / 2f - inset;
-        float y = frameBounds.top + strokeWidth / 2f + framePaint.getTextSize() * 0.82f;
-        canvas.drawText(mark, x, y, framePaint);
-        framePaint.setTextAlign(Paint.Align.LEFT);
-    }
-
-    private float phaseForRow(boolean paused) {
-        long elapsed = android.os.SystemClock.uptimeMillis() - frameStartMs;
-        if (paused) {
-            if (pausedAt == 0) {
-                pausedAt = elapsed;
-                pausedPhase = LaneFrameStroke.phase(elapsed);
-            }
-            return pausedPhase;
-        }
-        if (pausedAt != 0) {
-            float phase = pausedPhase;
-            pausedAt = 0;
-            return phase;
-        }
-        return LaneFrameStroke.phase(elapsed);
-    }
-
-    private void drawPausedMark(Canvas canvas, float density) {
-        float strokeWidth = LaneFrameStroke.ACTIVE_WIDTH_DP * density;
-        framePaint.setStyle(Paint.Style.FILL);
-        framePaint.setColor(0xFFFFFFFF);
-        framePaint.setTextSize(Math.max(strokeWidth * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
-                textSizePx * LaneFrameStroke.MARK_SIZE_TEXT_RATIO));
-        framePaint.setTypeface(Typeface.DEFAULT_BOLD);
-        framePaint.setTextAlign(Paint.Align.RIGHT);
-        float inset = Math.max(strokeWidth / 2f, framePaint.getTextSize() * 0.1f);
-        float x = frameBounds.right + strokeWidth / 2f - inset;
-        float y = frameBounds.top + strokeWidth / 2f + framePaint.getTextSize() * 0.82f;
-        canvas.drawText("‖", x, y, framePaint);
-        framePaint.setTextAlign(Paint.Align.LEFT);
-    }
-
-    private void drawArc(Canvas canvas, RectF bounds, float offset, float remaining) {
-        float[] xs = {bounds.left, bounds.right, bounds.right, bounds.left, bounds.left};
-        float[] ys = {bounds.top, bounds.top, bounds.bottom, bounds.bottom, bounds.top};
-        for (int side = 0; side < 4 && remaining > 0f; side++) {
-            float length = side % 2 == 0 ? bounds.width() : bounds.height();
-            if (offset >= length) { offset -= length; continue; }
-            float take = Math.min(remaining, length - offset);
-            canvas.drawLine(xs[side] + (xs[side + 1] - xs[side]) * offset / length,
-                    ys[side] + (ys[side + 1] - ys[side]) * offset / length,
-                    xs[side] + (xs[side + 1] - xs[side]) * (offset + take) / length,
-                    ys[side] + (ys[side + 1] - ys[side]) * (offset + take) / length,
-                    framePaint);
-            remaining -= take;
-            offset = 0f;
-        }
+                              float left, float right, float top, float height) {
+        rowFrame.setTextSize(textSizePx);
+        rowFrame.draw(canvas, left, top, right, top + height, frameForRow.apply(row));
     }
 
     void setReducedMotion(boolean off) { reducedMotion = off; invalidate(); }
 
     private void scheduleFrame() {
-        if (frameScheduled || !isAttachedToWindow()) return;
+        if (frameScheduled || !isAttachedToWindow() || !isShown()) return;
         frameScheduled = true;
         postOnAnimation(() -> {
             frameScheduled = false;
@@ -329,10 +208,14 @@ final class ScoreboardView extends View {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (frameStartMs == 0) frameStartMs = android.os.SystemClock.uptimeMillis();
         if (displayRows != null) for (ScoreboardLedger.Row row : displayRows.rows) {
             if (row.state == ScoreboardLedger.State.WORKING) { scheduleFrame(); break; }
         }
+    }
+
+    @Override protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE && hasActiveRows) scheduleFrame();
     }
 
     @Override protected void onDetachedFromWindow() {

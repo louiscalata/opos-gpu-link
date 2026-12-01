@@ -17,8 +17,23 @@ final class FrameStateDrawable extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private FrameStatePolicy.Frame frame = FrameStatePolicy.resolve(
             FrameStatePolicy.State.QUEUED, false, false, 0, 0);
+    private final float density;
     private int left, top, right, bottom;
+    private int green = GREEN, red = RED, gray = DIM_GRAY, neutral = WHITE;
     private float textSize = 16f;
+
+    FrameStateDrawable() { this(1f); }
+
+    FrameStateDrawable(float density) {
+        this.density = density;
+    }
+
+    void setPalette(int success, int error, int waiting, int connected) {
+        green = success;
+        red = error;
+        gray = waiting;
+        neutral = connected;
+    }
 
     void setTextSize(float value) { textSize = Math.max(1f, value); }
 
@@ -52,9 +67,7 @@ final class FrameStateDrawable extends Drawable {
     }
 
     public void draw(Canvas canvas) {
-        float width = Math.max(1f, (right - left) / 42f);
-        if (frame.style == FrameStatePolicy.Style.DIM_GRAY) width *= 0.55f;
-        draw(canvas, left, top, right, bottom, width, frame);
+        draw(canvas, left, top, right, bottom, frame);
     }
 
     public void setAlpha(int alpha) {}
@@ -64,30 +77,41 @@ final class FrameStateDrawable extends Drawable {
     public int getOpacity() { return PixelFormat.TRANSLUCENT; }
 
     void draw(Canvas canvas, float left, float top, float right, float bottom,
-              float strokeWidth, FrameStatePolicy.Frame frame) {
-        if (frame == null || canvas == null || right <= left || bottom <= top) return;
+              FrameStatePolicy.Frame frame) {
+        float widthDp = frame.style == FrameStatePolicy.Style.SPLIT ? LaneFrameStroke.ACTIVE_WIDTH_DP
+                : frame.style == FrameStatePolicy.Style.DIM_GRAY ? LaneFrameStroke.WAITING_WIDTH_DP
+                : LaneFrameStroke.RESULT_WIDTH_DP;
+        float strokeWidth = Math.max(1f, widthDp * density);
+        float inset = strokeWidth / 2f;
+        left += inset;
+        right -= inset;
+        top += inset;
+        bottom -= inset;
+        if (right <= left || bottom <= top) return;
+        paint.setPathEffect(frame.style == FrameStatePolicy.Style.DASHED || "‖".equals(frame.mark)
+                ? new DashPathEffect(new float[] {6f * density, 4f * density}, 0) : null);
         if (frame.style == FrameStatePolicy.Style.SPLIT) {
             drawSegment(canvas, left, top, right, bottom, strokeWidth,
-                    frame.phaseDegrees, frame.whiteShare, WHITE);
+                    frame.phaseDegrees, frame.whiteShare, neutral);
             drawSegment(canvas, left, top, right, bottom, strokeWidth,
                     frame.phaseDegrees + frame.whiteShare * 360f,
-                    1f - frame.whiteShare, GREEN);
+                    1f - frame.whiteShare, green);
         } else {
             int color = color(frame.style);
             paint.setColor(color);
             paint.setStrokeWidth(strokeWidth);
-            paint.setPathEffect(frame.style == FrameStatePolicy.Style.DASHED
-                    ? new DashPathEffect(new float[] {6f, 5f}, 0) : null);
             canvas.drawLine(left, top, right, top, paint);
             canvas.drawLine(right, top, right, bottom, paint);
             canvas.drawLine(right, bottom, left, bottom, paint);
             canvas.drawLine(left, bottom, left, top, paint);
-            paint.setPathEffect(null);
         }
+        paint.setPathEffect(null);
         Mark mark = markBounds(left, top, right, bottom, strokeWidth, frame);
         if (mark != null) {
-            paint.setColor(mark.color);
             paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xff333333);
+            canvas.drawRect(mark.left - 1f, mark.top - 1f, mark.right + 1f, mark.bottom + 1f, paint);
+            paint.setColor(mark.color);
             paint.setTextSize(mark.height());
             canvas.drawText(mark.text, mark.left, mark.bottom, paint);
             paint.setStyle(Paint.Style.STROKE);
@@ -132,15 +156,15 @@ final class FrameStateDrawable extends Drawable {
         }
     }
 
-    private static int color(FrameStatePolicy.Style style) {
+    private int color(FrameStatePolicy.Style style) {
         switch (style) {
-            case DIM_GRAY: return DIM_GRAY;
-            case DASHED: return DIM_GRAY;
-            case GREEN: return GREEN;
-            case RED: return RED;
+            case DIM_GRAY: return gray;
+            case DASHED: return gray;
+            case GREEN: return green;
+            case RED: return red;
             case WHITE:
             case SPLIT:
-            default: return WHITE;
+            default: return neutral;
         }
     }
 }

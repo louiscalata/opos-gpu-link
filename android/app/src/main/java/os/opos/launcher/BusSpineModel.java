@@ -11,6 +11,7 @@ final class BusSpineModel {
 
     static final class Stop {
         final Kind kind;
+        final String pane;
         final String model;
         final String state;
         final String time;
@@ -28,12 +29,19 @@ final class BusSpineModel {
         Stop(Kind kind, String model, String state, String time, int words,
              String fullAnswer, String excerpt, boolean selected,
              FrameStatePolicy.State frameState) {
+            this(kind, "", model, state, time, words, fullAnswer, excerpt, selected, frameState);
+        }
+
+        private Stop(Kind kind, String pane, String model, String state, String time,
+                     int words, String fullAnswer, String excerpt, boolean selected,
+                     FrameStatePolicy.State frameState) {
             this.kind = kind;
+            this.pane = pane;
             this.model = clean(model);
             this.state = clean(state);
             this.time = clean(time);
             this.words = Math.max(0, words);
-            this.fullAnswer = clean(fullAnswer);
+            this.fullAnswer = fullAnswer == null ? "" : fullAnswer;
             this.excerpt = clean(excerpt);
             this.selected = selected;
             this.frameState = frameState == null ? FrameStatePolicy.State.QUEUED : frameState;
@@ -47,6 +55,32 @@ final class BusSpineModel {
     }
 
     private BusSpineModel() {}
+
+    static Stop fromLane(Kind kind, NewspaperSummary.Lane lane) {
+        ScoreboardLedger.State state = lane.included ? ScoreboardLedger.state(lane)
+                : ScoreboardLedger.State.QUEUED;
+        String answer = lane.included ? lane.answer : "";
+        return new Stop(kind, clean(lane.pane), ModelDisplay.label(lane.label),
+                lane.included ? state.word : lane.state,
+                lane.elapsedMs == null ? "—" : elapsed(lane.elapsedMs),
+                lane.included ? lane.words : 0, answer, answer, false,
+                FrameStatePolicy.laneState(state));
+    }
+
+    static List<Stop> phoneStops(List<NewspaperSummary.Lane> lanes, boolean cover) {
+        List<Stop> phones = new ArrayList<>();
+        int active = -1;
+        for (NewspaperSummary.Lane lane : lanes) {
+            if (PaneKeys.pc(lane.pane)) continue;
+            Stop stop = fromLane(Kind.PHONE_MODEL, lane);
+            if (active < 0 && stop.frameState == FrameStatePolicy.State.ANSWERING) {
+                active = phones.size();
+            }
+            phones.add(stop);
+        }
+        if (cover && active > 0) phones.add(0, phones.remove(active));
+        return phones;
+    }
 
     static List<Stop> full(Stop mac, String phoneName, List<Stop> phones,
                            boolean connected, String pairingCode, boolean pairing,

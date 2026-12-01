@@ -33,7 +33,6 @@ public class TextView extends View {
     public void setMinimumWidth(int width) { minWidth = width; }
     public int getMinimumWidth() { return minWidth; }
     public void setFocusable(boolean focusable) {}
-    public void setClickable(boolean clickable) {}
     public int getCurrentTextColor() { return textColor; }
     public void setTextColor(int color) { textColor = color; }
     public Drawable getBackground() { return background; }
