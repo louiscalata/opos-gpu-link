@@ -53,10 +53,6 @@ final class LaneFrameStroke {
             return new LaneFrameStroke(Kind.ACTIVE, UiPalette.WHITE,
                     ACTIVE_WIDTH_DP, true, false, unit(phase), unit(fill));
         }
-        if (UiPalette.tone(state) == UiPalette.Tone.PAUSED) {
-            return new LaneFrameStroke(Kind.ACTIVE, UiPalette.WHITE,
-                    ACTIVE_WIDTH_DP, true, false, unit(phase), unit(fill));
-        }
         if (WorkingIndicator.working(state)) {
             return new LaneFrameStroke(Kind.ACTIVE, UiPalette.WHITE,
                     ACTIVE_WIDTH_DP, false, !reducedMotion, reducedMotion ? 0f : unit(phase),
