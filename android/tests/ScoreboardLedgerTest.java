@@ -33,28 +33,17 @@ public final class ScoreboardLedgerTest {
                 lane("Phone", "Done", 10L, 2, "phone"),
                 lane("MacBook", "Queued", null, 0, "gpu")))));
 
-        ScoreboardLedger.DisplayRows cover = ScoreboardLedger.display(rows, true, 1.5f);
+        ScoreboardLedger.DisplayRows cover = ScoreboardLedger.display(rows, true);
         equal(rows, cover.rows);
         equal("0.6s", cover.rows.get(0).elapsedText());
         equal("—", cover.rows.get(5).elapsedText());
         equal("", cover.footer);
-        equal(ScoreboardLedger.RowLayout.INLINE,
-                ScoreboardLedger.rowLayout(cover, 220, 120, 30, 30, 8));
-        equal(ScoreboardLedger.RowLayout.TIME_ONLY,
-                ScoreboardLedger.rowLayout(cover, 150, 120, 30, 30, 8));
-
-        ScoreboardLedger.DisplayRows inner = ScoreboardLedger.display(rows, false, 1f);
-        ScoreboardLedger.DisplayRows large = ScoreboardLedger.display(rows, false, 1.5f);
-        equal(ScoreboardLedger.RowLayout.STACKED,
-                ScoreboardLedger.rowLayout(large, 300, 120, 30, 30, 8));
-        equal(ScoreboardLedger.RowLayout.STACKED,
-                ScoreboardLedger.rowLayout(inner, 150, 120, 30, 30, 8));
+        ScoreboardLedger.DisplayRows inner = ScoreboardLedger.display(rows, false);
         List<String> expectedTargets = Arrays.asList("gpu", "m2", "phone", "m1", "m3", "g1");
         equal(expectedTargets.size(), inner.rows.size());
-        equal(expectedTargets.size(), large.rows.size());
         for (int i = 0; i < expectedTargets.size(); i++) {
             equal(expectedTargets.get(i), inner.jumpTarget(i));
-            equal(expectedTargets.get(i), large.jumpTarget(i));
+            equal(expectedTargets.get(i), cover.jumpTarget(i));
         }
         equal("AceInstruct 1.5B, phone, working, 247 words",
                 rows.get(2).accessibilityLabel);

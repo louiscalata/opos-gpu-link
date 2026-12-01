@@ -4,6 +4,9 @@ import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,7 +35,9 @@ final class ScoreboardView extends ViewGroup {
     private float rowHeightPx;
     private float[] rowTops = new float[0];
     private float[] rowHeights = new float[0];
-    private ScoreboardLedger.RowLayout[] rowLayouts = new ScoreboardLedger.RowLayout[0];
+    private StaticLayout[] names = new StaticLayout[0];
+    private StaticLayout[] details = new StaticLayout[0];
+    private StaticLayout waitingLayout;
     private boolean phoneLaneQueued;
     private final String phoneQueueLabel;
     private java.util.function.Predicate<String> retriedLane = pane -> false;
@@ -111,29 +116,34 @@ final class ScoreboardView extends ViewGroup {
         boolean waitingLine = phoneLaneQueued && rows > 0;
         float width = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
         float gap = 8f * density;
-        float contentWidth = width - 2 * gap - textSizePx;
-        paint.setTextSize(textSizePx);
+        int contentWidth = Math.max(1, (int) (width - 2 * gap - textSizePx));
         rowTops = new float[rows];
         rowHeights = new float[rows];
-        rowLayouts = new ScoreboardLedger.RowLayout[rows];
+        names = new StaticLayout[rows];
+        details = new StaticLayout[rows];
+        waitingLayout = waitingLine
+                ? textLayout(phoneQueueLabel, serif, textSizePx, Math.max(1, (int) width)) : null;
         float top = getPaddingTop();
         for (int i = 0; i < rows; i++) {
             ScoreboardLedger.Row row = displayRows.rows.get(i);
-            paint.setTypeface(serif);
-            float nameWidth = paint.measureText(row.model);
-            paint.setTypeface(mono);
-            rowLayouts[i] = ScoreboardLedger.rowLayout(displayRows, contentWidth, nameWidth,
-                    paint.measureText(row.elapsedText()), paint.measureText(Integer.toString(row.words)), gap);
+            names[i] = textLayout(row.model, serif, textSizePx, contentWidth);
+            String metadata = row.where;
+            if (row.elapsedMs != null || row.words > 0) {
+                String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
+                        row.words, row.words);
+                metadata = getContext().getString(R.string.answer_comparison_byline,
+                        row.where, row.elapsedText(), words);
+            }
+            details[i] = textLayout(metadata, mono, textSizePx, contentWidth);
             rowTops[i] = top;
-            rowHeights[i] = rowLayouts[i] == ScoreboardLedger.RowLayout.STACKED
-                    ? Math.max(rowHeightPx, textSizePx * 3.4f) : rowHeightPx;
+            rowHeights[i] = Math.max(rowHeightPx, names[i].getHeight() + details[i].getHeight() + 2 * gap);
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(Math.max(0, (int) width),
                     MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(
                     Math.round(top + rowHeights[i]) - Math.round(top), MeasureSpec.EXACTLY));
             top += rowHeights[i];
         }
         float height = top + getPaddingBottom() + (footer ? rowHeightPx : 0)
-                + (waitingLine ? rowHeightPx : 0);
+                + (waitingLayout == null ? 0 : waitingLayout.getHeight() + 2 * gap);
         setMeasuredDimension(resolveSize(getSuggestedMinimumWidth(), widthMeasureSpec),
                 resolveSize((int) Math.ceil(height), heightMeasureSpec));
     }
@@ -165,27 +175,11 @@ final class ScoreboardView extends ViewGroup {
             float top = rowTops[i];
             float height = rowHeights[i];
             drawRowFrame(canvas, row, left, right, top, height, density);
-            float gap = 8f * density;
-            float start = left + gap;
-            float end = right - gap - textSizePx;
-            boolean stacked = rowLayouts[i] == ScoreboardLedger.RowLayout.STACKED;
-            String time = row.elapsedText();
-            String words = Integer.toString(row.words);
-            paint.setTypeface(mono);
-            float wordsWidth = rowLayouts[i] == ScoreboardLedger.RowLayout.TIME_ONLY
-                    ? 0 : paint.measureText(words);
-            float timeX = end - paint.measureText(time) - (wordsWidth > 0 ? wordsWidth + gap : 0);
-            float center = top + height / 2f;
-            float offset = (paint.descent() + paint.ascent()) / 2f;
-            float metricsY = center - offset + (stacked ? textSizePx * .7f : 0);
-            paint.setColor(row.state == ScoreboardLedger.State.DONE ? FrameStateDrawable.WHITE : ink);
-            canvas.drawText(time, timeX, metricsY, paint);
-            if (wordsWidth > 0) canvas.drawText(words, end - wordsWidth, metricsY, paint);
-            paint.setTypeface(serif);
-            offset = (paint.descent() + paint.ascent()) / 2f;
-            float nameY = center - offset - (stacked ? textSizePx * .7f : 0);
-            canvas.drawText(ellipsize(row.model, (stacked ? end : timeX - gap) - start),
-                    start, nameY, paint);
+            float start = left + 8f * density;
+            float textTop = top + (height - names[i].getHeight() - details[i].getHeight()) / 2f;
+            int color = row.state == ScoreboardLedger.State.DONE ? FrameStateDrawable.WHITE : ink;
+            drawTextLayout(canvas, names[i], start, textTop, color);
+            drawTextLayout(canvas, details[i], start, textTop + names[i].getHeight(), color);
             footerTop = top + height;
         }
         float y = footerTop + baseline - getPaddingTop();
@@ -194,12 +188,27 @@ final class ScoreboardView extends ViewGroup {
             canvas.drawText(ellipsize(displayRows.footer, right - left), left, y, paint);
             drawRule(canvas, left, right, footerTop + rowHeightPx, density);
         }
-        if (phoneLaneQueued && !displayRows.rows.isEmpty()) {
-            paint.setColor(ink);
-            paint.setTypeface(serif);
-            canvas.drawText(ellipsize(phoneQueueLabel, right - left), left,
-                    y + (displayRows.footer.isEmpty() ? 0 : rowHeightPx), paint);
+        if (waitingLayout != null) {
+            float waitingTop = footerTop + (displayRows.footer.isEmpty() ? 0 : rowHeightPx);
+            drawTextLayout(canvas, waitingLayout, left, waitingTop + 8f * density, ink);
         }
+    }
+
+    private static StaticLayout textLayout(CharSequence text, Typeface face, float size, int width) {
+        TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTypeface(face);
+        paint.setTextSize(size);
+        return StaticLayout.Builder.obtain(text, 0, text.length(), paint, width)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .build();
+    }
+
+    private static void drawTextLayout(Canvas canvas, StaticLayout text, float x, float y, int color) {
+        text.getPaint().setColor(color);
+        int save = canvas.save();
+        canvas.translate(x, y);
+        text.draw(canvas);
+        canvas.restoreToCount(save);
     }
 
     private void drawRowFrame(Canvas canvas, ScoreboardLedger.Row row,

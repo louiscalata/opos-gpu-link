@@ -2116,11 +2116,8 @@ public final class MainActivity extends Activity {
         if (lanes == null) lanes = Collections.emptyList();
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
         frontScoreboardRows = rows;
-        float fontScale = getResources().getConfiguration().fontScale;
-        if (frontScoreboard != null) {
-            frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode, fontScale));
-            frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
-        }
+        frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode));
+        frontScoreboard.setPhoneLaneQueued(ScoreboardLedger.phoneLaneQueued(rows));
         boolean singleAnswer = foldFrontPage();
         String visibleLane = readingLane;
         if (singleAnswer) {

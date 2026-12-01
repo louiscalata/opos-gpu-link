@@ -47,14 +47,10 @@ final class ScoreboardLedger {
 
     static final class DisplayRows {
         final List<Row> rows;
-        final boolean compact;
-        final boolean stackMetrics;
         final String footer;
 
-        private DisplayRows(List<Row> rows, boolean compact, boolean stackMetrics, String footer) {
+        private DisplayRows(List<Row> rows, String footer) {
             this.rows = Collections.unmodifiableList(new ArrayList<>(rows));
-            this.compact = compact;
-            this.stackMetrics = stackMetrics;
             this.footer = footer;
         }
 
@@ -83,18 +79,8 @@ final class ScoreboardLedger {
         return rows;
     }
 
-    static DisplayRows display(List<Row> rows, boolean cover, float fontScale) {
-        return new DisplayRows(rows, cover, !cover && fontScale >= 1.5f,
-                cover ? "" : footer(rows));
-    }
-
-    enum RowLayout { INLINE, TIME_ONLY, STACKED }
-
-    static RowLayout rowLayout(DisplayRows display, float width, float name,
-                               float time, float words, float gap) {
-        boolean fits = name + time + words + 2 * gap <= width;
-        if (display.compact) return fits ? RowLayout.INLINE : RowLayout.TIME_ONLY;
-        return display.stackMetrics || !fits ? RowLayout.STACKED : RowLayout.INLINE;
+    static DisplayRows display(List<Row> rows, boolean cover) {
+        return new DisplayRows(rows, cover ? "" : footer(rows));
     }
 
     static String footer(List<Row> rows) {
