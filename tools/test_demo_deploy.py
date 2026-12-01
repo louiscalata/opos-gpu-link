@@ -40,6 +40,8 @@ class DemoDeployDryRunTests(unittest.TestCase):
         self.assertIn("--python \"$python\" --port \"$port\" --serial \"$agent_serial\" --adb \"$agent_adb\" --model-path \"$agent_model\" --log-dir \"$agent_log_dir\" install", output)
 
 
+@unittest.skipUnless(os.path.exists("/bin/zsh"),
+                     "the host deploy script runs under zsh; /bin/zsh is not installed here")
 class DemoDeployHostScriptTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="demo deploy ")
