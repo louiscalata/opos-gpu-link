@@ -6,7 +6,7 @@ final class NotesSwipePolicy {
 
     private NotesSwipePolicy() {}
 
-    static boolean shouldDelete(float startX, float endX, float thresholdPx) {
-        return startX >= 0f && startX - endX > thresholdPx;
+    static boolean shouldDelete(float startX, float endX, float deltaY, float thresholdPx) {
+        return startX >= 0f && startX - endX > Math.max(thresholdPx, Math.abs(deltaY));
     }
 }

@@ -2528,16 +2528,8 @@ public final class MainActivity extends Activity {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(12), dp(8), dp(12), dp(8));
                 row.setMinimumHeight(dp(72));
-                row.setBackground(panelDrawable(palette.stroke()));
                 row.setFocusable(true);
                 row.setClickable(true);
-                row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                    @Override public void onInitializeAccessibilityNodeInfo(View host,
-                            AccessibilityNodeInfo info) {
-                        super.onInitializeAccessibilityNodeInfo(host, info);
-                        info.setClassName(Button.class.getName());
-                    }
-                });
                 row.setContentDescription(getString(R.string.notes_open_note,
                         index + 1, noteRowLabel(note)));
                 row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -2571,27 +2563,38 @@ public final class MainActivity extends Activity {
                 typography.tabular(date);
                 row.addView(date);
                 row.setOnClickListener(view -> openNote(note));
-                row.setOnLongClickListener(view -> { queueNoteDelete(note); return true; });
-                float[] swipeStartX = {-1f};
+                float[] swipeStart = new float[2];
                 row.setOnTouchListener((view, event) -> {
                     if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        swipeStartX[0] = event.getRawX();
+                        swipeStart[0] = event.getRawX();
+                        swipeStart[1] = event.getRawY();
                         return false;
                     }
                     if (event.getActionMasked() == MotionEvent.ACTION_UP
-                            && swipeStartX[0] >= 0f
-                            && NotesSwipePolicy.shouldDelete(swipeStartX[0], event.getRawX(),
-                                    dp(NotesSwipePolicy.THRESHOLD_DP))) {
+                            && NotesSwipePolicy.shouldDelete(swipeStart[0], event.getRawX(),
+                                    event.getRawY() - swipeStart[1],
+                                    Math.max(dp(NotesSwipePolicy.THRESHOLD_DP),
+                                            row.getWidth() / 2f))) {
                         queueNoteDelete(note);
-                        swipeStartX[0] = -1f;
+                        swipeStart[0] = -1f;
                         return true;
                     }
-                    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) swipeStartX[0] = -1f;
+                    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) swipeStart[0] = -1f;
                     return false;
                 });
                 noteRows.put(note.id, row);
                 noteRowLabels.put(note.id, new TextView[]{title, preview});
-                notebookList.addView(row, touchParams());
+                LinearLayout card = new LinearLayout(this);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setBackground(panelDrawable(palette.stroke()));
+                card.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
+                Button delete = outlineButton(getString(R.string.notes_row_delete));
+                typography.body(delete, typography.bodySp());
+                delete.setContentDescription(getString(R.string.notes_row_delete_description,
+                        noteTitle(note)));
+                delete.setOnClickListener(view -> queueNoteDelete(note));
+                card.addView(delete, new LinearLayout.LayoutParams(-2, -2));
+                notebookList.addView(card, touchParams());
             }
             if (!activeNoteId.isEmpty()) {
                 for (NotebookStore.Note note : rows) {
@@ -2668,7 +2671,7 @@ public final class MainActivity extends Activity {
                 if (tick.index < 0 || tick.index >= rows.size()) return;
                 NotebookStore.Note target = rows.get(tick.index);
                 View row = noteRows.get(target.id);
-                if (row != null) notebookRowsScroll.smoothScrollTo(0, row.getTop());
+                if (row != null) notebookRowsScroll.smoothScrollTo(0, ((View) row.getParent()).getTop());
             });
             notebookTimelineTicks.addView(date, touchParams());
         }
