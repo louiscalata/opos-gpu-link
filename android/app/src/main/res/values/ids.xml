@@ -6,4 +6,25 @@
     <item name="timing_row_on_focus" type="id" />
     <item name="keeps_color" type="id" />
     <item name="model_toggle_selected" type="id" />
+    <item name="notes_timeline" type="id" />
+    <item name="notes_notebook_picker" type="id" />
+    <item name="notes_note_first" type="id" />
+    <item name="notes_new_note" type="id" />
+    <item name="notes_new_notebook" type="id" />
+    <item name="notes_tab" type="id" />
+    <item name="notes_rewrite" type="id" />
+    <item name="notes_rewrite_tidy" type="id" />
+    <item name="notes_rewrite_shorten" type="id" />
+    <item name="notes_rewrite_prose" type="id" />
+    <item name="notes_rewrite_structured" type="id" />
+    <item name="notes_rewrite_run" type="id" />
+    <item name="notes_rewrite_preview" type="id" />
+    <item name="notes_rewrite_error" type="id" />
+    <item name="notes_editor" type="id" />
+    <item name="notes_rewrite_cancel" type="id" />
+    <item name="notes_rewrite_accept" type="id" />
+    <item name="notes_rewrite_discard" type="id" />
+    <item name="notes_page" type="id" />
+    <item name="notes_page_back" type="id" />
+    <item name="notes_undo_delete" type="id" />
 </resources>

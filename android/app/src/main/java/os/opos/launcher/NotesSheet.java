@@ -148,6 +148,57 @@ final class NotesSheet {
         return Math.max(collapsed, available);
     }
 
+    /** Cover Notes uses the measured host height and leaves its Summary row out of the sheet. */
+    static int coverAvailablePx(int hostPx, int topInsetPx, int bottomInsetPx,
+                                int measuredSummaryPx, boolean notesOpen) {
+        int usable = Math.max(0, hostPx - Math.max(0, topInsetPx) - Math.max(0, bottomInsetPx));
+        return Math.max(0, usable - (notesOpen ? 0 : Math.max(0, measuredSummaryPx)));
+    }
+
+    /** Keep the timeline touchable while collapsing its date labels to one measured row. */
+    static int coverTimelineHeightPx(int measuredPx, int touchFloorPx) {
+        return Math.max(Math.max(0, measuredPx), Math.max(0, touchFloorPx));
+    }
+
+    /** Keep the first date visible when the cover timeline has room for only one short label. */
+    static String compactTimelineLabel(String dateLabel) {
+        return dateLabel == null || dateLabel.isEmpty() ? "Timeline" : dateLabel;
+    }
+
+    /** Reserve the right side for the Notes tab, leaving a readable ellipsized masthead. */
+    static int coverMastheadMaxWidthPx(int screenWidthPx, int tabWidthPx, int sideMarginPx) {
+        return Math.max(0, screenWidthPx - Math.max(0, tabWidthPx) - 2 * Math.max(0, sideMarginPx));
+    }
+
+    /** The list scrolls inside one third of the measured room left after cover controls. */
+    static int coverListHeightPx(int availableBodyPx, int measuredChromePx,
+                                 int measuredRowsPx, int measuredRowPx) {
+        int remaining = Math.max(0, availableBodyPx - Math.max(0, measuredChromePx));
+        int budget = Math.max(Math.max(0, measuredRowPx), remaining / 3);
+        return Math.min(Math.max(0, measuredRowsPx), Math.min(remaining, budget));
+    }
+
+    /** Inner sheet height needed for measured controls, three note rows, and editor lines. */
+    static int innerOpenHeightPx(int availablePx, int collapsedPx, int measuredChromePx,
+                                 int measuredRowPx, int measuredEditorLinePx, int lineCount) {
+        int rows = Math.max(0, measuredRowPx) * 3;
+        int editor = Math.max(0, measuredEditorLinePx) * Math.max(8, lineCount);
+        return Math.min(Math.max(collapsedPx, availablePx),
+                Math.max(collapsedPx, measuredChromePx + rows + editor));
+    }
+
+    /** Inner note rows stay within three measured rows and scroll when more notes exist. */
+    static int innerListHeightPx(int availableBodyPx, int measuredChromePx,
+                                 int measuredRowsPx, int measuredRowPx) {
+        int remaining = Math.max(0, availableBodyPx - Math.max(0, measuredChromePx));
+        int cap = Math.max(0, measuredRowPx) * 3;
+        return Math.min(Math.max(0, measuredRowsPx), Math.min(remaining, cap));
+    }
+
+    static boolean openFullHeight(State state) {
+        return state != State.COLLAPSED;
+    }
+
     /**
      * The Summary / Notes dock steps aside (INVISIBLE: not drawn, no touches, not read by
      * TalkBack; its reserve stays, so the page does not jump) while words are being typed

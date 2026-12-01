@@ -108,6 +108,28 @@ public final class NotesSheetTest {
         // (b) The cover screen has the same dock (so the same rule applies there too).
         check(NotesSheet.available(true));
         check(NotesSheet.available(false));
+        // Cover choices use measured host, inset, and Summary heights. Opening removes the
+        // measured Summary reserve and retains the tab's measured touch floor.
+        equal(488, NotesSheet.coverAvailablePx(720, 50, 70, 112, false));
+        equal(600, NotesSheet.coverAvailablePx(720, 50, 70, 112, true));
+        equal(48, NotesSheet.coverTimelineHeightPx(36, 48));
+        equal(72, NotesSheet.coverTimelineHeightPx(72, 48));
+        equal("30 NOV", NotesSheet.compactTimelineLabel("30 NOV"));
+        equal("Timeline", NotesSheet.compactTimelineLabel(""));
+        equal(300, NotesSheet.coverMastheadMaxWidthPx(374, 50, 12));
+        equal(0, NotesSheet.coverMastheadMaxWidthPx(20, 50, 12));
+        equal(100, NotesSheet.coverListHeightPx(600, 300, 400, 80));
+        equal(80, NotesSheet.coverListHeightPx(600, 300, 80, 80));
+        equal(0, NotesSheet.coverListHeightPx(200, 300, 80, 48));
+        equal(592, NotesSheet.innerOpenHeightPx(1000, 48, 240, 64, 20, 8));
+        equal(500, NotesSheet.innerOpenHeightPx(500, 48, 240, 64, 20, 8));
+        equal(192, NotesSheet.innerListHeightPx(400, 200, 500, 64));
+        equal(100, NotesSheet.innerListHeightPx(400, 200, 100, 64));
+        check(CoverScreenPolicy.hideSummaryForOpenNotes(NotesSheet.State.FULL));
+        check(!CoverScreenPolicy.hideSummaryForOpenNotes(NotesSheet.State.COLLAPSED));
+        check(!CoverScreenPolicy.hideSummaryForNotes(false, NotesSheet.State.FULL));
+        check(NotesSheet.openFullHeight(NotesSheet.State.HALF));
+        check(!NotesSheet.openFullHeight(NotesSheet.State.COLLAPSED));
         System.out.println("NotesSheetTest: OK");
     }
 
