@@ -412,6 +412,8 @@ public final class MainActivity extends Activity {
     private final NoteIdGenerator noteIds = new NoteIdGenerator();
     private final Map<String, NotebookStore.Note> noteCache = new HashMap<>();
     private final ExecutorService notePersistence = Executors.newSingleThreadExecutor();
+    // Tags debounced note saves so a flush can cancel every pending one.
+    private final Object noteSaveToken = new Object();
     private final NoteSaveQueue<NoteSave> noteSaveQueue = createNoteSaveQueue();
     private final Map<String, TextView[]> noteRowLabels = new HashMap<>();
     private long noteSaveRevision;
@@ -421,7 +423,7 @@ public final class MainActivity extends Activity {
             if (activeNoteId == null || activeNoteId.isEmpty()) return;
             NotebookStore.Note note = noteCache.get(activeNoteId);
             if (note != null) persistNote(new NoteSave(note, noteSaveRevision, false));
-        }, delay));
+        }, noteSaveToken, delay));
     }
     private boolean legacyMigrationComplete;
     private LinearLayout modelRows;
@@ -3285,6 +3287,8 @@ public final class MainActivity extends Activity {
 
     private void persistNote(NoteSave save) {
         if (save.revision != noteSaveRevision) return;
+        // onDestroy flushes the latest note before shutting the executor down; later saves are stale.
+        if (notePersistence.isShutdown()) return;
         notePersistence.execute(() -> {
             try {
                 notebookStore.upsert(save.note);
@@ -3306,6 +3310,7 @@ public final class MainActivity extends Activity {
         if (activeNoteId == null || activeNoteId.isEmpty() || notes == null) return;
         saveActiveNote(notes.getText().toString(), true);
         handler.removeCallbacks(noteSaveFlush);
+        handler.removeCallbacksAndMessages(noteSaveToken);
         persistNote(new NoteSave(noteCache.get(activeNoteId), noteSaveRevision, true));
     }
 
