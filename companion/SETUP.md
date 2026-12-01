@@ -139,3 +139,55 @@ LM Studio's just-in-time loading keeps only one auto-loaded model at a time. If 
 ## Answer checks and recovery
 
 See [Streamed answer checks](README.md#streamed-answer-checks) and [Model recovery and validation](README.md#model-recovery-and-validation) in the companion guide.
+
+## MLX on Apple silicon
+
+The managed launcher defaults to llama.cpp. To use MLX, supply a local directory
+with MLX weights, tokenizer and config, and a native arm64 Python environment
+with [mlx-lm 0.32.2](https://github.com/ml-explore/mlx-lm/releases/tag/v0.32.2).
+From the deployment's `companion/` directory, set up the environment at its
+final path and test startup without a phone.
+
+```sh
+python3 -m venv runtime/mlx-venv
+runtime/mlx-venv/bin/python -m pip install 'mlx-lm==0.32.2'
+python3 gpu_link_autosetup.py --backend mlx \
+  --mlx-python "$PWD/runtime/mlx-venv/bin/python" \
+  --mlx-model /absolute/path/to/mlx-model --no-phone --offline
+```
+
+The server binds to loopback on a free port and uses the supplied directory
+offline. It serves one model and exposes no slot or prompt-cache controls to the
+companion. The llama.cpp GGUF catalog, fallback swaps and perplexity judge
+apply to the llama.cpp backend.
+
+Remove `--no-phone` to link a phone. For startup at login, use the same
+`--backend mlx --mlx-python … --mlx-model …` options with
+`gpu_link_login_agent.py install`. Use `print` in place of `install` to
+inspect the LaunchAgent first.
+
+For offline deployments, prepare a wheelhouse on an Apple silicon build
+computer with the same Python version. Carry `runtime/mlx-wheelhouse/` forward
+with the rest of `companion/runtime/`, alongside the llama.cpp runtime.
+Recreate the venv at its final path in each tree so scripts and interpreter
+links resolve there. Keep the MLX model directory at a stable path outside the
+deployment tree or stage it separately.
+
+```sh
+# Prepare the wheelhouse with network access.
+runtime/mlx-venv/bin/python -m pip download \
+  --only-binary=:all: --dest runtime/mlx-wheelhouse 'mlx-lm==0.32.2'
+
+# In the new deployment, before starting its companion.
+python3 -m venv --clear runtime/mlx-venv
+runtime/mlx-venv/bin/python -m pip install --no-index \
+  --find-links runtime/mlx-wheelhouse 'mlx-lm==0.32.2'
+```
+
+Run the real-server smoke test with the venv's Python from `companion/`.
+Set `OPOS_GPU_LINK_MLX_SMOKE_MODEL` to the local model directory to verify a
+streamed completion as well as startup and health.
+
+```sh
+runtime/mlx-venv/bin/python -m unittest test_gpu_link_backend.MlxSmoke -v
+```

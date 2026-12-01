@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import time
 from abc import ABC, abstractmethod
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,6 +42,22 @@ class ModelBackend(ABC):
               alias="opos-gpu-link", ctx=8192, profile=None, device=None):
         """Start an owned server and return its process handle."""
 
+    uses_gguf_catalog = False
+
+    @staticmethod
+    def spawn(command, port, env, log_dir, alias, log_prefix):
+        from gpu_link_autosetup import LAUNCH_FORBIDDEN, LaunchedServer, server_session_options
+
+        if port in LAUNCH_FORBIDDEN:
+            raise ValueError("Refusing a protected launch port")
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / f"{log_prefix}-{port}.log"
+        options = {"creationflags": 0x08000000} if os.name == "nt" else server_session_options()
+        options["cwd"] = os.getcwd()
+        with log_path.open("wb") as log:
+            process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env, **options)
+        return LaunchedServer(process, port, log_path, alias), options
+
     @abstractmethod
     def answers(self, get):
         """Check whether an endpoint replies to a bounded readiness probe."""
@@ -56,7 +72,10 @@ class ModelBackend(ABC):
 
     @staticmethod
     def stop(server, quiet=False):
-        server.stop(quiet=quiet)
+        if quiet:
+            server.stop(quiet=True)
+        else:
+            server.stop()
 
     @abstractmethod
     def packaging_manifest(self, system, machine):
@@ -155,6 +174,7 @@ class LlamaCppBackend(ModelBackend):
     key_file_flag = "--api-key-file"
     health_path = "/health"
     capabilities = BackendCapabilities(prompt_cache=True, slots=False)
+    uses_gguf_catalog = True
 
     def answers(self, get):
         return any(200 <= status < 300 for status, _ in get((self.health_path,), 1024))
@@ -233,38 +253,112 @@ class LlamaCppBackend(ModelBackend):
 
     def start(self, binary, model_path, port, env, log_dir: Path, backend, key_file, alias="opos-gpu-link", ctx=8192,
                             profile=None, device=None):
-        from gpu_link_autosetup import LAUNCH_FORBIDDEN, LaunchedServer, server_session_options
+        from gpu_link_autosetup import LAUNCH_FORBIDDEN
 
         if port in LAUNCH_FORBIDDEN:
             raise ValueError("Refusing a protected launch port")
-        log_dir.mkdir(parents=True, exist_ok=True)
-        log_path = log_dir / f"llama-server-{port}.log"
-        cmd = self.command(binary, model_path, port, key_file, alias, backend, ctx, profile, device)
+        command = self.command(binary, model_path, port, key_file, alias, backend, ctx, profile, device)
         model_size = Path(model_path).stat().st_size
-        log = log_path.open("wb")
-        kwargs = {"creationflags": 0x08000000} if os.name == "nt" else server_session_options()
-        kwargs["cwd"] = os.getcwd()
-        try:
-            process = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, **kwargs)
-        finally:
-            log.close()
-        server = LaunchedServer(process, port, log_path, alias)
-        server.launch = {"argv": tuple(cmd), "env": dict(env), "log_path": log_path,
+        server, kwargs = self.spawn(command, port, env, log_dir, alias, self.executable_name)
+        process, log_path = server.process, server.log_path
+        server.launch = {"argv": tuple(command), "env": dict(env), "log_path": log_path,
                          "model_path": Path(model_path), "size": model_size,
                          "alias": alias, "port": port, "options": kwargs, "process": process, "pid": process.pid,
                          "backend": backend, "profile": profile, "device": device, "ctx": ctx}
         return server
 
 
+class MlxBackend(ModelBackend):
+    name = "mlx"
+    default_model = "default_model"
+    health_path = "/v1/models"
+    capabilities = BackendCapabilities(prompt_cache=False, slots=False)
+
+    @staticmethod
+    def packaging_manifest(system, machine):
+        return PackagingManifest("mlx-venv", version="0.32.2")
+
+    @staticmethod
+    def models_reply(status, data):
+        if status != 200 or len(data) > MODEL_REPLY_CAP:
+            return None
+        try:
+            listing = json.loads(data)
+        except (ValueError, RecursionError):
+            return None
+        if isinstance(listing, dict) and isinstance(listing.get("data"), list):
+            return listing["data"]
+        return None
+
+    def answers(self, get):
+        with closing(get((self.health_path,), MODEL_REPLY_CAP)) as replies:
+            return any(self.models_reply(status, body) is not None for status, body in replies)
+
+    def identifies(self, get, route, model, notes):
+        with closing(get((route,), MODEL_REPLY_CAP)) as replies:
+            entries = self.models_reply(*next(replies, (0, b"")))
+        return entries is not None and any(isinstance(entry, dict) and entry.get("id") == model
+                                           for entry in entries)
+
+    def check_health(self, connection, *, read=False):
+        connection.request("GET", self.health_path)
+        response = connection.getresponse()
+        return self.models_reply(response.status, response.read(MODEL_REPLY_CAP + 1)) is not None
+
+    def chat_payload(self, body):
+        payload = dict(body)
+        if "repeat_penalty" in payload:
+            payload["repetition_penalty"] = payload.pop("repeat_penalty")
+        if payload.pop("reasoning_effort", None) == "none":
+            payload["chat_template_kwargs"] = {**(payload.get("chat_template_kwargs") or {}), "enable_thinking": False}
+        for option in ("cache_prompt", "id_slot"):
+            payload.pop(option, None)
+        if payload.get("messages") and payload["messages"][-1]["role"] == "assistant":
+            payload["messages"] = [*payload["messages"], {
+                "role": "user", "content": "Continue the previous answer from where it stopped, without repeating it.",
+            }]
+        return payload
+
+    def start(self, binary, model_path, port, env, log_dir, backend, key_file,
+              alias=default_model, ctx=8192, profile=None, device=None):
+        model_path = Path(model_path).resolve()
+        if not model_path.is_dir():
+            raise ValueError("--mlx-model must name a local model directory")
+        if not Path(binary).is_file() or not os.access(binary, os.X_OK):
+            raise ValueError("--mlx-python must name an executable Python interpreter")
+        command = [str(binary), "-m", "mlx_lm.server", "--model", str(model_path),
+                   "--host", "127.0.0.1", "--port", str(port)]
+        # /v1/models scans the Hugging Face hub cache before listing the local model.
+        hub_cache = log_dir.resolve() / "mlx-hub"
+        hub_cache.mkdir(parents=True, exist_ok=True)
+        env = dict(env, HF_HUB_CACHE=str(hub_cache), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+        model_size = sum(file.stat().st_size for file in model_path.glob("*.safetensors"))
+        server, options = self.spawn(command, port, env, log_dir, alias, "mlx-server")
+        process = server.process
+        server.launch = {"argv": tuple(command), "env": env, "log_path": server.log_path,
+                         "model_path": model_path, "size": model_size, "alias": alias, "port": port,
+                         "options": options, "process": process, "pid": process.pid}
+        return server
+
+
 LLAMACPP = LlamaCppBackend()
+MLX = MlxBackend()
+BACKENDS = {backend.name: backend for backend in (LLAMACPP, MLX)}
 
 
 def add_backend_argument(parser):
-    def select(name):
-        if name == "mlx":
-            parser.error("MLX backend is not available in this build")
-        if name != LLAMACPP.name:
-            parser.error(f"unknown model backend: {name} (expected llamacpp)")
-        return name
+    parser.add_argument("--backend", default=LLAMACPP.name, choices=BACKENDS,
+                        help="model backend (default llamacpp)")
 
-    parser.add_argument("--backend", default=LLAMACPP.name, type=select, help="model backend (default llamacpp)")
+
+def add_mlx_arguments(parser):
+    parser.add_argument("--mlx-python", help="Python interpreter in the mlx-lm environment")
+    parser.add_argument("--mlx-model", help="local MLX model directory")
+
+
+def validate_mlx_arguments(parser, args):
+    if args.backend == MLX.name:
+        if not args.mlx_python or not args.mlx_model:
+            parser.error("--backend mlx requires --mlx-python and --mlx-model")
+    elif args.mlx_python or args.mlx_model:
+        parser.error("--mlx-python and --mlx-model require --backend mlx")
