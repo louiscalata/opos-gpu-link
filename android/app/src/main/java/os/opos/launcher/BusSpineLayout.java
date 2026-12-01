@@ -47,7 +47,8 @@ final class BusSpineLayout extends LinearLayout {
             String description = stop.contentDescription();
             if (!description.contentEquals(row.getContentDescription() == null
                     ? "" : row.getContentDescription())) row.setContentDescription(description);
-            row.setTextColor(ink);
+            row.setTextColor(stop.frameState == FrameStatePolicy.State.DONE
+                    ? FrameStateDrawable.WHITE : ink);
             int textSizeSp = cover ? compactSizeSp : bodySizeSp;
             row.setTextSize(textSizeSp);
             row.setMinHeight(dp(cover ? BusSpineModel.coverRowHeightDp(fontScale) : 64));

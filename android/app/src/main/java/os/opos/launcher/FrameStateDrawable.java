@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable;
 final class FrameStateDrawable extends Drawable {
     static final int WHITE = 0xffffffff;
     static final int GREEN = 0xff39b54a;
+    static final int DONE_FILL = 0xff23613e;
     static final int RED = 0xffd32f2f;
     static final int DIM_GRAY = 0xff666666;
 
@@ -96,6 +97,11 @@ final class FrameStateDrawable extends Drawable {
         top += inset;
         bottom -= inset;
         if (right <= left || bottom <= top) return;
+        if (frame.style == FrameStatePolicy.Style.GREEN) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(DONE_FILL);
+            canvas.drawRect(left, top, right, bottom, paint);
+        }
         paint.setPathEffect(frame.style == FrameStatePolicy.Style.DASHED ? pausedDash : null);
         paint.setColor(color(frame.style));
         paint.setAlpha(frame.animated ? currentAlpha : frame.alpha);
@@ -109,8 +115,10 @@ final class FrameStateDrawable extends Drawable {
         Mark mark = markBounds(left, top, right, bottom, strokeWidth, frame);
         if (mark != null) {
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xff333333);
-            canvas.drawRect(mark.left - 1f, mark.top - 1f, mark.right + 1f, mark.bottom + 1f, paint);
+            if (frame.style != FrameStatePolicy.Style.GREEN) {
+                paint.setColor(0xff333333);
+                canvas.drawRect(mark.left - 1f, mark.top - 1f, mark.right + 1f, mark.bottom + 1f, paint);
+            }
             paint.setColor(mark.color);
             paint.setTextSize(mark.height());
             canvas.drawText(mark.text, mark.left, mark.bottom, paint);

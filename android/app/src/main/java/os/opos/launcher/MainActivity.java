@@ -9396,6 +9396,14 @@ public final class MainActivity extends Activity {
             animator.start();
         }
         card.setContentDescription(strokeContentDescription(state, stroke.paused));
+        for (PaneViews pane : paneViews.values()) {
+            if (pane.card != card) continue;
+            boolean done = stroke.kind == LaneFrameStroke.Kind.DONE;
+            pane.heading.setTextColor(done ? Color.WHITE : themeColor(R.color.newspaper_ink));
+            pane.byline.setTextColor(done ? Color.WHITE : themeColor(R.color.newspaper_ink));
+            pane.answer.setTextColor(done ? Color.WHITE : themeColor(R.color.newspaper_ink));
+            break;
+        }
     }
 
     private String strokeContentDescription(CharSequence state, boolean paused) {
@@ -9458,6 +9466,11 @@ public final class MainActivity extends Activity {
             android.graphics.Rect rect = getBounds();
             bounds.set(width / 2f, width / 2f, rect.width() - width / 2f,
                     rect.height() - width / 2f);
+            if (kind == LaneFrameStroke.Kind.DONE) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(FrameStateDrawable.DONE_FILL);
+                canvas.drawRect(bounds, paint);
+            }
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(width);
             paint.setPathEffect(paused ? pausedDash : null);

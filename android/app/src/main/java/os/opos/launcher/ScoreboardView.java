@@ -173,7 +173,7 @@ final class ScoreboardView extends ViewGroup {
             float center = top + height / 2f;
             float offset = (paint.descent() + paint.ascent()) / 2f;
             float metricsY = center - offset + (stacked ? textSizePx * .7f : 0);
-            paint.setColor(ink);
+            paint.setColor(row.state == ScoreboardLedger.State.DONE ? FrameStateDrawable.WHITE : ink);
             canvas.drawText(time, timeX, metricsY, paint);
             if (wordsWidth > 0) canvas.drawText(words, end - wordsWidth, metricsY, paint);
             paint.setTypeface(serif);
