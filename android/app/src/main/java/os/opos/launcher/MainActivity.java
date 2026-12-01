@@ -1816,7 +1816,7 @@ public final class MainActivity extends Activity {
             if (!displayableFoldAnswer(pane)) return;
             if (coverMode) {
                 coverExcerptPane = pane;
-                updateCoverExcerpt();
+                expandArticle(pane);
             } else {
                 if (foldFrontPage() && !foldSplit()) {
                     readingLane = pane;
@@ -1830,7 +1830,7 @@ public final class MainActivity extends Activity {
             setupFoldLedger();
         } else {
             ViewGroup scoreParent = (ViewGroup) deviceBand.getParent();
-            int scoreIndex = scoreParent.indexOfChild(deviceBand) + 1;
+            int scoreIndex = scoreParent.indexOfChild(coverMode ? question : deviceBand) + 1;
             scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
@@ -2111,16 +2111,6 @@ public final class MainActivity extends Activity {
             }
         }
         if (coverMode) {
-            boolean hasAnswer = false;
-            for (ScoreboardLedger.Row row : rows) {
-                if (row.state == ScoreboardLedger.State.DONE
-                        || row.state == ScoreboardLedger.State.WORKING) {
-                    hasAnswer = true;
-                    break;
-                }
-            }
-            if (question != null) question.setVisibility(hasAnswer ? View.GONE : View.VISIBLE);
-            if (hasAnswer && !rows.isEmpty() && !foldRestored) coverExcerptPane = rows.get(0).pane;
             if (displayLayoutSlot == null || !displayLayoutSlot.showsBus()) {
                 frontScoreboard.post(this::fitCoverScoreboard);
             }
@@ -2136,7 +2126,7 @@ public final class MainActivity extends Activity {
                     && !"queued".equals(state) && !"waiting".equals(state)
                     && !"loading".equals(state);
             setVisibilityIfNeeded(article.card,
-                    active && (!singleAnswer || article.pane.equals(visibleLane))
+                    active && !coverMode && (!singleAnswer || article.pane.equals(visibleLane))
                             ? View.VISIBLE : View.GONE);
             if (row == null) continue;
             String line = row.model + " · " + row.where + " · " + row.elapsedText();
@@ -2157,7 +2147,6 @@ public final class MainActivity extends Activity {
             article.speed.setVisibility(View.GONE);
             article.workingRow.setVisibility(View.GONE);
         }
-        if (coverMode) updateCoverExcerpt();
         refreshBusSpine();
     }
 
@@ -2184,34 +2173,7 @@ public final class MainActivity extends Activity {
             if (frontScoreboard.getVisibility() != View.VISIBLE) return;
             frontScoreboard.setRows(ScoreboardLedger.display(frontScoreboardRows, true,
                     getResources().getConfiguration().fontScale));
-            updateCoverExcerpt();
-            if (!frontScoreboardRows.isEmpty()) {
-                resultsScroll.post(() -> {
-                    if (frontScoreboard.getVisibility() == View.VISIBLE) {
-                        resultsScroll.scrollTo(0, Math.max(0, frontScoreboard.getTop() - dp(24)));
-                    }
-                });
-            }
         });
-    }
-
-    private void updateCoverExcerpt() {
-        if (!coverMode || paneViews.isEmpty()) return;
-        PaneViews selected = paneViews.get(coverExcerptPane);
-        if (selected == null || !displayableFoldAnswer(selected.pane)) {
-            selected = null;
-            for (String pane : paneOrder) {
-                PaneViews candidate = paneViews.get(pane);
-                if (candidate != null && displayableFoldAnswer(candidate.pane)) {
-                    selected = candidate;
-                    coverExcerptPane = pane;
-                    break;
-                }
-            }
-        }
-        for (PaneViews article : paneViews.values()) {
-            article.card.setVisibility(article == selected ? View.VISIBLE : View.GONE);
-        }
     }
 
     /** Give the title, live state, and controls their own width on the inner screen. */
