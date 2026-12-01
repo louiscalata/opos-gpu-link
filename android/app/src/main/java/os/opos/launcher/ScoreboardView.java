@@ -34,9 +34,11 @@ final class ScoreboardView extends ViewGroup {
     private float textSizePx;
     private float rowHeightPx;
     private float[] rowTops = new float[0];
+    private float[] frameHeights = new float[0];
     private float[] rowHeights = new float[0];
     private StaticLayout[] names = new StaticLayout[0];
     private StaticLayout[] details = new StaticLayout[0];
+    private StaticLayout[] recovery = new StaticLayout[0];
     private StaticLayout waitingLayout;
     private StaticLayout fastestLayout;
     private StaticLayout longestLayout;
@@ -127,9 +129,11 @@ final class ScoreboardView extends ViewGroup {
         float gap = 8f * density;
         int contentWidth = Math.max(1, (int) (width - 2 * gap - textSizePx));
         rowTops = new float[rows];
+        frameHeights = new float[rows];
         rowHeights = new float[rows];
         names = new StaticLayout[rows];
         details = new StaticLayout[rows];
+        recovery = new StaticLayout[rows];
         waitingLayout = waitingLine
                 ? textLayout(phoneQueueLabel, serif, textSizePx, Math.max(1, (int) width)) : null;
         float top = getPaddingTop();
@@ -143,10 +147,15 @@ final class ScoreboardView extends ViewGroup {
                 metadata = getContext().getString(R.string.answer_comparison_byline,
                         row.where, row.elapsedText(), words);
             }
-            if (row.state == ScoreboardLedger.State.PAUSED) metadata += "\n" + pausePrompt.apply(row.pane);
-            details[i] = textLayout(metadata, mono, textSizePx, contentWidth);
+            details[i] = textLayout(metadata, mono, textSizePx * .9f, contentWidth);
             rowTops[i] = top;
-            rowHeights[i] = Math.max(rowHeightPx, names[i].getHeight() + details[i].getHeight() + 2 * gap);
+            frameHeights[i] = Math.max(rowHeightPx,
+                    names[i].getHeight() + details[i].getHeight() + 2 * gap);
+            rowHeights[i] = frameHeights[i];
+            if (row.state == ScoreboardLedger.State.PAUSED) {
+                recovery[i] = textLayout(pausePrompt.apply(row.pane), serif, textSizePx, contentWidth);
+                rowHeights[i] += recovery[i].getHeight() + 2 * gap;
+            }
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(Math.max(0, (int) width),
                     MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(
                     Math.round(top + rowHeights[i]) - Math.round(top), MeasureSpec.EXACTLY));
@@ -178,14 +187,17 @@ final class ScoreboardView extends ViewGroup {
         for (int i = 0; i < rowTops.length; i++) {
             ScoreboardLedger.Row row = displayRows.rows.get(i);
             float top = rowTops[i];
-            float height = rowHeights[i];
-            drawRowFrame(canvas, row, left, right, top, height, density);
+            float height = frameHeights[i];
+            drawRowFrame(canvas, row, left, right, top, height);
             float start = left + 8f * density;
             float textTop = top + (height - names[i].getHeight() - details[i].getHeight()) / 2f;
             int color = row.state == ScoreboardLedger.State.DONE ? FrameStateDrawable.WHITE : ink;
             drawTextLayout(canvas, names[i], start, textTop, color);
             drawTextLayout(canvas, details[i], start, textTop + names[i].getHeight(), color);
-            footerTop = top + height;
+            if (recovery[i] != null) {
+                drawTextLayout(canvas, recovery[i], start, top + height + 8f * density, ink);
+            }
+            footerTop = top + rowHeights[i];
         }
         float gap = 8f * density;
         if (fastestLayout != null) drawSummary(canvas, fastestLayout, left, footerTop, gap);
@@ -241,7 +253,7 @@ final class ScoreboardView extends ViewGroup {
     }
 
     private void drawRowFrame(Canvas canvas, ScoreboardLedger.Row row,
-                              float left, float right, float top, float height, float density) {
+                              float left, float right, float top, float height) {
         sharedFrame.setTextSize(textSizePx);
         sharedFrame.setRetried(retriedLane.test(row.pane));
         FrameStatePolicy.Frame frame = frameForRow.apply(row);
