@@ -17,6 +17,14 @@ public final class FormFactorLayoutPolicyTest {
             check(wide.rowBudget >= 1);
             check(wide.bodyTextSp >= 14);
         }
+        DeviceProfile rotated = DeviceProfile.identify(821, 1088, 2.25f,
+                DeviceProfile.Posture.UNKNOWN, "SM-F971U");
+        eq(FormFactorLayoutPolicy.Layout.TWO_PANE,
+                FormFactorLayoutPolicy.resolve(rotated, 821, 680, 1.5f).layout);
+        FormFactorLayoutPolicy.Result insetOuter = FormFactorLayoutPolicy.resolve(outer,
+                555, 640, 1.5f);
+        eq(640, insetOuter.availableHeightDp);
+        check(insetOuter.rowBudget >= 1 && insetOuter.rowBudget < 7);
         eq(13, FormFactorLayoutPolicy.resolve(outer, 555, 876, 0.8f).rowBudget);
         eq(7, FormFactorLayoutPolicy.resolve(outer, 555, 876, 1.5f).rowBudget);
         eq(FormFactorLayoutPolicy.Layout.COVER_LEDGER,

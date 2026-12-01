@@ -31,7 +31,7 @@ final class FormFactorLayoutPolicy {
         }
         float scale = Math.max(0.8f, Math.min(fontScale, 1.5f));
         int height = Math.max(0, heightDp);
-        if (profile.kind == DeviceProfile.Kind.FOLD8_INNER && widthDp >= 900) {
+        if (profile.kind == DeviceProfile.Kind.FOLD8_INNER) {
             int gutter = 32;
             int ledger = clamp(widthDp / 3, 300, 360);
             int rows = Math.max(1, (int) ((height - 220) / (52 * scale)));
@@ -47,6 +47,11 @@ final class FormFactorLayoutPolicy {
             int rows = Math.max(1, (int) ((height - 240) / (54 * scale)));
             return new Result(Layout.COVER_LEDGER, rows, Math.max(14, Math.round(16 * scale)),
                     Math.min(260, widthDp - 32), 0, height);
+        }
+        if (profile.kind == DeviceProfile.Kind.FLIP6_INNER) {
+            int rows = Math.max(1, (int) ((height - 260) / (56 * scale)));
+            return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
+                    Math.max(14, Math.round(16 * scale)), 0, 0, height);
         }
         if (widthDp >= 600) {
             int gutter = Math.max(24, Math.min(40, widthDp / 32));
