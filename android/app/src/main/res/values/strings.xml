@@ -326,6 +326,11 @@
     <string name="fold_status_temperature">%1$s · Phone %2$s</string>
     <string name="scoreboard_title">Scoreboard</string>
     <string name="scoreboard_phone_queue">Phone models answer one at a time.</string>
+    <string name="forget_saved_mac_title">Forget this MacBook?</string>
+    <string name="forget_saved_mac">Forget this MacBook</string>
+    <string name="forget_saved_pairing_title">Forget this computer?</string>
+    <string name="forget_saved_pairing">Forget this computer</string>
+    <string name="forget_pairing_message">%1$s\n\nThis removes the saved pairing. Any active GPU answer may pause. To use its GPU again, compare a new code and tap Allow.</string>
 </resources>
 
 

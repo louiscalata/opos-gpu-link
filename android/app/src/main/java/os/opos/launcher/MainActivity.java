@@ -9153,29 +9153,20 @@ public final class MainActivity extends Activity {
                 ((TextView) info.findViewById(R.id.info_pc_id)).getText().toString());
         if (label.isEmpty() || isBusy() || !info.isShowing()) return;
         setIfChanged(info.findViewById(R.id.info_forget_error), "");
+        boolean mac = "MacBook".equals(ComputerWords.apply("PC"));
         filterObscuredPositive(showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                .setTitle(pcWords(R.string.forget_pc_title))
-                .setMessage(pcWords(R.string.forget_pc_first_message))
+                .setTitle(mac ? R.string.forget_saved_mac_title : R.string.forget_saved_pairing_title)
+                .setMessage(getString(R.string.forget_pairing_message, label))
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.continue_label, (first, which) -> {
+                .setPositiveButton(mac ? R.string.forget_saved_mac : R.string.forget_saved_pairing,
+                        (ignored, which) -> {
+                    if (isBusy()) return;
                     if (!sameTrustedPc(label, fingerprint)) {
                         setIfChanged(info.findViewById(R.id.info_forget_error),
                                 pcWords(R.string.forget_pc_changed));
                         return;
                     }
-                    filterObscuredPositive(showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                            .setTitle(pcWords(R.string.forget_pc_confirm_title))
-                            .setMessage(pcWords(R.string.forget_pc_second_message, label))
-                            .setNegativeButton(R.string.cancel, null)
-                            .setPositiveButton(pcWords(R.string.forget_pc_final), (second, confirmed) -> {
-                                if (isBusy()) return;
-                                if (!sameTrustedPc(label, fingerprint)) {
-                                    setIfChanged(info.findViewById(R.id.info_forget_error),
-                                            pcWords(R.string.forget_pc_changed));
-                                    return;
-                                }
-                                postForget(info, fingerprint);
-                            })));
+                    postForget(info, fingerprint);
                 })));
     }
 
