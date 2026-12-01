@@ -9,7 +9,7 @@ import re
 import unicodedata
 
 
-DEFAULT_MAX_CHARS = 8192
+DEFAULT_MAX_BYTES = 12288
 TAIL_WINDOW_CHARS = 1024
 QUARANTINE_CHARS = 512
 CHECK_CHARS = 32
@@ -96,18 +96,23 @@ def _finding(tail: str) -> tuple[str, int] | None:
     return reason, min(finding[0] for finding in findings)
 
 
-def garble_reason(text: str, *, max_chars: int = DEFAULT_MAX_CHARS) -> str | None:
-    """Classify a bounded tail, or a total length over the configured answer cap.
+def garble_reason(text: str, *, max_bytes: int = DEFAULT_MAX_BYTES, max_chars: int | None = None) -> str | None:
+    """Classify a bounded tail, or a total UTF-8 byte length over the answer cap.
 
     This is suitable for repeated calls with a cumulative answer. To inspect
     every byte of unusually large chunks, use GuardState instead.
     """
-    if max_chars < 0:
-        raise ValueError("max_chars must be nonnegative")
+    if max_chars is not None:
+        max_bytes = max_chars
+        length = len(text)
+    else:
+        length = len(text.encode("utf-8"))
+    if max_bytes < 0:
+        raise ValueError("max_bytes must be nonnegative")
     finding = _finding(text[-TAIL_WINDOW_CHARS:])
     if finding is not None:
         return finding[0]
-    return "runaway_length" if len(text) > max_chars else None
+    return "runaway_length" if length > max_bytes else None
 
 
 class GuardState:
@@ -119,18 +124,21 @@ class GuardState:
     A clean final flush releases the quarantine; later input is ignored.
     """
 
-    def __init__(self, initial_text: str = "", max_chars: int = DEFAULT_MAX_CHARS, salad=None):
+    def __init__(self, initial_text: str = "", max_bytes: int = DEFAULT_MAX_BYTES, salad=None,
+                 *, max_chars: int | None = None):
         """``salad`` is an optional object with update(text)->reason and final(text)->reason
         (gpu_link_salad.BackgroundSalad). It is advisory: any error in it is ignored."""
         self._salad = salad
-        if max_chars < 0:
-            raise ValueError("max_chars must be nonnegative")
         self.max_chars = max_chars
+        self.max_bytes = max_chars if max_chars is not None else max_bytes
+        if self.max_bytes < 0:
+            raise ValueError("max_bytes must be nonnegative")
         self.safe_text = initial_text
         self.reason: str | None = None
         self.detected_at: int | None = None
         self._pending = ""
         self._received = len(initial_text)
+        self._received_bytes = len(initial_text.encode("utf-8"))
         self._final = False
 
     @property
@@ -145,6 +153,7 @@ class GuardState:
             chunk = piece[offset:offset + CHECK_CHARS]
             self._pending += chunk
             self._received += len(chunk)
+            self._received_bytes += len(chunk.encode("utf-8"))
             finding = _finding(self._pending)
             if finding is not None:
                 self.reason, start = finding
@@ -152,10 +161,22 @@ class GuardState:
                 self._pending = ""
                 self.detected_at = self._received
                 return self.reason
-            if self._received > self.max_chars:
+            length = self._received if self.max_chars is not None else self._received_bytes
+            if length > self.max_bytes:
                 self.reason = "runaway_length"
-                overflow = self._received - self.max_chars
-                self.safe_text += self._pending[:max(0, len(self._pending) - overflow)]
+                if self.max_chars is not None:
+                    overflow = length - self.max_bytes
+                    self.safe_text += self._pending[:max(0, len(self._pending) - overflow)]
+                else:
+                    room = max(0, self.max_bytes - len(self.safe_text.encode("utf-8")))
+                    prefix = ""
+                    for char in self._pending:
+                        size = len(char.encode("utf-8"))
+                        if size > room:
+                            break
+                        prefix += char
+                        room -= size
+                    self.safe_text += prefix
                 self._pending = ""
                 self.detected_at = self._received
                 return self.reason
