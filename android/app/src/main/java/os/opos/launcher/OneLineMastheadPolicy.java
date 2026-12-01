@@ -2,8 +2,8 @@ package os.opos.launcher;
 
 /** Pure compact masthead formatting and size decisions. */
 final class OneLineMastheadPolicy {
-    static final int HEIGHT_DP = 40;
-    static final int LARGE_FONT_HEIGHT_DP = 48;
+    static final int HEIGHT_DP = 48;
+    static final int LARGE_FONT_HEIGHT_DP = 56;
 
     private OneLineMastheadPolicy() {}
 
@@ -12,6 +12,7 @@ final class OneLineMastheadPolicy {
     }
 
     static String heat(String device, String temperature) {
-        return "● " + device + " " + temperature;
+        return temperature == null || temperature.isEmpty()
+                ? "" : "● " + device + " " + temperature;
     }
 }

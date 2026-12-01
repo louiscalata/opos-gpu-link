@@ -14,6 +14,7 @@ import android.widget.TextView;
 /** Accessible, wrapping text band with a state-specific monochrome rule. */
 final class DeviceBandLine extends LinearLayout {
     private final RuleView rule;
+    private final TextView line;
 
     DeviceBandLine(Context context, String phone, String computer,
             DeviceLayoutPolicy.LinkState state, UiPalette palette, float fontScale) {
@@ -21,23 +22,29 @@ final class DeviceBandLine extends LinearLayout {
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        TextView line = new TextView(context);
-        String status = DeviceBandLinePolicy.status(state);
-        line.setText(phone + "  ━━  USB-C " + status + "  ━━  " + computer);
-        line.setTextColor(Color.parseColor(DeviceLayoutPolicy.linkColor(state, palette)));
-        line.setTextSize(TypeConfig.body().size(fontScale >= 1.5f));
+        line = new TextView(context);
         line.setIncludeFontPadding(true);
         line.setSingleLine(false);
         line.setMaxLines(3);
         line.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        setContentDescription(DeviceBandLinePolicy.description(phone, state, computer));
         line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(line, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         rule = new RuleView(context);
-        rule.setState(state, palette);
         addView(rule, new LayoutParams(LayoutParams.MATCH_PARENT, dp(Space.XS)));
         int vertical = dp(Space.XS);
         setPadding(0, vertical, 0, vertical);
+        update(phone, computer, state, palette, fontScale);
+    }
+
+    void update(String phone, String computer, DeviceLayoutPolicy.LinkState state,
+            UiPalette palette, float fontScale) {
+        line.setText(phone + "  ━━  USB-C " + DeviceBandLinePolicy.status(state)
+                + "  ━━  " + computer);
+        line.setTextColor(Color.parseColor(state == DeviceLayoutPolicy.LinkState.ERROR
+                ? palette.error() : palette.ink()));
+        line.setTextSize(TypeConfig.body().size(fontScale >= 1.5f));
+        setContentDescription(DeviceBandLinePolicy.description(phone, state, computer));
+        rule.setState(state, palette);
     }
 
     private int dp(int value) {
@@ -54,7 +61,8 @@ final class DeviceBandLine extends LinearLayout {
         }
 
         void setState(DeviceLayoutPolicy.LinkState state, UiPalette palette) {
-            paint.setColor(DeviceBandLinePolicy.color(state, palette));
+            paint.setColor(state == DeviceLayoutPolicy.LinkState.ERROR
+                    ? Color.parseColor(palette.error()) : Color.parseColor(palette.ink()));
             paint.setStrokeWidth(getResources().getDisplayMetrics().density);
             paint.setStyle(Paint.Style.STROKE);
             DeviceBandLinePolicy.Rule kind = DeviceBandLinePolicy.rule(state);

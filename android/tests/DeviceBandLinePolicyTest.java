@@ -25,7 +25,7 @@ public final class DeviceBandLinePolicyTest {
                 equal(expected, DeviceBandLinePolicy.color(state, palette));
             }
         }
-        equal("Phone connected to MacBook over USB-C; Paused", DeviceBandLinePolicy.description(
+        equal("Phone to MacBook over USB-C; Paused", DeviceBandLinePolicy.description(
                 "Phone", DeviceLayoutPolicy.LinkState.PAUSED, "MacBook"));
         System.out.println("DeviceBandLinePolicyTest: OK");
     }

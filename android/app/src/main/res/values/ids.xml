@@ -6,6 +6,11 @@
     <item name="timing_row_on_focus" type="id" />
     <item name="keeps_color" type="id" />
     <item name="model_toggle_selected" type="id" />
+    <item name="front_dateline" type="id" />
+    <item name="scoreboard" type="id" />
+    <item name="thumb_bar" type="id" />
+    <item name="front_composer" type="id" />
+    <item name="front_question" type="id" />
     <item name="notes_timeline" type="id" />
     <item name="notes_notebook_picker" type="id" />
     <item name="notes_note_first" type="id" />

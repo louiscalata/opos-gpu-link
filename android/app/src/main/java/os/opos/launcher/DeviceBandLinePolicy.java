@@ -26,6 +26,6 @@ final class DeviceBandLinePolicy {
     }
 
     static String description(String phone, DeviceLayoutPolicy.LinkState state, String computer) {
-        return phone + " connected to " + computer + " over USB-C; " + status(state);
+        return phone + " to " + computer + " over USB-C; " + status(state);
     }
 }

@@ -15,7 +15,7 @@ final class ThumbBar extends LinearLayout {
     }
 
     private final TextView[] items = new TextView[ThumbBarPolicy.Destination.values().length];
-    private final UiPalette palette;
+    private UiPalette palette;
     private ThumbBarPolicy.Destination selected;
     private OnDestinationSelectedListener listener;
 
@@ -44,6 +44,24 @@ final class ThumbBar extends LinearLayout {
         if (destination == null) return;
         selected = destination;
         refreshSelection();
+    }
+
+    void updatePalette(UiPalette value) {
+        if (value == null) return;
+        palette = value;
+        setBackgroundColor(Color.parseColor(palette.paper()));
+        refreshSelection();
+    }
+
+    void updateFontScale(float fontScale) {
+        int height = ThumbBarPolicy.heightDp(fontScale);
+        setMinimumHeight(dp(height));
+        int target = dp(ThumbBarPolicy.touchTargetDp(height));
+        for (TextView item : items) {
+            if (item == null) continue;
+            item.setTextSize(TypeConfig.body().size(fontScale >= 1.5f));
+            item.setMinHeight(target);
+        }
     }
 
     private void addItem(final ThumbBarPolicy.Destination destination, float fontScale) {

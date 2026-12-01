@@ -248,6 +248,7 @@ public final class MainActivity extends Activity {
     private TextView cableBannerTitle, cableBannerBody;
     private LinearLayout cableBanner;
     private LinearLayout deviceBand, devicePhone, deviceComputer;
+    private DeviceBandLine frontDeviceBand;
     private TextView devicePhoneKicker, devicePhoneName, deviceComputerKicker,
             deviceComputerName, deviceLink;
     private DeviceLayoutPolicy.LinkState deviceLinkState = DeviceLayoutPolicy.LinkState.WAITING;
@@ -277,6 +278,12 @@ public final class MainActivity extends Activity {
     private TextView rewriteProgressLine;
     private NotesSheet.State notesSheetState = NotesSheet.State.COLLAPSED;
     private boolean summaryExpanded;
+    private boolean frontPageEnabled;
+    private boolean scoreboardExpanded;
+    private OneLineMasthead frontMasthead;
+    private TextView frontDateline;
+    private ScoreboardView frontScoreboard;
+    private ThumbBar frontThumbBar;
     /** The full report; the dock shows it as rows fitted to its width. */
     private String summaryReport = "";
     /** Dock rows below the whole lines shown, counted in the heading. */
@@ -671,6 +678,9 @@ public final class MainActivity extends Activity {
         });
         makePromptOpenFocus();
 
+        layoutMode = currentLayoutMode(getResources().getConfiguration());
+        coverMode = CoverScreenPolicy.cover(layoutMode);
+        frontPageEnabled = !coverMode;
         setupNewspaper();
         reduceMotionEnabled = readReducedMotion();
         applySmoothGrowth();
@@ -778,7 +788,7 @@ public final class MainActivity extends Activity {
         for (Button laneRetry : laneRetryButtons.values()) applyLaneRetryMetrics(laneRetry);
         applyComposerRowHeight(false);
         applyDeviceBandMode();
-        if (landscapeLayout) {
+        if (landscapeLayout && !frontPageEnabled) {
             detach(heatMeter);
             header.addView(heatMeter, header.indexOfChild(info), new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -787,38 +797,41 @@ public final class MainActivity extends Activity {
             setHeaderCollapse(0);
         }
         if (compactLayout) {
-            LinearLayout root = (LinearLayout) screen;
-            ((ViewGroup) status.getParent()).removeView(status);
-            status.setPadding(dp(12), dp(Space.XS), dp(12), dp(Space.XS));
-            typography.state(status);
-            status.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            status.setSingleLine(false);
-            status.setMaxLines(2);
-            status.setEllipsize(TextUtils.TruncateAt.END);
-            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            int afterHeader = root.indexOfChild(header) + 1;
-            root.addView(status, afterHeader, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
-            if (!coverMode) {
-                compactLaneStatus = stateText("");
-                typography.tabular(compactLaneStatus);
-                compactLaneStatus.setPadding(dp(12), 0, dp(12), dp(Space.XS));
-                compactLaneStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                root.addView(compactLaneStatus, afterHeader + 1,
-                        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                                LinearLayout.LayoutParams.WRAP_CONTENT));
-            }
-            updateCompactLaneStatus();
-            resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
-                    oldLeft, oldTop, oldRight, oldBottom) -> {
-                if (bottom - top != oldBottom - oldTop) {
-                    view.removeCallbacks(coverResultsCheck);
-                    view.post(coverResultsCheck);
+            if (!frontPageEnabled) {
+                LinearLayout root = (LinearLayout) screen;
+                ((ViewGroup) status.getParent()).removeView(status);
+                status.setPadding(dp(12), dp(Space.XS), dp(12), dp(Space.XS));
+                typography.state(status);
+                status.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                status.setSingleLine(false);
+                status.setMaxLines(2);
+                status.setEllipsize(TextUtils.TruncateAt.END);
+                status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                int afterHeader = root.indexOfChild(header) + 1;
+                root.addView(status, afterHeader, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                if (!coverMode) {
+                    compactLaneStatus = stateText("");
+                    typography.tabular(compactLaneStatus);
+                    compactLaneStatus.setPadding(dp(12), 0, dp(12), dp(Space.XS));
+                    compactLaneStatus.setAccessibilityLiveRegion(
+                            View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                    root.addView(compactLaneStatus, afterHeader + 1,
+                            new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT));
                 }
-            });
+                updateCompactLaneStatus();
+                resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
+                        oldLeft, oldTop, oldRight, oldBottom) -> {
+                    if (bottom - top != oldBottom - oldTop) {
+                        view.removeCallbacks(coverResultsCheck);
+                        view.post(coverResultsCheck);
+                    }
+                });
+            }
         }
-        if (NewspaperLayoutDecision.stackedHeader(
+        if (!frontPageEnabled && NewspaperLayoutDecision.stackedHeader(
                 getResources().getConfiguration().fontScale, compactLayout, landscapeLayout)) {
             stackLargeFontHeader();
         }
@@ -826,6 +839,7 @@ public final class MainActivity extends Activity {
         applyResultsContentPadding();
         syncErrorVisibility();
         if (coverMode) applyCoverChrome();
+        if (frontPageEnabled) setupFrontPageChrome();
         arrangeArticles();
         setupNotesDock();
     }
@@ -835,7 +849,7 @@ public final class MainActivity extends Activity {
         LinearLayout root = (LinearLayout) screen;
         LinearLayout composer = findViewById(R.id.composer);
         int index = root.indexOfChild(composer);
-        if (index < 0 || deviceBand == null) return;
+        if (frontPageEnabled || index < 0 || deviceBand == null) return;
         root.removeView(composer);
         detach(deviceBand);
         LinearLayout topRow = new LinearLayout(this);
@@ -1737,6 +1751,136 @@ public final class MainActivity extends Activity {
             revealVisible(true);
             initialRevealDone = true;
         });
+    }
+
+    private void setupFrontPageChrome() {
+        mastheadBlock.setVisibility(View.GONE);
+        header.removeAllViews();
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(12), dp(Space.XS), dp(12), dp(Space.XS));
+        info.setVisibility(View.GONE);
+        settings.setVisibility(View.GONE);
+        status.setVisibility(View.GONE);
+        heatMeter.setVisibility(View.GONE);
+        refreshFrontPageMasthead();
+        frontDateline = newspaperText("");
+        frontDateline.setId(R.id.front_dateline);
+        question.setId(R.id.front_question);
+        typography.dateline(frontDateline);
+        frontDateline.setText(java.time.format.DateTimeFormatter
+                .ofPattern("EEE d MMM yyyy", Locale.US).format(LocalDate.now())
+                + " · Phone + computer GPU");
+        header.addView(frontDateline, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        ViewGroup parent = (ViewGroup) deviceBand.getParent();
+        int index = parent.indexOfChild(deviceBand);
+        parent.removeView(deviceBand);
+        refreshFrontPageDeviceBand(ComputerWords.title(ComputerWords.current()), parent, index);
+        frontScoreboard = new ScoreboardView(this, typography.textRegular,
+                typography.jetbrainsMonoMedium, themeColor(R.color.newspaper_ink),
+                themeColor(R.color.newspaper_ok),
+                themeColor(R.color.newspaper_error));
+        frontScoreboard.setId(R.id.scoreboard);
+        frontScoreboard.setContentDescription("Scoreboard");
+        frontScoreboard.setRowClickListener(row -> scrollToPane(row.pane));
+        frontScoreboard.setExpandListener(() -> {
+            scoreboardExpanded = true;
+            updateSummary();
+        });
+        frontScoreboard.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+    }
+
+    private void refreshFrontPageMasthead() {
+        if (!frontPageEnabled || header == null || status == null) return;
+        String temperature = HeatMeter.known(heatStatus)
+                ? getString(HeatMeter.word(heatStatus)) : "";
+        String phone = "Phone";
+        if (frontMasthead == null) {
+            frontMasthead = new OneLineMasthead(this, status.getText().toString(), phone,
+                    temperature, palette, getResources().getConfiguration().fontScale);
+            frontMasthead.setId(R.id.title);
+            frontMasthead.setFocusable(true);
+            frontMasthead.setClickable(true);
+            frontMasthead.setAccessibilityDelegate(mastheadButtonRole());
+            frontMasthead.setOnClickListener(view -> toggleMenu());
+            header.addView(frontMasthead, 0, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            frontMasthead.updateStatus(status.getText().toString(), phone, temperature);
+            frontMasthead.updateStyle(palette, getResources().getConfiguration().fontScale);
+        }
+        frontMasthead.setContentDescription(getString(R.string.masthead_menu_description,
+                getString(R.string.app_name)) + ". " + status.getText() + ". " + phone
+                + (temperature.isEmpty() ? "" : " " + temperature));
+    }
+
+    private void refreshFrontPageDeviceBand(String computer, ViewGroup parent, int index) {
+        if (!frontPageEnabled || parent == null || devicePhoneName == null) return;
+        if (frontDeviceBand == null) {
+            frontDeviceBand = new DeviceBandLine(this, devicePhoneName.getText().toString(),
+                    computer, deviceLinkState, palette,
+                    getResources().getConfiguration().fontScale);
+            frontDeviceBand.setId(R.id.device_band);
+            parent.addView(frontDeviceBand, Math.max(0, Math.min(index, parent.getChildCount())));
+            deviceBand = frontDeviceBand;
+        } else {
+            frontDeviceBand.update(devicePhoneName.getText().toString(), computer,
+                    deviceLinkState, palette, getResources().getConfiguration().fontScale);
+        }
+    }
+
+    private void scrollToPane(String pane) {
+        PaneViews article = paneViews.get(pane);
+        if (article == null || article.card.getVisibility() != View.VISIBLE) return;
+        resultsScroll.post(() -> resultsScroll.smoothScrollTo(0,
+                Math.max(0, yInScrollContent(article.card) - dp(Space.S))));
+    }
+
+    private void updateFrontPageScoreboard(List<NewspaperSummary.Lane> lanes) {
+        if (frontScoreboard == null) return;
+        List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
+        float fontScale = getResources().getConfiguration().fontScale;
+        boolean compact = fontScale >= 1.5f && !scoreboardExpanded;
+        frontScoreboard.setRows(ScoreboardLedger.display(rows, compact, fontScale,
+                scoreboardExpanded));
+        for (PaneViews article : paneViews.values()) {
+            ScoreboardLedger.Row row = null;
+            for (ScoreboardLedger.Row candidate : rows) {
+                if (candidate.pane.equals(article.pane)) { row = candidate; break; }
+            }
+            JSONObject answer = answerOf(snapshot, article.pane);
+            String state = answer == null ? "" : answer.optString("state");
+            boolean active = row != null && answerShown(article.pane, answer)
+                    && !"queued".equals(state) && !"waiting".equals(state)
+                    && !"loading".equals(state);
+            setVisibilityIfNeeded(article.card, active ? View.VISIBLE : View.GONE);
+            if (row == null) continue;
+            String line = row.model + " · " + row.where + " · " + row.state.glyph + " "
+                    + row.state.word + " · " + row.elapsedText();
+            SpannableStringBuilder styled = new SpannableStringBuilder(line);
+            int stateStart = row.model.length() + row.where.length() + 6;
+            int tone = row.state == ScoreboardLedger.State.DONE
+                    ? themeColor(R.color.newspaper_ok)
+                    : row.state == ScoreboardLedger.State.FAILED
+                            ? themeColor(R.color.newspaper_error)
+                            : themeColor(R.color.newspaper_ink);
+            styled.setSpan(new ForegroundColorSpan(tone), stateStart, stateStart + 1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            int timeStart = line.lastIndexOf(" · ") + 3;
+            styled.setSpan(new TypefaceSpan(typography.jetbrainsMonoMedium), timeStart,
+                    line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            article.heading.setText(styled);
+            article.heading.setContentDescription(row.accessibilityLabel);
+            article.heading.setSingleLine(true);
+            article.heading.setMaxLines(1);
+            article.heading.setEllipsize(TextUtils.TruncateAt.END);
+            typography.body(article.heading, typography.bodySp());
+            article.kicker.setVisibility(View.GONE);
+            article.byline.setVisibility(View.GONE);
+            article.state.setVisibility(View.GONE);
+            article.speed.setVisibility(View.GONE);
+            article.workingRow.setVisibility(View.GONE);
+        }
     }
 
     /** Give the title, live state, and controls their own width on the inner screen. */
@@ -2744,6 +2888,10 @@ public final class MainActivity extends Activity {
     private void arrangeArticles() {
         if (answers == null || timingCard == null) return;
         answers.removeAllViews();
+        if (frontPageEnabled && frontScoreboard != null) {
+            answers.addView(frontScoreboard, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
         columns.removeAllViews();
@@ -2761,12 +2909,16 @@ public final class MainActivity extends Activity {
                 putWrapCard(answers, pane.card, LaneCardLayout.MIN_LANE_DP,
                         LaneCardLayout.gapDp(i));
             }
-            putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, LaneCardLayout.CARD_GAP_DP);
+            if (!frontPageEnabled) {
+                putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, LaneCardLayout.CARD_GAP_DP);
+            }
             pinSummaryBar();
         } else {
             // Phone answers stay left; computer answers stay right. The primary
             // computer answer leads its column.
-            if (!landscapeLayout) putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, 0);
+            if (!frontPageEnabled && !landscapeLayout) {
+                putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, 0);
+            }
             List<String> ordered = orderedDevicePanes();
             mountedPanes.clear();
             mountedPanes.addAll(ordered);
@@ -2796,7 +2948,7 @@ public final class MainActivity extends Activity {
                             target.getChildCount() == 0 ? 0 : LaneCardLayout.CARD_GAP_DP);
                 }
             }
-            if (landscapeLayout) {
+            if (landscapeLayout && !frontPageEnabled) {
                 putWrapCard(answers, timingCard, TIMING_CARD_MIN_DP, LaneCardLayout.CARD_GAP_DP);
             }
             pinSummaryBar();
@@ -2816,7 +2968,7 @@ public final class MainActivity extends Activity {
             detach(noSelectionCard);
         } else if (noSelectionCard.getParent() != answers) {
             detach(noSelectionCard);
-            answers.addView(noSelectionCard, 0, new LinearLayout.LayoutParams(
+            answers.addView(noSelectionCard, frontPageEnabled ? 1 : 0, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
             resultsScroll.post(() -> revealVisible(false));
@@ -2848,6 +3000,7 @@ public final class MainActivity extends Activity {
     }
 
     private void setHeaderCollapse(int scrollY) {
+        if (frontPageEnabled) return;
         float fraction = landscapeLayout || compactImeVisible || coverCompactMasthead ? 1f
                 : reduceMotionEnabled ? (scrollY > 0 ? 1f : 0f)
                 : NewspaperLayoutDecision.collapseFraction(scrollY, dp(88));
@@ -4572,6 +4725,7 @@ public final class MainActivity extends Activity {
         setTimingRows("");
         setIfChanged(timingCount, "—");
         setIfChanged(timingProvenance, "");
+        updateFrontPageScoreboard(Collections.emptyList());
     }
 
     /**
@@ -4854,6 +5008,7 @@ public final class MainActivity extends Activity {
             setIfChanged(timingCount, NewspaperSummary.seconds(elapsed));
         }
         setSummaryReport(NewspaperSummary.report(lanes));
+        updateFrontPageScoreboard(lanes);
     }
 
     private void archiveCompletedQuestion() {
@@ -5050,7 +5205,7 @@ public final class MainActivity extends Activity {
     }
 
     private void applyDeviceBandMode() {
-        if (deviceBand == null) return;
+        if (frontPageEnabled || deviceBand == null) return;
         boolean largeFontInner = NewspaperLayoutDecision.stackedHeader(
                 getResources().getConfiguration().fontScale, compactLayout, landscapeLayout);
         if (largeFontInner) {
@@ -5103,6 +5258,10 @@ public final class MainActivity extends Activity {
             deviceBand.setContentDescription(description);
         }
         styleDeviceBand();
+        if (frontPageEnabled && deviceBand.getParent() instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) deviceBand.getParent();
+            refreshFrontPageDeviceBand(name, parent, parent.indexOfChild(deviceBand));
+        }
     }
 
     private void styleDeviceBand() {
@@ -5237,9 +5396,11 @@ public final class MainActivity extends Activity {
     /** Ink while cool or warm, an inverted ink chip while hot; hidden for an unknown status. */
     private void showHeat(int status) {
         heatStatus = status;
+        refreshFrontPageMasthead();
         if (heatMeter == null) return;
         if (!HeatMeter.known(status)) {
             heatMeter.setVisibility(View.GONE);
+            refreshFrontPageMasthead();
             if (coverMode) applyCoverSpacePolicy();
             return;
         }
@@ -5252,6 +5413,7 @@ public final class MainActivity extends Activity {
         heatMeter.setBackgroundColor(chip == null ? Color.TRANSPARENT : parseHex(chip));
         heatMeter.setContentDescription(getString(R.string.heat_description, word));
         heatMeter.setVisibility(View.VISIBLE);
+        refreshFrontPageMasthead();
         if (coverMode) applyCoverSpacePolicy();
     }
 
@@ -6019,6 +6181,7 @@ public final class MainActivity extends Activity {
 
     private void setMainStatus(String text) {
         setIfChanged(status, text);
+        refreshFrontPageMasthead();
         applyTone(status);
         if (coverMode) applyCoverSpacePolicy();
         if (expandedStatus != null) {
@@ -7936,9 +8099,10 @@ public final class MainActivity extends Activity {
         Configuration config = getResources().getConfiguration();
         boolean hardKeyboard = config.keyboard != Configuration.KEYBOARD_NOKEYS
                 && config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO;
-        boolean hidden = notesPageRoot != null || NotesSheet.dockHidden(pairingShowing(),
-                composeFocus.visible(), prompt != null && prompt.hasFocus(), pageImeVisible,
-                hardKeyboard);
+        boolean hidden = frontPageEnabled ? pairingShowing() || notesPageRoot != null
+                : notesPageRoot != null || NotesSheet.dockHidden(pairingShowing(),
+                        composeFocus.visible(), prompt != null && prompt.hasFocus(), pageImeVisible,
+                        hardKeyboard);
         int visibility = hidden ? View.INVISIBLE : View.VISIBLE;
         if (bottomDock.getVisibility() != visibility) bottomDock.setVisibility(visibility);
         if (hidden && dockFocusRestorePending) {
@@ -8601,6 +8765,9 @@ public final class MainActivity extends Activity {
         infoPcConnection = Connection.UNKNOWN;
         dialog.setOnDismissListener(ignored -> {
             if (infoDialog == dialog) infoDialog = null;
+            if (frontThumbBar != null) {
+                frontThumbBar.setSelectedDestination(ThumbBarPolicy.Destination.ASK);
+            }
         });
         dialog.setContentView(R.layout.gpu_link_info);
         pcLabelStatic(dialog.getWindow().getDecorView(), new int[][]{
@@ -8827,6 +8994,18 @@ public final class MainActivity extends Activity {
         applyPaletteToPage();
         applyTypographyToPage();
         applyErrorView();
+        if (frontThumbBar != null) {
+            frontThumbBar.updatePalette(palette);
+            frontThumbBar.updateFontScale(getResources().getConfiguration().fontScale);
+        }
+        if (frontDateline != null) frontDateline.setTextColor(themeColor(R.color.newspaper_ink));
+        if (frontScoreboard != null) {
+            frontScoreboard.updatePalette(themeColor(R.color.newspaper_ink),
+                    themeColor(R.color.newspaper_ok), themeColor(R.color.newspaper_error));
+            updateFrontPageScoreboard(timingLanes == null
+                    ? Collections.emptyList() : timingLanes);
+        }
+        refreshFrontPageMasthead();
         showHeat(heatStatus); // the meter's heat color follows the new theme
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         renderLinkBanner(pcConnection(gpu) == Connection.CONNECTED, hasVisiblePcWork());
@@ -9292,11 +9471,11 @@ public final class MainActivity extends Activity {
         View content = resultsContent;
         int notesH = 0;
         int summaryH = 0;
-        if (notesDock != null && notesDock.getVisibility() == View.VISIBLE) {
+        if (!frontPageEnabled && notesDock != null && notesDock.getVisibility() == View.VISIBLE) {
             notesH = notesDock.getHeight();
             if (notesH <= 0) notesH = currentNotesSheetHeight();
         }
-        if (summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
+        if (!frontPageEnabled && summaryCard != null && summaryCard.getVisibility() == View.VISIBLE
                 && bottomDock != null && summaryCard.getParent() == bottomDock) {
             summaryH = summaryReserveHeight(summaryCard.getHeight());
         }
@@ -9473,6 +9652,16 @@ public final class MainActivity extends Activity {
     private int collapsedDockReserve() {
         // A dock stepped aside while typing (INVISIBLE) keeps its reserve: the page never jumps.
         if (bottomDock == null || bottomDock.getVisibility() == View.GONE) return 0;
+        if (frontPageEnabled) {
+            int height = bottomDock.getHeight();
+            if (height <= 0) {
+                for (int i = 0; i < bottomDock.getChildCount(); i++) {
+                    View child = bottomDock.getChildAt(i);
+                    height += Math.max(child.getMeasuredHeight(), child.getHeight());
+                }
+            }
+            return height;
+        }
         // A tight cover keeps the full results viewport even while open Notes overlays it.
         if (coverMode && coverPinnedSummaryPx == 0) return 0;
         if (coverMode && coverPinnedSummaryPx > 0) return notesCollapsedH() + coverPinnedSummaryPx;
@@ -9515,6 +9704,10 @@ public final class MainActivity extends Activity {
 
     private void pinSummaryBar() {
         if (summaryCard == null) return;
+        if (frontPageEnabled) {
+            summaryCard.setVisibility(View.GONE);
+            return;
+        }
         if (bottomDock == null) {
             FrameLayout stage = findViewById(R.id.results_stage);
             if (stage == null) return;
@@ -9686,6 +9879,38 @@ public final class MainActivity extends Activity {
             bottomDock.addView(notesDock, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
+            if (frontPageEnabled) {
+                notesDock.setVisibility(View.GONE);
+                LinearLayout composer = findViewById(R.id.composer);
+                composer.setId(R.id.front_composer);
+                detach(composer);
+                bottomDock.addView(composer, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                frontThumbBar = new ThumbBar(this, palette,
+                        getResources().getConfiguration().fontScale,
+                        ThumbBarPolicy.Destination.ASK);
+                frontThumbBar.setId(R.id.thumb_bar);
+                frontThumbBar.setOnDestinationSelectedListener(destination -> {
+                    switch (destination) {
+                        case ASK:
+                            if (notesPageRoot != null) closeNotesPage();
+                            break;
+                        case NOTES:
+                            openNotesPage();
+                            break;
+                        case INFO:
+                            if (notesPageRoot != null) closeNotesPage();
+                            frontThumbBar.setSelectedDestination(ThumbBarPolicy.Destination.INFO);
+                            showInfo();
+                            break;
+                        default: throw new AssertionError(destination);
+                    }
+                });
+                bottomDock.addView(frontThumbBar, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
             notesOverlayHost().addView(bottomDock, dockParams);
             applyPageAccessibility(); // a dock made under an open editor starts hidden too
             applyScreenBottomReserve();
@@ -9713,8 +9938,10 @@ public final class MainActivity extends Activity {
                 if (bottom - top != oldBottom - oldTop) applyResultsContentPadding();
             });
         }
-        boolean show = NotesSheet.available(coverMode);
+        boolean show = !frontPageEnabled && NotesSheet.available(coverMode);
         notesDock.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (frontThumbBar != null) frontThumbBar.updateFontScale(
+                getResources().getConfiguration().fontScale);
         applyDockVisibility();
         pinSummaryBar();
         applyResultsContentPadding();
@@ -9862,8 +10089,10 @@ public final class MainActivity extends Activity {
         host.removeView(notesPageRoot);
         notesPageRoot = null;
         unregisterNotesBack();
-        bottomDock.addView(notesCard, new LinearLayout.LayoutParams(-1, 0));
+        (frontPageEnabled ? notesDock : bottomDock).addView(notesCard,
+                new LinearLayout.LayoutParams(-1, 0));
         notesPageEditor = false;
+        if (frontThumbBar != null) frontThumbBar.setSelectedDestination(ThumbBarPolicy.Destination.ASK);
         setNoteEditorVisible(false);
         applyDockVisibility();
         applyPageAccessibility();

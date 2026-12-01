@@ -18,6 +18,7 @@ final class ScoreboardView extends View {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ScoreboardLedger.DisplayRows displayRows;
+    private Typeface serif;
     private Typeface mono;
     private int ink;
     private int success;
@@ -31,15 +32,23 @@ final class ScoreboardView extends View {
     private final AccessibilityNodeProvider accessibilityProvider = new LedgerNodeProvider();
     private float expandTop;
 
-    ScoreboardView(Context context, Typeface jetBrainsMono, int inkColor,
+    ScoreboardView(Context context, Typeface serifFace, Typeface jetBrainsMono, int inkColor,
                    int successColor, int errorColor) {
         super(context);
+        serif = serifFace;
         mono = jetBrainsMono;
         ink = inkColor;
         success = successColor;
         error = errorColor;
         setClickable(true);
         setFocusable(true);
+    }
+
+    void updatePalette(int inkColor, int successColor, int errorColor) {
+        ink = inkColor;
+        success = successColor;
+        error = errorColor;
+        invalidate();
     }
 
     void setRows(ScoreboardLedger.DisplayRows rows) {
@@ -75,7 +84,7 @@ final class ScoreboardView extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (displayRows == null) return;
-        paint.setTypeface(mono);
+        paint.setTypeface(serif);
         paint.setTextSize(textSizePx);
         paint.setColor(ink);
         paint.setFontFeatureSettings("tnum");
@@ -87,17 +96,23 @@ final class ScoreboardView extends View {
         float headingOffset = displayRows.showColumnHeadings ? rowHeightPx : 0;
         if (displayRows.showColumnHeadings) {
             paint.setColor(ink);
-            float stateX = right - paint.measureText("WORDS") - paint.measureText("TIME")
-                    - paint.measureText("WHERE") - paint.measureText("STATE")
+            float stateHeader = paint.measureText("State");
+            float whereHeader = paint.measureText("Where");
+            paint.setTypeface(mono);
+            float wordsHeader = displayRows.showWords ? paint.measureText("Words") : 0;
+            float timeHeader = paint.measureText("Time");
+            paint.setTypeface(serif);
+            float stateX = right - wordsHeader - timeHeader - whereHeader - stateHeader
                     - 32f * density;
-            canvas.drawText("MODEL", left, baseline, paint);
-            canvas.drawText("STATE", stateX, baseline, paint);
-            canvas.drawText("WHERE", right - paint.measureText("WORDS")
-                    - paint.measureText("TIME") - paint.measureText("WHERE") - 16f * density,
+            canvas.drawText("Model", left, baseline, paint);
+            canvas.drawText("State", stateX, baseline, paint);
+            canvas.drawText("Where", right - wordsHeader - timeHeader - whereHeader
+                    - 16f * density, baseline, paint);
+            paint.setTypeface(mono);
+            canvas.drawText("Time", right - wordsHeader - timeHeader - 8f * density,
                     baseline, paint);
-            canvas.drawText("TIME", right - paint.measureText("WORDS")
-                    - paint.measureText("TIME") - 8f * density, baseline, paint);
-            canvas.drawText("WORDS", right - paint.measureText("WORDS"), baseline, paint);
+            if (displayRows.showWords) canvas.drawText("Words", right - wordsHeader, baseline, paint);
+            paint.setTypeface(serif);
             drawRule(canvas, left, right, getPaddingTop() + rowHeightPx, density);
         }
         rowTops = new float[displayRows.rows.size()];
@@ -108,13 +123,15 @@ final class ScoreboardView extends View {
             float y = baseline + headingOffset + i * rowHeightPx;
             float glyphWidth = paint.measureText(row.state.glyph + " ");
             float whereWidth = paint.measureText(row.where);
+            float stateWidth = paint.measureText(row.state.word);
+            paint.setTypeface(mono);
             float timeWidth = paint.measureText(row.elapsedText());
             float wordsWidth = displayRows.showWords ? paint.measureText(row.words + "w") : 0;
+            paint.setTypeface(serif);
             float gap = 8f * density;
             float wordsX = right - wordsWidth;
             float timeX = right - timeWidth - (displayRows.showWords ? wordsWidth + gap : 0);
             float whereX = timeX - whereWidth - gap;
-            float stateWidth = paint.measureText(row.state.word);
             float stateX = whereX - stateWidth - gap;
             float modelX = left + glyphWidth;
             float maxNameWidth = Math.max(0, stateX - modelX - gap);
@@ -125,8 +142,10 @@ final class ScoreboardView extends View {
             canvas.drawText(ellipsize(row.model, maxNameWidth), modelX, y, paint);
             canvas.drawText(row.state.word, stateX, y, paint);
             canvas.drawText(row.where, whereX, y, paint);
+            paint.setTypeface(mono);
             canvas.drawText(row.elapsedText(), timeX, y, paint);
             if (displayRows.showWords) canvas.drawText(row.words + "w", wordsX, y, paint);
+            paint.setTypeface(serif);
             if (i + 1 < displayRows.rows.size()) drawRule(canvas, left, right, top + rowHeightPx, density);
         }
         float footerTop = getPaddingTop() + headingOffset + displayRows.rows.size() * rowHeightPx;
