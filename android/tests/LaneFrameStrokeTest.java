@@ -32,6 +32,14 @@ public final class LaneFrameStrokeTest {
         equal(.5f, LaneFrameStroke.phase(1200));
         equal(0f, LaneFrameStroke.phase(2400));
 
+        LaneFramePhase phase = new LaneFramePhase(.2f);
+        equal(.4f, phase.update(.4f, true));
+        equal(.4f, phase.update(.8f, true));
+        check(phase.isPaused());
+        equal(.4f, phase.update(.4f, false));
+        check(!phase.isPaused());
+        equal(.6f, phase.update(.6f, false));
+
         LaneFrameStroke done = LaneFrameStroke.fromText("Done · 1.2 s");
         equal(LaneFrameStroke.Kind.DONE, done.kind);
         equal(UiPalette.OK_DARK, done.color);

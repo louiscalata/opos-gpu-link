@@ -9304,6 +9304,7 @@ public final class MainActivity extends Activity {
         }
         final LaneStrokeDrawable activeDrawable = drawable;
         activeDrawable.setKind(stroke.kind);
+        phase = activeDrawable.updatePhase(phase, stroke.paused);
         activeDrawable.setState(stroke.animate, stroke.paused);
         ValueAnimator running = laneStrokeAnimations.get(card);
         if (stroke.paused && running != null && running.isRunning()) running.pause();
@@ -9348,15 +9349,19 @@ public final class MainActivity extends Activity {
                 fill.start();
             }
         }
-        card.setContentDescription(strokeContentDescription(state));
+        card.setContentDescription(strokeContentDescription(state, stroke.paused));
     }
 
-    private String strokeContentDescription(CharSequence state) {
+    private String strokeContentDescription(CharSequence state, boolean paused) {
         LaneFrameStroke stroke = LaneFrameStroke.fromText(state);
-        String label = stroke.kind == LaneFrameStroke.Kind.ACTIVE ? "answering"
+        String label = paused ? "paused" : stroke.kind == LaneFrameStroke.Kind.ACTIVE ? "answering"
                 : stroke.kind == LaneFrameStroke.Kind.DONE ? "done"
                 : stroke.kind == LaneFrameStroke.Kind.ERROR ? "error" : "queued";
         return cardModelName(state) + ", " + label;
+    }
+
+    private String strokeContentDescription(CharSequence state) {
+        return strokeContentDescription(state, false);
     }
 
     private String cardModelName(CharSequence state) {
@@ -9383,6 +9388,7 @@ public final class MainActivity extends Activity {
         private final boolean active;
         private boolean animate, paused;
         private float phase;
+        private final LaneFramePhase phaseState;
         private float fill;
         private boolean animating;
 
@@ -9393,9 +9399,15 @@ public final class MainActivity extends Activity {
             this.kind = kind;
             markTextSize = 12f * scaledDensity;
             this.active = active; this.animate = animate; this.phase = phase; this.fill = fill;
+            phaseState = new LaneFramePhase(phase);
         }
 
         void setPhase(float value) { phase = value; invalidateSelf(); }
+        float updatePhase(float value, boolean isPaused) {
+            phase = phaseState.update(value, isPaused);
+            invalidateSelf();
+            return phase;
+        }
         float phase() { return phase; }
         float fill() { return fill; }
         boolean isAnimating() { return animating; }
@@ -9420,6 +9432,14 @@ public final class MainActivity extends Activity {
             canvas.drawRect(bounds, paint);
             if (!active) {
                 drawCornerMark(canvas, kind);
+                return;
+            }
+            if (paused) {
+                paint.setColor(Color.WHITE);
+                float perimeter = 2f * (bounds.width() + bounds.height());
+                drawArc(canvas, (phase * perimeter + bounds.width() * .6f) % perimeter,
+                        perimeter * .6f);
+                drawPausedMark(canvas);
                 return;
             }
             if (fill < 1f) {
@@ -9458,6 +9478,20 @@ public final class MainActivity extends Activity {
             float x = bounds.right + width / 2f - inset;
             float y = bounds.top + width / 2f + paint.getTextSize() * 0.82f;
             canvas.drawText(mark, x, y, paint);
+            paint.setTextAlign(Paint.Align.LEFT);
+        }
+
+        private void drawPausedMark(Canvas canvas) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(Math.max(width * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
+                    markTextSize * LaneFrameStroke.MARK_SIZE_TEXT_RATIO));
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextAlign(Paint.Align.RIGHT);
+            float inset = Math.max(width / 2f, paint.getTextSize() * 0.1f);
+            float x = bounds.right + width / 2f - inset;
+            float y = bounds.top + width / 2f + paint.getTextSize() * 0.82f;
+            canvas.drawText("‖", x, y, paint);
             paint.setTextAlign(Paint.Align.LEFT);
         }
 
