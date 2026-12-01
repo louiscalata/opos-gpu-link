@@ -313,7 +313,7 @@
     <string name="timing_label">TIMING</string>
     <string name="notes_saved">Saved to Notes</string>
     <string name="model_selection_title">Model Selection</string>
-    <string name="model_selection_note">Phone models answer one at a time. Computer models can answer together.</string>
+    <string name="model_selection_note">Phone queue · one model at a time Computer models can answer together.</string>
     <string name="model_not_ready">Not ready</string>
     <string name="model_on">ON</string>
     <string name="model_off">OFF</string>
@@ -325,7 +325,7 @@
     <string name="compose_not_sent">Not sent yet. Your question is kept.</string>
     <string name="fold_status_temperature">%1$s · Phone %2$s</string>
     <string name="scoreboard_title">Scoreboard</string>
-    <string name="scoreboard_phone_queue">Phone models answer one at a time.</string>
+    <string name="scoreboard_phone_queue">Phone queue · one model at a time</string>
 </resources>
 
 
