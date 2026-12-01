@@ -1940,9 +1940,13 @@ public final class MainActivity extends Activity {
         frontScoreboard.setVisibility(View.VISIBLE);
         frontScoreboard.requestLayout();
         frontScoreboard.post(() -> {
-            int bandBottom = deviceBand.getBottom();
-            int available = Math.max(0, resultsScroll.getHeight() - bandBottom
-                    - dp(CoverScreenPolicy.MIN_ACTION_ROW_DP));
+            int[] scrollLocation = new int[2];
+            int[] bandLocation = new int[2];
+            resultsScroll.getLocationOnScreen(scrollLocation);
+            deviceBand.getLocationOnScreen(bandLocation);
+            int bandBottom = bandLocation[1] - scrollLocation[1] + deviceBand.getHeight();
+            int available = resultsScroll.getHeight() - bandBottom
+                    - dp(CoverScreenPolicy.MIN_ACTION_ROW_DP);
             int line = Math.max(1, Math.round(48 * getResources().getDisplayMetrics().density));
             int rows = CoverScreenPolicy.scoreboardRows(available, line,
                     Math.round(getResources().getConfiguration().fontScale * 10));

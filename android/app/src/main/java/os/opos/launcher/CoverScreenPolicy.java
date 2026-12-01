@@ -130,7 +130,7 @@ final class CoverScreenPolicy {
     static int scoreboardRows(int availablePx, int rowHeightPx, int fontScale) {
         if (rowHeightPx <= 0) return 0;
         int preferred = fontScale >= 15 ? 2 : 3;
-        return Math.min(preferred, Math.max(0, availablePx / rowHeightPx));
+        return Math.min(preferred, Math.max(1, availablePx / rowHeightPx));
     }
 
     static String moreLabel(int hidden) {

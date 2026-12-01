@@ -73,8 +73,9 @@ public final class CoverScreenPolicyTest {
     private static void scoreboardFit() {
         eq(3, CoverScreenPolicy.scoreboardRows(180, 48, 10));
         eq(2, CoverScreenPolicy.scoreboardRows(180, 48, 15));
-        eq(0, CoverScreenPolicy.scoreboardRows(47, 48, 10));
-        eq(0, CoverScreenPolicy.scoreboardRows(0, 48, 10));
+        eq(1, CoverScreenPolicy.scoreboardRows(47, 48, 10));
+        eq(1, CoverScreenPolicy.scoreboardRows(0, 48, 10));
+        eq(1, CoverScreenPolicy.scoreboardRows(-40, 48, 15));
         eq(0, CoverScreenPolicy.scoreboardRows(180, 0, 10));
     }
 
