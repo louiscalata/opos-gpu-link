@@ -4634,6 +4634,10 @@ public final class MainActivity extends Activity {
                     latestRequestIds.containsKey(pane))) latestRequestedPanes.add(pane);
             previousAnswerIds.put(pane,
                     preferences.getString(PaneKeys.pref(pane, "previous_id"), ""));
+            String retriedId = preferences.getString(PaneKeys.pref(pane, "retry_previous_id"), null);
+            if (retriedId != null && latestRequestedPanes.contains(pane)) {
+                retriedPreviousIds.put(pane, retriedId);
+            }
         }
         lastSubmittedQuestion = FollowUpPolicy.originalQuestion("",
                 preferences.getString("latest_question", ""));
@@ -4747,6 +4751,7 @@ public final class MainActivity extends Activity {
                     latestRequestedPanes.contains(pane));
             editor.putString(PaneKeys.pref(pane, "previous_id"),
                     previousAnswerIds.getOrDefault(pane, ""));
+            editor.putString(PaneKeys.pref(pane, "retry_previous_id"), retriedPreviousIds.get(pane));
         }
         editor.putString("latest_question", lastSubmittedQuestion)
                 .putLong("latest_request_at", latestRequestAtWallMs)
@@ -4803,6 +4808,7 @@ public final class MainActivity extends Activity {
 
     private void clearLatestRequest() {
         latestRequestIds.clear();
+        retriedPreviousIds.clear();
         latestRequestedPanes.clear();
         displayedPanes.clear();
         displayPinned = false;
@@ -6879,7 +6885,10 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     acting = false;
                     boolean definite = failure instanceof AiClient.ApiException;
-                    if (definite) laneRetryRebind.remove(pane); // else a later snapshot may show it
+                    if (definite) {
+                        laneRetryRebind.remove(pane);
+                        retriedPreviousIds.remove(pane, oldId);
+                    }
                     if (!visible || quitting) return;
                     String message = definite ? failure.getMessage() : getString(R.string.action_failed);
                     setIfChanged(error, pairingFailure.errorLine(answerProblem(), message));

@@ -11,7 +11,20 @@ public final class FrameStatePolicyTest {
         eq(FrameStatePolicy.Style.RED, FrameStatePolicy.queuedEdge(queued, true));
         check(FrameStatePolicy.queuedEdge(
                 resolve(FrameStatePolicy.State.ANSWERING, false, false, 0, 0), true) == null);
-        eq(128, resolve(FrameStatePolicy.State.QUEUED, false, false, 0, 0).alpha);
+        eq(128, queued.alpha);
+        for (boolean retried : new boolean[] {false, true}) {
+            FrameStateDrawable drawable = new FrameStateDrawable(2f);
+            drawable.setBounds(0, 0, 120, 48);
+            drawable.setFrame(queued);
+            drawable.setRetried(retried);
+            android.graphics.Canvas canvas = new android.graphics.Canvas();
+            drawable.draw(canvas);
+            eq(5, canvas.lineCount);
+            eq(retried ? FrameStateDrawable.RED : FrameStateDrawable.GREEN, canvas.lastLineColor);
+            near(6f, canvas.lastLineWidth);
+            near(3f, canvas.lastLineX);
+            eq(null, canvas.text);
+        }
         eq(242, resolve(FrameStatePolicy.State.ANSWERING, true, false, 900, 0).alpha);
         eq(242, FrameStatePolicy.breathingAlpha(0));
         eq(128, FrameStatePolicy.breathingAlpha(1400));
@@ -58,6 +71,7 @@ public final class FrameStatePolicyTest {
             drawable.setFrame(done);
             android.graphics.Canvas canvas = new android.graphics.Canvas();
             drawable.draw(canvas);
+            eq(FrameStateDrawable.DONE_FILL, canvas.lastRectColor);
             eq(done.mark, canvas.text);
             eq(FrameStateDrawable.WHITE, canvas.textColor);
             check(canvas.textX >= 0f && canvas.textRight <= 120f - 2f);
@@ -78,6 +92,6 @@ public final class FrameStatePolicyTest {
 
     private static void check(boolean value) { if (!value) throw new AssertionError(); }
     private static void eq(Object expected, Object actual) {
-        if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
+        if (!java.util.Objects.equals(expected, actual)) throw new AssertionError(expected + " != " + actual);
     }
 }
