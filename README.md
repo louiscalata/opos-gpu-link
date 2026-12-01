@@ -26,6 +26,10 @@ Ask on your Android phone. A model on your computer and models on your phone can
 
 The companion starts its own local model server and skips other model apps. `--offline` prevents downloads, and `--no-extras` shows one computer answer card. The number 38400 is the first local connection number it tries for its server. `--model-path` names the file to prefer; if that file is missing, the companion may choose another local file. Check the model name it shows at startup. The [computer companion guide](companion/README.md) covers other systems and setups.
 
+## Notes
+
+Notes are organized into notebooks. Each notebook shows its notes newest first, with a timeline for jumping to a note. Choose **New note** to add one; open a note to edit it. On first launch, the earlier single-text Notes value moves verbatim into the default notebook, without loss. Notes Rewrite can **Tidy** or **Shorten** in **Prose** or **Structured** form. Review the preview and choose **Accept** to save it or **Discard** to keep the original. Rewrite uses the phone's own model server at `127.0.0.1:8080` and never touches Ask.
+
 ## What you will see
 
 The front page shows a card for each model answer as it streams. The table lists the models for the full OPOS setup. The stand-alone phone service in this repo can show one phone answer from a local model server; the `m1`–`m4` cards need the full OPOS phone app and its local model files.
