@@ -9,7 +9,7 @@ public final class PostureContinuityTest {
         lanes.put("phone", "answering");
         Map<String, String> answers = new LinkedHashMap<>();
         answers.put("phone", "partial response");
-        PageScrollAnchor.Position anchor = new PageScrollAnchor.Position("phone", 37);
+        PageScrollAnchor.Position anchor = new PageScrollAnchor.Position("phone", 37, 20, 100);
         PostureContinuity state = new PostureContinuity("question", lanes, answers,
                 "phone", "draft", anchor);
         lanes.put("phone", "done");

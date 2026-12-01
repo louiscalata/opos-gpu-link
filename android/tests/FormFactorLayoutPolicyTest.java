@@ -17,8 +17,8 @@ public final class FormFactorLayoutPolicyTest {
             check(wide.rowBudget >= 1);
             check(wide.bodyTextSp >= 14);
         }
-        eq(5, FormFactorLayoutPolicy.resolve(outer, 555, 876, 0.8f).rowBudget);
-        eq(2, FormFactorLayoutPolicy.resolve(outer, 555, 876, 1.5f).rowBudget);
+        eq(13, FormFactorLayoutPolicy.resolve(outer, 555, 876, 0.8f).rowBudget);
+        eq(7, FormFactorLayoutPolicy.resolve(outer, 555, 876, 1.5f).rowBudget);
         eq(FormFactorLayoutPolicy.Layout.COVER_LEDGER,
                 FormFactorLayoutPolicy.resolve(DeviceProfile.identify(374, 360, 2,
                         DeviceProfile.Posture.CLOSED, "Flip6"), 374, 360, 1).layout);

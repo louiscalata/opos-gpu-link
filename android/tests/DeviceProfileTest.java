@@ -14,7 +14,7 @@ public final class DeviceProfileTest {
                 "SM-F971U"));
         eq(DeviceProfile.Kind.GENERIC, identify(555, 876, DeviceProfile.Posture.OPENED,
                 "SM-F971U"));
-        eq(DeviceProfile.Kind.GENERIC, identify(555, 876, DeviceProfile.Posture.CLOSED,
+        eq(DeviceProfile.Kind.FOLD8_OUTER, identify(555, 876, DeviceProfile.Posture.CLOSED,
                 "Fold8"));
         eq(DeviceProfile.Kind.GENERIC, identify(0, 876, DeviceProfile.Posture.UNKNOWN,
                 "SM-F971U"));

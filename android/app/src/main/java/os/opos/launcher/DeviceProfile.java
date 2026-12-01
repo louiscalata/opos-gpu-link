@@ -30,7 +30,7 @@ final class DeviceProfile {
                 .contains("fold8");
 
         Kind kind = Kind.GENERIC;
-        if (shortSide >= 900 && longSide >= 760) {
+        if (shortSide >= 760 && longSide >= 900) {
             kind = posture == Posture.CLOSED ? Kind.GENERIC : Kind.FOLD8_INNER;
         } else if (shortSide >= 500 && shortSide <= 620 && longSide >= 760 && longSide <= 980) {
             kind = posture == Posture.OPENED ? Kind.GENERIC : Kind.FOLD8_OUTER;
@@ -41,7 +41,7 @@ final class DeviceProfile {
         }
 
         // Model is only a tiebreak when dimensions already fit a known panel family.
-        if (kind == Kind.GENERIC && foldHint && shortSide >= 900 && longSide >= 760
+        if (kind == Kind.GENERIC && foldHint && shortSide >= 760 && longSide >= 900
                 && posture != Posture.CLOSED) kind = Kind.FOLD8_INNER;
         if (kind == Kind.GENERIC && foldHint && shortSide >= 500 && shortSide <= 620
                 && longSide >= 760 && longSide <= 980 && posture != Posture.OPENED) {
