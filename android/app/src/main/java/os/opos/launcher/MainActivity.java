@@ -2172,6 +2172,10 @@ public final class MainActivity extends Activity {
             article.byline.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             article.byline.setTextColor(row.state == ScoreboardLedger.State.DONE
                     ? Color.WHITE : parseHex(palette.label()));
+            if (article.pane.equals(expandedPane) && expandedByline != null) {
+                setIfChanged(expandedTitle, row.model);
+                setIfChanged(expandedByline, article.byline.getText().toString());
+            }
             article.kicker.setVisibility(View.GONE);
             article.state.setVisibility(View.GONE);
             article.speed.setVisibility(View.GONE);
@@ -11156,11 +11160,12 @@ public final class MainActivity extends Activity {
                     AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
                 info.setClassName(Button.class.getName());
-                String description = getString(R.string.open_answer_description,
-                        AnswerActionLabel.target(article.heading == null
-                                ? null : article.heading.getText()));
-                if (WorkingIndicator.working(article.state.getText())) {
-                    // The count is read on demand; no per-word accessibility event is sent.
+                String model = AnswerActionLabel.target(article.heading.getText());
+                String description = getString(R.string.open_answer_description, model);
+                CharSequence comparison = article.heading.getContentDescription();
+                if (comparison != null && comparison.toString().startsWith(model + ", ")) {
+                    description += comparison.subSequence(model.length(), comparison.length());
+                } else if (WorkingIndicator.working(article.state.getText())) {
                     description += ", " + WorkingIndicator.spoken(article.state.getText(),
                             article.words);
                 }
