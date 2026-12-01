@@ -225,8 +225,10 @@ class MlxContract(BackendContract, unittest.TestCase):
         self.assertEqual(lane["listed_model"], self.listed_model)
         self.assertEqual(len(runtime.lanes), 1)
         self.assertIsNone(runtime.key)
-        self.assertFalse(self.backend.capabilities.prompt_cache)
+        self.assertTrue(self.backend.capabilities.prompt_cache)
         self.assertFalse(self.backend.capabilities.slots)
+        command = runtime.servers[0].launch["argv"]
+        self.assertEqual(command[command.index("--prompt-cache-size") + 1], "2")
         def warmups():
             connection = http.client.HTTPConnection("127.0.0.1", runtime.servers[0].port, timeout=2)
             try:
@@ -261,6 +263,62 @@ class MlxContract(BackendContract, unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "darwin", "requires macOS and MLX")
 class MlxSmoke(unittest.TestCase):
+    def test_real_prompt_cache_reuses_system_prefix(self):
+        model_dir = os.environ.get("OPOS_GPU_LINK_MLX_SMOKE_MODEL")
+        if not model_dir:
+            self.skipTest("set OPOS_GPU_LINK_MLX_SMOKE_MODEL to a local MLX model directory")
+        try:
+            importlib.import_module("mlx_lm.server")
+        except ImportError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as tmp:
+            port = setup.choose_port()
+            args = setup.arguments(["--backend", "mlx", "--mlx-python", sys.executable,
+                                    "--mlx-model", model_dir, "--port", str(port), "--log-dir", tmp,
+                                    "--no-phone", "--no-download"])
+            runtime = setup.start_runtime(args, setup.plan(args))
+            try:
+                server = runtime.servers[0]
+                url = urlsplit(MLX.chat_url(server))
+                system = "Answer clearly in short sentences. " * 240
+
+                def measure(question):
+                    body = {"model": MLX.model_identity(server), "stream": True,
+                            "stream_options": {"include_usage": True}, "max_tokens": 12,
+                            "reasoning_effort": "none", "messages": [
+                                {"role": "system", "content": system},
+                                {"role": "user", "content": question}]}
+                    started = time.monotonic()
+                    first, usage, done = None, None, False
+                    with MLX.stream(url.hostname, url.port, url, body, {}, lambda: False,
+                                    lambda _: None, 90) as response:
+                        for line in response:
+                            if not line.startswith(b"data:"):
+                                continue
+                            data = line[5:].strip()
+                            if data == b"[DONE]":
+                                done = True
+                                break
+                            event = json.loads(data)
+                            if first is None and any(choice.get("delta", {}).get("content")
+                                                     for choice in event.get("choices", [])):
+                                first = time.monotonic() - started
+                            usage = event.get("usage") or usage
+                    self.assertTrue(done)
+                    self.assertIsNotNone(first)
+                    self.assertIsNotNone(usage)
+                    return first, (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
+
+                first, first_cached = measure("Define a byte.")
+                repeat, repeat_cached = measure("Define a bit.")
+                self.assertGreater(repeat_cached, first_cached)
+                print("MLX_CACHE_RESULT=" + json.dumps({"first_token_s": round(first, 3),
+                                                       "repeat_first_token_s": round(repeat, 3),
+                                                       "first_cached_tokens": first_cached,
+                                                       "repeat_cached_tokens": repeat_cached}))
+            finally:
+                runtime.stop()
+
     def test_real_mlx_server(self):
         model_dir = os.environ.get("OPOS_GPU_LINK_MLX_SMOKE_MODEL")
         if not model_dir:

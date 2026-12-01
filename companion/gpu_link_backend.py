@@ -277,7 +277,7 @@ class MlxBackend(ModelBackend):
     name = "mlx"
     default_model = "default_model"
     health_path = "/v1/models"
-    capabilities = BackendCapabilities(prompt_cache=False, slots=False)
+    capabilities = BackendCapabilities(prompt_cache=True, slots=False)
 
     @staticmethod
     def packaging_manifest(system, machine):
@@ -377,7 +377,7 @@ class MlxBackend(ModelBackend):
         if not Path(binary).is_file() or not os.access(binary, os.X_OK):
             raise ValueError("--mlx-python must name an executable Python interpreter")
         command = [str(binary), "-m", "mlx_lm.server", "--model", str(model_path),
-                   "--host", "127.0.0.1", "--port", str(port)]
+                   "--host", "127.0.0.1", "--port", str(port), "--prompt-cache-size", "2"]
         # /v1/models scans the Hugging Face hub cache before listing the local model.
         hub_cache = log_dir.resolve() / "mlx-hub"
         hub_cache.mkdir(parents=True, exist_ok=True)
