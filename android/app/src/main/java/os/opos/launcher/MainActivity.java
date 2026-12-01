@@ -398,6 +398,19 @@ public final class MainActivity extends Activity {
     private int selectedNoteIndex;
     private String activeNoteId = "";
     private final NoteIdGenerator noteIds = new NoteIdGenerator();
+    private final Map<String, NotebookStore.Note> noteCache = new HashMap<>();
+    private final ExecutorService notePersistence = Executors.newSingleThreadExecutor();
+    private final NoteSaveQueue<NoteSave> noteSaveQueue = createNoteSaveQueue();
+    private final Map<String, TextView[]> noteRowLabels = new HashMap<>();
+    private long noteSaveRevision;
+
+    private NoteSaveQueue<NoteSave> createNoteSaveQueue() {
+        return new NoteSaveQueue<>(350, (save, delay) -> handler.postDelayed(() -> {
+            if (activeNoteId == null || activeNoteId.isEmpty()) return;
+            NotebookStore.Note note = noteCache.get(activeNoteId);
+            if (note != null) persistNote(new NoteSave(note, noteSaveRevision, false));
+        }, delay));
+    }
     private boolean legacyMigrationComplete;
     private LinearLayout modelRows;
     private LinearLayout historyRows;
@@ -596,7 +609,7 @@ public final class MainActivity extends Activity {
                     edit.putString(value.getKey(), value.getValue());
                 }
                 for (String key : removals) edit.remove(key);
-                if (!edit.commit()) throw new IllegalStateException("Notebook write failed");
+                edit.apply();
             }
         });
         legacyMigrationComplete = NotebookMigration.migrate(new HistoryStore.Store() {
@@ -607,7 +620,7 @@ public final class MainActivity extends Activity {
                     edit.putString(value.getKey(), value.getValue());
                 }
                 for (String key : removals) edit.remove(key);
-                if (!edit.commit()) throw new IllegalStateException("Notebook migration failed");
+                edit.apply();
             }
         }, notebookStore, System.currentTimeMillis());
         suppressedIssueId = preferences.getString(HistoryStore.SUPPRESSED, "");
@@ -2288,6 +2301,8 @@ public final class MainActivity extends Activity {
             notebookPickerButton.setOnClickListener(view -> chooseNotebook());
             notebookHeaderRow.addView(notebookPickerButton, touchParams());
             List<NotebookStore.Note> rows = notebookStore.notes(activeNotebookId);
+            noteCache.clear();
+            for (NotebookStore.Note note : rows) noteCache.put(note.id, note);
             if (activeNoteId.isEmpty() && !rows.isEmpty()) {
                 activeNoteId = rows.get(0).id;
                 setNoteTextFromStore(rows.get(0).text);
@@ -2360,6 +2375,7 @@ public final class MainActivity extends Activity {
                     return false;
                 });
                 noteRows.put(note.id, row);
+                noteRowLabels.put(note.id, new TextView[]{title, preview});
                 notebookList.addView(row, touchParams());
             }
             if (!activeNoteId.isEmpty()) {
@@ -2943,7 +2959,7 @@ public final class MainActivity extends Activity {
     }
 
     private void createNote() {
-        saveActiveNote(notes.getText().toString(), false);
+        flushActiveNote();
         activeNoteId = nextNoteId();
         selectedNoteIndex = 0;
         notes.setText("");
@@ -2959,7 +2975,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openNote(NotebookStore.Note note) {
-        saveActiveNote(notes.getText().toString());
+        flushActiveNote();
         activeNoteId = note.id;
         notes.setText(note.text);
         notes.setSelection(notes.length());
@@ -2979,22 +2995,74 @@ public final class MainActivity extends Activity {
     private void saveActiveNote(String text, boolean rebuild) {
         if (notebookStore == null || activeNoteId == null || activeNoteId.isEmpty()) return;
         if (!NotesPageState.persist(text)) return;
+        String noteId = activeNoteId;
+        String notebookId = activeNotebookId;
         try {
-            NotebookStore.Note prior = null;
-            for (NotebookStore.Note saved : notebookStore.notes(activeNotebookId)) {
-                if (saved.id.equals(activeNoteId)) prior = saved;
-            }
-            notebookStore.upsert(new NotebookStore.Note(activeNoteId, activeNotebookId,
+            NotebookStore.Note prior = noteCache.get(noteId);
+            NotebookStore.Note updated = new NotebookStore.Note(noteId, notebookId,
                     prior == null ? System.currentTimeMillis() : prior.createdAtMs, text,
                     prior == null ? java.util.Collections.emptyList() : prior.tags,
-                    prior == null ? java.util.Collections.emptyList() : prior.linkIds));
-            if (rebuild && notebookList != null) {
-                renderNotebookList();
-            } else {
-                renderNotebookList();
-            }
+                    prior == null ? java.util.Collections.emptyList() : prior.linkIds);
+            noteCache.put(updated.id, updated);
+            noteSaveQueue.enqueue(new NoteSave(updated, ++noteSaveRevision, rebuild));
+            handler.removeCallbacks(noteSaveFlush);
+            handler.postDelayed(noteSaveFlush, 350);
+            updateNoteRow(updated);
         } catch (IllegalArgumentException tooLarge) {
             if (error != null) error.setText(R.string.notes_note_too_long);
+        }
+    }
+
+    private void updateNoteRow(NotebookStore.Note note) {
+        TextView[] labels = noteRowLabels.get(note.id);
+        View row = noteRows.get(note.id);
+        if (labels == null || row == null) return;
+        labels[0].setText(noteTitle(note));
+        labels[1].setText(notePreview(note));
+        row.setContentDescription(getString(R.string.notes_open_note,
+                Math.max(1, notebookList.indexOfChild(row) + 1), noteRowLabel(note)));
+    }
+
+    private void persistNote(NoteSave save) {
+        if (save.revision != noteSaveRevision) return;
+        notePersistence.execute(() -> {
+            try {
+                notebookStore.upsert(save.note);
+                handler.post(() -> {
+                    if (save.revision != noteSaveRevision) return;
+                    if (save.rebuild) renderNotebookList();
+                    if (notesSavedStatus != null && notesPageEditor) {
+                        notesSavedStatus.setText(R.string.notes_editor_saved);
+                        notesSavedStatus.setVisibility(View.VISIBLE);
+                    }
+                });
+            } catch (IllegalArgumentException failure) {
+                handler.post(() -> { if (error != null) error.setText(R.string.notes_note_too_long); });
+            }
+        });
+    }
+
+    private void flushActiveNote() {
+        if (activeNoteId == null || activeNoteId.isEmpty() || notes == null) return;
+        saveActiveNote(notes.getText().toString(), true);
+        handler.removeCallbacks(noteSaveFlush);
+        persistNote(new NoteSave(noteCache.get(activeNoteId), noteSaveRevision, true));
+    }
+
+    private final Runnable noteSaveFlush = () -> {
+        if (activeNoteId == null || activeNoteId.isEmpty()) return;
+        NotebookStore.Note note = noteCache.get(activeNoteId);
+        if (note != null) persistNote(new NoteSave(note, noteSaveRevision, false));
+    };
+
+    private static final class NoteSave {
+        final NotebookStore.Note note;
+        final long revision;
+        final boolean rebuild;
+        NoteSave(NotebookStore.Note note, long revision, boolean rebuild) {
+            this.note = note;
+            this.revision = revision;
+            this.rebuild = rebuild;
         }
     }
 
@@ -3427,6 +3495,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        flushActiveNote();
         SEND_LANE.detach(sendListener);
         stopWorkingAnimation();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -3481,6 +3550,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        flushActiveNote();
+        notePersistence.shutdown();
         for (ValueAnimator animator : laneStrokeAnimations.values()) animator.cancel();
         laneStrokeAnimations.clear();
         if (focusMotion != null) focusMotion.cancel();
