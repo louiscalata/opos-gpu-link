@@ -2,8 +2,7 @@
 """Headless end-to-end check, with NO phone: `opos-gpu-link --e2e`.
 
 Brings up exactly what a real run would (runtime, models, servers), then:
- - proves the security settings (key required, CORS refused, loopback-only,
-   key absent from logs/argv/disk),
+ - checks loopback binding and, for llama.cpp, the private-key and CORS settings,
  - runs every companion lane through the companion's own preflight and stream code
    (LazyServerSource, the class a phone lane uses), concurrently,
  - simulates a cable pull mid-answer and a replug that resumes from the saved
@@ -31,6 +30,7 @@ from pathlib import Path
 
 import gpu_link_autosetup as a
 import gpu_link_discover
+from gpu_link_backend import LLAMACPP, MLX
 from gpu_link_guard import garble_reason
 
 QUESTION = "Explain how a GPU renders a frame, step by step."
@@ -210,6 +210,19 @@ def server_args_contain(pid, needle):
 def security_checks(rt):
     lead = rt.servers[0]
     port = lead.port
+    if rt.model_backend is MLX:
+        ip = lan_ip()
+        reachable = None
+        if ip:
+            try:
+                socket.create_connection((ip, port), timeout=2).close()
+                reachable = True
+            except OSError:
+                reachable = False
+        ready = MLX.health(port)
+        return {"authentication": "none (MLX loopback server)", "lan_ip_tested": bool(ip),
+                "reachable_on_lan_ip": reachable, "model_route_ready": ready,
+                "pass": ready and reachable is not True}
     out = {}
     out["no_key_status"] = http_status(port)[0]
     out["wrong_key_status"] = http_status(port, {"Authorization": "Bearer not-the-key"})[0]
@@ -257,9 +270,10 @@ def degenerate_text(text: str) -> str | None:
             "ngram_loop": "answer ends in a repeating loop"}.get(reason, reason)
 
 
-def stream(link, lane, partial, stop_after_bytes=None, timeout=180):
+def stream(link, lane, partial, stop_after_bytes=None, timeout=180, *, model_backend=LLAMACPP):
     checked, lock = set(), threading.Lock()
-    source = link.LazyServerSource({"question": QUESTION, "partial": partial}, lane["url"], lane["id"], checked, lock)
+    source = link.LazyServerSource({"question": QUESTION, "partial": partial}, lane["url"], lane["id"],
+                                   checked, lock, backend=model_backend)
     start = time.monotonic()
     first, data, done = None, b"", False
     while time.monotonic() - start < timeout:
@@ -343,7 +357,8 @@ def _run(args, out_path, receipt_file) -> int:
     receipt["lead_on_gpu"] = rt.on_gpu
     receipt["lead_evidence"] = rt.evidence
     receipt["all_lanes_on_gpu"] = all(l.get("on_gpu") for l in rt.lanes)
-    ok = info["gpu"]["backend"] == "cpu" or bool(rt.on_gpu)
+    model_backend = getattr(rt, "model_backend", LLAMACPP)
+    ok = info["gpu"]["backend"] in ("cpu", "mlx") or bool(rt.on_gpu)
     try:
         time.sleep(2)
         receipt["vram_mb"] = {"before": vram_before, "loaded": gpu_used_mb(info["gpu"])}
@@ -353,11 +368,12 @@ def _run(args, out_path, receipt_file) -> int:
         pre = []
         for lane in rt.lanes:
             t = time.monotonic()
-            res = link.model_server_preflight(lane["url"], lane["id"], cancelled.is_set)
+            res = link.model_server_preflight(lane["url"], lane["id"], cancelled.is_set,
+                                              backend=model_backend)
             pre.append({"lane": lane["id"], "ok": bool(res), "seconds": round(time.monotonic() - t, 2)})
         receipt["preflight"] = pre
         ok &= all(p["ok"] for p in pre)
-        full, wall = parallel(lambda l: stream(link, l, ""), rt.lanes)
+        full, wall = parallel(lambda l: stream(link, l, "", model_backend=model_backend), rt.lanes)
         receipt["answers_concurrent"] = {
             "wall_seconds": round(wall, 2),
             "lanes": [{"lane": l["id"], "words": len(r["data"].decode("utf-8", "replace").split()),
@@ -368,8 +384,11 @@ def _run(args, out_path, receipt_file) -> int:
                       for l, r in zip(rt.lanes, full)]}
         ok &= all(r["done"] and r["data"] for r in full)
         ok &= not any(l["degenerate"] for l in receipt["answers_concurrent"]["lanes"])
-        cut, _ = parallel(lambda l: stream(link, l, "", stop_after_bytes=400), rt.lanes)
-        resumed, _ = parallel(lambda l: stream(link, l, next(c for c, ln in zip(cut, rt.lanes) if ln is l)["data"].decode("utf-8", "replace")), rt.lanes)
+        cut, _ = parallel(lambda l: stream(link, l, "", stop_after_bytes=400,
+                                          model_backend=model_backend), rt.lanes)
+        resumed, _ = parallel(lambda l: stream(
+            link, l, next(c for c, ln in zip(cut, rt.lanes) if ln is l)["data"].decode("utf-8", "replace"),
+            model_backend=model_backend), rt.lanes)
         replug = []
         for lane, c, r in zip(rt.lanes, cut, resumed):
             replug.append({"lane": lane["id"], "partial_bytes": len(c["data"]), "resumed_bytes": len(r["data"]),
@@ -402,7 +421,7 @@ def _run(args, out_path, receipt_file) -> int:
     receipt["vram_released"] = (receipt["vram_mb"]["after_stop"] <= vram_before + tolerance
                                 if receipt["vram_measured"] else None)
     vram_optional = not receipt["vram_measured"] and (
-        receipt["backend"] in ("cpu", "metal")
+        receipt["backend"] in ("cpu", "metal", "mlx")
         or (receipt["backend"] == "vulkan"
             and re.match(r"Intel\b", info["gpu"].get("vendor") or "", re.I)
             and platform.system() == "Linux")
