@@ -23,6 +23,8 @@ final class R {
     }
 
     static final class string {
+        public static final int layout_front_description = 9001;
+        public static final int layout_bus_description = 9002;
         static final int gpu_failed = 1;
         static final int phone_failed = 2;
         static final int gpu_failed_partial = 3;

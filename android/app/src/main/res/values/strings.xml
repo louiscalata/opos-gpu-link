@@ -339,6 +339,30 @@
     <string name="ledger_longest_block">LONGEST\n%1$s · %2$s</string>
     <string name="scoreboard_title">Scoreboard</string>
     <string name="scoreboard_phone_queue">Phone queue · one model at a time</string>
+    <string name="forget_saved_mac_title">Forget this MacBook?</string>
+    <string name="forget_saved_mac">Forget this MacBook</string>
+    <string name="forget_saved_pairing_title">Forget this computer?</string>
+    <string name="forget_saved_pairing">Forget this computer</string>
+    <string name="forget_pairing_message">%1$s\n\nThis removes the saved pairing. Any active GPU answer may pause. To use its GPU again, compare a new code and tap Allow.</string>
+    <string name="layout_front_description">A flat ledger with a horizontal device band.</string>
+    <string name="layout_bus_description">A vertical spine links MacBook, USB-C and phone models.</string>
+    <string name="notes_row_delete">Delete</string>
+    <string name="notes_row_delete_description">Delete %1$s</string>
+    <string name="rewrite_tidy_prose">Tidy prose</string>
+    <string name="rewrite_shorten_bullets">Shorten to bullets</string>
+    <string name="notes_save_action">Save</string>
+    <string name="notes_save_answer_failed">Could not save the answer to this notebook.</string>
+    <string name="notes_directory_title">Notebooks</string>
+    <string name="notes_search_notebooks">Search notebooks</string>
+    <string name="notes_current_notebook">Current notebook</string>
+    <string name="notes_other_notebooks">Other notebooks</string>
+    <string name="notes_manage_notebook">Manage</string>
+    <string name="notes_notebook_selected">%1$s, selected</string>
+    <string name="notes_no_matching_notebooks">No matching notebooks</string>
+    <string name="notes_editor_title_field">Title</string>
+    <string name="notes_editor_body_field">Body</string>
+    <string name="notes_editor_empty">Enter a title or body.</string>
+    <string name="notes_editor_save_failed">Could not save this note. Check its length and the notebook’s available space.</string>
 </resources>
 
 

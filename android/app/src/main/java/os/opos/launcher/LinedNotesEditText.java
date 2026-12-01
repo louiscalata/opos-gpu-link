@@ -8,6 +8,7 @@ import android.widget.EditText;
 
 /** A phone-local notepad with the same hairline rules as the cards. */
 final class LinedNotesEditText extends EditText {
+    private boolean ruled = true;
     private final Paint rule = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     LinedNotesEditText(Context context) {
@@ -22,10 +23,15 @@ final class LinedNotesEditText extends EditText {
         invalidate();
     }
 
+    void setRuled(boolean ruled) {
+        this.ruled = ruled;
+        invalidate();
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         int lineHeight = getLineHeight();
-        if (lineHeight > 0) {
+        if (ruled && lineHeight > 0) {
             Rect bounds = new Rect();
             int lastRuleY = 0;
             for (int line = 0; line < getLineCount(); line++) {

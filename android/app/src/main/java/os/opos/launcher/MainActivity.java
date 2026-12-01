@@ -259,7 +259,6 @@ public final class MainActivity extends Activity {
     private FrameLayout notesPageRoot;
     private int coverNotesReturnY;
     private LinearLayout notesPageHeader;
-    private TextView notesSavedStatus;
     private boolean notesPageEditor;
     private boolean syncingNoteText;
     private long noteTextRevision;
@@ -325,6 +324,8 @@ public final class MainActivity extends Activity {
     private TextView smallMasthead, dateline, compactLaneStatus;
     private EditText prompt;
     private LinedNotesEditText notes;
+    private LinearLayout noteEditorForm;
+    private EditText noteTitleInput;
     private Button send, stop, retry, reconnect, resetAsk, info, settings, allow, deny, reopen;
     private TextView resetAskCopy;
     private TextView status, error, question, pairingText, pairingCode, pairingCountdown;
@@ -346,6 +347,7 @@ public final class MainActivity extends Activity {
     private final WorkingSpans expandedWorkingSpans = new WorkingSpans();
     private boolean expandedWorkingAnimated;
     private ScrollView expandedScroll;
+    private Button expandedSaveToNotes;
     private NewspaperLayoutDecision.FollowTail expandedFollow;
     private boolean expandedTouching;
     private boolean expandedWasPaused;
@@ -1745,11 +1747,7 @@ public final class MainActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
                 if (!syncingNoteText) noteTextRevision++;
-                if (!syncingNoteText) saveActiveNote(value.toString(), false);
-                if (notesPageEditor && notesSavedStatus != null) {
-                    notesSavedStatus.setText(R.string.notes_editor_saved);
-                    notesSavedStatus.setVisibility(View.VISIBLE);
-                }
+                if (!syncingNoteText && !notesPageEditor) saveActiveNote(value.toString(), false);
             }
             @Override public void afterTextChanged(Editable value) { applyNotesCompact(); }
         });
@@ -2527,7 +2525,7 @@ public final class MainActivity extends Activity {
     /** The NOTES card shrinks to its content: one short line when empty, no reserved height. */
     private void applyNotesCompact() {
         if (notes == null || notesCard == null) return;
-        notes.setMinHeight(dp(NotesCompact.editorMinDp(notes.getText())));
+        if (!notesPageEditor) notes.setMinHeight(dp(NotesCompact.editorMinDp(notes.getText())));
         if (notesNotebookScroll != null) {
             notesNotebookScroll.setFillViewport(coverMode
                     && notesSheetState != NotesSheet.State.COLLAPSED);
@@ -2606,16 +2604,8 @@ public final class MainActivity extends Activity {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(12), dp(8), dp(12), dp(8));
                 row.setMinimumHeight(dp(72));
-                row.setBackground(panelDrawable(palette.stroke()));
                 row.setFocusable(true);
                 row.setClickable(true);
-                row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                    @Override public void onInitializeAccessibilityNodeInfo(View host,
-                            AccessibilityNodeInfo info) {
-                        super.onInitializeAccessibilityNodeInfo(host, info);
-                        info.setClassName(Button.class.getName());
-                    }
-                });
                 row.setContentDescription(getString(R.string.notes_open_note,
                         index + 1, noteRowLabel(note)));
                 row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -2649,29 +2639,40 @@ public final class MainActivity extends Activity {
                 typography.tabular(date);
                 row.addView(date);
                 row.setOnClickListener(view -> openNote(note));
-                row.setOnLongClickListener(view -> { queueNoteDelete(note); return true; });
-                float[] swipeStartX = {-1f};
+                float[] swipeStart = new float[2];
                 row.setOnTouchListener((view, event) -> {
                     if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        swipeStartX[0] = event.getRawX();
+                        swipeStart[0] = event.getRawX();
+                        swipeStart[1] = event.getRawY();
                         return false;
                     }
                     if (event.getActionMasked() == MotionEvent.ACTION_UP
-                            && swipeStartX[0] >= 0f
-                            && NotesSwipePolicy.shouldDelete(swipeStartX[0], event.getRawX(),
-                                    dp(NotesSwipePolicy.THRESHOLD_DP))) {
+                            && NotesSwipePolicy.shouldDelete(swipeStart[0], event.getRawX(),
+                                    event.getRawY() - swipeStart[1],
+                                    Math.max(dp(NotesSwipePolicy.THRESHOLD_DP),
+                                            row.getWidth() / 2f))) {
                         queueNoteDelete(note);
-                        swipeStartX[0] = -1f;
+                        swipeStart[0] = -1f;
                         return true;
                     }
-                    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) swipeStartX[0] = -1f;
+                    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) swipeStart[0] = -1f;
                     return false;
                 });
                 noteRows.put(note.id, row);
                 noteRowLabels.put(note.id, new TextView[]{title, preview});
-                notebookList.addView(row, touchParams());
+                LinearLayout card = new LinearLayout(this);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setBackground(panelDrawable(palette.stroke()));
+                card.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
+                Button delete = outlineButton(getString(R.string.notes_row_delete));
+                typography.body(delete, typography.bodySp());
+                delete.setContentDescription(getString(R.string.notes_row_delete_description,
+                        noteTitle(note)));
+                delete.setOnClickListener(view -> queueNoteDelete(note));
+                card.addView(delete, new LinearLayout.LayoutParams(-2, -2));
+                notebookList.addView(card, touchParams());
             }
-            if (!activeNoteId.isEmpty()) {
+            if (!notesPageEditor && !activeNoteId.isEmpty()) {
                 for (NotebookStore.Note note : rows) {
                     if (note.id.equals(activeNoteId)) {
                         if (!notes.getText().toString().equals(note.text)) {
@@ -2712,6 +2713,7 @@ public final class MainActivity extends Activity {
     }
 
     private String noteTitle(NotebookStore.Note note) {
+        if (!note.title.isEmpty()) return note.title;
         String text = note.text.replaceAll("(?m)^\\s{0,3}#{1,6}\\s+", "")
                 .replaceAll("[*_~`]", "").trim();
         String title = text.split("\\R", 2)[0].trim();
@@ -2746,7 +2748,7 @@ public final class MainActivity extends Activity {
                 if (tick.index < 0 || tick.index >= rows.size()) return;
                 NotebookStore.Note target = rows.get(tick.index);
                 View row = noteRows.get(target.id);
-                if (row != null) notebookRowsScroll.smoothScrollTo(0, row.getTop());
+                if (row != null) notebookRowsScroll.smoothScrollTo(0, ((View) row.getParent()).getTop());
             });
             notebookTimelineTicks.addView(date, touchParams());
         }
@@ -2804,14 +2806,8 @@ public final class MainActivity extends Activity {
                 .setItems(choices, (dialog, which) -> {
                     NotebookStore.Notebook target = books.get(which);
                     if (target.id.equals(activeNotebookId)) return;
-                    String text = notes.getText().toString();
-                    saveActiveNote(text, false);
-                    notebookStore.upsert(new NotebookStore.Note(note.id, target.id,
-                            note.createdAtMs, text, note.tags, note.linkIds));
-                    notebookStore.deleteNote(note.id);
-                    activeNotebookId = target.id;
-                    leaveNoteEditor();
-                })).show();
+                    saveEditedNote(target.id);
+                }));
     }
 
     private void showRewriteChoices() {
@@ -2841,46 +2837,28 @@ public final class MainActivity extends Activity {
         content.setPadding(dp(16), dp(12), dp(16), dp(12));
         TextView heading = headingText(getString(R.string.rewrite_title));
         content.addView(heading);
-        LinearLayout modeChips = new LinearLayout(this);
-        modeChips.setOrientation(LinearLayout.HORIZONTAL);
-        Button tidy = outlineButton(getString(R.string.rewrite_tidy));
+        Button tidy = outlineButton(getString(R.string.rewrite_tidy_prose));
         tidy.setId(R.id.notes_rewrite_tidy);
-        Button shorten = outlineButton(getString(R.string.rewrite_shorten));
+        tidy.setOnClickListener(view -> runRewritePreset(
+                RewriteRequest.Mode.TIDY, RewriteRequest.Shape.PROSE));
+        content.addView(tidy, touchParams());
+        Button shorten = outlineButton(getString(R.string.rewrite_shorten_bullets));
         shorten.setId(R.id.notes_rewrite_shorten);
-        styleRewriteChip(tidy, rewriteMode == RewriteRequest.Mode.TIDY);
-        styleRewriteChip(shorten, rewriteMode == RewriteRequest.Mode.SHORTEN);
-        modeChips.addView(tidy, weightedTouchParams());
-        modeChips.addView(shorten, weightedTouchParams());
-        tidy.setOnClickListener(view -> { rewriteMode = RewriteRequest.Mode.TIDY; renderRewritePanel(false); });
-        shorten.setOnClickListener(view -> { rewriteMode = RewriteRequest.Mode.SHORTEN; renderRewritePanel(false); });
-        content.addView(modeChips);
-        LinearLayout shapeChips = new LinearLayout(this);
-        shapeChips.setOrientation(LinearLayout.HORIZONTAL);
-        Button prose = outlineButton(getString(R.string.rewrite_prose));
-        prose.setId(R.id.notes_rewrite_prose);
-        Button structured = outlineButton(getString(R.string.rewrite_structured));
-        structured.setId(R.id.notes_rewrite_structured);
-        styleRewriteChip(prose, rewriteShape == RewriteRequest.Shape.PROSE);
-        styleRewriteChip(structured, rewriteShape == RewriteRequest.Shape.STRUCTURED);
-        shapeChips.addView(prose, weightedTouchParams());
-        shapeChips.addView(structured, weightedTouchParams());
-        prose.setOnClickListener(view -> { rewriteShape = RewriteRequest.Shape.PROSE; renderRewritePanel(false); });
-        structured.setOnClickListener(view -> { rewriteShape = RewriteRequest.Shape.STRUCTURED; renderRewritePanel(false); });
-        content.addView(labelText(getString(R.string.rewrite_shape_label)));
-        content.addView(shapeChips);
+        shorten.setOnClickListener(view -> runRewritePreset(
+                RewriteRequest.Mode.SHORTEN, RewriteRequest.Shape.STRUCTURED));
+        content.addView(shorten, touchParams());
         rewriteProgressLine = bodyText("");
         rewriteProgressLine.setId(R.id.notes_rewrite_error);
         content.addView(rewriteProgressLine);
         if (previewReady) {
-            content.addView(labelText(getString(R.string.rewrite_before_label)));
-            TextView before = bodyText(rewriteSource);
-            before.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            content.addView(before);
-            content.addView(labelText(getString(R.string.rewrite_after_label)));
-            TextView after = bodyText(rewriteResult);
-            after.setId(R.id.notes_rewrite_preview);
-            after.setTextIsSelectable(true);
-            content.addView(after);
+            content.addView(headingText(getString(R.string.rewrite_preview_title)));
+            LinearLayout comparison = new LinearLayout(this);
+            boolean columns = rewritePanelWidthDp() >= 400
+                    && getResources().getConfiguration().fontScale <= 1.2f;
+            comparison.setOrientation(columns ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            addRewriteComparison(comparison, R.string.rewrite_before_label, rewriteSource, false, columns);
+            addRewriteComparison(comparison, R.string.rewrite_after_label, rewriteResult, true, columns);
+            content.addView(comparison);
         }
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -2893,11 +2871,6 @@ public final class MainActivity extends Activity {
             replace.setContentDescription(getString(R.string.rewrite_replace_description));
             replace.setOnClickListener(view -> applyRewriteResult());
             actions.addView(replace, weightedTouchParams());
-        } else {
-            Button run = outlineButton(getString(R.string.rewrite_run));
-            run.setId(R.id.notes_rewrite_run);
-            run.setOnClickListener(view -> runRewritePanel());
-            actions.addView(run, weightedTouchParams());
         }
         content.addView(actions);
         ScrollView scroll = new ScrollView(this);
@@ -2924,23 +2897,51 @@ public final class MainActivity extends Activity {
         if (previewReady) rewriteProgressLine.setVisibility(View.GONE);
     }
 
-    private void styleRewriteChip(Button button, boolean selected) {
-        button.setContentDescription(getString(R.string.rewrite_option_description, button.getText()));
-        if (selected) button.setBackgroundColor(themeColor(R.color.newspaper_ink));
-        button.setTextColor(themeColor(selected ? R.color.newspaper_paper : R.color.newspaper_ink));
-        button.setMinHeight(dp(48));
+    private float rewritePanelWidthDp() {
+        return notesPageRoot.getWidth() / getResources().getDisplayMetrics().density;
+    }
+
+    private void addRewriteComparison(LinearLayout parent, int label, String text,
+                                      boolean result, boolean columns) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
+        card.setBackground(panelDrawable(palette.stroke()));
+        card.addView(labelText(getString(label)));
+        TextView body = bodyText(text);
+        if (result) {
+            body.setId(R.id.notes_rewrite_preview);
+            body.setTextIsSelectable(true);
+        }
+        card.addView(body);
+        LinearLayout.LayoutParams params = columns
+                ? new LinearLayout.LayoutParams(0, -2, 1f) : new LinearLayout.LayoutParams(-1, -2);
+        if (result && columns) params.leftMargin = dp(8);
+        if (result && !columns) params.topMargin = dp(8);
+        parent.addView(card, params);
+    }
+
+    private void runRewritePreset(RewriteRequest.Mode mode, RewriteRequest.Shape shape) {
+        if (rewriteFuture != null && !rewriteFuture.isDone()) return;
+        rewriteMode = mode;
+        rewriteShape = shape;
+        renderRewritePanel(false);
+        runRewritePanel();
     }
 
     private void runRewritePanel() {
         if (rewriteFuture != null && !rewriteFuture.isDone()) return;
         rewriteCancelled.set(false);
+        FrameLayout runningPanel = rewritePanel;
         rewriteProgressLine.setText(R.string.rewrite_running_detail);
         LinearLayout actions = (LinearLayout) ((LinearLayout) ((ScrollView) rewritePanel.getChildAt(0))
                 .getChildAt(0)).getChildAt(((LinearLayout) ((ScrollView) rewritePanel.getChildAt(0))
                         .getChildAt(0)).getChildCount() - 1);
         Button cancel = outlineButton(getString(R.string.rewrite_cancel));
         cancel.setId(R.id.notes_rewrite_cancel);
-        cancel.setOnClickListener(view -> { cancelRewrite(); rewriteProgressLine.setText(R.string.rewrite_cancelled); });
+        cancel.setOnClickListener(view -> { cancelRewrite();
+            renderRewritePanel(false);
+            rewriteProgressLine.setText(R.string.rewrite_cancelled); });
         actions.removeAllViews();
         actions.addView(cancel, weightedTouchParams());
         rewriteFuture = rewriteNetwork.submit(() -> {
@@ -2954,25 +2955,15 @@ public final class MainActivity extends Activity {
                     return RewriteModel.parseReply(postRewriteRequest(request));
                 });
                 runOnUiThread(() -> {
-                    if (isFinishing() || rewriteCancelled.get()) return;
+                    if (isFinishing() || rewritePanel != runningPanel || rewriteCancelled.get()) return;
                     rewriteResult = result;
                     renderRewritePanel(true);
                 });
             } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> {
-                    if (isFinishing() || rewriteCancelled.get()) return;
+                    if (isFinishing() || rewritePanel != runningPanel || rewriteCancelled.get()) return;
+                    renderRewritePanel(false);
                     rewriteProgressLine.setText(R.string.rewrite_unavailable);
-                    LinearLayout runningActions = (LinearLayout) ((LinearLayout) ((ScrollView) rewritePanel
-                            .getChildAt(0)).getChildAt(0)).getChildAt(((LinearLayout) ((ScrollView) rewritePanel
-                                    .getChildAt(0)).getChildAt(0)).getChildCount() - 1);
-                    runningActions.removeAllViews();
-                    Button run = outlineButton(getString(R.string.rewrite_run));
-                    run.setId(R.id.notes_rewrite_run);
-                    run.setOnClickListener(view -> runRewritePanel());
-                    runningActions.addView(run, weightedTouchParams());
-                    Button discard = outlineButton(getString(R.string.rewrite_discard));
-                    discard.setOnClickListener(view -> closeRewritePanel());
-                    runningActions.addView(discard, weightedTouchParams());
                 });
             }
         });
@@ -2988,16 +2979,18 @@ public final class MainActivity extends Activity {
         RewriteUndo undo = new RewriteUndo(prior);
         notes.setText(rewriteResult);
         notes.setSelection(notes.length());
-        saveActiveNote(rewriteResult, true);
+        if (!notesPageEditor) saveActiveNote(rewriteResult, true);
         closeRewritePanel();
         if (noteUndoBar != null) {
             noteUndoBar.setText(getString(R.string.rewrite_applied_undo));
             noteUndoBar.setContentDescription(getString(R.string.rewrite_undo_description));
             noteUndoBar.setVisibility(View.VISIBLE);
+            String rewrittenNoteId = activeNoteId;
             noteUndoBar.setOnClickListener(view -> {
+                if (!rewrittenNoteId.equals(activeNoteId)) return;
                 notes.setText(undo.restore());
                 notes.setSelection(notes.length());
-                saveActiveNote(prior, true);
+                if (!notesPageEditor) saveActiveNote(prior, true);
                 noteUndoBar.setVisibility(View.GONE);
             });
             handler.postDelayed(() -> { if (noteUndoBar != null) noteUndoBar.setVisibility(View.GONE); },
@@ -3188,21 +3181,93 @@ public final class MainActivity extends Activity {
 
     private void chooseNotebook() {
         List<NotebookStore.Notebook> books = notebookStore.notebooks();
-        String[] choices = new String[books.size() + 3];
-        for (int i = 0; i < books.size(); i++) choices[i] = books.get(i).title;
-        choices[books.size()] = getString(R.string.notes_new_notebook);
-        choices[books.size() + 1] = getString(R.string.notes_rename_notebook);
-        choices[books.size() + 2] = getString(R.string.notes_delete_notebook);
-        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_choose_notebook_title)
-                .setItems(choices, (dialog, which) -> {
-                    if (which < books.size()) {
-                        saveActiveNote(notes.getText().toString(), true);
-                        activeNotebookId = books.get(which).id;
-                        activeNoteId = "";
-                        notes.setText("");
-                        renderNotebookList();
-                    } else if (which == books.size()) createNotebook();
-                    else if (which == books.size() + 1) renameNotebook();
+        books.sort((left, right) -> left.title.compareToIgnoreCase(right.title));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(8), dp(16), dp(8));
+        content.setFocusableInTouchMode(true);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setMinimumHeight(dp(48));
+        search.setHint(R.string.notes_search_notebooks);
+        typography.body(search, typography.bodySp());
+        content.addView(search, touchParams());
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(rows);
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        AlertDialog dialog = showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.notes_directory_title)
+                .setView(content)
+                .setNeutralButton(R.string.notes_new_notebook, (ignored, which) -> createNotebook())
+                .setPositiveButton(R.string.notes_manage_notebook, (ignored, which) -> manageNotebook())
+                .setNegativeButton(R.string.cancel, null));
+        Runnable filter = () -> {
+            rows.removeAllViews();
+            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            boolean hasResults = false;
+            if (query.isEmpty()) {
+                NotebookStore.Notebook active = activeNotebook();
+                if (active != null) {
+                    rows.addView(labelText(getString(R.string.notes_current_notebook)));
+                    addNotebookDirectoryRow(rows, active, dialog);
+                    hasResults = true;
+                }
+                if (books.size() > 1) {
+                    rows.addView(labelText(getString(R.string.notes_other_notebooks)));
+                }
+            }
+            for (NotebookStore.Notebook book : books) {
+                if (query.isEmpty() && book.id.equals(activeNotebookId)) continue;
+                if (!book.title.toLowerCase(Locale.ROOT).contains(query)) continue;
+                addNotebookDirectoryRow(rows, book, dialog);
+                hasResults = true;
+            }
+            if (!hasResults) rows.addView(bodyText(getString(R.string.notes_no_matching_notebooks)));
+            scroll.scrollTo(0, 0);
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                filter.run();
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+        content.requestFocus();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        filter.run();
+    }
+
+    private void addNotebookDirectoryRow(LinearLayout rows, NotebookStore.Notebook book,
+                                         AlertDialog dialog) {
+        Button row = outlineButton(book.title);
+        row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        typography.body(row, typography.bodySp());
+        if (book.id.equals(activeNotebookId)) {
+            row.setSelected(true);
+            row.setContentDescription(getString(R.string.notes_notebook_selected, book.title));
+        }
+        row.setOnClickListener(view -> {
+            dialog.dismiss();
+            if (book.id.equals(activeNotebookId)) return;
+            saveActiveNote(notes.getText().toString(), true);
+            activeNotebookId = book.id;
+            activeNoteId = "";
+            notes.setText("");
+            renderNotebookList();
+        });
+        rows.addView(row, touchParams());
+    }
+
+    private void manageNotebook() {
+        String[] actions = {getString(R.string.notes_rename_notebook),
+                getString(R.string.notes_delete_notebook)};
+        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.notes_manage_notebook)
+                .setItems(actions, (ignored, which) -> {
+                    if (which == 0) renameNotebook();
                     else confirmDeleteNotebook();
                 }));
     }
@@ -3272,15 +3337,13 @@ public final class MainActivity extends Activity {
     }
 
     private void createNote() {
+        if (!legacyMigrationComplete) return;
         flushActiveNote();
+        if (notesPageRoot == null) openNotesPage();
         activeNoteId = nextNoteId();
         selectedNoteIndex = 0;
-        notes.setText("");
-        notesPageEditor = true;
-        setNoteEditorVisible(true);
-        if (notesSavedStatus != null) notesSavedStatus.setVisibility(View.VISIBLE);
-        notes.requestFocus();
-        renderNotebookList();
+        showNoteEditor("", "", "");
+        noteTitleInput.requestFocus();
     }
 
     private String nextNoteId() {
@@ -3288,14 +3351,87 @@ public final class MainActivity extends Activity {
     }
 
     private void openNote(NotebookStore.Note note) {
+        if (!legacyMigrationComplete) return;
         flushActiveNote();
+        if (notesPageRoot == null) openNotesPage();
         activeNoteId = note.id;
-        notes.setText(note.text);
-        notes.setSelection(notes.length());
-        notesPageEditor = true;
-        setNoteEditorVisible(true);
-        if (notesSavedStatus != null) notesSavedStatus.setVisibility(View.VISIBLE);
         selectedNoteIndex = notebookStore.notes(activeNotebookId).indexOf(note);
+        showNoteEditor(note.title, note.text, noteTitle(note));
+    }
+
+    private void showNoteEditor(String title, String body, String suggestedTitle) {
+        notesPageEditor = true;
+        noteEditorForm = new LinearLayout(this);
+        noteEditorForm.setOrientation(LinearLayout.VERTICAL);
+        noteEditorForm.setPadding(dp(8), dp(8), dp(8), dp(8));
+        noteEditorForm.setFocusableInTouchMode(true);
+        noteTitleInput = new EditText(this);
+        noteTitleInput.setId(View.generateViewId());
+        noteTitleInput.setSingleLine(true);
+        noteTitleInput.setText(title);
+        noteTitleInput.setHint(suggestedTitle.isEmpty()
+                ? getString(R.string.notes_editor_title_field) : suggestedTitle);
+        noteTitleInput.setMinimumHeight(dp(48));
+        noteTitleInput.setTextColor(themeColor(R.color.newspaper_ink));
+        noteTitleInput.setHintTextColor(themeColor(R.color.you_asked_label));
+        typography.body(noteTitleInput, typography.bodySp());
+        noteTitleInput.setBackground(panelDrawable(palette.stroke()));
+        noteTitleInput.setPadding(dp(8), dp(8), dp(8), dp(8));
+        TextView titleLabel = labelText(getString(R.string.notes_editor_title_field));
+        titleLabel.setLabelFor(noteTitleInput.getId());
+        noteEditorForm.addView(titleLabel, touchParams());
+        noteEditorForm.addView(noteTitleInput, touchParams());
+
+        TextView bodyLabel = labelText(getString(R.string.notes_editor_body_field));
+        bodyLabel.setLabelFor(notes.getId());
+        noteEditorForm.addView(bodyLabel, touchParams());
+        detach(notes);
+        notes.setRuled(false);
+        notes.setBackground(panelDrawable(palette.stroke()));
+        notes.setPadding(dp(8), dp(8), dp(8), dp(8));
+        notes.setMinHeight(0);
+        notes.setMinLines(4);
+        notes.setMaxLines(10);
+        setNoteTextFromStore(body);
+        noteEditorForm.addView(notes, touchParams());
+
+        LinearLayout actions = new LinearLayout(this);
+        Button cancel = outlineButton(getString(R.string.cancel));
+        cancel.setOnClickListener(view -> leaveNoteEditor());
+        actions.addView(cancel, weightedTouchParams());
+        Button save = outlineButton(getString(R.string.notes_save_action));
+        stylePrimaryButton(save);
+        save.setOnClickListener(view -> saveEditedNote(activeNotebookId));
+        actions.addView(save, weightedTouchParams());
+        noteEditorForm.addView(actions, touchParams());
+        notebookControls.addView(noteEditorForm, touchParams());
+        setNoteEditorVisible(true);
+        noteEditorForm.requestFocus();
+        notesNotebookScroll.scrollTo(0, 0);
+    }
+
+    private void saveEditedNote(String notebookId) {
+        if (!notesPageEditor || noteTitleInput == null || activeNoteId.isEmpty()) return;
+        String title = noteTitleInput.getText().toString().trim();
+        String body = notes.getText().toString();
+        if (title.isEmpty() && !NotesPageState.persist(body)) {
+            notes.setError(getString(R.string.notes_editor_empty));
+            return;
+        }
+        try {
+            NotebookStore.Note prior = activeNote();
+            notebookStore.upsert(new NotebookStore.Note(activeNoteId, notebookId,
+                    prior == null ? System.currentTimeMillis() : prior.createdAtMs, title, body,
+                    prior == null ? java.util.Collections.emptyList() : prior.tags,
+                    prior == null ? java.util.Collections.emptyList() : prior.linkIds));
+            activeNotebookId = notebookId;
+            leaveNoteEditor();
+            if (notesPageHeader != null) {
+                notesPageHeader.announceForAccessibility(getString(R.string.notes_editor_saved));
+            }
+        } catch (IllegalArgumentException failure) {
+            notes.setError(getString(R.string.notes_editor_save_failed));
+        }
     }
 
     /** List rows by note id, so a save can refresh the active row without a rebuild. */
@@ -3313,7 +3449,8 @@ public final class MainActivity extends Activity {
         try {
             NotebookStore.Note prior = noteCache.get(noteId);
             NotebookStore.Note updated = new NotebookStore.Note(noteId, notebookId,
-                    prior == null ? System.currentTimeMillis() : prior.createdAtMs, text,
+                    prior == null ? System.currentTimeMillis() : prior.createdAtMs,
+                    prior == null ? "" : prior.title, text,
                     prior == null ? java.util.Collections.emptyList() : prior.tags,
                     prior == null ? java.util.Collections.emptyList() : prior.linkIds);
             noteCache.put(updated.id, updated);
@@ -3346,10 +3483,6 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     if (save.revision != noteSaveRevision) return;
                     if (save.rebuild) renderNotebookList();
-                    if (notesSavedStatus != null && notesPageEditor) {
-                        notesSavedStatus.setText(R.string.notes_editor_saved);
-                        notesSavedStatus.setVisibility(View.VISIBLE);
-                    }
                 });
             } catch (IllegalArgumentException failure) {
                 handler.post(() -> { if (error != null) error.setText(R.string.notes_note_too_long); });
@@ -3358,7 +3491,7 @@ public final class MainActivity extends Activity {
     }
 
     private void flushActiveNote() {
-        if (activeNoteId == null || activeNoteId.isEmpty() || notes == null) return;
+        if (notesPageEditor || activeNoteId == null || activeNoteId.isEmpty() || notes == null) return;
         saveActiveNote(notes.getText().toString(), true);
         handler.removeCallbacks(noteSaveFlush);
         handler.removeCallbacksAndMessages(noteSaveToken);
@@ -3657,6 +3790,9 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
         body.topMargin = dp(Space.L);
         page.addView(expandedScroll, body);
+        expandedSaveToNotes = outlineButton(getString(R.string.save_to_notes));
+        expandedSaveToNotes.setOnClickListener(view -> saveCardToNotes(pane));
+        page.addView(expandedSaveToNotes, touchParams());
         dialog.setContentView(page);
         dialog.setOnDismissListener(ignored -> {
             if (articleDialog == dialog) {
@@ -3669,6 +3805,7 @@ public final class MainActivity extends Activity {
                 expandedTitle = null;
                 expandedByline = null;
                 expandedScroll = null;
+                expandedSaveToNotes = null;
                 expandedFollow = null;
                 expandedTouching = false;
                 expandedUserScrolled = false;
@@ -3694,6 +3831,7 @@ public final class MainActivity extends Activity {
 
     private void updateExpanded(PaneViews article) {
         if (!article.pane.equals(expandedPane) || expandedAnswer == null) return;
+        expandedSaveToNotes.setVisibility(canSaveAnswer(article) ? View.VISIBLE : View.GONE);
         setIfChanged(expandedTitle, article.heading.getText().toString());
         setIfChanged(expandedByline, article.byline.getText().toString());
         expandedWorkingSpans.line = "";
@@ -9278,29 +9416,20 @@ public final class MainActivity extends Activity {
                 ((TextView) info.findViewById(R.id.info_pc_id)).getText().toString());
         if (label.isEmpty() || isBusy() || !info.isShowing()) return;
         setIfChanged(info.findViewById(R.id.info_forget_error), "");
+        boolean mac = "MacBook".equals(ComputerWords.apply("PC"));
         filterObscuredPositive(showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                .setTitle(pcWords(R.string.forget_pc_title))
-                .setMessage(pcWords(R.string.forget_pc_first_message))
+                .setTitle(mac ? R.string.forget_saved_mac_title : R.string.forget_saved_pairing_title)
+                .setMessage(getString(R.string.forget_pairing_message, label))
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.continue_label, (first, which) -> {
+                .setPositiveButton(mac ? R.string.forget_saved_mac : R.string.forget_saved_pairing,
+                        (ignored, which) -> {
+                    if (isBusy()) return;
                     if (!sameTrustedPc(label, fingerprint)) {
                         setIfChanged(info.findViewById(R.id.info_forget_error),
                                 pcWords(R.string.forget_pc_changed));
                         return;
                     }
-                    filterObscuredPositive(showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                            .setTitle(pcWords(R.string.forget_pc_confirm_title))
-                            .setMessage(pcWords(R.string.forget_pc_second_message, label))
-                            .setNegativeButton(R.string.cancel, null)
-                            .setPositiveButton(pcWords(R.string.forget_pc_final), (second, confirmed) -> {
-                                if (isBusy()) return;
-                                if (!sameTrustedPc(label, fingerprint)) {
-                                    setIfChanged(info.findViewById(R.id.info_forget_error),
-                                            pcWords(R.string.forget_pc_changed));
-                                    return;
-                                }
-                                postForget(info, fingerprint);
-                            })));
+                    postForget(info, fingerprint);
                 })));
     }
 
@@ -9705,7 +9834,8 @@ public final class MainActivity extends Activity {
         if (notes != null) {
             notes.setTextColor(ink);
             notes.setHintTextColor(label);
-            notes.setBackgroundColor(paper);
+            if (notesPageEditor) notes.setBackground(panelDrawable(palette.stroke()));
+            else notes.setBackgroundColor(paper);
             notes.setRuleColor(themeColor(R.color.newspaper_stroke));
         }
         if (notesCard != null && !notesDragActive) {
@@ -10248,11 +10378,6 @@ public final class MainActivity extends Activity {
             notebookName.setContentDescription(getString(R.string.notes_choose_notebook_title));
             notebookName.setOnClickListener(view -> chooseNotebook());
             notesPageHeader.addView(notebookName, new LinearLayout.LayoutParams(0, dp(48), 1f));
-            notesSavedStatus = stateText(getString(R.string.notes_editor_saved));
-            notesSavedStatus.setContentDescription(getString(R.string.notes_editor_saved));
-            notesSavedStatus.setVisibility(View.GONE);
-            notesPageHeader.addView(notesSavedStatus, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)));
             Button menu = outlineButton("⋯");
             menu.setId(R.id.notes_rewrite);
             menu.setContentDescription(getString(R.string.notes_editor_menu_description));
@@ -10368,14 +10493,12 @@ public final class MainActivity extends Activity {
 
     private void closeNotesPage() {
         if (notesPageRoot == null) return;
+        if (notesPageEditor) leaveNoteEditor();
         closeRewritePanel();
         saveActiveNote(notes.getText().toString());
-        if (activeNoteId != null && !activeNoteId.isEmpty()
-                && !NotesPageState.persist(notes.getText().toString())) activeNoteId = "";
         detach(notesCard);
         notesPageRoot.removeAllViews();
         notesPageHeader = null;
-        notesSavedStatus = null;
         boolean inline = notesPageRoot.getParent() == resultsContent;
         detach(notesPageRoot);
         notesPageRoot = null;
@@ -10416,18 +10539,12 @@ public final class MainActivity extends Activity {
                     R.string.notes_choose_notebook, active.title));
             if (name instanceof TextView && active != null) ((TextView) name).setText(active.title);
             notesPageHeader.getChildAt(2).setVisibility(editor ? View.VISIBLE : View.GONE);
-            notesPageHeader.getChildAt(3).setVisibility(editor ? View.VISIBLE : View.GONE);
             if (editor) {
                 LinearLayout.LayoutParams backParams = (LinearLayout.LayoutParams)
                         back.getLayoutParams();
                 backParams.width = 0;
                 backParams.weight = 1f;
                 back.setLayoutParams(backParams);
-                notesSavedStatus.setSingleLine(true);
-                notesSavedStatus.setEllipsize(TextUtils.TruncateAt.END);
-                notesSavedStatus.setGravity(Gravity.CENTER);
-                notesSavedStatus.setMinWidth(dp(48));
-                notesSavedStatus.setContentDescription(getString(R.string.notes_editor_saved));
             } else {
                 LinearLayout.LayoutParams backParams = (LinearLayout.LayoutParams)
                         back.getLayoutParams();
@@ -10441,11 +10558,23 @@ public final class MainActivity extends Activity {
 
     private void leaveNoteEditor() {
         closeRewritePanel();
-        saveActiveNote(notes.getText().toString());
-        if (activeNoteId != null && !activeNoteId.isEmpty()
-                && !NotesPageState.persist(notes.getText().toString())) {
-            activeNoteId = "";
+        if (noteEditorForm != null) {
+            InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(notes.getWindowToken(), 0);
+            detach(notes);
+            detach(noteEditorForm);
+            noteEditorForm = null;
+            noteTitleInput = null;
+            notes.setRuled(true);
+            notes.setError(null);
+            notes.setMinLines(0);
+            notes.setMaxLines(Integer.MAX_VALUE);
+            notes.setPadding(0, 8, 0, 0);
+            notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
+            notebookControls.addView(notes, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
+        activeNoteId = "";
+        setNoteTextFromStore("");
         notesPageEditor = false;
         setNoteEditorVisible(false);
         renderNotebookList();
@@ -10594,7 +10723,7 @@ public final class MainActivity extends Activity {
         notesCard.setVisibility(View.VISIBLE);
         notesCard.setAlpha(1f);
         notesCard.setBackground(panelDrawable(palette.stroke()));
-        if (notes != null) {
+        if (notes != null && !notesPageEditor) {
             ViewGroup.LayoutParams editorParams = notes.getLayoutParams();
             if (editorParams == null) {
                 editorParams = new LinearLayout.LayoutParams(
@@ -10760,6 +10889,7 @@ public final class MainActivity extends Activity {
     }
 
     private void resizeNotesList() {
+        if (notesPageEditor) return;
         if (coverMode) {
             resizeCoverNotesList();
             return;
@@ -11112,7 +11242,9 @@ public final class MainActivity extends Activity {
                     highlightNotesTarget(false);
                     CharSequence text = event.getClipData() != null && event.getClipData().getItemCount() > 0
                             ? event.getClipData().getItemAt(0).getText() : null;
-                    if (text != null) appendToNotes(text.toString());
+                    if (text != null && !TextUtils.isEmpty(text.toString().trim())) {
+                        saveAnswerInNotebook(activeNotebookId, text.toString());
+                    }
                     notesDragActive = false;
                     return true;
                 case DragEvent.ACTION_DRAG_ENDED:
@@ -11133,22 +11265,62 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void appendToNotes(String addition) {
-        if (notes == null) return;
-        String next = NotesDrop.append(notes.getText().toString(), addition);
-        notes.setText(next);
-        notes.setSelection(next.length());
-        applyNotesCompact();
-        showNotesConfirmation();
-        if (notesSheetState == NotesSheet.State.COLLAPSED) {
-            setNotesSheetState(NotesSheet.State.HALF, true);
-        }
+    private boolean canSaveAnswer(PaneViews article) {
+        return article != null && notebookStore != null && legacyMigrationComplete
+                && !article.rawAnswer.trim().isEmpty();
     }
 
     private void saveCardToNotes(String pane) {
         PaneViews article = paneViews.get(pane);
-        if (article == null || !NotesDrop.available(notesVisible())) return;
-        appendToNotes(noteFromArticle(article));
+        if (!canSaveAnswer(article)) return;
+        String text = noteFromArticle(article);
+        List<NotebookStore.Notebook> books = notebookStore.notebooks();
+        if (books.isEmpty()) return;
+        RadioGroup choices = new RadioGroup(this);
+        choices.setPadding(dp(16), 0, dp(16), 0);
+        String[] selected = {books.get(0).id};
+        for (NotebookStore.Notebook book : books) {
+            RadioButton option = new RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setText(book.title);
+            option.setMinHeight(dp(48));
+            option.setButtonTintList(ColorStateList.valueOf(themeColor(R.color.newspaper_ink)));
+            choices.addView(option, new RadioGroup.LayoutParams(-1, -2));
+            option.setOnClickListener(view -> selected[0] = book.id);
+            if (book.id.equals(activeNotebookId)) {
+                selected[0] = book.id;
+                choices.check(option.getId());
+            }
+        }
+        if (choices.getCheckedRadioButtonId() == View.NO_ID) {
+            choices.check(choices.getChildAt(0).getId());
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(choices);
+        AlertDialog dialog = showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.save_to_notes)
+                .setView(scroll)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.notes_save_action, (ignored, which) ->
+                        saveAnswerInNotebook(selected[0], text)));
+        stylePrimaryButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE));
+    }
+
+    private void saveAnswerInNotebook(String notebookId, String text) {
+        try {
+            notebookStore.upsert(new NotebookStore.Note(nextNoteId(), notebookId,
+                    System.currentTimeMillis(), text, java.util.Collections.emptyList(),
+                    java.util.Collections.emptyList()));
+            renderNotebookList();
+            showNotesConfirmation();
+            if (articleDialog != null) {
+                Toast.makeText(this, R.string.notes_saved, Toast.LENGTH_SHORT).show();
+            }
+        } catch (IllegalArgumentException failure) {
+            showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                    .setMessage(R.string.notes_save_answer_failed)
+                    .setPositiveButton(R.string.close, null));
+        }
     }
 
     private String noteFromArticle(PaneViews article) {
@@ -11179,7 +11351,7 @@ public final class MainActivity extends Activity {
                             article.words);
                 }
                 info.setContentDescription(description);
-                if (NotesDrop.available(notesVisible())) {
+                if (canSaveAnswer(article)) {
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
                             AccessibilityNodeInfo.ACTION_LONG_CLICK,
                             getString(R.string.save_to_notes)));
@@ -11187,8 +11359,7 @@ public final class MainActivity extends Activity {
             }
 
             @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
-                if (NotesDrop.available(notesVisible())
-                        && action == AccessibilityNodeInfo.ACTION_LONG_CLICK) {
+                if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK && canSaveAnswer(article)) {
                     saveCardToNotes(article.pane);
                     return true;
                 }
