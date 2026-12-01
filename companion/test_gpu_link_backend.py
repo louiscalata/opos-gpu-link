@@ -1,4 +1,5 @@
 """Behavior shared by local model-server adapters."""
+import http.client
 import importlib
 import json
 import os
@@ -45,9 +46,13 @@ model = args.alias if args.model is None else "default_model"
 listed_model = args.alias if args.model is None else args.model
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    warmups = 0
+
     def do_GET(self):
         if self.path == "/v1/models":
             body = {"data": [{"id": listed_model}]}
+        elif self.path == "/warmups":
+            body = {"count": Handler.warmups}
         elif self.path == "/health" and args.model is None:
             body = {"status": "ok"}
         else:
@@ -66,6 +71,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if args.model is not None and {"cache_prompt", "id_slot", "reasoning_effort", "repeat_penalty"} & body.keys():
             self.send_error(400)
             return
+        if args.model is not None and body["messages"][-1]["content"] == "Warm up.":
+            if body.get("max_tokens") != 2:
+                self.send_error(400)
+                return
+            Handler.warmups += 1
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -180,6 +190,13 @@ class MlxContract(BackendContract, unittest.TestCase):
     def test_empty_model_listing_is_not_ready(self):
         self.assertIsNone(self.backend.models_reply(200, b'{"data": []}'))
 
+    def test_warmup_obeys_stop(self):
+        self.assertTrue(self.backend.ready(self.server, timeout=8))
+        stop = threading.Event()
+        stop.set()
+        with self.assertRaises(OSError):
+            self.backend.warmup(self.server, stop)
+
     def launch(self, port):
         model_dir = self.root / "model"
         model_dir.mkdir()
@@ -210,6 +227,18 @@ class MlxContract(BackendContract, unittest.TestCase):
         self.assertIsNone(runtime.key)
         self.assertFalse(self.backend.capabilities.prompt_cache)
         self.assertFalse(self.backend.capabilities.slots)
+        def warmups():
+            connection = http.client.HTTPConnection("127.0.0.1", runtime.servers[0].port, timeout=2)
+            try:
+                connection.request("GET", "/warmups")
+                return json.loads(connection.getresponse().read())["count"]
+            finally:
+                connection.close()
+        self.assertEqual(warmups(), 1)
+        server = runtime.servers[0]
+        self.backend.stop(server, quiet=True)
+        server.process = runtime._restart_owned(server.launch["argv"])
+        self.assertEqual(warmups(), 1)
         out = StringIO()
         with redirect_stdout(out):
             login.main(["print", "--backend", "mlx", "--mlx-python", sys.executable,

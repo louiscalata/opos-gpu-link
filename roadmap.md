@@ -16,3 +16,11 @@ Status: implementation and fake-device checks are complete on `companion/multi-p
 - Test: run both fake-server contracts, the unchanged companion and tools suites, a real MLX stream/cancel/restart smoke test, a temporary deployment check, and a 50-round two-phone simulated soak.
 
 Status: local backend, packaging, and simulated-soak checks are complete on `companion/model-backend`. The live login-agent switch and physical phone checks remain for an explicitly authorized host operation.
+
+## MLX hardening
+
+- Warm start: generate a tiny answer after each owned MLX launch and restart. The fake contract, real MLX stream/cancel/restart smoke, companion suite, tools suite, and Ruff passed. On this Mac, the first content token took 1.017 s without warmup and 0.048 s after warmup in separate fresh-server runs.
+- Prompt cache: confirm the installed server reuses a repeated system prefix, then set an explicit bounded cache size and measure the first content token.
+- Memory guard: apply MLX allocator limits before model load, preserve them during generation, and verify cleanup on load failure.
+- Crash recovery: kill an owned server during an answer and verify a terminal error, watchdog restart, and a successful next answer.
+- Long answers: send 20 overlapping requests from two simulated phones and record first-token p50/p95 and terminal state.

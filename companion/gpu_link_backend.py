@@ -7,12 +7,15 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
+import threading
 import time
 from abc import ABC, abstractmethod
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 MODEL_REPLY_CAP = 65536
 
@@ -320,6 +323,51 @@ class MlxBackend(ModelBackend):
                 "role": "user", "content": "Continue the previous answer from where it stopped, without repeating it.",
             }]
         return payload
+
+    def warmup(self, server, stop=None):
+        url = urlsplit(self.chat_url(server))
+        body = {"model": self.model_identity(server), "stream": True, "max_tokens": 2,
+                "messages": [{"role": "user", "content": "Warm up."}]}
+        finished = threading.Event()
+        wire = [None]
+
+        def attach(connected):
+            wire[0] = connected
+            if connected is not None and stop is not None and stop.is_set():
+                try:
+                    connected.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+        def interrupt():
+            while not finished.wait(0.1):
+                if stop.is_set():
+                    if wire[0] is not None:
+                        try:
+                            wire[0].shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                    return
+
+        watcher = threading.Thread(target=interrupt, name="mlx-warmup-stop", daemon=True) if stop else None
+        if watcher is not None:
+            watcher.start()
+        try:
+            with self.stream(url.hostname, url.port, url, body, {},
+                             stop.is_set if stop else lambda: False, attach, 120) as response:
+                if response is None:
+                    raise OSError("MLX warmup cancelled")
+                for _ in range(64):
+                    line = response.readline(65537)
+                    if not line:
+                        break
+                    if line.startswith(b"data:") and line[5:].strip() == b"[DONE]":
+                        return
+        finally:
+            finished.set()
+            if watcher is not None:
+                watcher.join(1)
+        raise OSError("MLX warmup did not complete")
 
     def start(self, binary, model_path, port, env, log_dir, backend, key_file,
               alias=default_model, ctx=8192, profile=None, device=None):
