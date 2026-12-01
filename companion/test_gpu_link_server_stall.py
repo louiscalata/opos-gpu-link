@@ -93,6 +93,25 @@ class ServerStallTests(unittest.TestCase):
                                            clock=lambda: self.clock[0], give_up_after=30,
                                            server_ready=lambda: self.ready[0])
 
+    def test_terminal_owned_crash_marks_phone_error_without_holding(self):
+        job = {"lease": "crashed-lease", "question": "A question", "partial": ""}
+        self.phone.state, self.phone.lease = "answering", job["lease"]
+        source = Source("partial", error=True)
+        source.terminal_crash = True
+        self.reactor.job, self.reactor.source = job, source
+        self.reactor._status()
+        self.assertEqual(self.phone.state, "failed")
+        self.assertEqual(self.phone.errors, ["server"])
+        self.assertIsNone(self.reactor.holding_since)
+
+        other = Phone()
+        other.state, other.lease = "answering", job["lease"]
+        resumable = worker.AnswerWorker(other, lambda _job: Source("", error=False), emit=lambda _line: None)
+        resumable.job, resumable.source = job, Source("partial", error=True)
+        resumable._status()
+        self.assertEqual(other.errors, [])
+        self.assertIsNotNone(resumable.holding_since)
+
     def test_stall_pauses_then_resumes_from_the_acknowledged_text(self):
         self.assertTrue(drive(self.reactor, self.clock, lambda: self.phone.text == FIRST))
         self.reactor.source.error = True  # the stream times out: the server stopped answering
@@ -118,6 +137,22 @@ class ServerStallTests(unittest.TestCase):
         self.clock[0] += worker.RECOVERY_MAX_HOLD
         self.assertTrue(drive(self.reactor, self.clock, lambda: self.phone.state == "done"))
         self.assertEqual(self.phone.errors, [])
+
+    def test_idle_status_is_not_ready_when_server_probe_fails_and_is_not_repeated(self):
+        messages, statuses, ready = [], [], [False]
+        self.phone.status = lambda *args, **kwargs: (statuses.append(kwargs.get("state")) or (200, {"cancel": None}))
+        reactor = worker.AnswerWorker(self.phone, lambda _job: None, emit=messages.append,
+                                      clock=lambda: self.clock[0], server_ready=lambda: ready[0])
+        reactor._status()
+        self.clock[0] += 1
+        reactor._status()
+        ready[0] = True
+        self.clock[0] += 1
+        reactor._status()
+        self.clock[0] += 1
+        reactor._status()
+        self.assertEqual(messages.count("Status ready"), 1)
+        self.assertEqual(messages.count("Status unavailable"), 1)
 
     def test_repeated_failures_without_progress_end_in_the_error(self):
         def failing(job):

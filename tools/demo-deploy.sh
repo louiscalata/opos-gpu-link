@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: tools/demo-deploy.sh [--dry-run] [--ssh-config FILE] [--java-home DIR] [--android-sdk DIR] [--smoke-question TEXT] [REF [SSH_HOST [ADB_SERIAL [ADB_PATH [MODEL_PATH]]]]]
+Usage: tools/demo-deploy.sh [--dry-run] [--ssh-config FILE] [--java-home DIR] [--android-sdk DIR] [--backend llamacpp|mlx] [--mlx-python PATH --mlx-model DIR] [--smoke-question TEXT] [REF [SSH_HOST [ADB_SERIAL [ADB_PATH [MODEL_PATH]]]]]
 
 Defaults: main, m5-tb. ADB_PATH and MODEL_PATH are required unless using --dry-run.
 EOF
@@ -17,6 +17,9 @@ serial_arg=
 adb_arg=
 model_arg=
 log_dir_arg=
+backend_arg=
+mlx_python_arg=
+mlx_model_arg=
 ssh_config=${DEMO_SSH_CONFIG:-}
 host_env=""
 while (($#)); do
@@ -26,7 +29,7 @@ while (($#)); do
         --android-sdk) (($# >= 2)) || { usage >&2; exit 2; }; host_env+="ANDROID_SDK_ROOT=$(printf %q "$2") "; shift 2 ;;
         --ssh-config) (($# >= 2)) || { usage >&2; exit 2; }; ssh_config=$2; shift 2 ;;
         --smoke-question) (($# >= 2)) || { usage >&2; exit 2; }; smoke_question=$2; shift 2 ;;
-        --python|--port|--serial|--agent-adb|--model-path|--log-dir)
+        --python|--port|--serial|--agent-adb|--model-path|--log-dir|--backend|--mlx-python|--mlx-model)
             (($# >= 2)) || { usage >&2; exit 2; }
             case "$1" in
                 --python) python_arg=$2 ;;
@@ -35,6 +38,9 @@ while (($#)); do
                 --agent-adb) adb_arg=$2 ;;
                 --model-path) model_arg=$2 ;;
                 --log-dir) log_dir_arg=$2 ;;
+                --backend) backend_arg=$2 ;;
+                --mlx-python) mlx_python_arg=$2 ;;
+                --mlx-model) mlx_model_arg=$2 ;;
             esac
             shift 2 ;;
         --help|-h) usage; exit 0 ;;
@@ -47,7 +53,11 @@ host=${2:-m5-tb}
 serial=${3:-}
 adb=${4:-}
 model=${5:-}
-if ((!dry_run)) && [[ -z $serial || -z $adb || -z $model ]]; then
+if [[ -n $backend_arg && $backend_arg != llamacpp && $backend_arg != mlx ]]; then
+    usage >&2
+    exit 2
+fi
+if ((!dry_run)) && [[ -z $serial || -z $adb || ( -z $model && $backend_arg != mlx ) ]]; then
     usage >&2
     exit 2
 fi
@@ -59,22 +69,101 @@ log() { printf '\n==> %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 serial=$1 adb=$2 model=$3 question=$4
 python_override=$5 port_override=$6 serial_override=$7 adb_override=$8 model_override=$9 log_dir_override=${10} tree=$11
+backend_override=${12} mlx_python_override=${13} mlx_model_override=${14}
 root="$HOME/Library/Application Support/OPOS GPU Link/deployments"
 mkdir -p "$root" || fail "cannot create deployment directory: $root"
 stamp=${tree##*/}
 [[ -d $tree ]] || fail "deployment archive was not extracted: $tree"
 
+log "prepare companion runtime"
+cd "$tree/companion"
 plist="$HOME/Library/LaunchAgents/os.opos.gpulink.companion.plist"
-if [[ ! -d "$tree/companion/runtime" ]]; then
-    running_tree=$(plutil -extract WorkingDirectory raw -o - "$plist" 2>/dev/null || true)
-    if [[ -n $running_tree && -d "$running_tree/runtime" ]]; then
-        log "copy companion runtime from the running tree"
-        mkdir -p "$tree/companion/runtime" || fail "cannot create runtime directory"
-        cp -R "$running_tree/runtime/." "$tree/companion/runtime/" || fail "runtime copy failed"
-    fi
+previous_plist="$root/$stamp-previous-companion.plist"
+[[ -f $plist ]] || fail "current companion plist is unavailable; refusing to replace the running agent"
+cp "$plist" "$previous_plist" || fail "could not back up current companion plist"
+plist_values=$(python3 - "$plist" <<'PY'
+import plistlib
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+try:
+    args = plistlib.loads(p.read_bytes()).get("ProgramArguments", [])
+except (OSError, plistlib.InvalidFileException):
+    args = []
+keys = {"--port": "", "--serial": "", "--adb": "", "--model-path": "", "--log-dir": "",
+        "--backend": "", "--mlx-python": "", "--mlx-model": ""}
+python = args[0] if args else ""
+i = 1
+while i < len(args):
+    key = args[i]
+    if key == "--python" and i + 1 < len(args):
+        python = args[i + 1]; i += 2; continue
+    if key in keys and i + 1 < len(args):
+        keys[key] = args[i + 1]; i += 2; continue
+    i += 1
+print("\n".join([python] + [keys[k] for k in ("--port", "--serial", "--adb", "--model-path",
+                                             "--log-dir", "--backend", "--mlx-python", "--mlx-model")]))
+PY
+)
+plist_lines=("${(@f)plist_values}")
+plist_python=${plist_lines[1]:-}
+plist_port=${plist_lines[2]:-}
+plist_serial=${plist_lines[3]:-}
+plist_adb=${plist_lines[4]:-}
+plist_model=${plist_lines[5]:-}
+plist_log_dir=${plist_lines[6]:-}
+plist_backend=${plist_lines[7]:-}
+plist_mlx_python=${plist_lines[8]:-}
+plist_mlx_model=${plist_lines[9]:-}
+python=${python_override:-$plist_python}
+if [[ -z $python ]]; then
+    for candidate in python3.13 python3.12 python3.11 python3.10; do
+        if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))'; then python=$(command -v "$candidate"); break; fi
+    done
 fi
-[[ -d "$tree/companion/runtime" ]] || fail "companion runtime is missing and could not be copied from the current agent"
-
+[[ -n $python ]] || fail "no Python 3.10+ interpreter found; pass --python or install Python 3.10+"
+"$python" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' || fail "Python 3.10 or newer is required: $python"
+port=${port_override:-$plist_port}
+agent_serial=$plist_serial
+[[ -z $serial ]] || agent_serial=$serial
+[[ -z $serial_override ]] || agent_serial=$serial_override
+agent_adb=$plist_adb
+[[ -z $adb ]] || agent_adb=$adb
+[[ -z $adb_override ]] || agent_adb=$adb_override
+agent_model=$plist_model
+[[ -z $model ]] || agent_model=$model
+[[ -z $model_override ]] || agent_model=$model_override
+agent_log_dir=${log_dir_override:-$plist_log_dir}
+agent_backend=${backend_override:-${plist_backend:-llamacpp}}
+if [[ $agent_backend == mlx ]]; then
+    agent_mlx_python=${mlx_python_override:-$plist_mlx_python}
+    agent_mlx_model=${mlx_model_override:-$plist_mlx_model}
+    [[ -n $agent_mlx_python && -n $agent_mlx_model ]] || fail "MLX needs --mlx-python and --mlx-model on this host"
+    "$python" gpu_link_mlx_stage.py --mlx-python "$agent_mlx_python" --mlx-model "$agent_mlx_model" \
+        --runtime-dir "$tree/companion/runtime" || fail "MLX runtime staging failed"
+elif [[ $agent_backend == llamacpp ]]; then
+    if [[ ! -d "$tree/companion/runtime" ]]; then
+        running_tree=$(plutil -extract WorkingDirectory raw -o - "$plist" 2>/dev/null || true)
+        if [[ -n $running_tree && -d "$running_tree/runtime" ]]; then
+            log "copy companion runtime from the running tree"
+            mkdir -p "$tree/companion/runtime" || fail "cannot create runtime directory"
+            cp -R "$running_tree/runtime/." "$tree/companion/runtime/" || fail "runtime copy failed"
+        fi
+    fi
+    [[ -d "$tree/companion/runtime" ]] || fail "companion runtime is missing and could not be copied from the current agent"
+else
+    fail "unknown model backend: $agent_backend"
+fi
+agent_args=(--python "$python")
+[[ -z $port ]] || agent_args+=(--port "$port")
+[[ -z $agent_serial ]] || agent_args+=(--serial "$agent_serial")
+[[ -z $agent_adb ]] || agent_args+=(--adb "$agent_adb")
+if [[ $agent_backend == mlx ]]; then
+    agent_args+=(--backend mlx)
+else
+    [[ -z $agent_model ]] || agent_args+=(--model-path "$agent_model")
+fi
+[[ -z $agent_log_dir ]] || agent_args+=(--log-dir "$agent_log_dir")
 detect_java_home() {
     local candidate detected
     candidate=${JAVA_HOME:-}
@@ -129,64 +218,6 @@ log "install APK with adb install -r"
 
 log "install login agent"
 cd "$tree/companion"
-plist="$HOME/Library/LaunchAgents/os.opos.gpulink.companion.plist"
-previous_plist="$root/$stamp-previous-companion.plist"
-[[ -f $plist ]] || fail "current companion plist is unavailable; refusing to replace the running agent"
-cp "$plist" "$previous_plist" || fail "could not back up current companion plist"
-plist_values=$(python3 - "$plist" <<'PY'
-import plistlib
-import sys
-from pathlib import Path
-p = Path(sys.argv[1])
-try:
-    args = plistlib.loads(p.read_bytes()).get("ProgramArguments", [])
-except (OSError, plistlib.InvalidFileException):
-    args = []
-keys = {"--port": "", "--serial": "", "--adb": "", "--model-path": "", "--log-dir": ""}
-python = args[0] if args else ""
-i = 1
-while i < len(args):
-    key = args[i]
-    if key == "--python" and i + 1 < len(args):
-        python = args[i + 1]; i += 2; continue
-    if key in keys and i + 1 < len(args):
-        keys[key] = args[i + 1]; i += 2; continue
-    i += 1
-print("\n".join([python] + [keys[k] for k in ("--port", "--serial", "--adb", "--model-path", "--log-dir")]))
-PY
-)
-plist_lines=("${(@f)plist_values}")
-plist_python=${plist_lines[1]:-}
-plist_port=${plist_lines[2]:-}
-plist_serial=${plist_lines[3]:-}
-plist_adb=${plist_lines[4]:-}
-plist_model=${plist_lines[5]:-}
-plist_log_dir=${plist_lines[6]:-}
-python=${python_override:-$plist_python}
-if [[ -z $python ]]; then
-    for candidate in python3.13 python3.12 python3.11 python3.10; do
-        if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))'; then python=$(command -v "$candidate"); break; fi
-    done
-fi
-[[ -n $python ]] || fail "no Python 3.10+ interpreter found; pass --python or install Python 3.10+"
-"$python" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' || fail "Python 3.10 or newer is required: $python"
-port=${port_override:-$plist_port}
-agent_serial=$plist_serial
-[[ -z $serial ]] || agent_serial=$serial
-[[ -z $serial_override ]] || agent_serial=$serial_override
-agent_adb=$plist_adb
-[[ -z $adb ]] || agent_adb=$adb
-[[ -z $adb_override ]] || agent_adb=$adb_override
-agent_model=$plist_model
-[[ -z $model ]] || agent_model=$model
-[[ -z $model_override ]] || agent_model=$model_override
-agent_log_dir=${log_dir_override:-$plist_log_dir}
-agent_args=(--python "$python")
-[[ -z $port ]] || agent_args+=(--port "$port")
-[[ -z $agent_serial ]] || agent_args+=(--serial "$agent_serial")
-[[ -z $agent_adb ]] || agent_args+=(--adb "$agent_adb")
-[[ -z $agent_model ]] || agent_args+=(--model-path "$agent_model")
-[[ -z $agent_log_dir ]] || agent_args+=(--log-dir "$agent_log_dir")
 rollback_armed=1
 deployment_complete=0
 rollback_agent() {
@@ -253,7 +284,12 @@ if ((dry_run)); then
     printf '  2. ./android/scripts/build-debug-apk.sh; apksigner verify --verbose --print-certs "$APK"\n'
     printf '  3. %q -s %q exec-out run-as os.opos.launcher tar -cf - . > "$backup"\n' "$adb" "$serial"
     printf '  4. %q -s %q install -r "$APK"\n' "$adb" "$serial"
-    printf '  5. "$python" gpu_link_login_agent.py --python "$python" --port "$port" --serial "$agent_serial" --adb "$agent_adb" --model-path "$agent_model" --log-dir "$agent_log_dir" install\n'
+    if [[ $backend_arg == mlx ]]; then
+        printf '  5. "$python" gpu_link_mlx_stage.py --mlx-python "$agent_mlx_python" --mlx-model "$agent_mlx_model" --runtime-dir "$tree/companion/runtime"\n'
+        printf '  5. "$python" gpu_link_login_agent.py --backend mlx --python "$python" --port "$port" --serial "$agent_serial" --adb "$agent_adb" --log-dir "$agent_log_dir" install\n'
+    else
+        printf '  5. "$python" gpu_link_login_agent.py --python "$python" --port "$port" --serial "$agent_serial" --adb "$agent_adb" --model-path "$agent_model" --log-dir "$agent_log_dir" install\n'
+    fi
     printf '  6. wait for Ready for questions on the phone in companion.out.log\n'
     if [[ -n $smoke_question ]]; then
         printf '  7. %q -s %q shell input -d 0 ... %q; wait for Answer started\n' "$adb" "$serial" "$smoke_question"
@@ -264,7 +300,7 @@ fi
 
 stamp=$(date +%Y%m%d-%H%M%S)
 tree="$HOME/Library/Application Support/OPOS GPU Link/deployments/$stamp"
-remote_args+=("$tree")
+remote_args+=("$tree" "$backend_arg" "$mlx_python_arg" "$mlx_model_arg")
 ssh_opts=()
 [[ -z $ssh_config ]] || ssh_opts=(-F "$ssh_config")
 git archive --format=tar "$ref" | ssh "${ssh_opts[@]}" "$host" "mkdir -p \"$tree\" && tar -xf - -C \"$tree\"" || {

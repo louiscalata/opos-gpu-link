@@ -13,6 +13,7 @@ from unittest.mock import Mock, call, patch
 
 import gpu_link_crash_e2e as crash
 import gpu_link_e2e as e2e
+from gpu_link_backend import MLX
 
 
 def server(exit_code, **fields):
@@ -44,6 +45,16 @@ def replace_receipt(path, swap):
 
 
 class RuntimeReceiptTests(unittest.TestCase):
+    def test_mlx_security_checks_loopback_without_llama_key(self):
+        rt = SimpleNamespace(model_backend=MLX, servers=[SimpleNamespace(port=38400)])
+        with patch.object(e2e, "lan_ip", return_value="10.0.0.20"), \
+             patch.object(e2e.socket, "create_connection", side_effect=OSError), \
+             patch.object(MLX, "health", return_value=True):
+            result = e2e.security_checks(rt)
+        self.assertTrue(result["pass"])
+        self.assertEqual(result["authentication"], "none (MLX loopback server)")
+        self.assertFalse(result["reachable_on_lan_ip"])
+
     def test_planning_failure_marks_receipt_incomplete(self):
         for previous in (False, True):
             with self.subTest(previous=previous), tempfile.TemporaryDirectory() as directory:

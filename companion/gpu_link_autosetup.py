@@ -49,6 +49,9 @@ RESOURCES = Path(getattr(sys, "_MEIPASS", HERE))  # where PyInstaller unpacks bu
 sys.path.insert(0, str(HERE))
 import gpu_link_discover  # noqa: E402
 import gpu_link_pins as pins  # noqa: E402
+from gpu_link_backend import (  # noqa: E402
+    LLAMACPP, MLX, add_backend_argument, add_mlx_arguments, validate_mlx_arguments,
+)
 from gpu_link_health import (  # noqa: E402
     PROTECTED_PIDS,
     FallbackPlan,
@@ -1908,20 +1911,8 @@ def write_key_file(key: str, directory: Path | None = None) -> Path:
 
 def server_command(binary, model_path, port, key_file, alias, backend, ctx=CTX, profile=None, device=None,
                    generation_overrides=None, environ=None):
-    from gpu_link_gen import generation_flags
-
-    ngl = "0" if backend == "cpu" else "999"
-    # rx580-old-mac: "-fa off" (flash attention breaks Q8_0 lanes there) and "--no-kv-offload": with the KV cache on
-    # the RX 580 both lanes turn to garbage ("@@@@", "8888", looped fragments) after about 540 generated tokens
-    # (Mac Pro lab, receipts/macpro-rx580-long/); keeping the KV cache in system RAM stays correct (about 15 tok/s).
-    quirks = ["-fa", "off", "--no-kv-offload"] if profile == PROFILE_RX580 else []
-    if device and backend != "cpu" and re.fullmatch(r"[A-Za-z]+\d+", device):
-        quirks += ["--device", device]
-    return [str(binary), "-m", str(model_path), "--host", "127.0.0.1", "--port", str(port),
-            "-ngl", ngl, "-c", str(ctx), "--alias", alias, "-np", str(SLOTS), "--jinja",
-            "--api-key-file", str(key_file), "--cors-origins", "localhost",
-            "--no-webui", "--no-slots", "-lv", "4", *quirks,
-            *generation_flags(model_path, profile, generation_overrides, environ)]  # -lv 4 does not log prompts
+    return LLAMACPP.command(binary, model_path, port, key_file, alias, backend, ctx, profile, device,
+                            generation_overrides, environ)
 
 
 JOB_GROUP_ENV = "OPOS_GPU_LINK_JOB_GROUP"
@@ -1940,47 +1931,11 @@ def server_session_options(environ=None) -> dict:
 
 def launch_llama_server(binary, model_path, port, env, log_dir: Path, backend, key_file, alias=ALIAS, ctx=CTX,
                         profile=None, device=None):
-    if port in LAUNCH_FORBIDDEN:
-        raise ValueError("Refusing a protected launch port")
-    log_dir.mkdir(parents=True, exist_ok=True)
-    log_path = log_dir / f"llama-server-{port}.log"
-    cmd = server_command(binary, model_path, port, key_file, alias, backend, ctx, profile, device)
-    model_size = Path(model_path).stat().st_size
-    log = log_path.open("wb")
-    kwargs = {"creationflags": 0x08000000} if os.name == "nt" else server_session_options()
-    kwargs["cwd"] = os.getcwd()
-    try:
-        process = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, **kwargs)
-    finally:
-        log.close()
-    server = LaunchedServer(process, port, log_path, alias)
-    server.launch = {"argv": tuple(cmd), "env": dict(env), "log_path": log_path,
-                     "model_path": Path(model_path), "size": model_size,
-                     "alias": alias, "port": port, "options": kwargs, "process": process, "pid": process.pid,
-                     "backend": backend, "profile": profile, "device": device, "ctx": ctx}
-    return server
+    return LLAMACPP.start(binary, model_path, port, env, log_dir, backend, key_file, alias, ctx, profile, device)
 
 
 def wait_healthy(server: LaunchedServer, timeout=240, cancelled=lambda: False):
-    import http.client
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if cancelled():
-            return False
-        if server.process.poll() is not None:
-            return False
-        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=2)
-        try:
-            conn.request("GET", "/health")
-            status = conn.getresponse().status
-            if status == 200:
-                return True
-        except (OSError, http.client.HTTPException):
-            pass
-        finally:
-            conn.close()
-        time.sleep(1)
-    return False
+    return LLAMACPP.ready(server, timeout, cancelled)
 
 
 OFFLOAD = re.compile(r"offloaded (\d+)/(\d+) layers to GPU")
@@ -2568,6 +2523,19 @@ def gpu_note(gpu):
 
 def plan(args, runner=subprocess.run):
     """Detect everything without loading a model. Returns a dict (also --detect-only)."""
+    if getattr(args, "backend", LLAMACPP.name) == MLX.name:
+        model_path = Path(args.mlx_model).expanduser().resolve()
+        if not model_path.is_dir():
+            raise ValueError("--mlx-model must name a local model directory")
+        python = shutil.which(os.path.expanduser(args.mlx_python))
+        if not python:
+            raise ValueError("--mlx-python must name an executable Python interpreter")
+        gpu = detect_gpu(runner)
+        gpu["backend"] = MLX.name
+        return {"gpu": gpu, "existing": [],
+                "runtime": {"type": MLX.name, "binary": os.path.abspath(python), "download": False},
+                "model": {"path": str(model_path), "label": served_model_label(model_path.name) or "MLX model"},
+                "extras": []}
     gpu = detect_gpu(runner, only=getattr(args, "gpu", None))
     if args.budget_mb is not None:
         gpu["budget_mb"] = args.budget_mb
@@ -2621,6 +2589,8 @@ def arguments(argv=None):
     p.add_argument("--json", action="store_true", help="print --detect-only results as JSON")
     p.add_argument("--strict-ports", action="store_true",
                    help="skip reserved ports when looking for a model server")
+    add_backend_argument(p)
+    add_mlx_arguments(p)
     p.add_argument("--own-server", action="store_true", help="start a model server here instead of using one already running")
     p.add_argument("--port", type=int, default=DEFAULT_LAUNCH_PORT, help="first port to try for our servers")
     p.add_argument("--model-path", help="model file to prefer; another local model may be used if it is missing")
@@ -2639,7 +2609,7 @@ def arguments(argv=None):
                         "unless --prefetch, --offline, or --no-download is already passed. "
                         "Run --prefetch while online first")
     p.add_argument("--adb", help="adb executable")
-    p.add_argument("--serial", help="phone USB serial")
+    p.add_argument("--serial", action="append", help="phone USB serial; repeat for more than one phone")
     p.add_argument("--no-phone", action="store_true",
                    help="set up the GPU models only (for testing); do not wait for a phone")
     p.add_argument("--no-pause", action="store_true", help="do not wait for Return at exit (bundles)")
@@ -2647,8 +2617,13 @@ def arguments(argv=None):
     p.add_argument("--runtime-dir", type=Path)
     p.add_argument("--models-dir", type=Path)
     p.add_argument("--log-dir", type=Path)
-    p.add_argument("--keep-server", action="store_true", help="leave our llama-server running on exit")
+    p.add_argument("--keep-server", action="store_true", help="leave our model server running on exit")
     args, rest = p.parse_known_args(argv)
+    validate_mlx_arguments(p, args)
+    args.serials = tuple(args.serial or ())
+    if len(set(args.serials)) != len(args.serials):
+        p.error("--serial values must be unique")
+    args.serial = args.serials[0] if len(args.serials) == 1 else None
     if not 1 <= args.port <= MAX_LAUNCH_START_PORT:
         p.error(f"--port must be between 1 and {MAX_LAUNCH_START_PORT}")
     incoming = list(argv) if argv is not None else list(sys.argv[1:])
@@ -2671,7 +2646,8 @@ def arguments(argv=None):
 class Runtime:
     """What start_runtime brought up: lanes[0] is the lead model."""
 
-    def __init__(self):
+    def __init__(self, model_backend=LLAMACPP):
+        self.model_backend = model_backend
         self.lanes, self.servers, self.key, self.key_file = [], [], None, None
         self.server_binary = None
         self.gpu, self.memory_runner = None, subprocess.run
@@ -2724,6 +2700,8 @@ class Runtime:
     def _notify(self, event):
         # Events contain only slot/status/revision and the lane's shown model label,
         # never argv, env, key or text.
+        if self.model_backend is MLX and event.get("status") in {"restart_pending", "restart_failed"}:
+            event = dict(event, backend=MLX.name)
         if event.get("lane") and "model" not in event:
             lane = self.lane(event["lane"])
             if lane is not None and lane.get("label"):
@@ -2813,18 +2791,19 @@ class Runtime:
                 or port in LAUNCH_FORBIDDEN or tuple(argv) != record["argv"]
                 or not any(s.port == port and self._owns(s, record) for s in self.servers)):
             raise ValueError("Restart requires our recorded slot and command")
-        key_file = write_key_file(self.key)
-        command = list(record["argv"])
-        command[command.index("--api-key-file") + 1] = str(key_file)
         process = child_pid = None
         try:
-            with record["log_path"].open("ab") as log:
-                process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
-                                           env=record["env"], **record["options"])
-                child_pid = process.pid
-            child = LaunchedServer(process, port, record["log_path"], record["alias"])
-            if not wait_healthy(child, cancelled=self.stopping.is_set):
-                raise OSError("Owned model restart did not become ready")
+            with self.model_backend.restart_command(record["argv"], self.key) as command:
+                with record["log_path"].open("ab") as log:
+                    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                                               env=record["env"], **record["options"])
+                    child_pid = process.pid
+                child = LaunchedServer(process, port, record["log_path"], record["alias"])
+                ready = wait_healthy if self.model_backend is LLAMACPP else self.model_backend.ready
+                if not ready(child, cancelled=self.stopping.is_set):
+                    raise OSError("Owned model restart did not become ready")
+                if self.model_backend is MLX:
+                    MLX.warmup(child, self.stopping)
             # The watchdog replays the canonical recorded argv, not the expired
             # temporary credential pathname used by this individual child.
             process.args = list(record["argv"])
@@ -2835,8 +2814,6 @@ class Runtime:
             if process is not None:
                 self._cleanup_child(LaunchedServer(process, port, record["log_path"], record["alias"]), child_pid)
             raise
-        finally:
-            shutil.rmtree(key_file.parent, ignore_errors=True)
 
     def _cleanup_child(self, server, pid):
         """Retain failed cleanup ownership so shutdown can try again safely."""
@@ -2845,7 +2822,7 @@ class Runtime:
             self._notify({"lane": server.alias, "status": "ownership_refused", "revision": self.revision})
             return
         try:
-            server.stop(quiet=True)
+            self.model_backend.stop(server, quiet=True)
         except Exception:
             with self.state_lock:
                 self.failed_children.append((server, record))
@@ -2871,37 +2848,41 @@ class Runtime:
         if not any(isinstance(getattr(server, "launch", None), dict) for server in self.servers):
             return
         self.args, self.gpu = args, dict(gpu)
-        available = []
-        rows = [*(profile_catalog(gpu.get("profile"), "main") or
-                  tuple(catalog_entry(row) for row in pins.MODELS if row["role"] == "main")),
-                *(profile_catalog(gpu.get("profile"), "extra") or
-                  tuple(catalog_entry(row) for row in pins.MODELS if row["role"] == "extra"))]
-        local = scan_local_ggufs([args.models_dir, *model_dirs(here=args.data_dir)])
-        paths = {Path(entry["path"]).name: Path(entry["path"]) for entry in local}
-        catalog = []
-        for row in rows:
-            path = paths.get(row["file"], args.models_dir / row["file"])
-            good = (path.is_file() and path.stat().st_size == row["size"]
-                    and verified_file(path, row["sha256"]))
-            model = Model(row["label"], row["size"], path if good else None,
-                          sha256=row["sha256"], available=good)
-            self.catalog_entries[model.name] = row
-            (available if good else catalog).append(model)
+        available, catalog = [], []
+        if self.model_backend.uses_gguf_catalog:
+            rows = [*(profile_catalog(gpu.get("profile"), "main") or
+                      tuple(catalog_entry(row) for row in pins.MODELS if row["role"] == "main")),
+                    *(profile_catalog(gpu.get("profile"), "extra") or
+                      tuple(catalog_entry(row) for row in pins.MODELS if row["role"] == "extra"))]
+            local = scan_local_ggufs([args.models_dir, *model_dirs(here=args.data_dir)])
+            paths = {Path(entry["path"]).name: Path(entry["path"]) for entry in local}
+            for row in rows:
+                path = paths.get(row["file"], args.models_dir / row["file"])
+                good = (path.is_file() and path.stat().st_size == row["size"]
+                        and verified_file(path, row["sha256"]))
+                model = Model(row["label"], row["size"], path if good else None,
+                              sha256=row["sha256"], available=good)
+                self.catalog_entries[model.name] = row
+                (available if good else catalog).append(model)
         for server, lane in zip(self.servers, self.lanes):
             record = getattr(server, "launch", None)
             if not isinstance(record, dict):  # A partial/legacy launcher cannot be supervised.
                 continue
             self.launches[server.port] = record
-            self.models[lane["id"]] = Model(lane["label"], record["size"], record["model_path"],
-                                             known_good=False, available=True)
+            if self.model_backend.uses_gguf_catalog:
+                self.models[lane["id"]] = Model(lane["label"], record["size"], record["model_path"],
+                                                 known_good=False, available=True)
         self.fallback_plan = FallbackPlan(available, catalog,
                                          offline=args.no_download or is_offline())
         if self.launches and watchdog_enabled():
+            health = {}
+            if self.model_backend is not LLAMACPP:
+                health["health"] = self.model_backend.health
             self.watchdog = Watchdog(self, process_factory=self._restart_owned,
                                      allowed_ports=frozenset(self.launches),
                                      spawn_options={port: dict(row["options"], env=row["env"])
                                                     for port, row in self.launches.items()},
-                                     notify=self._watch_event)
+                                     notify=self._watch_event, **health)
             def supervise():
                 while not self.stopping.wait(1):
                     try:
@@ -3068,7 +3049,7 @@ class Runtime:
             if not wait_healthy(new_server, cancelled=self.stopping.is_set):
                 raise RuntimeError("Fallback model did not become ready")
             canonical = list(command)
-            canonical[canonical.index("--api-key-file") + 1] = old["argv"][old["argv"].index("--api-key-file") + 1]
+            canonical[canonical.index(LLAMACPP.key_file_flag) + 1] = old["argv"][old["argv"].index(LLAMACPP.key_file_flag) + 1]
             child.args = canonical
             record = dict(old, argv=tuple(canonical), model_path=path, size=candidate.size,
                           process=child, pid=child.pid)
@@ -3227,7 +3208,7 @@ class Runtime:
                 self._notify({"lane": record["alias"], "status": "ownership_refused", "revision": self.revision})
                 continue
             try:
-                server.stop()
+                self.model_backend.stop(server)
             except (OSError, subprocess.SubprocessError) as error:
                 failure = error
                 remaining.append((server, record or {"process": server.process, "pid": server.process.pid,
@@ -3258,6 +3239,8 @@ def fetch_plan(args, info):
         out["binary"] = ensure_llama_server(args.runtime_dir, gpu, allow_download=allow)
         for entry in [info["model"], *info["extras"]]:
             out["models"].append(ensure_model(entry["choice"], entry, args.models_dir, allow))
+    elif info["runtime"]["type"] == MLX.name:
+        out["binary"] = info["runtime"]["binary"]
     out["adb"] = ensure_adb(args.runtime_dir, args.adb, allow)
     return out
 
@@ -3268,7 +3251,7 @@ def looks_like_text(text: str | None) -> bool:
     return len(words) >= 2
 
 
-def check_lane_output(port: int, key: str, alias: str = ALIAS, timeout=60):
+def check_lane_output(port: int, key: str | None, alias: str = ALIAS, timeout=60, *, model_backend=LLAMACPP):
     """Ask the lane for a few words. Returns (ok, detail). Catches GPU backends that
     load and run fast but return empty text (seen: Gemma 3 on an RX 580 via MoltenVK)."""
     import http.client
@@ -3279,12 +3262,14 @@ def check_lane_output(port: int, key: str, alias: str = ALIAS, timeout=60):
         request["reasoning_effort"] = effort
         if effort == "none":
             request["chat_template_kwargs"] = {"enable_thinking": False}
-    body = json.dumps(request)
+    body = json.dumps(model_backend.chat_payload(request))
     conn = None
     try:
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
-        conn.request("POST", "/v1/chat/completions", body,
-                     {"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        conn.request("POST", model_backend.chat_path, body, headers)
         response = conn.getresponse()
         if response.status != 200:
             return False, "the model server returned an error"
@@ -3311,6 +3296,8 @@ def check_lane_output(port: int, key: str, alias: str = ALIAS, timeout=60):
 def start_runtime(args, info, runner=subprocess.run):
     """Bring up the model server(s). Returns a Runtime (lanes[0] = lead model)."""
     gpu = info["gpu"]
+    if info["runtime"]["type"] == MLX.name:
+        return start_mlx_runtime(args, info)
     rt = Runtime()
     if info["runtime"]["type"] == "existing":
         url = gpu_link_discover.chat_url(info["runtime"]["url"])
@@ -3430,7 +3417,7 @@ def start_runtime(args, info, runner=subprocess.run):
                 banner([f"RUNNING ON CPU - the GPU is NOT being used for {label}.", *evidence,
                         f"Log: {server.log_path}"])
             served = label
-            lane = {"id": alias, "url": f"{server.base_url}/v1/chat/completions", "label": served,
+            lane = {"id": alias, "url": LLAMACPP.chat_url(server), "label": served,
                     "maker": display_maker(served, entry.get("maker") or maker_of(entry.get("name") or ""))[:32],
                     "on_gpu": on_gpu, "gpu_output_bad": gpu_output_bad, "port": port, "size_mb": entry["size_mb"]}
             if index == 0:
@@ -3450,11 +3437,41 @@ def start_runtime(args, info, runner=subprocess.run):
     return rt
 
 
+def start_mlx_runtime(args, info):
+    rt = Runtime(MLX)
+    model_path = Path(info["model"]["path"])
+    label = info["model"]["label"]
+    port = choose_port(args.port)
+    say(f"Loading {label} with MLX.")
+    try:
+        server = MLX.start(info["runtime"]["binary"], model_path, port, os.environ.copy(),
+                           args.log_dir, MLX.name, None)
+        rt.servers.append(server)
+        if not MLX.ready(server):
+            raise RuntimeError(f"MLX model server did not become ready; see {server.log_path}")
+        MLX.warmup(server, rt.stopping)
+        model_id = MLX.model_identity(server)
+        rt.lanes = [{"id": model_id, "url": MLX.chat_url(server), "label": label, "lead_label": label,
+                     "listed_model": str(model_path), "maker": display_maker(label, "Local"), "port": port, "on_gpu": None}]
+        rt.evidence = ["MLX model server"]
+        rt.start_guards(args, info["gpu"])
+        say(f"{label} is ready with MLX.")
+    except BaseException:
+        rt.stop()
+        raise
+    return rt
+
+
 def companion_args(args, rt, info, adb, serial):
     lead = rt.lanes[0]
-    argv = ["--headless", "--always-allow", "--adb", str(adb), "--serial", serial,
+    serials = (serial,) if isinstance(serial, str) else serial
+    argv = ["--headless", "--always-allow", "--adb", str(adb),
+            *(part for value in serials for part in ("--serial", value)),
             "--server", lead["url"], "--model", lead["id"], "--label", safe_label(info["gpu"]),
             *protected_flags(lead["url"])]
+    model_backend = getattr(rt, "model_backend", LLAMACPP)
+    if model_backend is not LLAMACPP:
+        argv += ["--backend", model_backend.name]
     for lane in rt.lanes[1:]:
         label = display_model_label(lane["label"])
         maker = display_maker(label, lane["maker"])
@@ -3554,6 +3571,8 @@ def setup_error_message(error: Exception, stage: str = "plan", log_dir: Path | N
         return "Error: Model ports are busy. Stop a model server using them, then retry."
     if message.startswith("No local model fits"):
         return "Error: No local model fits. Add a model file before running offline."
+    if message.startswith(("--mlx-model", "--mlx-python", "MLX model server did not become ready")):
+        return f"Error: {message}"
     if "adb not found" in message or "platform-tools download" in message:
         return "Error: USB tools are missing. Install them, then retry."
     if "SHA-256 mismatch" in message or "unpacked files do not match" in message:
@@ -3596,8 +3615,11 @@ def run(args) -> int:
             return 2
         print_detect(info)
         total = sum(Path(p).stat().st_size for p, _ in got["models"]) if got["models"] else 0
-        say(f"Prefetch complete: runtime {got['binary']}, adb {got['adb']}, "
-            f"{len(got['models'])} model file(s), {total >> 20} MB of models. Everything is SHA-256 verified.")
+        if info["runtime"]["type"] == MLX.name:
+            say("USB tools ready. Using the supplied MLX environment and model directory.")
+        else:
+            say(f"Prefetch complete: runtime {got['binary']}, adb {got['adb']}, "
+                f"{len(got['models'])} model file(s), {total >> 20} MB of models. Everything is SHA-256 verified.")
         return 0
     rt = None
     code = 0
@@ -3627,13 +3649,15 @@ def run(args) -> int:
             adb = ensure_adb(args.runtime_dir, args.adb, not args.no_download)
             say("USB tools ready.")
             stage = "phone"
-            serial = args.serial or wait_for_phone(adb)
+            serials = getattr(args, "serials", ())
+            serial = serials if len(serials) > 1 else args.serial or wait_for_phone(adb)
             import gpu_link_salad
             import opos_gpu_link
             banner(ready_lines(info["gpu"]["name"], rt.lanes, opos_gpu_link.computer_noun()))
             stage = "link"
-            gpu_link_salad.configure(args.runtime_dir, rt.server_binary)
-            gpu_link_salad.warm()
+            if getattr(rt, "model_backend", LLAMACPP) is LLAMACPP:
+                gpu_link_salad.configure(args.runtime_dir, rt.server_binary)
+                gpu_link_salad.warm()
             code = opos_gpu_link.main(companion_args(args, rt, info, adb, serial), runtime=rt,
                                       data_dir=args.data_dir, models_dir=args.models_dir)
     except Terminated:

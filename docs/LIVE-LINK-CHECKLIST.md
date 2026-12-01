@@ -1,34 +1,40 @@
 # Live link checklist
 
-## Model cards
+## Setup
 
-Ask on a Galaxy Z Flip 6. Each ready model writes on its own newspaper-style card. USB-C links the phone to an M5 Pro MacBook Pro. NVIDIA's Bolt runs on the MacBook's Apple GPU. The [offline setup](../README.md#quick-start) uses local models.
+- Connect the M5 to AC for lid-closed operation and verify `os.agiw.ac-nosleep` is loaded. Without the daemon, closing the lid puts the M5 into clamshell sleep. Use the install and uninstall scripts in `~/agiw-power`. [M5 power](TWO-PHONE-DEMO.md#m5-power)
+- Use two USB-C data cables. The Fold 8 needs a 480 Mb/s port for adb. Turn Samsung Auto Blocker off on both phones and approve USB debugging on each.
+- Start one companion with both `--serial` values and pair each phone separately. [Companion setup](TWO-PHONE-DEMO.md#install-the-companion)
+- Use Nemotron 3.5 Bolt E4B, MLX 4-bit, under `~/agiw-models` on the M5. MLX measured 73 tok/s and 48 ms to first token, compared with 60 tok/s and 75 ms for llama.cpp. [Saved-plist rollback with `switch-back.sh`](TWO-PHONE-DEMO.md#switch-back-to-llamacpp)
 
-| Card | Model | Maker |
-| --- | --- | --- |
-| MacBook GPU | Nemotron 3.5 Bolt | NVIDIA |
-| Phone lead | AceInstruct 1.5B | NVIDIA |
-| Phone `m1` | Nemotron Mini 4B | NVIDIA |
-| Phone `m2` | Qwen3.5-2B | Qwen (Alibaba) |
-| Phone `m3` | LFM2 1.2B (baseline) | Liquid AI |
-| Phone `m4` | Granite 4.1 3B | IBM |
+## 60-second preflight
 
-## Before you start
+Run these checks with the companion running and both phones paired.
 
-- Charge the phone; keep it cool, unlocked, and unfolded.
-- Connect a USB-C **data** cable.
-- Start the phone app and its service. Have the local phone model files ready; the stand-alone service does not load the four phone model cards (`m1`–`m4`).
-- Start the MacBook companion with the offline setup and leave it running. To confirm GPU use, check that the terminal shows **`GPU Link: Nemotron 3.5 Bolt is ready on the GPU.`** This is the only line that proves Bolt is on the MacBook GPU.
-  - If it shows **`RUNNING ON CPU`**, **`is on the CPU`**, or **`Running on the CPU with a smaller model`** instead, Bolt is not on the GPU. Stop and fix that first: the MacBook card will be slow.
-  - If a restart or fallback line names Bolt (`Model server for Nemotron 3.5 Bolt restarted.` or `A replacement for Nemotron 3.5 Bolt is ready after recovery.`), or a ready line ends with `GPU not rechecked after recovery.`, the earlier Bolt ready line no longer counts: a restart or fallback does not repeat the GPU check. Quit the companion with Ctrl-C, start it again, and wait for a fresh `GPU Link: Nemotron 3.5 Bolt is ready on the GPU.` before checking an answer. A line that names another model is about an extra MacBook model and needs no restart.
-- Approve the phone's USB debugging prompt. Use the [setup guide](../companion/SETUP.md#before-you-connect) to confirm the MacBook sees the phone as allowed. The companion does not start the phone link until this is approved.
-- Only if the phone asks for a new pairing, compare the six-digit codes and tap **Allow** only if they match. Do not remove the saved pairing to get this prompt.
-- Wait for **`GPU Link: Ready for questions on the phone.`** (or `Ready. Open GPU Link from the phone notification.`). In **Info**, check that the MacBook shows as connected.
-- Ask a question and confirm the selected cards stream text.
+1. Check AC power if the lid will be closed. Run `adb devices` and confirm the Flip6 (`R5CX63CRXEY`) and Fold 8 (`RFGL823008F`) both show `device`.
+2. From the checkout root, run the USB, battery, thermal, display, and lock checks for both phones.
+
+   ```sh
+   python3 tools/show_preflight.py --serial R5CX63CRXEY
+   python3 tools/show_preflight.py --serial RFGL823008F
+   ```
+
+3. Run `launchctl print "gui/$(id -u)/os.opos.gpulink.companion"` and confirm the agent is running with `--backend mlx` and both serials. Set `MODEL_PORT` to the active model server port and run `curl -fsS --max-time 3 "http://127.0.0.1:${MODEL_PORT}/v1/models"`. Check that the configured model is listed and the companion log shows GPU readiness and both phones ready. [Model check](TWO-PHONE-DEMO.md#check-the-mlx-model)
+4. Open **Info** on each phone and confirm the MacBook is connected. Ask a short question from each phone and check that both answers stream.
+
+Resolve any failed checks before starting.
 
 ## If something goes wrong
 
-- **Cable comes out:** The MacBook answer pauses with its text saved; phone answers can continue. Replug while the companion runs to continue.
-- **Home screen after an update:** Open the app from its icon.
-- **A model will not start:** Check the MacBook's model file, the program that runs it, and the model name shown at startup. If the terminal says `RUNNING ON CPU` or `Running on the CPU with a smaller model`, the MacBook card will be slow; check the model file and restart the companion. Offline setup cannot fetch missing files. For a missing phone model card, check the full app and local phone model files. See [computer setup](../companion/SETUP.md).
-- **Need to stop an answer:** Tap **Stop** on the phone; wait for the cards to settle.
+- **adb does not list a phone:** Check Auto Blocker is off, reconnect the data cable, and move to a 480 Mb/s port. The Fold 8 failed on the dock's 5 Gb/s port. Run `adb devices` again.
+- **Phone is `unauthorized`:** Unlock it, accept the USB debugging prompt, and select **Always allow from this computer**. Recheck `adb devices`.
+- **Forward is lost:** Keep the companion running. Reseat that phone's cable and wait for its status to return to ready. If it stays paused, restart the companion after both phones show as authorized.
+- **Model server is down:** Check the [agent and model endpoint](TWO-PHONE-DEMO.md#check-the-mlx-model). Restart the server, then restart the companion and wait for a fresh GPU-ready line. Do not continue on a CPU fallback.
+
+## Reset to clean
+
+- Stop active answers and wait until both cards settle.
+- Leave both phones unlocked; disconnect their USB cables.
+- Stop the companion with Ctrl-C if it was started in a terminal.
+- Close the model server if the operator started it just for the run.
+- Return both phones to their home screens. Leave USB debugging and the Auto Blocker setting as agreed with the phone owner.

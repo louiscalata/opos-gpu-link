@@ -35,6 +35,28 @@ class LoginAgentTest(unittest.TestCase):
         plist = agent.build_plist(["py"], Path("/c"), Path("/logs"))
         self.assertGreaterEqual(plist["ExitTimeOut"], 20)
 
+    def test_log_rotation_keeps_two_backups_and_renames_oversized_current(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            current = root / "companion.out.log"
+            current.write_bytes(b"12345")
+            (root / "companion.out.log.1").write_bytes(b"old1")
+            (root / "companion.out.log.2").write_bytes(b"old2")
+            agent.rotate_logs(root, max_bytes=4, backups=2)
+            self.assertEqual((root / "companion.out.log.1").read_bytes(), b"12345")
+            self.assertEqual((root / "companion.out.log.2").read_bytes(), b"old1")
+            self.assertFalse((root / "companion.out.log.3").exists())
+
+    def test_log_rotation_leaves_small_logs_in_place(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            current = root / "companion.err.log"
+            current.write_bytes(b"small")
+            agent.rotate_logs(root, max_bytes=10)
+            self.assertEqual(current.read_bytes(), b"small")
+
     def test_sigterm_unwinds_so_owned_servers_stop(self):
         import os
         import signal
@@ -73,6 +95,10 @@ class LoginAgentTest(unittest.TestCase):
             agent.executable("nope", lambda n: None)
         self.assertEqual(agent.executable("/usr/bin/python3"), "/usr/bin/python3")
         self.assertIsNone(agent.executable(None))
+
+    def test_uninstall_does_not_resolve_install_only_arguments(self):
+        with self.assertRaises(SystemExit):
+            agent.main(["uninstall", "--adb", "missing-adb"])
 
     def test_waits_for_the_old_job_to_unload(self):
         states = iter([True, True, False])

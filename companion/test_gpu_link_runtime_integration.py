@@ -16,6 +16,7 @@ import gpu_link_autosetup as setup
 import gpu_link_health as health
 import gpu_link_worker as worker
 import opos_gpu_link as link
+from gpu_link_backend import MLX
 from test_gpu_link_server_stall import Phone, Source, drive
 
 POPEN = subprocess.Popen
@@ -91,6 +92,14 @@ class RuntimeFixture(unittest.TestCase):
         resumed = link.RuntimeSource(lambda: self.terminal(), self.rt, self.alias, dict(self.job))
         resumed.snapshot()
         self.assertEqual(self.rt.fallback_plan.failure_count(self.alias, self.job["question"]), 1)
+
+    def test_completed_mlx_answer_stays_successful_if_server_exits_afterward(self):
+        self.rt.model_backend = MLX
+        self.child.poll.return_value = 1
+        source = link.RuntimeSource(lambda: Source("Complete answer", error=False),
+                                    self.rt, self.alias, self.job)
+        self.assertFalse(source.snapshot()[-1])
+        self.assertFalse(source.terminal_crash)
 
     def test_fallback_failure_during_garbled_drain_preserves_safe_prefix(self):
         self.rt.record_failure(self.alias, self.job, "garbled")

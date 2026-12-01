@@ -97,6 +97,7 @@ class DemoDeployHostScriptTests(unittest.TestCase):
         return textwrap.dedent(f"""\
             #!/bin/bash
             if [[ ${{1:-}} == -c ]]; then exit 0; fi
+            if [[ ${{1:-}} == gpu_link_mlx_stage.py ]]; then printf 'stage\\n' >> "$TRACE"; fi
             if [[ ${{1:-}} == gpu_link_login_agent.py ]]; then
                 printf 'agent' >> "$TRACE"; printf ' <%s>' "$@" >> "$TRACE"; printf '\\n' >> "$TRACE"
                 "$REAL_PYTHON" - "$@" <<'PY'
@@ -132,6 +133,7 @@ class DemoDeployHostScriptTests(unittest.TestCase):
                 rest=${command#mkdir -p \\"}
                 tree=${rest%%\\"*}
                 mkdir -p "$tree/android/scripts" "$tree/companion"
+                cp "$STAGE_HELPER" "$tree/companion/gpu_link_mlx_stage.py"
                 cat > "$tree/android/scripts/build-debug-apk.sh" <<'BUILD'
             #!/bin/bash
             mkdir -p android/app/build/outputs/apk/debug
@@ -145,7 +147,7 @@ class DemoDeployHostScriptTests(unittest.TestCase):
             exec /bin/zsh -c "$command"
         """)
 
-    def _run_deploy(self, mode):
+    def _run_deploy(self, mode, *options, model="/models/bolt model.gguf"):
         env = os.environ.copy()
         env.update({
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -156,12 +158,13 @@ class DemoDeployHostScriptTests(unittest.TestCase):
             "NEW_PLIST_FIXTURE": str(self.new_plist_fixture),
             "PREVIOUS_TREE": str(self.old_tree),
             "LOG_MODE": mode,
+            "STAGE_HELPER": str(SCRIPT.parent.parent / "companion" / "gpu_link_mlx_stage.py"),
             "DEMO_SSH_CONFIG": str(self.base / "fleet ssh config"),
         })
         return subprocess.run(
             ["bash", str(SCRIPT), "--java-home", str(self.jdk), "--android-sdk", str(self.sdk),
-             "--python", str(self.bin / "python3"), "main", "m5-tb", "SERIAL-NEW",
-             str(self.bin / "adb"), "/models/bolt model.gguf"],
+             "--python", str(self.bin / "python3"), *options, "main", "m5-tb", "SERIAL-NEW",
+             str(self.bin / "adb"), model],
             env=env, capture_output=True, text=True, timeout=30,
         )
 
@@ -183,6 +186,28 @@ class DemoDeployHostScriptTests(unittest.TestCase):
         self.assertEqual(len(deployed_runtime), 1)
         self.assertEqual(deployed_runtime[0].read_text(), "runtime")
         self.assertIn("deployment complete", result.stdout)
+
+    def test_mlx_deployment_stages_local_runtime_and_passes_backend(self):
+        source_venv = self.base / "source venv"
+        mlx_python = source_venv / "bin" / "python"
+        mlx_python.parent.mkdir(parents=True)
+        self._write(mlx_python, "#!/bin/sh\nexit 0\n")
+        (source_venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+        mlx_model = self.base / "Bolt MLX"
+        mlx_model.mkdir()
+        (mlx_model / "config.json").write_text("{}\n")
+        result = self._run_deploy("ready", "--backend", "mlx", "--mlx-python", str(mlx_python),
+                                  "--mlx-model", str(mlx_model), model="")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        trace = self.trace.read_text()
+        self.assertIn("<--backend> <mlx>", trace)
+        self.assertNotIn("<--model-path>", trace)
+        self.assertLess(trace.index("stage\n"), trace.index("<install> <-r>"))
+        deployed = list((self.home / "Library/Application Support/OPOS GPU Link/deployments")
+                        .glob("*/companion/runtime"))
+        self.assertEqual(len(deployed), 1)
+        self.assertTrue((deployed[0] / "mlx-venv/bin/python").is_file())
+        self.assertEqual((deployed[0] / "mlx-models/Bolt MLX/config.json").read_text(), "{}\n")
 
     def test_readiness_timeout_reinstalls_previous_agent(self):
         result = self._run_deploy("timeout")
