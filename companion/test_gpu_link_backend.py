@@ -1,5 +1,6 @@
 """Behavior shared by local model-server adapters."""
 import importlib
+import json
 import os
 import plistlib
 import socket
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -175,6 +177,9 @@ class MlxContract(BackendContract, unittest.TestCase):
     headers = {}
     environment = {"OPOS_GPU_LINK_SERVER_KEY": ""}
 
+    def test_empty_model_listing_is_not_ready(self):
+        self.assertIsNone(self.backend.models_reply(200, b'{"data": []}'))
+
     def launch(self, port):
         model_dir = self.root / "model"
         model_dir.mkdir()
@@ -228,6 +233,9 @@ class MlxContract(BackendContract, unittest.TestCase):
 @unittest.skipUnless(sys.platform == "darwin", "requires macOS and MLX")
 class MlxSmoke(unittest.TestCase):
     def test_real_mlx_server(self):
+        model_dir = os.environ.get("OPOS_GPU_LINK_MLX_SMOKE_MODEL")
+        if not model_dir:
+            self.skipTest("set OPOS_GPU_LINK_MLX_SMOKE_MODEL to a local MLX model directory")
         try:
             importlib.import_module("mlx_lm.server")
         except ImportError as error:
@@ -235,20 +243,83 @@ class MlxSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             port = setup.choose_port()
-            model_dir = os.environ.get("OPOS_GPU_LINK_MLX_SMOKE_MODEL")
-            if model_dir:
-                server = MLX.start(sys.executable, model_dir, port, os.environ, root, "mlx", None)
-            else:
-                cache = root / "hub"
-                cache.mkdir()
-                command = [sys.executable, "-m", "mlx_lm.server", "--host", "127.0.0.1", "--port", str(port)]
-                server, _ = MLX.spawn(command, port, dict(os.environ, HF_HUB_OFFLINE="1", HF_HUB_CACHE=str(cache)),
-                                      root, MLX.default_model, "mlx-server")
+            args = setup.arguments(["--backend", "mlx", "--mlx-python", sys.executable,
+                                    "--mlx-model", model_dir, "--port", str(port), "--log-dir", str(root),
+                                    "--no-phone", "--no-download"])
+            with patch.object(setup, "watchdog_enabled", return_value=False):
+                runtime = setup.start_runtime(args, setup.plan(args))
             try:
-                self.assertTrue(MLX.ready(server, timeout=60))
-                if model_dir:
-                    url = MLX.chat_url(server)
-                    self.assertTrue(link.model_server_identified(url, str(Path(model_dir).resolve()), backend=MLX))
-                    self.assertTrue(link.model_server_preflight(url, MLX.model_identity(server), backend=MLX))
-            finally:
+                server = runtime.servers[0]
+                lane = runtime.lanes[0]
+                url = urlsplit(lane["url"])
+                self.assertTrue(link.model_server_identified(lane["url"], str(Path(model_dir).resolve()),
+                                                             backend=MLX))
+                body = {"model": lane["id"], "messages": [{"role": "user", "content":
+                         "List the numbers from 1 to 80, separated by spaces."}], "stream": True,
+                        "stream_options": {"include_usage": True}, "max_tokens": 128,
+                        "reasoning_effort": "none"}
+                started = time.monotonic()
+                first = tokens = finished = None
+                done = False
+                with MLX.stream(url.hostname, url.port, url, body, {}, lambda: False,
+                                lambda _: None, 30) as response:
+                    for line in response:
+                        if not line.startswith(b"data:"):
+                            continue
+                        payload = line[5:].strip()
+                        if payload == b"[DONE]":
+                            done = True
+                            finished = time.monotonic()
+                            break
+                        event = json.loads(payload)
+                        if first is None and any(choice.get("delta", {}).get("content")
+                                                 for choice in event.get("choices", [])):
+                            first = time.monotonic()
+                        usage = event.get("usage") or {}
+                        if type(usage.get("completion_tokens")) is int:
+                            tokens = usage["completion_tokens"]
+                self.assertTrue(done)
+                self.assertIsNotNone(first)
+                self.assertIsNotNone(tokens)
+                self.assertGreater(tokens, 1)
+                self.assertGreater(finished, first)
+
+                cancelled = threading.Event()
+                sockets = []
+                cancel_body = dict(body, messages=[{"role": "user", "content":
+                                                   "Count from 1 to 5000, separated by spaces."}], max_tokens=1024)
+                with MLX.stream(url.hostname, url.port, url, cancel_body, {}, cancelled.is_set,
+                                sockets.append, 30) as response:
+                    for line in response:
+                        if line.startswith(b"data:") and line[5:].strip() != b"[DONE]":
+                            event = json.loads(line[5:])
+                            if any(choice.get("delta", {}).get("content") for choice in event.get("choices", [])):
+                                cancelled.set()
+                                sockets[-1].shutdown(socket.SHUT_RDWR)
+                                break
+                self.assertTrue(cancelled.is_set())
+                self.assertIsNone(sockets[-1])
+                self.assertTrue(MLX.health(server.port))
+
                 MLX.stop(server, quiet=True)
+                replacement = runtime._restart_owned(server.launch["argv"])
+                server.process = replacement
+                server.launch = runtime.launches[server.port]
+                self.assertTrue(MLX.ready(server, timeout=60))
+                self.assertTrue(link.model_server_identified(lane["url"], str(Path(model_dir).resolve()),
+                                                             backend=MLX))
+                with patch.dict(os.environ, {"OPOS_GPU_LINK_SYSTEM_PROMPT": "0"}):
+                    source = ServerSource({"question": "Say hello.", "partial": ""}, lane["url"],
+                                          lane["id"], backend=MLX)
+                    source.worker.join(30)
+                    source.close()
+                self.assertFalse(source.worker.is_alive())
+                self.assertFalse(source.error)
+                self.assertTrue(source.data)
+                print("MLX_SMOKE_RESULT=" + json.dumps({"first_token_s": round(first - started, 3),
+                                                       "tokens": tokens,
+                                                       "tokens_per_s": round((tokens - 1) / (finished - first), 2),
+                                                       "cancelled_mid_stream": True,
+                                                       "restart_ready": True}))
+            finally:
+                runtime.stop()
