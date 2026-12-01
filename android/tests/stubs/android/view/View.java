@@ -3,14 +3,22 @@ package android.view;
 import android.content.Context;
 import android.content.res.Resources;
 
-public class View {
+public class View implements ViewParent {
+    public static final int NO_ID = -1;
     public static final int IMPORTANT_FOR_ACCESSIBILITY_YES = 1;
     public static final int IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
     public static final int IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
     public static final int ACCESSIBILITY_LIVE_REGION_POLITE = 1;
+    public static final int VISIBLE = 0;
+    public static final int GONE = 8;
+    private int visibility = VISIBLE;
+    private OnClickListener clickListener;
+    private boolean clickable, selected;
     private final Context context;
     private Resources resources;
     private CharSequence contentDescription;
+    private int id;
+    private ViewGroup parent;
 
     public View() { this(new Context()); }
     public View(Context context) { this.context = context == null ? new Context() : context; }
@@ -21,10 +29,14 @@ public class View {
     public void setAccessibilityLiveRegion(int mode) {}
     public void setContentDescription(CharSequence value) { contentDescription = value; }
     public CharSequence getContentDescription() { return contentDescription; }
+    public void setId(int id) { this.id = id; }
+    public int getId() { return id; }
+    public ViewParent getParent() { return parent; }
+    void setParent(ViewGroup parent) { this.parent = parent; }
     public void setBackgroundColor(int color) {}
     public void setMinimumHeight(int height) {}
-    public void setSelected(boolean selected) {}
-    public boolean isSelected() { return false; }
+    public void setSelected(boolean selected) { this.selected = selected; }
+    public boolean isSelected() { return selected; }
     public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}
     public void setMinHeight(int height) {}
     public void setAccessibilityHeading(boolean heading) {}
@@ -33,9 +45,19 @@ public class View {
     public void post(Runnable action) { action.run(); }
     public void setAccessibilityPaneTitle(CharSequence title) {}
     public boolean performAccessibilityAction(int action, Object args) { return true; }
-    public void setOnClickListener(OnClickListener listener) {}
+    public void setOnClickListener(OnClickListener listener) {
+        clickListener = listener;
+        clickable = listener != null;
+    }
+    public boolean performClick() {
+        if (clickListener == null || !clickable) return false;
+        clickListener.onClick(this);
+        return true;
+    }
+    public void setVisibility(int visibility) { this.visibility = visibility; }
+    public int getVisibility() { return visibility; }
     public void setFocusable(boolean focusable) {}
-    public void setClickable(boolean clickable) {}
+    public void setClickable(boolean clickable) { this.clickable = clickable; }
     public void setPadding(int left, int top, int right, int bottom) {}
     public void invalidate() {}
     public interface OnClickListener { void onClick(View view); }

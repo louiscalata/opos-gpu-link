@@ -8,6 +8,7 @@
     <item name="model_toggle_selected" type="id" />
     <item name="front_dateline" type="id" />
     <item name="scoreboard" type="id" />
+    <item name="bus_spine" type="id" />
     <item name="thumb_bar" type="id" />
     <item name="front_composer" type="id" />
     <item name="front_question" type="id" />
@@ -33,8 +34,8 @@
     <item name="notes_page_back" type="id" />
     <item name="notes_undo_delete" type="id" />
     <item name="info_theme_value" type="id" />
+    <item name="info_layout_label_text" type="id" />
     <item name="info_pair_again" type="id" />
-    <item name="info_bus_layout_note" type="id" />
     <item name="lane_frame_state" type="id" />
     <item name="lane_frame_phase" type="id" />
 </resources>

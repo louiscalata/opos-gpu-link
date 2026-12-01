@@ -25,6 +25,17 @@ final class InfoSectionsTest {
         equal("Layout", sections.get(2).rows.get(2).label);
         check(sections.get(2).rows.stream().noneMatch(row ->
                 "Answer progress".equals(row.label) || "Connection view".equals(row.label)));
+        android.content.Context context = new android.content.Context();
+        android.widget.LinearLayout dialogRoot = new android.widget.LinearLayout(context);
+        android.widget.LinearLayout scrollContent = new android.widget.LinearLayout(context);
+        dialogRoot.addView(scrollContent);
+        InfoPageBuilder.build(context, scrollContent, sections, new Typography(context), 1, 0,
+                2, 3, LayoutChoice.FRONT_PAGE, choice -> {});
+        for (int id : new int[]{R.id.info_pc, R.id.info_pc_id, R.id.info_pc_status,
+                R.id.info_pairing, R.id.info_pair_again, R.id.info_forget_pc,
+                R.id.info_layout_label_text}) {
+            if (dialogRoot.findViewById(id) == null) throw new AssertionError("Missing Info view " + id);
+        }
         try {
             sections.clear();
             throw new AssertionError("sections must be immutable");

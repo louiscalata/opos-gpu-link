@@ -2,6 +2,7 @@ package os.opos.launcher;
 
 import android.content.Context;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -13,6 +14,8 @@ final class InfoPageBuilder {
                       java.util.List<InfoSections.Section> sections,
                       Typography typography, int ink, int paper, int muted, int rule,
                       LayoutChoice layoutChoice, InfoDisplayLayoutRow.Listener listener) {
+        ViewGroup root = container;
+        while (root.getParent() instanceof ViewGroup) root = (ViewGroup) root.getParent();
         for (InfoSections.Section section : sections) {
             TextView heading = text(context, section.title, ink, typography.headingSp());
             heading.setContentDescription(section.title);
@@ -44,19 +47,18 @@ final class InfoPageBuilder {
                             info.setClassName(android.widget.Button.class.getName());
                         }
                     });
-                    container.addView(action);
+                    root.addView(action);
                     continue;
                 }
                 if ("Layout".equals(row.label)) {
+                    TextView label = text(context, row.label, muted, typography.labelSp());
+                    label.setId(R.id.info_layout_label_text);
+                    typography.kicker(label);
+                    label.setAccessibilityHeading(true);
+                    container.addView(label);
                     LinearLayout layoutRow = InfoDisplayLayoutRow.build(context, layoutChoice,
                             ink, paper, typography.bodySp(), listener);
                     container.addView(layoutRow);
-                    TextView unavailable = text(context,
-                            context.getString(R.string.info_bus_layout_unavailable), muted,
-                            typography.labelSp());
-                    unavailable.setId(R.id.info_bus_layout_note);
-                    unavailable.setPadding(0, dp(context, 4), 0, dp(context, 8));
-                    container.addView(unavailable);
                     continue;
                 }
                 LinearLayout line = new LinearLayout(context);
@@ -78,7 +80,7 @@ final class InfoPageBuilder {
                 line.addView(value);
                 line.setContentDescription(row.label.isEmpty() ? row.value
                         : row.label + ": " + row.value);
-                container.addView(line);
+                root.addView(line);
             }
         }
     }

@@ -1,0 +1,29 @@
+package android.view;
+
+import android.content.Context;
+import java.util.ArrayList;
+import java.util.List;
+
+public class ViewGroup extends View {
+    private final List<View> children = new ArrayList<>();
+    public ViewGroup(Context context) { super(context); }
+    public void addView(View child) { addView(child, null); }
+    public void addView(View child, Object params) { children.add(child); child.setParent(this); }
+    public void removeViewAt(int index) { children.remove(index); }
+    public View getChildAt(int index) { return children.get(index); }
+    public int getChildCount() { return children.size(); }
+    public int indexOfChild(View child) { return children.indexOf(child); }
+    public void addView(View child, int index) { children.add(index, child); child.setParent(this); }
+    public void addView(View child, int index, Object params) { addView(child, index); }
+    public View findViewById(int id) {
+        if (getId() == id) return this;
+        for (View child : children) {
+            if (child.getId() == id) return child;
+            if (child instanceof ViewGroup) {
+                View found = ((ViewGroup) child).findViewById(id);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+}

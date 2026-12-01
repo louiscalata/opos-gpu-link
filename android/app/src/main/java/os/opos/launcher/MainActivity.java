@@ -283,6 +283,7 @@ public final class MainActivity extends Activity {
     private OneLineMasthead frontMasthead;
     private TextView foldStatus;
     private LinearLayout foldSpine;
+    private View foldLedger;
     private View foldGutter;
     private String readingLane = "";
     private final FoldingWindow foldingWindow = new FoldingWindow();
@@ -292,6 +293,13 @@ public final class MainActivity extends Activity {
     private FormFactorLayoutPolicy.Result formFactor;
     private TextView frontDateline;
     private ScoreboardView frontScoreboard;
+    private LayoutPreference layoutPreference;
+    private DisplayLayoutSlot displayLayoutSlot;
+    private BusSpineLayout busSpine;
+    private final Runnable busFrame = () -> updateBusFrames(true);
+    private boolean busFramePosted;
+    private final LaneFrameClock ledgerFrameClock = new LaneFrameClock();
+    private List<ScoreboardLedger.Row> frontScoreboardRows = Collections.emptyList();
     private String coverExcerptPane = "";
     private ThumbBar frontThumbBar;
     /** The full report; the dock shows it as rows fitted to its width. */
@@ -570,6 +578,7 @@ public final class MainActivity extends Activity {
         ComputerWords.restore(getPreferences(MODE_PRIVATE).getString("computer_noun", ComputerWords.COMPUTER));
         setContentView(R.layout.models);
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        layoutPreference = new LayoutPreference(preferences);
         pcLabelStatic(findViewById(android.R.id.content), new int[][]{
                 {R.id.pairing_disclosure, R.string.pairing_disclosure}});
         uiSettings = new UiSettings(new UiSettings.Store() {
@@ -1792,7 +1801,8 @@ public final class MainActivity extends Activity {
         frontScoreboard = new ScoreboardView(this, typography.textRegular,
                 typography.jetbrainsMonoMedium, themeColor(R.color.newspaper_ink),
                 themeColor(R.color.newspaper_ok),
-                themeColor(R.color.newspaper_error));
+                themeColor(R.color.newspaper_error), row -> ledgerFrame(row.pane,
+                        FrameStatePolicy.laneState(row.state), row.state == ScoreboardLedger.State.PAUSED));
         frontScoreboard.setReducedMotion(reduceMotionEnabled);
         frontScoreboard.setId(R.id.scoreboard);
         frontScoreboard.setAccessibilityPaneTitle(getString(R.string.scoreboard_title));
@@ -1812,12 +1822,104 @@ public final class MainActivity extends Activity {
         frontScoreboard.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
         if (foldFrontPage()) {
             setupFoldLedger();
-            return;
+        } else {
+            ViewGroup scoreParent = (ViewGroup) deviceBand.getParent();
+            int scoreIndex = scoreParent.indexOfChild(deviceBand) + 1;
+            scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
-        ViewGroup scoreParent = (ViewGroup) deviceBand.getParent();
-        int scoreIndex = scoreParent.indexOfChild(deviceBand) + 1;
-        scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
+        setupBusSpine(frontScoreboard);
+        if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
+    }
+
+    private void setupBusSpine(View ledger) {
+        busSpine = new BusSpineLayout(this, coverMode, stop -> expandArticle(stop.pane));
+        busSpine.setId(R.id.bus_spine);
+        ViewGroup parent = (ViewGroup) ledger.getParent();
+        parent.addView(busSpine, parent.indexOfChild(ledger) + 1, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        displayLayoutSlot = new DisplayLayoutSlot(layoutPreference, ledger, busSpine);
+        if (coverMode) {
+            resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
+                    oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (bottom - top != oldBottom - oldTop) view.post(this::refreshBusSpine);
+            });
+        }
+        refreshBusSpine();
+    }
+
+    private void selectDisplayLayout(LayoutChoice choice) {
+        if (displayLayoutSlot == null || choice == layoutPreference.get()) return;
+        displayLayoutSlot.select(choice);
+        if (displayLayoutSlot.showsBus()) {
+            refreshBusSpine();
+        } else {
+            busSpine.removeCallbacks(busFrame);
+            busFramePosted = false;
+            if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
+        }
+    }
+
+    private void refreshBusSpine() {
+        if (displayLayoutSlot == null || !displayLayoutSlot.showsBus()) return;
+        List<NewspaperSummary.Lane> lanes = timingLanes == null
+                ? Collections.emptyList() : timingLanes;
+        BusSpineModel.Stop mac = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
+                deviceComputerName.getText().toString(), getString(R.string.answer_waiting),
+                "—", 0, "", false, FrameStatePolicy.State.QUEUED);
+        for (NewspaperSummary.Lane lane : lanes) {
+            if (PaneKeys.pc(lane.pane)) {
+                mac = BusSpineModel.fromLane(BusSpineModel.Kind.MAC_MODEL, lane);
+                break;
+            }
+        }
+        List<BusSpineModel.Stop> phones = BusSpineModel.phoneStops(lanes, coverMode);
+        JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
+        JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
+        JSONObject pending = link == null ? null : link.optJSONObject("pending");
+        String code = textField(pending, "code");
+        if (!PairingPrompt.validCode(code)) code = "";
+        boolean connected = Boolean.TRUE.equals(cableConnected)
+                || cableConnected == null && pcConnection(gpu) == Connection.CONNECTED;
+        float fontScale = getResources().getConfiguration().fontScale;
+        int height = resultsScroll.getHeight();
+        int availableDp = height > 0
+                ? Math.round((height - yInScrollContent(deviceBand) - deviceBand.getHeight())
+                        / getResources().getDisplayMetrics().density)
+                : getResources().getConfiguration().screenHeightDp;
+        List<BusSpineModel.Stop> stops = coverMode
+                ? BusSpineModel.cover(mac, phones, connected, code, pending != null, availableDp, fontScale)
+                : BusSpineModel.full(mac, devicePhoneName.getText().toString(), phones, connected,
+                        code, pending != null, false);
+        busSpine.setStops(stops, themeColor(R.color.newspaper_ink), themeColor(R.color.newspaper_paper),
+                themeColor(R.color.newspaper_ok), themeColor(R.color.newspaper_error),
+                fontScale, typography.bodySp(), typography.labelSp());
+        updateBusFrames(false);
+    }
+
+    private void updateBusFrames(boolean fromCallback) {
+        if (fromCallback) busFramePosted = false;
+        if (displayLayoutSlot == null || !displayLayoutSlot.showsBus()) return;
+        boolean animate = false;
+        List<BusSpineModel.Stop> stops = busSpine.stops();
+        for (int i = 0; i < stops.size(); i++) {
+            BusSpineModel.Stop stop = stops.get(i);
+            if (fromCallback && stop.frameState != FrameStatePolicy.State.ANSWERING) continue;
+            FrameStatePolicy.Frame frame = ledgerFrame(stop.pane, stop.frameState,
+                    stop.frameState == FrameStatePolicy.State.ANSWERING && "Paused".equals(stop.state));
+            busSpine.updateFrame(i, frame);
+            animate |= frame.animated;
+        }
+        if (animate && resumed && !busFramePosted && busSpine.isAttachedToWindow()) {
+            busFramePosted = true;
+            busSpine.postOnAnimation(busFrame);
+        }
+    }
+
+    private FrameStatePolicy.Frame ledgerFrame(String pane, FrameStatePolicy.State state, boolean paused) {
+        return ledgerFrameClock.frame(pane, state, paused,
+                reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled(),
+                SystemClock.elapsedRealtime());
     }
 
     private void refreshFrontPageMasthead() {
@@ -1973,10 +2075,23 @@ public final class MainActivity extends Activity {
 
     private void updateFrontPageScoreboard(List<NewspaperSummary.Lane> lanes) {
         if (frontScoreboard == null) return;
+        long now = SystemClock.elapsedRealtime();
+        if (lanes == null) lanes = Collections.emptyList();
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
+        Set<String> livePanes = new HashSet<>();
+        for (ScoreboardLedger.Row row : rows) {
+            JSONObject answer = answerOf(snapshot, row.pane);
+            ledgerFrameClock.observe(row.pane, answer == null ? "" : answer.optString("id"),
+                    row.state, now);
+            livePanes.add(row.pane);
+        }
+        ledgerFrameClock.retainPanes(livePanes);
+        frontScoreboardRows = rows;
         float fontScale = getResources().getConfiguration().fontScale;
-        frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode, fontScale));
-        frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
+        if (frontScoreboard != null) {
+            frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode, fontScale));
+            frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
+        }
         boolean singleAnswer = foldFrontPage() && !foldSplit();
         String visibleLane = readingLane;
         if (singleAnswer) {
@@ -2000,6 +2115,10 @@ public final class MainActivity extends Activity {
                 }
             }
             if (question != null) question.setVisibility(hasAnswer ? View.GONE : View.VISIBLE);
+            if (hasAnswer && !rows.isEmpty() && !foldRestored) coverExcerptPane = rows.get(0).pane;
+            if (displayLayoutSlot == null || !displayLayoutSlot.showsBus()) {
+                frontScoreboard.post(this::fitCoverScoreboard);
+            }
         }
         for (PaneViews article : paneViews.values()) {
             ScoreboardLedger.Row row = null;
@@ -2034,6 +2153,7 @@ public final class MainActivity extends Activity {
             article.workingRow.setVisibility(View.GONE);
         }
         if (coverMode) updateCoverExcerpt();
+        refreshBusSpine();
     }
 
     private boolean displayableFoldAnswer(String pane) {
@@ -2049,6 +2169,25 @@ public final class MainActivity extends Activity {
         // The policy returns a scaled target. TextView applies the system scale to SP.
         float fontScale = getResources().getConfiguration().fontScale;
         return Math.round(formFactor.bodyTextSp / Math.max(0.8f, Math.min(fontScale, 1.5f)));
+    }
+
+    private void fitCoverScoreboard() {
+        if (!coverMode || frontScoreboard == null || frontScoreboard.getVisibility() != View.VISIBLE
+                || frontScoreboard.getParent() == null) return;
+        frontScoreboard.requestLayout();
+        frontScoreboard.post(() -> {
+            if (frontScoreboard.getVisibility() != View.VISIBLE) return;
+            frontScoreboard.setRows(ScoreboardLedger.display(frontScoreboardRows, true,
+                    getResources().getConfiguration().fontScale));
+            updateCoverExcerpt();
+            if (!frontScoreboardRows.isEmpty()) {
+                resultsScroll.post(() -> {
+                    if (frontScoreboard.getVisibility() == View.VISIBLE) {
+                        resultsScroll.scrollTo(0, Math.max(0, frontScoreboard.getTop() - dp(24)));
+                    }
+                });
+            }
+        });
     }
 
     private void updateCoverExcerpt() {
@@ -3555,6 +3694,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        updateBusFrames(false);
         boolean motionWasOff = reduceMotionEnabled;
         reduceMotionEnabled = readReducedMotion();
         if (motionWasOff != reduceMotionEnabled) applySmoothGrowth();
@@ -3579,6 +3719,8 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         SEND_LANE.detach(sendListener);
         resumed = false;
+        if (busSpine != null) busSpine.removeCallbacks(busFrame);
+        busFramePosted = false;
         stopHeatMeter();
         stopWorkingAnimation();
         super.onPause();
@@ -5806,6 +5948,7 @@ public final class MainActivity extends Activity {
     private void setInfoPcStatus(Dialog dialog, Connection connection) {
         infoPcConnection = connection == null ? Connection.UNKNOWN : connection;
         TextView view = dialog.findViewById(R.id.info_pc_status);
+        if (view == null) throw new IllegalStateException("Info PC status view was not built");
         setIfChanged(view, infoPcStatus(infoPcConnection));
         view.setTextColor(parseHex(palette.colorForTone(SettingsPcState.tone(infoPcConnection))));
     }
@@ -5838,8 +5981,9 @@ public final class MainActivity extends Activity {
         setIfChanged(dialog.findViewById(R.id.info_pc), pcText);
         setIfChanged(dialog.findViewById(R.id.info_pc_id), idText);
         if (pc != null) setInfoPcStatus(dialog, rows.connection);
-        setIfChanged(dialog.findViewById(R.id.info_pairing), infoPairingStatus(rows.pairing));
-        applyTone(dialog.findViewById(R.id.info_pairing));
+        TextView pairingView = dialog.findViewById(R.id.info_pairing);
+        setIfChanged(pairingView, infoPairingStatus(rows.pairing));
+        applyTone(pairingView);
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
         forgetPc.setVisibility(rows.canForget ? View.VISIBLE : View.GONE);
         forgetPc.setEnabled(rows.canForget && !isBusy());
@@ -8904,12 +9048,11 @@ public final class MainActivity extends Activity {
                         getString(R.string.info_field_theme), getString(R.string.info_layout)));
         LinearLayout content = dialog.findViewById(R.id.info_content);
         content.removeAllViews();
-        LayoutPreference layoutPreference = new LayoutPreference(getPreferences(MODE_PRIVATE));
+        if (layoutPreference == null) layoutPreference = new LayoutPreference(getPreferences(MODE_PRIVATE));
         InfoPageBuilder.build(this, content, sections, typography,
                 themeColor(R.color.newspaper_ink), themeColor(R.color.newspaper_paper),
                 themeColor(R.color.you_asked_label),
-                themeColor(R.color.newspaper_stroke), layoutPreference.get(), choice ->
-                        layoutPreference.set(choice));
+                themeColor(R.color.newspaper_stroke), layoutPreference.get(), this::selectDisplayLayout);
         TextView forgetError = new TextView(this);
         forgetError.setId(R.id.info_forget_error);
         forgetError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -9132,6 +9275,7 @@ public final class MainActivity extends Activity {
             frontThumbBar.updatePalette(palette);
             frontThumbBar.updateFontScale(getResources().getConfiguration().fontScale);
         }
+        if (busSpine != null) refreshBusSpine();
         if (frontDateline != null) frontDateline.setTextColor(themeColor(R.color.newspaper_ink));
         if (frontScoreboard != null) {
             frontScoreboard.updatePalette(themeColor(R.color.newspaper_ink),

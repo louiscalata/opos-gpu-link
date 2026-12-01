@@ -4,10 +4,22 @@ package os.opos.launcher;
 final class R {
     static final class font {
         static final int newsreader_72pt_semibold = 1;
+        static final int source_serif_display_black=2, source_serif_subhead_bold=3,
+                source_serif_subhead_semibold=4, source_serif_smtext_regular=5,
+                source_serif_smtext_bold=6, source_serif_text_regular=7,
+                source_serif_text_semibold=8, source_serif_text_italic=9,
+                inter_regular=10, inter_medium=11, inter_semibold=12,
+                jetbrains_mono_medium=13, newsreader_16pt_regular=14,
+                newsreader_16pt_italic=15;
     }
 
     static final class id {
         static final int paused_chip = 0x7f010001;
+        static final int info_pc=101, info_pc_id=102, info_pc_status=103, info_pairing=104,
+                info_pair_again=105, info_forget_pc=106, info_layout_label_text=107,
+                info_pc_label_text=108, info_pc_id_label_text=109, info_pc_status_label_text=110,
+                info_pairing_label_text=111, info_theme_value=112, info_keep_screen_on=113,
+                info_screen_timeout=114, info_cover_layout=115;
     }
 
     static final class string {
@@ -45,5 +57,6 @@ final class R {
         static final int answer_id_missing = 35;
         static final int answer_id_missing_no_retry = 36;
         static final int pairing_reopen_no_change = 37;
+        static final int info_layout=38;
     }
 }

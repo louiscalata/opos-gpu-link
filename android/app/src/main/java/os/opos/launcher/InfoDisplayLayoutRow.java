@@ -6,7 +6,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Builds the Display layout choice row for phase B to place in InfoPageBuilder. */
+/** Builds the Display layout choices. */
 final class InfoDisplayLayoutRow {
     interface Listener { void onLayoutChoice(LayoutChoice choice); }
 
