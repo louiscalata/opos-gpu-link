@@ -943,7 +943,8 @@ public final class MainActivity extends Activity {
         if (!coverMode || screen.getHeight() <= 0) return;
         if (coverDockFitDirty && screen.isLayoutRequested()) return;
         LinearLayout root = (LinearLayout) screen;
-        View composer = findViewById(R.id.composer);
+        View composer = composerView();
+        if (composer == null) return;
         View results = findViewById(R.id.results_stage);
         int essential = Math.max(composer.getMinimumHeight(), composer.getMeasuredHeight());
         for (int i = 0; i < root.getChildCount(); i++) {
