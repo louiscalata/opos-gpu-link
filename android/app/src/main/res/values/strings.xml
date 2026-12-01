@@ -268,6 +268,7 @@
     <string name="rewrite_preview_title">Preview</string>
     <string name="rewrite_accept">Accept</string>
     <string name="rewrite_discard">Discard</string>
+    <string name="rewrite_source_changed">This note changed while rewriting. Run Rewrite again to use your latest text.</string>
     <string name="history_refresh">Refresh</string>
     <string name="history_refresh_description">Ask this original question again on the current models</string>
     <string name="history_title">History</string>

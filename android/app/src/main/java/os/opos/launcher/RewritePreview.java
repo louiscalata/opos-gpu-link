@@ -16,4 +16,14 @@ final class RewritePreview {
         if (accepted && preview != null) writer.accept(value);
         return value;
     }
+
+    static boolean canAccept(String sourceNoteId, String sourceNotebookId, String source,
+                             long sourceRevision, String currentNoteId,
+                             String currentNotebookId, String currentText,
+                             long currentRevision) {
+        return sourceNoteId != null && sourceNotebookId != null
+                && sourceNoteId.equals(currentNoteId)
+                && sourceNotebookId.equals(currentNotebookId)
+                && source.equals(currentText) && sourceRevision == currentRevision;
+    }
 }

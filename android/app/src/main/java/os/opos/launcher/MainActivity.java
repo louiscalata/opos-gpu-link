@@ -264,6 +264,7 @@ public final class MainActivity extends Activity {
     private TextView notesSavedStatus;
     private boolean notesPageEditor;
     private boolean syncingNoteText;
+    private long noteTextRevision;
     private boolean emptyNoteCleanupComplete;
     private Object notesBackCallback;
     private final NoteUndoQueue<NotebookStore.Note> noteUndoQueue = new NoteUndoQueue<>();
@@ -273,6 +274,10 @@ public final class MainActivity extends Activity {
     private RewriteRequest.Mode rewriteMode = RewriteRequest.Mode.TIDY;
     private RewriteRequest.Shape rewriteShape = RewriteRequest.Shape.PROSE;
     private String rewriteSource = "", rewriteResult = "";
+    private String rewriteNoteId = "", rewriteNotebookId = "";
+    private long rewriteSourceRevision;
+    private String rewritePanelSource = "", rewritePanelNoteId = "", rewritePanelNotebookId = "";
+    private long rewritePanelSourceRevision;
     private TextView rewriteProgressLine;
     private NotesSheet.State notesSheetState = NotesSheet.State.COLLAPSED;
     private boolean summaryExpanded;
@@ -1653,6 +1658,7 @@ public final class MainActivity extends Activity {
         notes.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                if (!syncingNoteText) noteTextRevision++;
                 if (!syncingNoteText) saveActiveNote(value.toString(), false);
                 if (notesPageEditor && notesSavedStatus != null) {
                     notesSavedStatus.setText(R.string.notes_editor_saved);
@@ -2243,6 +2249,13 @@ public final class MainActivity extends Activity {
     private void showRewriteChoices() {
         if (notes == null || notes.length() == 0) return;
         rewriteSource = notes.getText().toString();
+        rewriteNoteId = activeNoteId;
+        rewriteNotebookId = activeNotebookId;
+        rewriteSourceRevision = noteTextRevision;
+        rewritePanelSource = rewriteSource;
+        rewritePanelNoteId = activeNoteId;
+        rewritePanelNotebookId = activeNotebookId;
+        rewritePanelSourceRevision = noteTextRevision;
         rewriteResult = "";
         rewriteMode = RewriteRequest.Mode.TIDY;
         rewriteShape = RewriteRequest.Shape.PROSE;
@@ -2384,6 +2397,11 @@ public final class MainActivity extends Activity {
     }
 
     private void applyRewriteResult() {
+        if (!rewriteTargetIsCurrent(rewritePanelNoteId, rewritePanelNotebookId,
+                rewritePanelSource, rewritePanelSourceRevision)) {
+            showRewriteConflict();
+            return;
+        }
         String prior = notes.getText().toString();
         notes.setText(rewriteResult);
         notes.setSelection(notes.length());
@@ -2460,7 +2478,8 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     choices.dismiss();
-                    showRewritePreview(source, result);
+                    showRewritePreview(source, result, rewriteNoteId, rewriteNotebookId,
+                            rewriteSourceRevision);
                 });
             } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> {
@@ -2524,7 +2543,8 @@ public final class MainActivity extends Activity {
         rewriteFuture = null;
     }
 
-    private void showRewritePreview(String source, String preview) {
+    private void showRewritePreview(String source, String preview, String sourceNoteId,
+                                    String sourceNotebookId, long sourceRevision) {
         TextView result = bodyText(preview);
         result.setId(R.id.notes_rewrite_preview);
         result.setTextIsSelectable(true);
@@ -2537,6 +2557,11 @@ public final class MainActivity extends Activity {
                 .setNegativeButton(R.string.rewrite_discard, (ignored, which) ->
                         RewritePreview.apply(source, preview, false, accepted -> { }))
                 .setPositiveButton(R.string.rewrite_accept, (ignored, which) -> {
+                    if (!rewriteTargetIsCurrent(sourceNoteId, sourceNotebookId, source,
+                            sourceRevision)) {
+                        showRewriteConflict();
+                        return;
+                    }
                     RewritePreview.apply(source, preview, true, accepted -> {
                         notes.setText(accepted);
                         notes.setSelection(notes.length());
@@ -2550,6 +2575,24 @@ public final class MainActivity extends Activity {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setId(R.id.notes_rewrite_accept);
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setId(R.id.notes_rewrite_discard);
         applyPaletteToAlert(dialog);
+    }
+
+    private boolean rewriteTargetIsCurrent() {
+        return rewriteTargetIsCurrent(rewriteNoteId, rewriteNotebookId, rewriteSource,
+                rewriteSourceRevision);
+    }
+
+    private boolean rewriteTargetIsCurrent(String sourceNoteId, String sourceNotebookId,
+                                           String source, long sourceRevision) {
+        return RewritePreview.canAccept(sourceNoteId, sourceNotebookId, source,
+                sourceRevision, activeNoteId, activeNotebookId,
+                notes == null ? null : notes.getText().toString(), noteTextRevision);
+    }
+
+    private void showRewriteConflict() {
+        showAlert(new AlertDialog.Builder(this)
+                .setMessage(R.string.rewrite_source_changed)
+                .setPositiveButton(android.R.string.ok, null));
     }
 
     private void chooseNotebook() {
