@@ -4415,19 +4415,11 @@ public final class MainActivity extends Activity {
             String pendingNoun = ComputerWords.noun(named);
             String label = named.isEmpty()
                     ? getString(R.string.pairing_unnamed_computer, pendingNoun) : named;
-            TextView pairingHeader = findViewById(R.id.pairing_header);
-            setIfChanged(pairingHeader,
-                    ComputerWords.apply(getString(R.string.pairing_title), pendingNoun));
-            if (allow != null) {
-                setIfChanged(allow, ComputerWords.apply(getString(R.string.allow_pc), pendingNoun));
-            }
-            TextView disclosure = findViewById(R.id.pairing_disclosure);
-            if (disclosure != null) {
-                setIfChanged(disclosure,
-                        ComputerWords.apply(getString(R.string.pairing_disclosure), pendingNoun));
-            }
             String formatted = PairingPrompt.formatCode(
                     pending.isNull("code") ? "" : pending.optString("code"));
+            if (becamePending || pairingCode == null || pairingCode.getParent() == null) {
+                installPairingSheet(label, formatted);
+            }
             pairingSeconds = PairingPrompt.secondsFromField(
                     pending.has("seconds"), pending.isNull("seconds"), pending.opt("seconds"));
             if (PairingPrompt.newRequest(!becamePending, lastPairingCode, formatted,
@@ -4469,12 +4461,8 @@ public final class MainActivity extends Activity {
             int pairingProblem = pairingTimedOut ? R.string.pairing_expired
                     : rejected ? R.string.pairing_code_mismatch
                     : validCode ? 0 : R.string.pairing_code_missing;
-            String allowLabel = allow == null
-                    ? ComputerWords.apply(getString(R.string.allow_pc), pendingNoun)
-                    : allow.getText().toString();
-            String request = getString(R.string.pairing_request, label, allowLabel);
             String message = pairingProblem != 0 ? getString(pairingProblem)
-                    : pairingActionMessage.isEmpty() ? request : pairingActionMessage;
+                    : pairingActionMessage;
             setIfChanged(pairingText, message);
             pairingText.setTextColor(parseHex(pairingTimedOut || rejected || pairingActionError
                     ? palette.error() : palette.ink()));
@@ -4482,6 +4470,7 @@ public final class MainActivity extends Activity {
                 pairing.announceForAccessibility(message);
             }
             lastPairingProblem = pairingProblem;
+            TextView pairingHeader = findViewById(R.id.pairing_header);
             if (pairingCountdown != null) {
                 String countdown = PairingPrompt.countdownText(pairingSeconds,
                         getString(R.string.pairing_countdown),
@@ -4537,6 +4526,33 @@ public final class MainActivity extends Activity {
                 && pairingClosed.getVisibility() == View.VISIBLE) {
             resultsScroll.post(() -> resultsScroll.smoothScrollTo(0, 0));
         }
+    }
+
+    private void installPairingSheet(String computer, String code) {
+        int width = getResources().getConfiguration().screenWidthDp;
+        int height = getResources().getConfiguration().screenHeightDp;
+        PairingSheetModel model = PairingSheetModel.create(computer, code, width, height,
+                getResources().getConfiguration().fontScale,
+                getString(R.string.pairing_sheet_title, computer),
+                getString(R.string.pairing_sheet_instruction),
+                getString(R.string.pairing_sheet_allow),
+                getString(R.string.pairing_sheet_not_now));
+        LinearLayout sheet = PairingSheetBuilder.build(this, model, typography, coverMode,
+                themeColor(R.color.newspaper_paper), themeColor(R.color.newspaper_ink),
+                () -> pairingAction("allow"), () -> pairingAction("deny"));
+        LinearLayout body = findViewById(R.id.pairing_body);
+        View oldActions = findViewById(R.id.pairing_actions);
+        if (oldActions != null) oldActions.setVisibility(View.GONE);
+        body.removeAllViews();
+        body.addView(sheet, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        pairingCode = sheet.findViewById(R.id.pairing_code);
+        allow = sheet.findViewById(R.id.allow_pc);
+        deny = sheet.findViewById(R.id.deny_pc);
+        pairingText.setContentDescription(null);
+        sheet.addView(pairingText);
+        if (pairingCountdown != null) sheet.addView(pairingCountdown);
+        sheet.setFilterTouchesWhenObscured(true);
     }
 
     private void applyPairingTypography() {
@@ -8839,7 +8855,14 @@ public final class MainActivity extends Activity {
     }
 
     private void showInfo() {
-        if (infoDialog != null && infoDialog.isShowing()) return;
+        showInfo(false);
+    }
+
+    private void showInfo(boolean displaySection) {
+        if (infoDialog != null && infoDialog.isShowing()) {
+            if (displaySection) scrollInfoToDisplay(infoDialog);
+            return;
+        }
         Dialog dialog = new Dialog(this, R.style.InfoDialogTheme);
         infoDialog = dialog;
         infoPcConnection = Connection.UNKNOWN;
@@ -8850,65 +8873,70 @@ public final class MainActivity extends Activity {
             }
         });
         dialog.setContentView(R.layout.gpu_link_info);
-        pcLabelStatic(dialog.getWindow().getDecorView(), new int[][]{
-                {R.id.info_forget_pc, R.string.forget_pc}});
-        pcLabelled(dialog.findViewById(R.id.info_pc_label_text), getString(R.string.pc));
-        pcLabelled(dialog.findViewById(R.id.info_pc_id_label_text),
-                getString(R.string.info_pc_dynamic_id_label));
-        pcLabelled(dialog.findViewById(R.id.info_pc_status_label_text),
-                getString(R.string.info_pc_dynamic_status_label));
         typography.defaults(dialog.getWindow().getDecorView());
         applyPaletteToDialog(dialog);
         typography.headline(dialog.findViewById(R.id.info_page_title), typography.headingSp());
-        int[] labels = {
-                R.id.info_about_label_text, R.id.info_phone_model_label_text,
-                R.id.info_pc_label_text, R.id.info_pc_id_label_text,
-                R.id.info_pc_status_label_text, R.id.info_pairing_label_text,
-                R.id.info_pairing_controls_label_text,
-                R.id.info_app_version_label_text, R.id.info_local_service_label_text,
-                R.id.info_keep_screen_on_label_text, R.id.info_screen_timeout_label_text,
-                R.id.info_cover_layout_label_text
-        };
-        for (int id : labels) typography.kicker(dialog.findViewById(id));
-        int[] values = {
-                R.id.info_about, R.id.info_phone_model,
-                R.id.info_pc, R.id.info_pc_id, R.id.info_pc_status,
-                R.id.info_pairing, R.id.info_pairing_controls, R.id.info_replace_pc_steps,
-                R.id.info_app_version, R.id.info_local_service,
-                R.id.info_keep_screen_on, R.id.info_screen_timeout,
-                R.id.info_cover_layout, R.id.info_forget_error,
-                R.id.info_close, R.id.info_forget_pc
-        };
-        for (int id : values) typography.body(dialog.findViewById(id), typography.bodySp());
         JSONObject phone = snapshot == null ? null : snapshot.optJSONObject("phone");
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
-        String phoneModel = textField(phone, "model");
-        setIfChanged(dialog.findViewById(R.id.info_phone_model),
-                phoneModel.isEmpty() ? getString(R.string.info_unavailable)
-                        : PhoneByline.modelAndMaker(phoneModel));
-        updateInfoPcRows(dialog, gpu, pcConnection(gpu));
-        String version = getString(R.string.info_unavailable);
-        try {
-            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (Exception ignored) {
-            // Package metadata may be unavailable on a transient update.
+        JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
+        JSONObject pc = link == null ? null : link.optJSONObject("pc");
+        SettingsPcState pcState = SettingsPcState.from(link != null, pc != null,
+                link != null && link.optJSONObject("pending") != null,
+                link != null && "closed".equals(link.optString("enrol")),
+                pcLabel(gpu), pcFingerprint(pc), pcConnection(gpu), reachable);
+        List<String> panes = groupedModelPanes();
+        List<String> modelNames = new ArrayList<>();
+        List<String> modelReadiness = new ArrayList<>();
+        for (String pane : panes) {
+            JSONObject model = paneOf(snapshot, pane);
+            modelNames.add(modelLabel(pane, model));
+            modelReadiness.add(reachable && !offline && model != null && model.optBoolean("ready")
+                    ? getString(R.string.ready_to_ask) : getString(R.string.model_not_ready));
         }
-        if (version == null || version.isEmpty()) version = getString(R.string.info_unavailable);
-        setIfChanged(dialog.findViewById(R.id.info_app_version), version);
-        setIfChanged(dialog.findViewById(R.id.info_local_service), reachable
-                ? getString(R.string.info_service_running)
-                : getString(R.string.info_service_unavailable));
         ScreenTimeoutPreflight.Result timeout = ScreenTimeoutPreflight.assess(
                 Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, -1));
-        setIfChanged(dialog.findViewById(R.id.info_screen_timeout),
-                !timeout.known ? getString(R.string.info_screen_timeout_unknown)
-                        : timeout.shorterThanTenMinutes
-                        ? getString(R.string.info_screen_timeout_short, timeout.duration)
-                        : getString(R.string.info_screen_timeout_value, timeout.duration));
+        String timeoutText = !timeout.known ? getString(R.string.info_screen_timeout_unknown)
+                : timeout.shorterThanTenMinutes
+                ? getString(R.string.info_screen_timeout_short, timeout.duration)
+                : getString(R.string.info_screen_timeout_value, timeout.duration);
+        String name = pc == null ? pcWords(R.string.info_no_pc)
+                : pcLabel(gpu).isEmpty() ? pcWords(R.string.pc) : pcLabel(gpu);
+        List<InfoSections.Section> sections = InfoSections.build(name,
+                pc == null ? "" : pcFingerprint(pc), infoPcStatus(pcConnection(gpu)),
+                infoPairingStatus(pcState.pairing), "", false,
+                modelNames.toArray(new String[0]), modelReadiness.toArray(new String[0]),
+                getString(UiSettings.themeCaption(uiSettings.themePreference())),
+                getString(R.string.info_answer_progress_value), getString(R.string.info_keep_screen_on),
+                timeoutText, getString(R.string.info_cover_layout), getString(R.string.forget_pc),
+                new InfoSections.Copy(getString(R.string.info_section_computer),
+                        getString(R.string.info_section_models), getString(R.string.info_section_display),
+                        getString(R.string.info_field_name), getString(R.string.info_field_id),
+                        getString(R.string.info_field_status), getString(R.string.info_field_pairing),
+                        getString(R.string.info_field_pairing_setup), getString(R.string.info_field_theme),
+                        getString(R.string.info_field_answer_progress),
+                        getString(R.string.info_field_keep_screen_on),
+                        getString(R.string.info_field_screen_timeout),
+                        getString(R.string.info_field_cover_layout)));
+        LinearLayout content = dialog.findViewById(R.id.info_content);
+        content.removeAllViews();
+        InfoPageBuilder.build(this, content, sections, typography,
+                themeColor(R.color.newspaper_ink), themeColor(R.color.you_asked_label),
+                themeColor(R.color.newspaper_stroke));
+        TextView forgetError = new TextView(this);
+        forgetError.setId(R.id.info_forget_error);
+        forgetError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        forgetError.setTextColor(themeColor(R.color.newspaper_error));
+        content.addView(forgetError);
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
         forgetPc.setFilterTouchesWhenObscured(true);
         forgetPc.setOnClickListener(view -> showForgetConfirmation(dialog));
-        checkPairingControls(dialog);
+        updateInfoPcRows(dialog, gpu, pcConnection(gpu));
+        TextView themeValue = dialog.findViewById(R.id.info_theme_value);
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout display = (LinearLayout) themeValue.getParent().getParent();
+        display.addView(choices, display.indexOfChild((View) themeValue.getParent()) + 1);
+        bindSettingsLists(choices);
         dialog.findViewById(R.id.info_close).setOnClickListener(view -> dialog.dismiss());
         Window window = dialog.getWindow();
         if (window != null) window.setWindowAnimations(0);
@@ -8918,6 +8946,22 @@ public final class MainActivity extends Activity {
                     WindowManager.LayoutParams.MATCH_PARENT);
         }
         applyPaletteToDialog(dialog);
+        if (displaySection) scrollInfoToDisplay(dialog);
+    }
+
+    private void scrollInfoToDisplay(Dialog dialog) {
+        ScrollView scroll = dialog.findViewById(R.id.info_content).getParent() instanceof ScrollView
+                ? (ScrollView) dialog.findViewById(R.id.info_content).getParent() : null;
+        LinearLayout content = dialog.findViewById(R.id.info_content);
+        if (scroll == null) return;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            if (child instanceof TextView && "Display".contentEquals(
+                    ((TextView) child).getText())) {
+                scroll.post(() -> scroll.smoothScrollTo(0, child.getTop()));
+                return;
+            }
+        }
     }
 
     private String trustedPcLabel() {
@@ -9433,50 +9477,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        if (settingsDialog != null && settingsDialog.isShowing()) return;
-        Dialog dialog = new Dialog(this, R.style.InfoDialogTheme);
-        settingsDialog = dialog;
-        dialog.setOnDismissListener(ignored -> {
-            if (settingsDialog == dialog) {
-                settingsDialog = null;
-                settingsPage = null;
-            }
-        });
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(true);
-        LinearLayout page = new LinearLayout(this);
-        settingsPage = page;
-        page.setOrientation(LinearLayout.VERTICAL);
-        int pagePad = dp(coverMode ? Space.M : Space.L);
-        page.setPadding(pagePad, pagePad, pagePad, pagePad);
-        page.setBackgroundColor(themeColor(R.color.newspaper_paper));
-        page.addView(pageBar(getString(R.string.settings), getString(R.string.close),
-                view -> dialog.dismiss()));
-        TextView section = labelText(getString(R.string.settings_ui));
-        section.setPadding(0, dp(coverMode ? 8 : 16), 0, dp(coverMode ? 4 : 8));
-        page.addView(section);
-        // Theme first so Dark / Light / Follow system are on-screen on a 748x720 cover.
-        TextView themeHeading = headingText(getString(R.string.settings_theme));
-        themeHeading.setPadding(0, dp(coverMode ? 4 : 8), 0, dp(coverMode ? 4 : 8));
-        page.addView(themeHeading);
-        LinearLayout themeList = new LinearLayout(this);
-        themeList.setOrientation(LinearLayout.VERTICAL);
-        page.addView(themeList);
-        scroll.addView(page);
-        // Keep the Settings title below the status bar (same as the Info sheet).
-        padForSystemBars(scroll);
-        dialog.setContentView(scroll);
-        bindSettingsLists(themeList);
-        applyPaletteToDialog(dialog);
-        Window window = dialog.getWindow();
-        if (window != null) window.setWindowAnimations(0);
-        dialog.show();
-        if (window != null) {
-            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT);
-        }
-        applyPaletteToDialog(dialog);
+        showInfo(true);
     }
 
     private void bindSettingsLists(LinearLayout themeList) {
@@ -9490,6 +9491,10 @@ public final class MainActivity extends Activity {
             row.setOnClickListener(view -> {
                 if (!uiSettings.setTheme(choice)) return;
                 applyUi();
+                if (infoDialog != null && infoDialog.isShowing()) {
+                    setIfChanged(infoDialog.findViewById(R.id.info_theme_value),
+                            getString(UiSettings.themeCaption(choice)));
+                }
                 updateOptionRows(themeList, themes, choice);
                 view.sendAccessibilityEvent(
                         android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);

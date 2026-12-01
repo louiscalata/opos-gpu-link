@@ -14,6 +14,7 @@ final class InfoPageBuilder {
                       Typography typography, int ink, int muted, int rule) {
         for (InfoSections.Section section : sections) {
             TextView heading = text(context, section.title, ink, typography.headingSp());
+            heading.setContentDescription(section.title);
             typography.headline(heading, typography.headingSp());
             heading.setPadding(0, dp(context, 20), 0, dp(context, 8));
             container.addView(heading);
@@ -25,6 +26,7 @@ final class InfoPageBuilder {
                 if (row.action) {
                     TextView action = text(context, row.value, ink, typography.bodySp());
                     typography.retry(action);
+                    action.setId(R.id.info_forget_pc);
                     action.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     action.setPadding(dp(context, 12), 0, dp(context, 12), 0);
                     action.setMinHeight(dp(context, 48));
@@ -37,14 +39,40 @@ final class InfoPageBuilder {
                 if (!row.label.isEmpty()) {
                     TextView label = text(context, row.label, muted, typography.labelSp());
                     typography.kicker(label);
+                    label.setId(labelId(row.label));
                     line.addView(label);
                 }
                 TextView value = text(context, row.value, ink, typography.bodySp());
                 typography.body(value, typography.bodySp());
+                value.setId(valueId(row.label));
                 if (row.mono) value.setTypeface(typography.jetbrainsMonoMedium);
                 line.addView(value);
                 container.addView(line);
             }
+        }
+    }
+
+    private static int labelId(String label) {
+        switch (label) {
+            case "Name": return R.id.info_pc_label_text;
+            case "ID": return R.id.info_pc_id_label_text;
+            case "Status": return R.id.info_pc_status_label_text;
+            case "Pairing": return R.id.info_pairing_label_text;
+            default: return View.NO_ID;
+        }
+    }
+
+    private static int valueId(String label) {
+        switch (label) {
+            case "Name": return R.id.info_pc;
+            case "ID": return R.id.info_pc_id;
+            case "Status": return R.id.info_pc_status;
+            case "Pairing": return R.id.info_pairing;
+            case "Theme": return R.id.info_theme_value;
+            case "Keep screen on": return R.id.info_keep_screen_on;
+            case "Screen timeout": return R.id.info_screen_timeout;
+            case "Cover layout": return R.id.info_cover_layout;
+            default: return View.NO_ID;
         }
     }
 

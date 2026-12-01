@@ -32,4 +32,5 @@
     <item name="notes_page" type="id" />
     <item name="notes_page_back" type="id" />
     <item name="notes_undo_delete" type="id" />
+    <item name="info_theme_value" type="id" />
 </resources>
