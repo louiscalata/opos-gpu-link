@@ -283,7 +283,9 @@ public final class MainActivity extends Activity {
     private OneLineMasthead frontMasthead;
     private TextView foldStatus;
     private LinearLayout foldSpine;
-    private View foldLedger;
+    private ScrollView foldLedgerScroll;
+    private ScrollView foldReadingScroll;
+    private LinearLayout foldReadingSplit;
     private View foldGutter;
     private String readingLane = "";
     private final FoldingWindow foldingWindow = new FoldingWindow();
@@ -1812,11 +1814,7 @@ public final class MainActivity extends Activity {
                 coverExcerptPane = pane;
                 updateCoverExcerpt();
             } else {
-                if (foldFrontPage() && !foldSplit()) {
-                    readingLane = pane;
-                    updateFrontPageScoreboard(timingLanes);
-                }
-                scrollToPane(pane);
+                selectReadingLane(pane);
             }
         });
         frontScoreboard.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
@@ -1833,7 +1831,10 @@ public final class MainActivity extends Activity {
     }
 
     private void setupBusSpine(View ledger) {
-        busSpine = new BusSpineLayout(this, coverMode, stop -> expandArticle(stop.pane));
+        busSpine = new BusSpineLayout(this, coverMode, stop -> {
+            if (foldSplit()) selectReadingLane(stop.pane);
+            else expandArticle(stop.pane);
+        });
         busSpine.setId(R.id.bus_spine);
         ViewGroup parent = (ViewGroup) ledger.getParent();
         parent.addView(busSpine, parent.indexOfChild(ledger) + 1, new LinearLayout.LayoutParams(
@@ -2008,10 +2009,23 @@ public final class MainActivity extends Activity {
                 Math.max(0, yInScrollContent(article.card) - dp(Space.S))));
     }
 
+    private void selectReadingLane(String pane) {
+        if (!displayableFoldAnswer(pane)) return;
+        if (foldFrontPage()) {
+            readingLane = pane;
+            updateFrontPageScoreboard(timingLanes);
+        }
+        if (foldReadingScroll != null) foldReadingScroll.scrollTo(0, 0);
+        else scrollToPane(pane);
+    }
+
     private void setupFoldLedger() {
         if (foldSplit()) {
             LinearLayout split = new LinearLayout(this);
             split.setOrientation(LinearLayout.HORIZONTAL);
+            foldReadingSplit = split;
+            foldLedgerScroll = new ScrollView(this);
+            foldReadingScroll = new ScrollView(this);
             foldSpine = new LinearLayout(this);
             foldSpine.setOrientation(LinearLayout.VERTICAL);
             LinearLayout reading = new LinearLayout(this);
@@ -2029,13 +2043,18 @@ public final class MainActivity extends Activity {
             int gutter = dp(formFactor.foldGutterDp);
             int half = dp(getResources().getConfiguration().screenWidthDp) / 2 - dp(12);
             int spineWidth = Math.max(0, half - gutter / 2);
-            split.addView(foldSpine, new LinearLayout.LayoutParams(spineWidth,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
-            setFoldWidth(foldSpine, spineWidth,
+            foldLedgerScroll.addView(foldSpine);
+            foldReadingScroll.addView(reading);
+            split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(spineWidth,
+                    LinearLayout.LayoutParams.MATCH_PARENT));
+            setFoldWidth(foldLedgerScroll, spineWidth,
                     Math.max(0, spineWidth - dp(formFactor.ledgerWidthDp)));
             split.addView(foldGutter, new LinearLayout.LayoutParams(gutter, 1));
-            split.addView(reading, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            resultsContent.addView(split, 0);
+            split.addView(foldReadingScroll,
+                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            resultsContent.addView(split, 0, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(getResources().getConfiguration().screenHeightDp)));
         } else {
             resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(deviceBand) + 1);
             setupBusSpine(frontScoreboard);
@@ -2058,6 +2077,11 @@ public final class MainActivity extends Activity {
         if (result.layout != formFactor.layout) return;
         formFactor = result;
         if (foldSplit()) {
+            ViewGroup.LayoutParams splitParams = foldReadingSplit.getLayoutParams();
+            if (height > 0 && splitParams.height != height) {
+                splitParams.height = height;
+                foldReadingSplit.setLayoutParams(splitParams);
+            }
             int[] location = new int[2];
             resultsContent.getLocationInWindow(location);
             int start = location[0] + resultsContent.getPaddingLeft();
@@ -2072,7 +2096,7 @@ public final class MainActivity extends Activity {
                     gutter = Math.max(gutter, crease.width());
                 }
                 int left = Math.max(0, center - start - gutter / 2);
-                setFoldWidth(foldSpine, left, Math.max(0, left - dp(result.ledgerWidthDp)));
+                setFoldWidth(foldLedgerScroll, left, Math.max(0, left - dp(result.ledgerWidthDp)));
                 setFoldWidth(foldGutter, gutter, 0);
             }
         }
@@ -2097,7 +2121,7 @@ public final class MainActivity extends Activity {
             frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode, fontScale));
             frontScoreboard.setPhoneLaneQueued(!coverMode && ScoreboardLedger.phoneLaneQueued(rows));
         }
-        boolean singleAnswer = foldFrontPage() && !foldSplit();
+        boolean singleAnswer = foldFrontPage();
         String visibleLane = readingLane;
         if (singleAnswer) {
             if (!displayableFoldAnswer(visibleLane)) {
@@ -3774,7 +3798,7 @@ public final class MainActivity extends Activity {
         List<String> panes = data == null ? Collections.emptyList() : paneNames(data);
         PageScrollAnchor.Position anchor = data == null ? null : capturePageAnchor();
         String selected = coverMode ? coverExcerptPane : readingLane;
-        if (foldFrontPage() && !foldSplit() && !mountedPanes.isEmpty()) {
+        if (foldFrontPage() && selected.isEmpty() && !mountedPanes.isEmpty()) {
             selected = mountedPanes.get(0);
         }
         selected = PostureContinuity.selectLane(selected, anchor,
