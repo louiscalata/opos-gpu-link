@@ -35,7 +35,12 @@ final class InfoSectionsTest {
                 R.id.info_pairing, R.id.info_pair_again, R.id.info_forget_pc,
                 R.id.info_layout_label_text}) {
             if (dialogRoot.findViewById(id) == null) throw new AssertionError("Missing Info view " + id);
+            // Regression: rows were once attached to the window root instead of the content.
+            if (scrollContent.findViewById(id) == null) {
+                throw new AssertionError("Info view " + id + " is outside the content container");
+            }
         }
+        equal(1, dialogRoot.getChildCount());
         try {
             sections.clear();
             throw new AssertionError("sections must be immutable");

@@ -14,8 +14,9 @@ final class InfoPageBuilder {
                       java.util.List<InfoSections.Section> sections,
                       Typography typography, int ink, int paper, int muted, int rule,
                       LayoutChoice layoutChoice, InfoDisplayLayoutRow.Listener listener) {
+        // Rows belong inside the Info content container. (Climbing getParent() to the top
+        // attached them to the window's DecorView, where they overlapped the page and took taps.)
         ViewGroup root = container;
-        while (root.getParent() instanceof ViewGroup) root = (ViewGroup) root.getParent();
         for (InfoSections.Section section : sections) {
             TextView heading = text(context, section.title, ink, typography.headingSp());
             heading.setContentDescription(section.title);
