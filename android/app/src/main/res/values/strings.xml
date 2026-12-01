@@ -132,6 +132,12 @@
     <string name="info_field_status">Status</string>
     <string name="info_field_pairing">Pairing</string>
     <string name="info_field_pairing_setup">Pairing setup</string>
+    <string name="info_field_app_version">App version</string>
+    <string name="info_pair_again">Pair again</string>
+    <string name="info_field_text_size">Text size</string>
+    <string name="info_text_size_value">System font scale: %1$d%%</string>
+    <string name="info_layout">Layout</string>
+    <string name="info_bus_layout_unavailable">Bus layout isn\'t available in this build.</string>
     <string name="info_field_theme">Theme</string>
     <string name="info_field_answer_progress">Answer progress</string>
     <string name="info_field_keep_screen_on">Keep screen on</string>

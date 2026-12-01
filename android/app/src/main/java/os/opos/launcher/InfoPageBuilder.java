@@ -11,7 +11,8 @@ final class InfoPageBuilder {
 
     static void build(Context context, LinearLayout container,
                       java.util.List<InfoSections.Section> sections,
-                      Typography typography, int ink, int muted, int rule) {
+                      Typography typography, int ink, int paper, int muted, int rule,
+                      LayoutChoice layoutChoice, InfoDisplayLayoutRow.Listener listener) {
         for (InfoSections.Section section : sections) {
             TextView heading = text(context, section.title, ink, typography.headingSp());
             heading.setContentDescription(section.title);
@@ -26,11 +27,24 @@ final class InfoPageBuilder {
                 if (row.action) {
                     TextView action = text(context, row.value, ink, typography.bodySp());
                     typography.retry(action);
-                    action.setId(R.id.info_forget_pc);
+                    action.setId("Pair again".equals(row.label)
+                            ? R.id.info_pair_again : R.id.info_forget_pc);
                     action.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     action.setPadding(dp(context, 12), 0, dp(context, 12), 0);
                     action.setMinHeight(dp(context, 48));
                     container.addView(action);
+                    continue;
+                }
+                if ("Layout".equals(row.label)) {
+                    LinearLayout layoutRow = InfoDisplayLayoutRow.build(context, layoutChoice,
+                            ink, paper, typography.bodySp(), listener);
+                    container.addView(layoutRow);
+                    TextView unavailable = text(context,
+                            context.getString(R.string.info_bus_layout_unavailable), muted,
+                            typography.labelSp());
+                    unavailable.setId(R.id.info_bus_layout_note);
+                    unavailable.setPadding(0, dp(context, 4), 0, dp(context, 8));
+                    container.addView(unavailable);
                     continue;
                 }
                 LinearLayout line = new LinearLayout(context);
