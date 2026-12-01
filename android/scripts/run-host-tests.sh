@@ -12,7 +12,7 @@ for file in app/src/main/java/os/opos/launcher/*.java; do
   esac
 done
 "$JDK/bin/javac" --release 17 -encoding UTF-8 -d "$OUT" "${sources[@]}" tests/*.java \
-    tests/stubs/android/{graphics,graphics/drawable,widget}/*.java
+    tests/stubs/android/{content,content/res,graphics,graphics/drawable,util,view,widget}/*.java
 count=0
 for file in tests/*Test.java; do
   class="${file##*/}"; class="${class%.java}"
