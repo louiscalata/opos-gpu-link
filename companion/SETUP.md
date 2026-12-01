@@ -37,6 +37,10 @@ python3 gpu_link_login_agent.py install --model-path /path/to/model.gguf --seria
 
 It writes `~/Library/LaunchAgents/os.opos.gpulink.companion.plist` and starts the companion now and at later logins. It runs `gpu_link_autosetup.py --offline --strict-ports --own-server --no-extras --no-pause --port 38400` from this checkout, restarts after a crash (not after a clean exit), and logs to `~/Library/Logs/OPOS GPU Link/`. Add `--no-start` to install it for the next login only. No admin rights are needed. `status` shows whether it is loaded, `print` shows the plist without installing it, and `uninstall` stops and removes it. The phone still asks once before it uses a new computer.
 
+## Deploy from an SSH host
+
+From a checkout, run `tools/demo-deploy.sh [REF [SSH_HOST [ADB_SERIAL [ADB_PATH [MODEL_PATH]]]]]`. The defaults are `main` and `m5-tb`; the remaining values identify the authorized phone and its Bolt model on the host. It exports the ref, builds and verifies the APK using the host's own debug keystore, backs up app data, installs with `adb install -r`, installs the login agent, and waits for the companion readiness line. Add `--smoke-question TEXT` to send a question on the inner display and confirm the answer-started log line. `--dry-run` prints the host commands without connecting. The host needs JDK 17, Android SDK build tools 37.0.0, Python 3 and `rg`.
+
 ## Find local model servers
 
 Append `--discover` to any launcher. For example:
