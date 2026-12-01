@@ -324,6 +324,11 @@
     <string name="compose_close_description">Close the editor and keep your question</string>
     <string name="compose_not_sent">Not sent yet. Your question is kept.</string>
     <string name="fold_status_temperature">%1$s · Phone %2$s</string>
+    <string name="answer_comparison_byline">%1$s · %2$s · %3$s</string>
+    <plurals name="answer_comparison_words">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
     <string name="scoreboard_title">Scoreboard</string>
     <string name="scoreboard_phone_queue">Phone queue · one model at a time</string>
 </resources>

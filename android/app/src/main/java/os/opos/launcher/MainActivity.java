@@ -2139,20 +2139,22 @@ public final class MainActivity extends Activity {
                     active && (!singleAnswer || article.pane.equals(visibleLane))
                             ? View.VISIBLE : View.GONE);
             if (row == null) continue;
-            String line = row.model + " · " + row.where + " · " + row.elapsedText();
-            SpannableStringBuilder styled = new SpannableStringBuilder(line);
-            int timeStart = line.lastIndexOf(" · ") + 3;
-            styled.setSpan(new TypefaceSpan(typography.jetbrainsMonoMedium), timeStart,
-                    line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            article.heading.setText(styled);
+            setIfChanged(article.heading, row.model);
             article.heading.setContentDescription(row.accessibilityLabel);
-            article.heading.setVisibility(coverMode ? View.GONE : View.VISIBLE);
-            article.heading.setSingleLine(coverMode);
-            article.heading.setMaxLines(coverMode ? 1 : Integer.MAX_VALUE);
-            article.heading.setEllipsize(coverMode ? TextUtils.TruncateAt.END : null);
-            typography.body(article.heading, typography.bodySp());
+            article.heading.setVisibility(View.VISIBLE);
+            article.heading.setSingleLine(false);
+            article.heading.setMaxLines(Integer.MAX_VALUE);
+            article.heading.setEllipsize(null);
+            typography.headline(article.heading, typography.headingSp());
+            String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
+                    row.words, row.words);
+            setIfChanged(article.byline, getString(R.string.answer_comparison_byline,
+                    row.where, row.elapsedText(), words));
+            article.byline.setVisibility(View.VISIBLE);
+            article.byline.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            article.byline.setTextColor(row.state == ScoreboardLedger.State.DONE
+                    ? Color.WHITE : parseHex(palette.label()));
             article.kicker.setVisibility(View.GONE);
-            article.byline.setVisibility(View.GONE);
             article.state.setVisibility(View.GONE);
             article.speed.setVisibility(View.GONE);
             article.workingRow.setVisibility(View.GONE);
