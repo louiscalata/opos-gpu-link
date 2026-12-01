@@ -1422,6 +1422,7 @@ public final class MainActivity extends Activity {
         String lastRenderedState = "";
         /** Live line replacing the plain state while the lane streams or thinks. */
         TextView recoveryPrompt;
+        LinearLayout titleRow;
         TextView working;
         TextView workingCount;
         LinearLayout workingRow;
@@ -2408,6 +2409,14 @@ public final class MainActivity extends Activity {
         // No inner ScrollView: the card grows with the answer; the page scrolls.
         PaneViews paneView = new PaneViews(pane, card, kicker, heading, byline,
                 stateView, speed, answerView, null);
+        paneView.titleRow = new LinearLayout(this);
+        paneView.titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        int titleIndex = card.indexOfChild(heading);
+        ViewGroup.LayoutParams titleParams = heading.getLayoutParams();
+        card.removeView(heading);
+        card.addView(paneView.titleRow, titleIndex, titleParams);
+        paneView.titleRow.addView(heading, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         paneView.working = workingLine(stateView, paneView);
         paneView.workingCount = workingCountLine();
         paneView.workingRow = new LinearLayout(this);
@@ -6737,6 +6746,7 @@ public final class MainActivity extends Activity {
             // Retry follows the same answer that the card shows, including a stopped lane.
             boolean tracked = !id.isEmpty() && answerShown(pane, answer);
             if (!tracked) {
+                positionStoppedRetry(pane, button, false);
                 laneHealth.observe(pane, "", "", null, 0, "", false, now);
                 laneRetryReady.remove(pane);
                 button.setVisibility(View.GONE);
@@ -6752,6 +6762,7 @@ public final class MainActivity extends Activity {
                     answer.optString("error"), answer.optLong("bytes", answer.optString("text").length()),
                     answer.optString("text"), question, laneReady, now);
             if (!verdict.retryVisible) {
+                positionStoppedRetry(pane, button, false);
                 button.setVisibility(View.GONE);
                 continue;
             }
@@ -6763,10 +6774,12 @@ public final class MainActivity extends Activity {
                     pendingCoverRetryScrollY = resultsScroll.getScrollY();
                 }
             }
+            boolean stopped = verdict.status == LaneHealth.Status.CANCELLED;
+            positionStoppedRetry(pane, button, stopped);
             button.setVisibility(View.VISIBLE);
             setIfChanged(button, getString(verdict.garbled ? R.string.answer_garbled
                     : verdict.status == LaneHealth.Status.STUCK
-                    ? R.string.lane_retry_stuck : R.string.lane_retry));
+                    ? R.string.lane_retry_stuck : stopped ? R.string.lane_retry_stopped : R.string.lane_retry));
             styleLaneRetry(button, verdict);
             boolean enabled = RetryControls.laneEnabled(pane, cableConnected, laneReady,
                     reachable, isBusy(), quitting);
@@ -6787,6 +6800,24 @@ public final class MainActivity extends Activity {
         if (autoPane != null && !isBusy() && visible) {
             laneHealth.markAutoRetried(autoPane, autoQuestion);
             retryLane(autoPane, true);
+        }
+    }
+
+    private void positionStoppedRetry(String pane, Button button, boolean stopped) {
+        PaneViews article = paneViews.get(pane);
+        if (article == null) return;
+        boolean inline = stopped && getResources().getConfiguration().fontScale < 1.3f;
+        ViewGroup target = inline ? article.titleRow : article.card;
+        if (button.getParent() == target) return;
+        detach(button);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                inline ? LinearLayout.LayoutParams.WRAP_CONTENT : LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (inline) {
+            article.titleRow.addView(button, params);
+        } else {
+            params.topMargin = dp(CoverScreenPolicy.RETRY_TOP_MARGIN_DP);
+            article.card.addView(button, article.card.indexOfChild(article.recoveryPrompt) + 1, params);
         }
     }
 
@@ -9483,7 +9514,8 @@ public final class MainActivity extends Activity {
         LaneFrameStroke stroke = LaneFrameStroke.fromText(state);
         String label = paused ? "paused" : stroke.kind == LaneFrameStroke.Kind.ACTIVE ? "answering"
                 : stroke.kind == LaneFrameStroke.Kind.DONE ? "done"
-                : stroke.kind == LaneFrameStroke.Kind.ERROR ? "error" : "queued";
+                : stroke.kind == LaneFrameStroke.Kind.ERROR ? "error"
+                : stroke.kind == LaneFrameStroke.Kind.STOPPED ? "stopped" : "queued";
         return cardModelName(state) + ", " + label;
     }
 
@@ -9549,12 +9581,12 @@ public final class MainActivity extends Activity {
             paint.setPathEffect(paused ? pausedDash : null);
             int base = kind == LaneFrameStroke.Kind.DONE ? green
                     : kind == LaneFrameStroke.Kind.ERROR ? red
-                    : Color.WHITE;
+                    : kind == LaneFrameStroke.Kind.STOPPED ? Color.DKGRAY : Color.WHITE;
             paint.setColor(base);
             paint.setAlpha(alpha);
             canvas.drawRect(bounds, paint);
             paint.setAlpha(255);
-            if (kind != LaneFrameStroke.Kind.ACTIVE && !paused) {
+            if (kind == LaneFrameStroke.Kind.DONE || kind == LaneFrameStroke.Kind.ERROR) {
                 drawCornerMark(canvas, kind);
                 return;
             }

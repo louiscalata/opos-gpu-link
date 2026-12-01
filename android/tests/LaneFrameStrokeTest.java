@@ -41,7 +41,7 @@ public final class LaneFrameStrokeTest {
 
         equal(LaneFrameStroke.Kind.WAITING,
                 LaneFrameStroke.fromText("Paused · waiting").kind);
-        equal(LaneFrameStroke.Kind.WAITING, LaneFrameStroke.fromText("Stopped").kind);
+        equal(LaneFrameStroke.Kind.STOPPED, LaneFrameStroke.fromText("Stopped").kind);
     }
 
     private static void check(boolean value) {

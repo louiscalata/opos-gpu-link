@@ -215,6 +215,7 @@
     <string name="reconnect">Reconnect</string>
     <string name="stopping">Stopping…</string>
     <string name="lane_retry">Retry</string>
+    <string name="lane_retry_stopped">↻ Retry</string>
     <string name="lane_retry_stuck">Taking too long · Retry</string>
     <string name="answer_garbled">Could not read answer · Retry</string>
     <string name="lane_retry_description">Retry this model with the same question</string>

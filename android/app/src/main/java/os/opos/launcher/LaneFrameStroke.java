@@ -2,7 +2,7 @@ package os.opos.launcher;
 
 /** Shared stroke state for answer cards and scoreboard rows. */
 final class LaneFrameStroke {
-    enum Kind { WAITING, ACTIVE, DONE, ERROR }
+    enum Kind { WAITING, ACTIVE, DONE, ERROR, STOPPED }
 
     static final float WAITING_WIDTH_DP = FrameStatePolicy.QUEUED_WIDTH_DP;
     static final float ACTIVE_WIDTH_DP = FrameStatePolicy.ANSWERING_WIDTH_DP;
@@ -32,6 +32,10 @@ final class LaneFrameStroke {
 
     static LaneFrameStroke fromText(CharSequence state, boolean cablePaused,
                                     boolean reducedMotion, long elapsedMs) {
+        if ("Stopped".contentEquals(state == null ? "" : state)) {
+            return new LaneFrameStroke(Kind.STOPPED, UiPalette.STROKE, RESULT_WIDTH_DP,
+                    false, false, 255);
+        }
         UiPalette.Tone tone = UiPalette.tone(state);
         if (tone == UiPalette.Tone.ERROR) return new LaneFrameStroke(Kind.ERROR,
                 UiPalette.ERROR_DARK, RESULT_WIDTH_DP, false, false, 255);

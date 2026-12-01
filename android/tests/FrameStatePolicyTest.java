@@ -19,6 +19,10 @@ public final class FrameStatePolicyTest {
         eq(FrameStatePolicy.Style.DASHED, resolve(FrameStatePolicy.State.PAUSED, false, false, 0, 0).style);
         eq("✓", resolve(FrameStatePolicy.State.DONE, false, false, 0, 0).mark);
         eq("✕", resolve(FrameStatePolicy.State.ERROR, false, false, 0, 0).mark);
+        FrameStatePolicy.Frame stopped = resolve(FrameStatePolicy.State.STOPPED, false, false, 0, 0);
+        eq(FrameStatePolicy.Style.NEUTRAL, stopped.style);
+        check(!stopped.animated && FrameStatePolicy.queuedEdge(stopped, true) == null);
+        eq("", stopped.mark);
         eq("", resolve(FrameStatePolicy.State.QUEUED, false, false, 0, 0).mark);
         eq("", resolve(FrameStatePolicy.State.ANSWERING, false, false, 0, 0).mark);
         eq("‖", resolve(FrameStatePolicy.State.PAUSED, false, false, 0, 0).mark);

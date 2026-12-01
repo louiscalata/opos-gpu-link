@@ -140,6 +140,7 @@ final class FrameStateDrawable extends Drawable {
     private int color(FrameStatePolicy.Style style) {
         switch (style) {
             case DIM_GRAY: return WHITE;
+            case NEUTRAL: return gray;
             case DASHED: return WHITE;
             case GREEN: return green;
             case RED: return red;
