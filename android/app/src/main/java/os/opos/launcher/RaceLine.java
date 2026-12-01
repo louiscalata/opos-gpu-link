@@ -11,7 +11,7 @@ final class RaceLine {
 
     /**
      * The race headline under the rows of the timing card, e.g.
-     * "Fastest so far: MacBook · 28.4 s". Only included lanes that are Done with a measured
+     * "Fastest: MacBook · 28.4 s". Only included lanes that are Done with a measured
      * time count; ties go to the first lane. Same words as the Summary, so the two never
      * disagree. Empty until a lane qualifies.
      */
@@ -22,14 +22,10 @@ final class RaceLine {
 
         NewspaperSummary.Lane winner = null;
         Long bestElapsed = null;
-        boolean anyStillGoing = false;
 
         for (NewspaperSummary.Lane lane : lanes) {
             if (lane == null || !lane.included) {
                 continue;
-            }
-            if (NewspaperSummary.stillGoing(lane)) {
-                anyStillGoing = true;
             }
             if (lane.state != null && lane.state.startsWith("Done") && lane.elapsedMs != null) {
                 if (bestElapsed == null || lane.elapsedMs < bestElapsed) {
@@ -44,7 +40,7 @@ final class RaceLine {
         }
 
         StringBuilder sb = new StringBuilder();
-        sb.append(anyStillGoing ? "Fastest so far: " : "Fastest: ");
+        sb.append("Fastest: ");
         sb.append(winner.label);
         sb.append(" · ");
         sb.append(NewspaperSummary.seconds(winner.elapsedMs));

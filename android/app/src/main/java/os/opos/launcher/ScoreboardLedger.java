@@ -130,6 +130,16 @@ final class ScoreboardLedger {
         return footer.toString();
     }
 
+    static boolean phoneLaneQueued(List<Row> rows) {
+        if (rows == null) return false;
+        for (Row row : rows) {
+            if (row != null && "phone".equals(row.where) && row.state == State.QUEUED) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static State state(NewspaperSummary.Lane lane) {
         String value = lane.state == null ? "" : lane.state.trim().toLowerCase(Locale.US);
         if (value.startsWith("done") || "unmeasured".equals(lane.timingMarker)) return State.DONE;

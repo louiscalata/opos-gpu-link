@@ -31,6 +31,8 @@ final class ScoreboardView extends View {
     private final Rect rowBounds = new Rect();
     private final AccessibilityNodeProvider accessibilityProvider = new LedgerNodeProvider();
     private float expandTop;
+    private boolean phoneLaneQueued;
+    private float waitingLineTop;
 
     ScoreboardView(Context context, Typeface serifFace, Typeface jetBrainsMono, int inkColor,
                    int successColor, int errorColor) {
@@ -57,6 +59,12 @@ final class ScoreboardView extends View {
         invalidate();
     }
 
+    void setPhoneLaneQueued(boolean queued) {
+        phoneLaneQueued = queued;
+        requestLayout();
+        invalidate();
+    }
+
     void setRowClickListener(RowClickListener listener) {
         rowClickListener = listener;
     }
@@ -74,9 +82,11 @@ final class ScoreboardView extends View {
         boolean footer = displayRows != null && !displayRows.footer.isEmpty();
         boolean expand = displayRows != null && displayRows.hiddenCount > 0;
         boolean headings = displayRows != null && displayRows.showColumnHeadings;
+        boolean waitingLine = phoneLaneQueued && rows > 0;
         float height = getPaddingTop() + getPaddingBottom() + rows * rowHeightPx
                 + (headings ? rowHeightPx : 0)
-                + (footer ? rowHeightPx : 0) + (expand ? rowHeightPx : 0);
+                + (footer ? rowHeightPx : 0) + (expand ? rowHeightPx : 0)
+                + (waitingLine ? rowHeightPx : 0);
         setMeasuredDimension(resolveSize(getSuggestedMinimumWidth(), widthMeasureSpec),
                 resolveSize((int) Math.ceil(height), heightMeasureSpec));
     }
@@ -162,6 +172,15 @@ final class ScoreboardView extends View {
                     + (displayRows.rows.size() + (!displayRows.footer.isEmpty() ? 1 : 0)) * rowHeightPx,
                     paint);
         }
+        waitingLineTop = baseline + (displayRows.rows.size()
+                + (!displayRows.footer.isEmpty() ? 1 : 0)
+                + (displayRows.hiddenCount > 0 ? 1 : 0)) * rowHeightPx;
+        if (phoneLaneQueued && !displayRows.rows.isEmpty()) {
+            paint.setColor(ink);
+            paint.setTypeface(serif);
+            canvas.drawText(ellipsize("Phone models answer one at a time.", right - left),
+                    left, waitingLineTop, paint);
+        }
     }
 
     @Override public boolean performClick() {
@@ -172,8 +191,11 @@ final class ScoreboardView extends View {
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
         info.setClassName(android.widget.TableLayout.class.getName());
-        info.setContentDescription("Scoreboard");
+        info.setContentDescription(phoneLaneQueued
+                ? "Scoreboard. Phone models answer one at a time." : "Scoreboard");
         for (int i = 0; i < virtualChildCount(); i++) info.addChild(this, i);
+        if (phoneLaneQueued && !displayRows.rows.isEmpty()) info.addChild(this, rowTops.length
+                + (displayRows.hiddenCount > 0 ? 1 : 0));
     }
 
     @Override public AccessibilityNodeProvider getAccessibilityNodeProvider() {
@@ -181,7 +203,8 @@ final class ScoreboardView extends View {
     }
 
     private int virtualChildCount() {
-        return rowTops.length + (displayRows != null && displayRows.hiddenCount > 0 ? 1 : 0);
+        return rowTops.length + (displayRows != null && displayRows.hiddenCount > 0 ? 1 : 0)
+                + (phoneLaneQueued && displayRows != null && !displayRows.rows.isEmpty() ? 1 : 0);
     }
 
     private final class LedgerNodeProvider extends AccessibilityNodeProvider {
@@ -194,10 +217,13 @@ final class ScoreboardView extends View {
             info.setClassName("android.widget.Button");
             info.setFocusable(true);
             info.setClickable(true);
-            boolean expand = virtualViewId == rowTops.length;
-            info.setContentDescription(expand ? displayRows.allLabel()
+            boolean expand = displayRows.hiddenCount > 0 && virtualViewId == rowTops.length;
+            boolean waiting = phoneLaneQueued && !displayRows.rows.isEmpty()
+                    && virtualViewId == rowTops.length + (displayRows.hiddenCount > 0 ? 1 : 0);
+            info.setContentDescription(waiting ? "Phone models answer one at a time."
+                    : expand ? displayRows.allLabel()
                     : displayRows.rows.get(virtualViewId).accessibilityLabel);
-            float top = expand ? expandTop : rowTops[virtualViewId];
+            float top = waiting ? waitingLineTop : expand ? expandTop : rowTops[virtualViewId];
             rowBounds.set(getPaddingLeft(), (int) top, getWidth() - getPaddingRight(),
                     (int) (top + rowHeightPx));
             info.setBoundsInParent(rowBounds);
@@ -213,9 +239,9 @@ final class ScoreboardView extends View {
         @Override public boolean performAction(int virtualViewId, int action, android.os.Bundle args) {
             if (action != AccessibilityNodeInfo.ACTION_CLICK || virtualViewId < 0
                     || virtualViewId >= virtualChildCount()) return false;
-            if (virtualViewId == rowTops.length) {
+            if (displayRows.hiddenCount > 0 && virtualViewId == rowTops.length) {
                 if (expandListener != null) expandListener.run();
-            } else if (rowClickListener != null) {
+            } else if (virtualViewId < rowTops.length && rowClickListener != null) {
                 rowClickListener.onRowClick(displayRows.rows.get(virtualViewId));
             }
             return true;
@@ -236,6 +262,11 @@ final class ScoreboardView extends View {
                     && y >= expandTop && y < expandTop + rowHeightPx) {
                 performClick();
                 if (expandListener != null) expandListener.run();
+                return true;
+            }
+            if (phoneLaneQueued && !displayRows.rows.isEmpty()
+                    && y >= waitingLineTop && y < waitingLineTop + rowHeightPx) {
+                performClick();
                 return true;
             }
         }

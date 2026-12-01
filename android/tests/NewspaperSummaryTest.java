@@ -64,7 +64,8 @@ public final class NewspaperSummaryTest {
         String partial = NewspaperSummary.report(Arrays.asList(
                 lanes.get(0), new NewspaperSummary.Lane("Phone", "one", "Streaming…", null)));
         contains(partial, "Phone · 1 word · Working...");
-        contains(partial, "Fastest so far: MacBook");
+        contains(partial, "Fastest: MacBook");
+        check(!partial.contains("so far"));
         check(!partial.contains("finished first by"));
         String othersWaiting = NewspaperSummary.report(Arrays.asList(
                 lanes.get(0), lanes.get(1),
@@ -95,7 +96,7 @@ public final class NewspaperSummaryTest {
                 Arrays.asList(pausedPc, phoneDuringPause)));
         String duringPause = NewspaperSummary.report(
                 Arrays.asList(pausedPc, phoneDuringPause));
-        contains(duringPause, "Fastest so far: Phone (1.0 s)");
+        contains(duringPause, "Fastest: Phone (1.0 s)");
         check(!duringPause.contains("finished first by"));
         // After Stop (or a failed lane) nothing is still running, so nothing is "so far".
         String stopped = NewspaperSummary.report(Arrays.asList(
@@ -117,7 +118,7 @@ public final class NewspaperSummaryTest {
                 new NewspaperSummary.Lane("MacBook", "one two", "Done · 10.1 s", 10100L),
                 new NewspaperSummary.Lane("Qwen", "", "Stopped", null),
                 new NewspaperSummary.Lane("Granite", "", "Waiting for its turn…", null)));
-        contains(stillWaiting, "Fastest so far: MacBook (10.1 s)");
+        contains(stillWaiting, "Fastest: MacBook (10.1 s)");
         // Fail closed on in-progress states the caller did not flag as pending.
         NewspaperSummary.Lane doneA = new NewspaperSummary.Lane("MacBook", "one two three",
                 "Done · 2.0 s", 2000L, 2000L, true, 3, false);
@@ -127,13 +128,14 @@ public final class NewspaperSummaryTest {
                 "Loading... 45%", "Queued", "Paused — will continue when the MacBook is back"}) {
             String goingReport = NewspaperSummary.report(Arrays.asList(doneA, doneB,
                     new NewspaperSummary.Lane("Qwen", "", going, null, null, true, 0, false)));
-            contains(goingReport, "Fastest so far: MacBook (2.0 s) · Slowest so far: Phone (8.0 s)");
-            contains(goingReport, "Longest answer so far: MacBook (3 words)");
+            contains(goingReport, "Fastest: MacBook (2.0 s) · Slowest: Phone (8.0 s)");
+            contains(goingReport, "Longest answer: MacBook (3 words)");
+            check(!goingReport.contains("so far"));
         }
         // Explicit pending wins even on a terminal-looking state.
         contains(NewspaperSummary.report(Arrays.asList(doneA, doneB,
                 new NewspaperSummary.Lane("Qwen", "", "Stopped", null, null, true, 0, true))),
-                "Fastest so far:");
+                "Fastest:");
         // Settled with the production constructor: all three labels drop "so far".
         String settledFull = NewspaperSummary.report(Arrays.asList(doneA, doneB,
                 new NewspaperSummary.Lane("Qwen", "one", "Stopped", null, null, true, 1, false)));
@@ -143,7 +145,7 @@ public final class NewspaperSummaryTest {
         // A timed lane that went back to an in-progress state is still going.
         contains(NewspaperSummary.report(Arrays.asList(doneA, doneB,
                 new NewspaperSummary.Lane("Qwen", "one", "Retrying…", 4000L, 4000L, true, 1,
-                        false))), "Fastest so far:");
+                        false))), "Fastest:");
         // Stopped and failed lanes with a recorded time are settled.
         String endedTimed = NewspaperSummary.report(Arrays.asList(doneA, doneB,
                 new NewspaperSummary.Lane("Qwen", "one", "Stopped early. Here is what it wrote.",

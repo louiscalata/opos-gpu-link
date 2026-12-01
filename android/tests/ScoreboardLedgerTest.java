@@ -29,6 +29,10 @@ public final class ScoreboardLedgerTest {
                 rows.get(0).accessibilityLabel);
         equal("Fastest Nemotron 3.5 Bolt 0.6s · Longest AceInstruct 1.5B 247w",
                 ScoreboardLedger.footer(rows));
+        check(ScoreboardLedger.phoneLaneQueued(rows));
+        check(!ScoreboardLedger.phoneLaneQueued(ScoreboardLedger.rows(Arrays.asList(
+                lane("Phone", "Done", 10L, 2, "phone"),
+                lane("MacBook", "Queued", null, 0, "gpu")))));
 
         ScoreboardLedger.DisplayRows cover = ScoreboardLedger.display(rows, true, 1f, false);
         equal(3, cover.rows.size());
@@ -55,6 +59,8 @@ public final class ScoreboardLedgerTest {
         equal("All 6", threeRows.allLabel());
         equal("AceInstruct 1.5B, phone, working, 247 words",
                 rows.get(2).accessibilityLabel);
+        equal(6, ScoreboardLedger.rows(lanes).size());
+        equal("All 6", ScoreboardLedger.display(rows, true, 1f, false).allLabel());
     }
 
     private static NewspaperSummary.Lane lane(String model, String state, Long elapsed,

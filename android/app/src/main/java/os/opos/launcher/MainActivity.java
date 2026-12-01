@@ -232,7 +232,7 @@ public final class MainActivity extends Activity {
     private LinearLayout resultsContent;
     private LinearLayout timingCard, notesCard, notesDock, notesTabRow, notesTab, bottomDock;
     private List<NewspaperSummary.Lane> timingLanes;
-    /** Race headline under the rows of the timing card ("Fastest so far: MacBook · 28.4 s"). */
+    /** Race headline under the rows of the timing card ("Fastest: MacBook · 28.4 s"). */
     private TextView timingLeader;
     /** One animator draws every on-screen live line; text is never reset on a frame. */
     private ValueAnimator workingAnimator;
@@ -1891,6 +1891,7 @@ public final class MainActivity extends Activity {
         boolean compact = (coverMode || fontScale >= 1.5f) && !scoreboardExpanded;
         frontScoreboard.setRows(ScoreboardLedger.display(rows, compact, fontScale,
                 scoreboardExpanded));
+        frontScoreboard.setPhoneLaneQueued(ScoreboardLedger.phoneLaneQueued(rows));
         if (coverMode) frontScoreboard.post(this::fitCoverScoreboard);
         for (PaneViews article : paneViews.values()) {
             ScoreboardLedger.Row row = null;
