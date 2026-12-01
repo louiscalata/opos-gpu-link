@@ -1160,20 +1160,27 @@ class ListenerTests(unittest.TestCase):
         answer = self.answers.ask("gpu", "timer recovery")
         self.assertEqual(self.pc.work().status, 200)
         original = self.link.tick
-        recovered = threading.Event()
+        failed, allow_recovery, recovered = threading.Event(), threading.Event(), threading.Event()
         calls = 0
 
         def tick():
             nonlocal calls
             calls += 1
             if calls == 1:
+                failed.set()
+                if not allow_recovery.wait(2):
+                    raise AssertionError("test did not release the failed tick")
                 raise RuntimeError("one bad tick")
-            original()
-            recovered.set()
+            try:
+                original()
+            finally:
+                recovered.set()
 
         with patch.object(self.link, "tick", side_effect=tick):
+            self.assertTrue(failed.wait(2), "timer did not enter its first tick")
             self.clock.advance(3)
-            self.assertTrue(recovered.wait(2))
+            allow_recovery.set()
+            self.assertTrue(recovered.wait(2), "timer did not complete a tick after the exception")
             self.assertGreaterEqual(calls, 2)
             self.assertTrue(self.listener._workers[1].is_alive())
         self.assertIsNone(self.link._lease)
