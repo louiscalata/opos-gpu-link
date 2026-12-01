@@ -2140,30 +2140,17 @@ public final class MainActivity extends Activity {
                 }
             }
         }
-        if (coverMode) {
-            boolean hasAnswer = false;
-            for (ScoreboardLedger.Row row : rows) {
-                if (row.state == ScoreboardLedger.State.DONE
-                        || row.state == ScoreboardLedger.State.WORKING) {
-                    hasAnswer = true;
-                    break;
-                }
-            }
-            if (question != null) question.setVisibility(hasAnswer ? View.GONE : View.VISIBLE);
-        }
         for (PaneViews article : paneViews.values()) {
             ScoreboardLedger.Row row = null;
             for (ScoreboardLedger.Row candidate : rows) {
                 if (candidate.pane.equals(article.pane)) { row = candidate; break; }
             }
-            JSONObject answer = answerOf(snapshot, article.pane);
-            String state = answer == null ? "" : answer.optString("state");
-            boolean active = row != null && answerShown(article.pane, answer)
-                    && !"queued".equals(state) && !"waiting".equals(state)
-                    && !"loading".equals(state);
-            setVisibilityIfNeeded(article.card,
-                    active && (!singleAnswer || article.pane.equals(visibleLane))
-                            ? View.VISIBLE : View.GONE);
+            if (!coverMode) {
+                boolean active = row != null && displayableFoldAnswer(article.pane);
+                setVisibilityIfNeeded(article.card,
+                        active && (!singleAnswer || article.pane.equals(visibleLane))
+                                ? View.VISIBLE : View.GONE);
+            }
             if (row == null) continue;
             setIfChanged(article.heading, row.model);
             article.heading.setContentDescription(row.accessibilityLabel);
@@ -2194,7 +2181,8 @@ public final class MainActivity extends Activity {
         JSONObject answer = answerOf(snapshot, pane);
         if (answer == null || !answerShown(pane, answer)) return false;
         String state = answer.optString("state");
-        return !"queued".equals(state) && !"waiting".equals(state) && !"loading".equals(state);
+        return !"queued".equals(state) && !"waiting".equals(state)
+                && (coverMode || !"loading".equals(state));
     }
 
     private int answerBodySp() {
@@ -2255,17 +2243,20 @@ public final class MainActivity extends Activity {
         PaneViews selected = paneViews.get(coverExcerptPane);
         if (selected == null || !displayableFoldAnswer(selected.pane)) {
             selected = null;
-            for (String pane : paneOrder) {
-                PaneViews candidate = paneViews.get(pane);
+            for (ScoreboardLedger.Row row : frontScoreboardRows) {
+                PaneViews candidate = paneViews.get(row.pane);
                 if (candidate != null && displayableFoldAnswer(candidate.pane)) {
                     selected = candidate;
-                    coverExcerptPane = pane;
+                    coverExcerptPane = candidate.pane;
                     break;
                 }
             }
         }
+        setVisibilityIfNeeded(question, !coverShowsModels && selected == null && question.length() > 0
+                ? View.VISIBLE : View.GONE);
         for (PaneViews article : paneViews.values()) {
-            article.card.setVisibility(article == selected && !coverShowsModels ? View.VISIBLE : View.GONE);
+            setVisibilityIfNeeded(article.card,
+                    article == selected && !coverShowsModels ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -2402,6 +2393,10 @@ public final class MainActivity extends Activity {
         card.addView(speed, 4);
         card.removeView(answerView);
         typography.body(answerView, typography.bodySp());
+        if (coverMode) {
+            answerView.setMaxLines(5);
+            answerView.setEllipsize(TextUtils.TruncateAt.END);
+        }
         LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         bodyParams.topMargin = dp(Space.S);
@@ -4286,6 +4281,10 @@ public final class MainActivity extends Activity {
         boolean newCoverQuestion = CoverScreenPolicy.showNewQuestion(
                 coverMode, foldRestored, previousQuestion, latestQuestion, revealCoverRun);
         revealCoverRun = false;
+        if (newCoverQuestion) {
+            coverShowsModels = false;
+            coverExcerptPane = "";
+        }
         renderAnswers(!newCoverQuestion);
         updateModelSelectionRows();
         updateLaneRetry(data);
@@ -7676,8 +7675,6 @@ public final class MainActivity extends Activity {
         questionStartedAtMs = startedAtMs;
         overallElapsedMs = -1;
         if (!retrying) {
-            coverShowsModels = false;
-            coverExcerptPane = "";
             revealCoverRun = true;
             revealSubmittedQuestion = visible && !quitting;
             laneHealth.reset();
