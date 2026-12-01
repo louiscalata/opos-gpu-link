@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import unicodedata
+from collections import deque
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -29,6 +30,9 @@ from opos import gpu_link_proto as proto
 GUARD_RETRY_TEMPERATURE = 0.4
 GUARD_RETRY_REPEAT_PENALTY = 1.1
 GUARD_RETRY_TOP_P = 0.9
+MULTI_TURN_TOKENS = 64
+MULTI_MAX_TURNS = 192
+MULTI_EMPTY_TURNS = 4
 SYSTEM_PROMPT_ENV = "OPOS_GPU_LINK_SYSTEM_PROMPT"
 SYSTEM_PROMPT_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "demo_system_prompt.txt"
 
@@ -468,6 +472,39 @@ def _stall_seconds():
     return min(max(value, 1.0), 30.0)
 
 
+class ModelTurnQueue:
+    """Admit one bounded generation request at a time in arrival order."""
+
+    def __init__(self):
+        self.condition = threading.Condition()
+        self.waiting = deque()
+        self.active = None
+
+    def acquire(self, phone, stop):
+        ticket = object()
+        with self.condition:
+            self.waiting.append((ticket, phone))
+            while not stop.is_set():
+                if self.active is None and self.waiting[0][0] is ticket:
+                    self.waiting.popleft()
+                    self.active = ticket
+                    return ticket
+                self.condition.wait(0.1)
+            self.waiting = deque(entry for entry in self.waiting if entry[0] is not ticket)
+            self.condition.notify_all()
+            return None
+
+    def release(self, ticket):
+        with self.condition:
+            if self.active is ticket:
+                self.active = None
+                self.condition.notify_all()
+
+    def waiting_phones(self):
+        with self.condition:
+            return tuple(phone for _, phone in self.waiting)
+
+
 class ServerSource:
     """Read bounded SSE in a worker so phone status continues during server waits."""
 
@@ -476,9 +513,10 @@ class ServerSource:
     # the answer pauses and resumes like a crash (error code "server"), instead of waiting 30 s.
     FIRST_BYTE_SECONDS = 30
 
-    def __init__(self, job, url, model, retry_budget=None):
+    def __init__(self, job, url, model, retry_budget=None, *, scheduler=None, phone=None):
         self.host, self.port, self.url = endpoint(url)
         self.model, self.job = model, job
+        self.scheduler, self.phone = scheduler, phone
         self.lock, self.stop = threading.Lock(), threading.Event()
         self.data = job["partial"].encode()
         self.partial_bytes = len(self.data)
@@ -543,6 +581,7 @@ class ServerSource:
 
     def _read(self, response):
         total, ended, flowing = 0, False, False
+        turn_started, streamed_chars = time.monotonic(), 0
         while not self.stop.is_set():
             line = response.readline(65537)
             if self.stop.is_set():
@@ -570,6 +609,14 @@ class ServerSource:
             if self._event(value):
                 return
             ended = ended or any(c.get("finish_reason") for c in value.get("choices", []))
+            if self.scheduler is not None and not ended:
+                streamed_chars += sum(len(c.get("delta", {}).get("content") or "")
+                                      for c in value.get("choices", []))
+                if self.scheduler.waiting_phones() and (streamed_chars >= 256
+                                                        or time.monotonic() - turn_started >= 2):
+                    with self.lock:
+                        self.finish = "length"
+                    return
 
     def _stream_once(self, prefix):
         """Own exactly one request; a guard return closes it before any retry."""
@@ -580,6 +627,8 @@ class ServerSource:
             if prefix:
                 messages.append({"role": "assistant", "content": prefix})
             body = {"model": self.model, "messages": messages, "stream": True, "stream_options": {"include_usage": True}}
+            if self.scheduler is not None:
+                body["max_tokens"] = MULTI_TURN_TOKENS
             sampling = self.job.get("sampling", {})
             for name in ("temperature", "top_p", "repeat_penalty"):
                 if name in sampling:
@@ -624,25 +673,48 @@ class ServerSource:
 
     def _run(self):
         try:
+            turns, empty_turns = 0, 0
+            with self.lock:
+                self.guard = GuardState(initial_text=self.data.decode(), max_bytes=proto.MAX_ANSWER_BYTES,
+                                        salad=self._new_salad()) if self.guard_enabled else None
+                self.generated_bytes = len(self.data)
             while not self.stop.is_set():
                 with self.lock:
-                    prefix = self.data.decode()
-                    self.guard = GuardState(initial_text=prefix, max_bytes=proto.MAX_ANSWER_BYTES,
-                                            salad=self._new_salad()) if self.guard_enabled else None
-                    self.generated_bytes = len(self.data)
+                    prefix = self.guard.text if self.guard is not None else self.data.decode()
                     self.attempt_reason = None
                     self.tokens, self.finish = None, "stop"
-                self._stream_once(prefix)
+                ticket = self.scheduler.acquire(self.phone, self.stop) if self.scheduler is not None else None
+                if self.scheduler is not None and ticket is None:
+                    return
+                try:
+                    self._stream_once(prefix)
+                finally:
+                    if ticket is not None:
+                        self.scheduler.release(ticket)
                 if self.stop.is_set():
                     return
                 with self.lock:
-                    if self.guard is not None and self.attempt_reason is None:
+                    reason = self.attempt_reason
+                    answer = self.guard.text if self.guard is not None else self.data.decode()
+                    grew = len(answer.encode()) > len(prefix.encode())
+                    at_cap = (self.generated_bytes >= proto.MAX_ANSWER_BYTES if self.guard is not None
+                              else len(self.data) >= proto.MAX_ANSWER_BYTES)
+                    more = self.scheduler is not None and self.finish == "length" and not at_cap
+                    if self.guard is not None and reason is None and not more:
                         self.attempt_reason = self.guard.feed("", final=True)
                         self.data = cut(clean(self.guard.safe_text).encode(), proto.MAX_ANSWER_BYTES)
                     reason = self.attempt_reason
                     if reason:
                         self.guard_reason = reason
                 if reason is None:
+                    if more:
+                        empty_turns = 0 if grew else empty_turns + 1
+                        if turns >= MULTI_MAX_TURNS or empty_turns >= MULTI_EMPTY_TURNS:
+                            with self.lock:
+                                self.error = True
+                            return
+                        turns += 1
+                        continue
                     return
                 seed = self.retry_budget.retry()
                 if seed is None:
@@ -650,7 +722,12 @@ class ServerSource:
                         self.error, self.error_code = True, "garbled"
                     return
                 self.seed, self.safer_sampling = seed, True
-        except (OSError, ValueError, http.client.HTTPException, KeyError, TypeError, AttributeError):
+                turns, empty_turns = 0, 0
+                with self.lock:
+                    self.guard = GuardState(initial_text=self.data.decode(), max_bytes=proto.MAX_ANSWER_BYTES,
+                                            salad=self._new_salad()) if self.guard_enabled else None
+                    self.generated_bytes = len(self.data)
+        except (OSError, ValueError, ToolError, http.client.HTTPException, KeyError, TypeError, AttributeError):
             with self.lock:
                 self.error = not self.stop.is_set()
         finally:

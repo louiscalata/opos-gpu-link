@@ -8,6 +8,7 @@ It is not run against a phone by the build or the tests.
 from __future__ import annotations
 
 import argparse
+import copy
 import ctypes
 import hashlib
 import http.client
@@ -38,6 +39,7 @@ from gpu_link_worker import (
     AnswerWorker,
     GuardRetryBudget,
     LanePC,
+    ModelTurnQueue,
     PC,
     RejectedError,
     RetryError,
@@ -998,10 +1000,12 @@ def model_server_preflight(url: str, model: str, cancelled=lambda: False,
 class LazyServerSource:
     """Keep a lane warm and responsive while its first SSE preflight loads a model."""
 
-    def __init__(self, job, url, model, checked, checked_lock, retry_budget=None):
+    def __init__(self, job, url, model, checked, checked_lock, retry_budget=None,
+                 *, scheduler=None, phone=None):
         self.job, self.url, self.model = job, url, model
         self.checked, self.checked_lock = checked, checked_lock
         self.retry_budget = retry_budget
+        self.scheduler, self.phone = scheduler, phone
         self.stop = threading.Event()
         self.lock = threading.Lock()
         self.source = None
@@ -1023,9 +1027,16 @@ class LazyServerSource:
         with self.checked_lock:
             ready = self.model in self.checked
         while not ready and not self.stop.is_set():
+            ticket = self.scheduler.acquire(self.phone, self.stop) if self.scheduler is not None else None
+            if self.scheduler is not None and ticket is None:
+                return
             try:
-                result = model_server_preflight(self.url, self.model, cancelled=self.stop.is_set,
-                                                retry_on_timeout=True)
+                try:
+                    result = model_server_preflight(self.url, self.model, cancelled=self.stop.is_set,
+                                                    retry_on_timeout=True)
+                finally:
+                    if ticket is not None:
+                        self.scheduler.release(ticket)
             except (OSError, ValueError, TypeError, ToolError):
                 result = False
             if result is None:
@@ -1043,8 +1054,12 @@ class LazyServerSource:
                 self.error = True
             return
         try:
-            source = (ServerSource(self.job, self.url, self.model, self.retry_budget)
-                      if self.retry_budget is not None else ServerSource(self.job, self.url, self.model))
+            if self.scheduler is not None:
+                source = ServerSource(self.job, self.url, self.model, self.retry_budget,
+                                      scheduler=self.scheduler, phone=self.phone)
+            else:
+                source = (ServerSource(self.job, self.url, self.model, self.retry_budget)
+                          if self.retry_budget is not None else ServerSource(self.job, self.url, self.model))
         except (OSError, ValueError, TypeError, ToolError):
             with self.lock:
                 self.error = True
@@ -1378,8 +1393,9 @@ def runtime_event_line(event: dict) -> str | None:
 
 
 class Companion:
-    def __init__(self, args, root=None, tk=None, headless=False):
+    def __init__(self, args, root=None, tk=None, headless=False, status=None, window=True):
         self.args, self.root, self.tk, self.headless = args, root, tk, headless
+        self.owns_window = window
         self.bridge = AdbBridge(args.adb, args.serial)
         self.keys = KeyStore(args.key_dir, args.serial)
         self.clock = time.monotonic
@@ -1395,15 +1411,16 @@ class Companion:
         self.window_held_seq = 0
         self.window_extra_seqs: dict[str, int] = {}
         if headless:
-            self.status = ConsoleStatus()
+            self.status = status if status is not None else ConsoleStatus()
             self.status.set(WAITING_FOR_PHONE)
         else:
-            self.status = tk.StringVar(value=WAITING_FOR_PHONE)
-            self.main_window = _build_main_window(
-                tk, root, self.status, computer_noun(), _dialog_fonts(root),
-                self.retry, self.remove_model_copies, self.stop,
-            )
-            root.protocol("WM_DELETE_WINDOW", self.stop)
+            self.status = status if status is not None else tk.StringVar(value=WAITING_FOR_PHONE)
+            if window:
+                self.main_window = _build_main_window(
+                    tk, root, self.status, computer_noun(), _dialog_fonts(root),
+                    self.retry, self.remove_model_copies, self.stop,
+                )
+                root.protocol("WM_DELETE_WINDOW", self.stop)
         self.running = True
         self.online = False
         if not headless:
@@ -1456,6 +1473,7 @@ class Companion:
         self.detached_polls_at_final_check: int | None = None
         self.window_stop_thread: threading.Thread | None = None
         self.window_stop_done: threading.Event | None = None
+        self.window_stop_rendered = False
         self.window_stop_timed_out = False
 
     def _wait_connect_dialog(self, lifetime: _DialogLifetime) -> None:
@@ -1750,7 +1768,8 @@ class Companion:
         if callable(note):
             note(line)
         else:  # the window's status shows only the current step; the terminal gets the extra one
-            print("GPU Link: " + line, flush=True)
+            name = getattr(getattr(self, "args", None), "phone_name", None)
+            print("GPU Link: " + (f"{name}: " if name else "") + line, flush=True)
 
     def _set_status(self, line: str) -> None:
         """Set the status; a closed or broken stdout must not stop the recovery that follows."""
@@ -2016,6 +2035,22 @@ class Companion:
             self.guard_budgets = {}
         main_budget = self.guard_budgets.setdefault("main", GuardRetryBudget())
         runtime = getattr(self.args, "runtime", None)
+        scheduler = getattr(self.args, "scheduler", None)
+        phone_name = getattr(self.args, "phone_name", None)
+
+        def server_source(job, url, model, budget):
+            if scheduler is not None:
+                return ServerSource(job, url, model, budget,
+                                    scheduler=scheduler, phone=self.args.serial)
+            return ServerSource(job, url, model, budget)
+
+        def lazy_source(job, url, model, budget):
+            if scheduler is not None:
+                return LazyServerSource(job, url, model, self.extra_checked,
+                                        self.extra_checked_lock, budget,
+                                        scheduler=scheduler, phone=self.args.serial)
+            return LazyServerSource(job, url, model, self.extra_checked,
+                                    self.extra_checked_lock, budget)
         # Resolve the served model label for every status, including startup,
         # reconnects, a lead-only show, and a later fallback swap.
         def lead_label():
@@ -2029,9 +2064,9 @@ class Companion:
             if runtime is not None and runtime.lane(self.args.model) is not None:
                 def build():
                     lane = runtime.lane(self.args.model)
-                    return ServerSource(job, lane["url"], lane["id"], main_budget)
+                    return server_source(job, lane["url"], lane["id"], main_budget)
                 return RuntimeSource(build, runtime, self.args.model, job)
-            return ServerSource(job, self.args.server, self.args.model, main_budget)
+            return server_source(job, self.args.server, self.args.model, main_budget)
 
         def main_ready():
             """Allow a held answer to resume or handle a terminal lane."""
@@ -2052,6 +2087,8 @@ class Companion:
             elif message.startswith("Work received"):
                 match = re.search(r"partial (\d+) bytes", message)
                 line = "Answer resumed." if match and int(match.group(1)) else "Answer started."
+                if phone_name:
+                    line = line[:-1] + f" on {phone_name}."
             elif message == "Answer held: model server recovering":
                 line = "Answer paused. Waiting for the model server."
             elif message == "Checking held answer again":
@@ -2134,12 +2171,11 @@ class Companion:
                             if runtime is not None and runtime.lane(ident) is not None:
                                 def build():
                                     current = runtime.lane(ident)
-                                    return LazyServerSource(job, current["url"], current["id"],
-                                                            self.extra_checked, self.extra_checked_lock, budget)
+                                    return lazy_source(job, current["url"], current["id"], budget)
                                 return RuntimeSource(build, runtime, ident, job,
                                                      ready=lambda: self.guard_advertised_revision >= runtime.revision)
-                            return LazyServerSource(job, getattr(self.args, "model_servers", {}).get(ident, self.args.server), ident,
-                                                    self.extra_checked, self.extra_checked_lock, budget)
+                            return lazy_source(job, getattr(self.args, "model_servers", {}).get(ident, self.args.server),
+                                               ident, budget)
 
                         def lane_ready(ident=model["id"]):
                             lane = runtime.lane(ident) if runtime is not None else None
@@ -2438,8 +2474,17 @@ class Companion:
             answered, notes = False, []
             try:
                 try:
-                    self.preflight_result = model_server_preflight(
-                        self.args.server, self.args.model, cancelled=cancel.is_set)
+                    scheduler = getattr(self.args, "scheduler", None)
+                    ticket = scheduler.acquire(self.args.serial, cancel) if scheduler is not None else None
+                    if scheduler is not None and ticket is None:
+                        self.preflight_result = False
+                    else:
+                        try:
+                            self.preflight_result = model_server_preflight(
+                                self.args.server, self.args.model, cancelled=cancel.is_set)
+                        finally:
+                            if ticket is not None:
+                                scheduler.release(ticket)
                 except (OSError, ValueError, TypeError, ToolError):
                     self.preflight_result = False
                 # An open port or any 2xx is no proof: a hung or foreign listener still
@@ -2757,6 +2802,9 @@ class Companion:
 
     def _refresh_main_window(self) -> None:
         if not hasattr(self, "main_window"):
+            refresh = getattr(getattr(self, "args", None), "fleet_refresh", None)
+            if callable(refresh):
+                refresh()
             return
         link_words, link_ink, status_ink = _main_window_tone(
             self.online, self.status.get())
@@ -2826,8 +2874,9 @@ class Companion:
             self.connect_dialog.close()
         self.online = False
         self.status.set("Stopping.")
-        for button in self.main_window["action_buttons"]:
-            button.configure(state="disabled")
+        if hasattr(self, "main_window"):
+            for button in self.main_window["action_buttons"]:
+                button.configure(state="disabled")
         done = threading.Event()
         self.window_stop_done = done
 
@@ -2870,9 +2919,11 @@ class Companion:
         self.window_stop_thread.join(0)
         self.status.set("Stopped." if self.cleanup_ok else
                         "Error: Stop was incomplete. Check the USB link and model server.")
+        self.window_stop_rendered = True
         if self.cleanup_ok:
-            self.root.destroy()
-        else:
+            if self.owns_window:
+                self.root.destroy()
+        elif self.owns_window:
             self.main_window["action_buttons"][-1].configure(
                 text="Close window", command=self.root.destroy, state="normal")
             self.root.protocol("WM_DELETE_WINDOW", self.root.destroy)
@@ -2922,9 +2973,176 @@ class Companion:
                                     "Error: Stop was incomplete. Check the USB link and model server.")
 
 
+class PhoneStatus:
+    def __init__(self, name: str, changed: Callable[[str], None]):
+        self.name, self.changed = name, changed
+        self.last = WAITING_FOR_PHONE
+        self.callbacks = []
+        self.lock = threading.RLock()
+
+    def get(self):
+        with self.lock:
+            return self.last
+
+    def set(self, message: str) -> None:
+        with self.lock:
+            if message == self.last:
+                return
+            self.last = message
+            callbacks = tuple(self.callbacks)
+        self.changed(message)
+        for callback in callbacks:
+            callback()
+
+    def trace_add(self, _mode, callback):
+        self.callbacks.append(callback)
+
+
+class TerminalPhoneStatus(PhoneStatus):
+    def note(self, message: str) -> None:
+        print(f"GPU Link: {self.name}: {message}", flush=True)
+
+
+class MultiCompanion:
+    """Run a serial-scoped companion for every selected phone."""
+
+    def __init__(self, args, root=None, tk=None, headless=True):
+        self.args, self.root, self.tk, self.headless = args, root, tk, headless
+        self.running = True
+        self.cleanup_ok = True
+        self.wake = threading.Event()
+        self.scheduler = ModelTurnQueue()
+        self.apps = {}
+        self.statuses = {}
+        self.threads = []
+        for serial in args.serials:
+            name = args.phone_names.get(serial, serial)
+            status_type = TerminalPhoneStatus if headless else PhoneStatus
+            status = status_type(name, lambda message, serial=serial: self._changed(serial, message))
+            child_args = copy.copy(args)
+            child_args.serial = serial
+            child_args.phone_name = name
+            child_args.scheduler = self.scheduler
+            child_args.fleet_refresh = self._refresh_window
+            self.statuses[serial] = status
+            self.apps[serial] = Companion(child_args, root, tk, headless=headless,
+                                          status=status, window=False)
+        if not headless:
+            self.status = tk.StringVar(value=self.status_text())
+            self.main_window = _build_main_window(
+                tk, root, self.status, computer_noun(), _dialog_fonts(root),
+                self.retry, self.remove_model_copies, self.stop,
+            )
+            root.protocol("WM_DELETE_WINDOW", self.stop)
+            self._refresh_window()
+
+    def _changed(self, serial, message):
+        if self.headless:
+            line = (message if message.startswith(("Answer started on ", "Answer resumed on "))
+                    else f"{self.statuses[serial].name}: {message}")
+            print("GPU Link: " + line, flush=True)
+        else:
+            self._refresh_window()
+        self.wake.set()
+
+    def status_text(self) -> str:
+        return "\n".join(f"{status.name}: {status.get()}" for status in self.statuses.values())
+
+    def _refresh_window(self):
+        if not hasattr(self, "main_window"):
+            return
+        self.status.set(self.status_text())
+        online = sum(app.online for app in self.apps.values())
+        self.main_window["link_state"].set(f"USB-C\n{online} of {len(self.apps)} connected")
+        self.main_window["link_label"].configure(
+            fg=DIALOG_SUCCESS if online else DIALOG_SECONDARY)
+        errors = [f"{self.statuses[serial].name}: {line}"
+                  for serial, app in self.apps.items()
+                  if (line := app._window_error_line())]
+        self.main_window["error_state"].set("\n".join(errors))
+        if errors:
+            self.main_window["error_label"].grid(row=2, column=0, sticky="nsew",
+                                                   padx=12, pady=(0, 12))
+        else:
+            self.main_window["error_label"].grid_remove()
+
+    def retry(self):
+        for app in self.apps.values():
+            app.retry()
+
+    def remove_model_copies(self):
+        next(iter(self.apps.values())).remove_model_copies()
+
+    def stop(self):
+        if not self.running:
+            return
+        self.running = False
+        for app in self.apps.values():
+            try:
+                app.stop()
+            except Exception:
+                app.cleanup_ok = False
+                app.window_stop_rendered = True
+        self.wake.set()
+        if not self.headless:
+            for button in self.main_window["action_buttons"]:
+                button.configure(state="disabled")
+            self.root.after(100, self._finish_window_stop)
+
+    def _finish_window_stop(self):
+        if any(not app.window_stop_rendered for app in self.apps.values()):
+            self.root.after(100, self._finish_window_stop)
+            return
+        self.cleanup_ok = all(app.cleanup_ok for app in self.apps.values())
+        if self.cleanup_ok:
+            self.root.destroy()
+        else:
+            self.main_window["action_buttons"][-1].configure(
+                text="Close window", command=self.root.destroy, state="normal")
+
+    def run(self):
+        try:
+            if self.headless:
+                for serial, app in self.apps.items():
+                    thread = threading.Thread(target=app.run, name=f"opos-phone-{serial}", daemon=True)
+                    self.threads.append(thread)
+                    thread.start()
+                while self.running and any(thread.is_alive() for thread in self.threads):
+                    self.wake.wait(1)
+                    self.wake.clear()
+            else:
+                for app in self.apps.values():
+                    self.root.after(0, app.tick)
+                self.root.mainloop()
+        finally:
+            self.stop()
+            if self.headless:
+                join_within(self.threads, WORKER_STOP_BUDGET)
+                self.cleanup_ok = (all(app.cleanup_ok for app in self.apps.values())
+                                   and all(not thread.is_alive() for thread in self.threads))
+            else:
+                cleanup_threads = [app.window_stop_thread for app in self.apps.values()
+                                   if app.window_stop_thread is not None]
+                join_within(cleanup_threads, WINDOW_STOP_JOIN_BUDGET)
+                for app in self.apps.values():
+                    cleanup = app.window_stop_thread
+                    if cleanup is not None and not cleanup.is_alive():
+                        app.cleanup_ok = app.cleanup_ok and app._cleanup_done()
+                    else:
+                        app.cleanup_ok = False
+                self.cleanup_ok = all(app.cleanup_ok for app in self.apps.values())
+                try:
+                    self.root.destroy()
+                except Exception:
+                    pass
+
+
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0] or None)
-    parser.add_argument("--serial", help="authorized USB adb device serial; auto-select if exactly one")
+    parser.add_argument("--serial", action="append",
+                        help="authorized USB adb device serial; repeat for more than one phone")
+    parser.add_argument("--phone-name", action="append", default=[], metavar="SERIAL=NAME",
+                        help="phone name for status text; repeat for more than one phone")
     parser.add_argument("--adb", default="adb", help="adb executable from Android platform tools")
     parser.add_argument("--label", help="pairing label sent to the phone (1 to 24 letters, digits, spaces or hyphens); "
                         "the phone keeps the label it saw at pairing, so a new one takes effect only "
@@ -2954,14 +3172,26 @@ def arguments(argv=None):
     parser.add_argument("--reset-pairing", action="store_true",
                         help="while stopped, remove only --serial's saved key; never contacts adb")
     args = parser.parse_args(argv)
+    args.serials = tuple(args.serial or ())
+    if len(set(args.serials)) != len(args.serials):
+        parser.error("--serial values must be unique")
+    if any(not valid_usb_serial(serial) for serial in args.serials):
+        parser.error("serial must be a USB adb serial, not a network or emulator transport")
+    args.serial = args.serials[0] if len(args.serials) == 1 else None
+    args.phone_names = {}
+    for value in args.phone_name:
+        serial, separator, name = value.partition("=")
+        if (not separator or serial not in args.serials or serial in args.phone_names
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}", name)):
+            parser.error("--phone-name needs one unique SERIAL=NAME for a selected phone")
+        args.phone_names[serial] = name
+    args.phone_name = args.phone_names.get(args.serial)
     if args.json and not args.discover:
         parser.error("--json requires --discover")
     if args.discover:
         return args
     if args.label is None:
         args.label = f"OPOS GPU {computer_noun()}"
-    if args.serial is not None and not valid_usb_serial(args.serial):
-        parser.error("serial must be a USB adb serial, not a network or emulator transport")
     if not proto.valid_label(args.label):
         parser.error("label must contain 1 to 24 letters, digits, spaces or hyphens")
     explicit_url = args.lm_url if args.lm_url is not None else args.server
@@ -2978,8 +3208,8 @@ def arguments(argv=None):
     ):
         parser.error("protected backend port requires the exact URL in --probe-url and --allow-protected-port")
     args.auto_discover = explicit_url is None
-    if args.reset_pairing and args.serial is None:
-        parser.error("--reset-pairing requires an explicit --serial")
+    if args.reset_pairing and len(args.serials) != 1:
+        parser.error("--reset-pairing requires exactly one explicit --serial")
     if not args.reset_pairing and (not args.model or len(args.model) > 128):
         parser.error("set --model or OPOS_GPU_LINK_MODEL (1 to 128 characters)")
     try:
@@ -3102,7 +3332,7 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
     except CompanionError as error:
         print("GPU Link: " + presenter_error(error), file=sys.stderr)
         return 2
-    if args.serial is None:
+    if not args.serials:
         try:
             args.serial = select_serial(args.adb)
             if args.serial is None:
@@ -3116,9 +3346,14 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
         except CompanionError as error:
             print("GPU Link: " + presenter_error(error), file=sys.stderr)
             return 2
+    selected_serials = args.serials if args.serials else (args.serial,)
+    guards = []
     try:
-        guard = InstanceGuard(args.key_dir, args.serial)
+        for serial in selected_serials:
+            guards.append(InstanceGuard(args.key_dir, serial))
     except (OSError, CompanionError) as error:
+        for guard in reversed(guards):
+            guard.close()
         print("GPU Link: " + presenter_error(error), file=sys.stderr)
         return 2
     try:
@@ -3139,10 +3374,12 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
                 headless = True
                 print("GPU Link: Window unavailable. Continuing in the terminal.", flush=True)
         if headless:
-            app = Companion(args, None, None, headless=True)
+            app = (MultiCompanion(args, None, None, headless=True) if len(selected_serials) > 1
+                   else Companion(args, None, None, headless=True))
         else:
             try:
-                app = Companion(args, root, tk, headless=False)
+                app = (MultiCompanion(args, root, tk, headless=False) if len(selected_serials) > 1
+                       else Companion(args, root, tk, headless=False))
             except tk.TclError:
                 try:
                     root.destroy()
@@ -3151,7 +3388,8 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
                 root, tk = None, None
                 headless = True
                 print("GPU Link: Window unavailable. Continuing in the terminal.", flush=True)
-                app = Companion(args, root, tk, headless=True)
+                app = (MultiCompanion(args, root, tk, headless=True) if len(selected_serials) > 1
+                       else Companion(args, root, tk, headless=True))
         old_handlers = {}
         if headless:
             for sig in (signal.SIGINT, signal.SIGTERM):
@@ -3164,7 +3402,8 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
                 signal.signal(sig, previous)
         return 0 if app.cleanup_ok and getattr(app, "window_stop_timed_out", False) is not True else 3
     finally:
-        guard.close()
+        for guard in reversed(guards):
+            guard.close()
 
 
 if __name__ == "__main__":

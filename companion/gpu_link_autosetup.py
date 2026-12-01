@@ -2639,7 +2639,7 @@ def arguments(argv=None):
                         "unless --prefetch, --offline, or --no-download is already passed. "
                         "Run --prefetch while online first")
     p.add_argument("--adb", help="adb executable")
-    p.add_argument("--serial", help="phone USB serial")
+    p.add_argument("--serial", action="append", help="phone USB serial; repeat for more than one phone")
     p.add_argument("--no-phone", action="store_true",
                    help="set up the GPU models only (for testing); do not wait for a phone")
     p.add_argument("--no-pause", action="store_true", help="do not wait for Return at exit (bundles)")
@@ -2649,6 +2649,10 @@ def arguments(argv=None):
     p.add_argument("--log-dir", type=Path)
     p.add_argument("--keep-server", action="store_true", help="leave our llama-server running on exit")
     args, rest = p.parse_known_args(argv)
+    args.serials = tuple(args.serial or ())
+    if len(set(args.serials)) != len(args.serials):
+        p.error("--serial values must be unique")
+    args.serial = args.serials[0] if len(args.serials) == 1 else None
     if not 1 <= args.port <= MAX_LAUNCH_START_PORT:
         p.error(f"--port must be between 1 and {MAX_LAUNCH_START_PORT}")
     incoming = list(argv) if argv is not None else list(sys.argv[1:])
@@ -3452,7 +3456,9 @@ def start_runtime(args, info, runner=subprocess.run):
 
 def companion_args(args, rt, info, adb, serial):
     lead = rt.lanes[0]
-    argv = ["--headless", "--always-allow", "--adb", str(adb), "--serial", serial,
+    serials = (serial,) if isinstance(serial, str) else serial
+    argv = ["--headless", "--always-allow", "--adb", str(adb),
+            *(part for value in serials for part in ("--serial", value)),
             "--server", lead["url"], "--model", lead["id"], "--label", safe_label(info["gpu"]),
             *protected_flags(lead["url"])]
     for lane in rt.lanes[1:]:
@@ -3627,7 +3633,8 @@ def run(args) -> int:
             adb = ensure_adb(args.runtime_dir, args.adb, not args.no_download)
             say("USB tools ready.")
             stage = "phone"
-            serial = args.serial or wait_for_phone(adb)
+            serials = getattr(args, "serials", ())
+            serial = serials if len(serials) > 1 else args.serial or wait_for_phone(adb)
             import gpu_link_salad
             import opos_gpu_link
             banner(ready_lines(info["gpu"]["name"], rt.lanes, opos_gpu_link.computer_noun()))

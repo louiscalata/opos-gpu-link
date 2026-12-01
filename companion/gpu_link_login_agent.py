@@ -6,7 +6,7 @@ that runs gpu_link_autosetup.py from this checkout, offline, on its own llama-se
 fixed ports, so the phone finds the computer as soon as you sign in and plug in the cable.
 No admin rights, nothing system-wide, and no network access beyond localhost.
 
-    python3 gpu_link_login_agent.py install [--model-path PATH] [--serial SERIAL] [--adb PATH]
+    python3 gpu_link_login_agent.py install [--model-path PATH] [--serial SERIAL ...] [--adb PATH]
     python3 gpu_link_login_agent.py status
     python3 gpu_link_login_agent.py uninstall
     python3 gpu_link_login_agent.py print       # show the plist without installing
@@ -36,14 +36,18 @@ def agent_path(home: Path | None = None) -> Path:
 
 
 def companion_args(python: str, companion_dir: Path, *, port: int = DEFAULT_PORT,
-                   model_path: str | None = None, serial: str | None = None,
+                   model_path: str | None = None, serial: str | tuple[str, ...] | list[str] | None = None,
+                   phone_names: dict[str, str] | list[str] | None = None,
                    adb: str | None = None, log_dir: str | None = None) -> list[str]:
     """The companion command line: offline, strict ports, own server, no prompts."""
     args = [python, "-u", "-B", str(companion_dir / "gpu_link_autosetup.py"),
             "--offline", "--strict-ports", "--own-server", "--port", str(port),
             "--no-extras", "--no-pause"]
-    if serial:
-        args += ["--serial", serial]
+    for value in ([serial] if isinstance(serial, str) else serial or []):
+        args += ["--serial", value]
+    names = (f"{serial}={name}" for serial, name in phone_names.items()) if isinstance(phone_names, dict) else phone_names or []
+    for value in names:
+        args += ["--phone-name", value]
     if adb:
         args += ["--adb", adb]
     if model_path:
@@ -136,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--python", default=sys.executable, help="Python to run the companion with")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--model-path", help="model file to prefer; check startup for the model used")
-    p.add_argument("--serial", help="phone USB serial")
+    p.add_argument("--serial", action="append", help="phone USB serial; repeat for more than one phone")
+    p.add_argument("--phone-name", action="append", help="SERIAL=NAME for status text; repeat per phone")
     p.add_argument("--adb", help="adb executable")
     p.add_argument("--log-dir", help="companion receipts directory (passed to --log-dir)")
     p.add_argument("--no-start", action="store_true", help="install for next login only")
@@ -164,6 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     agent_logs = Path.home() / "Library" / "Logs" / "OPOS GPU Link"
     args = companion_args(executable(a.python), HERE, port=a.port,
                           model_path=absolute(a.model_path), serial=a.serial,
+                          phone_names=a.phone_name,
                           adb=executable(a.adb), log_dir=absolute(a.log_dir))
     data = plistlib.dumps(build_plist(args, HERE, agent_logs))
     if a.action == "print":
