@@ -1,6 +1,8 @@
 package os.opos.launcher;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -16,6 +18,7 @@ final class BusSpineLayout extends LinearLayout {
     private final List<FrameStateDrawable> frames = new ArrayList<>();
     private final StopListener listener;
     private final boolean cover;
+    private final Paint branch = new Paint(0);
     private List<BusSpineModel.Stop> stops = Collections.emptyList();
 
     BusSpineLayout(Context context, boolean cover, StopListener listener) {
@@ -31,6 +34,8 @@ final class BusSpineLayout extends LinearLayout {
                   int error, float fontScale, int bodySizeSp, int compactSizeSp) {
         this.stops = stops;
         setBackgroundColor(paper);
+        branch.setColor(ink);
+        branch.setStrokeWidth(getResources().getDisplayMetrics().density);
         while (rows.size() > stops.size()) {
             int last = rows.size() - 1;
             removeViewAt(last);
@@ -48,6 +53,12 @@ final class BusSpineLayout extends LinearLayout {
             if (!description.contentEquals(row.getContentDescription() == null
                     ? "" : row.getContentDescription())) row.setContentDescription(description);
             row.setTextColor(ink);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getLayoutParams();
+            int inset = stop.kind == BusSpineModel.Kind.PHONE_MODEL ? dp(Space.M) : 0;
+            if (params.leftMargin != inset) {
+                params.leftMargin = inset;
+                row.setLayoutParams(params);
+            }
             int textSizeSp = cover ? compactSizeSp : bodySizeSp;
             row.setTextSize(textSizeSp);
             row.setMinHeight(dp(cover ? BusSpineModel.coverRowHeightDp(fontScale) : 64));
@@ -56,6 +67,24 @@ final class BusSpineLayout extends LinearLayout {
             row.setFocusable(actionable);
             frame.setTextSize(textSizeSp * getResources().getDisplayMetrics().scaledDensity);
             frame.setPalette(success, error, 0xff5c5c5c, ink);
+        }
+    }
+
+    @Override protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        TextView first = null;
+        TextView last = null;
+        float x = getPaddingLeft() + branch.getStrokeWidth() / 2;
+        for (int i = 0; i < stops.size(); i++) {
+            if (stops.get(i).kind != BusSpineModel.Kind.PHONE_MODEL) continue;
+            TextView row = rows.get(i);
+            if (first == null) first = row;
+            last = row;
+            float center = row.getTop() + row.getHeight() / 2f;
+            canvas.drawLine(x, center, row.getLeft(), center, branch);
+        }
+        if (first != null) {
+            canvas.drawLine(x, first.getTop(), x, last.getTop() + last.getHeight() / 2f, branch);
         }
     }
 
