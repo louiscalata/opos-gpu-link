@@ -122,6 +122,7 @@ public final class MainActivity extends Activity {
     private static final int ELAPSED_DISPLAY_SP = 28;
     private static final String TIMING_CARD_KEY = "timing";
     private static final String PREF_UNRESOLVED_ASK = "ask_post_unresolved";
+    private static final String PREF_UNRESOLVED_ASK_AT = "ask_post_unresolved_at";
     private static final String PREF_ASK_BASELINE = "ask_post_baseline";
     /** Static so a rebuilt activity retires a Send still in flight from the one it replaced. */
     private static final SendState.MarkerOwner ASK_MARKER_OWNER = new SendState.MarkerOwner();
@@ -2660,6 +2661,12 @@ public final class MainActivity extends Activity {
             return;
         }
         snapshot = data;
+        if (pendingAsk == null && askRecovery.unknownUncertain()) {
+            long since = getPreferences(MODE_PRIVATE).getLong(PREF_UNRESOLVED_ASK_AT, 0);
+            if (askRecovery.expiredUnknown(System.currentTimeMillis(), since)) {
+                clearAskRecovery();
+            }
+        }
         for (String pane : new String[]{"phone", "gpu", "m1", "m2", "m3", "m4",
                 "g1", "g2", "g3"}) {
             JSONObject work = answerOf(data, pane);
@@ -2769,6 +2776,13 @@ public final class MainActivity extends Activity {
                 pendingAsk.retrying ? AskRecoveryPolicy.AskKind.RETRY
                         : AskRecoveryPolicy.AskKind.SEND,
                 askAnswers(data, pendingAsk.requested), true);
+        if (decision.next == AskRecoveryPolicy.Next.HOLD
+                && askRecovery.expiredWithoutStart(askAnswers(data, pendingAsk.requested), true,
+                        SystemClock.elapsedRealtime(), pendingAsk.startedAtMs,
+                        System.currentTimeMillis(), pendingAsk.submittedAtWallMs)) {
+            clearAskRecovery();
+            return;
+        }
         if (decision.next != AskRecoveryPolicy.Next.BIND) return;
         if (!pendingAsk.bound) {
             String acceptedQuestion = acceptedQuestion(data, pendingAsk);
@@ -2786,18 +2800,23 @@ public final class MainActivity extends Activity {
             if (changed) saveLatestRequest();
         }
         if (decision.complete) {
-            if (retainedUncertainAsk == pendingAsk) {
-                retainedUncertainAsk = null;
-                retainedUncertainToken = retainedUncertainOwner = 0;
-            }
-            pendingAsk = null;
-            if (draftSendToken == pendingAskToken) draftSendToken = 0;
-            pendingAskToken = 0;
-            askRecovery.resolve();
-            ASK_MARKER_OWNER.reset();
-            getPreferences(MODE_PRIVATE).edit()
-                    .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE).apply();
+            clearAskRecovery();
         }
+    }
+
+    private void clearAskRecovery() {
+        if (retainedUncertainAsk == pendingAsk) {
+            retainedUncertainAsk = null;
+            retainedUncertainToken = retainedUncertainOwner = 0;
+        }
+        pendingAsk = null;
+        if (draftSendToken == pendingAskToken) draftSendToken = 0;
+        pendingAskToken = 0;
+        askRecovery.resolve();
+        ASK_MARKER_OWNER.reset();
+        getPreferences(MODE_PRIVATE).edit()
+                .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE)
+                .remove(PREF_UNRESOLVED_ASK_AT).apply();
     }
 
     private static String acceptedQuestion(JSONObject data, PendingAsk submitted) {
@@ -2833,7 +2852,8 @@ public final class MainActivity extends Activity {
         draftSendToken = 0;
         ASK_MARKER_OWNER.reset();
         getPreferences(MODE_PRIVATE).edit()
-                .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE).apply();
+                .putBoolean(PREF_UNRESOLVED_ASK, false).remove(PREF_ASK_BASELINE)
+                .remove(PREF_UNRESOLVED_ASK_AT).apply();
         clearLatestRequest();
         answerStarts.clear();
         answerDurations.clear();
@@ -3118,6 +3138,10 @@ public final class MainActivity extends Activity {
             pendingAsk = null;
             askRecovery.syncUnknownMarker(false);
             return;
+        }
+        if (preferences.getLong(PREF_UNRESOLVED_ASK_AT, 0) <= 0) {
+            preferences.edit().putLong(PREF_UNRESOLVED_ASK_AT,
+                    System.currentTimeMillis()).apply();
         }
         try {
             AskRecoveryRecord record = AskRecoveryRecord.decode(
@@ -5990,6 +6014,7 @@ public final class MainActivity extends Activity {
                                 submitted.startedAtMs, submitted.submittedAtWallMs,
                                 bootCount(), submitted.retrying, packageUpdatedAtMs()).encode();
                         return preferences.edit().putString(PREF_ASK_BASELINE, baseline)
+                                .putLong(PREF_UNRESOLVED_ASK_AT, System.currentTimeMillis())
                                 .putBoolean(PREF_UNRESOLVED_ASK, true).commit();
                     } catch (IOException invalid) {
                         return false;
@@ -5997,7 +6022,7 @@ public final class MainActivity extends Activity {
                 }
                 @Override public void clearUnresolved() {
                     preferences.edit().putBoolean(PREF_UNRESOLVED_ASK, false)
-                            .remove(PREF_ASK_BASELINE).apply();
+                            .remove(PREF_ASK_BASELINE).remove(PREF_UNRESOLVED_ASK_AT).apply();
                 }
             };
             SendState.Decision admission = sendState.admit(marker, prompt.getText().toString());
@@ -6184,7 +6209,7 @@ public final class MainActivity extends Activity {
             }
             if (draftSendToken == token) draftSendToken = 0;
             getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_UNRESOLVED_ASK, false)
-                    .remove(PREF_ASK_BASELINE).apply();
+                    .remove(PREF_ASK_BASELINE).remove(PREF_UNRESOLVED_ASK_AT).apply();
             SEND_LANE.consume(token);
             if (!visible || quitting) return;
             reachable = true;
@@ -6200,7 +6225,7 @@ public final class MainActivity extends Activity {
             if (draftSendToken == token) draftSendToken = 0;
             askRecovery.resolve();
             getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_UNRESOLVED_ASK, false)
-                    .remove(PREF_ASK_BASELINE).apply();
+                    .remove(PREF_ASK_BASELINE).remove(PREF_UNRESOLVED_ASK_AT).apply();
             SEND_LANE.consume(token);
             if (!visible || quitting) return;
             if (outcome.failure instanceof AiClient.NotDispatchedException) {

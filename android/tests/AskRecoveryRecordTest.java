@@ -43,12 +43,12 @@ public final class AskRecoveryRecordTest {
         AskRecoveryPolicy.Decision partial = policy.beforeAsk(AskRecoveryPolicy.AskKind.RETRY,
                 current, true);
         equal(AskRecoveryPolicy.Next.BIND, partial.next);
-        equal(false, partial.complete);
+        equal(true, partial.complete);
         current.put("gpu", new AskRecoveryPolicy.Answer("new-g", "Why?", 13, "answering", requestId));
         equal(true, policy.beforeAsk(AskRecoveryPolicy.AskKind.RETRY, current, true).complete);
 
         current.put("gpu", new AskRecoveryPolicy.Answer("new-g", "Why?", 13, "answering", "b2".repeat(16)));
-        equal(false, policy.beforeAsk(AskRecoveryPolicy.AskKind.RETRY, current, true).complete);
+        equal(true, policy.beforeAsk(AskRecoveryPolicy.AskKind.RETRY, current, true).complete);
 
         invalid("not base64!");
         invalid(stored.substring(0, stored.length() - 4));

@@ -14,6 +14,8 @@ public final class AskRecoveryPolicyTest {
         retryAndOrdinarySendShareTheGate();
         unknownMarkerFollowsCompletion();
         requestIdentityDistinguishesIdenticalQuestions();
+        foldFailureExpiresWithoutSend();
+        stopThenSendDoesNotInheritRecovery();
         System.out.println("AskRecoveryPolicyTest: OK");
     }
 
@@ -47,6 +49,38 @@ public final class AskRecoveryPolicyTest {
         } catch (IllegalArgumentException expected) {
             // Malformed identifiers must not silently fall back to matching by question.
         }
+    }
+
+    private static void foldFailureExpiresWithoutSend() {
+        String requestId = "c3".repeat(16);
+        AskRecoveryPolicy policy = new AskRecoveryPolicy();
+        Map<String, AskRecoveryPolicy.Answer> before = answers("old", "previous", 10, "done");
+        policy.markUncertain(new AskRecoveryPolicy.Attempt("folded draft",
+                Arrays.asList("phone"), before, requestId));
+        Map<String, AskRecoveryPolicy.Answer> fresh = answers("old", "previous", 10, "done");
+        check(!policy.expiredWithoutStart(fresh, false, 30_000, 1_000, 50_000, 30_000));
+        check(!policy.expiredWithoutStart(fresh, true, 20_999, 1_000, 49_999, 30_000));
+        check(policy.expiredWithoutStart(fresh, true, 21_000, 1_000, 50_000, 30_000));
+        check(policy.expiredWithoutStart(fresh, true, 1_000, 0, 50_000, 30_000));
+        policy.resolve();
+        equal(AskRecoveryPolicy.Next.POST, policy.beforeAsk(
+                AskRecoveryPolicy.AskKind.SEND, fresh, true).next);
+    }
+
+    private static void stopThenSendDoesNotInheritRecovery() {
+        String requestId = "d4".repeat(16);
+        AskRecoveryPolicy policy = new AskRecoveryPolicy();
+        policy.markUncertain(new AskRecoveryPolicy.Attempt("first", Arrays.asList("phone"),
+                answers("old", "first", 10, "done"), requestId));
+        Map<String, AskRecoveryPolicy.Answer> accepted = new HashMap<>();
+        accepted.put("phone", new AskRecoveryPolicy.Answer(
+                "new", "first", 11, "answering", requestId));
+        AskRecoveryPolicy.Decision started = policy.beforeAsk(
+                AskRecoveryPolicy.AskKind.SEND, accepted, true);
+        check(started.complete);
+        policy.resolve(); // Stop settles this accepted answer; it does not retain the Send gate.
+        equal(AskRecoveryPolicy.Next.POST, policy.beforeAsk(
+                AskRecoveryPolicy.AskKind.SEND, accepted, true).next);
     }
 
     private static void idlessStartupAndExpiry() {
@@ -169,6 +203,8 @@ public final class AskRecoveryPolicyTest {
         AskRecoveryPolicy replacement = new AskRecoveryPolicy();
         replacement.syncUnknownMarker(true);
         check(replacement.unresolved());
+        check(!replacement.expiredUnknown(19_999, 0));
+        check(replacement.expiredUnknown(21_000, 1_000));
         replacement.syncUnknownMarker(false);
         check(!replacement.unresolved());
 
