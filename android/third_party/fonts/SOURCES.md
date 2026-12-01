@@ -2,7 +2,7 @@
 
 The first font set had two families: Source Serif 4 and Inter. Both are under the SIL Open Font License 1.1 (license text next to this file). They were downloaded 25 Nov 2026, about 1:05 AM PST, from the official upstream GitHub releases; files were copied unmodified except for renaming to Android resource names. A later set below added Newsreader and JetBrains Mono.
 
-| Resource (app/src/main/res/font/) | Upstream file | SHA-256 |
+| Resource (app/src/main/res/font/) | Upstream file | Original SHA-256 |
 | --- | --- | --- |
 | source_serif_display_black.ttf | SourceSerif4Display-Black.ttf | bb82537dd5a4ddf033bc2625a2e1d6ecf7b201ad597bec540b9dcc8be90f0737 |
 | source_serif_subhead_bold.ttf | SourceSerif4Subhead-Bold.ttf | f6565a2362b5878b2a69193f857076ef7bdaa8d7bf51cdcc65231045ff5ba46f |
@@ -14,13 +14,11 @@ The first font set had two families: Source Serif 4 and Inter. Both are under th
 - Source Serif 4, version 4.005R, Adobe. Release asset `source-serif-4.005_Desktop.zip` (SHA-256 549fdb8f9a682bd06944298621404969f6de77c2e422ff3b8244a1dcd6a0c425) from https://github.com/adobe-fonts/source-serif/releases/tag/4.005R. License: `source-serif-4/LICENSE.md` (OFL 1.1, Reserved Font Name "Source").
 - Inter, version 4.1, The Inter Project Authors. Release asset `Inter-4.1.zip` (SHA-256 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e) from https://github.com/rsms/inter/releases/tag/v4.1. License: `inter/LICENSE.txt` (OFL 1.1).
 
-OFL 1.1 allows bundling in an application. The fonts are not sold on their own and are not renamed as fonts (only the resource file names changed). Reserved Font Names are not used for modified versions because no font was modified.
-
 ## Added 25 November 2026, typography options v2
 
 Additional official OFL cuts, copied unmodified except for Android resource file names. These were added as typography options: Source Serif 4 Text for body, a Semibold subhead, Newsreader's 16pt/72pt optical sizes, Inter Regular, and JetBrains Mono for tabular status and tok/s.
 
-| Resource (app/src/main/res/font/) | Upstream file | SHA-256 |
+| Resource (app/src/main/res/font/) | Upstream file | Original SHA-256 |
 | --- | --- | --- |
 | source_serif_text_regular.ttf | SourceSerif4-Regular.ttf | e5a4ee6a3d87bb9024796be390c6771e2a0eb1883dae25effaf57ca01668e24b |
 | source_serif_text_semibold.ttf | SourceSerif4-Semibold.ttf | 36db62940cb5728b12b1802476dc7fcf4c6c519a7bdd476ba23a4e555fc4655f |
@@ -37,4 +35,21 @@ Additional official OFL cuts, copied unmodified except for Android resource file
 - JetBrains Mono, version 2.304, The JetBrains Mono Project Authors. Release asset `JetBrainsMono-2.304.zip` (SHA-256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf) from https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304. License: `jetbrains-mono/OFL.txt` (OFL 1.1).
 - Newsreader, Production Type / The Newsreader Project Authors. Static optical-size TTFs from https://github.com/productiontype/Newsreader (`fonts/static/ttf/`, master as fetched 25 Nov 2026). License: `newsreader/OFL.txt` (OFL 1.1, Copyright 2020 The Newsreader Project Authors). 16pt cuts for body, 72pt Semibold for card headers.
 
-All of the above remain under OFL 1.1. They are bundled, not sold, and not renamed as fonts.
+## Android subsets
+
+The APK ships subsets of these 15 originals under OFL 1.1. The modified
+Source Serif faces use the family name OPOS Serif to honor Adobe’s reserved
+font name. The JetBrains Mono subset includes a half-filled circle derived
+from its open circle.
+
+From the repository root, install the pinned FontTools release and regenerate
+the resources from the original font blobs in Git history.
+
+```sh
+python3 -m pip install --user fonttools==4.69.1
+python3 android/scripts/subset-fonts.py
+```
+
+On a shallow checkout, fetch the original source revision or pass
+`--source-dir` with the original TTFs named as Android resources. The table
+hashes identify the expected inputs.
