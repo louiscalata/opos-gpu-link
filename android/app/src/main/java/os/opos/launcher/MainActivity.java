@@ -1852,12 +1852,6 @@ public final class MainActivity extends Activity {
         parent.addView(busSpine, parent.indexOfChild(ledger) + 1, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         displayLayoutSlot = new DisplayLayoutSlot(layoutPreference, ledger, busSpine);
-        if (coverMode) {
-            resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
-                    oldLeft, oldTop, oldRight, oldBottom) -> {
-                if (bottom - top != oldBottom - oldTop) view.post(this::refreshBusSpine);
-            });
-        }
         refreshBusSpine();
     }
 
@@ -1879,12 +1873,14 @@ public final class MainActivity extends Activity {
         BusSpineModel.Stop mac = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
                 deviceComputerName.getText().toString(), getString(R.string.answer_waiting),
                 "—", 0, "", false, FrameStatePolicy.State.QUEUED);
+        List<BusSpineModel.Stop> computers = new ArrayList<>();
         for (NewspaperSummary.Lane lane : lanes) {
-            if (PaneKeys.pc(lane.pane)) {
-                mac = BusSpineModel.fromLane(BusSpineModel.Kind.MAC_MODEL, lane);
-                break;
-            }
+            if (!PaneKeys.pc(lane.pane)) continue;
+            if (coverMode && !lane.included) continue;
+            computers.add(BusSpineModel.fromLane(BusSpineModel.Kind.MAC_MODEL, lane));
+            if (!coverMode) break;
         }
+        if (!computers.isEmpty()) mac = computers.get(0);
         List<BusSpineModel.Stop> phones = BusSpineModel.phoneStops(lanes, coverMode);
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
@@ -1896,6 +1892,10 @@ public final class MainActivity extends Activity {
         float fontScale = getResources().getConfiguration().fontScale;
         List<BusSpineModel.Stop> stops = BusSpineModel.full(mac,
                 devicePhoneName.getText().toString(), phones, connected, code, pending != null, false);
+        if (computers.size() > 1) {
+            stops = new ArrayList<>(stops);
+            stops.addAll(1, computers.subList(1, computers.size()));
+        }
         busSpine.setStops(stops, themeColor(R.color.newspaper_ink), themeColor(R.color.newspaper_paper),
                 themeColor(R.color.newspaper_ok), themeColor(R.color.newspaper_error),
                 fontScale, typography.bodySp(), typography.labelSp());

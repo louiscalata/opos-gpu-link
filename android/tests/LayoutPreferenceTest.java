@@ -84,7 +84,15 @@ public final class LayoutPreferenceTest {
         eq(View.VISIBLE, frontPage.getVisibility());
         eq(View.GONE, bus.getVisibility());
         eq(true, busChoice.performClick());
-        eq(true, new DisplayLayoutSlot(preference, frontPage, bus).showsBus());
+        DisplayLayoutSlot coverSlot = new DisplayLayoutSlot(preference, frontPage, bus);
+        eq(true, coverSlot.showsBus());
+        coverSlot.setVisible(false);
+        eq(false, coverSlot.showsBus());
+        eq(View.GONE, bus.getVisibility());
+        eq(View.GONE, frontPage.getVisibility());
+        coverSlot.setVisible(true);
+        eq(true, coverSlot.showsBus());
+        eq(View.VISIBLE, bus.getVisibility());
         eq(macRow, bus.getChildAt(0));
         eq(composer, page.getChildAt(2));
         eq("Unsent draft", composer.getText());
