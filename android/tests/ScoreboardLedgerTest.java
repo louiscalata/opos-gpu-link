@@ -44,11 +44,15 @@ public final class ScoreboardLedgerTest {
         equal(0, expanded.hiddenCount);
         ScoreboardLedger.DisplayRows large = ScoreboardLedger.display(rows, false, 1.5f, false);
         equal(6, large.rows.size());
-        check(!large.showWords);
+        equal(ScoreboardLedger.RowLayout.STACKED,
+                ScoreboardLedger.rowLayout(large, 300, 120, 30, 30, 8));
+        equal(ScoreboardLedger.RowLayout.STACKED,
+                ScoreboardLedger.rowLayout(ScoreboardLedger.display(rows, false, 1f, false),
+                        150, 120, 30, 30, 8));
         ScoreboardLedger.DisplayRows largeCover = ScoreboardLedger.display(rows, true, 1.5f, false);
         equal(3, largeCover.rows.size());
         equal("All 6", largeCover.allLabel());
-        check(!largeCover.showWords);
+        check(largeCover.showWords);
         ScoreboardLedger.DisplayRows fitted = ScoreboardLedger.display(rows, true, 1.5f,
                 false, 2);
         equal(2, fitted.rows.size());
@@ -60,7 +64,11 @@ public final class ScoreboardLedgerTest {
         equal(ScoreboardLedger.State.DONE, coverLedger.rows.get(0).state);
         check(coverLedger.showWords);
         equal("", coverLedger.footer);
-        check(!ScoreboardLedger.cover(rows, 1.5f).showWords);
+        equal(ScoreboardLedger.RowLayout.INLINE,
+                ScoreboardLedger.rowLayout(coverLedger, 220, 120, 30, 30, 8));
+        equal(ScoreboardLedger.RowLayout.TIME_ONLY,
+                ScoreboardLedger.rowLayout(ScoreboardLedger.cover(rows, 1.5f),
+                        150, 120, 30, 30, 8));
         equal("All 6", fitted.allLabel());
         ScoreboardLedger.DisplayRows threeRows = ScoreboardLedger.display(rows, true, 1f,
                 false, 3);

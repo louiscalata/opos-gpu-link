@@ -2114,7 +2114,7 @@ public final class MainActivity extends Activity {
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
         frontScoreboardRows = rows;
         float fontScale = getResources().getConfiguration().fontScale;
-        boolean compact = (coverMode || fontScale >= 1.5f) && !scoreboardExpanded;
+        boolean compact = coverMode && !scoreboardExpanded;
         if (frontScoreboard != null) {
             frontScoreboard.setRows(coverMode ? ScoreboardLedger.cover(rows, fontScale)
                     : ScoreboardLedger.display(rows, compact, fontScale, scoreboardExpanded));

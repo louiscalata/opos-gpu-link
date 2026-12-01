@@ -55,17 +55,17 @@ final class ScoreboardLedger {
         final List<Row> rows;
         final boolean compact;
         final boolean showWords;
-        final boolean showColumnHeadings;
+        final boolean stackMetrics;
         final int hiddenCount;
         final String footer;
 
         private DisplayRows(List<Row> rows, boolean compact, boolean showWords,
-                            boolean showColumnHeadings,
+                            boolean stackMetrics,
                             int hiddenCount, String footer) {
             this.rows = Collections.unmodifiableList(rows);
             this.compact = compact;
             this.showWords = showWords;
-            this.showColumnHeadings = showColumnHeadings;
+            this.stackMetrics = stackMetrics;
             this.hiddenCount = hiddenCount;
             this.footer = footer;
         }
@@ -105,18 +105,27 @@ final class ScoreboardLedger {
         List<Row> all = rows == null ? Collections.emptyList() : rows;
         boolean compact = cover && !expanded;
         boolean showAll = compact && all.size() > 3;
-        boolean showWords = fontScale < 1.5f;
-        boolean showHeadings = showWords && !cover;
+        boolean showWords = true;
+        boolean stackMetrics = !cover && fontScale >= 1.5f;
         int count = Math.min(all.size(), compact ? Math.min(3, all.size()) : all.size());
         count = Math.min(count, Math.max(0, maxRows));
         List<Row> visible = new ArrayList<>(all.subList(0, count));
-        return new DisplayRows(visible, compact, showWords, showHeadings,
+        return new DisplayRows(visible, compact, showWords, stackMetrics,
                 compact && all.size() > count ? all.size() - count : 0, footer(all));
     }
 
     static DisplayRows cover(List<Row> rows, float fontScale) {
         List<Row> all = rows == null ? Collections.emptyList() : rows;
-        return new DisplayRows(new ArrayList<>(all), true, fontScale < 1.5f, false, 0, "");
+        return new DisplayRows(new ArrayList<>(all), true, true, false, 0, "");
+    }
+
+    enum RowLayout { INLINE, TIME_ONLY, STACKED }
+
+    static RowLayout rowLayout(DisplayRows display, float width, float name,
+                               float time, float words, float gap) {
+        boolean fits = name + time + words + 2 * gap <= width;
+        if (display.compact) return fits ? RowLayout.INLINE : RowLayout.TIME_ONLY;
+        return display.stackMetrics || !fits ? RowLayout.STACKED : RowLayout.INLINE;
     }
 
     static String footer(List<Row> rows) {
