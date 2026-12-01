@@ -286,7 +286,7 @@ class MlxBackend(ModelBackend):
             listing = json.loads(data)
         except (ValueError, RecursionError):
             return None
-        if isinstance(listing, dict) and isinstance(listing.get("data"), list):
+        if isinstance(listing, dict) and isinstance(listing.get("data"), list) and listing["data"]:
             return listing["data"]
         return None
 
