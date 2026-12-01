@@ -47,11 +47,13 @@ final class ScoreboardLedger {
 
     static final class DisplayRows {
         final List<Row> rows;
-        final String footer;
+        final Row fastest;
+        final Row longest;
 
-        private DisplayRows(List<Row> rows, String footer) {
+        private DisplayRows(List<Row> rows, Row fastest, Row longest) {
             this.rows = Collections.unmodifiableList(new ArrayList<>(rows));
-            this.footer = footer;
+            this.fastest = fastest;
+            this.longest = longest;
         }
 
         String jumpTarget(int index) {
@@ -80,27 +82,15 @@ final class ScoreboardLedger {
     }
 
     static DisplayRows display(List<Row> rows, boolean cover) {
-        return new DisplayRows(rows, cover ? "" : footer(rows));
-    }
-
-    static String footer(List<Row> rows) {
         Row fastest = null;
         Row longest = null;
-        if (rows != null) for (Row row : rows) {
-            if (row.state == State.DONE && row.elapsedMs != null
+        if (!cover) for (Row row : rows) {
+            if (row.state != State.DONE) continue;
+            if (row.elapsedMs != null
                     && (fastest == null || row.elapsedMs < fastest.elapsedMs)) fastest = row;
             if (longest == null || row.words > longest.words) longest = row;
         }
-        if (fastest == null && longest == null) return "";
-        StringBuilder footer = new StringBuilder();
-        if (fastest != null) footer.append("Fastest ").append(fastest.model).append(' ')
-                .append(fastest.elapsedText());
-        if (longest != null) {
-            if (footer.length() > 0) footer.append(" · ");
-            footer.append("Longest ").append(longest.model).append(' ')
-                    .append(longest.words).append('w');
-        }
-        return footer.toString();
+        return new DisplayRows(rows, fastest, longest);
     }
 
     static boolean phoneLaneQueued(List<Row> rows) {

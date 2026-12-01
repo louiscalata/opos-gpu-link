@@ -26,8 +26,6 @@ public final class ScoreboardLedgerTest {
         equal("phone", rows.get(2).where);
         equal("Nemotron 3.5 Bolt, MacBook, done, 0.6 seconds, 20 words",
                 rows.get(0).accessibilityLabel);
-        equal("Fastest Nemotron 3.5 Bolt 0.6s · Longest AceInstruct 1.5B 247w",
-                ScoreboardLedger.footer(rows));
         check(ScoreboardLedger.phoneLaneQueued(rows));
         check(!ScoreboardLedger.phoneLaneQueued(ScoreboardLedger.rows(Arrays.asList(
                 lane("Phone", "Done", 10L, 2, "phone"),
@@ -37,8 +35,13 @@ public final class ScoreboardLedgerTest {
         equal(rows, cover.rows);
         equal("0.6s", cover.rows.get(0).elapsedText());
         equal("—", cover.rows.get(5).elapsedText());
-        equal("", cover.footer);
+        check(cover.fastest == null && cover.longest == null);
         ScoreboardLedger.DisplayRows inner = ScoreboardLedger.display(rows, false);
+        equal("Nemotron 3.5 Bolt", inner.fastest.model);
+        equal("Qwen", inner.longest.model);
+        ScoreboardLedger.DisplayRows pending = ScoreboardLedger.display(
+                Arrays.asList(rows.get(2), rows.get(3)), false);
+        check(pending.fastest == null && pending.longest == null);
         List<String> expectedTargets = Arrays.asList("gpu", "m2", "phone", "m1", "m3", "g1");
         equal(expectedTargets.size(), inner.rows.size());
         for (int i = 0; i < expectedTargets.size(); i++) {

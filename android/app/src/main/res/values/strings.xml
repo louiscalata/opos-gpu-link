@@ -332,6 +332,8 @@
     <string name="cover_answer_tab">Answers</string>
     <string name="cover_models_tab">Models</string>
     <string name="cover_all_model_lanes">All model lanes</string>
+    <string name="ledger_fastest_block">FASTEST\n%1$s · %2$s</string>
+    <string name="ledger_longest_block">LONGEST\n%1$s · %2$s</string>
     <string name="scoreboard_title">Scoreboard</string>
     <string name="scoreboard_phone_queue">Phone queue · one model at a time</string>
 </resources>

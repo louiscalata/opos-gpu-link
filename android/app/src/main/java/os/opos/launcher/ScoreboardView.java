@@ -38,6 +38,10 @@ final class ScoreboardView extends ViewGroup {
     private StaticLayout[] names = new StaticLayout[0];
     private StaticLayout[] details = new StaticLayout[0];
     private StaticLayout waitingLayout;
+    private StaticLayout fastestLayout;
+    private StaticLayout longestLayout;
+    private int summaryWidth;
+    private int summaryHeight;
     private boolean phoneLaneQueued;
     private final String phoneQueueLabel;
     private java.util.function.Predicate<String> retriedLane = pane -> false;
@@ -112,7 +116,6 @@ final class ScoreboardView extends ViewGroup {
         textSizePx = 12f * scaled;
         rowHeightPx = Math.max(48f * density, textSizePx * 2.4f);
         int rows = displayRows == null ? 0 : displayRows.rows.size();
-        boolean footer = displayRows != null && !displayRows.footer.isEmpty();
         boolean waitingLine = phoneLaneQueued && rows > 0;
         float width = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
         float gap = 8f * density;
@@ -142,7 +145,8 @@ final class ScoreboardView extends ViewGroup {
                     Math.round(top + rowHeights[i]) - Math.round(top), MeasureSpec.EXACTLY));
             top += rowHeights[i];
         }
-        float height = top + getPaddingBottom() + (footer ? rowHeightPx : 0)
+        measureSummary(width, gap);
+        float height = top + getPaddingBottom() + summaryHeight
                 + (waitingLayout == null ? 0 : waitingLayout.getHeight() + 2 * gap);
         setMeasuredDimension(resolveSize(getSuggestedMinimumWidth(), widthMeasureSpec),
                 resolveSize((int) Math.ceil(height), heightMeasureSpec));
@@ -160,15 +164,9 @@ final class ScoreboardView extends ViewGroup {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (displayRows == null) return;
-        paint.setTypeface(serif);
-        paint.setTextSize(textSizePx);
-        paint.setColor(ink);
-        paint.setFontFeatureSettings("tnum");
         float density = getResources().getDisplayMetrics().density;
         float left = getPaddingLeft();
         float right = getWidth() - getPaddingRight();
-        float baseline = getPaddingTop() + (rowHeightPx - (paint.descent() - paint.ascent())) / 2f
-                - paint.ascent();
         float footerTop = getPaddingTop();
         for (int i = 0; i < rowTops.length; i++) {
             ScoreboardLedger.Row row = displayRows.rows.get(i);
@@ -182,16 +180,40 @@ final class ScoreboardView extends ViewGroup {
             drawTextLayout(canvas, details[i], start, textTop + names[i].getHeight(), color);
             footerTop = top + height;
         }
-        float y = footerTop + baseline - getPaddingTop();
-        if (!displayRows.footer.isEmpty()) {
-            paint.setColor(ink);
-            canvas.drawText(ellipsize(displayRows.footer, right - left), left, y, paint);
-            drawRule(canvas, left, right, footerTop + rowHeightPx, density);
-        }
+        float gap = 8f * density;
+        if (fastestLayout != null) drawSummary(canvas, fastestLayout, left, footerTop, gap);
+        if (longestLayout != null) drawSummary(canvas, longestLayout,
+                fastestLayout == null ? left : left + summaryWidth + gap, footerTop, gap);
         if (waitingLayout != null) {
-            float waitingTop = footerTop + (displayRows.footer.isEmpty() ? 0 : rowHeightPx);
-            drawTextLayout(canvas, waitingLayout, left, waitingTop + 8f * density, ink);
+            drawTextLayout(canvas, waitingLayout, left, footerTop + summaryHeight + gap, ink);
         }
+    }
+
+    private void measureSummary(float width, float gap) {
+        ScoreboardLedger.Row fastest = displayRows == null ? null : displayRows.fastest;
+        ScoreboardLedger.Row longest = displayRows == null ? null : displayRows.longest;
+        summaryWidth = (int) (fastest != null && longest != null ? (width - gap) / 2 : width);
+        int textWidth = Math.max(1, (int) (summaryWidth - 2 * gap));
+        fastestLayout = fastest == null ? null : textLayout(getContext().getString(
+                R.string.ledger_fastest_block, fastest.model, fastest.elapsedText()),
+                serif, textSizePx, textWidth);
+        String words = longest == null ? "" : getResources().getQuantityString(
+                R.plurals.answer_comparison_words, longest.words, longest.words);
+        longestLayout = longest == null ? null : textLayout(getContext().getString(
+                R.string.ledger_longest_block, longest.model, words), serif, textSizePx, textWidth);
+        int fastestHeight = fastestLayout == null ? 0 : fastestLayout.getHeight();
+        int longestHeight = longestLayout == null ? 0 : longestLayout.getHeight();
+        int textHeight = Math.max(fastestHeight, longestHeight);
+        summaryHeight = textHeight == 0 ? 0 : (int) Math.ceil(textHeight + 3 * gap);
+    }
+
+    private void drawSummary(Canvas canvas, StaticLayout text, float x, float top, float gap) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(ink);
+        paint.setStrokeWidth(1f);
+        canvas.drawRect(x + .5f, top + gap + .5f, x + summaryWidth - .5f,
+                top + summaryHeight - .5f, paint);
+        drawTextLayout(canvas, text, x + gap, top + 2 * gap, ink);
     }
 
     private static StaticLayout textLayout(CharSequence text, Typeface face, float size, int width) {
@@ -251,18 +273,4 @@ final class ScoreboardView extends ViewGroup {
         super.onDetachedFromWindow();
     }
 
-    private void drawRule(Canvas canvas, float left, float right, float y, float density) {
-        paint.setColor(ink);
-        paint.setStrokeWidth(Math.max(1f, density));
-        canvas.drawLine(left, y, right, y, paint);
-    }
-
-    private String ellipsize(String value, float maxWidth) {
-        if (paint.measureText(value) <= maxWidth) return value;
-        String shortened = value;
-        while (!shortened.isEmpty() && paint.measureText(shortened + "…") > maxWidth) {
-            shortened = shortened.substring(0, shortened.length() - 1);
-        }
-        return shortened + "…";
-    }
 }
