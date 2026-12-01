@@ -40,8 +40,8 @@ final class BusSpineModel {
         }
 
         String contentDescription() {
-            String spokenState = frameState.accessibilityState.isEmpty()
-                    ? state : frameState.accessibilityState;
+            FrameStatePolicy.Frame frame = FrameStatePolicy.resolve(frameState, false, false, 0, 0);
+            String spokenState = frame.accessibilityState.isEmpty() ? state : frame.accessibilityState;
             return model + ", " + spokenState + ", " + time + ", " + words + " words";
         }
     }
