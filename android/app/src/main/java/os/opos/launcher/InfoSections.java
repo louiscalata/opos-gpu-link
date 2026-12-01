@@ -32,17 +32,17 @@ final class InfoSections {
 
     static final class Copy {
         final String computer, models, display, name, id, status, pairing, pairingSetup;
-        final String theme, answerProgress, keepScreenOn, screenTimeout, coverLayout;
+        final String appVersion, pairAgain, forget, textSize, theme, layout;
 
         Copy(String computer, String models, String display, String name, String id,
-             String status, String pairing, String pairingSetup, String theme,
-             String answerProgress, String keepScreenOn, String screenTimeout,
-             String coverLayout) {
+             String status, String pairing, String pairingSetup, String appVersion,
+             String pairAgain, String forget, String textSize, String theme, String layout) {
             this.computer = computer; this.models = models; this.display = display;
             this.name = name; this.id = id; this.status = status; this.pairing = pairing;
-            this.pairingSetup = pairingSetup; this.theme = theme;
-            this.answerProgress = answerProgress; this.keepScreenOn = keepScreenOn;
-            this.screenTimeout = screenTimeout; this.coverLayout = coverLayout;
+            this.pairingSetup = pairingSetup; this.appVersion = appVersion;
+            this.pairAgain = pairAgain; this.forget = forget; this.textSize = textSize;
+            this.theme = theme;
+            this.layout = layout;
         }
     }
 
@@ -50,23 +50,21 @@ final class InfoSections {
 
     static List<Section> build(String computerName, String computerId, String computerStatus,
                                 String pairingStatus, String pairingControls, boolean controlsError,
-                                String[] modelNames, String[] modelReadiness,
-                                String theme, String answerProgress, String keepScreenOn,
-                                String screenTimeout, String coverLayout, String forgetLabel) {
+                                String[] modelNames, String[] modelReadiness, String appVersion,
+                                String textSize, String theme, String layoutValue, String pairAgainLabel,
+                                String forgetLabel) {
         return build(computerName, computerId, computerStatus, pairingStatus, pairingControls,
-                controlsError, modelNames, modelReadiness, theme, answerProgress, keepScreenOn,
-                screenTimeout, coverLayout, forgetLabel, new Copy("This MacBook", "Models",
-                        "Display", "Name", "ID", "Status", "Pairing", "Pairing setup",
-                        "Theme", "Answer progress", "Keep screen on", "Screen timeout",
-                        "Cover layout"));
+                controlsError, modelNames, modelReadiness, appVersion, textSize, theme, layoutValue,
+                pairAgainLabel, forgetLabel, new Copy("This MacBook", "Models", "Display",
+                        "Name", "ID", "Status", "Pairing", "Pairing setup", "App version",
+                        "Pair again", "Forget", "Text size", "Theme", "Layout"));
     }
 
     static List<Section> build(String computerName, String computerId, String computerStatus,
                                 String pairingStatus, String pairingControls, boolean controlsError,
-                                String[] modelNames, String[] modelReadiness,
-                                String theme, String answerProgress, String keepScreenOn,
-                                String screenTimeout, String coverLayout, String forgetLabel,
-                                Copy copy) {
+                                String[] modelNames, String[] modelReadiness, String appVersion,
+                                String textSize, String theme, String layoutValue, String pairAgainLabel,
+                                String forgetLabel, Copy copy) {
         List<Row> computer = new ArrayList<>();
         computer.add(new Row(copy.name, computerName, false, false));
         if (!clean(computerId).isEmpty()) computer.add(new Row(copy.id, computerId, true, false));
@@ -75,7 +73,9 @@ final class InfoSections {
         if (controlsError && !clean(pairingControls).isEmpty()) {
             computer.add(new Row(copy.pairingSetup, pairingControls, false, false));
         }
-        computer.add(new Row("", forgetLabel, false, true));
+        computer.add(new Row(copy.appVersion, appVersion, false, false));
+        computer.add(new Row(copy.pairAgain, pairAgainLabel, false, true));
+        computer.add(new Row(copy.forget, forgetLabel, false, true));
 
         List<Row> models = new ArrayList<>();
         int count = Math.max(modelNames == null ? 0 : modelNames.length,
@@ -88,11 +88,9 @@ final class InfoSections {
         }
 
         List<Row> display = new ArrayList<>();
+        display.add(new Row(copy.textSize, textSize, false, false));
         display.add(new Row(copy.theme, theme, false, false));
-        display.add(new Row(copy.answerProgress, answerProgress, false, false));
-        display.add(new Row(copy.keepScreenOn, keepScreenOn, false, false));
-        display.add(new Row(copy.screenTimeout, screenTimeout, false, false));
-        display.add(new Row(copy.coverLayout, coverLayout, false, false));
+        display.add(new Row(copy.layout, layoutValue, false, false));
 
         List<Section> result = new ArrayList<>();
         result.add(new Section(copy.computer, computer));

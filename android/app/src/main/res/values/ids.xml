@@ -33,4 +33,8 @@
     <item name="notes_page_back" type="id" />
     <item name="notes_undo_delete" type="id" />
     <item name="info_theme_value" type="id" />
+    <item name="info_pair_again" type="id" />
+    <item name="info_bus_layout_note" type="id" />
+    <item name="lane_frame_state" type="id" />
+    <item name="lane_frame_phase" type="id" />
 </resources>

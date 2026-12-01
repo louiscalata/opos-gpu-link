@@ -5,19 +5,26 @@ final class InfoSectionsTest {
         java.util.List<InfoSections.Section> sections = InfoSections.build(
                 "M5 Pro MacBook Pro", "ab12cd", "Connected", "Saved for this computer",
                 "Ready", false, new String[]{"Bolt", "Ace"},
-                new String[]{"Ready to ask", "Not ready"}, "Dark", "Answer progress",
-                "On", "10 minutes", "Automatic", "Forget this MacBook");
+                new String[]{"Ready to ask", "Not ready"}, "1.0", "System font scale: 100%",
+                "Dark", "Layout",
+                "Pair again", "Forget this MacBook");
         equal(3, sections.size());
         equal("This MacBook", sections.get(0).title);
         equal("Models", sections.get(1).title);
         equal("Display", sections.get(2).title);
         equal("ab12cd", sections.get(0).rows.get(1).value);
         check(sections.get(0).rows.get(1).mono);
-        check(sections.get(0).rows.stream().noneMatch(row -> "Ready".equals(row.value)));
-        equal("Forget this MacBook", sections.get(0).rows.get(4).value);
+        equal("1.0", sections.get(0).rows.get(4).value);
+        equal("Pair again", sections.get(0).rows.get(5).value);
+        equal("Forget this MacBook", sections.get(0).rows.get(6).value);
+        check(sections.get(0).rows.get(5).action);
+        check(sections.get(0).rows.get(6).action);
         equal("Not ready", sections.get(1).rows.get(1).value);
-        equal("Answer progress", sections.get(2).rows.get(1).value);
-        check(sections.get(2).rows.stream().noneMatch(row -> "Connection view".equals(row.label)));
+        equal("Text size", sections.get(2).rows.get(0).label);
+        equal("Theme", sections.get(2).rows.get(1).label);
+        equal("Layout", sections.get(2).rows.get(2).label);
+        check(sections.get(2).rows.stream().noneMatch(row ->
+                "Answer progress".equals(row.label) || "Connection view".equals(row.label)));
         try {
             sections.clear();
             throw new AssertionError("sections must be immutable");
