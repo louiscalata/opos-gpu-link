@@ -955,7 +955,8 @@ public final class MainActivity extends Activity {
         int available = screen.getHeight() - insetTop - insetBottom;
         int oneLineStatus = coverTextHeight(status, 1);
         int statusExtra = Math.max(0, coverTextHeight(status, 2) - oneLineStatus);
-        int heatHeight = HeatMeter.known(heatStatus) ? coverTextHeight(heatMeter, 1) : 0;
+        int heatHeight = frontPageEnabled ? 0
+                : HeatMeter.known(heatStatus) ? coverTextHeight(heatMeter, 1) : 0;
         essential += oneLineStatus;
         boolean retryVisible = false;
         int retryHeight = dp(CoverScreenPolicy.COVER_RETRY_MIN_DP);
@@ -1003,7 +1004,7 @@ public final class MainActivity extends Activity {
                 chromeAvailable, essential + (retryVisible ? laneMin : 0), statusExtra, heatHeight);
         status.setVisibility(View.VISIBLE);
         if (status.getMaxLines() != chrome.statusLines) status.setMaxLines(chrome.statusLines);
-        heatMeter.setVisibility(chrome.heat ? View.VISIBLE : View.GONE);
+        heatMeter.setVisibility(!frontPageEnabled && chrome.heat ? View.VISIBLE : View.GONE);
         if (pendingCoverRetryReveal != null) resultsScroll.post(this::revealCoverRetry);
     }
 
@@ -1499,7 +1500,7 @@ public final class MainActivity extends Activity {
         heatMeter.setPadding(dp(8), dp(4), dp(8), dp(4));
         heatMeter.setVisibility(View.GONE);
         setupLinkBanner();
-        // Keep the heat reading on its own line: it must never steal the title's width.
+        // The redesigned masthead carries heat alongside the phone status.
         LinearLayout root = (LinearLayout) screen;
         LinearLayout.LayoutParams heatParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -1798,9 +1799,8 @@ public final class MainActivity extends Activity {
         frontDateline.setId(R.id.front_dateline);
         question.setId(R.id.front_question);
         typography.dateline(frontDateline);
-        frontDateline.setText(java.time.format.DateTimeFormatter
-                .ofPattern("EEE d MMM yyyy", Locale.US).format(LocalDate.now())
-                + " · Phone + computer GPU");
+        frontDateline.setText(Dateline.format(LocalDate.now()));
+        pcLabelled(frontDateline, Dateline.format(LocalDate.now(), ComputerWords.PC));
         header.addView(frontDateline, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         frontDateline.setVisibility(coverMode ? View.GONE : View.VISIBLE);
@@ -1838,11 +1838,18 @@ public final class MainActivity extends Activity {
         if (frontMasthead == null) {
             frontMasthead = new OneLineMasthead(this, status.getText().toString(), phone,
                     temperature, palette, getResources().getConfiguration().fontScale);
+            frontMasthead.setBackgroundColor(Color.TRANSPARENT);
+            frontMasthead.setForeground(new ColorDrawable(Color.TRANSPARENT));
             frontMasthead.setId(R.id.title);
             frontMasthead.setFocusable(true);
             frontMasthead.setClickable(true);
             frontMasthead.setAccessibilityDelegate(mastheadButtonRole());
             frontMasthead.setOnClickListener(view -> toggleMenu());
+            android.util.TypedValue selectable = new android.util.TypedValue();
+            if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground,
+                    selectable, true)) {
+                frontMasthead.setForeground(getDrawable(selectable.resourceId));
+            }
             header.addView(frontMasthead, 0, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         } else {
@@ -1913,9 +1920,9 @@ public final class MainActivity extends Activity {
                     line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             article.heading.setText(styled);
             article.heading.setContentDescription(row.accessibilityLabel);
-            article.heading.setSingleLine(true);
-            article.heading.setMaxLines(1);
-            article.heading.setEllipsize(TextUtils.TruncateAt.END);
+            article.heading.setSingleLine(false);
+            article.heading.setMaxLines(Integer.MAX_VALUE);
+            article.heading.setEllipsize(null);
             typography.body(article.heading, typography.bodySp());
             article.kicker.setVisibility(View.GONE);
             article.byline.setVisibility(View.GONE);
@@ -8907,7 +8914,7 @@ public final class MainActivity extends Activity {
                 modelNames.toArray(new String[0]), modelReadiness.toArray(new String[0]),
                 getString(UiSettings.themeCaption(uiSettings.themePreference())),
                 getString(R.string.info_answer_progress_value), getString(R.string.info_keep_screen_on),
-                timeoutText, getString(R.string.info_cover_layout), getString(R.string.forget_pc),
+                timeoutText, getString(R.string.info_cover_layout), pcWords(R.string.forget_pc),
                 new InfoSections.Copy(getString(R.string.info_section_computer),
                         getString(R.string.info_section_models), getString(R.string.info_section_display),
                         getString(R.string.info_field_name), getString(R.string.info_field_id),
