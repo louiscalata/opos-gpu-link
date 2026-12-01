@@ -749,6 +749,46 @@ class PhoneLaneTests(Base):
         self.assertEqual(self.answers.get(ident)["error"], "no_model")
         self.assertFalse(api.snapshot()["phone"]["ready"])
 
+    def test_phone_readiness_tracks_server_loss_and_recovery(self):
+        llama = FakeLlama()
+        api = self.api(link_api.PhoneModel(llama.url, "tiny.gguf"))
+        self.assertTrue(api.snapshot()["phone"]["ready"])
+        llama.close()
+        time.sleep(link_api.PHONE_PROBE_INTERVAL)
+        self.assertFalse(api.snapshot()["phone"]["ready"])
+
+    def test_phone_readiness_recovers_after_server_restart(self):
+        llama = FakeLlama()
+        api = self.api(link_api.PhoneModel(llama.url, "tiny.gguf"))
+        self.assertTrue(api.snapshot()["phone"]["ready"])
+        llama.close()
+        time.sleep(link_api.PHONE_PROBE_INTERVAL)
+        self.assertFalse(api.snapshot()["phone"]["ready"])
+        # A new server on a fresh port proves probe failures do not poison later starts.
+        restarted = FakeLlama()
+        api.phone = link_api.PhoneModel(restarted.url, "tiny.gguf")
+        self.addCleanup(restarted.close)
+        self.assertTrue(api.snapshot()["phone"]["ready"])
+
+    def test_stalled_phone_stream_fails_within_read_timeout(self):
+        llama = FakeLlama(hold=threading.Event())
+        api = self.api(link_api.PhoneModel(llama.url, "tiny.gguf"))
+        phone = api.phone
+        original = phone.stream
+
+        def short_timeout(*args, **kwargs):
+            kwargs["timeout"] = 0.2
+            return original(*args, **kwargs)
+
+        phone.stream = short_timeout
+        _, data = api.post({"action": "ask", "question": "Hi", "panes": ["phone"]})
+        ident = data["phone"]["answer"]["id"]
+        job = api.workers[ident]
+        job.thread.join(3)
+        self.assertFalse(job.thread.is_alive())
+        self.assertEqual(self.answers.get(ident)["state"], "failed")
+        self.assertEqual(self.answers.get(ident)["error"], "stream_error")
+
 
 class HttpTests(Base):
     """Drive the server exactly as AiClient.java does."""
