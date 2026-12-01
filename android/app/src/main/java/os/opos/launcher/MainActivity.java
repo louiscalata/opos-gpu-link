@@ -262,6 +262,7 @@ public final class MainActivity extends Activity {
     private FrameLayout notesPageRoot;
     private boolean notesPageEditor;
     private boolean emptyNoteCleanupComplete;
+    private Object notesBackCallback;
     private final NoteUndoQueue<NotebookStore.Note> noteUndoQueue = new NoteUndoQueue<>();
     private TextView noteUndoBar;
     private final Runnable commitNoteDelete = this::commitPendingNoteDelete;
@@ -9696,6 +9697,7 @@ public final class MainActivity extends Activity {
                 new FrameLayout.LayoutParams(-1, -1));
         notesPageRoot.bringToFront();
         notesPageEditor = false;
+        registerNotesBack();
         setNoteEditorVisible(false);
         applyPageAccessibility();
     }
@@ -9750,6 +9752,7 @@ public final class MainActivity extends Activity {
         ViewGroup host = notesOverlayHost();
         host.removeView(notesPageRoot);
         notesPageRoot = null;
+        unregisterNotesBack();
         bottomDock.addView(notesCard, new LinearLayout.LayoutParams(-1, 0));
         notesPageEditor = false;
         setNoteEditorVisible(false);
@@ -9774,6 +9777,23 @@ public final class MainActivity extends Activity {
         notesPageEditor = false;
         setNoteEditorVisible(false);
         renderNotebookList();
+    }
+
+    private void registerNotesBack() {
+        if (Build.VERSION.SDK_INT < 33 || notesBackCallback != null) return;
+        android.window.OnBackInvokedCallback callback = () -> {
+            if (notesPageEditor) leaveNoteEditor(); else closeNotesPage();
+        };
+        notesBackCallback = callback;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback);
+    }
+
+    private void unregisterNotesBack() {
+        if (Build.VERSION.SDK_INT < 33 || notesBackCallback == null) return;
+        getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                (android.window.OnBackInvokedCallback) notesBackCallback);
+        notesBackCallback = null;
     }
 
     private void styleNotesDock() {
