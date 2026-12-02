@@ -784,7 +784,13 @@ public final class MainActivity extends Activity {
             crease = feature.bounds();
             updateWindowLayout(getResources().getConfiguration());
         });
-        if (state == null && !preferences.getBoolean("welcome_seen", false)) {
+        boolean hasAnswerHistory = !latestRequestIds.isEmpty() || !latestRequestedPanes.isEmpty()
+                || !preferences.getString("latest_question", "").isEmpty();
+        if (state == null && hasAnswerHistory && !preferences.getBoolean("welcome_seen", false)) {
+            preferences.edit().putBoolean("welcome_seen", true).apply();
+        }
+        if (WelcomePolicy.shouldShow(state == null, preferences.getBoolean("welcome_seen", false),
+                hasAnswerHistory)) {
             screen.post(() -> {
                 if (!isFinishing() && !isDestroyed() && !pairingShowing()) showWelcome();
             });
