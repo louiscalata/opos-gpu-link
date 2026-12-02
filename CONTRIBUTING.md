@@ -1,16 +1,17 @@
 # Contributing
 
-Issues are welcome. Pull requests that fix docs, tests, or a clear bug are welcome too; please keep them small.
+Open an issue for a reproducible bug, a setup problem, or a documentation correction. Small pull requests for docs, tests, and bug fixes are welcome.
 
 ## Before you start
 
-- Read [README.md](README.md) and, for running from source, [companion/SETUP.md](companion/SETUP.md).
-- OPOS GPU Link connects over USB-C.
-- Do not paste API keys, pairing codes, model-server keys, or private host-app code into issues or pull requests. Security reports go to [SECURITY.md](SECURITY.md).
+- Read the [quick start](README.md#quick-start) and [agent instructions](AGENTS.md).
+- Include the commit or build, the phone model and Android version, and the shortest steps that reproduce the problem.
+- Remove credentials, pairing codes, device identifiers, host details, local paths, and personal data from public reports and attachments. Use design mocks or redacted screenshots.
+- Report vulnerabilities privately using the [security policy](SECURITY.md).
 
 ## Tests
 
-GitHub Actions on `ubuntu-latest` runs the public suites, a Ruff lint job and the debug APK build (no secrets, no self-hosted runners). CI uses Python 3.12; the companion needs Python 3.10 or later, and the phone service and tools need 3.11 or later. Tests that need the private host app stay excluded, as [phone-service/README.md](phone-service/README.md) says.
+[GitHub Actions](.github/workflows/ci.yml) runs the public suites, Ruff, and the debug APK build. CI uses Python 3.12. The companion needs Python 3.10 or later, and the phone service and tools need 3.11 or later. The public phone-service suite runs independently of the private host app.
 
 From the checkout root:
 
@@ -21,35 +22,38 @@ python3 -B -m unittest discover -s tools -p 'test_*.py' -v
 
 ```sh
 cd phone-service
-PYTHONPATH=src python3 -B -m unittest tests.test_ai_answers_ended tests.test_ai_answers_sentences tests.test_ai_page_web_status tests.test_ai_stream_budget tests.test_app_control tests.test_computer_words tests.test_decode_gate_stop tests.test_gpu_link_display_label tests.test_gpu_link_fallback_name tests.test_gpu_link_label_reconfirm tests.test_gpu_link_label_rename tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_link_api tests.test_run_link tests.test_sec01_e2e -v
+PYTHONPATH=src python3 -B -m unittest tests.test_ai_answers_ended tests.test_ai_answers_sentences tests.test_ai_page_answered_model tests.test_ai_request_identity tests.test_ai_page_web_status tests.test_ai_stream_budget tests.test_app_control tests.test_computer_words tests.test_decode_gate_stop tests.test_gpu_link_display_label tests.test_gpu_link_fallback_name tests.test_gpu_link_label_reconfirm tests.test_gpu_link_label_rename tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_link_api tests.test_run_link tests.test_sec01_e2e -v
 ```
 
 ```sh
 # Ruff lint, as CI runs it (ruff 0.17.4)
 python3 -m pip install ruff==0.17.4
-ruff check .
+ruff check --output-format github .
 ```
 
 ```sh
 # Needs JDK 17 and JAVA_HOME. Compiles a subset of the app sources; no Android SDK or device.
-cd android
-./scripts/run-host-tests.sh
+android/scripts/run-host-tests.sh
 ```
 
 ## Build the APK
 
-This script needs JDK 17 and an Android SDK with platform `android-37.0` and build-tools `37.0.0`. It also expects a debug keystore at `~/.android/debug.keystore`, or at the path set by `DEBUG_KEYSTORE`. From the checkout root, replace the paths with your installed JDK and SDK:
+Set `JAVA_HOME` to JDK 17 and `ANDROID_SDK_ROOT` to an Android SDK with platform `android-37.0` and build-tools `37.0.0`. Set `DEBUG_KEYSTORE` if your debug keystore is outside the default Android location.
+
+Connect an Android phone with USB debugging authorized and run from the checkout root:
 
 ```sh
-JAVA_HOME=/path/to/jdk17 ANDROID_SDK_ROOT=/path/to/sdk android/scripts/build-debug-apk.sh
+android/scripts/build-debug-apk.sh
+adb install android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Install the result from `android/app/build/outputs/apk/debug/app-debug.apk`. CI runs the same build with a throwaway keystore set through `DEBUG_KEYSTORE`.
+The APK requires Android 10 or later. Continue with the [phone service and companion setup](README.md#quick-start).
 
 ## Pull requests
 
-Use the pull request template: What? / Why? / How? / Testing / Screenshots / Anything else?
+Use the [pull request template](.github/pull_request_template.md) and link any relevant issue. Include the checks you ran and their results.
 
 - One change per pull request.
 - Do not change app or companion behavior in a docs-only change.
-- Wait for CI to go green, then merge with a merge commit. No force-push, no admin bypass.
+- For a UI change, include redacted before and after images and report TalkBack and 1.5× font-scale checks. List any outstanding device checks.
+- Wait for green CI and use a merge commit. No force-push or admin bypass.

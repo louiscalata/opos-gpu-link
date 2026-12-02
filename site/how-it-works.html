@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>How it works | OPOS GPU Link</title>
+  <meta name="description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notes.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OPOS GPU Link">
+  <meta property="og:title" content="How it works | OPOS GPU Link">
+  <meta property="og:description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notes.">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
+  <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead wrap">
+    <p class="edition">How it works edition <span aria-hidden="true">·</span> Source build</p>
+    <a class="brand" href="index.html">OPOS GPU Link</a>
+    <nav class="primary-nav" aria-label="Primary">
+        <a href="index.html">Front Page</a>
+        <a href="design.html">Design</a>
+        <a href="how-it-works.html" aria-current="page">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="compatibility.html">Compatibility</a>
+        <a href="security.html">Security</a>
+        <a href="faq.html">FAQ</a>
+    </nav>
+  </header>
+  <main class="wrap" id="main" tabindex="-1">
+<header class="intro"><p class="kicker">The answer flow</p><h1>How it works</h1><p class="lede">Follow one question from Ask through the scoreboard and into Notes.</p><p>The only tagged release, <code>v0.1.0-demo</code>, is an older debug-signed prerelease that predates the behavior described here. See the <a href="getting-started.html">source setup</a>.</p></header>
+<section class="split paired">
+  <div>
+    <h2>Ask once</h2>
+    <p>In the full configuration, the phone sends the question to several ready models. Small phone models run one at a time. The computer’s GPU model streams its answer back over USB-C. The example configuration ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple silicon.</p>
+    <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository. <a href="getting-started.html">See source setup</a>.</p>
+    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/README.md">Model configuration</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/phone-service/src/opos/decode_gate.py">Phone queue</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md">MLX setup</a></p>
+  </div>
+  <figure class="topology">
+  <svg viewBox="0 0 360 127" aria-hidden="true" focusable="false">
+    <g>
+      <rect x="28" y="30" width="35" height="57" rx="6"/>
+      <path d="M36 38h19m-17 40h15m10-20h37m50 0h81m-131-5h15v10h-15zm35 0h15v10h-15zm-20 2h20m-20 6h20"/>
+
+      <rect x="232" y="30" width="98" height="57" rx="5"/>
+      <path d="M238 37h86v43h-86zm-6 50-13 10h124l-13-10"/>
+    </g>
+    <text x="45" y="106" text-anchor="middle">Phone</text>
+    <text x="158" y="43" text-anchor="middle">USB-C</text>
+    <text x="281" y="119" text-anchor="middle">Computer</text>
+
+  </svg>
+  <figcaption>The phone and computer exchange the question and computer answer over a USB-C data connection.</figcaption>
+</figure>
+</section>
+<section class="block prose">
+  <h2>Read the scoreboard</h2>
+  <p>The Front Page device band shows the computer, link status, and phone. Each framed row shows its model and status. A row can be queued, answering, done, in error or paused. Fastest compares measured times from sending the question to completion, excluding measured interruptions. Only completed answers with a recorded time qualify. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending. Use Retry on an eligible row to rerun that model's answer.</p>
+  <p>If the cable disconnects, the computer answer pauses after the link times out and keeps the text already shown. Phone answers can continue. A paused row can be empty if it received no text. Reconnect while the companion and paused turn are still available to let the computer generate a continuation from any retained text.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/android/app/src/main/java/os/opos/launcher/NewspaperSummary.java">Scoreboard calculations</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md">Disconnect and recovery behavior</a></p>
+</section>
+<section class="block">
+  <h2>Choose a layout</h2>
+  <p>These simplified design mocks use fictional text and illustrative states.</p>
+  <div class="gallery">
+<figure>
+  <div class="board">
+    <p class="panel-label">FRONT PAGE</p>
+    <p class="board-title">Why does a GPU suit image processing?</p>
+    <div class="answer"><p><strong>Nemotron 3.5 Bolt · Computer GPU model</strong></p><p>Many image filters perform the same calculation for each output pixel. A GPU can work on many of those pixels at once, so a blur or color adjustment can be split across many workers.</p></div>
+    <ul class="lanes">
+      <li class="lane"><span class="lane-id"><strong>Nemotron 3.5 Bolt</strong><small>Many pixels can be processed in parallel.</small></span><span class="state done"><span aria-hidden="true">✓</span> Done · Longest answer so far</span></li>
+      <li class="lane"><span class="lane-id"><strong>Phone model A</strong><small>Each pixel can use the same calculation.</small></span><span class="state done"><span aria-hidden="true">✓</span> Done · Fastest so far</span></li>
+      <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Answering</span></li>
+    </ul>
+  </div>
+  <figcaption>A lead excerpt and previews in the answer rows.</figcaption>
+</figure>
+<figure>
+  <div class="board">
+    <p class="panel-label">BUS</p>
+    <ul class="lanes">
+      <li class="lane"><strong>Nemotron 3.5 Bolt</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
+      <li class="lane"><strong>Phone model A</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
+      <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Answering</span></li>
+    </ul>
+  </div>
+  <figcaption>Compact rows for checking model status at a glance.</figcaption>
+</figure>
+<figure>
+  <div class="board">
+    <p class="panel-label">MIXED</p>
+    <div class="answer"><p><strong>Nemotron 3.5 Bolt · Computer GPU model</strong></p><p>A GPU can apply the same operation to many pixels in parallel.</p></div>
+    <ul class="lanes">
+      <li class="lane"><strong>Nemotron 3.5 Bolt</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
+      <li class="lane"><strong>Phone model A</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
+      <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Answering</span></li>
+    </ul>
+  </div>
+  <figcaption>One featured answer above a compact status list.</figcaption>
+</figure>
+  </div>
+</section>
+<section class="block prose" aria-labelledby="notebook">
+  <h2 id="notebook">Notebook</h2>
+  <p>Open Notes and choose a notebook. Notes appear newest first. Use the timeline to jump by date, tap a row to edit it, or choose <strong>New note</strong> to write one. Tap <strong>Save</strong> to keep your edits.</p>
+  <p>To keep a model answer, open it in full and choose <strong>Save to Notes</strong>. Pick a notebook and tap <strong>Save</strong>.</p>
+  <p>In the note’s menu, <strong>Rewrite</strong> offers <strong>Tidy prose</strong> and <strong>Shorten to bullets</strong>. With a compatible model server running on the phone, Rewrite generates a preview. Choose <strong>Accept</strong> to put the rewrite in the editor or <strong>Discard</strong> to keep the original text. Tap <strong>Save</strong> to keep the accepted version.</p>
+  <p><a href="faq.html#notebook">Where notes and Rewrite requests go</a></p>
+</section>
+<section class="block split paired">
+  <div>
+    <h2>Pair two phones</h2>
+    <p>Each phone pairs separately. The computer companion gives each phone its own link and shares access to the model backend. The diagram shows the supported pairing design. Published coordination tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
+    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/README.md">Multi-phone companion setup</a></p>
+  </div>
+  <figure class="topology">
+  <svg viewBox="0 0 360 208" aria-hidden="true" focusable="false">
+    <g>
+      <rect x="28" y="18" width="35" height="57" rx="6"/>
+      <path d="M36 26h19m-17 40h15m10-20h62l42 37h65"/>
+      <rect x="28" y="114" width="35" height="57" rx="6"/>
+      <path d="M36 122h19m-17 40h15m10-20h62l42-37h65"/>
+      <rect x="232" y="65" width="98" height="57" rx="5"/>
+      <path d="M238 72h86v43h-86zm-6 50-13 10h124l-13-10"/>
+    </g>
+    <text x="45" y="96" text-anchor="middle">Phone A</text>
+    <text x="45" y="192" text-anchor="middle">Phone B</text>
+    <text x="110" y="36" text-anchor="middle">USB-C</text>
+    <text x="110" y="165" text-anchor="middle">USB-C</text>
+    <text x="281" y="154" text-anchor="middle">Computer</text>
+  </svg>
+  <figcaption>Two phones can each pair over USB-C with one computer. Each has its own link.</figcaption>
+</figure>
+</section>
+<p class="next"><a href="getting-started.html">Build from source</a></p>
+  </main>
+  <footer class="footer wrap">
+    <nav class="footer-nav" aria-label="Site directory">
+      <div><p class="panel-label">Start here</p>
+        <a href="index.html">Front Page</a>
+        <a href="how-it-works.html" aria-current="page">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+      </div>
+      <div><p class="panel-label">Usage</p>
+        <a href="compatibility.html">Compatibility</a>
+        <a href="use-cases.html">Use cases</a>
+        <a href="faq.html">FAQ</a>
+      </div>
+      <div><p class="panel-label">Reference</p>
+        <a href="security.html">Security</a>
+        <a href="design.html">Design</a>
+        <a href="accessibility.html">Accessibility</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="credits.html">Credits</a>
+      </div>
+    </nav>
+    <div class="footer-settings">
+      <p class="panel-label">OPOS GPU Link · Source documentation</p>
+      <div class="settings">
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

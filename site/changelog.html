@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Changelog | OPOS GPU Link</title>
+  <meta name="description" content="Track the historical tagged prerelease, source changes and available Android features.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OPOS GPU Link">
+  <meta property="og:title" content="Changelog | OPOS GPU Link">
+  <meta property="og:description" content="Track the historical tagged prerelease, source changes and available Android features.">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
+  <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead wrap">
+    <p class="edition">Changelog edition <span aria-hidden="true">·</span> Source build</p>
+    <a class="brand" href="index.html">OPOS GPU Link</a>
+    <nav class="primary-nav" aria-label="Primary">
+        <a href="index.html">Front Page</a>
+        <a href="design.html">Design</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="compatibility.html">Compatibility</a>
+        <a href="security.html">Security</a>
+        <a href="faq.html">FAQ</a>
+    </nav>
+  </header>
+  <main class="wrap" id="main" tabindex="-1">
+<header class="intro"><p class="kicker">Release record</p><h1>Changelog</h1><p class="lede">Release history and changes available in the source build.</p></header>
+<div class="prose">
+<section><h2>Source changes</h2>
+<ul class="dated">
+<li><time datetime="2026-12-02">2 December 2026</time><span>Document the <a href="how-it-works.html#notebook">Notebook</a> in the Android source build, including its timeline, on-phone Rewrite and migration from the earlier Notes field.</span></li>
+<li><time datetime="2026-12-01">1 December 2026</time><span>Add tooling to stage an installed MLX runtime and separately supplied model files for local deployment (<code>82aab47</code>). Model weights are provisioned outside the source repository.</span></li>
+<li><time datetime="2026-12-01">1 December 2026</time><span>Subset the bundled Android fonts (<code>bef6aae</code>).</span></li>
+<li><time datetime="2026-11-30">30 November 2026</time><span>Document Notes and Rewrite (<code>d89ee3f</code>).</span></li>
+</ul></section>
+<section><h2>Tagged prerelease</h2><p><time datetime="2026-11-26">26 November 2026</time> · <code>v0.1.0-demo</code> is the only tagged release. It is a historical debug-signed prerelease for sideloading and predates the later source changes described here. Build a debug APK from current source. No production-signed release is available.</p></section>
+<section><h2>Available in the Android source build</h2>
+<ul>
+<li><a href="credits.html">Info → Credits</a> includes author and source details offline, along with the full bundled font license texts.</li>
+<li><a href="accessibility.html">Reader mode</a> offers bundled OpenDyslexic and Atkinson Hyperlegible fonts offline.</li>
+<li>The Front Page device band shows the computer, link status, and phone. Use Retry on an eligible row to rerun that model's answer.</li>
+<li><a href="getting-started.html">Phone service setup</a> covers optional startup after reboot with Termux:Boot and a startup script.</li>
+</ul></section>
+<p class="next"><a href="compatibility.html">See verification status</a></p>
+</div>
+  </main>
+  <footer class="footer wrap">
+    <nav class="footer-nav" aria-label="Site directory">
+      <div><p class="panel-label">Start here</p>
+        <a href="index.html">Front Page</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+      </div>
+      <div><p class="panel-label">Usage</p>
+        <a href="compatibility.html">Compatibility</a>
+        <a href="use-cases.html">Use cases</a>
+        <a href="faq.html">FAQ</a>
+      </div>
+      <div><p class="panel-label">Reference</p>
+        <a href="security.html">Security</a>
+        <a href="design.html">Design</a>
+        <a href="accessibility.html">Accessibility</a>
+        <a href="changelog.html" aria-current="page">Changelog</a>
+        <a href="credits.html">Credits</a>
+      </div>
+    </nav>
+    <div class="footer-settings">
+      <p class="panel-label">OPOS GPU Link · Source documentation</p>
+      <div class="settings">
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
