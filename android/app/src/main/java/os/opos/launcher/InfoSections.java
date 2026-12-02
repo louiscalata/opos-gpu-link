@@ -11,12 +11,23 @@ final class InfoSections {
         final String value;
         final boolean mono;
         final boolean action;
+        final boolean readerSwitch;
+        final UiSettings.ReaderFont readerFont;
+        final boolean checked;
 
         Row(String label, String value, boolean mono, boolean action) {
+            this(label, value, mono, action, false, null, false);
+        }
+
+        private Row(String label, String value, boolean mono, boolean action,
+                    boolean readerSwitch, UiSettings.ReaderFont readerFont, boolean checked) {
             this.label = clean(label);
             this.value = clean(value);
             this.mono = mono;
             this.action = action;
+            this.readerSwitch = readerSwitch;
+            this.readerFont = readerFont;
+            this.checked = checked;
         }
     }
 
@@ -52,10 +63,10 @@ final class InfoSections {
                                 String pairingStatus, String pairingControls, boolean controlsError,
                                 String[] modelNames, String[] modelReadiness, String appVersion,
                                 String textSize, String theme, String layoutValue, String pairAgainLabel,
-                                String forgetLabel) {
+                                String forgetLabel, List<Row> readerRows) {
         return build(computerName, computerId, computerStatus, pairingStatus, pairingControls,
                 controlsError, modelNames, modelReadiness, appVersion, textSize, theme, layoutValue,
-                pairAgainLabel, forgetLabel, new Copy("This MacBook", "Models", "Display",
+                pairAgainLabel, forgetLabel, readerRows, new Copy("This MacBook", "Models", "Display",
                         "Name", "ID", "Status", "Pairing", "Pairing setup", "App version",
                         "Pair again", "Forget", "Text size", "Theme", "Layout"));
     }
@@ -64,7 +75,7 @@ final class InfoSections {
                                 String pairingStatus, String pairingControls, boolean controlsError,
                                 String[] modelNames, String[] modelReadiness, String appVersion,
                                 String textSize, String theme, String layoutValue, String pairAgainLabel,
-                                String forgetLabel, Copy copy) {
+                                String forgetLabel, List<Row> readerRows, Copy copy) {
         List<Row> computer = new ArrayList<>();
         computer.add(new Row(copy.name, computerName, false, false));
         if (!clean(computerId).isEmpty()) computer.add(new Row(copy.id, computerId, true, false));
@@ -91,12 +102,27 @@ final class InfoSections {
         display.add(new Row(copy.textSize, textSize, false, false));
         display.add(new Row(copy.theme, theme, false, false));
         display.add(new Row(copy.layout, layoutValue, false, false));
+        display.addAll(readerRows);
 
         List<Section> result = new ArrayList<>();
         result.add(new Section(copy.computer, computer));
         result.add(new Section(copy.models, models));
         result.add(new Section(copy.display, display));
         return Collections.unmodifiableList(result);
+    }
+
+    static List<Row> readerRows(UiSettings settings, String title, String description,
+                                java.util.function.IntFunction<String> text) {
+        List<Row> rows = new ArrayList<>();
+        boolean enabled = settings.readerMode();
+        rows.add(new Row(title, description, false, false, true, null, enabled));
+        if (enabled) {
+            for (UiSettings.ReaderFont font : UiSettings.ReaderFont.values()) {
+                rows.add(new Row(text.apply(font.label), text.apply(font.detail), false, false, false, font,
+                        font == settings.readerFont()));
+            }
+        }
+        return rows;
     }
 
     private static String clean(String value) {

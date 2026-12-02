@@ -1,19 +1,28 @@
 package os.opos.launcher;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 
 /** Builds the grouped Info content into a caller-owned vertical container. */
 final class InfoPageBuilder {
+    interface ReaderListener {
+        void changeMode(boolean enabled);
+        void selectFont(UiSettings.ReaderFont font);
+    }
+
     private InfoPageBuilder() {}
 
     static void build(Context context, LinearLayout container,
                       java.util.List<InfoSections.Section> sections,
                       Typography typography, int ink, int paper, int muted, int rule,
-                      LayoutChoice layoutChoice, InfoDisplayLayoutRow.Listener listener) {
+                      LayoutChoice layoutChoice, InfoDisplayLayoutRow.Listener listener,
+                      ReaderListener readerListener) {
         // Rows belong inside the Info content container. (Climbing getParent() to the top
         // attached them to the window's DecorView, where they overlapped the page and took taps.)
         ViewGroup root = container;
@@ -30,6 +39,53 @@ final class InfoPageBuilder {
             container.addView(divider, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(context, 1)));
             for (InfoSections.Row row : section.rows) {
+                if (row.readerSwitch) {
+                    Switch toggle = new Switch(context);
+                    toggle.setId(R.id.reader_mode_toggle);
+                    toggle.setText(row.label);
+                    toggle.setTextColor(ink);
+                    toggle.setThumbTintList(ColorStateList.valueOf(ink));
+                    toggle.setTrackTintList(ColorStateList.valueOf(muted));
+                    toggle.setMinHeight(dp(context, 56));
+                    toggle.setMinimumHeight(dp(context, 56));
+                    toggle.setChecked(row.checked);
+                    typography.body(toggle, typography.bodySp());
+                    toggle.setOnCheckedChangeListener((button, enabled) ->
+                            readerListener.changeMode(enabled));
+                    container.addView(toggle);
+                    TextView description = text(context, row.value, muted, typography.bodySp());
+                    typography.body(description, typography.bodySp());
+                    description.setPadding(0, 0, 0, dp(context, 8));
+                    container.addView(description);
+                    continue;
+                }
+                if (row.readerFont != null) {
+                    TextView option = text(context, (row.checked ? "◉  " : "○  ") + row.label + "\n"
+                            + row.value, ink, typography.bodySp());
+                    option.setId(row.readerFont == UiSettings.ReaderFont.OPEN_DYSLEXIC
+                            ? R.id.reader_open_dyslexic : R.id.reader_atkinson);
+                    option.setContentDescription(row.label + ". " + row.value);
+                    option.setSelected(row.checked);
+                    option.setFocusable(true);
+                    option.setGravity(Gravity.CENTER_VERTICAL);
+                    option.setPadding(dp(context, Space.M), dp(context, Space.S),
+                            dp(context, Space.M), dp(context, Space.S));
+                    option.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                        @Override public void onInitializeAccessibilityNodeInfo(View host,
+                                android.view.accessibility.AccessibilityNodeInfo info) {
+                            super.onInitializeAccessibilityNodeInfo(host, info);
+                            info.setClassName(android.widget.RadioButton.class.getName());
+                            info.setCheckable(true);
+                            info.setChecked(host.isSelected());
+                        }
+                    });
+                    option.setMinHeight(dp(context, 56));
+                    option.setMinimumHeight(dp(context, 56));
+                    typography.body(option, typography.bodySp());
+                    option.setOnClickListener(view -> readerListener.selectFont(row.readerFont));
+                    container.addView(option);
+                    continue;
+                }
                 if (row.action) {
                     TextView action = text(context, row.value, ink, typography.bodySp());
                     typography.retry(action);

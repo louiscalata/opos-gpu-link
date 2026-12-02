@@ -5,6 +5,7 @@ import android.graphics.ColorFilter;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 
 /** Draws a frame stroke from FrameStatePolicy without depending on lane UI classes. */
@@ -40,6 +41,8 @@ final class FrameStateDrawable extends Drawable {
         gray = waiting;
         neutral = connected;
     }
+
+    void setMarkTypeface(Typeface face) { paint.setTypeface(face); }
 
     void setTextSize(float value) { textSize = Math.max(1f, value); }
 

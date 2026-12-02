@@ -16,6 +16,7 @@ public final class TimingCardTest {
 
     public static void main(String[] args) throws Exception {
         equal("TIMING", TestStrings.string("timing_label"));
+        equal("Timing", TestStrings.string("reader_timing_label"));
         retiredHeadingIsGone();
         sourceCodeDropsCommentsAndLiterals();
 
@@ -60,7 +61,8 @@ public final class TimingCardTest {
     private static void headingOnCard(String activity, String method, String card, String factory) {
         Matcher kickers = Pattern.compile(
                 "\\b(\\w+)\\s*=\\s*labelText\\s*\\(\\s*getString\\s*\\("
-                        + "\\s*R\\.string\\.timing_label\\s*\\)\\s*\\)")
+                        + "\\s*readerCopy\\s*\\(\\s*R\\.string\\.timing_label\\s*,\\s*"
+                        + "R\\.string\\.reader_timing_label\\s*\\)\\s*\\)\\s*\\)")
                 .matcher(method);
         if (!kickers.find()) throw new AssertionError(card + " has no heading");
         String kicker = kickers.group(1);

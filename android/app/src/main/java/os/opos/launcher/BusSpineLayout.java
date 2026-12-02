@@ -3,6 +3,7 @@ package os.opos.launcher;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.text.Spanned;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -14,10 +15,14 @@ import java.util.List;
 final class BusSpineLayout extends LinearLayout {
     interface StopListener { void onStopTapped(BusSpineModel.Stop stop); }
 
+    private static final java.util.regex.Pattern PAIRING_CODE =
+            java.util.regex.Pattern.compile("[0-9]{3} [0-9]{3}$");
+
     private final List<TextView> rows = new ArrayList<>();
     private final List<FrameStateDrawable> frames = new ArrayList<>();
     private final StopListener listener;
     private final boolean cover;
+    private Typography typography;
     private java.util.function.Function<String, String> pausePrompt = pane -> "";
     private final LinearLayout macGroup;
     private final LinearLayout phoneGroup;
@@ -71,6 +76,8 @@ final class BusSpineLayout extends LinearLayout {
         }
     }
 
+    void useTypography(Typography value) { typography = value; }
+
     void setPausePrompt(java.util.function.Function<String, String> prompt) { pausePrompt = prompt; }
 
     List<BusSpineModel.Stop> stops() { return stops; }
@@ -115,7 +122,24 @@ final class BusSpineLayout extends LinearLayout {
                 description += ", " + prompt;
             }
             row.setMaxLines(lanePaused ? Integer.MAX_VALUE : cover ? 2 : 3);
-            if (!text.contentEquals(row.getText())) row.setText(text);
+            boolean reader = typography != null && typography.readerEnabled();
+            if (!text.contentEquals(row.getText())
+                    || reader != (row.getText() instanceof Spanned)) {
+                CharSequence content = text;
+                if (reader) {
+                    if (stop.kind == BusSpineModel.Kind.CABLE) {
+                        java.util.regex.Matcher code = PAIRING_CODE.matcher(stop.model);
+                        content = typography.metricText(text, code.find() ? code.group() : "");
+                    } else if (!cover && (stop.kind == BusSpineModel.Kind.MAC_MODEL
+                            || stop.kind == BusSpineModel.Kind.PHONE_MODEL)) {
+                        content = typography.metricText(text,
+                                stop.time + "   " + stop.words + " words");
+                    } else {
+                        content = typography.metricText(text);
+                    }
+                }
+                row.setText(content);
+            }
             if (!description.contentEquals(row.getContentDescription() == null
                     ? "" : row.getContentDescription())) row.setContentDescription(description);
             row.setTextColor(stop.frameState == FrameStatePolicy.State.DONE
@@ -132,6 +156,7 @@ final class BusSpineLayout extends LinearLayout {
             boolean actionable = !stop.pane.isEmpty();
             row.setClickable(actionable);
             row.setFocusable(actionable);
+            frame.setMarkTypeface(reader ? typography.face(TypeConfig.body().face) : null);
             frame.setTextSize(textSizeSp * getResources().getDisplayMetrics().scaledDensity);
             frame.setPalette(success, error, 0xff5c5c5c, ink);
         }

@@ -1,6 +1,8 @@
 package android.graphics;
 
 public class Paint {
+    public void setTypeface(Typeface face) {}
+
     public static final int ANTI_ALIAS_FLAG = 1;
     public enum Style { STROKE, FILL }
     private int color;
