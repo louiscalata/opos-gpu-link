@@ -32,7 +32,7 @@ jobs:
           cp site/.nojekyll site/404.html site/accessibility.html site/changelog.html \
             site/compatibility.html site/credits.html site/faq.html site/getting-started.html \
             site/how-it-works.html site/index.html site/security.html site/use-cases.html \
-            site/robots.txt site/sitemap.xml public/
+            site/robots.txt public/
           cp site/assets/site.css site/assets/favicon.svg site/assets/social.png public/assets/
           cp site/assets/fonts/inter_regular.woff2 site/assets/fonts/jetbrains_mono_medium.woff2 \
             site/assets/fonts/source_serif_subhead_semibold.woff2 site/assets/fonts/inter-OFL.txt \
@@ -44,7 +44,7 @@ jobs:
           path: public
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: ${{ false }}
     needs: build
     runs-on: ubuntu-latest
     concurrency:

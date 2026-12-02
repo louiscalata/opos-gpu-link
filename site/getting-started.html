@@ -6,16 +6,10 @@
   <meta name="color-scheme" content="light dark">
   <title>Getting started | OPOS GPU Link</title>
   <meta name="description" content="Build the Android app and prepare the phone service, local models and optional MacBook link.">
-  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="Getting started | OPOS GPU Link">
   <meta property="og:description" content="Build the Android app and prepare the phone service, local models and optional MacBook link.">
-  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
-  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/social.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="OPOS GPU Link. One question, several answers. Android, USB-C and MacBook.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -25,15 +19,20 @@
     <div class="wrap">
       <a class="brand" href="index.html">OPOS GPU Link</a>
       <nav aria-label="Primary">
-        <a href="getting-started.html" aria-current="page">Setup</a>
         <a href="how-it-works.html">How it works</a>
-        <a href="compatibility.html">Verification</a>
+        <a href="use-cases.html">Use cases</a>
+        <a href="getting-started.html" aria-current="page">Getting started</a>
+        <a href="compatibility.html">Compatibility and verification</a>
       </nav>
     </div>
   </header>
   <main class="wrap" id="main" tabindex="-1">
 <header class="intro"><h1>Getting started</h1><p class="lede">Build the Android app from source and prepare the local runtimes before pairing.</p></header>
 <div class="prose">
+<section class="board">
+  <h2>What a source build includes</h2>
+  <p>The debug APK displays the scoreboard. The public stand-alone service can supply one phone answer when you connect it to a phone model server. The full phone model pool requires the separate OPOS host app and local model files.</p>
+</section>
 <section>
   <h2>What you need</h2>
   <dl class="facts">
@@ -45,20 +44,32 @@
   </dl>
 </section>
 <section>
-  <h2>Build and configure</h2>
+  <h2>Track A · Phone only</h2>
   <ol>
-    <li>Set <code>JAVA_HOME</code> and <code>ANDROID_SDK_ROOT</code>, then run <code>android/scripts/build-debug-apk.sh</code> from the checkout root. Install the resulting debug APK. <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/CONTRIBUTING.md#build-the-apk">Android build instructions</a>.</li>
-    <li>Copy the stand-alone service to the phone. Start a local model server if you want a phone answer, then run <code>python3 -B run_link.py</code> from the service directory and configure its model endpoint as described in the <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/phone-service/README.md#start-the-phone-service">phone service guide</a>.</li>
-    <li>For the optional MacBook lane, stage the local MLX runtime and Bolt assets. Use the <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/companion/SETUP.md#mlx-on-apple-silicon">MLX setup guide</a> to start the model server without a phone and check it, then start the companion with its phone link enabled.</li>
+    <li><strong>Build and install the Android app.</strong> Set <code>JAVA_HOME</code> and <code>ANDROID_SDK_ROOT</code>, then run this from the checkout root.
+<pre><code>android/scripts/build-debug-apk.sh</code></pre>
+    <p>Check that the script produces <code>app-debug.apk</code>. Find it under <code>android/app/build/outputs/apk/debug/</code>. Install it and open Ask.</p></li>
+    <li><strong>Start the phone model server.</strong> Load one local model in an OpenAI-compatible server on the phone. Check that the server is running and has loaded the configured model.</li>
+    <li><strong>Start the stand-alone service.</strong> Copy the <code>phone-service</code> directory to the phone. From that directory, launch the runner with the endpoint and model name from your phone model server.
+<pre><code>python3 -B run_link.py \
+  --phone-url "$PHONE_MODEL_URL" \
+  --phone-model "$PHONE_MODEL_NAME"</code></pre>
+    <p>Set both variables before running the command. Open Ask, send a question, and check that you can open the completed phone answer.</p></li>
   </ol>
-  <p>The public stand-alone service provides one phone answer when connected to a local model server. The full phone model pool uses a separate host app and local model files.</p>
 </section>
 <section>
-  <h2>Connect and ask</h2>
+  <h2>Track B · Add the optional MacBook GPU lane</h2>
   <ol>
-    <li>Connect the phone with the data cable. Unlock it and approve Android’s USB debugging prompt for a computer you control. ADB forwards the companion connection. Android’s prompt also grants broader debugging access, including shell commands and app installation.</li>
-    <li>Compare the six-digit GPU Link code shown on both devices. Tap <strong>Allow</strong> on the phone only if the codes match.</li>
-    <li>Open Ask, enter a question and send it. Check the model names and open a completed row to read its answer.</li>
+    <li><strong>Test the MacBook MLX server.</strong> From the checkout root on the MacBook, set <code>MLX_PYTHON</code> to your native MLX environment’s Python executable and <code>MLX_MODEL</code> to your local NVIDIA Nemotron 3.5 Bolt MLX model directory. Check that the server starts with the phone disconnected.
+<pre><code>python3 companion/gpu_link_autosetup.py \
+  --backend mlx --mlx-python "$MLX_PYTHON" \
+  --mlx-model "$MLX_MODEL" --no-phone --offline</code></pre></li>
+    <li><strong>Connect over USB-C.</strong> Stop the startup check. Connect the unlocked phone with a USB-C data cable. A charge-only cable cannot carry the connection. Approve Android’s USB debugging prompt for a computer you control. This grants broader debugging access. <a href="security.html">Read the pairing and privacy details</a>.</li>
+    <li><strong>Start the companion and pair.</strong> With the phone service running, launch the companion with USB linking enabled.
+<pre><code>python3 companion/gpu_link_autosetup.py \
+  --backend mlx --mlx-python "$MLX_PYTHON" \
+  --mlx-model "$MLX_MODEL" --offline --own-server --no-extras</code></pre>
+    <p>Check that both devices show the same six-digit code, then tap <strong>Allow</strong> on the phone. Send a question and check that the MacBook row completes.</p></li>
   </ol>
 </section>
 <p class="next"><a href="use-cases.html">Try an example prompt</a></p>
@@ -68,11 +79,11 @@
     <div class="wrap">
       <a class="brand" href="index.html">Docs index</a>
       <nav aria-label="Footer">
-        <a href="accessibility.html">Accessibility</a>
-        <a href="security.html">Privacy</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="accessibility.html">Accessibility and typography</a>
+        <a href="security.html">Security and privacy</a>
         <a href="faq.html">FAQ</a>
-        <a href="credits.html">Licenses</a>
-        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
+        <a href="credits.html">Credits and licenses</a>
       </nav>
     </div>
   </footer>

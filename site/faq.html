@@ -6,16 +6,10 @@
   <meta name="color-scheme" content="light dark">
   <title>FAQ | OPOS GPU Link</title>
   <meta name="description" content="Answers about the optional MacBook, cable disconnects, offline preparation and available builds.">
-  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/faq.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="FAQ | OPOS GPU Link">
   <meta property="og:description" content="Answers about the optional MacBook, cable disconnects, offline preparation and available builds.">
-  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/faq.html">
-  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/social.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="OPOS GPU Link. One question, several answers. Android, USB-C and MacBook.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -25,9 +19,10 @@
     <div class="wrap">
       <a class="brand" href="index.html">OPOS GPU Link</a>
       <nav aria-label="Primary">
-        <a href="getting-started.html">Setup</a>
         <a href="how-it-works.html">How it works</a>
-        <a href="compatibility.html">Verification</a>
+        <a href="use-cases.html">Use cases</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="compatibility.html">Compatibility and verification</a>
       </nav>
     </div>
   </header>
@@ -36,8 +31,8 @@
 <div class="prose">
 <section><h2>Do I need a MacBook?</h2><p>Phone model answers run on the phone when its local runtime and model are configured. Add a MacBook for the documented MLX lane.</p></section>
 <section><h2>What happens if I unplug?</h2><p>The MacBook lane pauses after the link times out. The phone keeps the text already shown, and phone lanes can continue. Reconnect with the companion running to resume a retained turn.</p></section>
-<section><h2>Can I prepare for offline use?</h2><p>GPU Link is offline-capable by design with local runtimes and model files already installed. The Android app bundles its fonts. Obtain setup dependencies before disconnecting.</p></section>
-<section><h2>Which build can I get?</h2><p>You can build a debug APK from source. The tagged download <a href="https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo">v0.1.0-demo</a> is a historical debug-signed prerelease. See the <a href="getting-started.html">source build guide</a> for requirements.</p></section>
+<section><h2>Can I prepare for offline use?</h2><p>GPU Link is offline-capable by design with local runtimes and model files already installed. The Android app bundles its fonts. Obtain setup dependencies before disconnecting. Airplane-mode operation has no published verification.</p></section>
+<section><h2>Which build can I get?</h2><p><code>v0.1.0-demo</code> (26 November 2026) is the only tagged release. It is a historical debug-signed prerelease for sideloading and predates the later source changes described here. Build a debug APK from current source. No production-signed release is available. See the <a href="getting-started.html">source build guide</a> for requirements.</p></section>
 <section><h2>How does this compare with a hosted model?</h2><p>A configured GPU Link lane processes a prompt on the phone or paired MacBook and needs local runtimes and weights. A hosted endpoint processes the prompt on the provider’s infrastructure and needs a connection to that endpoint.</p></section>
 <section><h2>Can I add or remove models in Settings?</h2><p><strong>In design.</strong> See setup for the available source configuration.</p></section>
 <p class="next"><a href="compatibility.html">Review compatibility and verification</a></p>
@@ -47,11 +42,11 @@
     <div class="wrap">
       <a class="brand" href="index.html">Docs index</a>
       <nav aria-label="Footer">
-        <a href="accessibility.html">Accessibility</a>
-        <a href="security.html">Privacy</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="accessibility.html">Accessibility and typography</a>
+        <a href="security.html">Security and privacy</a>
         <a href="faq.html" aria-current="page">FAQ</a>
-        <a href="credits.html">Licenses</a>
-        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
+        <a href="credits.html">Credits and licenses</a>
       </nav>
     </div>
   </footer>

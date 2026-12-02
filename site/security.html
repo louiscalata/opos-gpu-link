@@ -6,16 +6,10 @@
   <meta name="color-scheme" content="light dark">
   <title>Security and privacy | OPOS GPU Link</title>
   <meta name="description" content="Understand local processing, Android USB debugging, GPU Link consent and recovery.">
-  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/security.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="Security and privacy | OPOS GPU Link">
   <meta property="og:description" content="Understand local processing, Android USB debugging, GPU Link consent and recovery.">
-  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/security.html">
-  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/social.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="OPOS GPU Link. One question, several answers. Android, USB-C and MacBook.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -25,9 +19,10 @@
     <div class="wrap">
       <a class="brand" href="index.html">OPOS GPU Link</a>
       <nav aria-label="Primary">
-        <a href="getting-started.html">Setup</a>
         <a href="how-it-works.html">How it works</a>
-        <a href="compatibility.html">Verification</a>
+        <a href="use-cases.html">Use cases</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="compatibility.html">Compatibility and verification</a>
       </nav>
     </div>
   </header>
@@ -47,18 +42,19 @@
     <text x="281" y="119" text-anchor="middle">MacBook</text>
 
   </svg>
-  <figcaption>The phone and MacBook exchange the question and computer answer over a USB-C data connection.</figcaption>
+  <figcaption>The app talks to the local phone service, which other apps on the phone can reach. The paired companion uses USB-C and ADB to reach the phone service and passes the question to the MacBook model server.</figcaption>
 </figure>
 <div class="prose block">
 <section><h2>Where the question goes</h2><p>The phone service receives the prompt from the app. An on-device runtime handles the phone lane. For the MacBook lane, the companion receives the question over the USB forward, passes it to the local model server, and returns the response to the phone.</p></section>
-<section><h2>Two approvals</h2><p>Android’s USB debugging prompt authorizes ADB access to the phone, including actions outside GPU Link. GPU Link then asks you to compare codes and approve the pairing. The companion signs subsequent requests.</p></section>
-<section><h2>Limits on the phone</h2><p>Other apps on the same phone can reach the local service and read questions and answers. The default first-pairing flow also allows another app on the phone to interfere with consent. Pair a computer you control and use a phone you trust.</p></section>
+<section><h2>Notes and Rewrite</h2><p>The Android app stores saved notes on the phone in its own preferences. Rewrite sends the selected note text to a local model endpoint on the phone. The model server handles the request directly. Applying the preview saves the replacement text to the same note.</p></section>
+<section><h2>Two approvals</h2><p>Android’s USB debugging prompt authorizes ADB access to the phone, including actions outside GPU Link. GPU Link then asks you to compare codes and approve the pairing. The companion signs subsequent GPU Link requests. See the signing protocol in <code>phone-service/src/opos/gpu_link_proto.py</code> in the source checkout.</p></section>
+<section><h2>Limits on the phone</h2><p>Use a phone and MacBook you control. Other apps on the phone can read questions and answers and can submit, stop or retry questions. During default first pairing, another app can approve its own computer.</p></section>
 <section><h2>Forget, revoke or recover</h2><dl class="facts">
 <div><dt>Forget</dt><dd>Remove a saved GPU Link pairing in the app’s Info screen when its pairing controls are available.</dd></div>
 <div><dt>Revoke USB debugging</dt><dd>Use Android’s developer options to revoke debugging authorizations if you want Android to prompt again.</dd></div>
-<div><dt>Recover pairing</dt><dd>If Forget cannot complete, follow the service recovery steps in the <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/SECURITY.md#known-limits">security policy</a>.</dd></div>
+<div><dt>Recover pairing</dt><dd>If another app paired its own computer, remove that app first. Stop the phone service, delete <code>gpu-link-pc.json</code> and <code>app-control.json</code> from the service’s state directory, then restart it and pair your computer immediately. If you enabled strict first pairing, follow the temporary override instructions under Known limits in <code>SECURITY.md</code> in the source checkout.</dd></div>
 </dl></section>
-<section><h2>Report a vulnerability</h2><p>Use <a href="https://github.com/louiscalata/opos-gpu-link/security/advisories/new">private vulnerability reporting</a>.</p></section>
+<section><h2>Report a vulnerability</h2><p>Use the private reporting instructions in <code>SECURITY.md</code> in the source checkout.</p></section>
 <p class="next"><a href="faq.html">Read the FAQ</a></p>
 </div>
   </main>
@@ -66,11 +62,11 @@
     <div class="wrap">
       <a class="brand" href="index.html">Docs index</a>
       <nav aria-label="Footer">
-        <a href="accessibility.html">Accessibility</a>
-        <a href="security.html" aria-current="page">Privacy</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="accessibility.html">Accessibility and typography</a>
+        <a href="security.html" aria-current="page">Security and privacy</a>
         <a href="faq.html">FAQ</a>
-        <a href="credits.html">Licenses</a>
-        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
+        <a href="credits.html">Credits and licenses</a>
       </nav>
     </div>
   </footer>

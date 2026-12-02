@@ -3,15 +3,14 @@
 
 import gzip
 import re
-import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 VOID = set("area base br col embed hr img input link meta param source track wbr".split())
-CANONICAL = "https://louiscalata.github.io/opos-gpu-link/"
-PREFIX = urlsplit(CANONICAL).path
+PREFIX = "/opos-gpu-link/"
+VALIDATION_BASE = "https://example.invalid" + PREFIX
 EMBEDDED_RESOURCES = {"embed", "iframe", "script", "object", "source", "video", "audio"}
 errors = []
 
@@ -29,7 +28,6 @@ class Page(HTMLParser):
         self.links = []
         self.heading = 0
         self.h1s = 0
-        self.canonical = None
 
     def start(self, tag, attrs, closed=False):
         attrs = dict(attrs)
@@ -55,9 +53,7 @@ class Page(HTMLParser):
             self.ids.add(element_id)
         self.check_heading(tag, where)
         rel = attrs.get("rel")
-        if tag == "link" and rel == "canonical":
-            self.canonical = attrs.get("href")
-        if tag == "link" and rel not in {"icon", "stylesheet", "canonical"}:
+        if tag == "link" and rel not in {"icon", "stylesheet"}:
             fail(where, f"unexpected link relation: {rel}")
         if tag != "base":
             for name in ("href", "src"):
@@ -113,12 +109,12 @@ class Page(HTMLParser):
 def check_link(where, origin, target, resource, pages):
     url = urlsplit(target)
     if url.scheme or url.netloc:
-        if not resource and url.scheme == "https" and url.netloc != urlsplit(CANONICAL).netloc:
+        if not resource and url.scheme == "https" and url.netloc != urlsplit(VALIDATION_BASE).netloc:
             return
-        if resource or (url.scheme, url.netloc) != ("https", urlsplit(CANONICAL).netloc):
+        if resource or (url.scheme, url.netloc) != ("https", urlsplit(VALIDATION_BASE).netloc):
             fail(where, f"invalid {'resource' if resource else 'link'} URL {target!r}")
             return
-    resolved = urlsplit(urljoin(CANONICAL + origin, target))
+    resolved = urlsplit(urljoin(VALIDATION_BASE + origin, target))
     path = unquote(resolved.path)
     if not path.startswith(PREFIX):
         fail(where, f"link leaves the Pages prefix: {target!r}")
@@ -169,10 +165,6 @@ def main():
     for path, page in pages.items():
         for where, target, resource in page.links:
             check_link(where, path.name, target, resource, pages)
-        if path.name != "404.html":
-            expected = CANONICAL + ("" if path.name == "index.html" else path.name)
-            if page.canonical != expected:
-                fail(path.name, f"expected canonical URL {expected}")
 
     css = (ROOT / "assets/site.css").read_text()
     check_contrast(css)
@@ -186,15 +178,6 @@ def main():
     resources += sum((ROOT / "assets" / name).stat().st_size for name in ("site.css", "favicon.svg"))
     if resources > 309_916:
         fail("assets", f"shared styles, fonts and favicon exceed the resource budget ({resources} bytes)")
-
-    namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
-    sitemap = ET.parse(ROOT / "sitemap.xml")
-    indexed = [node.text for node in sitemap.iterfind(f"{namespace}url/{namespace}loc")]
-    expected = [page.canonical for page in pages.values() if page.path.name != "404.html"]
-    if sorted(indexed) != sorted(expected):
-        fail("sitemap.xml", "URLs must match indexable canonical pages")
-    if f"Sitemap: {CANONICAL}sitemap.xml" not in (ROOT / "robots.txt").read_text().splitlines():
-        fail("robots.txt", "missing sitemap directive")
 
     if errors:
         print("\n".join(errors))
