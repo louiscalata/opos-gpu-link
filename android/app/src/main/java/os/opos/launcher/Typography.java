@@ -4,6 +4,9 @@ import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Typeface;
 import android.text.Layout;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
@@ -30,11 +33,15 @@ final class Typography {
     private final Typeface notoSerifBold;
     private final Typeface notoSerifItalic;
     final Typeface metrics;
+    private final Resources resources;
+    private Typeface readerRegular;
+    private Typeface readerBold;
+    private UiSettings.ReaderFont readerFont;
     private boolean cover;
     private TypeChoice choice = TypeChoice.defaults();
 
     Typography(Context context) {
-        Resources resources = context.getResources();
+        resources = context.getResources();
         notoSerif = resources.getFont(R.font.noto_serif_regular);
         notoSerifBold = resources.getFont(R.font.noto_serif_bold);
         notoSerifItalic = resources.getFont(R.font.noto_serif_italic);
@@ -54,6 +61,52 @@ final class Typography {
         newsreader72Semibold = resources.getFont(R.font.newsreader_72pt_semibold);
         newsreader16Regular = resources.getFont(R.font.newsreader_16pt_regular);
         newsreader16Italic = resources.getFont(R.font.newsreader_16pt_italic);
+    }
+
+    void useReader(UiSettings settings) {
+        UiSettings.ReaderFont font = settings.readerMode() ? settings.readerFont() : null;
+        if (font == readerFont) return;
+        readerFont = font;
+        readerRegular = font == null ? null : resources.getFont(font == UiSettings.ReaderFont.ATKINSON
+                ? R.font.atkinson_hyperlegible_regular : R.font.opendyslexic_regular);
+        readerBold = font == null ? null : resources.getFont(font == UiSettings.ReaderFont.ATKINSON
+                ? R.font.atkinson_hyperlegible_bold : R.font.opendyslexic_bold);
+    }
+
+    boolean readerEnabled() {
+        return readerFont != null;
+    }
+
+    Typeface readerTypeface(Typeface original) {
+        if (!readerEnabled() || original == metrics || original == jetbrainsMonoMedium
+                || original == Typeface.MONOSPACE) return original;
+        if (original == readerBold || (original != null && !original.isItalic()
+                && (original.getWeight() >= 600 || original == subheadSemibold
+                    || original == textSemibold || original == interSemibold
+                    || original == newsreader72Semibold))) return readerBold;
+        return readerRegular;
+    }
+
+    CharSequence metricText(String text, String... values) {
+        if (!readerEnabled()) return text;
+        SpannableString styled = new SpannableString(text);
+        for (String value : values) {
+            int start = value.isEmpty() ? -1 : text.lastIndexOf(value);
+            if (start >= 0) styled.setSpan(new TypefaceSpan(metrics), start, start + value.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return styled;
+    }
+
+    Typeface face(String id) {
+        if (readerEnabled()) {
+            switch (TypeConfig.readerFace(id)) {
+                case REGULAR: return readerRegular;
+                case BOLD: return readerBold;
+                default: break;
+            }
+        }
+        return standardFace(id);
     }
 
     void useCover(boolean coverMode) {
@@ -157,7 +210,7 @@ final class Typography {
 
 
     private void apply(TextView text, TypeConfig.Role role, int sizeSp, boolean allCaps, String faceId) {
-        text.setTypeface(face(faceId));
+        text.setTypeface(standardFace(faceId));
         text.setTextSize(sizeSp);
         applyLineHeight(text, sizeSp, role.lineHeight);
         text.setLetterSpacing(role.letterSpacing);
@@ -166,7 +219,7 @@ final class Typography {
         else text.setFontFeatureSettings(null);
     }
 
-    Typeface face(String id) {
+    private Typeface standardFace(String id) {
         if (id == null) return textRegular;
         switch (id) {
             case TypeConfig.FACE_NOTO_SERIF: return notoSerif;

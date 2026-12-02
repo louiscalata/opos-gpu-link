@@ -85,6 +85,35 @@ final class TypeConfig {
             role("B8", "Text 17 / 1.42", FACE_TEXT_REGULAR, 17, 14, 1.42f, 0.008f, false, false, "")
     );
 
+    static final float READER_TRACKING = 0.05f;
+    static final float READER_LEADING = 1.6f;
+
+    enum ReaderFace { REGULAR, BOLD, MONO }
+
+    static ReaderFace readerFace(String face) {
+        if (face == null) return ReaderFace.REGULAR;
+        switch (face) {
+            case FACE_LIBERATION_MONO:
+            case FACE_JETBRAINS_MONO_MEDIUM:
+                return ReaderFace.MONO;
+            case FACE_DISPLAY_BLACK:
+            case FACE_SUBHEAD_BOLD:
+            case FACE_SUBHEAD_SEMIBOLD:
+            case FACE_SM_TEXT_BOLD:
+            case FACE_TEXT_SEMIBOLD:
+            case FACE_INTER_SEMIBOLD:
+            case FACE_NEWSREADER_72_SEMIBOLD:
+            case FACE_NOTO_SERIF_BOLD:
+                return ReaderFace.BOLD;
+            default:
+                return ReaderFace.REGULAR;
+        }
+    }
+
+    static boolean allCaps(boolean reader, boolean roleCaps) {
+        return !reader && roleCaps;
+    }
+
     private TypeConfig() {}
 
     /**

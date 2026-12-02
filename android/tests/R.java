@@ -11,7 +11,9 @@ final class R {
                 inter_regular=10, inter_medium=11, inter_semibold=12,
                 jetbrains_mono_medium=13, newsreader_16pt_regular=14,
                 newsreader_16pt_italic=15, noto_serif_regular=16, noto_serif_bold=17,
-                noto_serif_italic=18, liberation_mono_regular=19;
+                noto_serif_italic=18, liberation_mono_regular=19,
+                opendyslexic_regular=20, opendyslexic_bold=21,
+                atkinson_hyperlegible_regular=22, atkinson_hyperlegible_bold=23;
     }
 
     static final class id {
@@ -21,6 +23,7 @@ final class R {
                 info_pc_label_text=108, info_pc_id_label_text=109, info_pc_status_label_text=110,
                 info_pairing_label_text=111, info_theme_value=112, info_keep_screen_on=113,
                 info_screen_timeout=114, info_cover_layout=115;
+        static final int reader_mode_toggle=116, reader_open_dyslexic=117, reader_atkinson=118;
     }
 
     static final class string {
@@ -64,5 +67,7 @@ final class R {
         static final int answer_id_missing_no_retry = 36;
         static final int pairing_reopen_no_change = 37;
         static final int info_layout=38;
+        static final int reader_font_open_dyslexic=39, reader_font_atkinson=40;
+        static final int reader_font_open_dyslexic_detail=41, reader_font_atkinson_detail=42;
     }
 }
