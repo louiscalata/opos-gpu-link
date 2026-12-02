@@ -45,7 +45,7 @@
 <ul class="dated">
 <li><time datetime="2026-12-02">2 December 2026</time><span>Document the <a href="how-it-works.html#notebook">Notebook</a> in the Android source build, including its timeline, on-phone Rewrite and migration from the earlier Notes field.</span></li>
 <li><time datetime="2026-12-01">1 December 2026</time><span>Add tooling to stage an installed MLX runtime and separately supplied model files for local deployment (<code>82aab47</code>). Model weights are provisioned outside the source repository.</span></li>
-<li><time datetime="2026-12-01">1 December 2026</time><span>Subset the bundled Android fonts (<code>bef6aae</code>).</span></li>
+<li><time datetime="2026-12-01">1 December 2026</time><span>Subset selected bundled Android fonts. OpenDyslexic ships unmodified (<code>bef6aae</code>).</span></li>
 <li><time datetime="2026-11-30">30 November 2026</time><span>Document Notes and Rewrite (<code>d89ee3f</code>).</span></li>
 </ul></section>
 <section><h2>Tagged prerelease</h2><p><time datetime="2026-11-26">26 November 2026</time> · <code>v0.1.0-demo</code> is the only tagged release. It is a historical debug-signed prerelease for sideloading and predates the later source changes described here. Build a debug APK from current source. No production-signed release is available.</p></section>
@@ -53,7 +53,8 @@
 <ul>
 <li><a href="credits.html">Info → Credits</a> includes author and source details offline, along with the full bundled font license texts.</li>
 <li><a href="accessibility.html">Reader mode</a> offers bundled OpenDyslexic and Atkinson Hyperlegible fonts offline.</li>
-<li>The Front Page device band shows the computer, link status, and phone. Use Retry on an eligible row to rerun that model's answer.</li>
+<li>The Front Page device band shows the computer, link status, and phone. On an eligible compact ledger row, Retry resubmits the same question for that model.</li>
+<li>The <a href="how-it-works.html#notebook">Notebook</a> organizes saved answers and notes. Rewrite uses a compatible model server on the phone.</li>
 <li><a href="getting-started.html">Phone service setup</a> covers optional startup after reboot with Termux:Boot and a startup script.</li>
 </ul></section>
 <p class="next"><a href="compatibility.html">See verification status</a></p>

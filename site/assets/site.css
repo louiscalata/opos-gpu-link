@@ -1,5 +1,5 @@
 @font-face {
-  font-family: "Source Serif 4";
+  font-family: "OPOS Serif";
   src: url("fonts/source_serif_subhead_semibold.woff2") format("woff2");
   font-weight: 600;
   font-display: optional;
@@ -27,7 +27,7 @@
 @font-face {
   font-family: "Atkinson Hyperlegible";
   src: url("fonts/atkinson-hyperlegible.woff2") format("woff2");
-  font-display: optional;
+  font-display: swap;
 }
 
 .palette-light, :root, :root[data-theme="light"] {
@@ -72,7 +72,7 @@
 }
 
 :root {
-  --serif: "Source Serif 4", Georgia, serif;
+  --serif: "OPOS Serif", Georgia, serif;
   --sans: Inter, system-ui, sans-serif;
   --mono: "JetBrains Mono", monospace;
   --measure: 66ch;
@@ -259,7 +259,7 @@ details.frame:is(:hover, :focus-within) { border-color: var(--ink); }
 .state { display: inline-block; }
 .done { color: var(--live); }
 .answering { color: var(--answering); }
-.stopped { color: var(--stopped); }
+.stopped, .state.error { color: var(--stopped); }
 .result { display: inline-flex; align-items: baseline; gap: 4px; }
 .retry { border: 1px solid var(--muted); padding-inline: 4px; }
 .answer { border-top: 1px solid var(--rule); padding-block: 8px; }
@@ -342,7 +342,7 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 .design-specimens > div { border-top: 1px solid var(--rule); padding-block: 8px; }
 .design-specimens dt { color: var(--muted); font-size: .875rem; }
 .design-specimens dd, .design-palette dd { margin: 0; }
-.design-display, .design-headline { font: 600 1.9375rem/1.15 "Source Serif 4", Georgia, serif; }
+.design-display, .design-headline { font: 600 1.9375rem/1.15 "OPOS Serif", Georgia, serif; }
 .design-headline { font-size: 1.3125rem; }
 .design-interface { font: 1rem/1.4 Inter, system-ui, sans-serif; }
 .design-data { font: .8125rem/1.4 var(--mono); }
@@ -376,7 +376,7 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 .swatch-rule { --swatch: var(--rule); }
 .swatch-live { --swatch: var(--live); }
 .swatch-answering { --swatch: var(--answering); }
-.swatch-stopped { --swatch: var(--stopped); }
+.swatch-error { --swatch: var(--stopped); }
 .swatch-accent { --swatch: var(--accent); }
 
 .design-map {
@@ -400,7 +400,7 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 .design-ledger { margin-top: 16px; }
 .design-recovery { justify-content: start; align-items: center; }
 .design-recovery .retry { display: inline-grid; place-items: center; min-block-size: 48px; }
-.design-recovery .stopped { margin-inline-start: auto; }
+.design-recovery .error { margin-inline-start: auto; }
 
 @media screen and (min-width: 600px) {
   .split, .edition-grid, .gallery, .trust, .paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
