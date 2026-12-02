@@ -791,6 +791,9 @@ class AnswerWorker:
             self.source.close()
         self.source, self.job, self.pending = None, None, None
         self.post_failed_since = None
+        if self.gate_idle_work:
+            self.idle_ready = False
+            self.next_status = 0
 
     def _request(self, send):
         """Repeat the same operation once after an epoch change, with a fresh nonce."""
@@ -1029,10 +1032,11 @@ class AnswerWorker:
                     self.emit("Hello accepted")
             if self.clock() >= self.next_status:
                 self._status()
-            if self.job is None and self.clock() >= self.next_poll and self._recovered():
-                if not self.gate_idle_work or self.idle_ready:
-                    self._check_stop()
-                    self._work()
+            held = self.holding_since is not None
+            if (self.job is None and self.clock() >= self.next_poll
+                    and (held or not self.gate_idle_work or self.idle_ready) and self._recovered()):
+                self._check_stop()
+                self._work()
             if self.job is not None and self.clock() >= self.next_post:
                 self._check_stop()
                 self._post()

@@ -141,8 +141,11 @@ class ServerStallTests(unittest.TestCase):
         self.assertEqual(self.phone.errors, [])
         self.assertIsNone(self.reactor.recovery)
 
-    def test_a_server_that_never_answers_is_asked_again_after_the_hold_limit(self):
+    def test_a_managed_server_that_never_answers_retries_held_work_after_the_hold_limit(self):
+        self.reactor.gate_idle_work = True
+        self.ready[0] = True
         self.assertTrue(drive(self.reactor, self.clock, lambda: self.phone.text == FIRST))
+        self.ready[0] = False
         self.reactor.source.error = True
         self.assertTrue(drive(self.reactor, self.clock, lambda: self.phone.state == "paused"))
         self.clock[0] += worker.RECOVERY_MAX_HOLD
