@@ -4,9 +4,10 @@ final class LedgerRetryPolicy {
     private LedgerRetryPolicy() {}
 
     static boolean show(DeviceProfile.Kind panel, boolean coverMode, boolean cardVisible,
-                        boolean answerDisplayable, boolean retryVisible) {
-        return retryVisible && !cardVisible
-                && (coverMode || panel == DeviceProfile.Kind.FOLD8_OUTER || !answerDisplayable);
+                        boolean answerDisplayable, boolean retryVisible, boolean stopped) {
+        return retryVisible && ((panel == DeviceProfile.Kind.FOLD8_INNER && stopped)
+                || (!cardVisible
+                && (coverMode || panel == DeviceProfile.Kind.FOLD8_OUTER || !answerDisplayable)));
     }
 
     static int width(float contentWidth, float labelWidth, float gap, float density) {

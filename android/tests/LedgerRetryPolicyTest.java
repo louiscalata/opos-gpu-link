@@ -23,22 +23,29 @@ final class LedgerRetryPolicyTest {
         DeviceProfile.Kind outer = DeviceProfile.identify(555, 925, 2.25f,
                 DeviceProfile.Posture.CLOSED, "").kind;
         for (LaneHealth.Verdict retry : new LaneHealth.Verdict[]{stopped, error, garbled, stuck}) {
-            check(LedgerRetryPolicy.show(outer, false, false, true, retry.retryVisible),
+            check(LedgerRetryPolicy.show(outer, false, false, true, retry.retryVisible, retry.status == LaneHealth.Status.CANCELLED),
                     "Fold outer offers " + retry.status);
             check(LedgerRetryPolicy.show(DeviceProfile.Kind.FLIP6_COVER, true, false, true,
-                    retry.retryVisible), "Flip cover offers " + retry.status);
+                    retry.retryVisible, retry.status == LaneHealth.Status.CANCELLED), "Flip cover offers " + retry.status);
         }
-        check(!LedgerRetryPolicy.show(outer, false, false, true, working.retryVisible),
+        check(!LedgerRetryPolicy.show(outer, false, false, true, working.retryVisible, false),
                 "Working lane has no Retry");
-        check(!LedgerRetryPolicy.show(outer, false, false, true, done.retryVisible),
+        check(!LedgerRetryPolicy.show(outer, false, false, true, done.retryVisible, false),
                 "Completed lane has no Retry");
-        check(!LedgerRetryPolicy.show(DeviceProfile.Kind.FLIP6_INNER, false, true, true, true),
+        check(!LedgerRetryPolicy.show(DeviceProfile.Kind.FLIP6_INNER, false, true, true, true, true),
                 "Flip inner keeps Retry on the visible card");
-        check(!LedgerRetryPolicy.show(DeviceProfile.Kind.FOLD8_INNER, false, false, true, true),
-                "Fold inner can open the card from the row");
-        check(LedgerRetryPolicy.show(DeviceProfile.Kind.FOLD8_INNER, false, false, false, true),
+        DeviceProfile.Kind inner = DeviceProfile.Kind.FOLD8_INNER;
+        check(LedgerRetryPolicy.show(inner, false, false, true, stopped.retryVisible, true),
+                "Fold inner offers Retry on a stopped row with a reachable but hidden card");
+        check(LedgerRetryPolicy.show(inner, false, true, true, stopped.retryVisible, true),
+                "Fold inner offers Retry on a stopped row even when its card is open");
+        check(!LedgerRetryPolicy.show(inner, false, false, true, false, true),
+                "Fold inner keeps an unavailable Retry hidden");
+        check(!LedgerRetryPolicy.show(inner, false, false, true, error.retryVisible, false),
+                "Fold inner can open the card to retry a failed answer");
+        check(LedgerRetryPolicy.show(inner, false, false, false, error.retryVisible, false),
                 "Fold inner provides Retry when the row cannot open a card");
-        check(LedgerRetryPolicy.show(DeviceProfile.Kind.GENERIC, true, false, true, true),
+        check(LedgerRetryPolicy.show(DeviceProfile.Kind.GENERIC, true, false, true, true, false),
                 "Generic cover mode also hides cards");
 
         float density = 2.25f;

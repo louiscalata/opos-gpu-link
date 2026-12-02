@@ -7279,9 +7279,11 @@ public final class MainActivity extends Activity {
             String pane = entry.getKey();
             PaneViews article = paneViews.get(pane);
             Button button = entry.getValue();
+            JSONObject answer = answerOf(snapshot, pane);
+            boolean stopped = answer != null && "cancelled".equals(answer.optString("state"));
             if (article != null && LedgerRetryPolicy.show(panel, coverMode,
                     article.card.getVisibility() == View.VISIBLE, displayableFoldAnswer(pane),
-                    button.getVisibility() == View.VISIBLE)) {
+                    button.getVisibility() == View.VISIBLE, stopped)) {
                 retries.put(pane, new ScoreboardView.RowRetry(button.getText().toString(),
                         button.isEnabled()));
             }
