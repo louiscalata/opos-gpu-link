@@ -173,7 +173,7 @@ class PhoneModel:
                 raise StreamError()
             finish = None
             while True:
-                raw = response.fp.readline(MAX_LINE + 1)
+                raw = response.readline(MAX_LINE + 1)
                 if call.is_cancelled():
                     return "cancelled"
                 if not raw:
@@ -304,7 +304,10 @@ class PhoneWorker:
                 pending += ai_answers.clean(piece).encode("utf-8")
                 if offset + len(pending) > ai_answers.MAX_ANSWER_BYTES:
                     stream.close()
-                    raise ai_answers.TooLongError(offset)
+                    room = ai_answers.MAX_ANSWER_BYTES - offset
+                    pending = pending[:room].decode("utf-8", errors="ignore").encode("utf-8")
+                    finish = "length"
+                    break
                 if pending and now - last >= APPEND_INTERVAL:
                     self.answers.append(self.ident, offset, pending)
                     offset, pending, last = offset + len(pending), b"", now

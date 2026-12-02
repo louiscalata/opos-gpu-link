@@ -166,6 +166,7 @@ public final class MainActivity extends Activity {
     private final AskLane.Listener<SendOutcome> sendListener = this::onSendOutcome;
     private final AskLane.Listener<LaneAction> actionListener = this::onLaneAction;
     private long laneActionGeneration;
+    private long cableSnapshotGeneration;
     private final Runnable coverResultsCheck = this::ensureCoverResultsArea;
     private final Map<String, Long> answerStarts = new HashMap<>();
     private final Map<TextView, String> pcLabelledViews = new java.util.WeakHashMap<>();
@@ -204,6 +205,7 @@ public final class MainActivity extends Activity {
                     ? intent.getBooleanExtra(LinkWatcherService.EXTRA_CONNECTED, false)
                     : LinkWatcherService.cableConnected(context);
             if (observed == null) return;
+            cableSnapshotGeneration++;
             awaitingReplugSnapshot = observed;
             cableConnected = observed;
             if (!observed) {
@@ -4103,13 +4105,14 @@ public final class MainActivity extends Activity {
         if (!visible || polling || isBusy() || quitting) return;
         polling = true;
         long generation = laneActionGeneration;
+        long cableGeneration = cableSnapshotGeneration;
         network.execute(() -> {
             try {
                 JSONObject fresh = client.getSnapshot();
                 handler.post(() -> {
                     polling = false;
                     if (!visible || isBusy() || quitting) return;
-                    if (generation != laneActionGeneration) {
+                    if (generation != laneActionGeneration || cableGeneration != cableSnapshotGeneration) {
                         schedule(0);
                         return;
                     }
@@ -4121,7 +4124,7 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     polling = false;
                     if (!visible || isBusy() || quitting) return;
-                    if (generation != laneActionGeneration) {
+                    if (generation != laneActionGeneration || cableGeneration != cableSnapshotGeneration) {
                         schedule(0);
                         return;
                     }

@@ -623,15 +623,14 @@ class LinkService:
             if pane not in updated or updated[pane]["id"] != old["id"]:
                 if self._get_lease(pane) is not None:
                     self._pause(pane)
-                if pane in updated:
-                    answer = self._answers.current(pane)
-                    if answer is not None and answer["state"] in ("paused", "loading", "answering"):
-                        try:
-                            self._answers.fail(answer["id"], "model")
-                        except OSError:
-                            self._answer_write_faults.add(answer["id"])
-                            raise
-                        self._answer_write_faults.discard(answer["id"])
+                answer = self._answers.current(pane)
+                if answer is not None and answer["state"] in ("paused", "loading", "answering"):
+                    try:
+                        self._answers.fail(answer["id"], "model")
+                    except OSError:
+                        self._answer_write_faults.add(answer["id"])
+                        raise
+                    self._answer_write_faults.discard(answer["id"])
                 self._extra_last_status.pop(pane, None)
                 self._extra_status.pop(pane, None)
         self._advertised = updated

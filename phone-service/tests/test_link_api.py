@@ -49,7 +49,7 @@ class FakeLlama:
     """A loopback OpenAI-compatible server that streams fixed pieces."""
 
     def __init__(self, pieces=("Blue ", "light ", "scatters."), hold=None, finish="stop", done=True,
-                 status=200, content_type="text/event-stream"):
+                 status=200, content_type="text/event-stream", chunked=False):
         outer = self
         self.pieces, self.hold, self.requests = pieces, hold, []
         self.finish, self.done, self.status, self.content_type = finish, done, status, content_type
@@ -69,18 +69,29 @@ class FakeLlama:
                 outer.requests.append((self.path, body))
                 self.send_response(outer.status)
                 self.send_header("Content-Type", outer.content_type)
+                if chunked:
+                    self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
                 for piece in outer.pieces:
                     event = {"choices": [{"delta": {"content": piece}, "finish_reason": None}]}
-                    self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+                    self.write_event(f"data: {json.dumps(event)}\n\n".encode())
                     self.wfile.flush()
                     if outer.hold is not None:
                         outer.hold.wait(5)
                 if outer.finish is not None:
                     done = {"choices": [{"delta": {}, "finish_reason": outer.finish}]}
-                    self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                    self.write_event(f"data: {json.dumps(done)}\n\n".encode())
                 if outer.done:
-                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.write_event(b"data: [DONE]\n\n")
+                if chunked:
+                    self.wfile.write(b"0\r\n\r\n")
+
+            def write_event(self, event):
+                if not chunked:
+                    self.wfile.write(event)
+                    return
+                for fragment in (event[:8], event[8:]):
+                    self.wfile.write(f"{len(fragment):x}\r\n".encode() + fragment + b"\r\n")
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
@@ -740,13 +751,23 @@ class PhoneLaneTests(Base):
             (dict(finish=None, done=False), ("failed", None, "stream_error")),  # cut off mid-answer
             (dict(status=500), ("failed", None, "stream_error")),
             (dict(content_type="application/json"), ("failed", None, "stream_error")),
-            (dict(pieces=("x" * 5000,) * 3), ("failed", None, "too_long")),
+            (dict(pieces=("x" * 5000,) * 3), ("done", "length", None)),
         ]
         for kwargs, expected in cases:
             with self.subTest(**{k: str(v)[:20] for k, v in kwargs.items()}):
                 api, answer = self.phone_answer(FakeLlama(**kwargs))
                 self.assertEqual((answer["state"], answer["finish"], answer["error"]), expected)
                 self.assertTrue(api.snapshot()["phone"]["ready"])  # only an unreachable server clears ready
+
+    def test_sse_line_can_span_http_chunks(self):
+        _, answer = self.phone_answer(FakeLlama(chunked=True))
+        self.assertEqual((answer["state"], answer["text"]), ("done", "Blue light scatters."))
+
+    def test_answer_limit_keeps_complete_utf8_and_finishes(self):
+        pieces = ("x" * 4095,) * 3 + ("é🌍",)
+        _, answer = self.phone_answer(FakeLlama(pieces=pieces))
+        self.assertEqual((answer["state"], answer["finish"]), ("done", "length"))
+        self.assertEqual(answer["bytes"], ai_answers.MAX_ANSWER_BYTES - 1)
 
     def test_multibyte_text_survives_piece_boundaries(self):
         _, answer = self.phone_answer(FakeLlama(pieces=("caf", "é ", "🌍", "\r\nok")))

@@ -2895,6 +2895,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         pc.current = b"\x08" * proto.EPOCH_BYTES
         with self.assertRaises(RuntimeError):
             pc.hello()
+        self.assertIsNone(pc.epoch)  # the next worker step must fetch hello again
         pc.hello()  # the unhandled restart is reported again rather than swallowed
         self.assertEqual(calls, [b"\x08" * proto.EPOCH_BYTES] * 2)
 

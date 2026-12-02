@@ -23,5 +23,16 @@ for field in frontMasthead frontDateline frontScoreboard frontThumbBar frontDevi
   fi
 done
 
+if ! sed -n '/void onReceive(Context context, Intent intent)/,/schedule(0);/p' "$source_file" |
+    rg 'cableSnapshotGeneration\+\+' >/dev/null; then
+  echo "cable events must invalidate in-flight snapshots" >&2
+  fail=1
+fi
+if [[ $(sed -n '/private void refresh()/,/private static long pollDelay/p' "$source_file" |
+    rg -c 'cableGeneration != cableSnapshotGeneration' || true) != 2 ]]; then
+  echo "both refresh callbacks must reject pre-cable-event results" >&2
+  fail=1
+fi
+
 if [[ "$fail" -ne 0 ]]; then exit 1; fi
 echo "MainActivity view guard scan passed"

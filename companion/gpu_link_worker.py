@@ -384,6 +384,7 @@ class PC:
             try:
                 self.on_new_epoch(epoch)
             except BaseException:
+                self.epoch = None
                 self.known_epoch = previous  # the restart was not handled: report it again next time
                 raise
 
@@ -583,7 +584,7 @@ class ServerSource:
 
     def _read(self, response):
         total, ended, flowing = 0, False, False
-        turn_started, streamed_chars = time.monotonic(), 0
+        turn_started, streamed_chars = None, 0
         while not self.stop.is_set():
             line = response.readline(65537)
             if self.stop.is_set():
@@ -614,8 +615,12 @@ class ServerSource:
             if self.scheduler is not None and not ended:
                 streamed_chars += sum(len(c.get("delta", {}).get("content") or "")
                                       for c in value.get("choices", []))
-                if self.scheduler.waiting_phones() and (streamed_chars >= 256
-                                                        or time.monotonic() - turn_started >= 2):
+                if not streamed_chars:
+                    continue
+                now = time.monotonic()
+                if turn_started is None:
+                    turn_started = now
+                if self.scheduler.waiting_phones() and (streamed_chars >= 256 or now - turn_started >= 2):
                     with self.lock:
                         self.finish = "length"
                     return
@@ -688,11 +693,14 @@ class ServerSource:
                     at_cap = (self.generated_bytes >= proto.MAX_ANSWER_BYTES if self.guard is not None
                               else len(self.data) >= proto.MAX_ANSWER_BYTES)
                     more = self.scheduler is not None and self.finish == "length" and not at_cap
-                    if self.guard is not None and reason is None and not more:
-                        self.attempt_reason = self.guard.feed("", final=True)
+                if self.guard is not None and reason is None and not more:
+                    reason = self.guard.feed("", final=True)
+                    if self.stop.is_set():
+                        return
+                    with self.lock:
                         self.data = cut(clean(self.guard.safe_text).encode(), proto.MAX_ANSWER_BYTES)
-                    reason = self.attempt_reason
-                    if reason:
+                if reason:
+                    with self.lock:
                         self.guard_reason = reason
                 if reason is None:
                     if more:
