@@ -31,6 +31,9 @@ final class ScoreboardView extends ViewGroup {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ScoreboardLedger.DisplayRows displayRows;
+    private ScoreboardLedger.DisplayRows measuredRows;
+    private boolean offline;
+    private final Runnable animationTick = this::animateFrame;
     private final Typography typography;
     private final Typeface mono;
     private int ink;
@@ -89,42 +92,52 @@ final class ScoreboardView extends ViewGroup {
     }
 
     void setRows(ScoreboardLedger.DisplayRows rows) {
+        ScoreboardLedger.DisplayRows previous = displayRows;
         displayRows = rows;
         while (getChildCount() > 2 * rows.rows.size()) removeViewAt(getChildCount() - 1);
         while (getChildCount() < 2 * rows.rows.size()) {
             int index = getChildCount() / 2;
-            Button retry = addTarget();
-            retry.setContentDescription(getContext().getString(R.string.lane_retry_description));
-            retry.setOnClickListener(view -> {
-                String pane = displayRows.jumpTarget(index);
-                RowRetry action = rowRetries.get(pane);
-                if (rowRetryListener != null && action != null && action.enabled()) {
-                    rowRetryListener.onRowClick(pane);
-                }
-            });
-            addTarget().setOnClickListener(view -> {
+            addRetryTarget(index, rows.jumpTarget(index));
+            addTarget(getChildCount()).setOnClickListener(view -> {
                 if (rowClickListener != null) rowClickListener.onRowClick(displayRows.jumpTarget(index));
             });
         }
         for (int i = 0; i < rows.rows.size(); i++) {
-            ScoreboardLedger.Row row = rows.rows.get(i);
-            String description = row.accessibilityLabel;
-            if (row.state == ScoreboardLedger.State.PAUSED) description += ", " + pausePrompt.apply(row.pane);
-            rowTarget(i).setContentDescription(description);
+            String pane = rows.jumpTarget(i);
+            if (previous != null && i < previous.rows.size() && !pane.equals(previous.jumpTarget(i))) {
+                View target = retryTarget(i);
+                target.cancelPendingInputEvents();
+                removeViewAt(2 * i);
+                addRetryTarget(i, pane);
+            }
         }
+        updateRowDescriptions();
         updateRetryTargets();
         hasActiveRows = false;
         for (ScoreboardLedger.Row row : rows.rows) hasActiveRows |= FrameStatePolicy.laneState(row.state) == FrameStatePolicy.State.ANSWERING;
-        if (hasActiveRows && isShown()) scheduleFrame();
-        else frameScheduled = false;
+        if (hasActiveRows) scheduleFrame();
+        else stopFrame();
         requestLayout();
         invalidate();
     }
 
-    private Button addTarget() {
+    private void addRetryTarget(int index, String pane) {
+        Button retry = addTarget(2 * index);
+        retry.setContentDescription(getContext().getString(R.string.lane_retry_description));
+        retry.setOnClickListener(view -> {
+            RowRetry action = rowRetries.get(pane);
+            if (!offline && index < getChildCount() / 2 && retryTarget(index) == view
+                    && rowRetryListener != null
+                    && action != null && action.enabled()) {
+                rowRetryListener.onRowClick(pane);
+            }
+        });
+    }
+
+    private Button addTarget(int index) {
         Button target = new Button(getContext());
         target.setBackground(null);
-        addView(target, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        addView(target, index, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         return target;
     }
 
@@ -150,7 +163,36 @@ final class ScoreboardView extends ViewGroup {
             RowRetry action = rowRetries.get(displayRows.jumpTarget(i));
             View target = retryTarget(i);
             target.setVisibility(action == null ? GONE : VISIBLE);
-            target.setEnabled(action != null && action.enabled());
+            target.setEnabled(!offline && action != null && action.enabled());
+        }
+    }
+
+    void setOffline(boolean value) {
+        if (offline == value) return;
+        offline = value;
+        updateRowDescriptions();
+        updateRetryTargets();
+        if (offline) stopFrame();
+        else scheduleFrame();
+        requestLayout();
+        invalidate();
+    }
+
+    private boolean stale(ScoreboardLedger.Row row) {
+        return offline && switch (row.state) {
+            case WORKING, WARMING, QUEUED -> true;
+            default -> false;
+        };
+    }
+
+    private void updateRowDescriptions() {
+        if (displayRows == null) return;
+        for (int i = 0; i < displayRows.rows.size(); i++) {
+            ScoreboardLedger.Row row = displayRows.rows.get(i);
+            String description = stale(row) ? row.model + ", " + row.where + ", "
+                    + getContext().getString(R.string.stale_snapshot) : row.accessibilityLabel;
+            if (row.state == ScoreboardLedger.State.PAUSED) description += ", " + pausePrompt.apply(row.pane);
+            rowTarget(i).setContentDescription(description);
         }
     }
 
@@ -176,7 +218,7 @@ final class ScoreboardView extends ViewGroup {
         textSizePx = 12f * scaled;
         rowHeightPx = Math.max(48f * density, textSizePx * 2.4f);
         int rows = displayRows == null ? 0 : displayRows.rows.size();
-        boolean waitingLine = phoneLaneQueued && rows > 0;
+        boolean waitingLine = !offline && phoneLaneQueued && rows > 0;
         float width = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
         float gap = 8f * density;
         int contentWidth = Math.max(1, (int) (width - 2 * gap - textSizePx));
@@ -214,6 +256,7 @@ final class ScoreboardView extends ViewGroup {
                         row.where, row.elapsedText(), words);
                 metadata = typography.metricText(metadata.toString(), row.elapsedText(), words);
             }
+            if (stale(row)) metadata = getContext().getString(R.string.stale_snapshot);
             details[i] = textLayout(metadata, typography.readerEnabled() ? serif : mono, textSizePx * .9f, rowTextWidth, true);
             rowTops[i] = top;
             frameHeights[i] = Math.max(rowHeightPx,
@@ -235,6 +278,7 @@ final class ScoreboardView extends ViewGroup {
                     Math.round(top + rowHeights[i]) - Math.round(top), MeasureSpec.EXACTLY));
             top += rowHeights[i];
         }
+        measuredRows = displayRows;
         measureSummary(width, gap);
         float height = top + getPaddingBottom() + summaryHeight
                 + (waitingLayout == null ? 0 : waitingLayout.getHeight() + 2 * gap);
@@ -243,6 +287,7 @@ final class ScoreboardView extends ViewGroup {
     }
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        if (measuredRows != displayRows) return;
         float gap = 8f * getResources().getDisplayMetrics().density;
         for (int i = 0; i < rowTops.length; i++) {
             int x = getPaddingLeft();
@@ -264,7 +309,7 @@ final class ScoreboardView extends ViewGroup {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (displayRows == null) return;
+        if (displayRows == null || measuredRows != displayRows) return;
         float density = getResources().getDisplayMetrics().density;
         float left = getPaddingLeft();
         float right = getWidth() - getPaddingRight();
@@ -389,38 +434,57 @@ final class ScoreboardView extends ViewGroup {
                               float left, float right, float top, float height) {
         sharedFrame.setTextSize(textSizePx);
         sharedFrame.setRetried(retriedLane.test(row.pane));
-        FrameStatePolicy.Frame frame = frameForRow.apply(row);
+        FrameStatePolicy.Frame frame = stale(row)
+                ? FrameStatePolicy.resolve(FrameStatePolicy.State.STOPPED, true, false, 0, 0)
+                : frameForRow.apply(row);
         sharedFrame.setFrame(frame);
         sharedFrame.draw(canvas, left, top, right, top + height, frame);
     }
 
     void setReducedMotion(boolean off) {
         reducedMotion = off;
-        if (hasActiveRows && isShown()) scheduleFrame();
+        if (off) stopFrame();
+        else scheduleFrame();
         invalidate();
     }
 
     private void scheduleFrame() {
-        if (frameScheduled || !isAttachedToWindow() || reducedMotion
-                || !ValueAnimator.areAnimatorsEnabled()) return;
+        if (frameScheduled || offline || !hasActiveRows || !isAttachedToWindow()
+                || !isShown() || getWindowVisibility() != VISIBLE || reducedMotion || !ValueAnimator.areAnimatorsEnabled()) return;
         frameScheduled = true;
-        postOnAnimation(() -> {
-            frameScheduled = false;
-            invalidate();
-            if (hasActiveRows && isShown() && !reducedMotion
-                    && ValueAnimator.areAnimatorsEnabled()) scheduleFrame();
-        });
+        postOnAnimation(animationTick);
+    }
+
+    private void animateFrame() {
+        frameScheduled = false;
+        invalidate();
+        scheduleFrame();
+    }
+
+    private void stopFrame() {
+        if (animationTick != null) removeCallbacks(animationTick);
+        frameScheduled = false;
     }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (displayRows != null && isShown()) for (ScoreboardLedger.Row row : displayRows.rows) {
-            if (FrameStatePolicy.laneState(row.state) == FrameStatePolicy.State.ANSWERING) { scheduleFrame(); break; }
-        }
+        scheduleFrame();
+    }
+
+    @Override protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE) scheduleFrame();
+        else stopFrame();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) scheduleFrame();
+        else stopFrame();
     }
 
     @Override protected void onDetachedFromWindow() {
-        frameScheduled = false;
+        stopFrame();
         super.onDetachedFromWindow();
     }
 

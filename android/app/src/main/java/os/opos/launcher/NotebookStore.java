@@ -78,6 +78,19 @@ final class NotebookStore {
 
     NotebookStore(HistoryStore.Store store) { this.store = store; }
 
+    enum TitleValidation { VALID, EMPTY, TOO_LONG, FULL }
+
+    boolean hasNotebookId(String id) {
+        return ids(NOTEBOOK_INDEX, MAX_NOTEBOOKS).contains(id);
+    }
+
+    TitleValidation validateNotebookTitle(String id, String title) {
+        if (title.isEmpty()) return TitleValidation.EMPTY;
+        if (title.getBytes(StandardCharsets.UTF_8).length > MAX_TITLE_BYTES) return TitleValidation.TOO_LONG;
+        List<String> ids = ids(NOTEBOOK_INDEX, MAX_NOTEBOOKS);
+        return !ids.contains(id) && ids.size() >= MAX_NOTEBOOKS ? TitleValidation.FULL : TitleValidation.VALID;
+    }
+
     void upsert(Notebook notebook) {
         List<String> ids = ids(NOTEBOOK_INDEX, MAX_NOTEBOOKS);
         if (!ids.contains(notebook.id) && ids.size() >= MAX_NOTEBOOKS) {

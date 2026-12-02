@@ -1,4 +1,6 @@
 """Model-server events raised before the phone link subscribes still reach the operator."""
+
+import http.client
 import queue
 import threading
 import unittest
@@ -1078,69 +1080,81 @@ class HeldErrorAfterReplug(unittest.TestCase):
 class ReplayedFallbackAdvertisement(unittest.TestCase):
     EXTRA = [dict(id="g1", label="Granite 4.1 3B", maker="IBM", gpu=None)]
 
-    def session(self, rt, accepted):
+    def run_session(self, rt, accepted, during=lambda app: None, fail_refresh=False):
         app = link.Companion.__new__(link.Companion)
         app.running, app.events = True, queue.SimpleQueue()
         app.args = SimpleNamespace(model=LEAD, runtime=rt, extra_models=self.EXTRA)
+        pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
+        pc.epoch = bytes(range(16))
         sent = []
-        listening, release = threading.Event(), threading.Event()
+        listening, release, refreshed = threading.Event(), threading.Event(), threading.Event()
 
-        def advertise(_pc, _models, current):
-            sent.append(current.revision)
+        def advertise(client, _models, current):
+            sent.append((client, threading.current_thread(), current.revision))
+            if fail_refresh and len(sent) > 1:
+                raise http.client.BadStatusLine("bad reply")
             return accepted, current.revision
 
         class Blocking:
-            def __init__(self, *_args, **_kwargs):
-                pass
+            def __init__(self, client, *_args, **_kwargs):
+                self.client = client
 
-            def run(self, _stop):
+            def run(self, stop):
+                if self.client is not pc:
+                    stop.wait(5)
+                    return
                 listening.set()
-                release.wait(5)
+                if release.wait(5):
+                    self.before_step()
+                    refreshed.set()
+                stop.wait(5)
 
-        return app, sent, listening, release, advertise, Blocking
-
-    def run_session(self, rt, accepted, during=lambda app: None):
-        app, sent, listening, release, advertise, blocking = self.session(rt, accepted)
         with patch.object(link, "advertise_runtime_models", advertise), \
-                patch.object(link, "AnswerWorker", blocking), patch.object(link, "LanePC"):
-            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
-            self.assertTrue(listening.wait(2))
-            app._refresh_advertisement()  # what tick() does once the session runs
-            during(app)
-            stopped = app.worker_stop.is_set()
-            release.set()
-            app.worker_stop.set()
-            app.worker.join(2)
-        return app, sent, stopped
+                patch.object(link, "AnswerWorker", Blocking), patch.object(link, "LanePC"):
+            app._start_worker(pc)
+            try:
+                self.assertTrue(listening.wait(2))
+                during(app)
+                release.set()
+                self.assertTrue(refreshed.wait(2))
+                stopped = app.worker_stop.is_set()
+            finally:
+                release.set()
+                app.worker_stop.set()
+                app.worker.join(2)
+        self.assertTrue(all(client is pc and owner is app.worker for client, owner, _ in sent))
+        return [revision for _, _, revision in sent], stopped
 
     def test_replayed_fallback_does_not_repeat_a_declined_advertisement(self):
         rt = runtime()
         rt.revision = 1
         rt._notify({"lane": LEAD, "status": "fallback", "revision": 1})
-        _, sent, stopped = self.run_session(rt, accepted=False)
-        self.assertEqual(sent, [1])  # only the first advertisement, which already had revision 1
-        self.assertFalse(stopped)  # the lead worker keeps answering on the phone's refusal
+        sent, stopped = self.run_session(rt, accepted=False)
+        self.assertEqual(sent, [1])
+        self.assertFalse(stopped)
 
     def test_live_fallback_after_the_first_advertisement_still_refreshes(self):
         rt = runtime()
 
-        def fallback(app):
+        def fallback(_app):
+            for revision in (1, 2):
+                rt.revision = revision
+                rt._notify({"lane": "g1", "status": "fallback", "revision": revision})
+
+        sent, stopped = self.run_session(rt, accepted=True, during=fallback)
+        self.assertEqual(sent, [0, 2])
+        self.assertFalse(stopped)
+        self.assertEqual(self.run_session(rt, accepted=True), ([2], False))
+
+    def test_refresh_http_failure_stops_only_its_session(self):
+        rt = runtime()
+
+        def fallback(_app):
             rt.revision = 1
             rt._notify({"lane": "g1", "status": "fallback", "revision": 1})
-            app._refresh_advertisement()
 
-        _, sent, stopped = self.run_session(rt, accepted=True, during=fallback)
-        self.assertEqual(sent, [0, 1])
-        self.assertFalse(stopped)
-
-    def test_refresh_waits_for_the_first_advertisement(self):
-        app = link.Companion.__new__(link.Companion)
-        app.guard_refresh, app.guard_sent_revision = threading.Event(), None
-        app.guard_refresh.set()
-        app.guard_advertise = MagicMock()
-        app._refresh_advertisement()
-        app.guard_advertise.assert_not_called()
-        self.assertTrue(app.guard_refresh.is_set())  # still due once the first one is sent
+        self.assertEqual(self.run_session(rt, True, fallback, fail_refresh=True), ([0, 1], True))
+        self.assertEqual(self.run_session(rt, True), ([1], False))
 
 
 if __name__ == "__main__":

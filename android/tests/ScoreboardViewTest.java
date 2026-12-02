@@ -1,0 +1,72 @@
+package os.opos.launcher;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.view.View;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public final class ScoreboardViewTest {
+    public static void main(String[] args) {
+        Context context = new Context() {
+            @Override public String getString(int id) {
+                return id == R.string.stale_snapshot ? "Last received" : super.getString(id);
+            }
+        };
+        Typography typography = new Typography(context);
+        List<String> requests = new ArrayList<>();
+        List<ScoreboardLedger.State> frames = new ArrayList<>();
+        ScoreboardView ledger = new ScoreboardView(context, typography, typography.metrics,
+                0, 0, 0, row -> {
+                    frames.add(row.state);
+                    return FrameStatePolicy.resolve(FrameStatePolicy.laneState(row.state),
+                            true, false, 0, 0);
+                });
+        ledger.setRowRetryListener(requests::add);
+        ScoreboardView.RowRetry retry = new ScoreboardView.RowRetry("Retry", true);
+        ledger.setRowRetries(Map.of("gpu", retry, "phone", retry));
+        NewspaperSummary.Lane gpu = lane("GPU model", "Stopped", "gpu");
+        NewspaperSummary.Lane phone = lane("Phone model", "Failed: error", "phone");
+        show(ledger, gpu, phone);
+        View oldRetry = ledger.getChildAt(0);
+        show(ledger, lane("GPU model", "Failed: error", "gpu"),
+                lane("Phone model", "Stopped", "phone"));
+        oldRetry.performClick();
+        if (!requests.isEmpty()) throw new AssertionError("Obsolete Retry dispatched " + requests);
+        ledger.getChildAt(0).performClick();
+        if (!requests.equals(List.of("phone"))) throw new AssertionError(requests);
+
+        show(ledger, lane("GPU model", "Working", "gpu"));
+        ledger.setOffline(true);
+        ledger.getChildAt(0).performClick();
+        if (!requests.equals(List.of("phone")) || ledger.getChildAt(0).isEnabled()) {
+            throw new AssertionError("Offline Retry stayed active");
+        }
+        if (!ledger.getChildAt(1).getContentDescription().toString().contains("Last received")) {
+            throw new AssertionError("Offline row still announced live");
+        }
+        int width = View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY);
+        int height = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        ledger.onMeasure(width, height);
+        ledger.onDraw(new Canvas());
+        if (!frames.isEmpty()) throw new AssertionError("Offline row still drew its live frame");
+        ledger.setOffline(false);
+        ledger.onMeasure(width, height);
+        ledger.onDraw(new Canvas());
+        if (!frames.equals(List.of(ScoreboardLedger.State.WORKING))) throw new AssertionError(frames);
+
+        show(ledger);
+        ledger.onLayout(true, 0, 0, 360, 100);
+        ledger.onDraw(new Canvas());
+    }
+
+    private static void show(ScoreboardView view, NewspaperSummary.Lane... lanes) {
+        view.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(lanes)), true));
+    }
+
+    private static NewspaperSummary.Lane lane(String name, String state, String pane) {
+        return new NewspaperSummary.Lane(name, "answer", state, null, null,
+                true, 1, "Working".equals(state), null, false, pane);
+    }
+}

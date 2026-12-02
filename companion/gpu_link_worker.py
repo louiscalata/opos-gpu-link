@@ -775,6 +775,7 @@ class AnswerWorker:
         self.started = clock()
         self.stop_event = None
         self.server_ready = server_ready
+        self.before_step = None
         self.last_status_message = None
         self.holding_since, self.next_ready_check = None, 0
         self.recovery = None  # (question, tries, acknowledged bytes) of the answer last held
@@ -1045,6 +1046,9 @@ class AnswerWorker:
         self.stop_event = stop
         try:
             while not stop.is_set():
+                if self.before_step is not None:
+                    self.before_step()
+                    self._check_stop()
                 self.step()
                 wake_at = self.retry_at
                 if self.job is not None and self.pc.epoch is not None:

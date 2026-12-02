@@ -278,6 +278,9 @@
     <string name="notes_new_note_description">Create a note in this notebook</string>
     <string name="notes_empty_note">Empty note</string>
     <string name="notes_open_note">Open note %1$d. %2$s</string>
+    <string name="notes_notebook_name_required">Enter a notebook name.</string>
+    <string name="notes_notebook_name_too_long">This notebook name is too long.</string>
+    <string name="notes_notebook_limit">There is no room for another notebook.</string>
     <string name="notes_note_too_long">This note is too long to save.</string>
     <string name="notes_back">← NOTES</string>
     <string name="notes_back_description">Return to the note list or close Notes</string>
