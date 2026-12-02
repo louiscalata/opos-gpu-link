@@ -860,8 +860,9 @@ class LinkService:
         if old is not None:
             answer = self._answers.get(old["answer"])
             if answer is None or answer["state"] not in ("loading", "answering") or old["model"] != model_id:
-                return _error(400, "request")
-        else:
+                self._pause(pane)
+                old = None
+        if old is None:
             answer = self._answers.current(pane)
             if answer is None:
                 return None
@@ -966,6 +967,8 @@ class LinkService:
             self._answer_write_faults.discard(answer_id)
         if post["done"]:
             self._remember(lease, "done", post, answer["bytes"])
+        else:
+            live.update(sent=self._clock(), misses=0)
         self._changed.notify_all()
         return Reply(200, (), proto.text_reply(answer["bytes"]))
 

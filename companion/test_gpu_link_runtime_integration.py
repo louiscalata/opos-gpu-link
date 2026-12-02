@@ -119,7 +119,7 @@ class RuntimeFixture(unittest.TestCase):
             self.assertTrue(finished.wait(2))
             return status
 
-        prefix = b"safe text " * 60
+        prefix = b"safe text " * 160
         stream = SimpleNamespace(snapshot=lambda: (prefix, True, "stop", None, True),
                                  error_code="garbled", close=Mock())
         phone = Phone()

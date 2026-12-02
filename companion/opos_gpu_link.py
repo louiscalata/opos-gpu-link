@@ -2314,9 +2314,11 @@ class Companion:
                 return
             if not authenticated:
                 raise CompanionError("Error: Saved pairing was rejected. Tap Forget on the phone, then restart GPU Link with pairing reset for this phone.")
+            self._check_connection_permission(on_window)
+            if not self.running:
+                return
             self._deliver_app_control(pc)
             launch_failed = open_models_screen()
-            self._check_connection_permission(on_window)
         if not self.running:
             return
         if not self.link_present():
