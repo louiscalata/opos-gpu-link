@@ -5,7 +5,6 @@ import android.graphics.ColorFilter;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 
 /** Draws a frame stroke from FrameStatePolicy without depending on lane UI classes. */
@@ -26,6 +25,7 @@ final class FrameStateDrawable extends Drawable {
     private int currentAlpha = 255;
     private int green = GREEN, red = RED, gray = DIM_GRAY, neutral = WHITE;
     private float textSize = 16f;
+    private boolean readerMarks;
     private final DashPathEffect pausedDash;
 
     FrameStateDrawable() { this(1f); }
@@ -42,7 +42,7 @@ final class FrameStateDrawable extends Drawable {
         neutral = connected;
     }
 
-    void setMarkTypeface(Typeface face) { paint.setTypeface(face); }
+    void setReaderMarks(boolean enabled) { readerMarks = enabled; }
 
     void setTextSize(float value) { textSize = Math.max(1f, value); }
 
@@ -73,10 +73,19 @@ final class FrameStateDrawable extends Drawable {
     Mark markBounds(float left, float top, float right, float bottom, float strokeWidth,
                     FrameStatePolicy.Frame value) {
         if (value == null || value.mark.isEmpty()) return null;
-        float size = Math.max(strokeWidth * 2.5f, textSize * 0.55f);
+        float size = markSize(strokeWidth);
         float inset = strokeWidth + size * 0.18f;
         return new Mark(value.mark, right - inset - size, top + inset,
                 right - inset, top + inset + size, WHITE);
+    }
+
+    int markSpace() {
+        float stroke = LaneFrameStroke.RESULT_WIDTH_DP * density;
+        return (int) Math.ceil(stroke * 1.5f + markSize(stroke) * 1.18f + density);
+    }
+
+    private float markSize(float strokeWidth) {
+        return Math.max(strokeWidth * 2.5f, textSize * 0.55f);
     }
 
     public void setBounds(int left, int top, int right, int bottom) {
@@ -137,9 +146,36 @@ final class FrameStateDrawable extends Drawable {
                 canvas.drawRect(mark.left - 1f, mark.top - 1f, mark.right + 1f, mark.bottom + 1f, paint);
             }
             paint.setColor(mark.color);
-            paint.setTextSize(mark.height());
-            canvas.drawText(mark.text, mark.left, mark.bottom, paint);
+            if (readerMarks) {
+                drawMark(canvas, paint, mark.text, mark.left, mark.top, mark.width());
+            } else {
+                paint.setTextSize(mark.height());
+                canvas.drawText(mark.text, mark.left, mark.bottom, paint);
+            }
             paint.setStyle(Paint.Style.STROKE);
+        }
+    }
+
+    static void drawMark(Canvas canvas, Paint paint, String mark, float left, float top, float size) {
+        float x1 = left + size * 0.25f;
+        float x2 = left + size * 0.75f;
+        float y1 = top + size * 0.25f;
+        float y2 = top + size * 0.75f;
+        paint.setStrokeWidth(size * 0.14f);
+        switch (mark) {
+            case "✓":
+                float mid = left + size * 0.45f;
+                canvas.drawLine(x1, top + size * 0.52f, mid, y2, paint);
+                canvas.drawLine(mid, y2, x2, y1, paint);
+                break;
+            case "✕":
+                canvas.drawLine(x1, y1, x2, y2, paint);
+                canvas.drawLine(x1, y2, x2, y1, paint);
+                break;
+            case "‖":
+                canvas.drawLine(x1, y1, x1, y2, paint);
+                canvas.drawLine(x2, y1, x2, y2, paint);
+                break;
         }
     }
 

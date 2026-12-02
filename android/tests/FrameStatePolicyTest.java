@@ -25,6 +25,18 @@ public final class FrameStatePolicyTest {
             near(3f, canvas.lastLineX);
             eq(null, canvas.text);
         }
+        FrameStateDrawable readerFrame = new FrameStateDrawable();
+        readerFrame.setBounds(0, 0, 120, 48);
+        readerFrame.setReaderMarks(true);
+        for (FrameStatePolicy.State state : new FrameStatePolicy.State[] {
+                FrameStatePolicy.State.DONE, FrameStatePolicy.State.ERROR, FrameStatePolicy.State.PAUSED}) {
+            readerFrame.setFrame(resolve(state, false, false, 0, 0));
+            android.graphics.Canvas canvas = new android.graphics.Canvas();
+            readerFrame.draw(canvas);
+            eq(6, canvas.lineCount);
+            eq(FrameStateDrawable.WHITE, canvas.lastLineColor);
+            eq(null, canvas.text);
+        }
         eq(242, resolve(FrameStatePolicy.State.ANSWERING, true, false, 900, 0).alpha);
         eq(242, FrameStatePolicy.breathingAlpha(0));
         eq(128, FrameStatePolicy.breathingAlpha(1400));

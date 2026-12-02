@@ -9966,32 +9966,30 @@ public final class MainActivity extends Activity {
         }
 
         private void drawCornerMark(Canvas canvas, LaneFrameStroke.Kind kind) {
-            String mark = kind == LaneFrameStroke.Kind.DONE ? "✓" : "✕";
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.WHITE);
-            paint.setTextSize(Math.max(width * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
-                    markTextSize * LaneFrameStroke.MARK_SIZE_TEXT_RATIO));
-            paint.setTypeface(typography.readerTypeface(Typeface.DEFAULT_BOLD));
-            paint.setTextAlign(Paint.Align.RIGHT);
-            float inset = Math.max(width / 2f, paint.getTextSize() * 0.1f);
-            float x = bounds.right + width / 2f - inset;
-            float y = bounds.top + width / 2f + paint.getTextSize() * 0.82f;
-            canvas.drawText(mark, x, y, paint);
-            paint.setTextAlign(Paint.Align.LEFT);
+            drawMark(canvas, kind == LaneFrameStroke.Kind.DONE ? "✓" : "✕");
         }
 
         private void drawPausedMark(Canvas canvas) {
+            drawMark(canvas, "‖");
+        }
+
+        private void drawMark(Canvas canvas, String mark) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Color.WHITE);
-            paint.setTextSize(Math.max(width * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
-                    markTextSize * LaneFrameStroke.MARK_SIZE_TEXT_RATIO));
-            paint.setTypeface(typography.readerTypeface(Typeface.DEFAULT_BOLD));
-            paint.setTextAlign(Paint.Align.RIGHT);
-            float inset = Math.max(width / 2f, paint.getTextSize() * 0.1f);
-            float x = bounds.right + width / 2f - inset;
-            float y = bounds.top + width / 2f + paint.getTextSize() * 0.82f;
-            canvas.drawText("‖", x, y, paint);
-            paint.setTextAlign(Paint.Align.LEFT);
+            float size = Math.max(width * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
+                    markTextSize * LaneFrameStroke.MARK_SIZE_TEXT_RATIO);
+            float inset = Math.max(width / 2f, size * 0.1f);
+            float right = bounds.right + width / 2f - inset;
+            float top = bounds.top + width / 2f;
+            if (typography.readerEnabled()) {
+                FrameStateDrawable.drawMark(canvas, paint, mark, right - size, top, size);
+            } else {
+                paint.setTextSize(size);
+                paint.setTypeface(Typeface.DEFAULT_BOLD);
+                paint.setTextAlign(Paint.Align.RIGHT);
+                canvas.drawText(mark, right, top + size * 0.82f, paint);
+                paint.setTextAlign(Paint.Align.LEFT);
+            }
         }
 
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }

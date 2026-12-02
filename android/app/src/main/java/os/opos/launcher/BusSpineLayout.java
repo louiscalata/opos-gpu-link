@@ -113,7 +113,8 @@ final class BusSpineLayout extends LinearLayout {
             BusSpineModel.Stop stop = stops.get(i);
             TextView row = rows.get(i);
             FrameStateDrawable frame = frames.get(i);
-            String text = cover ? stop.model : fullText(stop);
+            boolean reader = typography != null && typography.readerEnabled();
+            String text = cover ? stop.model : fullText(stop, reader);
             String description = stop.contentDescription();
             boolean lanePaused = !stop.pane.isEmpty() && stop.frameState == FrameStatePolicy.State.PAUSED;
             if (lanePaused) {
@@ -121,8 +122,8 @@ final class BusSpineLayout extends LinearLayout {
                 text += "\n" + prompt;
                 description += ", " + prompt;
             }
-            row.setMaxLines(lanePaused ? Integer.MAX_VALUE : cover ? 2 : 3);
-            boolean reader = typography != null && typography.readerEnabled();
+            boolean showFullExcerpt = reader && !cover && !stop.excerpt.isEmpty();
+            row.setMaxLines(lanePaused || showFullExcerpt ? Integer.MAX_VALUE : cover ? 2 : 3);
             if (!text.contentEquals(row.getText())
                     || reader != (row.getText() instanceof Spanned)) {
                 CharSequence content = text;
@@ -156,9 +157,14 @@ final class BusSpineLayout extends LinearLayout {
             boolean actionable = !stop.pane.isEmpty();
             row.setClickable(actionable);
             row.setFocusable(actionable);
-            frame.setMarkTypeface(reader ? typography.face(TypeConfig.body().face) : null);
+            frame.setReaderMarks(reader);
             frame.setTextSize(textSizeSp * getResources().getDisplayMetrics().scaledDensity);
             frame.setPalette(success, error, 0xff5c5c5c, ink);
+            int right = reader && stop.frameState != FrameStatePolicy.State.QUEUED
+                    ? Math.max(dp(Space.L), frame.markSpace()) : dp(Space.L);
+            if (row.getPaddingRight() != right) {
+                row.setPadding(row.getPaddingLeft(), row.getPaddingTop(), right, row.getPaddingBottom());
+            }
         }
     }
 
@@ -229,11 +235,20 @@ final class BusSpineLayout extends LinearLayout {
         rows.get(stopIndex).invalidate();
     }
 
-    private static String fullText(BusSpineModel.Stop stop) {
+    private static String fullText(BusSpineModel.Stop stop, boolean reader) {
         if (stop.kind == BusSpineModel.Kind.CABLE || stop.kind == BusSpineModel.Kind.PHONE_LABEL
                 || stop.kind == BusSpineModel.Kind.MORE) return stop.model;
         String first = stop.model + "   " + stop.time + "   " + stop.words + " words";
-        return stop.excerpt.isEmpty() ? first : first + "\n" + stop.excerpt;
+        if (stop.excerpt.isEmpty()) return first;
+        String excerpt = stop.excerpt;
+        if (reader) {
+            int end = Math.min(160, excerpt.length());
+            if (end < excerpt.length() && Character.isLowSurrogate(excerpt.charAt(end))) end--;
+            int lineEnd = excerpt.substring(0, end).indexOf('\n');
+            if (lineEnd > 0) end = lineEnd;
+            if (end < excerpt.length()) excerpt = excerpt.substring(0, end).trim() + "…";
+        }
+        return first + "\n" + excerpt;
     }
 
     private int dp(int value) {

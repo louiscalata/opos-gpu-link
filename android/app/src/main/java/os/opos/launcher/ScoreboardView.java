@@ -135,7 +135,7 @@ final class ScoreboardView extends ViewGroup {
         details = new StaticLayout[rows];
         recovery = new StaticLayout[rows];
         Typeface serif = typography.face(TypeConfig.body().face);
-        sharedFrame.setMarkTypeface(typography.readerEnabled() ? serif : null);
+        sharedFrame.setReaderMarks(typography.readerEnabled());
         waitingLayout = waitingLine
                 ? textLayout(phoneQueueLabel, serif, textSizePx, Math.max(1, (int) width), true) : null;
         float top = getPaddingTop();
