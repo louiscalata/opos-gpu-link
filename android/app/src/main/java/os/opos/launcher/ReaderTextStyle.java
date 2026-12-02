@@ -22,7 +22,7 @@ final class ReaderTextStyle {
         if (root.getTag(R.id.reader_style_root) == null) {
             root.setTag(R.id.reader_style_root, Boolean.TRUE);
             root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-                if (typography.readerEnabled()) apply(root);
+                if (typography.readerEnabled()) apply(root, true);
             });
         }
         if (typography.readerEnabled()) apply(root);
@@ -34,6 +34,11 @@ final class ReaderTextStyle {
     }
 
     void apply(View root) {
+        apply(root, false);
+    }
+
+    private void apply(View root, boolean visibleOnly) {
+        if (visibleOnly && root.getVisibility() == View.GONE) return;
         if (root instanceof TextView) {
             TextView text = (TextView) root;
             if (text.getParent() instanceof ScoreboardView) return;
@@ -42,14 +47,14 @@ final class ReaderTextStyle {
         }
         if (root instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) root;
-            for (int i = 0; i < group.getChildCount(); i++) apply(group.getChildAt(i));
+            for (int i = 0; i < group.getChildCount(); i++) apply(group.getChildAt(i), visibleOnly);
         }
     }
 
     private static final class Style {
         private Typeface face;
         private Typeface appliedFace;
-        private float tracking, extra, multiplier, appliedExtra, appliedTracking;
+        private float tracking, extra, multiplier, appliedExtra, appliedTracking, appliedTextSize;
         private int gravity, alignment, justification, appliedGravity, appliedAlignment;
         private boolean allCaps;
         private boolean applied;
@@ -90,10 +95,14 @@ final class ReaderTextStyle {
             appliedTracking = label ? TypeConfig.READER_LABEL_TRACKING : TypeConfig.READER_BODY_TRACKING;
             if (text.getLetterSpacing() != appliedTracking) text.setLetterSpacing(appliedTracking);
             if (masthead) ((OneLineMasthead) text.getParent()).setReaderMode(true);
-            int lineHeight = Math.round(text.getTextSize() * TypeConfig.READER_LEADING);
-            float lineExtra = lineHeight - text.getPaint().getFontMetricsInt(null);
-            if (text.getLineSpacingExtra() != lineExtra || text.getLineSpacingMultiplier() != 1f) {
-                text.setLineSpacing(lineExtra, 1f);
+            float textSize = text.getTextSize();
+            if (!applied || appliedFace != next || appliedTextSize != textSize) {
+                int lineHeight = Math.round(textSize * TypeConfig.READER_LEADING);
+                appliedExtra = lineHeight - text.getPaint().getFontMetricsInt(null);
+                appliedTextSize = textSize;
+            }
+            if (text.getLineSpacingExtra() != appliedExtra || text.getLineSpacingMultiplier() != 1f) {
+                text.setLineSpacing(appliedExtra, 1f);
             }
             if (text.isAllCaps()) text.setAllCaps(TypeConfig.allCaps(true, allCaps));
             boolean centered = (gravity & Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
@@ -107,7 +116,6 @@ final class ReaderTextStyle {
                 text.setJustificationMode(Layout.JUSTIFICATION_MODE_NONE);
             }
             appliedFace = next;
-            appliedExtra = text.getLineSpacingExtra();
             applied = true;
         }
 

@@ -47,6 +47,11 @@ final class DeviceBandLine extends LinearLayout {
         rule.setState(state, palette);
     }
 
+    void setReaderMode(boolean enabled) {
+        int lines = enabled ? Integer.MAX_VALUE : 3;
+        if (line.getMaxLines() != lines) line.setMaxLines(lines);
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }

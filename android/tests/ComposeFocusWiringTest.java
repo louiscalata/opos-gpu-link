@@ -146,9 +146,9 @@ public final class ComposeFocusWiringTest {
         require(layout, "lines > 0 ? View.VISIBLE : View.GONE");
         before(layout, "focusErrorLines = lines;", "lines > 0 ? View.VISIBLE : View.GONE");
         require(send, "ComposeFocusLayout.errorNotice(focusErrorLines) == ComposeFocusLayout.ErrorNotice.TOAST");
-        require(send, "Toast.makeText(this, message, Toast.LENGTH_LONG).show();");
+        require(send, "showTextNotice(getWindow(), message, Toast.LENGTH_LONG, true);");
         before(send, "layoutFocusCard();", "ComposeFocusLayout.errorNotice(focusErrorLines)");
-        before(send, "ComposeFocusLayout.errorNotice(", "Toast.makeText(");
+        before(send, "ComposeFocusLayout.errorNotice(", "showTextNotice(");
 
         // A keyboard the reader put away is not brought back on a resize; the state hears the
         // keyboard's visibility from the editor layer's insets (API 30+) ...

@@ -59,6 +59,8 @@ final class OneLineMasthead extends LinearLayout {
         boolean compact = enabled && fontScale <= 0.8f;
         int lines = compact ? 1 : enabled && fontScale >= 1.5f ? Integer.MAX_VALUE : 2;
         if (title.getMaxLines() != lines) title.setMaxLines(lines);
+        int contextLines = enabled ? Integer.MAX_VALUE : 2;
+        if (contextText.getMaxLines() != contextLines) contextText.setMaxLines(contextLines);
         if (compactReaderTitle == compact) return;
         compactReaderTitle = compact;
         if (compact) {

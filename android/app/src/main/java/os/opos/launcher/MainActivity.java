@@ -1211,7 +1211,8 @@ public final class MainActivity extends Activity {
                 ? (LinearLayout.LayoutParams) prompt.getLayoutParams()
                 : new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         promptParams.width = 0;
-        promptParams.height = largeFontInner ? LinearLayout.LayoutParams.WRAP_CONTENT : rowHeight;
+        boolean allowTallerRow = largeFontInner || typography.readerEnabled();
+        promptParams.height = allowTallerRow ? LinearLayout.LayoutParams.WRAP_CONTENT : rowHeight;
         promptParams.weight = 1;
         promptParams.topMargin = 0;
         promptParams.bottomMargin = 0;
@@ -1220,7 +1221,7 @@ public final class MainActivity extends Activity {
         prompt.setPadding(dp(12), dp(Space.M), dp(12), dp(Space.M));
         prompt.setIncludeFontPadding(true);
         Paint.FontMetricsInt font = prompt.getPaint().getFontMetricsInt();
-        prompt.setMinHeight(largeFontInner
+        prompt.setMinHeight(allowTallerRow
                 ? NewspaperLayoutDecision.composerMinHeightPx(rowHeight, font.top, font.bottom,
                         prompt.getPaddingTop(), prompt.getPaddingBottom())
                 : rowHeight);
@@ -1234,7 +1235,7 @@ public final class MainActivity extends Activity {
                     ? (LinearLayout.LayoutParams) button.getLayoutParams()
                     : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, rowHeight);
             action.width = LinearLayout.LayoutParams.WRAP_CONTENT;
-            action.height = rowHeight;
+            action.height = typography.readerEnabled() ? LinearLayout.LayoutParams.WRAP_CONTENT : rowHeight;
             action.leftMargin = dp(Space.S);
             action.topMargin = 0;
             action.bottomMargin = 0;
@@ -2055,6 +2056,7 @@ public final class MainActivity extends Activity {
             frontDeviceBand.update(devicePhoneName.getText().toString(), computer,
                     deviceLinkState, palette, getResources().getConfiguration().fontScale);
         }
+        frontDeviceBand.setReaderMode(typography.readerEnabled());
     }
 
     private void scrollToPane(String pane) {
@@ -2204,7 +2206,6 @@ public final class MainActivity extends Activity {
             article.heading.setSingleLine(false);
             article.heading.setMaxLines(Integer.MAX_VALUE);
             article.heading.setEllipsize(null);
-            typography.headline(article.heading, typography.headingSp());
             String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
                     row.words, row.words);
             String metrics = getString(R.string.answer_comparison_byline,
@@ -2339,6 +2340,7 @@ public final class MainActivity extends Activity {
             menuState.dismiss();
             if (menuPopup == popup) menuPopup = null;
         });
+        if (typography.readerEnabled()) readerTextStyle.apply(list);
         popup.showAsDropDown(header, dp(12), 0);
     }
 
@@ -2362,7 +2364,7 @@ public final class MainActivity extends Activity {
         typography.state(stateView);
         typography.tabular(stateView);
         stateView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        TextView kicker = labelText(PaneKeys.kicker(pane));
+        TextView kicker = labelText(paneKicker(pane, ComputerWords.current()));
         if (PaneKeys.pc(pane)) pcLabelled(kicker, PaneKeys.kicker(pane, ComputerWords.PC));
         typography.kicker(kicker);
         card.addView(kicker, 0);
@@ -2727,7 +2729,7 @@ public final class MainActivity extends Activity {
         notebookTimelineTicks.removeAllViews();
         for (NotebookTimeline.Tick tick : ticks) {
             Button date = outlineButton(timelineLabel(tick));
-            date.setContentDescription(getString(R.string.notes_timeline_jump, timelineLabel(tick)));
+            date.setContentDescription(getString(R.string.notes_timeline_jump, tick.label));
             date.setMinHeight(dp(48));
             date.setOnClickListener(view -> {
                 if (tick.index < 0 || tick.index >= rows.size()) return;
@@ -2749,7 +2751,7 @@ public final class MainActivity extends Activity {
         List<NotebookTimeline.Tick> ticks = (List<NotebookTimeline.Tick>) notebookTimeline.getTag();
         if (ticks == null || ticks.isEmpty()) return;
         String[] labels = new String[ticks.size()];
-        for (int i = 0; i < ticks.size(); i++) labels[i] = ticks.get(i).label;
+        for (int i = 0; i < ticks.size(); i++) labels[i] = timelineLabel(ticks.get(i));
         showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_timeline)
                 .setItems(labels, (dialog, which) -> {
                     int index = ticks.get(which).index;
@@ -3400,7 +3402,7 @@ public final class MainActivity extends Activity {
         String title = noteTitleInput.getText().toString().trim();
         String body = notes.getText().toString();
         if (title.isEmpty() && !NotesPageState.persist(body)) {
-            notes.setError(getString(R.string.notes_editor_empty));
+            showNoteEditorError(R.string.notes_editor_empty);
             return;
         }
         try {
@@ -3415,7 +3417,16 @@ public final class MainActivity extends Activity {
                 notesPageHeader.announceForAccessibility(getString(R.string.notes_editor_saved));
             }
         } catch (IllegalArgumentException failure) {
-            notes.setError(getString(R.string.notes_editor_save_failed));
+            showNoteEditorError(R.string.notes_editor_save_failed);
+        }
+    }
+
+    private void showNoteEditorError(int messageId) {
+        String message = getString(messageId);
+        if (typography.readerEnabled()) {
+            showTextNotice(getWindow(), message, Toast.LENGTH_LONG, true);
+        } else {
+            notes.setError(message);
         }
     }
 
@@ -3707,7 +3718,10 @@ public final class MainActivity extends Activity {
         close.setTextColor(themeColor(R.color.newspaper_ink));
         close.setBackgroundResource(R.drawable.newspaper_outline);
         close.setOnClickListener(view -> dialog.dismiss());
-        bar.addView(close, new LinearLayout.LayoutParams(dp(72), dp(48)));
+        close.setMinWidth(dp(72));
+        close.setMinHeight(dp(48));
+        bar.addView(close, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         page.addView(bar);
         expandedStatus = stateText(status.getText().toString());
         page.addView(expandedStatus);
@@ -6111,7 +6125,9 @@ public final class MainActivity extends Activity {
             int ink = parseHex(palette.ink());
             int paper = parseHex(palette.paper());
             cableBanner.setBackgroundColor(ink);
-            setIfChanged(cableBannerTitle, LinkBanner.title(noun));
+            setIfChanged(cableBannerTitle, typography.readerEnabled()
+                    ? getString(R.string.reader_cable_out_heading, ComputerWords.title(noun))
+                    : LinkBanner.title(noun));
             cableBannerTitle.setTextColor(paper);
             cableBannerBody.setTextColor(paper);
             String description = LinkBanner.description(noun);
@@ -6788,6 +6804,7 @@ public final class MainActivity extends Activity {
     private void setMarkdownAnswer(TextView view, String raw) {
         // Polling often returns the same partial answer. Avoid resetting spans and selection.
         if (raw.equals(view.getTag())) return;
+        if (typography.readerEnabled()) readerTextStyle.apply(view);
         view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography));
         view.setTag(raw);
     }
@@ -8223,6 +8240,16 @@ public final class MainActivity extends Activity {
         styleChromeOutline(focusClose);
         focusStopMode = null;
         syncFocusButtons();
+        int actionHeight = dp(ComposeFocusLayout.actionRowDp(cover));
+        int actionLayoutHeight = typography.readerEnabled()
+                ? LinearLayout.LayoutParams.WRAP_CONTENT : actionHeight;
+        focusRow.setMinimumHeight(actionHeight);
+        LinearLayout.LayoutParams actionParams = (LinearLayout.LayoutParams) focusRow.getLayoutParams();
+        if (actionParams.height != actionLayoutHeight) {
+            actionParams.height = actionLayoutHeight;
+            focusRow.setLayoutParams(actionParams);
+        }
+        if (typography.readerEnabled()) readerTextStyle.apply(focusCard);
     }
 
     /** Above the keyboard (or the navigation bar), inside the cutouts, never under either. */
@@ -8298,7 +8325,8 @@ public final class MainActivity extends Activity {
                     + focusErrorPx(focusErrorLines);
         }
         chrome += dp(tight ? ComposeFocusLayout.TIGHT_DP : ComposeFocusLayout.actionGapDp(coverMode));
-        chrome += dp(ComposeFocusLayout.actionRowDp(coverMode));
+        chrome += typography.readerEnabled() ? measuredHeight(focusRow, inner)
+                : dp(ComposeFocusLayout.actionRowDp(coverMode));
         return chrome;
     }
 
@@ -8411,10 +8439,9 @@ public final class MainActivity extends Activity {
             focusErrorWanted = true;
             focusError.setVisibility(View.VISIBLE);
             layoutFocusCard(); // the error line takes room from the text area, never the buttons
-            // No line fits beside Close / Send: the inline line stays hidden, so a short Toast
-            // says why (no room taken from the card; TalkBack reads Toasts itself).
+            // A notice keeps the reason visible when the inline error has no room.
             if (ComposeFocusLayout.errorNotice(focusErrorLines) == ComposeFocusLayout.ErrorNotice.TOAST) {
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                showTextNotice(getWindow(), message, Toast.LENGTH_LONG, true);
             }
             return;
         }
@@ -8788,7 +8815,7 @@ public final class MainActivity extends Activity {
         Button exit = outlineButton(closeLabel);
         exit.setOnClickListener(close);
         bar.addView(exit, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)));
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return bar;
     }
 
@@ -8999,12 +9026,9 @@ public final class MainActivity extends Activity {
             TextView toggle = modelToggles.get(pane);
             if (toggle == null) continue;
             boolean on = laneSelection.isOn(available, ready, pane);
-            setIfChanged(toggle, getString(on ? readerCopy(R.string.model_on, R.string.reader_model_on)
-                    : readerCopy(R.string.model_off, R.string.reader_model_off)));
-            toggle.setTextColor(parseHex(palette.selectionText(on)));
             GradientDrawable toggleBackground = new GradientDrawable();
             toggleBackground.setColor(parseHex(palette.selectionFill(on)));
-            if (!on) toggleBackground.setStroke(cardStrokePx(), themeColor(R.color.newspaper_stroke));
+            toggleBackground.setStroke(cardStrokePx(), themeColor(R.color.newspaper_stroke));
             toggle.setBackground(toggleBackground);
             toggle.setTag(R.id.model_toggle_selected, on);
             toggle.setContentDescription(modelLabel(pane, view));
@@ -9052,8 +9076,9 @@ public final class MainActivity extends Activity {
                     historyStore.clear(suppressedIssueId);
                     fillHistoryRows();
                 })));
+        clear.setMinHeight(dp(48));
         LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         clearParams.topMargin = dp(Space.M);
         root.addView(clear, clearParams);
         showFullPage(dialog, root);
@@ -9120,7 +9145,7 @@ public final class MainActivity extends Activity {
         // A saved answer keeps the noun of the computer that wrote it, when known.
         String laneWhere = PaneKeys.archivedWhere(lane.where);
         String laneComputer = PaneKeys.archivedComputer(lane.where);
-        TextView kicker = labelText(PaneKeys.kicker(lane.pane, laneComputer));
+        TextView kicker = labelText(paneKicker(lane.pane, laneComputer));
         card.addView(kicker);
         card.addView(headingText(HistoryDisplay.label(lane)));
         String savedMaker = HistoryDisplay.maker(lane);
@@ -9315,7 +9340,7 @@ public final class MainActivity extends Activity {
     private LinearLayout thenNowCard(HistoryRefresh.LaneCompare row) {
         LinearLayout card = savedBox();
         // The two saved runs may have used different computers.
-        TextView kicker = labelText(PaneKeys.kicker(row.pane, ComputerWords.COMPUTER));
+        TextView kicker = labelText(paneKicker(row.pane, ComputerWords.COMPUTER));
         card.addView(kicker);
         card.addView(thenNowBlock(row.pane, getString(R.string.history_then),
                 row.thenLabel,
@@ -9502,6 +9527,7 @@ public final class MainActivity extends Activity {
         }
         updateReaderLabels();
         applyUi();
+        applyComposerRowHeight(compactImeVisible);
         for (PaneViews pane : paneViews.values()) {
             if (pane.answer.getTag() instanceof String) {
                 String raw = (String) pane.answer.getTag();
@@ -9698,7 +9724,17 @@ public final class MainActivity extends Activity {
                 R.string.device_computer_kicker, R.string.reader_computer_label));
     }
 
+    private String paneKicker(String pane, String computer) {
+        return !PaneKeys.pc(pane) && typography.readerEnabled()
+                ? getString(R.string.reader_phone_label) : PaneKeys.kicker(pane, computer);
+    }
+
     private void updateReaderLabels() {
+        for (PaneViews pane : paneViews.values()) {
+            if (!PaneKeys.pc(pane.pane)) {
+                setIfChanged(pane.kicker, paneKicker(pane.pane, ComputerWords.current()));
+            }
+        }
         if (dateline != null) pcLabelled(dateline, editionLabel());
         if (frontDateline != null) pcLabelled(frontDateline, editionLabel());
         updateDeviceKickers();
@@ -9720,7 +9756,7 @@ public final class MainActivity extends Activity {
             TextView tick = (TextView) notebookTimelineTicks.getChildAt(i);
             String label = timelineLabel(ticks.get(i));
             tick.setText(label);
-            tick.setContentDescription(getString(R.string.notes_timeline_jump, label));
+            tick.setContentDescription(getString(R.string.notes_timeline_jump, ticks.get(i).label));
         }
         applyCoverNotesTimeline();
     }
@@ -10577,11 +10613,14 @@ public final class MainActivity extends Activity {
             if (!coverMode) padForSystemBars(page);
             notesPageHeader = new LinearLayout(this);
             notesPageHeader.setGravity(Gravity.CENTER_VERTICAL);
+            notesPageHeader.setMinimumHeight(dp(48));
             TextView back = outlineLabel(getString(readerCopy(
                     R.string.notes_back, R.string.reader_notes_back)));
             back.setId(R.id.notes_page_back);
             back.setContentDescription(getString(R.string.notes_back_description));
             back.setMinHeight(dp(48));
+            back.setSingleLine(true);
+            back.setEllipsize(TextUtils.TruncateAt.END);
             back.setOnClickListener(view -> {
                 if (notesPageEditor) {
                     leaveNoteEditor();
@@ -10589,20 +10628,23 @@ public final class MainActivity extends Activity {
             });
             back.setFocusable(true);
             notesPageHeader.addView(back, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)));
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             TextView notebookName = headingText("");
             notebookName.setId(R.id.notes_notebook_picker);
             notebookName.setSingleLine(true);
             notebookName.setEllipsize(TextUtils.TruncateAt.END);
             notebookName.setContentDescription(getString(R.string.notes_choose_notebook_title));
             notebookName.setOnClickListener(view -> chooseNotebook());
-            notesPageHeader.addView(notebookName, new LinearLayout.LayoutParams(0, dp(48), 1f));
+            notebookName.setMinHeight(dp(48));
+            notesPageHeader.addView(notebookName, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             Button menu = outlineButton("⋯");
             menu.setId(R.id.notes_rewrite);
             menu.setContentDescription(getString(R.string.notes_editor_menu_description));
             menu.setOnClickListener(view -> showNoteMenu());
             notesPageHeader.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(48)));
-            page.addView(notesPageHeader, new LinearLayout.LayoutParams(-1, dp(48)));
+            page.addView(notesPageHeader, new LinearLayout.LayoutParams(
+                    -1, LinearLayout.LayoutParams.WRAP_CONTENT));
             detach(notesCard);
             page.addView(notesCard, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -10620,7 +10662,9 @@ public final class MainActivity extends Activity {
                 if (note != null) { notebookStore.upsert(note); renderNotebookList(); }
                 noteUndoBar.setVisibility(View.GONE);
             });
-            FrameLayout.LayoutParams undoParams = new FrameLayout.LayoutParams(-1, dp(52),
+            noteUndoBar.setMinHeight(dp(52));
+            FrameLayout.LayoutParams undoParams = new FrameLayout.LayoutParams(
+                    -1, FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.BOTTOM);
             noteUndoBar.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             notesPageRoot.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -11529,6 +11573,37 @@ public final class MainActivity extends Activity {
         stylePrimaryButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE));
     }
 
+    private TextView textNotice;
+
+    private void showTextNotice(Window window, CharSequence message, int duration, boolean error) {
+        if (!typography.readerEnabled()) {
+            Toast.makeText(this, message, duration).show();
+            return;
+        }
+        if (window == null) return;
+        View anchor = window.getDecorView();
+        if (!anchor.isAttachedToWindow()) return;
+        if (textNotice != null) detach(textNotice);
+        TextView label = bodyText(message.toString());
+        label.setPadding(dp(12), dp(8), dp(12), dp(8));
+        label.setMaxWidth(Math.max(dp(48), anchor.getWidth() - dp(32)));
+        int ink = themeColor(error ? R.color.newspaper_error : R.color.newspaper_ink);
+        label.setTextColor(ink);
+        label.setBackground(panelDrawable(error ? palette.error() : palette.stroke()));
+        readerTextStyle.apply(label);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        params.bottomMargin = dp(64);
+        textNotice = label;
+        window.addContentView(label, params);
+        anchor.announceForAccessibility(message);
+        handler.postDelayed(() -> {
+            detach(label);
+            if (textNotice == label) textNotice = null;
+        }, duration == Toast.LENGTH_LONG ? 3500 : 2000);
+    }
+
     private void saveAnswerInNotebook(String notebookId, String text) {
         try {
             notebookStore.upsert(new NotebookStore.Note(nextNoteId(), notebookId,
@@ -11537,7 +11612,8 @@ public final class MainActivity extends Activity {
             renderNotebookList();
             showNotesConfirmation();
             if (articleDialog != null) {
-                Toast.makeText(this, R.string.notes_saved, Toast.LENGTH_SHORT).show();
+                showTextNotice(articleDialog.getWindow(), getString(R.string.notes_saved),
+                        Toast.LENGTH_SHORT, false);
             }
         } catch (IllegalArgumentException failure) {
             showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)

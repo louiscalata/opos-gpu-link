@@ -13,12 +13,16 @@ public final class OneLineMastheadPolicyTest {
                 palette, 0.8f);
         android.widget.TextView title = (android.widget.TextView) masthead.getChildAt(0);
         equal(2, title.getMaxLines());
+        android.widget.TextView status = (android.widget.TextView) masthead.getChildAt(1);
+        equal(2, status.getMaxLines());
         masthead.setReaderMode(true);
         equal(1, title.getMaxLines());
+        equal(Integer.MAX_VALUE, status.getMaxLines());
         masthead.updateStyle(palette, 1.5f);
         masthead.setReaderMode(true);
         equal(Integer.MAX_VALUE, title.getMaxLines());
         masthead.setReaderMode(false);
+        equal(2, status.getMaxLines());
         equal(2, title.getMaxLines());
         System.out.println("OneLineMastheadPolicyTest: OK");
     }

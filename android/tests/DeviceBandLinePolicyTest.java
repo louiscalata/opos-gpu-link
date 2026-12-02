@@ -27,6 +27,15 @@ public final class DeviceBandLinePolicyTest {
         }
         equal("Phone to MacBook over USB-C; Paused", DeviceBandLinePolicy.description(
                 "Phone", DeviceLayoutPolicy.LinkState.PAUSED, "MacBook"));
+        android.content.Context context = new android.content.Context();
+        DeviceBandLine band = new DeviceBandLine(context, "Galaxy Z Flip 6", "MacBook Pro",
+                DeviceLayoutPolicy.LinkState.PAUSED, new UiPalette(UiPalette.Theme.DARK), 1.5f);
+        android.widget.TextView label = (android.widget.TextView) band.getChildAt(0);
+        equal(3, label.getMaxLines());
+        band.setReaderMode(true);
+        equal(Integer.MAX_VALUE, label.getMaxLines());
+        band.setReaderMode(false);
+        equal(3, label.getMaxLines());
         System.out.println("DeviceBandLinePolicyTest: OK");
     }
 
