@@ -129,6 +129,13 @@
     <string name="info_section_computer">This MacBook</string>
     <string name="info_section_models">Models</string>
     <string name="info_section_display">Display</string>
+    <string name="info_section_credits">Credits</string>
+    <string name="info_credits_typefaces">Typefaces</string>
+    <string name="info_credits_typefaces_value">Source Serif 4 (Adobe), SIL Open Font License 1.1\nInter (The Inter Project Authors), SIL Open Font License 1.1\nJetBrains Mono (The JetBrains Mono Project Authors), SIL Open Font License 1.1\nNewsreader (Production Type, The Newsreader Project Authors), SIL Open Font License 1.1\nNoto Serif (Google Inc. and Google LLC.), SIL Open Font License 1.1\nLiberation Mono (Liberation Fonts project, Google Corporation and Red Hat, Inc.), SIL Open Font License 1.1\nOpenDyslexic (Abbie Gonzalez), SIL Open Font License 1.1\nAtkinson Hyperlegible (Braille Institute of America, Inc.), SIL Open Font License 1.1</string>
+    <string name="info_credits_ai">On-device AI</string>
+    <string name="info_credits_ai_value">llama.cpp (ggml-org), MIT\nMLX and MLX LM (mlx-explore)\nNemotron 3.5 Bolt (NVIDIA), OpenMDW-1.1 and Gemma terms\nNemotron Mini 4B (NVIDIA), NVIDIA Open Model License\nAceInstruct 1.5B (NVIDIA), CC-BY-NC-4.0\nGemma 3 (Google)\nGemma 4 26B (Google), Apache-2.0\nLFM2 (Liquid AI), LFM Open License v1.0 for 1.2B\nQwen2.5 and Qwen3 (Qwen)\nQwen3.5 (Qwen, Alibaba)\nLlama 3.2 (Meta)\nGranite 4.1 (IBM)\nSmolLM2 (HuggingFaceTB), Apache-2.0</string>
+    <string name="info_credits_open_source">Open source</string>
+    <string name="info_credits_open_source_value">All bundled fonts are used under their licenses. The full license texts are in the app source under third_party/fonts.</string>
     <string name="info_field_name">Name</string>
     <string name="info_field_id">ID</string>
     <string name="info_field_status">Status</string>
