@@ -26,6 +26,17 @@ public class View implements ViewParent {
     public int getLeft() { return 0; }
     public int getPaddingLeft() { return 0; }
 
+    public static final class MeasureSpec {
+        public static final int UNSPECIFIED = 0;
+        public static final int EXACTLY = 1 << 30;
+        public static int makeMeasureSpec(int size, int mode) { return size | mode; }
+        public static int getSize(int spec) { return spec & ~(3 << 30); }
+        public static int getMode(int spec) { return spec & (3 << 30); }
+    }
+    public final void measure(int widthSpec, int heightSpec) { onMeasure(widthSpec, heightSpec); }
+    protected void onMeasure(int widthSpec, int heightSpec) {}
+    public void requestLayout() {}
+
     public View() { this(new Context()); }
     public View(Context context) { this.context = context == null ? new Context() : context; }
     public Context getContext() { return context; }
@@ -39,6 +50,7 @@ public class View implements ViewParent {
     public int getId() { return id; }
     public ViewParent getParent() { return parent; }
     void setParent(ViewGroup parent) { this.parent = parent; }
+    public void setBackground(android.graphics.drawable.Drawable drawable) {}
     public void setBackgroundColor(int color) {}
     public void setMinimumHeight(int height) {}
     public void setSelected(boolean selected) { this.selected = selected; }

@@ -20,7 +20,12 @@ public class TextView extends View {
 
     public CharSequence getText() { return text; }
     public void setText(CharSequence text) { this.text = text; }
-    public void setTextSize(float size) {}
+    private final android.graphics.Paint paint = new android.graphics.Paint(0);
+    public void setTextSize(float size) { paint.setTextSize(size); }
+    public android.graphics.Paint getPaint() { return paint; }
+    public int getBreakStrategy() { return 0; }
+    public int getHyphenationFrequency() { return 0; }
+    public void setEllipsize(android.text.TextUtils.TruncateAt ellipsis) {}
     public Typeface getTypeface() { return null; }
     public void setLetterSpacing(float value) {}
     public void setAllCaps(boolean value) {}

@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.text.Spanned;
+import android.text.StaticLayout;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -18,7 +20,7 @@ final class BusSpineLayout extends LinearLayout {
     private static final java.util.regex.Pattern PAIRING_CODE =
             java.util.regex.Pattern.compile("[0-9]{3} [0-9]{3}$");
 
-    private final List<TextView> rows = new ArrayList<>();
+    private final List<BusRow> rows = new ArrayList<>();
     private final List<FrameStateDrawable> frames = new ArrayList<>();
     private final StopListener listener;
     private final boolean cover;
@@ -111,7 +113,7 @@ final class BusSpineLayout extends LinearLayout {
         while (rows.size() < stops.size()) addRow();
         for (int i = 0; i < stops.size(); i++) {
             BusSpineModel.Stop stop = stops.get(i);
-            TextView row = rows.get(i);
+            BusRow row = rows.get(i);
             FrameStateDrawable frame = frames.get(i);
             boolean reader = typography != null && typography.readerEnabled();
             String text = cover ? stop.model : fullText(stop, reader);
@@ -122,8 +124,9 @@ final class BusSpineLayout extends LinearLayout {
                 text += "\n" + prompt;
                 description += ", " + prompt;
             }
-            boolean showFullExcerpt = reader && !cover && !stop.excerpt.isEmpty();
-            row.setMaxLines(lanePaused || showFullExcerpt ? Integer.MAX_VALUE : cover ? 2 : 3);
+            int headerEnd = reader && !cover && !lanePaused && !stop.excerpt.isEmpty()
+                    ? text.indexOf('\n') : -1;
+            row.setLineBudget(headerEnd, lanePaused ? Integer.MAX_VALUE : cover ? 2 : 3);
             if (!text.contentEquals(row.getText())
                     || reader != (row.getText() instanceof Spanned)) {
                 CharSequence content = text;
@@ -160,7 +163,7 @@ final class BusSpineLayout extends LinearLayout {
             frame.setReaderMarks(reader);
             frame.setTextSize(textSizeSp * getResources().getDisplayMetrics().scaledDensity);
             frame.setPalette(success, error, 0xff5c5c5c, ink);
-            int right = reader && stop.frameState != FrameStatePolicy.State.QUEUED
+            int right = reader
                     ? Math.max(dp(Space.L), frame.markSpace()) : dp(Space.L);
             if (row.getPaddingRight() != right) {
                 row.setPadding(row.getPaddingLeft(), row.getPaddingTop(), right, row.getPaddingBottom());
@@ -189,7 +192,7 @@ final class BusSpineLayout extends LinearLayout {
 
     private void addRow() {
         int index = rows.size();
-        TextView row = new TextView(getContext());
+        BusRow row = new BusRow(getContext());
         row.setTypeface(getResources().getFont(R.font.noto_serif_regular));
         row.setMaxLines(cover ? 2 : 3);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -233,6 +236,40 @@ final class BusSpineLayout extends LinearLayout {
         if (!frame.isAnimated()) return;
         frame.setAnimatedAlpha(alpha);
         rows.get(stopIndex).invalidate();
+    }
+
+    private static final class BusRow extends TextView {
+        private int headerEnd = -1;
+        private int defaultLines = 3;
+
+        BusRow(Context context) { super(context); }
+
+        void setLineBudget(int headerEnd, int defaultLines) {
+            if (this.headerEnd == headerEnd && this.defaultLines == defaultLines) return;
+            this.headerEnd = headerEnd;
+            this.defaultLines = defaultLines;
+            setEllipsize(headerEnd < 0 ? null : TextUtils.TruncateAt.END);
+            requestLayout();
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int lines = defaultLines;
+            if (headerEnd >= 0) {
+                int width = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+                if (width > 0 && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+                    StaticLayout header = StaticLayout.Builder.obtain(getText(), 0, headerEnd,
+                                    getPaint(), width)
+                            .setBreakStrategy(getBreakStrategy())
+                            .setHyphenationFrequency(getHyphenationFrequency())
+                            .build();
+                    lines = header.getLineCount() + 2;
+                } else {
+                    lines = Integer.MAX_VALUE;
+                }
+            }
+            if (getMaxLines() != lines) setMaxLines(lines);
+            super.onMeasure(widthSpec, heightSpec);
+        }
     }
 
     private static String fullText(BusSpineModel.Stop stop, boolean reader) {
