@@ -958,9 +958,11 @@ class ListenerTests(unittest.TestCase):
 
     def test_lead_work_retries_failed_offer_pause_and_begin(self):
         self.enrolled()
-        answer = self.answers.ask("gpu", "question")
-        self.answers.begin(answer["id"])
+        # Hold the link's lock before the answer starts: the listener's background tick pauses
+        # any loading answer that has no lease, which made this test flaky on slow runners.
         with self.link._lock:
+            answer = self.answers.ask("gpu", "question")
+            self.answers.begin(answer["id"])
             companion = FakePC(self.link)
             companion.hello()
             for action, state in (("pause", "loading"), ("begin", "paused")):
