@@ -32,7 +32,6 @@ PY
     -o "$WORK/resources.apk" -I "$ANDROID_JAR" \
     --manifest "$WORK/AndroidManifest.xml" \
     --java "$WORK/generated" \
-    -A third_party/fonts \
     --min-sdk-version 29 --target-sdk-version 36 \
     --version-code 1 --version-name 1.0 \
     -R "$WORK"/compiled/*.flat
@@ -52,4 +51,5 @@ cp "$WORK/resources.apk" "$WORK/unsigned.apk"
     --out "$OUTPUT/app-debug.apk" "$WORK/aligned.apk"
 "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OUTPUT/app-debug.apk"
 "$BUILD_TOOLS/aapt2" dump badging "$OUTPUT/app-debug.apk"
+python3 tests/check-apk-font-licenses.py "$OUTPUT/app-debug.apk"
 shasum -a 256 "$OUTPUT/app-debug.apk"

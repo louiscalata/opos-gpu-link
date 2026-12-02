@@ -9569,10 +9569,10 @@ public final class MainActivity extends Activity {
 
     private void showFontLicenses() {
         StringBuilder licenses = new StringBuilder();
-        for (String asset : new String[]{"atkinson-hyperlegible/OFL.txt", "opendyslexic/OFL.txt",
-                "inter/LICENSE.txt", "jetbrains-mono/OFL.txt", "liberation-mono/LICENSE.txt",
-                "newsreader/OFL.txt", "noto-serif/LICENSE.txt", "source-serif-4/LICENSE.md"}) {
-            try (InputStream input = getAssets().open(asset);
+        for (int resource : new int[]{R.raw.ofl_source_serif_4, R.raw.ofl_inter,
+                R.raw.ofl_newsreader, R.raw.ofl_jetbrains_mono, R.raw.ofl_noto_serif,
+                R.raw.ofl_liberation_mono, R.raw.ofl_opendyslexic, R.raw.ofl_atkinson_hyperlegible}) {
+            try (InputStream input = getResources().openRawResource(resource);
                     java.io.Reader reader = new java.io.InputStreamReader(input, StandardCharsets.UTF_8)) {
                 char[] buffer = new char[4096];
                 int count;
