@@ -1414,6 +1414,7 @@ class Companion:
         self.link_probe_thread: threading.Thread | None = None
         self.link_probe_done: threading.Event | None = None
         self.link_probe_result = None
+        self.presence_probe_failed = False
         self.connect_thread: threading.Thread | None = None
         self.connect_result: Future | None = None
         self.next_connect_probe = 0.0
@@ -2631,6 +2632,7 @@ class Companion:
             return
         connecting = not self.headless and self.connect_thread is not None
         completed_probe_detached = False
+        probing_presence = False
         try:
             if connecting:
                 if not self.connect_result.done():
@@ -2665,9 +2667,12 @@ class Companion:
                 self._refresh_main_window()
                 self.root.after(100, self.tick)
                 return
+            probing_presence = True
             if probe is not None and probe[3] is not None:
                 raise probe[3]
             present = probe[0] if probe is not None else self.bridge.authorized()
+            probing_presence = False
+            self.presence_probe_failed = False
             self._track_detachment(present)
             if not present:
                 self.last_launch = -1e9  # a real replug may open the models screen again
@@ -2736,16 +2741,19 @@ class Companion:
             self.status.set(str(error))
             self.blocked_until_detach = True
         except RetryLater as error:
-            self._stop_worker()
-            if not connecting and self.session_pc is None:
-                self.bridge.remove_own_forward()
-            # e.g. the lead server stays down after the watchdog gave up. Its error names the
-            # cause of a model-server retry; any other retry (a USB loss) keeps its own step.
-            # Each status write is guarded: a broken stdout must not skip the retry.
-            try:
-                self._show_held_runtime_errors(replace_status=error.model_server, status=str(error))
-            finally:
-                self._schedule_retry()
+            if probing_presence and self.online and not self.presence_probe_failed:
+                self.presence_probe_failed = True
+            else:
+                self._stop_worker()
+                if not connecting and self.session_pc is None:
+                    self.bridge.remove_own_forward()
+                # e.g. the lead server stays down after the watchdog gave up. Its error names the
+                # cause of a model-server retry; any other retry (a USB loss) keeps its own step.
+                # Each status write is guarded: a broken stdout must not skip the retry.
+                try:
+                    self._show_held_runtime_errors(replace_status=error.model_server, status=str(error))
+                finally:
+                    self._schedule_retry()
         except CompanionError as error:
             self._stop_worker()
             self._cancel_preflight()
