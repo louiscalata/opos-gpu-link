@@ -1,6 +1,9 @@
 package android.graphics;
 
 public class Canvas {
+    public int save() { return 0; }
+    public void translate(float x, float y) {}
+    public void restoreToCount(int count) {}
     public int lineCount;
     public int lastLineColor, lastRectColor;
     public float lastLineWidth, lastLineX, lastLineY, lastLineEndX;

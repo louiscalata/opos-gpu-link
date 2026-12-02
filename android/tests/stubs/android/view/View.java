@@ -59,6 +59,25 @@ public class View implements ViewParent {
         public static int getMode(int spec) { return spec & (3 << 30); }
         public static int getSize(int spec) { return spec & ~(3 << 30); }
     }
+    public static final int TEXT_ALIGNMENT_GRAVITY = 1, TEXT_ALIGNMENT_CENTER = 4;
+    private int textAlignment = TEXT_ALIGNMENT_GRAVITY;
+    private boolean enabled = true, heading;
+    private final ViewTreeObserver observer = new ViewTreeObserver();
+    private final java.util.Map<Integer, Object> tags = new java.util.HashMap<>();
+    public Object getTag(int key) { return tags.get(key); }
+    public void setTag(int key, Object value) { tags.put(key, value); }
+    public ViewTreeObserver getViewTreeObserver() { return observer; }
+    public int getTextAlignment() { return textAlignment; }
+    public void setTextAlignment(int alignment) { textAlignment = alignment; }
+    public boolean isAccessibilityHeading() { return heading; }
+    public boolean isEnabled() { return enabled; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public void setWillNotDraw(boolean value) {}
+    protected int getSuggestedMinimumWidth() { return 0; }
+    public int getPaddingTop() { return 0; }
+    public int getPaddingBottom() { return 0; }
+    public int getPaddingRight() { return 0; }
+    protected void onAttachedToWindow() {}
     public int getPaddingLeft() { return 0; }
 
     public void requestLayout() {}
@@ -83,7 +102,7 @@ public class View implements ViewParent {
     public boolean isSelected() { return selected; }
     public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}
     public void setMinHeight(int height) {}
-    public void setAccessibilityHeading(boolean heading) {}
+    public void setAccessibilityHeading(boolean heading) { this.heading = heading; }
     public void setScreenReaderFocusable(boolean focusable) {}
     public boolean requestFocus() { return true; }
     public void post(Runnable action) { action.run(); }

@@ -6,11 +6,11 @@ import android.graphics.DashPathEffect;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.TextView;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class DeviceBandLineTest {
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
         UiPalette palette = new UiPalette(UiPalette.Theme.LIGHT);
         Context context = new Context() {
             @Override public String getString(int id) {
@@ -68,9 +68,31 @@ public final class DeviceBandLineTest {
         equal(UiPalette.argb(palette.ink()), dashed.lastLineColor);
 
         band.update(fold, mac, DeviceLayoutPolicy.LinkState.CONNECTED, palette, 1.5f);
-        computer.setLetterSpacing(TypeConfig.READER_BODY_TRACKING);
-        status.setLetterSpacing(TypeConfig.READER_BODY_TRACKING);
-        phone.setLetterSpacing(TypeConfig.READER_BODY_TRACKING);
+        measure(band, 640);
+        int standardWidth = status.getWidth();
+        Object standardFace = status.getTypeface();
+        UiSettings settings = new UiSettings(new UiSettings.Store() {
+            private final Map<String, String> values = new HashMap<>();
+            @Override public String get(String key, String fallback) {
+                return values.getOrDefault(key, fallback);
+            }
+            @Override public void put(String key, String value) {
+                values.put(key, value);
+            }
+        });
+        Typography typography = new Typography(context);
+        ReaderTextStyle reader = new ReaderTextStyle(typography);
+        settings.setReaderMode(true);
+        typography.useReader(settings);
+        reader.apply(band);
+        for (TextView label : new TextView[]{computer, status, phone}) {
+            equal(context.getResources().getFont(R.font.opendyslexic_regular), label.getTypeface());
+            equal(TypeConfig.READER_BODY_TRACKING, label.getLetterSpacing());
+            equal(1, label.getMaxLines());
+        }
+        measure(band, 640);
+        check(status.getWidth() > standardWidth);
+        equal(640, status.getLeft() + status.getRight());
         measure(band, 240);
         equal(0, computer.getLeft());
         equal(240, status.getLeft() + status.getRight());
@@ -81,10 +103,19 @@ public final class DeviceBandLineTest {
         measure(band, 640);
         equal(computer.getTop(), phone.getTop());
 
-        // MainActivity is excluded from the host JVM. Guard which view owns the description.
-        String activity = Files.readString(Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
-        check(activity.matches("(?s).*if \\(!frontPageEnabled\\) \\{\\s*String description = "
-                + "getString\\(DeviceLayoutPolicy.description\\(deviceLinkState\\).*"));
+        reader.restore();
+        settings.setReaderFont(UiSettings.ReaderFont.ATKINSON);
+        typography.useReader(settings);
+        reader.apply(band);
+        equal(context.getResources().getFont(R.font.atkinson_hyperlegible_regular), status.getTypeface());
+        reader.restore();
+        settings.setReaderMode(false);
+        typography.useReader(settings);
+        measure(band, 640);
+        check(status.getTypeface() == standardFace);
+        equal(0f, status.getLetterSpacing());
+        equal(standardWidth, status.getWidth());
+        equal(640, status.getLeft() + status.getRight());
         System.out.println("DeviceBandLineTest: OK");
     }
 

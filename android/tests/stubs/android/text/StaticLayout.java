@@ -4,18 +4,39 @@ import android.graphics.Paint;
 
 public final class StaticLayout {
     private final int lines;
-    private StaticLayout(int lines) { this.lines = lines; }
+    private final CharSequence text;
+    private final Paint paint;
+    private final float extra;
+    private StaticLayout(int lines, CharSequence text, Paint paint, float extra) {
+        this.lines = lines;
+        this.text = text;
+        this.paint = paint;
+        this.extra = extra;
+    }
+    public Paint getPaint() { return paint; }
+    public int getHeight() { return lines * paint.getFontMetricsInt(null) + Math.round((lines - 1) * extra); }
+    public void draw(android.graphics.Canvas canvas) { canvas.drawText(text.toString(), 0, 0, paint); }
     public int getLineCount() { return lines; }
 
     public static final class Builder {
         private final int lines;
-        private Builder(int lines) { this.lines = lines; }
+        private final CharSequence text;
+        private final Paint paint;
+        private float extra;
+        private Builder(int lines, CharSequence text, Paint paint) {
+            this.lines = lines;
+            this.text = text;
+            this.paint = paint;
+        }
+        public Builder setAlignment(Layout.Alignment alignment) { return this; }
+        public Builder setTextDirection(Object direction) { return this; }
+        public Builder setLineSpacing(float extra, float multiplier) { this.extra = extra; return this; }
         public static Builder obtain(CharSequence text, int start, int end, Paint paint, int width) {
             float advance = paint.getTextWidth(text.subSequence(start, end).toString());
-            return new Builder(Math.max(1, (int) Math.ceil(advance / width)));
+            return new Builder(Math.max(1, (int) Math.ceil(advance / width)), text.subSequence(start, end), paint);
         }
         public Builder setBreakStrategy(int strategy) { return this; }
         public Builder setHyphenationFrequency(int frequency) { return this; }
-        public StaticLayout build() { return new StaticLayout(lines); }
+        public StaticLayout build() { return new StaticLayout(lines, text, paint, extra); }
     }
 }

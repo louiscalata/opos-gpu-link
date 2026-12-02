@@ -17,6 +17,9 @@ final class R {
     }
 
     static final class id {
+        static final int reader_style_root = 12001;
+        static final int reader_metric = 12002;
+        static final int pairing_code = 12003;
         static final int keeps_color = 12012;
         static final int paused_chip = 0x7f010001;
         static final int info_pc=101, info_pc_id=102, info_pc_status=103, info_pairing=104,
@@ -29,7 +32,17 @@ final class R {
                 info_credits_card=122, info_credits_detail=123, info_credits_rule=124;
     }
 
+    static final class plurals {
+        static final int answer_comparison_words = 12004;
+    }
     static final class string {
+        static final int scoreboard_phone_queue = 12005;
+        static final int lane_retry_description = 12006;
+        static final int answer_comparison_byline = 12007;
+        static final int ledger_fastest_block = 12008;
+        static final int ledger_longest_block = 12009;
+        static final int reader_ledger_fastest_block = 12010;
+        static final int reader_ledger_longest_block = 12011;
         public static final int layout_front_description = 9001;
         public static final int layout_bus_description = 9002;
         static final int layout_mixed = 1001, layout_mixed_computer = 1002,

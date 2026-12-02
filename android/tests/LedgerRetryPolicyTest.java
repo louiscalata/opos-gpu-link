@@ -1,5 +1,14 @@
 package os.opos.launcher;
 
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.view.View;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 final class LedgerRetryPolicyTest {
     public static void main(String[] args) {
         LaneHealth health = new LaneHealth();
@@ -44,7 +53,67 @@ final class LedgerRetryPolicyTest {
         int longLabelWidth = LedgerRetryPolicy.width(contentWidth, 190 * density * 1.5f, gap, density);
         check(longLabelWidth < contentWidth / 2, "Long labels leave room for row text");
         check(LedgerRetryPolicy.textOffset(0, gap) == 0, "Other rows keep their text origin");
+        checkReaderRetry();
         System.out.println("LedgerRetryPolicyTest: OK");
+    }
+
+    private static void checkReaderRetry() {
+        Context context = new Context();
+        UiSettings settings = new UiSettings(new UiSettings.Store() {
+            private final Map<String, String> values = new HashMap<>();
+            @Override public String get(String key, String fallback) {
+                return values.getOrDefault(key, fallback);
+            }
+            @Override public void put(String key, String value) {
+                values.put(key, value);
+            }
+        });
+        Typography typography = new Typography(context);
+        ScoreboardView ledger = new ScoreboardView(context, typography, typography.metrics,
+                0xff222222, 0xff008000, 0xffa00000, row -> FrameStatePolicy.resolve(
+                        FrameStatePolicy.laneState(row.state), true, false, 0, 0));
+        String pane = "phone";
+        String label = "↻ Retry";
+        NewspaperSummary.Lane stopped = new NewspaperSummary.Lane("Model", "", "Stopped",
+                null, null, true, 0, false, null, false, pane);
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(stopped)), true));
+        ledger.setRowRetries(Map.of(pane, new ScoreboardView.RowRetry(label, true)));
+        View button = ledger.getChildAt(0);
+        View row = ledger.getChildAt(1);
+        String[] clicked = {null};
+        ledger.setRowRetryListener(target -> clicked[0] = target);
+
+        assertRetryPaint(ledger, label, typography.face(TypeConfig.body().face), 0);
+        settings.setReaderMode(true);
+        settings.setReaderFont(UiSettings.ReaderFont.ATKINSON);
+        typography.useReader(settings);
+        assertRetryPaint(ledger, label, context.getResources().getFont(R.font.atkinson_hyperlegible_regular),
+                TypeConfig.READER_LABEL_TRACKING);
+        check(button.getVisibility() == View.VISIBLE, "Retry is visible with Reader enabled");
+        check(button.getWidth() >= 48 && button.getHeight() >= 48, "Retry keeps its touch target");
+        check(button.getRight() <= row.getLeft(), "Retry and row targets do not overlap");
+        button.performClick();
+        check(pane.equals(clicked[0]), "Retry sends the lane key");
+        ledger.setRowRetries(Map.of(pane, new ScoreboardView.RowRetry(label, false)));
+        clicked[0] = null;
+        check(!button.isEnabled(), "Retry mirrors the disabled card action");
+        button.performClick();
+        check(clicked[0] == null, "Disabled Retry does not dispatch");
+    }
+
+    private static void assertRetryPaint(ScoreboardView ledger, String label, Typeface face, float tracking) {
+        ledger.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), 0);
+        ledger.layout(0, 0, ledger.getMeasuredWidth(), ledger.getMeasuredHeight());
+        boolean[] drawn = {false};
+        ledger.onDraw(new Canvas() {
+            @Override public void drawText(String text, float x, float y, Paint paint) {
+                if (!label.equals(text)) return;
+                check(paint.getTypeface() == face, "Retry uses the current ledger typeface");
+                check(paint.getLetterSpacing() == tracking, "Retry uses the current label tracking");
+                drawn[0] = true;
+            }
+        });
+        check(drawn[0], "Retry label was drawn");
     }
 
     private static void check(boolean condition, String message) {

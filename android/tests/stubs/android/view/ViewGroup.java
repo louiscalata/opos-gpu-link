@@ -5,7 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ViewGroup extends View {
-    public static class LayoutParams {}
+    public static class LayoutParams {
+        public static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+        public LayoutParams() {}
+        public LayoutParams(int width, int height) {}
+    }
     protected void dispatchDraw(android.graphics.Canvas canvas) {}
     private final List<View> children = new ArrayList<>();
     public ViewGroup(Context context) { super(context); }
