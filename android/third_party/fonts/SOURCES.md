@@ -62,3 +62,18 @@ python3 android/scripts/subset-fonts.py
 On a shallow checkout, fetch the original source revision or pass
 `--source-dir` with the original TTFs named as Android resources. The table
 hashes identify the expected inputs.
+
+## Reader mode
+
+OpenDyslexic is from https://github.com/antijingoist/opendyslexic/tree/master/compiled
+under SIL OFL 1.1 (`opendyslexic/OFL.txt`). OpenDyslexic is a Reserved
+Font Name, so the fonts must stay unmodified. Atkinson Hyperlegible is from
+https://github.com/googlefonts/atkinson-hyperlegible/tree/main/fonts/ttf
+under SIL OFL 1.1 (`atkinson-hyperlegible/OFL.txt`) and is also bundled unmodified.
+
+| Resource (app/src/main/res/font/) | Upstream file | SHA-256 |
+| --- | --- | --- |
+| opendyslexic_regular.otf | OpenDyslexic-Regular.otf | 32f5840fb2bf844bdabafe372591ddfb9286e98117f5b21950aaf54ea856919a |
+| opendyslexic_bold.otf | OpenDyslexic-Bold.otf | 5d690ea4c87ccb0d5d5d81487826a395e9b20a6c1d606f1f262c060d2bef4f03 |
+| atkinson_hyperlegible_regular.ttf | AtkinsonHyperlegible-Regular.ttf | 7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669 |
+| atkinson_hyperlegible_bold.ttf | AtkinsonHyperlegible-Bold.ttf | 5a3b0c8cc8ca545155150b4512a1fa248298df121c50d6557e651e61fbdab92f |
