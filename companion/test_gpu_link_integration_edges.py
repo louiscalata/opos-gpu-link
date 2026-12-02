@@ -1,4 +1,5 @@
 """Independent recovery lifecycle regressions; no real sockets or subprocesses."""
+import json
 import os
 import threading
 import unittest
@@ -8,6 +9,7 @@ import gpu_link_autosetup as setup
 import gpu_link_health as health
 import opos_gpu_link as link
 import test_gpu_link_runtime_integration as integration
+from gpu_link_worker import AnswerWorker
 
 
 class RecoveryLifecycleTests(unittest.TestCase):
@@ -102,6 +104,41 @@ class RecoveryLifecycleTests(unittest.TestCase):
         self.rt.stop()
         self.assertEqual(self.rt.failed_children, [])
         self.assertIsNone(self.rt.key)
+
+
+class AnswerRelayTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 100.0
+        self.pc = Mock(epoch=b"epoch")
+        self.pc.status.return_value = 200, {"cancel": None}
+        self.source = Mock(warming=False)
+        self.source.snapshot.return_value = (b"x" * 1400, False, "stop", None, False)
+        self.worker = AnswerWorker(self.pc, lambda _: self.source, clock=lambda: self.now, emit=Mock())
+        self.worker.job = {"lease": "lease"}
+        self.worker.source = self.source
+
+    def test_text_backoff_keeps_sending_due_heartbeat(self):
+        def rate_limited(*_args):
+            self.now += 0.25
+            return 429, {"error": "rate"}
+
+        self.pc.send.side_effect = rate_limited
+        self.worker.step()
+        self.now += 0.75
+        self.worker.step()
+        self.assertEqual(self.pc.status.call_count, 2)
+        self.pc.send.assert_called_once()
+        self.assertIsNotNone(self.worker.pending)
+
+    def test_stream_posts_larger_bounded_utf8_chunks(self):
+        data = ('"\\é' * 350).encode()
+        self.source.snapshot.return_value = (data, False, "stop", None, False)
+        self.pc.send.return_value = 200, {"acked": 1024}
+        self.worker.step()
+        raw = self.pc.send.call_args.args[2]
+        self.assertEqual(json.loads(raw)["text"].encode(), data[:1024])
+        self.assertLessEqual(len(raw), link.proto.TEXT_BODY_LIMIT)
+        self.assertEqual(self.worker.offset, 1024)
 
 
 if __name__ == "__main__":

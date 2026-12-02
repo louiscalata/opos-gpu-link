@@ -2026,6 +2026,23 @@ class AppControlTests(unittest.TestCase):
             finish_preflight(app)
         return app, output.getvalue()
 
+    def test_saved_key_decline_precedes_control_delivery_and_launch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            app = app_fixture(directory, fake, [100.0])
+            app.args.no_launch = False
+            app.granted = False
+            app.keys.save_first_allow(self.KEY)
+            with patch.object(link, "authenticated_idle", return_value=True) as authenticate, \
+                    patch.object(app, "_deliver_app_control") as deliver, \
+                    patch.object(app.bridge, "launch_models") as launch:
+                with self.assertRaises(link.GrantDeclined):
+                    app._connect()
+                authenticate.assert_called_once()
+                deliver.assert_not_called()
+                launch.assert_not_called()
+
     def test_push_failure_shows_one_status_line_and_answering_continues(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()

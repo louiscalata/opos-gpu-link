@@ -802,6 +802,35 @@ class ListenerTests(unittest.TestCase):
             (final["tokens"], final["tps"], final["model"], final["where"]), (15, 3.5, "model", self.pc.label)
         )
 
+    def test_slow_accepted_text_refreshes_lease(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        work = self.pc.data(self.pc.work())
+        self.wait_connections(0)
+        append = self.answers.append
+
+        def slow_append(*args, **kwargs):
+            self.clock.advance(2.5)
+            return append(*args, **kwargs)
+
+        with patch.object(self.answers, "append", side_effect=slow_append):
+            self.assertEqual(self.pc.text(work["lease"], 0, "prefix").status, 200)
+        self.link.tick()
+        self.assertEqual(self.answers.get(answer["id"])["state"], "answering")
+        self.clock.advance(2.5)
+        self.link.tick()
+        self.assertEqual(self.answers.get(answer["id"])["state"], "paused")
+
+    def test_work_poll_retires_lease_of_externally_failed_answer(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        work = self.pc.data(self.pc.work())
+        self.answers.fail(answer["id"], "worker_start")
+        self.assertEqual(self.pc.text(work["lease"], 0, "stale").status, 404)
+        self.assertEqual(self.pc.work().status, 204)
+        self.answers.ask("gpu", "next question")
+        self.assertEqual(self.pc.data(self.pc.work())["question"], "next question")
+
     def test_statuses_before_work_body_written_do_not_pause(self):
         self.enrolled()
         answer = self.answers.ask("gpu", "question")
