@@ -108,6 +108,10 @@ final class NotebookStore {
         return result;
     }
 
+    boolean hasNoteId(String id) {
+        return ids(NOTE_INDEX, MAX_NOTES).contains(id) || store.get(NOTE_PREFIX + id) != null;
+    }
+
     /** Newest first. */
     List<Note> notes(String notebookId) {
         List<Note> result = new ArrayList<>();

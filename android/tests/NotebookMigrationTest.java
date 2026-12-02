@@ -1,6 +1,6 @@
 package os.opos.launcher;
 
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +10,8 @@ public final class NotebookMigrationTest {
         migrate("", "");
         migrate("Long ".repeat(3000), "Long ".repeat(3000));
         migrate("A note with facts.", "A note with facts.");
+        createsMissingDefaultNotebook();
+        preservesGlobalNoteIds();
         oversizedLegacyRemains();
         retriesAfterPartialWrite();
         System.out.println("NotebookMigrationTest: OK");
@@ -49,6 +51,31 @@ public final class NotebookMigrationTest {
         equal("kept text", values.get(NotebookMigration.LEGACY_KEY));
         check(NotebookMigration.migrate(prefs, notebooks, 20));
         equal("kept text", notebooks.notes("1").get(0).text);
+    }
+
+    private static void createsMissingDefaultNotebook() {
+        Map<String, String> values = new HashMap<>();
+        values.put(NotebookMigration.LEGACY_KEY, "Legacy text");
+        HistoryStore.Store prefs = store(values);
+        NotebookStore notebooks = new NotebookStore(prefs);
+        notebooks.upsert(new NotebookStore.Notebook("2", 1, "Existing notebook"));
+        check(NotebookMigration.migrate(prefs, notebooks, 10));
+        equal(2, notebooks.notebooks().size());
+        equal("Legacy text", notebooks.notes("1").get(0).text);
+    }
+
+    private static void preservesGlobalNoteIds() {
+        Map<String, String> values = new HashMap<>();
+        values.put(NotebookMigration.LEGACY_KEY, "Legacy text");
+        HistoryStore.Store prefs = store(values);
+        NotebookStore notebooks = new NotebookStore(prefs);
+        notebooks.upsert(new NotebookStore.Notebook("1", 1, "Notebook"));
+        notebooks.upsert(new NotebookStore.Notebook("2", 2, "Other notebook"));
+        notebooks.upsert(new NotebookStore.Note("1", "2", 3, "Existing text",
+                Collections.emptyList(), Collections.emptyList()));
+        check(NotebookMigration.migrate(prefs, notebooks, 10));
+        equal("Existing text", notebooks.notes("2").get(0).text);
+        equal("Legacy text", notebooks.notes("1").get(0).text);
     }
 
     private static void oversizedLegacyRemains() {
