@@ -43,7 +43,7 @@ public final class LayoutPreferenceTest {
         page.addView(composer, params);
         DisplayLayoutSlot slot = new DisplayLayoutSlot(preference, frontPage, bus);
         LinearLayout choices = InfoDisplayLayoutRow.build(context, preference.get(),
-                0xffffffff, 16, slot::select);
+                0xffffffff, 0xff000000, 0xff777777, 16, slot::select);
         View frontChoice = choices.getChildAt(0);
         View busChoice = choices.getChildAt(1);
         View mixedChoice = choices.getChildAt(2);
@@ -119,6 +119,36 @@ public final class LayoutPreferenceTest {
         eq(FrameStatePolicy.State.DONE, tapped.get(1).frameState);
         eq("‖", drawnMark(macRow));
         eq("✓", drawnMark(phoneRow));
+
+        UiSettings readerSettings = new UiSettings(new UiSettings.Store() {
+            private final Map<String, String> values = new HashMap<>();
+            @Override public String get(String key, String fallback) {
+                return values.getOrDefault(key, fallback);
+            }
+            @Override public void put(String key, String value) { values.put(key, value); }
+        });
+        readerSettings.setReaderMode(true);
+        Typography typography = new Typography(context);
+        typography.useReader(readerSettings);
+        bus.useTypography(typography);
+        String answer = "A visible excerpt " + "long text ".repeat(30);
+        BusSpineModel.Stop longAnswer = BusSpineModel.fromLane(BusSpineModel.Kind.PHONE_MODEL,
+                lane("phone", "A wide model name with metrics", "Done", answer));
+        bus.setStops(List.of(longAnswer), 0xffffffff, 0xff000000, 0xff008000, 0xffaa0000, 1.5f, 16, 12);
+        TextView excerpt = (TextView) bus.getChildAt(0);
+        int height = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        excerpt.measure(View.MeasureSpec.makeMeasureSpec(150, View.MeasureSpec.EXACTLY), height);
+        if (cover) {
+            eq(2, excerpt.getMaxLines());
+        } else {
+            eq(true, excerpt.getMaxLines() > 3);
+            excerpt.measure(View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY), height);
+            eq(3, excerpt.getMaxLines());
+            String visible = excerpt.getText().toString();
+            eq(true, visible.contains("\nA visible excerpt"));
+            eq(true, visible.endsWith("…"));
+            eq(false, visible.contains(answer));
+        }
 
         bus.setMixed(true, !cover);
         bus.setStops(BusSpineModel.mixed(mac, phones), 0xffffffff, 0xff000000,

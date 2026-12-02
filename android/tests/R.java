@@ -24,6 +24,8 @@ final class R {
                 info_pairing_label_text=111, info_theme_value=112, info_keep_screen_on=113,
                 info_screen_timeout=114, info_cover_layout=115;
         static final int reader_mode_toggle=116, reader_open_dyslexic=117, reader_atkinson=118, reader_label=119;
+        static final int info_reader_switch_row=120, info_reader_description=121,
+                info_credits_card=122, info_credits_detail=123, info_credits_rule=124;
     }
 
     static final class string {
@@ -68,9 +70,8 @@ final class R {
         static final int pairing_reopen_no_change = 37;
         static final int info_layout=38;
         static final int reader_font_open_dyslexic=39, reader_font_atkinson=40;
-        static final int reader_font_open_dyslexic_detail=41, reader_font_atkinson_detail=42;
         static final int info_section_credits=43, info_credits_typefaces=44,
                 info_credits_typefaces_value=45, info_credits_ai=46, info_credits_ai_value=47,
-                info_credits_open_source=48, info_credits_open_source_value=49;
+                info_credits_open_source=48, info_credits_open_source_value=49, info_font_licenses=50;
     }
 }

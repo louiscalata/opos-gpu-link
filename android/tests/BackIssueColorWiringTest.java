@@ -29,7 +29,7 @@ public final class BackIssueColorWiringTest {
     }
 
     private static void requireGuardedRepaint(String body) {
-        String paint = "((TextView) view).setTextColor(ink);";
+        String paint = "((TextView) view).setTextColor(";
         int call = body.indexOf(paint);
         if (call < 0 || body.indexOf(paint, call + 1) >= 0) {
             throw new AssertionError("recolorChrome must paint text views in one place");

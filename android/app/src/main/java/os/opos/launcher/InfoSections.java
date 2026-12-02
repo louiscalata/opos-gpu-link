@@ -34,8 +34,14 @@ final class InfoSections {
     static final class Section {
         final String title;
         final List<Row> rows;
+        final boolean credits;
 
         Section(String title, List<Row> rows) {
+            this(title, rows, false);
+        }
+
+        Section(String title, List<Row> rows, boolean credits) {
+            this.credits = credits;
             this.title = clean(title);
             this.rows = Collections.unmodifiableList(new ArrayList<>(rows));
         }
@@ -119,7 +125,7 @@ final class InfoSections {
                 new Row(text.apply(R.string.info_credits_ai),
                         text.apply(R.string.info_credits_ai_value), false, false),
                 new Row(text.apply(R.string.info_credits_open_source),
-                        text.apply(R.string.info_credits_open_source_value), false, false)));
+                        text.apply(R.string.info_credits_open_source_value), false, false)), true);
     }
 
     static List<Row> readerRows(UiSettings settings, String title, String description,
@@ -129,7 +135,7 @@ final class InfoSections {
         rows.add(new Row(title, description, false, false, true, null, enabled));
         if (enabled) {
             for (UiSettings.ReaderFont font : UiSettings.ReaderFont.values()) {
-                rows.add(new Row(text.apply(font.label), text.apply(font.detail), false, false, false, font,
+                rows.add(new Row(text.apply(font.label), "", false, false, false, font,
                         font == settings.readerFont()));
             }
         }

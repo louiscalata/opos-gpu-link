@@ -17,16 +17,13 @@ final class UiSettings {
     static final String THEME_SYSTEM = "system";
 
     enum ReaderFont {
-        OPEN_DYSLEXIC(R.string.reader_font_open_dyslexic, R.string.reader_font_open_dyslexic_detail),
-        ATKINSON(R.string.reader_font_atkinson, R.string.reader_font_atkinson_detail);
+        OPEN_DYSLEXIC(R.string.reader_font_open_dyslexic),
+        ATKINSON(R.string.reader_font_atkinson);
 
         final int label;
 
-        final int detail;
-
-        ReaderFont(int label, int detail) {
+        ReaderFont(int label) {
             this.label = label;
-            this.detail = detail;
         }
     }
 

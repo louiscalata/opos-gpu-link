@@ -10,6 +10,7 @@ public class Switch extends Button {
 
     private boolean checked;
     private Listener listener;
+    private ColorStateList thumbTint, trackTint;
 
     public Switch(Context context) { super(context); }
 
@@ -18,8 +19,11 @@ public class Switch extends Button {
         this.checked = checked;
         if (listener != null) listener.onCheckedChanged(this, checked);
     }
-    public void setThumbTintList(ColorStateList tint) {}
-    public void setTrackTintList(ColorStateList tint) {}
+    public boolean isChecked() { return checked; }
+    public void setThumbTintList(ColorStateList tint) { thumbTint = tint; }
+    public void setTrackTintList(ColorStateList tint) { trackTint = tint; }
+    public ColorStateList getThumbTintList() { return thumbTint; }
+    public ColorStateList getTrackTintList() { return trackTint; }
 
     public void setOnCheckedChangeListener(Listener listener) { this.listener = listener; }
 }

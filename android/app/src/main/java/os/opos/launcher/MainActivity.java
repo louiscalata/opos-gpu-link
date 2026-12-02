@@ -9473,13 +9473,18 @@ public final class MainActivity extends Activity {
                         uiSettings.setReaderFont(font);
                         applyReaderPreference(dialog);
                     }
+
+                    @Override public void openFontLicenses() {
+                        showFontLicenses();
+                    }
                 });
         TextView forgetError = new TextView(this);
         forgetError.setId(R.id.info_forget_error);
         forgetError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         forgetError.setTextColor(themeColor(R.color.newspaper_error));
-        content.addView(forgetError);
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
+        LinearLayout pairingRows = (LinearLayout) forgetPc.getParent();
+        pairingRows.addView(forgetError, pairingRows.indexOfChild(forgetPc) + 1);
         forgetPc.setFilterTouchesWhenObscured(true);
         forgetPc.setOnClickListener(view -> showForgetConfirmation(dialog));
         View pairAgain = dialog.findViewById(R.id.info_pair_again);
@@ -9535,7 +9540,11 @@ public final class MainActivity extends Activity {
                 setMarkdownAnswer(pane.answer, raw);
             }
         }
+        TextView oldError = dialog.findViewById(R.id.info_forget_error);
+        CharSequence message = oldError.getText();
         populateInfo(dialog);
+        TextView newError = dialog.findViewById(R.id.info_forget_error);
+        newError.setText(message);
         applyPaletteToDialog(dialog);
         View keyboardTarget = dialog.findViewById(keyboardFocusId);
         if (keyboardTarget != null) keyboardTarget.requestFocus();
@@ -9543,6 +9552,29 @@ public final class MainActivity extends Activity {
         if (accessibilityTarget != null) accessibilityTarget.post(() ->
                 accessibilityTarget.performAccessibilityAction(
                         AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+    }
+
+    private void showFontLicenses() {
+        StringBuilder licenses = new StringBuilder();
+        for (String asset : new String[]{"atkinson-hyperlegible/OFL.txt", "opendyslexic/OFL.txt",
+                "inter/LICENSE.txt", "jetbrains-mono/OFL.txt", "liberation-mono/LICENSE.txt",
+                "newsreader/OFL.txt", "noto-serif/LICENSE.txt", "source-serif-4/LICENSE.md"}) {
+            try (InputStream input = getAssets().open(asset);
+                    java.io.Reader reader = new java.io.InputStreamReader(input, StandardCharsets.UTF_8)) {
+                char[] buffer = new char[4096];
+                int count;
+                while ((count = reader.read(buffer)) != -1) licenses.append(buffer, 0, count);
+                licenses.append("\n\n");
+            } catch (IOException failure) {
+                licenses.setLength(0);
+                licenses.append(getString(R.string.info_font_licenses_unavailable));
+                break;
+            }
+        }
+        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.info_font_licenses)
+                .setMessage(licenses.toString())
+                .setPositiveButton(R.string.close, null));
     }
 
     private String appVersionName() {
@@ -10157,12 +10189,27 @@ public final class MainActivity extends Activity {
             stylePrimaryButton((Button) view);
             return;
         }
+        if (view instanceof InfoDisplayLayoutRow.RadioRow) {
+            InfoDisplayLayoutRow.tint((InfoDisplayLayoutRow.RadioRow) view, ink, paper,
+                    themeColor(R.color.newspaper_stroke));
+            return;
+        }
+        if (view.getId() == R.id.info_reader_switch_row || view.getId() == R.id.info_credits_card) {
+            view.setBackground(InfoPageBuilder.outline(paper, themeColor(R.color.newspaper_stroke), cardStrokePx()));
+        }
+        if (view.getId() == R.id.info_credits_rule) {
+            view.setBackgroundColor(themeColor(R.color.newspaper_stroke));
+            return;
+        }
         if (view instanceof Button) {
             Button button = (Button) view;
             // The scoreboard's row targets are transparent tap areas over rows it draws itself;
             // an outline fill would paint over those rows (blank ledger after a font or theme change).
             if (button.getParent() instanceof ScoreboardView) return;
-            if (button instanceof android.widget.Switch) return;
+            if (button instanceof android.widget.Switch) {
+                InfoPageBuilder.tintSwitch((android.widget.Switch) button, ink, label);
+                return;
+            }
             if (button == retry) {
                 styleErrorButton(retry, retry.getVisibility() == View.VISIBLE);
                 return;
@@ -10189,7 +10236,8 @@ public final class MainActivity extends Activity {
                 && view != pairingCountdown
                 && view.getTag(R.id.keeps_color) == null
                 && (paneViews == null || !isPaneStateOrKicker(view))) {
-            ((TextView) view).setTextColor(ink);
+            ((TextView) view).setTextColor(view.getId() == R.id.info_reader_description
+                    || view.getId() == R.id.info_credits_detail ? label : ink);
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -10310,7 +10358,12 @@ public final class MainActivity extends Activity {
         String[] themes = {UiSettings.THEME_DARK, UiSettings.THEME_LIGHT, UiSettings.THEME_SYSTEM};
         for (String id : themes) {
             boolean selected = id.equals(currentTheme);
-            LinearLayout row = optionRow(getString(UiSettings.themeCaption(id)), "", selected);
+            InfoDisplayLayoutRow.RadioRow row = InfoDisplayLayoutRow.radioRow(this,
+                    getString(UiSettings.themeCaption(id)), themeColor(R.color.newspaper_ink),
+                    themeColor(R.color.newspaper_paper), themeColor(R.color.newspaper_stroke),
+                    typography.bodySp(), 48);
+            typography.body(row, typography.bodySp());
+            InfoDisplayLayoutRow.select(row, selected);
             final String choice = id;
             row.setOnClickListener(view -> {
                 if (!uiSettings.setTheme(choice)) return;
@@ -10330,49 +10383,9 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private LinearLayout optionRow(String title, String caption, boolean selected) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(coverMode ? Space.S : Space.M);
-        row.setPadding(pad, pad, pad, pad);
-        row.setMinimumHeight(dp(48));
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading = bodyText(title);
-        heading.setTextColor(themeColor(R.color.newspaper_ink));
-        row.addView(heading);
-        TextView sub = stateText("");
-        sub.setTextColor(themeColor(R.color.you_asked_label));
-        sub.setPadding(0, dp(Space.XS), 0, 0);
-        row.addView(sub);
-        setOptionSelected(row, caption, selected);
-        row.setClickable(true);
-        row.setFocusable(true);
-        // TalkBack reads each choice as a radio button, checked or not checked.
-        row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override
-            public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setClassName(RadioButton.class.getName());
-                info.setCheckable(true);
-                info.setChecked(host.isSelected());
-            }
-        });
-        return row;
-    }
-
-    private void setOptionSelected(LinearLayout row, String caption, boolean selected) {
-        row.setSelected(selected);
-        row.setBackground(panelDrawable(selected ? palette.ink() : palette.stroke()));
-        TextView sub = (TextView) row.getChildAt(1);
-        String detail = selected ? getString(R.string.settings_selected)
-                + (caption.isEmpty() ? "" : " · " + caption) : caption;
-        setIfChanged(sub, detail);
-        sub.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
-    }
-
     private void updateOptionRows(LinearLayout list, String[] ids, String selected) {
         for (int i = 0; i < ids.length && i < list.getChildCount(); i++) {
-            setOptionSelected((LinearLayout) list.getChildAt(i), "", ids[i].equals(selected));
+            InfoDisplayLayoutRow.select((RadioButton) list.getChildAt(i), ids[i].equals(selected));
         }
     }
 

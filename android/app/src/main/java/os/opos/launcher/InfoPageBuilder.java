@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -14,6 +13,7 @@ final class InfoPageBuilder {
     interface ReaderListener {
         void changeMode(boolean enabled);
         void selectFont(UiSettings.ReaderFont font);
+        void openFontLicenses();
     }
 
     private InfoPageBuilder() {}
@@ -25,7 +25,6 @@ final class InfoPageBuilder {
                       ReaderListener readerListener) {
         // Rows belong inside the Info content container. (Climbing getParent() to the top
         // attached them to the window's DecorView, where they overlapped the page and took taps.)
-        ViewGroup root = container;
         for (InfoSections.Section section : sections) {
             TextView heading = text(context, section.title, ink, typography.headingSp());
             heading.setContentDescription(section.title);
@@ -34,53 +33,58 @@ final class InfoPageBuilder {
             typography.headline(heading, typography.headingSp());
             heading.setPadding(0, dp(context, 20), 0, dp(context, 8));
             container.addView(heading);
-            View divider = new View(context);
-            divider.setBackgroundColor(rule);
-            container.addView(divider, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(context, 1)));
+            if (!section.credits) {
+                View divider = new View(context);
+                divider.setBackgroundColor(rule);
+                container.addView(divider, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(context, 1)));
+            }
+            LinearLayout root = container;
+            if (section.credits) {
+                root = new LinearLayout(context);
+                root.setOrientation(LinearLayout.VERTICAL);
+                root.setPadding(dp(context, 12), 0, dp(context, 12), 0);
+                root.setBackground(outline(paper, rule, dp(context, 1)));
+                root.setId(R.id.info_credits_card);
+                container.addView(root);
+            }
             for (InfoSections.Row row : section.rows) {
                 if (row.readerSwitch) {
                     Switch toggle = new Switch(context);
                     toggle.setId(R.id.reader_mode_toggle);
                     toggle.setText(row.label);
-                    toggle.setTextColor(ink);
-                    toggle.setThumbTintList(ColorStateList.valueOf(ink));
-                    toggle.setTrackTintList(ColorStateList.valueOf(muted));
+                    tintSwitch(toggle, ink, muted);
                     toggle.setMinHeight(dp(context, 56));
                     toggle.setMinimumHeight(dp(context, 56));
                     toggle.setChecked(row.checked);
                     typography.body(toggle, typography.bodySp());
                     toggle.setOnCheckedChangeListener((button, enabled) ->
                             readerListener.changeMode(enabled));
-                    container.addView(toggle);
+                    LinearLayout setting = new LinearLayout(context);
+                    setting.setId(R.id.info_reader_switch_row);
+                    setting.setOrientation(LinearLayout.VERTICAL);
+                    setting.setPadding(dp(context, 12), 0, dp(context, 12), 0);
+                    setting.setBackground(outline(paper, rule, dp(context, 1)));
+                    setting.setOnClickListener(view -> toggle.setChecked(!toggle.isChecked()));
+                    setting.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    setting.addView(toggle);
                     TextView description = text(context, row.value, muted, typography.bodySp());
                     typography.body(description, typography.bodySp());
                     description.setPadding(0, 0, 0, dp(context, 8));
-                    container.addView(description);
+                    description.setId(R.id.info_reader_description);
+                    description.setOnClickListener(view -> toggle.setChecked(!toggle.isChecked()));
+                    description.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    toggle.setContentDescription(row.label + ". " + row.value);
+                    setting.addView(description);
+                    container.addView(setting);
                     continue;
                 }
                 if (row.readerFont != null) {
-                    TextView option = text(context, (row.checked ? "◉  " : "○  ") + row.label + "\n"
-                            + row.value, ink, typography.bodySp());
+                    InfoDisplayLayoutRow.RadioRow option = InfoDisplayLayoutRow.radioRow(
+                            context, row.label, ink, paper, rule, typography.bodySp(), 56);
                     option.setId(row.readerFont == UiSettings.ReaderFont.OPEN_DYSLEXIC
                             ? R.id.reader_open_dyslexic : R.id.reader_atkinson);
-                    option.setContentDescription(row.label + ". " + row.value);
-                    option.setSelected(row.checked);
-                    option.setFocusable(true);
-                    option.setGravity(Gravity.CENTER_VERTICAL);
-                    option.setPadding(dp(context, Space.M), dp(context, Space.S),
-                            dp(context, Space.M), dp(context, Space.S));
-                    option.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                        @Override public void onInitializeAccessibilityNodeInfo(View host,
-                                android.view.accessibility.AccessibilityNodeInfo info) {
-                            super.onInitializeAccessibilityNodeInfo(host, info);
-                            info.setClassName(android.widget.RadioButton.class.getName());
-                            info.setCheckable(true);
-                            info.setChecked(host.isSelected());
-                        }
-                    });
-                    option.setMinHeight(dp(context, 56));
-                    option.setMinimumHeight(dp(context, 56));
+                    InfoDisplayLayoutRow.select(option, row.checked);
                     typography.body(option, typography.bodySp());
                     option.setOnClickListener(view -> readerListener.selectFont(row.readerFont));
                     container.addView(option);
@@ -114,7 +118,7 @@ final class InfoPageBuilder {
                     label.setAccessibilityHeading(true);
                     container.addView(label);
                     LinearLayout layoutRow = InfoDisplayLayoutRow.build(context, layoutChoice,
-                            ink, typography.bodySp(), listener);
+                            ink, paper, rule, typography.bodySp(), listener);
                     container.addView(layoutRow);
                     continue;
                 }
@@ -124,22 +128,54 @@ final class InfoPageBuilder {
                 line.setFocusable(true);
                 line.setScreenReaderFocusable(true);
                 if (!row.label.isEmpty()) {
-                    TextView label = text(context, row.label, muted, typography.labelSp());
-                    typography.kicker(label);
+                    TextView label = text(context, row.label, section.credits ? ink : muted,
+                            typography.labelSp());
+                    if (section.credits) typography.headline(label, typography.bodySp());
+                    else typography.kicker(label);
                     label.setId(labelId(row.label));
                     label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     line.addView(label);
                 }
-                TextView value = text(context, row.value, ink, typography.bodySp());
+                TextView value = text(context, row.value, section.credits ? muted : ink,
+                        typography.bodySp());
+                if (section.credits) value.setId(R.id.info_credits_detail);
                 typography.body(value, typography.bodySp());
-                value.setId(valueId(row.label));
+                if (!section.credits) value.setId(valueId(row.label));
                 if (row.mono) value.setTypeface(typography.metrics);
                 line.addView(value);
                 line.setContentDescription(row.label.isEmpty() ? row.value
                         : row.label + ": " + row.value);
+                if (section.credits && root.getChildCount() > 0) {
+                    View separator = new View(context);
+                    separator.setId(R.id.info_credits_rule);
+                    separator.setBackgroundColor(rule);
+                    root.addView(separator, new LinearLayout.LayoutParams(-1, dp(context, 1)));
+                }
                 root.addView(line);
             }
+            if (section.credits) {
+                android.widget.Button licenses = new android.widget.Button(context);
+                licenses.setText(context.getString(R.string.info_font_licenses));
+                licenses.setMinHeight(dp(context, 48));
+                licenses.setAllCaps(false);
+                typography.body(licenses, typography.bodySp());
+                licenses.setOnClickListener(view -> readerListener.openFontLicenses());
+                root.addView(licenses);
+            }
         }
+    }
+
+    static android.graphics.drawable.GradientDrawable outline(int paper, int rule, int width) {
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(paper);
+        shape.setStroke(width, rule);
+        return shape;
+    }
+
+    static void tintSwitch(Switch toggle, int ink, int muted) {
+        toggle.setTextColor(ink);
+        toggle.setThumbTintList(ColorStateList.valueOf(ink));
+        toggle.setTrackTintList(ColorStateList.valueOf(muted));
     }
 
     private static int labelId(String label) {

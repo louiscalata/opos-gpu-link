@@ -9,7 +9,7 @@ final class InfoSectionsTest {
         equal("Display", sections.get(2).title);
         InfoSections.Section credits = sections.get(3);
         equal("Credits", credits.title);
-        equal(java.util.List.of("Typefaces", "On-device AI", "Open source"),
+        equal(java.util.List.of("Typefaces", "AI runtimes and models", "Open source"),
                 credits.rows.stream().map(row -> row.label).toList());
         String[] typefaces = credits.rows.get(0).value.split("\n");
         equal(8, typefaces.length);
@@ -81,6 +81,7 @@ final class InfoSectionsTest {
         android.widget.LinearLayout dialogRoot = new android.widget.LinearLayout(context);
         android.widget.LinearLayout scrollContent = new android.widget.LinearLayout(context);
         dialogRoot.addView(scrollContent);
+        boolean[] licensesOpened = {false};
         InfoPageBuilder.build(context, scrollContent, sections(controls), new Typography(context), 1, 0,
                 2, 3, LayoutChoice.FRONT_PAGE, choice -> {}, new InfoPageBuilder.ReaderListener() {
                     @Override public void changeMode(boolean enabled) {
@@ -90,14 +91,25 @@ final class InfoSectionsTest {
                     @Override public void selectFont(UiSettings.ReaderFont font) {
                         settings.setReaderFont(font);
                     }
+
+                    @Override public void openFontLicenses() { licensesOpened[0] = true; }
                 });
-        android.widget.TextView openDyslexic = findText(scrollContent, "○  OpenDyslexic");
+        android.widget.RadioButton openDyslexic = (android.widget.RadioButton)
+                scrollContent.findViewById(R.id.reader_open_dyslexic);
+        equal("OpenDyslexic", openDyslexic.getText());
+        check(!openDyslexic.isChecked());
+        check(((android.widget.RadioButton) scrollContent.findViewById(R.id.reader_atkinson)).isChecked());
         equal(56, openDyslexic.getMinHeight());
         check(openDyslexic.performClick());
         equal(UiSettings.ReaderFont.OPEN_DYSLEXIC, settings.readerFont());
-        android.widget.Switch toggle = (android.widget.Switch) findText(scrollContent, "Reader mode");
+        android.widget.Switch toggle = (android.widget.Switch) scrollContent.findViewById(R.id.reader_mode_toggle);
         equal(56, toggle.getMinHeight());
-        toggle.setChecked(false);
+        InfoPageBuilder.tintSwitch(toggle, 7, 9);
+        equal(7, toggle.getCurrentTextColor());
+        equal(7, toggle.getThumbTintList().getDefaultColor());
+        equal(9, toggle.getTrackTintList().getDefaultColor());
+        check(toggle.getContentDescription().toString().contains(detail));
+        check(scrollContent.findViewById(R.id.info_reader_description).performClick());
         check(!settings.readerMode());
         for (int id : new int[]{R.id.info_pc, R.id.info_pc_id, R.id.info_pc_status,
                 R.id.info_pairing, R.id.info_pair_again, R.id.info_forget_pc,
@@ -108,11 +120,16 @@ final class InfoSectionsTest {
                 throw new AssertionError("Info view " + id + " is outside the content container");
             }
         }
+        android.widget.LinearLayout creditsCard = (android.widget.LinearLayout)
+                scrollContent.findViewById(R.id.info_credits_card);
+        check(creditsCard == scrollContent.getChildAt(scrollContent.getChildCount() - 1));
+        check(creditsCard.getChildAt(creditsCard.getChildCount() - 1).performClick());
+        check(licensesOpened[0]);
         for (InfoSections.Row row : credits.rows) {
             boolean announced = false;
-            for (int i = 0; i < scrollContent.getChildCount(); i++) {
+            for (int i = 0; i < creditsCard.getChildCount(); i++) {
                 if ((row.label + ": " + row.value).contentEquals(
-                        java.util.Objects.toString(scrollContent.getChildAt(i).getContentDescription(), ""))) {
+                        java.util.Objects.toString(creditsCard.getChildAt(i).getContentDescription(), ""))) {
                     announced = true;
                     break;
                 }
@@ -144,14 +161,6 @@ final class InfoSectionsTest {
                 "Dark", "Layout",
                 "Pair again", "Forget this MacBook", controls,
                 InfoSections.credits(id -> creditsText.get(id).replace("\\n", "\n")));
-    }
-
-    private static android.widget.TextView findText(android.widget.LinearLayout parent, String text) {
-        for (int i = 0; i < parent.getChildCount(); i++) {
-            if (parent.getChildAt(i) instanceof android.widget.TextView view
-                    && view.getText().toString().startsWith(text)) return view;
-        }
-        throw new AssertionError("Missing " + text);
     }
 
     private static void equal(Object expected, Object actual) {

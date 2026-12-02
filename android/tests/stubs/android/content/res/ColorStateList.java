@@ -1,5 +1,8 @@
 package android.content.res;
 
 public class ColorStateList {
-    public static ColorStateList valueOf(int color) { return new ColorStateList(); }
+    private final int color;
+    private ColorStateList(int color) { this.color = color; }
+    public static ColorStateList valueOf(int color) { return new ColorStateList(color); }
+    public int getDefaultColor() { return color; }
 }

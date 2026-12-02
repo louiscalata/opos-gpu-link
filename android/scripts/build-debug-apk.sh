@@ -32,6 +32,7 @@ PY
     -o "$WORK/resources.apk" -I "$ANDROID_JAR" \
     --manifest "$WORK/AndroidManifest.xml" \
     --java "$WORK/generated" \
+    -A third_party/fonts \
     --min-sdk-version 29 --target-sdk-version 36 \
     --version-code 1 --version-name 1.0 \
     -R "$WORK"/compiled/*.flat
