@@ -129,7 +129,8 @@ final class LaneHealth {
             return new Verdict(Status.CANCELLED, true, false);
         }
         if (previous.garbled) {
-            return new Verdict(Status.FAILED, true, autoLeft, true, "garbled");
+            boolean computerWorking = pc && ("loading".equals(state) || "answering".equals(state));
+            return new Verdict(Status.FAILED, true, autoLeft && !computerWorking, true, "garbled");
         }
         switch (state) {
             case "done":
@@ -161,11 +162,11 @@ final class LaneHealth {
                 if (pc && !laneReady) return warmingPause();
                 // Grace counts from the replug AND readiness, so a long warmup does not turn the
                 // first ready poll into STUCK and an automatic retry of a resuming answer.
-                return stuckVerdict(pc ? graceQuiet : quiet, STALL_LOADING_MS, pc && autoLeft);
+                return stuckVerdict(pc ? graceQuiet : quiet, STALL_LOADING_MS, false);
             case "answering":
                 if (pc && !cableBack) return plannedPause();
                 if (pc && !laneReady) return warmingPause();
-                return stuckVerdict(pc ? graceQuiet : quiet, STALL_ANSWERING_MS, pc && autoLeft);
+                return stuckVerdict(pc ? graceQuiet : quiet, STALL_ANSWERING_MS, false);
             default:
                 return new Verdict(Status.WORKING, false, false);
         }

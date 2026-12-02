@@ -140,11 +140,15 @@ public final class MainActivity extends Activity {
     private static PendingAsk retainedUncertainAsk;
     private static long retainedUncertainToken;
     private static long retainedUncertainOwner;
-    /** Used only on the Send lane's worker thread. */
+    /** Admitted answer actions outlive a rebuilt activity; only this worker uses SEND_CLIENT. */
+    private static final ExecutorService ANSWER_NETWORK = Executors.newSingleThreadExecutor();
     private static final AiClient SEND_CLIENT = new AiClient();
-    /** Static so an admitted Send outlives a rebuilt activity; the current one handles it. */
     private static final AskLane<SendOutcome> SEND_LANE = new AskLane<>(
-            Executors.newSingleThreadExecutor(), new Handler(Looper.getMainLooper())::post);
+            ANSWER_NETWORK, new Handler(Looper.getMainLooper())::post);
+    private record LaneAction(String retryPane, String previousId, String automaticQuestion,
+            JSONObject snapshot, String problem, boolean definiteFailure, boolean waitingForId) {}
+    private static final AskLane<LaneAction> ACTION_LANE = new AskLane<>(
+            ANSWER_NETWORK, new Handler(Looper.getMainLooper())::post);
     private static volatile boolean resumed;
     /** Kept only across a layout-family recreate, so a fold does not blank the newspaper. */
     private record RetainedPage(JSONObject snapshot, PostureContinuity continuity) {}
@@ -160,6 +164,8 @@ public final class MainActivity extends Activity {
     private final AnswerTimingPolicy answerTiming = new AnswerTimingPolicy();
     private final Runnable poll = this::refresh;
     private final AskLane.Listener<SendOutcome> sendListener = this::onSendOutcome;
+    private final AskLane.Listener<LaneAction> actionListener = this::onLaneAction;
+    private long laneActionGeneration;
     private final Runnable coverResultsCheck = this::ensureCoverResultsArea;
     private final Map<String, Long> answerStarts = new HashMap<>();
     private final Map<TextView, String> pcLabelledViews = new java.util.WeakHashMap<>();
@@ -3920,6 +3926,7 @@ public final class MainActivity extends Activity {
         startHeatMeter();
         // onRestoreInstanceState has finished before a retained result can clear the draft.
         SEND_LANE.attach(sendListener);
+        ACTION_LANE.attach(actionListener);
     }
 
     @Override
@@ -3933,6 +3940,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         SEND_LANE.detach(sendListener);
+        ACTION_LANE.detach(actionListener);
         resumed = false;
         if (busSpine != null) busSpine.removeCallbacks(busFrame);
         busFramePosted = false;
@@ -3945,6 +3953,7 @@ public final class MainActivity extends Activity {
     protected void onStop() {
         flushActiveNote();
         SEND_LANE.detach(sendListener);
+        ACTION_LANE.detach(actionListener);
         stopWorkingAnimation();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = false;
@@ -4056,7 +4065,7 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private boolean isBusy() { return acting || SEND_LANE.busy(); }
+    private boolean isBusy() { return acting || SEND_LANE.busy() || ACTION_LANE.busy(); }
 
     private void schedule(long delayMs) {
         handler.removeCallbacks(poll);
@@ -4066,12 +4075,17 @@ public final class MainActivity extends Activity {
     private void refresh() {
         if (!visible || polling || isBusy() || quitting) return;
         polling = true;
+        long generation = laneActionGeneration;
         network.execute(() -> {
             try {
                 JSONObject fresh = client.getSnapshot();
                 handler.post(() -> {
                     polling = false;
                     if (!visible || isBusy() || quitting) return;
+                    if (generation != laneActionGeneration) {
+                        schedule(0);
+                        return;
+                    }
                     reachable = true;
                     showSnapshot(fresh);
                     schedule(pollDelay(fresh));
@@ -4080,6 +4094,10 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     polling = false;
                     if (!visible || isBusy() || quitting) return;
+                    if (generation != laneActionGeneration) {
+                        schedule(0);
+                        return;
+                    }
                     reachable = false;
                     showOffline(failure);
                     schedule(2000);
@@ -4735,9 +4753,8 @@ public final class MainActivity extends Activity {
                 changed = true;
             }
             if (expected != null && !id.isEmpty() && !id.equals(expected)
-                    && expected.equals(laneRetryRebind.get(pane))
-                    && !lastSubmittedQuestion.isEmpty()
-                    && lastSubmittedQuestion.equals(answer.optString("question"))) {
+                    && expected.equals(retriedPreviousIds.get(pane))
+                    && answer.optString("question").equals(laneRetryRebind.get(pane))) {
                 // A lane Retry whose reply was lost still reached the phone: follow the new answer.
                 laneRetryRebind.remove(pane);
                 latestRequestIds.put(pane, id);
@@ -4780,6 +4797,10 @@ public final class MainActivity extends Activity {
             String retriedId = preferences.getString(PaneKeys.pref(pane, "retry_previous_id"), null);
             if (retriedId != null && latestRequestedPanes.contains(pane)) {
                 retriedPreviousIds.put(pane, retriedId);
+                String retryQuestion = preferences.getString(PaneKeys.pref(pane, "retry_question"), null);
+                if (retriedId.equals(id) && retryQuestion != null) {
+                    laneRetryRebind.put(pane, retryQuestion);
+                }
             }
         }
         lastSubmittedQuestion = FollowUpPolicy.originalQuestion("",
@@ -4885,6 +4906,7 @@ public final class MainActivity extends Activity {
     }
 
     private void saveLatestRequest() {
+        if (isDestroyed()) return;
         SharedPreferences.Editor editor = getPreferences(MODE_PRIVATE).edit();
         for (String pane : new String[]{"phone", "gpu", "m1", "m2", "m3", "m4",
                 "g1", "g2", "g3"}) {
@@ -4895,6 +4917,7 @@ public final class MainActivity extends Activity {
             editor.putString(PaneKeys.pref(pane, "previous_id"),
                     previousAnswerIds.getOrDefault(pane, ""));
             editor.putString(PaneKeys.pref(pane, "retry_previous_id"), retriedPreviousIds.get(pane));
+            editor.putString(PaneKeys.pref(pane, "retry_question"), laneRetryRebind.get(pane));
         }
         editor.putString("latest_question", lastSubmittedQuestion)
                 .putLong("latest_request_at", latestRequestAtWallMs)
@@ -4952,6 +4975,7 @@ public final class MainActivity extends Activity {
     private void clearLatestRequest() {
         latestRequestIds.clear();
         retriedPreviousIds.clear();
+        laneRetryRebind.clear();
         latestRequestedPanes.clear();
         displayedPanes.clear();
         displayPinned = false;
@@ -7017,7 +7041,6 @@ public final class MainActivity extends Activity {
         laneHealth.observeCable(cableConnected, now);
         Map<String, Boolean> ready = readyPanes(data);
         String autoPane = null;
-        String autoQuestion = "";
         String cancelledCoverAnswer = "";
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
             String pane = entry.getKey();
@@ -7069,7 +7092,6 @@ public final class MainActivity extends Activity {
                     && !FollowUpPolicy.bareFollowUp(FollowUpPolicy.originalQuestion(
                     question, lastSubmittedQuestion))) {
                 autoPane = pane;
-                autoQuestion = question;
             }
         }
         syncLedgerRetries();
@@ -7080,7 +7102,6 @@ public final class MainActivity extends Activity {
             screen.requestLayout();
         }
         if (autoPane != null && !isBusy() && visible) {
-            laneHealth.markAutoRetried(autoPane, autoQuestion);
             retryLane(autoPane, true);
         }
     }
@@ -7131,9 +7152,9 @@ public final class MainActivity extends Activity {
         JSONObject answer = answerOf(snapshot, pane);
         if (answer == null || answer.optString("id").isEmpty()) return;
         String oldId = answer.optString("id");
-        String question = FollowUpPolicy.originalQuestion(
-                answer.optString("question"), lastSubmittedQuestion);
-        if (automatic && FollowUpPolicy.bareFollowUp(question)) return;
+        String question = answer.optString("question");
+        if (automatic && FollowUpPolicy.bareFollowUp(
+                FollowUpPolicy.originalQuestion(question, lastSubmittedQuestion))) return;
         JSONObject body = action("retry");
         try {
             body.put("pane", pane);
@@ -7143,54 +7164,26 @@ public final class MainActivity extends Activity {
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }
-        acting = true;
         stopWaitingForId = false;
-        laneRetryRebind.put(pane, oldId);
+        laneRetryRebind.put(pane, question);
         retriedPreviousIds.put(pane, oldId);
+        saveLatestRequest();
+        String actionFailed = getString(R.string.action_failed);
+        String automaticQuestion = automatic ? question : null;
+        laneActionGeneration++;
+        ACTION_LANE.submit(() -> {
+            try {
+                return new LaneAction(pane, oldId, automaticQuestion, SEND_CLIENT.post(body),
+                        null, false, false);
+            } catch (IOException | JSONException failure) {
+                boolean definite = failure instanceof AiClient.ApiException api && api.status < 500;
+                return new LaneAction(pane, oldId, automaticQuestion, null,
+                        definite ? failure.getMessage() : actionFailed, definite, false);
+            }
+        });
         handler.removeCallbacks(poll);
         setIfChanged(error, pairingFailure.errorLine(answerProblem()));
         updateButtons();
-        network.execute(() -> {
-            try {
-                JSONObject updated = client.post(body);
-                handler.post(() -> {
-                    acting = false;
-                    laneRetryRebind.remove(pane);
-                    bindRetriedLane(updated, pane, question); // even if the page is hidden now
-                    if (!visible || quitting) return;
-                    reachable = true;
-                    showSnapshot(updated);
-                    schedule(0);
-                });
-            } catch (IOException | JSONException failure) {
-                handler.post(() -> {
-                    acting = false;
-                    boolean definite = failure instanceof AiClient.ApiException;
-                    if (definite) {
-                        laneRetryRebind.remove(pane);
-                        retriedPreviousIds.remove(pane, oldId);
-                    }
-                    if (!visible || quitting) return;
-                    String message = definite ? failure.getMessage() : getString(R.string.action_failed);
-                    setIfChanged(error, pairingFailure.errorLine(answerProblem(), message));
-                    renderStatus();
-                    updateButtons();
-                    schedule(automatic ? 5000 : 2000);
-                });
-            }
-        });
-    }
-
-    private void bindRetriedLane(JSONObject updated, String pane, String question) {
-        laneHealth.markRetried(pane);
-        JSONObject fresh = answerOf(updated, pane);
-        if (fresh == null || fresh.optString("id").isEmpty()
-                || !question.equals(fresh.optString("question"))
-                || !latestRequestedPanes.contains(pane)) return;
-        latestRequestIds.put(pane, fresh.optString("id"));
-        answerStarts.put(fresh.optString("id"), SystemClock.elapsedRealtime());
-        archivedIssueId = "";
-        saveLatestRequest();
     }
 
     private void stopAnswers() {
@@ -7198,62 +7191,85 @@ public final class MainActivity extends Activity {
         List<String> seenIds = openAnswerIds(snapshot);
         Map<String, String> seenStates = openAnswerStates(snapshot);
         stopWaitingForId = false;
-        acting = true;
+        String actionFailed = getString(R.string.action_failed);
+        String stopFailed = getString(R.string.stop_failed);
+        laneActionGeneration++;
+        ACTION_LANE.submit(() -> stopOnService(seenIds, seenStates, actionFailed, stopFailed));
         handler.removeCallbacks(poll);
         updateButtons();
-        network.execute(() -> {
-            JSONObject updated = null;
-            String problem = null;
-            List<String> ids = seenIds;
-            Map<String, String> states = seenStates;
-            if (ids.isEmpty()) {
-                try {
-                    // An answer may have gained its ID since the last screen update.
-                    updated = client.getSnapshot();
-                    ids = openAnswerIds(updated);
-                    states = openAnswerStates(updated);
-                } catch (IOException | JSONException failure) {
-                    problem = getString(R.string.action_failed);
-                }
+    }
+
+    private static LaneAction stopOnService(List<String> ids, Map<String, String> states,
+            String actionFailed, String stopFailed) {
+        JSONObject updated = null;
+        String problem = null;
+        if (ids.isEmpty()) {
+            try {
+                updated = SEND_CLIENT.getSnapshot();
+                ids = openAnswerIds(updated);
+                states = openAnswerStates(updated);
+            } catch (IOException | JSONException failure) {
+                problem = actionFailed;
             }
-            if (!ids.isEmpty()) {
-                try {
-                    updated = cancelOpenAnswers(ids, states);
-                } catch (IOException | JSONException failure) {
-                    problem = getString(R.string.stop_failed);
-                }
-                try {
-                    updated = client.getSnapshot();
-                    // A cancel refused because the answer just finished is not a failed Stop.
-                    if (problem != null && !updated.optBoolean("locked")
-                            && !StopPolicy.stillRunning(ids, openAnswerIds(updated))) {
-                        problem = null;
-                    }
-                } catch (IOException | JSONException failure) {
-                    if (updated == null && problem == null) {
-                        problem = getString(R.string.action_failed);
-                    }
-                }
+        }
+        if (!ids.isEmpty()) {
+            try {
+                updated = cancelOpenAnswers(SEND_CLIENT, ids, states);
+            } catch (IOException | JSONException failure) {
+                problem = stopFailed;
             }
-            JSONObject finalSnapshot = updated;
-            String finalProblem = problem;
-            boolean noIdYet = problem == null && usableAnswerSnapshot(finalSnapshot)
-                    && StopPolicy.hasOpenWithoutId(openAnswerIdsByPane(finalSnapshot));
-            handler.post(() -> {
-                acting = false;
-                if (!visible || quitting) return;
-                stopWaitingForId = noIdYet;
-                if (finalSnapshot != null) {
-                    reachable = true;
-                    showSnapshot(finalSnapshot);
-                } else {
-                    setMainStatus(getString(R.string.checking_connection));
+            try {
+                updated = SEND_CLIENT.getSnapshot();
+                // A cancel refused because the answer just finished is not a failed Stop.
+                if (problem != null && !updated.optBoolean("locked")
+                        && !StopPolicy.stillRunning(ids, openAnswerIds(updated))) {
+                    problem = null;
                 }
-                if (finalProblem != null) error.setText(finalProblem);
-                updateButtons();
-                schedule(finalProblem != null ? 2000 : noIdYet ? 500 : 0);
-            });
-        });
+            } catch (IOException | JSONException failure) {
+                if (updated == null && problem == null) problem = actionFailed;
+            }
+        }
+        boolean noIdYet = problem == null && usableAnswerSnapshot(updated)
+                && StopPolicy.hasOpenWithoutId(openAnswerIdsByPane(updated));
+        return new LaneAction(null, null, null, updated, problem, false, noIdYet);
+    }
+
+    private void onLaneAction(long token, LaneAction outcome, Throwable failure) {
+        if (!visible || isDestroyed() || !ACTION_LANE.consume(token)) return;
+        if (failure != null) {
+            if (quitting) return;
+            setIfChanged(error, getString(R.string.action_failed));
+            updateButtons();
+            schedule(2000);
+            return;
+        }
+        String pane = outcome.retryPane();
+        boolean retrying = pane != null;
+        if (retrying && outcome.automaticQuestion() != null) {
+            laneHealth.markAutoRetried(pane, outcome.automaticQuestion());
+        }
+        if (retrying && outcome.definiteFailure()) {
+            laneRetryRebind.remove(pane);
+            retriedPreviousIds.remove(pane, outcome.previousId());
+            saveLatestRequest();
+        }
+        if (quitting) return;
+        stopWaitingForId = outcome.waitingForId();
+        if (outcome.snapshot() != null) {
+            if (retrying) laneHealth.markRetried(pane);
+            reachable = true;
+            showSnapshot(outcome.snapshot());
+        } else if (!retrying) {
+            setMainStatus(getString(R.string.checking_connection));
+        }
+        if (outcome.problem() != null) {
+            setIfChanged(error, retrying
+                    ? pairingFailure.errorLine(answerProblem(), outcome.problem()) : outcome.problem());
+            if (retrying) renderStatus();
+        }
+        updateButtons();
+        schedule(outcome.problem() != null ? (outcome.automaticQuestion() != null ? 5000 : 2000)
+                : outcome.waitingForId() ? 500 : 0);
     }
 
     private void confirmQuit() {
@@ -7305,7 +7321,8 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    private JSONObject cancelOpenAnswers(List<String> ids, Map<String, String> states)
+    private static JSONObject cancelOpenAnswers(AiClient client, List<String> ids,
+            Map<String, String> states)
             throws IOException, JSONException {
         try {
             // The current service flags every lane before releasing the phone decoder.
@@ -7347,10 +7364,13 @@ public final class MainActivity extends Activity {
         typography.defaults(quitProgressDialog.getWindow().getDecorView());
         applyPaletteToAlert(quitProgressDialog);
         JSONObject lastSeen = snapshot;
-        network.execute(() -> {
+        boolean answerActionPending = ACTION_LANE.busy();
+        ExecutorService quitNetwork = answerActionPending ? ANSWER_NETWORK : network;
+        AiClient quitClient = answerActionPending ? SEND_CLIENT : client;
+        quitNetwork.execute(() -> {
             JSONObject latest = null;
             try {
-                latest = client.getSnapshot();
+                latest = quitClient.getSnapshot();
             } catch (IOException | JSONException ignored) {
                 // A disconnected service leaves only the IDs visible before Quit.
             }
@@ -7365,7 +7385,7 @@ public final class MainActivity extends Activity {
             JSONObject updated = null;
             if (!ids.isEmpty()) {
                 try {
-                    updated = cancelOpenAnswers(ids, states);
+                    updated = cancelOpenAnswers(quitClient, ids, states);
                 } catch (IOException | JSONException ignored) {
                     // The final snapshot decides whether any answer is still open.
                 }
@@ -7373,7 +7393,7 @@ public final class MainActivity extends Activity {
             JSONObject afterCancel = updated;
             if (openBefore || !beforeFresh) {
                 try {
-                    afterCancel = client.getSnapshot();
+                    afterCancel = quitClient.getSnapshot();
                 } catch (IOException | JSONException ignored) {
                     // A cancel response may still show that every answer stopped.
                 }

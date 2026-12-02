@@ -8,9 +8,6 @@ public final class LaneRetryArchiveWiringTest {
     public static void main(String[] args) throws Exception {
         String source = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        String bind = between(source, "private void bindRetriedLane(", "private void stopAnswers()");
-        requireBetween(bind, "latestRequestIds.put(pane, fresh.optString(\"id\"));",
-                "saveLatestRequest();");
         String reconcile = between(source, "private void reconcileLatestRequest(",
                 "private void restoreLatestIds()");
         requireBetween(reconcile, "laneHealth.markRetried(pane);", "expected = id;");
