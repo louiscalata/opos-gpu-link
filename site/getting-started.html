@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Getting started | OPOS GPU Link</title>
+  <meta name="description" content="Build the Android app and prepare the phone service, local models and optional MacBook link.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OPOS GPU Link">
+  <meta property="og:title" content="Getting started | OPOS GPU Link">
+  <meta property="og:description" content="Build the Android app and prepare the phone service, local models and optional MacBook link.">
+  <meta property="og:image" content="/opos-gpu-link/assets/gpu-link-share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and MacBook labels and framed answer rows.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap">
+      <a class="brand" href="index.html">OPOS GPU Link</a>
+      <nav aria-label="Primary">
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html" aria-current="page">Getting started</a>
+        <a href="compatibility.html">Compatibility</a>
+        <a href="security.html">Security</a>
+        <a href="faq.html">FAQ</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap" id="main" tabindex="-1">
+<header class="intro"><h1>Getting started</h1><p class="lede">Build the Android app from source and prepare the local runtimes before pairing.</p></header>
+<div class="prose">
+<section class="board">
+  <h2>What a source build includes</h2>
+  <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired MacBook can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository.</p>
+  <p>The only tagged release, <code>v0.1.0-demo</code>, is an older debug-signed prerelease that predates the behavior described here. Use a build from current source for the steps below.</p>
+</section>
+<section>
+  <h2>What you need</h2>
+  <dl class="facts">
+    <div><dt>Phone</dt><dd>Galaxy Z Flip6 or Galaxy Z Fold 8 for the configurations described here.</dd></div>
+    <div><dt>Android build tools</dt><dd>JDK 17, Android SDK platform <code>android-37.0</code>, build-tools <code>37.0.0</code> and a debug keystore.</dd></div>
+    <div><dt>Phone runtime and weights</dt><dd>Python 3.11 or later for the stand-alone service, plus a compatible local model server and weights for an on-device answer.</dd></div>
+    <div><dt>USB link</dt><dd>USB-C data cable and <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> for the MacBook setup.</dd></div>
+    <div><dt>MacBook and MLX assets</dt><dd>Apple silicon, a native Python environment with <code>mlx-lm</code>, and the local MLX weights, tokenizer and configuration.</dd></div>
+  </dl>
+</section>
+<section>
+  <h2>Get the source</h2>
+  <p>On your build computer, copy the clone URL from the <a href="https://github.com/louiscalata/opos-gpu-link">public repository</a> and set <code>GPU_LINK_REPO_URL</code> to that URL. Then clone it and enter the checkout.</p>
+<pre><code>git clone "$GPU_LINK_REPO_URL"
+cd opos-gpu-link</code></pre>
+</section>
+<section>
+  <h2>Track A · Phone only</h2>
+  <ol>
+    <li><strong>Build and install the Android app.</strong> On your build computer, set <code>JAVA_HOME</code> and <code>ANDROID_SDK_ROOT</code>, then run this from the checkout root.
+<pre><code>android/scripts/build-debug-apk.sh</code></pre>
+    <p>Check that the script produces <code>app-debug.apk</code>. Find it under <code>android/app/build/outputs/apk/debug/</code>. Transfer it to the phone and open the APK to install it. If Android prompts you, allow installation from the app you used to open the file.</p></li>
+    <li><strong>Start the phone model server.</strong> Load one local model in an OpenAI-compatible server on the phone. Check that the server is running and has loaded the configured model.</li>
+    <li><strong>Start the stand-alone service.</strong> Copy the <code>phone-service</code> directory to the phone. On the phone, open a terminal with Python 3.11 or later and change into the copied directory. Set <code>PHONE_MODEL_URL</code> to your phone model server’s OpenAI-compatible base URL ending in <code>/v1</code> and <code>PHONE_MODEL_NAME</code> to its configured model name. Then run the service:
+<pre><code>python3 -B run_link.py \
+  --phone-url "$PHONE_MODEL_URL" \
+  --phone-model "$PHONE_MODEL_NAME"</code></pre>
+    <p>Open Ask, send a question, and check that you can open the completed phone answer.</p>
+    <p>Ask uses the phone model endpoint you configure here. To use Rewrite, also make the phone model server available at the endpoint specified by <code>RewriteModel.ENDPOINT</code>.</p></li>
+    <li><strong>Optional startup after reboot.</strong> If you use Termux, the optional Termux:Boot add-on can start the phone services after a reboot. Install <a href="https://github.com/termux/termux-boot">Termux:Boot</a> from the same source as Termux and open it once. Add an executable script in <code>$HOME/.termux/boot/</code> that starts the local model server, waits for it to be ready, then starts the stand-alone service with the arguments above. Reboot and unlock the phone, then check for a phone answer in Ask.</li>
+  </ol>
+</section>
+<section>
+  <h2>Track B · Add the optional MacBook GPU lane</h2>
+  <ol>
+    <li><strong>Test the MacBook MLX server.</strong> From the checkout root on the MacBook, set <code>MLX_PYTHON</code> to your native MLX environment’s Python executable and <code>MLX_MODEL</code> to your local NVIDIA Nemotron 3.5 Bolt MLX model directory. Check that the server starts with the phone disconnected.
+<pre><code>python3 companion/gpu_link_autosetup.py \
+  --backend mlx --mlx-python "$MLX_PYTHON" \
+  --mlx-model "$MLX_MODEL" --no-phone --offline</code></pre>
+    <p><code>--no-phone</code> starts the model setup without waiting for a phone. <code>--offline</code> disables downloads and uses runtimes and weights already on disk. Airplane-mode verification is separate.</p></li>
+    <li><strong>Connect over USB-C.</strong> Stop the startup check on the MacBook. On the phone, enable Developer options and USB debugging. Unlock the phone and connect it with a USB-C data cable. Approve Android’s debugging prompt only for a computer you control. This grants broader debugging access. <a href="security.html">Read the pairing and privacy details</a>. If the MacBook cannot see the phone, check Android’s USB notification for an available data mode and confirm the phone appears in <code>adb devices</code> on the MacBook.</li>
+    <li><strong>Start the companion and pair.</strong> With the phone service running, launch the companion from the checkout root on the MacBook.
+<pre><code>python3 companion/gpu_link_autosetup.py \
+  --backend mlx --mlx-python "$MLX_PYTHON" \
+  --mlx-model "$MLX_MODEL" --offline --own-server --no-extras</code></pre>
+    <p><code>--own-server</code> starts a local model server. <code>--no-extras</code> skips extra computer lanes.</p>
+    <p>Check that both devices show the same six-digit code, then tap <strong>Allow</strong> on the phone. If the codes differ, leave pairing unapproved. Send a question and check that the MacBook row completes.</p></li>
+  </ol>
+</section>
+<p class="next"><a href="use-cases.html">Try an example prompt</a></p>
+</div>
+  </main>
+  <footer class="footer">
+    <div class="wrap">
+      <a class="brand" href="index.html">Docs index</a>
+      <nav aria-label="Footer">
+        <a href="use-cases.html">Use cases</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="accessibility.html">Accessibility and typography</a>
+        <a href="security.html">Security and privacy</a>
+        <a href="faq.html">FAQ</a>
+        <a href="credits.html">Credits and licenses</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

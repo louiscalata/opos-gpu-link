@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Compatibility and verification | OPOS GPU Link</title>
+  <meta name="description" content="Review physical device coverage, host tests and simulations for OPOS GPU Link.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OPOS GPU Link">
+  <meta property="og:title" content="Compatibility and verification | OPOS GPU Link">
+  <meta property="og:description" content="Review physical device coverage, host tests and simulations for OPOS GPU Link.">
+  <meta property="og:image" content="/opos-gpu-link/assets/gpu-link-share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and MacBook labels and framed answer rows.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap">
+      <a class="brand" href="index.html">OPOS GPU Link</a>
+      <nav aria-label="Primary">
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="compatibility.html" aria-current="page">Compatibility</a>
+        <a href="security.html">Security</a>
+        <a href="faq.html">FAQ</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap" id="main" tabindex="-1">
+<header class="intro"><h1>Compatibility and verification</h1><p class="lede">Device coverage for the phone and MacBook configuration described in these docs.</p></header>
+<div class="prose">
+<section>
+  <h2>Physical devices</h2>
+  <dl class="facts">
+    <div><dt>Galaxy Z Flip6</dt><dd>Passed two consecutive 10-step scripted rehearsals with phone models and the MacBook lane.</dd></div>
+    <div><dt>Galaxy Z Fold 8</dt><dd>Answered one real six-model question on its outer screen.</dd></div>
+    <div><dt>Other combinations</dt><dd>Physical verification is unrecorded here for other phone models, other Fold 8 screens and other GPU backends.</dd></div>
+  </dl>
+  <p>Per-commit test logs for these runs are unavailable here. The source checkout contains the test procedures. Airplane-mode operation has no published verification.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/HANDS-ON-RUNSHEET.md">Physical test procedure</a> · Two-phone procedure (in the source checkout)</p>
+</section>
+<section>
+  <h2>Host tests</h2>
+  <p>The repository documents Android host tests, companion tests and phone-service tests. Use the contribution guide for the test commands and their requirements.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/CONTRIBUTING.md">Host test instructions</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/.github/workflows/ci.yml">CI suite configuration</a></p>
+</section>
+<section>
+  <h2>Simulations</h2>
+  <p>The two-phone procedure describes the supported setup. The published coordination evidence here comes from companion tests with simulated phones, covering queueing and coordination.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/test_gpu_link_multi.py">Simulated multi-phone tests</a></p>
+</section>
+<p class="next"><a href="getting-started.html">Check setup requirements</a></p>
+</div>
+  </main>
+  <footer class="footer">
+    <div class="wrap">
+      <a class="brand" href="index.html">Docs index</a>
+      <nav aria-label="Footer">
+        <a href="use-cases.html">Use cases</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="accessibility.html">Accessibility and typography</a>
+        <a href="security.html">Security and privacy</a>
+        <a href="faq.html">FAQ</a>
+        <a href="credits.html">Credits and licenses</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
