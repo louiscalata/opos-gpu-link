@@ -7022,7 +7022,9 @@ public final class MainActivity extends Activity {
                 inline ? LinearLayout.LayoutParams.WRAP_CONTENT : LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         if (inline) {
-            article.titleRow.addView(button, params);
+            // Louis: the stopped lane's Retry sits at the leftmost part inside the frame.
+            params.rightMargin = dp(Space.S);
+            article.titleRow.addView(button, 0, params);
         } else {
             params.topMargin = dp(CoverScreenPolicy.RETRY_TOP_MARGIN_DP);
             article.card.addView(button, article.card.indexOfChild(article.recoveryPrompt) + 1, params);
