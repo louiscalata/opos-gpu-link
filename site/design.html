@@ -55,9 +55,9 @@
         <ol class="lanes design-band">
           <li>Computer</li>
           <li>USB-C</li>
-          <li>Phones</li>
+          <li>Phone</li>
         </ol>
-        <p>The computer comes first, the cable status sits between devices, and phones follow. The band keeps that reading order when it stacks.</p>
+        <p>The computer comes first, the cable status sits between the devices, and the phone follows. The band keeps that reading order when it stacks.</p>
       </div>
     </section>
 
@@ -66,10 +66,10 @@
       <div class="edition-grid paired">
         <div>
           <h3>Type scale</h3>
-          <p>Source Serif 4 sets headlines, Inter sets interface text and JetBrains Mono aligns data. The specimens use the site’s self-hosted cuts at web sizes.</p>
+          <p>OPOS Serif, based on Adobe’s Source Serif 4, sets headlines. Inter sets interface text and JetBrains Mono aligns data. The specimens use the site’s self-hosted cuts at web sizes.</p>
           <dl class="design-specimens">
-            <div><dt>Display · Source Serif 4 · 31 px</dt><dd class="design-display">Front Page</dd></div>
-            <div><dt>Headline · Source Serif 4 · 21 px</dt><dd class="design-headline">Read the full answer</dd></div>
+            <div><dt>Display · OPOS Serif · 31 px</dt><dd class="design-display">Front Page</dd></div>
+            <div><dt>Headline · OPOS Serif · 21 px</dt><dd class="design-headline">Read the full answer</dd></div>
             <div><dt>Interface · Inter · 16 px</dt><dd class="design-interface">Save to Notes</dd></div>
             <div><dt>Data · JetBrains Mono · 13 px</dt><dd class="design-data">0.8 s · 17 words</dd></div>
           </dl>
@@ -99,7 +99,7 @@
             <div class="swatch-rule"><dt>Rule</dt><dd>#D8D3C6 · 1.47:1</dd></div>
             <div class="swatch-live"><dt>Live</dt><dd>#0B6B3A · 6.50:1</dd></div>
             <div class="swatch-answering"><dt>Answering</dt><dd>#8A5A00 · 5.83:1</dd></div>
-            <div class="swatch-stopped"><dt>Stopped</dt><dd>#A3271B · 7.21:1</dd></div>
+            <div class="swatch-error"><dt>Error</dt><dd>#A3271B · 7.21:1</dd></div>
             <div class="swatch-accent"><dt>Link and focus</dt><dd>#1B4D7A · 8.65:1</dd></div>
           </dl>
         </div>
@@ -113,18 +113,20 @@
             <div class="swatch-rule"><dt>Rule</dt><dd>#626860 · 3.12:1</dd></div>
             <div class="swatch-live"><dt>Live</dt><dd>#4ADE80 · 10.25:1</dd></div>
             <div class="swatch-answering"><dt>Answering</dt><dd>#E0B454 · 9.21:1</dd></div>
-            <div class="swatch-stopped"><dt>Stopped</dt><dd>#FF8A7A · 7.80:1</dd></div>
+            <div class="swatch-error"><dt>Error</dt><dd>#FF8A7A · 7.80:1</dd></div>
             <div class="swatch-accent"><dt>Link and focus</dt><dd>#7BB4E8 · 8.11:1</dd></div>
           </dl>
         </div>
       </div>
       <ul class="lanes design-states" aria-label="Example state marks">
         <li class="state"><span aria-hidden="true">○</span> Queued</li>
-        <li class="state"><span aria-hidden="true">◌</span> Answering</li>
+        <li class="state answering"><span aria-hidden="true">◐</span> Answering</li>
         <li class="state done"><span aria-hidden="true">✓</span> Done</li>
-        <li class="state stopped"><span aria-hidden="true">!</span> Error</li>
+        <li class="state error"><span aria-hidden="true">✕</span> Error</li>
+        <li class="state"><span aria-hidden="true">‖</span> Paused</li>
+        <li class="state">Stopped</li>
       </ul>
-      <p>Every state pairs a glyph with a written label, so its meaning survives in grayscale.</p>
+      <p>Written labels identify each state in grayscale. The marks shown here illustrate the website’s presentation.</p>
     </section>
 
     <section class="block" aria-labelledby="layout">
@@ -151,7 +153,7 @@
         <div class="lane design-recovery">
           <span class="retry">Retry</span>
           <span class="lane-id">Local model <small>Phone</small></span>
-          <span class="state stopped"><span aria-hidden="true">!</span> Error</span>
+          <span class="state error"><span aria-hidden="true">✕</span> Error</span>
         </div>
         <figcaption>The frame groups model, device and state. Finished lanes can show timing and word count. On eligible compact ledger rows, a separate Retry control at the leading edge resubmits the same question for that model.</figcaption>
       </figure>
@@ -175,8 +177,8 @@
       <div>
         <section aria-labelledby="accessibility">
           <h2 id="accessibility">Accessibility notes</h2>
-          <p>App controls use touch targets of at least 48 dp. Screen reader labels identify the model and its state, and the layouts adapt to larger text. Visible focus stays distinct from selection.</p>
-          <p>This site offers a keyboard skip link, visible focus, system-aware themes and reflow from a single column to two columns and then a 12-column grid. Theme and Reader mode controls are in the footer.</p>
+          <p>The app aims for touch targets of at least 48 dp, screen reader labels that identify the model and state, layouts that adapt to larger text, and visible focus distinct from selection.</p>
+          <p>This site offers a keyboard skip link, visible focus, system-aware themes and reflow from a single column to two columns and then a 12-column grid. With JavaScript enabled, Theme and Reader mode controls appear in the footer.</p>
         </section>
       </div>
     </div>

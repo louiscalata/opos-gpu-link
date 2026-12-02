@@ -65,10 +65,10 @@
 </figure>
 </section>
 <section class="block prose">
-  <h2>Read the scoreboard</h2>
-  <p>The Front Page device band shows the computer, link status, and phone. Each framed row shows its model and status. A row can be queued, answering, done, in error or paused. Fastest compares measured times from sending the question to completion, excluding measured interruptions. Only completed answers with a recorded time qualify. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending. Use Retry on an eligible row to rerun that model's answer.</p>
+  <h2 id="scoreboard">Read the scoreboard</h2>
+  <p>The Front Page device band shows the computer, link status, and phone. Each framed row shows its model and status. A row can be queued, answering, done, in error, paused or stopped. A cancelled answer shows Stopped and keeps any text it already received. If the app cannot confirm that every answer stopped, it asks you to try Stop again. Fastest compares measured times from sending the question to completion, excluding measured interruptions. Only completed answers with a recorded time qualify. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending. On an eligible compact ledger row, Retry resubmits the same question for that model.</p>
   <p>If the cable disconnects, the computer answer pauses after the link times out and keeps the text already shown. Phone answers can continue. A paused row can be empty if it received no text. Reconnect while the companion and paused turn are still available to let the computer generate a continuation from any retained text.</p>
-  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/android/app/src/main/java/os/opos/launcher/NewspaperSummary.java">Scoreboard calculations</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md">Disconnect and recovery behavior</a></p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/android/app/src/main/java/os/opos/launcher/NewspaperSummary.java">Scoreboard calculations</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#unplugging-and-troubleshooting">Disconnect and recovery behavior</a></p>
 </section>
 <section class="block">
   <h2>Choose a layout</h2>
@@ -117,12 +117,13 @@
   <p>Open Notes and choose a notebook. Notes appear newest first. Use the timeline to jump by date, tap a row to edit it, or choose <strong>New note</strong> to write one. Tap <strong>Save</strong> to keep your edits.</p>
   <p>To keep a model answer, open it in full and choose <strong>Save to Notes</strong>. Pick a notebook and tap <strong>Save</strong>.</p>
   <p>In the note’s menu, <strong>Rewrite</strong> offers <strong>Tidy prose</strong> and <strong>Shorten to bullets</strong>. With a compatible model server running on the phone, Rewrite generates a preview. Choose <strong>Accept</strong> to put the rewrite in the editor or <strong>Discard</strong> to keep the original text. Tap <strong>Save</strong> to keep the accepted version.</p>
+  <p>When you upgrade from the earlier single Notes field, the app copies that text into one note in the default Notebook and verifies the copy before removing the old entry.</p>
   <p><a href="faq.html#notebook">Where notes and Rewrite requests go</a></p>
 </section>
 <section class="block split paired">
   <div>
     <h2>Pair two phones</h2>
-    <p>Each phone pairs separately. The computer companion gives each phone its own link and shares access to the model backend. The diagram shows the supported pairing design. Published coordination tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
+    <p>Each phone pairs separately. The computer companion gives each phone its own link and shares access to the model backend. The diagram shows the intended pairing design. Published coordination tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
     <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/README.md">Multi-phone companion setup</a></p>
   </div>
   <figure class="topology">
@@ -141,7 +142,7 @@
     <text x="110" y="165" text-anchor="middle">USB-C</text>
     <text x="281" y="154" text-anchor="middle">Computer</text>
   </svg>
-  <figcaption>Two phones can each pair over USB-C with one computer. Each has its own link.</figcaption>
+  <figcaption>Two-phone pairing design. Each phone has its own USB-C link to one computer. Published coordination tests used simulated phones.</figcaption>
 </figure>
 </section>
 <p class="next"><a href="getting-started.html">Build from source</a></p>

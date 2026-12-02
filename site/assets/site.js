@@ -25,9 +25,10 @@ root.toggleAttribute("data-reader", reader);
 const motion = matchMedia("screen and (prefers-reduced-motion: no-preference)");
 
 function skipPageTransition(event, activation) {
-  if (!event.viewTransition || !activation) return;
-  if (activation.navigationType !== "push" ||
-      new URL(activation.entry.url).hash || !motion.matches) {
+  if (!event.viewTransition) return;
+  const url = activation?.entry?.url;
+  if (!motion.matches || activation?.navigationType !== "push" ||
+      !url || new URL(url).hash) {
     event.viewTransition.skipTransition();
   }
 }
@@ -50,24 +51,50 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   const readerControls = document.querySelectorAll("[data-reader-control]");
+  const applyReader = () => {
+    root.toggleAttribute("data-reader", reader);
+    for (const control of readerControls) control.setAttribute("aria-pressed", String(reader));
+  };
+  applyReader();
+  let loadingReaderFont = false;
   for (const control of readerControls) {
-    control.setAttribute("aria-pressed", reader);
     control.hidden = false;
     control.addEventListener("click", async () => {
-      if (!reader) {
-        await document.fonts.load('1rem "Atkinson Hyperlegible"').catch(() => {});
+      if (loadingReaderFont) return;
+      const next = !reader;
+      if (next) {
+        loadingReaderFont = true;
+        try {
+          await document.fonts.load('1rem "Atkinson Hyperlegible"');
+        } catch {
+          // Keep the reading layout available with the fallback font.
+        } finally {
+          loadingReaderFont = false;
+        }
       }
       const top = control.getBoundingClientRect().top;
-      reader = !reader;
+      reader = next;
       preference("opos-reader", String(reader));
-      root.toggleAttribute("data-reader", reader);
-      for (const button of readerControls) button.setAttribute("aria-pressed", reader);
+      applyReader();
       window.scrollBy(0, control.getBoundingClientRect().top - top);
     });
   }
 
+  addEventListener("pageshow", event => {
+    if (!event.persisted) return;
+    const savedTheme = preference("opos-theme");
+    const savedReader = preference("opos-reader");
+    if (themes.includes(savedTheme)) theme = savedTheme;
+    if (savedReader === "true" || savedReader === "false") reader = savedReader === "true";
+    applyTheme();
+    updateThemeLabel();
+    applyReader();
+  });
+
   root.classList.add("motion-ready");
-  if (!("IntersectionObserver" in window)) return;
+  if (!("IntersectionObserver" in window) || !motion.matches) return;
+  const navigation = performance.getEntriesByType("navigation")[0];
+  if (location.hash || (navigation && navigation.type !== "navigate")) return;
 
   const reveal = new IntersectionObserver(entries => {
     let index = 0;
@@ -79,23 +106,23 @@ document.addEventListener("DOMContentLoaded", () => {
       target.classList.add("revealing");
     }
   });
-  if (motion.matches) {
-    const targets = document.querySelectorAll(
-      "main > .block, main > :is(.prose, .split) > :is(section, details, figure, div)"
-    );
-    for (const target of targets) {
-      if (target.getBoundingClientRect().top >= innerHeight) reveal.observe(target);
-    }
+  addEventListener("pagehide", () => reveal.disconnect(), { once: true });
+  const targets = document.querySelectorAll(
+    "main > .block:not(.prose, .split), main > :is(.prose, .split) > :is(section, details, figure, div)"
+  );
+  for (const target of targets) {
+    if (target.getBoundingClientRect().top >= innerHeight) reveal.observe(target);
   }
 
   const board = document.querySelector(".scoreboard .board");
-  if (board && motion.matches) {
+  if (board) {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting || document.hidden) return;
       observer.disconnect();
       board.classList.add("is-visible");
     });
     observer.observe(board);
+    addEventListener("pagehide", () => observer.disconnect(), { once: true });
   }
 });
 
