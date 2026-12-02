@@ -23,6 +23,10 @@ final class NewspaperLayoutDecision {
                 + Math.max(0, paddingBottomPx));
     }
 
+    static boolean stackReaderSummaries(boolean reader, float textWidthPx, float textSizePx) {
+        return reader && textWidthPx < 9 * textSizePx;
+    }
+
     static final class ArticleSlot {
         final int column;
         final int heightDp;

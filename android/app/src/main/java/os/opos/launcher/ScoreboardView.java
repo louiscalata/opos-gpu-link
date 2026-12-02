@@ -44,6 +44,8 @@ final class ScoreboardView extends ViewGroup {
     private StaticLayout longestLayout;
     private int summaryWidth;
     private int summaryHeight;
+    private int summaryBoxHeight;
+    private boolean stackSummary;
     private boolean phoneLaneQueued;
     private final String phoneQueueLabel;
     private Function<String, String> pausePrompt = pane -> "";
@@ -204,8 +206,11 @@ final class ScoreboardView extends ViewGroup {
         }
         float gap = 8f * density;
         if (fastestLayout != null) drawSummary(canvas, fastestLayout, left, footerTop, gap);
-        if (longestLayout != null) drawSummary(canvas, longestLayout,
-                fastestLayout == null ? left : left + summaryWidth + gap, footerTop, gap);
+        if (longestLayout != null) {
+            float x = fastestLayout == null || stackSummary ? left : left + summaryWidth + gap;
+            drawSummary(canvas, longestLayout, x,
+                    footerTop + (stackSummary ? summaryBoxHeight : 0), gap);
+        }
         if (waitingLayout != null) {
             drawTextLayout(canvas, waitingLayout, left, footerTop + summaryHeight + gap, ink);
         }
@@ -214,7 +219,11 @@ final class ScoreboardView extends ViewGroup {
     private void measureSummary(float width, float gap) {
         ScoreboardLedger.Row fastest = displayRows == null ? null : displayRows.fastest;
         ScoreboardLedger.Row longest = displayRows == null ? null : displayRows.longest;
-        summaryWidth = (int) (fastest != null && longest != null ? (width - gap) / 2 : width);
+        boolean both = fastest != null && longest != null;
+        float columnWidth = (width - gap) / 2;
+        stackSummary = both && NewspaperLayoutDecision.stackReaderSummaries(
+                typography.readerEnabled(), columnWidth - 2 * gap, textSizePx);
+        summaryWidth = (int) (both && !stackSummary ? columnWidth : width);
         int textWidth = Math.max(1, (int) (summaryWidth - 2 * gap));
         fastestLayout = fastest == null ? null : summaryLayout(R.string.ledger_fastest_block,
                 R.string.reader_ledger_fastest_block, fastest.model, fastest.elapsedText(), textWidth);
@@ -225,7 +234,8 @@ final class ScoreboardView extends ViewGroup {
         int fastestHeight = fastestLayout == null ? 0 : fastestLayout.getHeight();
         int longestHeight = longestLayout == null ? 0 : longestLayout.getHeight();
         int textHeight = Math.max(fastestHeight, longestHeight);
-        summaryHeight = textHeight == 0 ? 0 : (int) Math.ceil(textHeight + 3 * gap);
+        summaryBoxHeight = textHeight == 0 ? 0 : (int) Math.ceil(textHeight + 3 * gap);
+        summaryHeight = stackSummary ? 2 * summaryBoxHeight : summaryBoxHeight;
     }
 
     private void drawSummary(Canvas canvas, StaticLayout text, float x, float top, float gap) {
@@ -233,7 +243,7 @@ final class ScoreboardView extends ViewGroup {
         paint.setColor(ink);
         paint.setStrokeWidth(1f);
         canvas.drawRect(x + .5f, top + gap + .5f, x + summaryWidth - .5f,
-                top + summaryHeight - .5f, paint);
+                top + summaryBoxHeight - .5f, paint);
         drawTextLayout(canvas, text, x + gap, top + 2 * gap, ink);
     }
 

@@ -16,13 +16,15 @@ final class ReaderPreferenceWiringTest {
         String controls = between(source, "private void populateInfo(", "private void applyReaderPreference(");
         require(controls, "uiSettings.setReaderMode(enabled);");
         require(controls, "uiSettings.setReaderFont(font);");
-        if (controls.split("applyReaderPreference\\(dialog\\);", -1).length != 3) {
+        if (controls.split("applyReaderPreference\\(dialog,", -1).length != 3) {
             throw new AssertionError("Both Reader mode controls must restyle the current activity");
         }
         String update = between(source, "private void applyReaderPreference(", "private String appVersionName(");
         require(update, "readerTextStyle.restore();");
         require(update, "applyUi();");
         require(update, "newError.setText(message);");
+        require(update, "reveal.addOnLayoutChangeListener(");
+        require(update, "view.requestRectangleOnScreen(");
         require(controls, "pairingRows.addView(forgetError, pairingRows.indexOfChild(forgetPc) + 1);");
         require(source, "if (typography.readerEnabled()) readerTextStyle.apply(list);");
         require(source, "if (typography.readerEnabled()) readerTextStyle.apply(view);");

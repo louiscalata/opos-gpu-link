@@ -9465,13 +9465,15 @@ public final class MainActivity extends Activity {
                 new InfoPageBuilder.ReaderListener() {
                     @Override public void changeMode(boolean enabled) {
                         uiSettings.setReaderMode(enabled);
-                        applyReaderPreference(dialog);
+                        applyReaderPreference(dialog, enabled
+                                ? R.id.reader_open_dyslexic : R.id.reader_mode_toggle);
                     }
 
                     @Override public void selectFont(UiSettings.ReaderFont font) {
                         if (font == uiSettings.readerFont()) return;
                         uiSettings.setReaderFont(font);
-                        applyReaderPreference(dialog);
+                        applyReaderPreference(dialog, font == UiSettings.ReaderFont.ATKINSON
+                                ? R.id.reader_atkinson : R.id.reader_open_dyslexic);
                     }
 
                     @Override public void openFontLicenses() {
@@ -9516,7 +9518,7 @@ public final class MainActivity extends Activity {
         bindSettingsLists(choices);
     }
 
-    private void applyReaderPreference(Dialog dialog) {
+    private void applyReaderPreference(Dialog dialog, int revealId) {
         View keyboardFocus = dialog.getCurrentFocus();
         int keyboardFocusId = keyboardFocus == null ? View.NO_ID : keyboardFocus.getId();
         int accessibilityFocusId = View.NO_ID;
@@ -9549,9 +9551,20 @@ public final class MainActivity extends Activity {
         View keyboardTarget = dialog.findViewById(keyboardFocusId);
         if (keyboardTarget != null) keyboardTarget.requestFocus();
         View accessibilityTarget = dialog.findViewById(accessibilityFocusId);
-        if (accessibilityTarget != null) accessibilityTarget.post(() ->
-                accessibilityTarget.performAccessibilityAction(
-                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+        if (accessibilityTarget != null) {
+            accessibilityTarget.post(() -> accessibilityTarget.performAccessibilityAction(
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+        } else if (keyboardTarget == null) {
+            View reveal = dialog.findViewById(revealId);
+            reveal.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View view, int left, int top, int right,
+                        int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    view.removeOnLayoutChangeListener(this);
+                    view.post(() -> view.requestRectangleOnScreen(
+                            new Rect(0, 0, view.getWidth(), view.getHeight()), true));
+                }
+            });
+        }
     }
 
     private void showFontLicenses() {
