@@ -1093,6 +1093,24 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual(self.pc.lane_work("g1").status, 204)
         self.assertEqual(self.answers.get(answer["id"])["state"], "failed")
 
+    def test_pairing_change_releases_pending_extra_lane_poll(self):
+        self.enrolled()
+        model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        replacement = FakePC(self.link, key=b"B" * 32, label="Replacement")
+        with ThreadPoolExecutor(1) as pool:
+            poll = pool.submit(self.pc.lane_work, "g1", 20)
+            try:
+                with self.link._changed:
+                    self.assertTrue(self.link._changed.wait_for(
+                        lambda: self.link._extra_polls["g1"] > 0, timeout=2))
+                    self.assertTrue(self.link.forget())
+                    self.assertEqual(replacement.enrol().status, 202)
+                    self.assertTrue(self.link.allow(replacement.code))
+                self.assertEqual(poll.result(timeout=1).status, 204)
+            finally:
+                self.link.close()
+
     def test_tick_retries_failed_lane_cancellation_after_forget(self):
         self.enrolled()
         models = [{"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}]

@@ -567,7 +567,7 @@ class LinkService:
                 # (first-pairing rules) and never the old computer paired under a rotated key.
                 self._store.write_json("gpu-link-pc.json", {}, durable=True)
                 self._pc = None
-                self._poll += 1
+                self._invalidate_work_polls()
                 self._epoch = self._rand(16)
                 self._nonces.clear()
                 self._changed.notify_all()
@@ -668,7 +668,7 @@ class LinkService:
             self._nonces.clear()
             for bucket in ("text", *(f"text:{pane}" for pane in answers_api.PC_PANES)):
                 self._buckets.pop(bucket, None)
-            self._poll += 1
+            self._invalidate_work_polls()
             # SEC-01: only now, with the pairing cleared, make the forgotten computer's copy of C
             # useless. A failure is logged; the phone is unpaired and the next Allow retries.
             self._control.new_key_after_unpair()
@@ -826,6 +826,11 @@ class LinkService:
             return
         if any(key in speed["values"] for key in ("tokens", "tps")):
             speed["noted"] = now
+
+    def _invalidate_work_polls(self) -> None:
+        self._poll += 1
+        for pane in self._extra_polls:
+            self._extra_polls[pane] += 1
 
     def _work(self, wait: int, pane: str = "gpu") -> Reply:
         if pane == "gpu":
