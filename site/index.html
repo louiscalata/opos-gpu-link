@@ -16,97 +16,144 @@
   <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead">
-    <div class="wrap">
-      <a class="brand" href="index.html">OPOS GPU Link</a>
-      <nav aria-label="Primary">
+  <header class="masthead wrap">
+    <p class="edition">Front Page edition <span aria-hidden="true">·</span> Source build</p>
+    <a class="brand" href="index.html">OPOS GPU Link</a>
+    <nav class="primary-nav" aria-label="Primary">
+        <a href="index.html" aria-current="page">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
         <a href="compatibility.html">Compatibility</a>
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
-      </nav>
-    </div>
+    </nav>
   </header>
   <main class="wrap" id="main" tabindex="-1">
 <section class="hero split">
   <div class="hero-copy">
-    <p class="kicker">ANDROID · USB-C · COMPUTER</p>
-    <h1>One question.<br>Several answers.</h1>
-    <p class="lede">Ask on a Galaxy Z Flip6 or on the outer screen of a Galaxy Z Fold 8. Small models take turns on the phone. Pair a computer over USB-C to add an answer from the computer’s GPU model.</p>
+    <p class="kicker">One question · Many models</p>
+    <h1>Ask once. Read every answer side by side.</h1>
+    <p class="lede">Small models take turns on your phone. Pair a computer over USB-C to add an answer from its GPU model.</p>
     <div class="actions">
-      <a class="action primary" href="how-it-works.html">Follow a question</a>
-      <a class="action" href="getting-started.html">Build from source</a>
+      <a class="action primary" href="getting-started.html">Get started</a>
+      <a class="action" href="how-it-works.html">How it works</a>
     </div>
+    <p class="note source">Running several phone models requires the separate OPOS host app.</p>
   </div>
-  <figure>
-  <div class="board">
-    <p class="panel-label">ASK · SCOREBOARD</p>
-    <p class="board-title">Why does a GPU suit image processing?</p>
-    <ul class="lanes"><li class="lane"><span><strong>Nemotron 3.5 Bolt</strong><small>Computer GPU model</small></span><span class="state done">Done</span></li>
-      <li class="lane"><span><strong>Phone model A</strong><small>On-device</small></span><span class="state ">Answering</span></li>
-      <li class="lane"><span><strong>Phone model B</strong><small>On-device</small></span><span class="state ">Queued</span></li></ul>
-  </div>
-  <figcaption>Illustrative scoreboard. Each frame holds one model’s answer and state.</figcaption>
-</figure>
-</section>
-<section class="block split">
-  <div>
-    <h2>Phone first. Computer optional.</h2>
-    <p>Ask a configured phone model on its own, or plug in a computer over USB-C for another answer. If you unplug, the phone keeps its answers and any computer text already received. Two phones can pair separately with one computer.</p>
-    <p>In the demo, an M5 Pro MacBook ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple silicon. The Galaxy Z Flip6 passed two consecutive 10-step scripted rehearsals with phone models and the computer’s GPU model. The Galaxy Z Fold 8 answered one real six-model question on its outer screen.</p>
-    <p><a href="compatibility.html">See device verification status</a></p>
-  </div>
-  <div>
-    <h2>Build availability</h2>
-    <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository.</p>
-    <p>The only tagged release, <code>v0.1.0-demo</code>, is an older debug-signed prerelease that predates the behavior described here. See the <a href="changelog.html">changelog</a>.</p>
-    <p><a href="getting-started.html">Check setup requirements</a></p>
-  </div>
+  <figure class="scoreboard">
+    <div class="board" aria-hidden="true">
+      <p class="panel-label">Front Page <span>Example answers</span></p>
+      <p class="board-title">Why can I see the Moon during the day?</p>
+      <ol class="lanes">
+        <li class="lane frame settle-2">
+          <span class="lane-id"><strong>Computer GPU · USB-C</strong><small>Nemotron 3.5 Bolt</small></span>
+          <span class="lane-state">
+            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
+            <span class="result"><span class="state done "><span aria-hidden="true">✓</span> Done</span></span>
+          </span>
+          <p>The Moon reflects sunlight. If it’s above your horizon, you can see it in daylight.</p>
+        </li>
+        <li class="lane frame settle-4">
+          <span class="lane-id"><strong>AceInstruct 1.5B</strong><small>Phone</small></span>
+          <span class="lane-state">
+            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
+            <span class="result"><span class="state done "><span aria-hidden="true">✓</span> Done</span></span>
+          </span>
+          <p>A bright Moon can stand out against the blue sky.</p>
+        </li>
+        <li class="lane frame settle-6">
+          <span class="lane-id"><strong>Nemotron Mini 4B</strong><small>Phone</small></span>
+          <span class="lane-state">
+            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
+            <span class="result"><span class="state done "><span aria-hidden="true">✓</span> Done</span></span>
+          </span>
+          <p>The Moon rises and sets at different times throughout its orbit.</p>
+        </li>
+        <li class="lane frame settle-8">
+          <span class="lane-id"><strong>Qwen3.5-2B</strong><small>Phone</small></span>
+          <span class="lane-state">
+            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
+            <span class="result"><span class="state done "><span aria-hidden="true">✓</span> Done</span></span>
+          </span>
+          <p>How much of the lit side we see depends on the Moon’s phase.</p>
+        </li>
+        <li class="lane frame settle-12">
+          <span class="lane-id"><strong>Granite 4.1 3B</strong><small>Phone</small></span>
+          <span class="lane-state">
+            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
+            <span class="result"><span class="state stopped "><span aria-hidden="true">■</span> Stopped</span><span class="retry">Retry</span></span>
+          </span>
+          <p>Like Earth, the Moon is lit by the Sun.</p>
+        </li>
+      </ol>
+    </div>
+    <figcaption class="sr-only">Illustrated Front Page for the question “Why can I see the Moon during the day?” The computer’s GPU answers first. Three phone models finish in turn. A fourth stops partway with Retry available.</figcaption>
+  </figure>
 </section>
 <section class="block">
-  <h2>Documentation</h2>
-  <section>
-    <h3>Start here</h3>
-    <ul class="directory">
-  <li><a href="how-it-works.html">How it works</a>Follow a question from Ask to Notes.</li>
-  <li><a href="use-cases.html">Use cases</a>Try sample prompts and check the answers.</li>
-  <li><a href="faq.html">FAQ</a>Find answers about hardware, cables and offline use.</li>
-    </ul>
-  </section>
-  <section>
-    <h3>Build and verify</h3>
-    <ul class="directory">
-  <li><a href="getting-started.html">Getting started</a>Prepare the app, runtimes and USB link.</li>
-  <li><a href="compatibility.html">Compatibility and verification</a>See device, host and simulation evidence.</li>
-  <li><a href="security.html">Security and privacy</a>Understand the data path and pairing controls.</li>
-    </ul>
-  </section>
-  <section>
-    <h3>Reference</h3>
-    <ul class="directory">
-  <li><a href="accessibility.html">Accessibility and typography</a>Read the specimen and use keyboard navigation.</li>
-  <li><a href="credits.html">Credits and licenses</a>Read font, source and runtime terms.</li>
-  <li><a href="changelog.html">Changelog</a>See tagged, source and branch status.</li>
-    </ul>
-  </section>
+  <h2>How it works</h2>
+  <ol class="edition-grid steps">
+    <li class="frame"><span class="panel-label">01</span><h3>Connect by USB-C</h3><p>Pair a computer if you want to include its GPU model.</p></li>
+    <li class="frame"><span class="panel-label">02</span><h3>Ask one question</h3><p>Send the same prompt to your configured models from Android.</p></li>
+    <li class="frame"><span class="panel-label">03</span><h3>Compare on the Front Page</h3><p>Follow each framed row and open an answer in full.</p></li>
+  </ol>
+</section>
+<section class="block">
+  <h2>Devices</h2>
+  <div class="edition-grid devices">
+    <article class="frame"><div class="device-mark flip" aria-hidden="true"></div><h3>Galaxy Z Flip6</h3><p>Passed two consecutive 10-step scripted rehearsals with phone models and the computer’s GPU model.</p></article>
+    <article class="frame"><div class="device-mark fold" aria-hidden="true"></div><h3>Galaxy Z Fold 8</h3><p>Answered one real six-model question on its outer screen.</p></article>
+    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Any computer with a GPU</h3><p>Requires a compatible local model server. GPU acceleration depends on the server and hardware.</p></article>
+  </div>
+  <p class="note panel-label">Demo setup: M5 Pro MacBook</p>
+  <p><a href="compatibility.html">See device verification and requirements</a></p>
+</section>
+<section class="block frame trust">
+  <div>
+    <p class="kicker">Security</p>
+    <h2>Local models, direct link</h2>
+    <a href="security.html">Read security and privacy</a>
+  </div>
+  <ul>
+    <li><span class="state ready "><span aria-hidden="true">●</span> Ready</span> Offline-capable with models and runtimes installed</li>
+    <li><span class="state ready "><span aria-hidden="true">●</span> Ready</span> Prompts processed on the phone or paired computer</li>
+    <li><span class="state ready "><span aria-hidden="true">●</span> Ready</span> USB-C pairing with a code check</li>
+  </ul>
+</section>
+<section class="block frame closing">
+  <div><p class="kicker">Your first question</p><h2>What will you ask first?</h2></div>
+  <a class="action primary" href="getting-started.html">Get started</a>
 </section>
   </main>
-  <footer class="footer">
-    <div class="wrap">
-      <a class="brand" href="index.html">Docs index</a>
-      <nav aria-label="Footer">
-        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
-        <a href="changelog.html">Changelog</a>
-        <a href="accessibility.html">Accessibility and typography</a>
-        <a href="security.html">Security and privacy</a>
-        <a href="faq.html">FAQ</a>
-        <a href="credits.html">Credits and licenses</a>
+  <footer class="footer wrap">
+    <nav class="footer-nav" aria-label="Site directory">
+      <div><p class="panel-label">Start here</p>
+        <a href="index.html" aria-current="page">Front Page</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+      </div>
+      <div><p class="panel-label">Usage</p>
+        <a href="compatibility.html">Compatibility</a>
         <a href="use-cases.html">Use cases</a>
-      </nav>
+        <a href="faq.html">FAQ</a>
+      </div>
+      <div><p class="panel-label">Reference</p>
+        <a href="security.html">Security</a>
+        <a href="accessibility.html">Accessibility</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="credits.html">Credits</a>
+      </div>
+    </nav>
+    <div class="footer-settings">
+      <p class="panel-label">OPOS GPU Link · Source documentation</p>
+      <div class="settings">
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+      </div>
     </div>
   </footer>
 </body>

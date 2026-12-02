@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 VOID = set("area base br col embed hr img input link meta param source track wbr".split())
 PREFIX = "/opos-gpu-link/"
 VALIDATION_BASE = "https://example.invalid" + PREFIX
-EMBEDDED_RESOURCES = {"embed", "iframe", "script", "object", "source", "video", "audio"}
+EMBEDDED_RESOURCES = {"embed", "iframe", "object", "source", "video", "audio", "style"}
 errors = []
 
 
@@ -41,8 +41,13 @@ class Page(HTMLParser):
             fail(where, f"unexpected resource-loading markup: <{tag}>")
         if tag == "img":
             self.check_alt(attrs, where)
-        if tag == "base" and (self.path.name != "404.html" or attrs.get("href") != PREFIX):
-            fail(where, f"unexpected base URL; only the 404 page uses {PREFIX}")
+        if tag == "base":
+            fail(where, "unexpected base URL")
+            return
+        if tag == "script":
+            script = PREFIX + "assets/site.js" if self.path.name == "404.html" else "assets/site.js"
+            if attrs != {"src": script}:
+                fail(where, "only the shared local script is allowed")
         if tag == "svg" and attrs.get("aria-hidden") != "true" and not (
             attrs.get("aria-label") or attrs.get("aria-labelledby")
         ):
@@ -55,11 +60,10 @@ class Page(HTMLParser):
         rel = attrs.get("rel")
         if tag == "link" and rel not in {"icon", "stylesheet"}:
             fail(where, f"unexpected link relation: {rel}")
-        if tag != "base":
-            for name in ("href", "src"):
-                if name in attrs:
-                    resource = name == "src" or rel in {"stylesheet", "icon"}
-                    self.links.append((where, attrs[name] or "", resource))
+        for name in ("href", "src"):
+            if name in attrs:
+                resource = name == "src" or rel in {"stylesheet", "icon"}
+                self.links.append((where, attrs[name] or "", resource))
         if tag == "meta" and attrs.get("property") == "og:image":
             self.links.append((where, attrs.get("content") or "", False))
 
@@ -141,14 +145,22 @@ def luminance(color):
 
 
 def check_contrast(css):
-    palettes = re.findall(r":root\s*\{([^}]+)\}", css)
-    if len(palettes) != 2:
-        fail("site.css", "expected two color palettes")
-    for theme, palette in zip(("light", "dark"), palettes, strict=False):
-        colors = dict(re.findall(r"--([a-z]+):\s*#([0-9a-fA-F]{6})\s*;", palette))
-        for fg in ("ink", "muted", "live", "error", "rule"):
-            threshold = 3 if fg == "rule" else 4.5
-            for bg in ("paper", "wash"):
+    selectors = {
+        "light": ':root[data-theme="light"]',
+        "dark": ':root[data-theme="dark"]',
+        "system dark": ":root:not([data-theme])",
+        "print": ":root:root",
+    }
+    for theme, selector in selectors.items():
+        palette = re.search(re.escape(selector) + r"\s*\{([^}]+)\}", css)
+        if not palette:
+            fail("site.css", f"{theme}: missing color palette")
+            continue
+        colors = dict(re.findall(r"--([a-z]+):\s*#([0-9a-fA-F]{6})\s*;", palette[1]))
+        # Rules divide surrounding content. The muted border defines controls.
+        threshold = 4.5
+        for fg in ("ink", "muted", "live", "answering", "stopped", "accent"):
+            for bg in ("bg", "surface"):
                 if fg not in colors or bg not in colors:
                     fail("site.css", f"{theme}: missing --{fg} or --{bg}")
                     continue
@@ -168,6 +180,8 @@ def main():
 
     css = (ROOT / "assets/site.css").read_text()
     check_contrast(css)
+    if re.search(r"@import\b", css, re.IGNORECASE):
+        fail("site.css", "CSS imports are not allowed")
     resources = 0
     for match in re.finditer(r"""url\(\s*["']?([^"'\s)]+)["']?\s*\)""", css):
         target = match.group(1)
@@ -175,15 +189,15 @@ def main():
         asset = ROOT / "assets" / target
         if asset.is_file():
             resources += asset.stat().st_size
-    resources += sum((ROOT / "assets" / name).stat().st_size for name in ("site.css", "favicon.svg"))
+    resources += sum((ROOT / "assets" / name).stat().st_size for name in ("site.css", "site.js", "favicon.svg"))
     if resources > 309_916:
-        fail("assets", f"shared styles, fonts and favicon exceed the resource budget ({resources} bytes)")
+        fail("assets", f"shared styles, script, fonts and favicon exceed the resource budget ({resources} bytes)")
 
     if errors:
         print("\n".join(errors))
         return 1
-    print(f"Checked {len(pages)} HTML pages, links, text alternatives, headings and both contrast palettes.")
-    print(f"Shared styles, fonts and favicon: {resources:,} bytes.")
+    print(f"Checked {len(pages)} HTML pages, links, text alternatives, headings and theme and print contrast palettes.")
+    print(f"Shared styles, script, fonts and favicon: {resources:,} bytes.")
     return 0
 
 

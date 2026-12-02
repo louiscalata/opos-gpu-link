@@ -16,23 +16,24 @@
   <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead">
-    <div class="wrap">
-      <a class="brand" href="index.html">OPOS GPU Link</a>
-      <nav aria-label="Primary">
+  <header class="masthead wrap">
+    <p class="edition">Accessibility edition <span aria-hidden="true">·</span> Source build</p>
+    <a class="brand" href="index.html">OPOS GPU Link</a>
+    <nav class="primary-nav" aria-label="Primary">
+        <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
         <a href="compatibility.html">Compatibility</a>
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
-      </nav>
-    </div>
+    </nav>
   </header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro"><h1>Accessibility and typography</h1><p class="lede">The documented layouts pair readable text with framed rows and written status labels.</p></header>
+<header class="intro"><p class="kicker">Reading and navigation</p><h1>Accessibility and typography</h1><p class="lede">The documented layouts pair readable text with framed rows and written status labels.</p></header>
 <div class="prose">
 <section>
   <h2>Type specimen</h2>
@@ -49,27 +50,42 @@
 </section>
 <section>
   <h2>Keyboard and display support</h2>
-  <p>The skip link moves focus to the main content. Links have visible keyboard focus. Columns stack as the available width narrows, including when you zoom. The site follows your light or dark preference.</p>
+  <p>The skip link moves focus to the main content. Links have visible keyboard focus. Columns stack as the available width narrows, including when you zoom. The site follows your light or dark preference. Use the footer to change the theme. Page and scoreboard motion follow your reduced-motion preference.</p>
 </section>
 <section>
   <h2>Reader mode</h2>
+  <p>Reader mode on this site uses Atkinson Hyperlegible and adds space between lines.</p>
+  <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
   <p>In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.</p>
 </section>
 <p class="next"><a href="credits.html">Read font credits and licenses</a></p>
 </div>
   </main>
-  <footer class="footer">
-    <div class="wrap">
-      <a class="brand" href="index.html">Docs index</a>
-      <nav aria-label="Footer">
-        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
-        <a href="changelog.html">Changelog</a>
-        <a href="accessibility.html" aria-current="page">Accessibility and typography</a>
-        <a href="security.html">Security and privacy</a>
-        <a href="faq.html">FAQ</a>
-        <a href="credits.html">Credits and licenses</a>
+  <footer class="footer wrap">
+    <nav class="footer-nav" aria-label="Site directory">
+      <div><p class="panel-label">Start here</p>
+        <a href="index.html">Front Page</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+      </div>
+      <div><p class="panel-label">Usage</p>
+        <a href="compatibility.html">Compatibility</a>
         <a href="use-cases.html">Use cases</a>
-      </nav>
+        <a href="faq.html">FAQ</a>
+      </div>
+      <div><p class="panel-label">Reference</p>
+        <a href="security.html">Security</a>
+        <a href="accessibility.html" aria-current="page">Accessibility</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="credits.html">Credits</a>
+      </div>
+    </nav>
+    <div class="footer-settings">
+      <p class="panel-label">OPOS GPU Link · Source documentation</p>
+      <div class="settings">
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+      </div>
     </div>
   </footer>
 </body>

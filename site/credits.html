@@ -16,23 +16,24 @@
   <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead">
-    <div class="wrap">
-      <a class="brand" href="index.html">OPOS GPU Link</a>
-      <nav aria-label="Primary">
+  <header class="masthead wrap">
+    <p class="edition">Credits edition <span aria-hidden="true">·</span> Source build</p>
+    <a class="brand" href="index.html">OPOS GPU Link</a>
+    <nav class="primary-nav" aria-label="Primary">
+        <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
         <a href="compatibility.html">Compatibility</a>
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
-      </nav>
-    </div>
+    </nav>
   </header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro"><h1>Credits and licenses</h1></header>
+<header class="intro"><p class="kicker">Source and attribution</p><h1>Credits and licenses</h1><p class="lede">Licenses and sources for the app, fonts, and local runtimes.</p></header>
 <div class="prose">
 <section><h2>Source</h2><p><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/LICENSE">OPOS GPU Link source is licensed under Apache 2.0. Source license</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/NOTICE">Source notice</a>.</p></section>
 <section><h2>Fonts</h2>
@@ -40,6 +41,7 @@
 <div><dt>OPOS Serif</dt><dd>Based on Adobe’s Source Serif 4 (v4.005R). <a href="assets/fonts/source-serif-4-OFL.txt">SIL Open Font License for OPOS Serif</a> · <a href="https://github.com/adobe-fonts/source-serif/releases/tag/4.005R">Source Serif 4 upstream release</a>.</dd></div>
 <div><dt>Inter</dt><dd>The Inter Project Authors, version 4.1. <a href="assets/fonts/inter-OFL.txt">SIL Open Font License for Inter</a> · <a href="https://github.com/rsms/inter/releases/tag/v4.1">Inter upstream release</a>.</dd></div>
 <div><dt>JetBrains Mono</dt><dd>The JetBrains Mono Project Authors, version 2.304. <a href="assets/fonts/jetbrains-mono-OFL.txt">SIL Open Font License for JetBrains Mono</a> · <a href="https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304">JetBrains Mono upstream release</a>.</dd></div>
+<div><dt>Atkinson Hyperlegible</dt><dd>Braille Institute of America. <a href="assets/fonts/atkinson-hyperlegible-OFL.txt">SIL Open Font License for Atkinson Hyperlegible</a>.</dd></div>
 </dl>
 <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/android/third_party/fonts/SOURCES.md">Bundled font provenance</a></p>
 </section>
@@ -53,18 +55,31 @@
 <p class="next"><a href="changelog.html">Read the changelog</a></p>
 </div>
   </main>
-  <footer class="footer">
-    <div class="wrap">
-      <a class="brand" href="index.html">Docs index</a>
-      <nav aria-label="Footer">
+  <footer class="footer wrap">
+    <nav class="footer-nav" aria-label="Site directory">
+      <div><p class="panel-label">Start here</p>
+        <a href="index.html">Front Page</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+      </div>
+      <div><p class="panel-label">Usage</p>
+        <a href="compatibility.html">Compatibility</a>
         <a href="use-cases.html">Use cases</a>
-        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
-        <a href="changelog.html">Changelog</a>
-        <a href="accessibility.html">Accessibility and typography</a>
-        <a href="security.html">Security and privacy</a>
         <a href="faq.html">FAQ</a>
-        <a href="credits.html" aria-current="page">Credits and licenses</a>
-      </nav>
+      </div>
+      <div><p class="panel-label">Reference</p>
+        <a href="security.html">Security</a>
+        <a href="accessibility.html">Accessibility</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="credits.html" aria-current="page">Credits</a>
+      </div>
+    </nav>
+    <div class="footer-settings">
+      <p class="panel-label">OPOS GPU Link · Source documentation</p>
+      <div class="settings">
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+      </div>
     </div>
   </footer>
 </body>
