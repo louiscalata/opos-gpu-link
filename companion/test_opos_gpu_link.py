@@ -17,7 +17,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import ANY, patch
+from unittest.mock import ANY, Mock, patch
 
 import gpu_link_autosetup as setup
 import opos_gpu_link as link
@@ -1429,6 +1429,21 @@ assert callable(worker.gpu_link_salad.default_judge)
                 "http://127.0.0.1:9001/v1/chat/completions", "stage-model",
                 first_event_timeout=0.2))
         self.assertTrue(connection.aborted.is_set())
+
+    def test_managed_lead_restart_does_not_stop_healthy_lane_workers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = app_fixture(directory, FakeAdb(), [100.0])
+            app.args.runtime = SimpleNamespace(resolve_start_failures=Mock())
+            app.bridge = SimpleNamespace(authorized=lambda: True, forward_present=lambda: True,
+                                         remove_own_forward=Mock())
+            app.online = True
+            app._start_worker(None)
+            original_stop = app.worker_stop
+            with patch.object(link, "model_server_listening", return_value=False):
+                app.tick()
+            self.assertTrue(app.online)
+            self.assertFalse(original_stop.is_set())
+            app.bridge.remove_own_forward.assert_not_called()
 
     def test_cold_preflight_is_single_flight_and_cancelled_on_detach(self):
         with tempfile.TemporaryDirectory() as directory:

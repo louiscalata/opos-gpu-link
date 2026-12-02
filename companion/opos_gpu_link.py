@@ -2688,8 +2688,9 @@ class Companion:
                 self._link_lost_while_warming()
             forward_ok = self.online and present and (
                 probe[1] if probe is not None else self.bridge.forward_present())
-            server_ok = forward_ok and (
-                probe[2] if probe is not None else model_server_listening(self.args.server))
+            # Managed model failures and recovery belong to the lane worker.
+            server_ok = forward_ok and (runtime is not None or (
+                probe[2] if probe is not None else model_server_listening(self.args.server)))
             worker_ok = self._workers_alive()
             if self.online and not (present and forward_ok and server_ok and worker_ok):
                 self._stop_worker()
