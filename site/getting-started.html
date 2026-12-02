@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Getting started | OPOS GPU Link</title>
+  <meta name="description" content="Build the Android app and prepare the phone service, local models and optional MacBook link.">
+  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OPOS GPU Link">
+  <meta property="og:title" content="Getting started | OPOS GPU Link">
+  <meta property="og:description" content="Build the Android app and prepare the phone service, local models and optional MacBook link.">
+  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="OPOS GPU Link. One question, several answers. Android, USB-C and MacBook.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap">
+      <a class="brand" href="index.html">OPOS GPU Link</a>
+      <nav aria-label="Primary">
+        <a href="getting-started.html" aria-current="page">Setup</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="compatibility.html">Verification</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap" id="main" tabindex="-1">
+<header class="intro"><h1>Getting started</h1><p class="lede">Build the Android app from source and prepare the local runtimes before pairing.</p></header>
+<div class="prose">
+<section>
+  <h2>What you need</h2>
+  <dl class="facts">
+    <div><dt>Phone</dt><dd>Galaxy Z Flip6 or Galaxy Z Fold 8 for the configurations described here.</dd></div>
+    <div><dt>Android build tools</dt><dd>JDK 17, Android SDK platform <code>android-37.0</code>, build-tools <code>37.0.0</code> and a debug keystore.</dd></div>
+    <div><dt>Phone runtime and weights</dt><dd>Python 3.11 or later for the stand-alone service, plus a compatible local model server and weights for an on-device answer.</dd></div>
+    <div><dt>USB link</dt><dd>USB-C data cable and <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> for the MacBook setup.</dd></div>
+    <div><dt>MacBook and MLX assets</dt><dd>Apple silicon, a native Python environment with <code>mlx-lm</code>, and the local MLX weights, tokenizer and configuration.</dd></div>
+  </dl>
+</section>
+<section>
+  <h2>Build and configure</h2>
+  <ol>
+    <li>Set <code>JAVA_HOME</code> and <code>ANDROID_SDK_ROOT</code>, then run <code>android/scripts/build-debug-apk.sh</code> from the checkout root. Install the resulting debug APK. <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/CONTRIBUTING.md#build-the-apk">Android build instructions</a>.</li>
+    <li>Copy the stand-alone service to the phone. Start a local model server if you want a phone answer, then run <code>python3 -B run_link.py</code> from the service directory and configure its model endpoint as described in the <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/phone-service/README.md#start-the-phone-service">phone service guide</a>.</li>
+    <li>For the optional MacBook lane, stage the local MLX runtime and Bolt assets. Use the <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/companion/SETUP.md#mlx-on-apple-silicon">MLX setup guide</a> to start the model server without a phone and check it, then start the companion with its phone link enabled.</li>
+  </ol>
+  <p>The public stand-alone service provides one phone answer when connected to a local model server. The full phone model pool uses a separate host app and local model files.</p>
+</section>
+<section>
+  <h2>Connect and ask</h2>
+  <ol>
+    <li>Connect the phone with the data cable. Unlock it and approve Android’s USB debugging prompt for a computer you control. ADB forwards the companion connection. Android’s prompt also grants broader debugging access, including shell commands and app installation.</li>
+    <li>Compare the six-digit GPU Link code shown on both devices. Tap <strong>Allow</strong> on the phone only if the codes match.</li>
+    <li>Open Ask, enter a question and send it. Check the model names and open a completed row to read its answer.</li>
+  </ol>
+</section>
+<p class="next"><a href="use-cases.html">Try an example prompt</a></p>
+</div>
+  </main>
+  <footer class="footer">
+    <div class="wrap">
+      <a class="brand" href="index.html">Docs index</a>
+      <nav aria-label="Footer">
+        <a href="accessibility.html">Accessibility</a>
+        <a href="security.html">Privacy</a>
+        <a href="faq.html">FAQ</a>
+        <a href="credits.html">Licenses</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

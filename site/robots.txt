@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /opos-gpu-link/
+Sitemap: https://louiscalata.github.io/opos-gpu-link/sitemap.xml

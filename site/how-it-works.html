@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>How it works | OPOS GPU Link</title>
+  <meta name="description" content="Follow a question through the phone queue, MacBook lane, answer scoreboard and Notes.">
+  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/how-it-works.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OPOS GPU Link">
+  <meta property="og:title" content="How it works | OPOS GPU Link">
+  <meta property="og:description" content="Follow a question through the phone queue, MacBook lane, answer scoreboard and Notes.">
+  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/how-it-works.html">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="OPOS GPU Link. One question, several answers. Android, USB-C and MacBook.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap">
+      <a class="brand" href="index.html">OPOS GPU Link</a>
+      <nav aria-label="Primary">
+        <a href="getting-started.html">Setup</a>
+        <a href="how-it-works.html" aria-current="page">How it works</a>
+        <a href="compatibility.html">Verification</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap" id="main" tabindex="-1">
+<header class="intro"><h1>How it works</h1><p class="lede">Follow one question from Ask through the scoreboard and into Notes.</p></header>
+<section class="split">
+  <div>
+    <h2>Ask once</h2>
+    <p>In the full configuration, the phone sends the question to several ready models. Small phone models run one at a time. NVIDIA Nemotron 3.5 Bolt runs through MLX on the MacBook GPU and streams its answer back over USB-C.</p>
+    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/README.md#what-you-will-see">Model configuration</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/phone-service/src/opos/decode_gate.py#L2-L19">Phone queue</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/companion/SETUP.md#mlx-on-apple-silicon">MLX setup</a></p>
+  </div>
+  <figure class="topology">
+  <svg viewBox="0 0 360 127" aria-hidden="true" focusable="false">
+    <g>
+      <rect x="28" y="30" width="35" height="57" rx="6"/>
+      <path d="M36 38h19m-17 40h15m10-20h37m50 0h81m-131-5h15v10h-15zm35 0h15v10h-15zm-20 2h20m-20 6h20"/>
+
+      <rect x="232" y="30" width="98" height="57" rx="5"/>
+      <path d="M238 37h86v43h-86zm-6 50-13 10h124l-13-10"/>
+    </g>
+    <text x="45" y="106" text-anchor="middle">Phone</text>
+    <text x="158" y="43" text-anchor="middle">USB-C</text>
+    <text x="281" y="119" text-anchor="middle">MacBook</text>
+
+  </svg>
+  <figcaption>The phone and MacBook exchange the question and computer answer over a USB-C data connection.</figcaption>
+</figure>
+</section>
+<section class="block prose">
+  <h2>Read the scoreboard</h2>
+  <p>Each framed row shows its model and status. A row can be queued, answering, done, in error or paused. Fastest uses measured elapsed time. Longest uses word count.</p>
+  <p>If the cable disconnects, the MacBook answer pauses and keeps the text already shown. Phone answers can continue. Reconnecting while the companion and paused turn are still available can resume the MacBook lane.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/android/app/src/main/java/os/opos/launcher/NewspaperSummary.java#L227-L276">Scoreboard calculations</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/companion/SETUP.md#unplugging-and-troubleshooting">Disconnect and recovery behavior</a></p>
+</section>
+<section class="block">
+  <h2>Choose a layout</h2>
+  <p>These simplified design mocks use fictional text and illustrative states.</p>
+  <div class="gallery"><figure>
+  <div class="board">
+    <p class="panel-label">FRONT PAGE</p>
+    <div class="answer"><p><strong>Nemotron 3.5 Bolt · MacBook</strong></p><p>A GPU can apply the same operation to many pixels in parallel.</p></div><ul class="lanes"><li class="lane"><span><strong>Phone model A</strong><small>On-device</small></span><span class="state ">Answering</span></li></ul>
+  </div>
+  <figcaption>An answer excerpt leads, with phone model rows underneath.</figcaption>
+</figure><figure>
+  <div class="board">
+    <p class="panel-label">BUS</p>
+    <ul class="lanes"><li class="lane"><span><strong>Nemotron 3.5 Bolt</strong><small>MacBook · MLX</small></span><span class="state ">Paused</span></li>
+      <li class="lane"><span><strong>Phone model A</strong><small>On-device</small></span><span class="state ">Answering</span></li>
+      <li class="lane"><span><strong>Phone model B</strong><small>On-device</small></span><span class="state ">Queued</span></li>
+      <li class="lane"><span><strong>Phone model C</strong><small>On-device</small></span><span class="state error">Error</span></li></ul>
+  </div>
+  <figcaption>Compact rows keep the location and state of each answer in view.</figcaption>
+</figure><figure>
+  <div class="board">
+    <p class="panel-label">MIXED</p>
+    <div class="answer"><p><strong>Nemotron 3.5 Bolt · MacBook</strong></p><p>Image filters often repeat the same calculation across a grid.</p></div><ul class="lanes"><li class="lane"><span><strong>Phone model A</strong><small>On-device</small></span><span class="state ">Answering</span></li>
+      <li class="lane"><span><strong>Phone model B</strong><small>On-device</small></span><span class="state ">Queued</span></li></ul>
+  </div>
+  <figcaption>A featured answer sits above a compact list.</figcaption>
+</figure></div>
+</section>
+<section class="block split">
+  <div>
+    <h2>Open, save and rewrite</h2>
+    <p>Open a row to read the full answer. Save it to Notes, then use Rewrite on the saved note and review the result.</p>
+    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/README.md#notes">Notes and Rewrite guide</a></p>
+    <h2>Pair two phones</h2>
+    <p>Each phone pairs separately. The MacBook companion gives each phone its own link and shares access to the model backend.</p>
+    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/companion/README.md#start-the-companion">Multi-phone companion setup</a></p>
+  </div>
+  <figure class="topology">
+  <svg viewBox="0 0 360 208" aria-hidden="true" focusable="false">
+    <g>
+      <rect x="28" y="18" width="35" height="57" rx="6"/>
+      <path d="M36 26h19m-17 40h15m10-20h62l42 37h65"/>
+      <rect x="28" y="114" width="35" height="57" rx="6"/>
+      <path d="M36 122h19m-17 40h15m10-20h62l42-37h65"/>
+      <rect x="232" y="65" width="98" height="57" rx="5"/>
+      <path d="M238 72h86v43h-86zm-6 50-13 10h124l-13-10"/>
+    </g>
+    <text x="45" y="96" text-anchor="middle">Phone A</text>
+    <text x="45" y="192" text-anchor="middle">Phone B</text>
+    <text x="110" y="36" text-anchor="middle">USB-C</text>
+    <text x="110" y="165" text-anchor="middle">USB-C</text>
+    <text x="281" y="154" text-anchor="middle">MacBook</text>
+  </svg>
+  <figcaption>Two phones can each pair over USB-C with one MacBook. Each has its own link.</figcaption>
+</figure>
+</section>
+<p class="next"><a href="getting-started.html">Build from source</a></p>
+  </main>
+  <footer class="footer">
+    <div class="wrap">
+      <a class="brand" href="index.html">Docs index</a>
+      <nav aria-label="Footer">
+        <a href="accessibility.html">Accessibility</a>
+        <a href="security.html">Privacy</a>
+        <a href="faq.html">FAQ</a>
+        <a href="credits.html">Licenses</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

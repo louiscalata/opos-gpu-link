@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Security and privacy | OPOS GPU Link</title>
+  <meta name="description" content="Understand local processing, Android USB debugging, GPU Link consent and recovery.">
+  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/security.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OPOS GPU Link">
+  <meta property="og:title" content="Security and privacy | OPOS GPU Link">
+  <meta property="og:description" content="Understand local processing, Android USB debugging, GPU Link consent and recovery.">
+  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/security.html">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="OPOS GPU Link. One question, several answers. Android, USB-C and MacBook.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap">
+      <a class="brand" href="index.html">OPOS GPU Link</a>
+      <nav aria-label="Primary">
+        <a href="getting-started.html">Setup</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="compatibility.html">Verification</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap" id="main" tabindex="-1">
+<header class="intro"><h1>Security and privacy</h1><p class="lede">A phone model processes its question on the phone. A configured MacBook model processes its question on the paired MacBook.</p></header>
+<figure class="topology">
+  <svg viewBox="0 0 360 127" aria-hidden="true" focusable="false">
+    <g>
+      <rect x="28" y="30" width="35" height="57" rx="6"/>
+      <path d="M36 38h19m-17 40h15m10-20h37m50 0h81m-131-5h15v10h-15zm35 0h15v10h-15zm-20 2h20m-20 6h20"/>
+
+      <rect x="232" y="30" width="98" height="57" rx="5"/>
+      <path d="M238 37h86v43h-86zm-6 50-13 10h124l-13-10"/>
+    </g>
+    <text x="45" y="106" text-anchor="middle">Phone</text>
+    <text x="158" y="43" text-anchor="middle">USB-C</text>
+    <text x="281" y="119" text-anchor="middle">MacBook</text>
+
+  </svg>
+  <figcaption>The phone and MacBook exchange the question and computer answer over a USB-C data connection.</figcaption>
+</figure>
+<div class="prose block">
+<section><h2>Where the question goes</h2><p>The phone service receives the prompt from the app. An on-device runtime handles the phone lane. For the MacBook lane, the companion receives the question over the USB forward, passes it to the local model server, and returns the response to the phone.</p></section>
+<section><h2>Two approvals</h2><p>Android’s USB debugging prompt authorizes ADB access to the phone, including actions outside GPU Link. GPU Link then asks you to compare codes and approve the pairing. The companion signs subsequent requests.</p></section>
+<section><h2>Limits on the phone</h2><p>Other apps on the same phone can reach the local service and read questions and answers. The default first-pairing flow also allows another app on the phone to interfere with consent. Pair a computer you control and use a phone you trust.</p></section>
+<section><h2>Forget, revoke or recover</h2><dl class="facts">
+<div><dt>Forget</dt><dd>Remove a saved GPU Link pairing in the app’s Info screen when its pairing controls are available.</dd></div>
+<div><dt>Revoke USB debugging</dt><dd>Use Android’s developer options to revoke debugging authorizations if you want Android to prompt again.</dd></div>
+<div><dt>Recover pairing</dt><dd>If Forget cannot complete, follow the service recovery steps in the <a href="https://github.com/louiscalata/opos-gpu-link/blob/f4992c45a2e8110be5402f54268f1dcf09122685/SECURITY.md#known-limits">security policy</a>.</dd></div>
+</dl></section>
+<section><h2>Report a vulnerability</h2><p>Use <a href="https://github.com/louiscalata/opos-gpu-link/security/advisories/new">private vulnerability reporting</a>.</p></section>
+<p class="next"><a href="faq.html">Read the FAQ</a></p>
+</div>
+  </main>
+  <footer class="footer">
+    <div class="wrap">
+      <a class="brand" href="index.html">Docs index</a>
+      <nav aria-label="Footer">
+        <a href="accessibility.html">Accessibility</a>
+        <a href="security.html" aria-current="page">Privacy</a>
+        <a href="faq.html">FAQ</a>
+        <a href="credits.html">Licenses</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
