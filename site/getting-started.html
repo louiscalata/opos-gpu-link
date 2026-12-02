@@ -10,11 +10,16 @@
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="Getting started | OPOS GPU Link">
   <meta property="og:description" content="Build the Android app and prepare the phone service, local models and optional computer link.">
-  <meta property="og:image" content="/opos-gpu-link/assets/gpu-link-share.png">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
+  <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/site.js"></script>
 </head>
@@ -47,14 +52,14 @@
     <div><dt>Phone</dt><dd>Galaxy Z Flip6 or Galaxy Z Fold 8 for the configurations described here.</dd></div>
     <div><dt>Android build tools</dt><dd>JDK 17, Android SDK platform <code>android-37.0</code>, build-tools <code>37.0.0</code> and a debug keystore.</dd></div>
     <div><dt>Phone runtime and weights</dt><dd>Python 3.11 or later for the stand-alone service, plus a compatible local model server and weights for an on-device answer.</dd></div>
-    <div><dt>USB link</dt><dd>USB-C data cable and <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> for the computer setup.</dd></div>
-    <div><dt>MLX assets on Apple silicon</dt><dd>Apple silicon, a native Python environment with <code>mlx-lm</code>, and the local MLX weights, tokenizer and configuration.</dd></div>
+    <div><dt>Optional computer link</dt><dd>USB-C data cable and <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> for the computer setup.</dd></div>
+    <div><dt>Track B example · MLX on Apple silicon</dt><dd>A native Python environment with <code>mlx-lm</code>, and the local MLX weights, tokenizer and configuration.</dd></div>
   </dl>
 </section>
 <section>
   <h2>Get the source</h2>
-  <p>On your build computer, copy the clone URL from the <a href="https://github.com/louiscalata/opos-gpu-link">public repository</a> and set <code>GPU_LINK_REPO_URL</code> to that URL. Then clone it and enter the checkout.</p>
-<pre><code>git clone "$GPU_LINK_REPO_URL"
+  <p>Clone the public repository on your build computer and enter the checkout.</p>
+<pre><code>git clone https://github.com/louiscalata/opos-gpu-link.git
 cd opos-gpu-link</code></pre>
 </section>
 <section>

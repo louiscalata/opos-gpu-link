@@ -10,7 +10,8 @@ from urllib.parse import unquote, urljoin, urlsplit
 ROOT = Path(__file__).resolve().parent
 VOID = set("area base br col embed hr img input link meta param source track wbr".split())
 PREFIX = "/opos-gpu-link/"
-VALIDATION_BASE = "https://example.invalid" + PREFIX
+VALIDATION_BASE = "https://louiscalata.github.io" + PREFIX
+SHARE_IMAGE = VALIDATION_BASE + "assets/gpu-link-share.png"
 EMBEDDED_RESOURCES = {"embed", "iframe", "object", "source", "video", "audio", "style"}
 errors = []
 
@@ -28,6 +29,8 @@ class Page(HTMLParser):
         self.links = []
         self.design_nav = set()
         self.nav = None
+        self.share_image = None
+        self.twitter_card = None
         self.heading = 0
         self.h1s = 0
 
@@ -61,14 +64,21 @@ class Page(HTMLParser):
         self.check_design_nav(tag, attrs, where)
         self.check_heading(tag, where)
         rel = attrs.get("rel")
-        if tag == "link" and rel not in {"icon", "stylesheet"}:
-            fail(where, f"unexpected link relation: {rel}")
+        if tag == "link":
+            if rel == "preload":
+                if (attrs.get("as"), attrs.get("type")) != ("font", "font/woff2") or "crossorigin" not in attrs:
+                    fail(where, "expected a cross-origin-enabled WOFF2 font preload")
+            elif rel not in {"icon", "apple-touch-icon", "stylesheet"}:
+                fail(where, f"unexpected link relation: {rel}")
         for name in ("href", "src"):
             if name in attrs:
-                resource = name == "src" or rel in {"stylesheet", "icon"}
+                resource = name == "src" or tag == "link"
                 self.links.append((where, attrs[name] or "", resource))
         if tag == "meta" and attrs.get("property") == "og:image":
-            self.links.append((where, attrs.get("content") or "", False))
+            self.share_image = attrs.get("content")
+            self.links.append((where, self.share_image or "", False))
+        if tag == "meta" and attrs.get("name") == "twitter:card":
+            self.twitter_card = attrs.get("content")
 
     def check_design_nav(self, tag, attrs, where):
         if tag == "nav":
@@ -120,6 +130,8 @@ class Page(HTMLParser):
             fail(where, f"unclosed <{tag}>")
         for nav in {"Primary", "Site directory"} - self.design_nav:
             fail(self.path.name, f"missing Design link in {nav} navigation")
+        if self.share_image != SHARE_IMAGE or self.twitter_card != "summary_large_image":
+            fail(self.path.name, "expected the absolute Pages share image and large Twitter card")
         if self.h1s != 1:
             fail(self.path.name, "expected exactly one h1")
         if "main" not in self.ids:
@@ -209,7 +221,8 @@ def main():
         asset = ROOT / "assets" / target
         if asset.is_file():
             resources += asset.stat().st_size
-    resources += sum((ROOT / "assets" / name).stat().st_size for name in ("site.css", "site.js", "favicon.svg"))
+    shared_assets = ("site.css", "site.js", "favicon.svg", "favicon.ico", "apple-touch-icon.png")
+    resources += sum((ROOT / "assets" / name).stat().st_size for name in shared_assets)
     if resources > 309_916:
         fail("assets", f"shared styles, script, fonts and favicon exceed the resource budget ({resources} bytes)")
 

@@ -89,18 +89,24 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   const board = document.querySelector(".scoreboard .board");
-  if (!board) return;
-  let onScreen = false;
-  function updatePlayback() {
-    board.classList.toggle("running", motion.matches);
-    board.classList.toggle("playing", motion.matches && onScreen && !document.hidden);
+  if (board && motion.matches) {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || document.hidden) return;
+      observer.disconnect();
+      board.classList.add("is-visible");
+    });
+    observer.observe(board);
   }
-  updatePlayback();
-  const observer = new IntersectionObserver(([entry]) => {
-    onScreen = entry.isIntersecting;
-    updatePlayback();
-  });
-  observer.observe(board);
-  document.addEventListener("visibilitychange", updatePlayback);
-  motion.addEventListener("change", updatePlayback);
+});
+
+let openedForPrint = [];
+addEventListener("beforeprint", () => {
+  for (const detail of document.querySelectorAll("details:not([open])")) {
+    detail.open = true;
+    openedForPrint.push(detail);
+  }
+});
+addEventListener("afterprint", () => {
+  for (const detail of openedForPrint) detail.open = false;
+  openedForPrint = [];
 });

@@ -10,11 +10,16 @@
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="One question. Several answers. | OPOS GPU Link">
   <meta property="og:description" content="Compare local model answers on a Galaxy phone. Add an optional computer answer over USB-C.">
-  <meta property="og:image" content="/opos-gpu-link/assets/gpu-link-share.png">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
+  <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/site.js"></script>
 </head>
@@ -37,62 +42,47 @@
 <section class="hero split">
   <div class="hero-copy">
     <p class="kicker">One question · Many models</p>
-    <h1>Ask once. Read every answer side by side.</h1>
-    <p class="lede">Small models take turns on your phone. Pair a computer over USB-C to add an answer from its GPU model.</p>
+    <h1>Ask once. Read every answer on one page.</h1>
+    <p class="lede">Run a local model on your phone. Pair a computer over USB-C to add an answer from its model.</p>
     <div class="actions">
       <a class="action primary" href="getting-started.html">Get started</a>
       <a class="action" href="how-it-works.html">How it works</a>
     </div>
-    <p class="note source">Running several phone models requires the separate OPOS host app.</p>
+    <p class="note source">With the separate OPOS host app, several phone models can take turns.</p>
   </div>
   <figure class="scoreboard">
-    <div class="board" aria-hidden="true">
-      <p class="panel-label">Front Page <span>Example answers</span></p>
+    <div class="board">
+      <p class="panel-label">Front Page <span>Illustrated answers</span></p>
       <p class="board-title">Why can I see the Moon during the day?</p>
       <ol class="lanes">
-        <li class="lane frame settle-2">
+        <li class="lane frame">
           <span class="lane-id"><strong>Computer GPU · USB-C</strong><small>Nemotron 3.5 Bolt</small></span>
-          <span class="lane-state">
-            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
-            <span class="result"><span class="state done "><span aria-hidden="true">✓</span> Done</span></span>
-          </span>
+          <span class="state done"><span aria-hidden="true">✓</span> Done</span>
           <p>The Moon reflects sunlight. If it’s above your horizon, you can see it in daylight.</p>
         </li>
-        <li class="lane frame settle-4">
+        <li class="lane frame">
           <span class="lane-id"><strong>AceInstruct 1.5B</strong><small>Phone</small></span>
-          <span class="lane-state">
-            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
-            <span class="result"><span class="state done "><span aria-hidden="true">✓</span> Done</span></span>
-          </span>
+          <span class="state done"><span aria-hidden="true">✓</span> Done</span>
           <p>A bright Moon can stand out against the blue sky.</p>
         </li>
-        <li class="lane frame settle-6">
+        <li class="lane frame">
           <span class="lane-id"><strong>Nemotron Mini 4B</strong><small>Phone</small></span>
-          <span class="lane-state">
-            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
-            <span class="result"><span class="state done "><span aria-hidden="true">✓</span> Done</span></span>
-          </span>
+          <span class="state done"><span aria-hidden="true">✓</span> Done</span>
           <p>The Moon rises and sets at different times throughout its orbit.</p>
         </li>
-        <li class="lane frame settle-8">
+        <li class="lane frame">
           <span class="lane-id"><strong>Qwen3.5-2B</strong><small>Phone</small></span>
-          <span class="lane-state">
-            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
-            <span class="result"><span class="state done "><span aria-hidden="true">✓</span> Done</span></span>
-          </span>
+          <span class="state done"><span aria-hidden="true">✓</span> Done</span>
           <p>How much of the lit side we see depends on the Moon’s phase.</p>
         </li>
-        <li class="lane frame settle-12">
+        <li class="lane frame">
           <span class="lane-id"><strong>Granite 4.1 3B</strong><small>Phone</small></span>
-          <span class="lane-state">
-            <span class="state answering "><span aria-hidden="true">◐</span> Answering</span>
-            <span class="result"><span class="state stopped "><span aria-hidden="true">■</span> Stopped</span><span class="retry">Retry</span></span>
-          </span>
+          <span class="result"><span class="state stopped"><span aria-hidden="true">■</span> Stopped</span><span class="retry">Retry</span></span>
           <p>Like Earth, the Moon is lit by the Sun.</p>
         </li>
       </ol>
     </div>
-    <figcaption class="sr-only">Illustrated Front Page for the question “Why can I see the Moon during the day?” The computer’s GPU answers first. Three phone models finish in turn. A fourth stops partway with Retry available.</figcaption>
+    <figcaption class="sr-only">Illustrated results from a computer model and four phone models using the separate OPOS host app.</figcaption>
   </figure>
 </section>
 <section class="block">
@@ -108,9 +98,9 @@
   <div class="edition-grid devices">
     <article class="frame"><div class="device-mark flip" aria-hidden="true"></div><h3>Galaxy Z Flip6</h3><p>Passed two consecutive 10-step scripted rehearsals with phone models and the computer’s GPU model.</p></article>
     <article class="frame"><div class="device-mark fold" aria-hidden="true"></div><h3>Galaxy Z Fold 8</h3><p>Answered one real six-model question on its outer screen.</p></article>
-    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Any computer with a GPU</h3><p>Requires a compatible local model server. GPU acceleration depends on the server and hardware.</p></article>
+    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>Computer GPU verification covers MLX on Apple silicon only. GPU acceleration depends on the server and hardware.</p></article>
   </div>
-  <p class="note panel-label">Demo setup: M5 Pro MacBook</p>
+  <p class="note panel-label">Tested setup: M5 Pro MacBook</p>
   <p><a href="compatibility.html">See device verification and requirements</a></p>
 </section>
 <section class="block frame trust">
@@ -120,9 +110,9 @@
     <a href="security.html">Read security and privacy</a>
   </div>
   <ul>
-    <li><span class="state ready "><span aria-hidden="true">●</span> Ready</span> Offline-capable with models and runtimes installed</li>
-    <li><span class="state ready "><span aria-hidden="true">●</span> Ready</span> Prompts processed on the phone or paired computer</li>
-    <li><span class="state ready "><span aria-hidden="true">●</span> Ready</span> USB-C pairing with a code check</li>
+    <li><span class="state" aria-hidden="true">—</span> Designed for offline use with models and runtimes installed. Airplane-mode operation has no published verification.</li>
+    <li><span class="state" aria-hidden="true">—</span> Prompts processed on the phone or paired computer</li>
+    <li><span class="state" aria-hidden="true">—</span> USB-C pairing with a code check</li>
   </ul>
 </section>
 <aside class="block lane frame" aria-label="Notebook">
