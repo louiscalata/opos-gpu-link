@@ -10,6 +10,10 @@
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="Compatibility and verification | OPOS GPU Link">
   <meta property="og:description" content="Review physical device coverage, host tests and simulations for OPOS GPU Link.">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Illustration of a Galaxy phone connected to a MacBook over USB-C. One question, several answers.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -20,9 +24,10 @@
       <a class="brand" href="index.html">OPOS GPU Link</a>
       <nav aria-label="Primary">
         <a href="how-it-works.html">How it works</a>
-        <a href="use-cases.html">Use cases</a>
         <a href="getting-started.html">Getting started</a>
-        <a href="compatibility.html" aria-current="page">Compatibility and verification</a>
+        <a href="compatibility.html" aria-current="page">Compatibility</a>
+        <a href="security.html">Security</a>
+        <a href="faq.html">FAQ</a>
       </nav>
     </div>
   </header>
@@ -32,22 +37,22 @@
 <section>
   <h2>Physical devices</h2>
   <dl class="facts">
-    <div><dt>Galaxy Z Flip6</dt><dd>Passed two consecutive 10-step scripted rehearsals in the full linked configuration.</dd></div>
+    <div><dt>Galaxy Z Flip6</dt><dd>Passed two consecutive 10-step scripted rehearsals with phone models and the MacBook lane.</dd></div>
     <div><dt>Galaxy Z Fold 8</dt><dd>Answered one real six-model question on its outer screen.</dd></div>
     <div><dt>Other combinations</dt><dd>Physical verification is unrecorded here for other phone models, other Fold 8 screens and other GPU backends.</dd></div>
   </dl>
-  <p>Build-linked records for these runs are unavailable on this page. The source checkout contains the test procedures. Airplane-mode operation has no published verification.</p>
-  <p class="source">Physical test procedure (<code>HANDS-ON-RUNSHEET.md</code>) · Two-phone procedure (<code>docs/TWO-PHONE-DEMO.md</code>)</p>
+  <p>Per-commit test logs for these runs are unavailable here. The source checkout contains the test procedures. Airplane-mode operation has no published verification.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/HANDS-ON-RUNSHEET.md">Physical test procedure</a> · Two-phone procedure (in the source checkout)</p>
 </section>
 <section>
   <h2>Host tests</h2>
   <p>The repository documents Android host tests, companion tests and phone-service tests. Use the contribution guide for the test commands and their requirements.</p>
-  <p class="source">Host test instructions (<code>CONTRIBUTING.md</code>) · CI suite configuration (<code>.github/workflows/ci.yml</code>)</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/CONTRIBUTING.md">Host test instructions</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/.github/workflows/ci.yml">CI suite configuration</a></p>
 </section>
 <section>
   <h2>Simulations</h2>
-  <p>The companion test suite exercises multi-phone coordination with simulated phones. See the tests for queueing and coordination cases.</p>
-  <p class="source">Simulated multi-phone tests (<code>companion/test_gpu_link_multi.py</code>)</p>
+  <p>The two-phone procedure describes the supported setup. The published coordination evidence here comes from companion tests with simulated phones, covering queueing and coordination.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/test_gpu_link_multi.py">Simulated multi-phone tests</a></p>
 </section>
 <p class="next"><a href="getting-started.html">Check setup requirements</a></p>
 </div>
@@ -56,6 +61,8 @@
     <div class="wrap">
       <a class="brand" href="index.html">Docs index</a>
       <nav aria-label="Footer">
+        <a href="use-cases.html">Use cases</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
         <a href="changelog.html">Changelog</a>
         <a href="accessibility.html">Accessibility and typography</a>
         <a href="security.html">Security and privacy</a>

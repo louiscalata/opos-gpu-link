@@ -10,6 +10,10 @@
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="How it works | OPOS GPU Link">
   <meta property="og:description" content="Follow a question through the phone queue, MacBook lane, answer scoreboard and Notes.">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Illustration of a Galaxy phone connected to a MacBook over USB-C. One question, several answers.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -20,20 +24,21 @@
       <a class="brand" href="index.html">OPOS GPU Link</a>
       <nav aria-label="Primary">
         <a href="how-it-works.html" aria-current="page">How it works</a>
-        <a href="use-cases.html">Use cases</a>
         <a href="getting-started.html">Getting started</a>
-        <a href="compatibility.html">Compatibility and verification</a>
+        <a href="compatibility.html">Compatibility</a>
+        <a href="security.html">Security</a>
+        <a href="faq.html">FAQ</a>
       </nav>
     </div>
   </header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro"><h1>How it works</h1><p class="lede">Follow one question from Ask through the scoreboard and into Notes.</p></header>
+<header class="intro"><h1>How it works</h1><p class="lede">Follow one question from Ask through the scoreboard and into Notes.</p><p>The only tagged release, <code>v0.1.0-demo</code>, is an older debug-signed prerelease that predates the behavior described here. See the <a href="getting-started.html">source setup</a>.</p></header>
 <section class="split">
   <div>
     <h2>Ask once</h2>
     <p>In the full configuration, the phone sends the question to several ready models. Small phone models run one at a time. NVIDIA Nemotron 3.5 Bolt runs through MLX on the MacBook GPU and streams its answer back over USB-C.</p>
-    <p>The public stand-alone service returns one phone answer when connected to a phone model server. The full phone pool uses the separate OPOS host app and local models. <a href="getting-started.html">See source setup</a>.</p>
-    <p class="source">Model configuration (<code>README.md</code>) · Phone queue (<code>phone-service/src/opos/decode_gate.py</code>) · MLX setup (<code>companion/SETUP.md</code>)</p>
+    <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired MacBook can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository. <a href="getting-started.html">See source setup</a>.</p>
+    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/README.md">Model configuration</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/phone-service/src/opos/decode_gate.py">Phone queue</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md">MLX setup</a></p>
   </div>
   <figure class="topology">
   <svg viewBox="0 0 360 127" aria-hidden="true" focusable="false">
@@ -54,9 +59,9 @@
 </section>
 <section class="block prose">
   <h2>Read the scoreboard</h2>
-  <p>Each framed row shows its model and status. A row can be queued, answering, done, in error or paused. Fastest uses measured elapsed time. Longest uses word count.</p>
-  <p>If the cable disconnects, the MacBook answer pauses after the link times out and keeps the text already shown. Phone answers can continue. Reconnecting while the companion and paused turn are still available can resume the MacBook lane.</p>
-  <p class="source">Scoreboard calculations (<code>android/app/src/main/java/os/opos/launcher/NewspaperSummary.java</code>) · Disconnect and recovery behavior (<code>companion/SETUP.md</code>)</p>
+  <p>Each framed row shows its model and status. A row can be queued, answering, done, in error or paused. Fastest compares measured times from sending the question to completion, excluding measured interruptions. Only completed answers with a recorded time qualify. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending. You can retry an error row.</p>
+  <p>If the cable disconnects, the MacBook answer pauses after the link times out and keeps the text already shown. Phone answers can continue. A paused row can be empty if it received no text. Reconnect while the companion and paused turn are still available to let the MacBook generate a continuation from any retained text.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/android/app/src/main/java/os/opos/launcher/NewspaperSummary.java">Scoreboard calculations</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md">Disconnect and recovery behavior</a></p>
 </section>
 <section class="block">
   <h2>Choose a layout</h2>
@@ -65,54 +70,49 @@
 <figure>
   <div class="board">
     <p class="panel-label">FRONT PAGE</p>
-    <p>Why does a GPU suit image processing?</p>
-    <div class="answer"><p><strong>Nemotron 3.5 Bolt · MacBook</strong></p><p>A GPU can apply the same operation to many pixels in parallel.</p></div>
+    <p class="board-title">Why does a GPU suit image processing?</p>
+    <div class="answer"><p><strong>Nemotron 3.5 Bolt · MacBook</strong></p><p>Many image filters perform the same calculation for each output pixel. A GPU can work on many of those pixels at once, so a blur or color adjustment can be split across many workers.</p></div>
     <ul class="lanes">
-      <li class="lane"><span><strong>Nemotron 3.5 Bolt</strong><small>MacBook · MLX</small></span><span class="state done">Done · Longest</span></li>
-      <li class="lane"><span><strong>Phone model A</strong><small>On-device</small></span><span class="state done">Done · Fastest</span></li>
-      <li class="lane"><span><strong>Phone model B</strong><small>On-device</small></span><span class="state">Answering</span></li>
-      <li class="lane"><span><strong>Phone model C</strong><small>On-device</small></span><span class="state">Queued</span></li>
+      <li class="lane"><span><strong>Nemotron 3.5 Bolt</strong><small>Many pixels can be processed in parallel.</small></span><span class="state">Done · Longest answer so far</span></li>
+      <li class="lane"><span><strong>Phone model A</strong><small>Each pixel can use the same calculation.</small></span><span class="state">Done · Fastest so far</span></li>
+      <li class="lane"><strong>Phone model B</strong><span class="state">Answering</span></li>
     </ul>
   </div>
-  <figcaption>Read the lead excerpt before scanning the answer rows.</figcaption>
+  <figcaption>A lead excerpt and previews in the answer rows.</figcaption>
 </figure>
 <figure>
   <div class="board">
     <p class="panel-label">BUS</p>
-    <p>Why does a GPU suit image processing?</p>
     <ul class="lanes">
-      <li class="lane"><span><strong>Nemotron 3.5 Bolt</strong><small>MacBook · MLX</small></span><span class="state done">Done · Longest</span></li>
-      <li class="lane"><span><strong>Phone model A</strong><small>On-device</small></span><span class="state done">Done · Fastest</span></li>
-      <li class="lane"><span><strong>Phone model B</strong><small>On-device</small></span><span class="state">Answering</span></li>
-      <li class="lane"><span><strong>Phone model C</strong><small>On-device</small></span><span class="state">Queued</span></li>
+      <li class="lane"><strong>Nemotron 3.5 Bolt</strong><span class="state">Done</span></li>
+      <li class="lane"><strong>Phone model A</strong><span class="state">Done</span></li>
+      <li class="lane"><strong>Phone model B</strong><span class="state">Answering</span></li>
     </ul>
   </div>
-  <figcaption>Scan compact rows to see where answers are running and how far along they are.</figcaption>
+  <figcaption>Compact rows for checking model status at a glance.</figcaption>
 </figure>
 <figure>
   <div class="board">
     <p class="panel-label">MIXED</p>
-    <p>Why does a GPU suit image processing?</p>
     <div class="answer"><p><strong>Nemotron 3.5 Bolt · MacBook</strong></p><p>A GPU can apply the same operation to many pixels in parallel.</p></div>
     <ul class="lanes">
-      <li class="lane"><span><strong>Nemotron 3.5 Bolt</strong><small>MacBook · MLX</small></span><span class="state done">Done · Longest</span></li>
-      <li class="lane"><span><strong>Phone model A</strong><small>On-device</small></span><span class="state done">Done · Fastest</span></li>
-      <li class="lane"><span><strong>Phone model B</strong><small>On-device</small></span><span class="state">Answering</span></li>
-      <li class="lane"><span><strong>Phone model C</strong><small>On-device</small></span><span class="state">Queued</span></li>
+      <li class="lane"><strong>Nemotron 3.5 Bolt</strong><span class="state">Done</span></li>
+      <li class="lane"><strong>Phone model A</strong><span class="state">Done</span></li>
+      <li class="lane"><strong>Phone model B</strong><span class="state">Answering</span></li>
     </ul>
   </div>
-  <figcaption>Read a featured answer with compact status rows underneath.</figcaption>
+  <figcaption>One featured answer above a compact status list.</figcaption>
 </figure>
   </div>
 </section>
 <section class="block split">
   <div>
     <h2>Open, save and rewrite</h2>
-    <p>Open a row to read the full answer. Save it to Notes, then use Rewrite on the saved note and review the result. Use Tidy to clean up the note or Shorten to make it more concise.</p>
-    <p class="source">Notes and Rewrite guide (<code>README.md</code>)</p>
+    <p>Open a row to read the full answer. Save a copy in the app’s Notes, then use Rewrite with a local on-device model and review the result. Use Tidy to clean up the note or Shorten to make it more concise.</p>
+    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/README.md">Notes and Rewrite guide</a></p>
     <h2>Pair two phones</h2>
-    <p>Each phone pairs separately. The MacBook companion gives each phone its own link and shares access to the model backend. Companion tests exercise coordination with simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
-    <p class="source">Multi-phone companion setup (<code>companion/README.md</code>)</p>
+    <p>Each phone pairs separately. The MacBook companion gives each phone its own link and shares access to the model backend. The diagram shows the supported pairing design. Published coordination tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
+    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/README.md">Multi-phone companion setup</a></p>
   </div>
   <figure class="topology">
   <svg viewBox="0 0 360 208" aria-hidden="true" focusable="false">
@@ -139,6 +139,8 @@
     <div class="wrap">
       <a class="brand" href="index.html">Docs index</a>
       <nav aria-label="Footer">
+        <a href="use-cases.html">Use cases</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">Source on GitHub</a>
         <a href="changelog.html">Changelog</a>
         <a href="accessibility.html">Accessibility and typography</a>
         <a href="security.html">Security and privacy</a>
