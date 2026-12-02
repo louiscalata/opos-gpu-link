@@ -666,7 +666,8 @@ class LinkService:
             self._history.clear()
             self._epoch = self._rand(16)
             self._nonces.clear()
-            self._buckets.pop("text", None)
+            for bucket in ("text", *(f"text:{pane}" for pane in answers_api.PC_PANES)):
+                self._buckets.pop(bucket, None)
             self._poll += 1
             # SEC-01: only now, with the pairing cleared, make the forgotten computer's copy of C
             # useless. A failure is logged; the phone is unpaired and the next Allow retries.
@@ -927,11 +928,11 @@ class LinkService:
         return Reply(200, (), body, sent=lambda: delivered(True), failed=lambda: delivered(False))
 
     def _text(self, lease: bytes, body: bytes) -> Reply:
-        if not self._token("text", 4):
-            return _error(429, "rate")
-        post = proto.parse_text(body)
         pane = next((pane for pane in ("gpu", *self._extra_leases)
                      if (self._get_lease(pane) or {}).get("id") == lease), None)
+        if not self._token(f"text:{pane}" if pane is not None else "text", 4):
+            return _error(429, "rate")
+        post = proto.parse_text(body)
         live = self._get_lease(pane) if pane is not None else None
         if live is not None and live["failed"]:
             live = None

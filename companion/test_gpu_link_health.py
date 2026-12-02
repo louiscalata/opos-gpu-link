@@ -109,6 +109,23 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(original.killed, 0)
         self.assertEqual(self.health_calls, [])
 
+    def test_restarted_model_gets_full_startup_grace_after_spawn(self):
+        server = self.spawn()
+        self.watchdog.startup_grace = 5
+
+        def slow_spawn(command, **options):
+            self.clock.advance(4)
+            return self.factory(command, **options)
+
+        self.watchdog.process_factory = slow_spawn
+        self.assertEqual(self.restart_crash(server)[-1]["status"], "restarted")
+        self.clock.advance(4)
+        self.watchdog.tick()
+        self.assertEqual(self.health_calls, [])
+        self.clock.advance(1)
+        self.watchdog.tick()
+        self.assertEqual(self.health_calls, [PORT])
+
     def test_two_health_misses_do_not_restart(self):
         self.spawn()
         self.healthy = False

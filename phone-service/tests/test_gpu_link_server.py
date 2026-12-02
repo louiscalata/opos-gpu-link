@@ -1068,6 +1068,19 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual(self.answers.get(lead["id"])["state"], "waiting")
         self.assertIsNone(self.link.snapshot()["storage"])
 
+    def test_text_rate_limit_is_independent_for_each_lane(self):
+        self.enrolled()
+        model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        self.answers.ask("gpu", "lead question")
+        self.answers.ask("g1", "lane question")
+        lead = self.pc.data(self.pc.work())["lease"]
+        extra = self.pc.data(self.pc.lane_work("g1"))["lease"]
+        for offset in range(4):
+            self.assertEqual(self.pc.text(lead, offset, "x").status, 200)
+        self.assertEqual(self.pc.text(lead, 4, "x").status, 429)
+        self.assertEqual(self.pc.text(extra, 0, "y").status, 200)
+
     def test_removed_lane_does_not_resume_its_answer_on_a_different_model(self):
         self.enrolled()
         model = {"id": "vendor/original", "label": "Model", "maker": "Maker", "gpu": None}

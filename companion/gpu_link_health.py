@@ -553,7 +553,7 @@ class Watchdog:
             if server.target is not None:
                 server.target.process = process
             server.misses, server.next_restart = 0, None
-            server.ready_after = now + self.startup_grace
+            server.ready_after = self.clock() + self.startup_grace
             events.append(self._event(server, 'restarted'))
         return events
 
