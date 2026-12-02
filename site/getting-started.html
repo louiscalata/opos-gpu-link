@@ -10,10 +10,10 @@
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="Getting started | OPOS GPU Link">
   <meta property="og:description" content="Build the Android app and prepare the phone service, local models and optional MacBook link.">
-  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/social.png">
+  <meta property="og:image" content="/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Illustration of a Galaxy phone connected to a MacBook over USB-C. One question, several answers.">
+  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and MacBook labels and framed answer rows.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -51,8 +51,8 @@
 </section>
 <section>
   <h2>Get the source</h2>
-  <p>On your build computer, clone the <a href="https://github.com/louiscalata/opos-gpu-link">public repository</a> and enter the checkout.</p>
-<pre><code>git clone https://github.com/louiscalata/opos-gpu-link.git
+  <p>On your build computer, copy the clone URL from the <a href="https://github.com/louiscalata/opos-gpu-link">public repository</a> and set <code>GPU_LINK_REPO_URL</code> to that URL. Then clone it and enter the checkout.</p>
+<pre><code>git clone "$GPU_LINK_REPO_URL"
 cd opos-gpu-link</code></pre>
 </section>
 <section>
@@ -68,6 +68,7 @@ cd opos-gpu-link</code></pre>
   --phone-model "$PHONE_MODEL_NAME"</code></pre>
     <p>Open Ask, send a question, and check that you can open the completed phone answer.</p>
     <p>Ask uses the phone model endpoint you configure here. To use Rewrite, also make the phone model server available at the endpoint specified by <code>RewriteModel.ENDPOINT</code>.</p></li>
+    <li><strong>Optional startup after reboot.</strong> If you use Termux, the optional Termux:Boot add-on can start the phone services after a reboot. Install <a href="https://github.com/termux/termux-boot">Termux:Boot</a> from the same source as Termux and open it once. Add an executable script in <code>$HOME/.termux/boot/</code> that starts the local model server, waits for it to be ready, then starts the stand-alone service with the arguments above. Reboot and unlock the phone, then check for a phone answer in Ask.</li>
   </ol>
 </section>
 <section>
