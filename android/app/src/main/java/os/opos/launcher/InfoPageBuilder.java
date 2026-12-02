@@ -157,6 +157,7 @@ final class InfoPageBuilder {
             }
             if (section.credits) {
                 android.widget.Button licenses = new android.widget.Button(context);
+                licenses.setId(R.id.info_font_licenses_button);
                 licenses.setText(context.getString(R.string.info_font_licenses));
                 licenses.setMinHeight(dp(context, 48));
                 licenses.setAllCaps(false);

@@ -12,6 +12,10 @@ public class Paint {
 
     public static final int ANTI_ALIAS_FLAG = 1;
     public enum Style { STROKE, FILL }
+    public enum Cap { BUTT, ROUND, SQUARE }
+    private Cap cap = Cap.BUTT;
+    public Cap getStrokeCap() { return cap; }
+    public void setStrokeCap(Cap value) { cap = value; }
     private int color;
     private float strokeWidth;
     private float textSize;

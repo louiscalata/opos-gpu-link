@@ -10,4 +10,5 @@
     <item name="info_credits_card" type="id" />
     <item name="info_credits_detail" type="id" />
     <item name="info_credits_rule" type="id" />
+    <item name="info_font_licenses_button" type="id" />
 </resources>

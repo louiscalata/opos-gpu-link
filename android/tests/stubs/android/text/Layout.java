@@ -2,6 +2,7 @@ package android.text;
 public final class Layout {
     public enum Alignment { ALIGN_NORMAL }
     public static final int JUSTIFICATION_MODE_NONE = 0;
+    public static final int JUSTIFICATION_MODE_INTER_WORD = 1;
     public static float getDesiredWidth(CharSequence text, TextPaint paint) {
         return paint.getTextWidth(text.toString());
     }

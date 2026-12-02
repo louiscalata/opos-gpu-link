@@ -90,7 +90,31 @@ public final class FrameStatePolicyTest {
             check(canvas.textTop >= 2f && canvas.textY <= 48f - 2f);
             check(canvas.textSize > 0f && canvas.textSize <= 16f * scale);
         }
+        readerMarkPreservesPaint();
         System.out.println("FrameStatePolicyTest: OK");
+    }
+
+    private static void readerMarkPreservesPaint() {
+        android.graphics.Paint paint = new android.graphics.Paint(0);
+        android.graphics.PathEffect dash = new android.graphics.DashPathEffect(new float[]{6, 4}, 0);
+        paint.setStrokeWidth(3);
+        paint.setStrokeCap(android.graphics.Paint.Cap.SQUARE);
+        paint.setPathEffect(dash);
+        paint.setTextSize(12);
+
+        android.graphics.Canvas canvas = new android.graphics.Canvas();
+        FrameStateDrawable.drawMark(canvas, paint, "‖", 4, 8, 20);
+        eq(2, canvas.lineCount);
+        eq(null, canvas.lastLineEffect);
+        FrameStateDrawable.drawMark(canvas, paint, "?", 4, 8, 20);
+        eq("?", canvas.text);
+        near(4, canvas.textX);
+        near(28, canvas.textY);
+        near(20, canvas.textSize);
+        near(3, paint.getStrokeWidth());
+        near(12, paint.getTextSize());
+        eq(dash, paint.getPathEffect());
+        eq(android.graphics.Paint.Cap.SQUARE, paint.getStrokeCap());
     }
 
     private static FrameStatePolicy.Frame resolve(FrameStatePolicy.State state,
