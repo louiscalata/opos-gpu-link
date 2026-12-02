@@ -9962,6 +9962,9 @@ public final class MainActivity extends Activity {
         }
         if (view instanceof Button) {
             Button button = (Button) view;
+            // The scoreboard's row targets are transparent tap areas over rows it draws itself;
+            // an outline fill would paint over those rows (blank ledger after a font or theme change).
+            if (button.getParent() instanceof ScoreboardView) return;
             if (button == retry) {
                 styleErrorButton(retry, retry.getVisibility() == View.VISIBLE);
                 return;
