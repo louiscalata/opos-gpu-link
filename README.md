@@ -1,38 +1,80 @@
 # OPOS GPU Link
 
-**Local AI, right in your pocket, boosted by your PC or Mac.**
+Ask one question on a Galaxy foldable and compare answers from local models on the phone and a USB-C-connected MacBook.
 
-Ask on your Android phone. A model on your computer and models on your phone can answer the same question. Each answer gets its own card and appears as it is written. The computer link uses a USB-C cable.
+## Status
 
-## What you need
+| Status | What it covers |
+| --- | --- |
+| Available today from source with local models configured | On Galaxy Z Flip6 and Galaxy Z Fold 8, one question can go to several models. Small phone models run one at a time. The MacBook GPU runs NVIDIA Nemotron 3.5 Bolt through MLX. The scoreboard gives each answer a framed row in Front Page, Bus, or Mixed. Open the full answer, save it to Notes, or rewrite a saved note. Two phones can pair separately with one MacBook. |
+| In verification | A dyslexia-friendly reader mode and the Credits screen are implemented on a branch and undergoing verification. |
+| Being designed | Adding and removing models from Settings. |
 
-- An Android phone, a computer with a GPU, and a USB-C data cable.
-- For this checkout's interface, [build the phone app](CONTRIBUTING.md#build-the-apk) and install `android/app/build/outputs/apk/debug/app-debug.apk`. An APK on the [Releases page](https://github.com/louiscalata/opos-gpu-link/releases) may have a different interface. The phone-side service is described in [phone-service/README.md](phone-service/README.md).
-- [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on the computer, with USB debugging enabled on the phone.
-- A local model file and a local `llama-server` program on the computer before you start offline. See [computer setup](companion/SETUP.md). Offline startup cannot download missing files.
+The only published build is an older debug-signed pre-release. Build from source to use the current checkout. See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
+
+## How it works
+
+The phone sends the same question to the selected models. The MacBook can work while the phone processes its local queue. Rows show queued, answering, done, or error. Unplugging the cable pauses the MacBook row and keeps the text already shown. The scoreboard also marks Fastest and Longest.
+
+Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
+
+[Follow the question and answer flow](docs/how-it-works.md).
+
+## Requirements
+
+- Galaxy Z Flip6 or Galaxy Z Fold 8 for the setup described here. The APK requires Android 10 or later.
+- Apple silicon MacBook, USB-C data cable, and Android SDK Platform-Tools (`adb`).
+- Python 3.10 or later for the companion, plus a native arm64 Python environment with MLX LM and a local Nemotron 3.5 Bolt MLX model directory. See [MLX setup](companion/SETUP.md#mlx-on-apple-silicon).
+- A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) needs Python 3.11 or later and can serve one local phone model when connected to a local model server. The full phone lineup requires the full OPOS phone setup and its model files.
+- JDK 17, Android SDK platform and build tools, and a debug keystore to [build the APK](CONTRIBUTING.md#build-the-apk).
 
 ## Quick start
 
-1. Install the phone app and start the phone-side service on the phone. The APK needs that service running. If you use this repository's stand-alone service, copy `phone-service/` to the phone and follow [its guide](phone-service/README.md).
-2. Connect the phone to the computer with the USB-C cable. Unlock the phone and allow its USB debugging prompt.
-3. On the computer, start the companion from the checkout root. Replace the model path with a file already on your computer:
+1. Connect the phone with a USB-C data cable. Unlock it, enable USB debugging, and approve the prompt for your MacBook.
+2. [Build and install the debug APK](CONTRIBUTING.md#build-the-apk), then start the [phone-side service](phone-service/README.md#start-the-phone-service). To include a phone answer with the stand-alone service, start its local model server too.
+3. From the checkout root, set `MLX_PYTHON` to the Python executable in your MLX environment and `MLX_MODEL` to the local model directory. Start the companion.
 
    ```sh
-   python3 companion/gpu_link_autosetup.py --offline --strict-ports --own-server --no-extras --port 38400 --model-path /path/to/model.gguf
+   python3 companion/gpu_link_autosetup.py \
+     --backend mlx --mlx-python "$MLX_PYTHON" --mlx-model "$MLX_MODEL" \
+     --offline --own-server --no-extras
    ```
 
-4. Compare the six-digit code on the phone and computer. If the codes match, tap **Allow** on the phone. While no computer is paired, Allow works right away. The companion then gives the phone app its pairing key over USB. The phone remembers that computer for later plugs.
-5. Ask a question on the phone. Watch each ready model's answer appear on its own card.
+4. Compare the six-digit codes shown on the phone and MacBook. Tap **Allow** on the phone if they match. Ask a question once the MacBook model is ready.
 
-The companion starts its own local model server and skips other model apps. `--offline` prevents downloads, and `--no-extras` shows one computer answer card. The number 38400 is the first local connection number it tries for its server. `--model-path` names the file to prefer; if that file is missing, the companion may choose another local file. Check the model name it shows at startup. The [computer companion guide](companion/README.md) covers other systems and setups.
+For two phones, connect both and pass `--serial` once per phone when starting the companion. Compare codes and approve pairing on each phone separately. Keep device identifiers out of public reports.
 
-## Notes
+See [companion setup](companion/SETUP.md#start-the-companion) for other systems and [connection troubleshooting](companion/SETUP.md#unplugging-and-troubleshooting).
 
-Notes are organized into notebooks. Each notebook shows its notes newest first, with a timeline for jumping to a note. Choose **New note** to add one; open a note to edit it. On first launch, the earlier single-text Notes value moves verbatim into the default notebook, without loss. Notes Rewrite can **Tidy** or **Shorten** in **Prose** or **Structured** form. Review the preview and choose **Accept** to save it or **Discard** to keep the original. Rewrite uses the phone's own model server at `127.0.0.1:8080` and never touches Ask.
+## What you can do
+
+- Compare how models explain the same topic, then open the full answer you want to read.
+- Save a useful answer to a notebook and use **Tidy** or **Shorten**. Review the rewrite before accepting it.
+- Choose Front Page, Bus, or Mixed to change how you scan the scoreboard.
+
+## Accessibility
+
+Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. Reader mode is in verification.
+
+## USB debugging and privacy
+
+Approving USB debugging grants the trusted computer Android Debug Bridge access, which can include installing apps and running shell commands. GPU Link uses ADB to forward a connection over USB-C. Comparing pairing codes and choosing **Allow** is a separate step. The paired MacBook receives the questions sent to it and the answers it generates locally.
+
+Approve debugging on a computer you trust. Android's developer options let you revoke debugging authorizations. Other apps on the phone can access questions and answers through the local service, and first pairing has limits described in the [security policy](SECURITY.md#known-limits).
+
+## Docs and contributions
+
+The GitHub Pages docs site is planned. Pages is not enabled yet, so [browse the documentation in the repository](docs/) for now.
+
+See [Contributing](CONTRIBUTING.md) for builds, tests, issues, and pull requests. Report vulnerabilities privately using the [security reporting instructions](SECURITY.md).
+
+## Licenses
+
+Project source is [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party terms](THIRD_PARTY.md) for fonts and dependencies. Model weights are provisioned separately and have their own terms. Nemotron 3.5 Bolt is based on Gemma 4 E4B, so check both the NVIDIA model terms and the Gemma terms before redistributing weights.
 
 ## What you will see
 
-The front page shows a card for each model answer as it streams. The table lists the models for the full OPOS setup. The stand-alone phone service in this repo can show one phone answer from a local model server; the `m1`–`m4` cards need the full OPOS phone app and its local model files.
+The full OPOS setup can show these model rows. The stand-alone phone service supports one local phone model.
 
 | Card | Model | Maker | Role |
 | --- | --- | --- | --- |
@@ -43,36 +85,9 @@ The front page shows a card for each model answer as it streams. The table lists
 | Phone `m3` | LFM2 1.2B (baseline) | Liquid AI | Baseline (comparison) |
 | Phone `m4` | Granite 4.1 3B | IBM | Phone model |
 
-Nemotron 3.5 Bolt is post-trained by NVIDIA from Google's Gemma 4 E4B, so Gemma's terms also apply. On a MacBook, Bolt runs on Apple's GPU through Metal, not on an NVIDIA GPU.
-
-The model files for Qwen3.5-2B and Granite 4.1 3B are not listed in this repository. Their file sizes and hashes have not been recorded here.
-
-## Stop and unplug
-
-If you unplug the cable, the computer answer pauses and keeps the text already shown. Phone answers can continue. Replug while the companion is still running to reconnect and continue the computer answer; the rest of the answer may differ from an uninterrupted run. Press Ctrl-C in the companion terminal to stop the run and remove its USB link. Pairing stays saved until you choose to forget it.
-
-## Troubleshooting
-
-- **Phone not found:** use a data cable, unlock the phone, and allow its USB debugging prompt. See [computer setup](companion/SETUP.md) if more than one phone is connected.
-- **Codes differ:** do not tap Allow. Check that you are comparing the same phone and computer, then start pairing again.
-- **Model will not start:** check that the local model file and server program are present. Offline mode will not download them. See [computer setup](companion/SETUP.md).
-- **App stays on Home after an update:** After replacing the app on a Samsung phone, the first start can leave the Home screen showing. Unlock the phone and open OPOS GPU Link from its icon. Check that the app is on screen even if the start command finished.
-- **Answer stays paused after replug:** leave the companion running and check the cable and USB debugging approval. See [unplugging and troubleshooting](companion/SETUP.md#unplugging-and-troubleshooting).
-
-## Privacy
-
-Your phone and other apps on it can read questions and answers; a paired computer can read the questions sent to it and their answers. The computer model runs locally. With the offline quick start above, the companion does not download files or send your questions to a cloud service. The phone app talks to its own local service; the companion reaches the phone service through a USB-C `adb` forward. Requests after pairing are signed.
-
-Once a computer is paired, Allow, Not now, Reopen and Forget on the phone require a valid proof made with the control key by default. The paired computer's companion gives the key to the OPOS app over USB, and the app signs each of these taps with it. Forget makes a new key, so a forgotten computer's copy no longer works. `OPOS_GPU_LINK_APP_CONTROL=off` turns off the proof check.
-
-Two things are not protected, by design:
-
-- The app only gets that key from a paired computer, so while no computer is paired, Allow, Not now and Reopen work without it. In that state any app on the phone can enrol and approve its own computer, which then receives the questions sent to it and their answers, and your own computer cannot pair until the recovery in [pairing controls](phone-service/README.md#pairing-controls). `OPOS_GPU_LINK_FIRST_PAIR=0` makes the first pairing need the key too; the same guide explains the temporary override needed to pair in strict mode.
-- Any app on the phone can fetch the page token the OPOS app uses, and with it read questions and answers, ask, stop and retry.
-
 ## Recorded model files
 
-File sizes were measured on an M5 Pro MacBook Pro on 27 Nov 2026 (America/Los_Angeles). Recorded hashes were computed with `shasum -a 256`. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
+This inventory covers previously recorded GGUF files. The MLX quick start uses a separate model directory. Recorded hashes were computed with `shasum -a 256`. Qwen3.5-2B and Granite 4.1 3B have no recorded size or SHA-256 here.
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
@@ -88,24 +103,3 @@ Only the Gemma file's size was recorded in that inventory.
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
 | MacBook, comparison only | [Gemma 4 26B (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | Not recorded | Apache-2.0 |
-
-## Supported platforms
-
-| | |
-| --- | --- |
-| Phone | Android 10+ (tested on a Galaxy Z Flip 6, inner and cover screens) |
-| macOS | Apple silicon (Metal), Intel with a Vulkan GPU |
-| Windows | x86_64, NVIDIA (CUDA) or AMD/Intel (Vulkan) |
-| Linux | x86_64, NVIDIA (CUDA) or Vulkan |
-
-## Status
-
-- The APK is a debug build signed with a throwaway key. It is not on Google Play.
-- The phone side runs on its own with `phone-service/run_link.py`, including the `/api/ai` endpoint the app reads. To give a phone answer, it needs a local model server on the phone, such as `llama-server`. Without one, questions go to the computer.
-- Hands-on checks for a live Galaxy Z Flip 6 and MacBook (screens, Stop, cable pull, copy, soak, inner and cover screen recordings, pairing screenshots) are in [HANDS-ON-RUNSHEET.md](HANDS-ON-RUNSHEET.md).
-
-OPOS GPU Link is part of Old Phone OS.
-
-## License
-
-Apache-2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY.md](THIRD_PARTY.md). To report a vulnerability, see [SECURITY.md](SECURITY.md). To open an issue or a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md).

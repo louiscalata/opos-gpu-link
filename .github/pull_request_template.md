@@ -1,20 +1,23 @@
-<!-- Keep it short: a reviewer should get the point in a few seconds. Write for a person, in plain sentences. Do not paste secrets, keys, or private host-app code. -->
+<!-- Keep the change focused. Remove credentials, pairing codes, device
+     identifiers, host details, local paths, and personal data from public
+     comments, screenshots, and logs. -->
 
 ## What?
-<!-- The change in two or three sentences. Link an issue only after explaining it. -->
+<!-- Summarize the change and link any related issue. -->
 
 ## Why?
-<!-- What this helps people do, and why it matters. -->
+<!-- Describe the problem the change addresses. -->
 
 ## How?
-<!-- Notable design decisions or tools. Don't restate the diff. -->
+<!-- Explain implementation decisions that help a reviewer understand the change. -->
 
 ## Testing
-<!-- Tests added in this PR, the commands you ran and their result lines.
-     Edge cases you did not test, how likely they are, and the risk. -->
+<!-- List the checks you ran and their results. Include TalkBack and 1.5×
+     font-scale checks for UI changes. -->
 
 ## Screenshots
-<!-- UI changes: before and after. No UI change: write "No visual change." -->
+<!-- For UI changes, use design mocks or redacted before and after screenshots.
+     For changes with no UI, write "No visual change." -->
 
 ## Anything else?
-<!-- Remaining work or other approaches you considered. -->
+<!-- List outstanding device checks as steps a reviewer with the phone can run. -->
