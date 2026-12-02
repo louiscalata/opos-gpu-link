@@ -2050,7 +2050,7 @@ class Companion:
 
         def refresh_advertisement():
             nonlocal refresh_pending
-            if stop.is_set() or self.generation != generation or pc.epoch is None:
+            if not advertised.is_set() or stop.is_set() or self.generation != generation or pc.epoch is None:
                 return
             with revision_lock:
                 if not refresh_pending:
@@ -2149,7 +2149,7 @@ class Companion:
                     if self.generation == generation and not stop.is_set():
                         self.lane_workers = tuple(lane_threads)  # published whole, never half-built
                 lead = AnswerWorker(pc, source, rate=1 if enabled else 4, emit=emit, show_text=False,
-                                    give_up_after=30, server_ready=main_ready)
+                                    give_up_after=30, server_ready=main_ready, gate_idle_work=runtime is not None)
                 lead.before_step = refresh_advertisement
                 lead.run(stop)
             except (OSError, ToolError, ValueError, http.client.HTTPException):
@@ -2753,6 +2753,10 @@ class Companion:
                 self.presence_probe_failed = True
             else:
                 self._stop_worker()
+                if self.online:
+                    self.online = False
+                    self.session_pc = None
+                    self.presence_probe_failed = False
                 if not connecting and self.session_pc is None:
                     self.bridge.remove_own_forward()
                 # e.g. the lead server stays down after the watchdog gave up. Its error names the

@@ -758,7 +758,7 @@ class AnswerWorker:
 
     def __init__(
         self, pc, source, rate=4, emit=print, show_text=False, clock=time.monotonic, give_up_after=300,
-        server_ready=None,
+        server_ready=None, gate_idle_work=False,
     ):
         if not math.isfinite(rate) or not 0 < rate <= 4:
             raise ToolError("rate must be greater than zero and at most 4")
@@ -775,6 +775,7 @@ class AnswerWorker:
         self.started = clock()
         self.stop_event = None
         self.server_ready = server_ready
+        self.gate_idle_work, self.idle_ready = gate_idle_work, False
         self.before_step = None
         self.last_status_message = None
         self.holding_since, self.next_ready_check = None, 0
@@ -857,7 +858,11 @@ class AnswerWorker:
             if tokens is not None:
                 tps = min(100000, round(tokens / max(0.001, self.clock() - self.started), 3))
         warming = self.source is not None and getattr(self.source, "warming", False)
-        state = "loading" if warming or self.job is None and self.holding_since is not None else None
+        if self.job is None and self.gate_idle_work:
+            self.idle_ready = self.holding_since is None and self._server_available()
+        state = "loading" if warming or self.job is None and (
+            self.holding_since is not None or self.gate_idle_work and not self.idle_ready
+        ) else None
         status, value = self._send_status(self.job["lease"] if self.job else None, tokens, tps, state=state)
         if status == 404 and self.job and value.get("error") == "lease":
             self.recovery = None
@@ -878,14 +883,17 @@ class AnswerWorker:
             elif self.job:
                 message = "Status busy"
             else:
-                try:
-                    available = self.server_ready is None or bool(self.server_ready())
-                except Exception:
-                    available = False
+                available = self.idle_ready if self.gate_idle_work else self._server_available()
                 message = "Status ready" if available else "Status unavailable"
             if message != self.last_status_message:
                 self.emit(message)
                 self.last_status_message = message
+
+    def _server_available(self):
+        try:
+            return self.server_ready is None or bool(self.server_ready())
+        except Exception:
+            return False
 
     def _hold_for_recovery(self):
         """Give the lease back without an error so the phone pauses the answer and keeps its text."""
@@ -914,9 +922,7 @@ class AnswerWorker:
         ready = held >= RECOVERY_MAX_HOLD
         if not ready:
             try:
-                ready = self.server_ready is None or bool(self.server_ready())
-            except Exception:
-                ready = False
+                ready = self._server_available()
             finally:
                 # Counted from the end of the probe: a hung server makes the probe itself slow.
                 self.next_ready_check = self.clock() + 1
@@ -1024,8 +1030,9 @@ class AnswerWorker:
             if self.clock() >= self.next_status:
                 self._status()
             if self.job is None and self.clock() >= self.next_poll and self._recovered():
-                self._check_stop()
-                self._work()
+                if not self.gate_idle_work or self.idle_ready:
+                    self._check_stop()
+                    self._work()
             if self.job is not None and self.clock() >= self.next_post:
                 self._check_stop()
                 self._post()

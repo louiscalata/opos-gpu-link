@@ -18,6 +18,7 @@ import threading
 import time
 from types import ModuleType
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -235,6 +236,38 @@ class SnapshotTests(Base):
 
 
 class ActionTests(Base):
+    def test_advertisement_waits_for_ask_on_the_old_pane(self):
+        self.enrolled()
+        model = {"id": "vendor/original", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        api = self.api()
+        saving, release, replacing = threading.Event(), threading.Event(), threading.Event()
+        store_ask = self.answers.ask
+
+        def delayed_ask(*args, **kwargs):
+            saving.set()
+            self.assertTrue(release.wait(5))
+            return store_ask(*args, **kwargs)
+
+        def replace():
+            replacing.set()
+            return self.pc.advertise([dict(model, id="vendor/replacement")])
+
+        with mock.patch.object(self.answers, "ask", side_effect=delayed_ask), ThreadPoolExecutor(2) as pool:
+            ask = pool.submit(api.post, {"action": "ask", "panes": ["g1"], "question": "question"})
+            try:
+                self.assertTrue(saving.wait(5))
+                change = pool.submit(replace)
+                self.assertTrue(replacing.wait(5))
+                with self.assertRaises(TimeoutError):
+                    change.result(timeout=0.2)
+            finally:
+                release.set()
+            self.assertEqual(ask.result(timeout=5)[0], 200)
+            self.assertEqual(change.result(timeout=5).status, 200)
+        self.assertEqual(self.answers.latest("g1")["error"], "model")
+        self.assertEqual(self.pc.lane_work("g1").status, 204)
+
     def test_identified_ask_refuses_partial_selection_but_legacy_still_uses_available_pane(self):
         api = self.api()
         self.enrolled()

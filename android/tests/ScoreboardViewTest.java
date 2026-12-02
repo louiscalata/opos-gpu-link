@@ -56,6 +56,15 @@ public final class ScoreboardViewTest {
         ledger.onDraw(new Canvas());
         if (!frames.equals(List.of(ScoreboardLedger.State.WORKING))) throw new AssertionError(frames);
 
+        View removedRow = ledger.getChildAt(1);
+        List<String> clicks = new ArrayList<>();
+        ledger.setRowClickListener(clicks::add);
+        show(ledger);
+        removedRow.performClick();
+        show(ledger, phone);
+        removedRow.performClick();
+        ledger.getChildAt(1).performClick();
+        if (!clicks.equals(List.of("phone"))) throw new AssertionError(clicks);
         show(ledger);
         ledger.onLayout(true, 0, 0, 360, 100);
         ledger.onDraw(new Canvas());

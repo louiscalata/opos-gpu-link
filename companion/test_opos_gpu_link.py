@@ -1439,6 +1439,7 @@ assert callable(worker.gpu_link_salad.default_judge)
                                          forward_present=lambda: True,
                                          remove_own_forward=Mock())
             app.online = True
+            app.session_pc = object()
             app._start_worker(None)
             original_stop = app.worker_stop
             with patch.object(link, "model_server_listening", return_value=True):
@@ -1449,6 +1450,9 @@ assert callable(worker.gpu_link_salad.default_judge)
                 self.assertFalse(original_stop.is_set())
                 app.tick()
                 self.assertTrue(original_stop.is_set())
+                self.assertFalse(app.online)
+                self.assertIsNone(app.session_pc)
+                app.bridge.remove_own_forward.assert_called_once()
 
     def test_managed_lead_restart_does_not_stop_healthy_lane_workers(self):
         with tempfile.TemporaryDirectory() as directory:

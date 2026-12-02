@@ -1133,6 +1133,15 @@ class ReplayedFallbackAdvertisement(unittest.TestCase):
         self.assertEqual(sent, [1])
         self.assertFalse(stopped)
 
+    def test_live_fallback_does_not_retry_a_declined_advertisement(self):
+        rt = runtime()
+
+        def fallback(_app):
+            rt.revision = 1
+            rt._notify({"lane": LEAD, "status": "fallback", "revision": 1})
+
+        self.assertEqual(self.run_session(rt, accepted=False, during=fallback), ([0], False))
+
     def test_live_fallback_after_the_first_advertisement_still_refreshes(self):
         rt = runtime()
 

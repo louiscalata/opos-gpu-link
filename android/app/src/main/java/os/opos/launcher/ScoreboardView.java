@@ -94,12 +94,18 @@ final class ScoreboardView extends ViewGroup {
     void setRows(ScoreboardLedger.DisplayRows rows) {
         ScoreboardLedger.DisplayRows previous = displayRows;
         displayRows = rows;
-        while (getChildCount() > 2 * rows.rows.size()) removeViewAt(getChildCount() - 1);
+        while (getChildCount() > 2 * rows.rows.size()) {
+            int last = getChildCount() - 1;
+            getChildAt(last).cancelPendingInputEvents();
+            removeViewAt(last);
+        }
         while (getChildCount() < 2 * rows.rows.size()) {
             int index = getChildCount() / 2;
             addRetryTarget(index, rows.jumpTarget(index));
             addTarget(getChildCount()).setOnClickListener(view -> {
-                if (rowClickListener != null) rowClickListener.onRowClick(displayRows.jumpTarget(index));
+                if (rowClickListener != null && index < displayRows.rows.size() && rowTarget(index) == view) {
+                    rowClickListener.onRowClick(displayRows.jumpTarget(index));
+                }
             });
         }
         for (int i = 0; i < rows.rows.size(); i++) {

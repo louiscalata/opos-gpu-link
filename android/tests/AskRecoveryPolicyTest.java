@@ -6,6 +6,13 @@ import java.util.Map;
 
 public final class AskRecoveryPolicyTest {
     public static void main(String[] args) {
+        if (AskRecoveryPolicy.retrySibling("first", "same", 10, "second", "same", 10)
+                || !AskRecoveryPolicy.retrySibling("first", "same", 10, "first", "same", 12)
+                || !AskRecoveryPolicy.retrySibling("", "same", 10, "", "same", 11)
+                || AskRecoveryPolicy.retrySibling("", "same", 10, "", "same", 40)
+                || AskRecoveryPolicy.retrySibling("", "same", 10, "first", "same", 10)) {
+            throw new AssertionError("Retry adopted a row from another Ask");
+        }
         idlessStartupAndExpiry();
         acceptedAfterTimeout();
         oldIdSameQuestionIsNotAnAcknowledgement();

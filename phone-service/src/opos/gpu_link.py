@@ -614,6 +614,10 @@ class LinkService:
         else:
             self._extra_leases[pane] = lease
 
+    def model_admission(self):
+        """Keep pane identities stable from model selection through Ask admission."""
+        return self._lock
+
     def _advertise(self, models: list[dict]) -> Reply:
         """Bind ordered extra model IDs to stable lanes for this enrolled PC."""
         if not self._token("advertise", 4):
@@ -624,13 +628,14 @@ class LinkService:
                 if self._get_lease(pane) is not None:
                     self._pause(pane)
                 answer = self._answers.current(pane)
-                if answer is not None and answer["state"] in ("paused", "loading", "answering"):
+                while answer is not None:
                     try:
                         self._answers.fail(answer["id"], "model")
                     except OSError:
                         self._answer_write_faults.add(answer["id"])
                         raise
                     self._answer_write_faults.discard(answer["id"])
+                    answer = self._answers.current(pane)
                 self._extra_last_status.pop(pane, None)
                 self._extra_status.pop(pane, None)
         self._advertised = updated

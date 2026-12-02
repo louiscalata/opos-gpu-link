@@ -1093,6 +1093,31 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual(self.pc.lane_work("g1").status, 204)
         self.assertEqual(self.answers.get(answer["id"])["state"], "failed")
 
+    def test_removed_lane_fails_waiting_and_queued_work(self):
+        self.enrolled()
+        model = {"id": "vendor/original", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        waiting = self.answers.ask("g1", "first")
+        queued = self.answers.ask("g1", "second")
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        self.assertEqual(self.answers.get(waiting["id"])["state"], "waiting")
+        self.assertEqual(self.answers.get(queued["id"])["state"], "queued")
+        self.assertEqual(self.pc.advertise([]).status, 200)
+        self.assertEqual(self.pc.advertise([dict(model, id="vendor/replacement")]).status, 200)
+        self.assertEqual(self.pc.lane_work("g1").status, 204)
+        for answer in (waiting, queued):
+            ended = self.answers.get(answer["id"])
+            self.assertEqual((ended["state"], ended["error"]), ("failed", "model"))
+
+    def test_replaced_lane_does_not_take_waiting_work(self):
+        self.enrolled()
+        model = {"id": "vendor/original", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        answer = self.answers.ask("g1", "first")
+        self.assertEqual(self.pc.advertise([dict(model, id="vendor/replacement")]).status, 200)
+        self.assertEqual(self.pc.lane_work("g1").status, 204)
+        self.assertEqual(self.answers.get(answer["id"])["error"], "model")
+
     def test_pairing_change_releases_pending_extra_lane_poll(self):
         self.enrolled()
         model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}

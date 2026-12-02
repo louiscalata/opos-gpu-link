@@ -35,6 +35,7 @@ import threading
 import time
 import urllib.parse
 from collections.abc import Callable
+from contextlib import nullcontext
 from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -428,14 +429,13 @@ class LinkApi:
 
     # ---- actions ----
 
-    def _chosen(self, panes: Any) -> list[str]:
+    def _chosen(self, panes: Any, link: Any) -> list[str]:
         # The app may still send m1-m4 (phone model-pool lanes of the full OPOS host); this
         # service has no model pool, so those lanes are simply not available here.
         if not isinstance(panes, list) or not panes or any(pane not in ai_answers.PANES for pane in panes):
             raise ValueError("Choose an available phone, GPU, or model pane.")
         if len(set(panes)) != len(panes):
             raise ValueError("Choose each pane once.")
-        link = self._link()
         advertised = ({item["pane"] for item in ((link.snapshot().get("pc") or {}).get("models") or [])
                        if item.get("id")} if link is not None else set())
         chosen = [pane for pane in panes
@@ -458,31 +458,33 @@ class LinkApi:
         if request_id is not None and not ai_answers.valid_request_id(request_id):
             raise ValueError("Invalid request identifier.")
         requested = data.get("panes")
-        panes = self._chosen(requested)
-        if request_id is not None and len(panes) != len(requested):
-            raise ValueError("A selected answer source is unavailable.")
-        answers = self._answers()
-        if any(pane in ai_answers.PC_PANES for pane in panes) and answers.startup_notice:
-            raise ValueError(answers.startup_notice)
-        if any(answers.current(pane) is not None for pane in panes):
-            raise ValueError("Wait for this answer, or stop it.")
-        unfinished = sum(row["state"] not in ai_answers.FINAL for row in answers.snapshot()["answers"])
-        if unfinished + len(panes) > ai_answers.MAX_ANSWERS:
-            raise ai_answers.FullError("full")
-        stored = []
-        try:
-            for pane in panes:
-                stored.append(answers.ask(pane, question) if request_id is None
-                              else answers.ask(pane, question, request_id=request_id))
-        except Exception as error:
-            for answer in stored:
-                try:
-                    answers.fail(answer["id"], "storage_error")
-                except Exception:
-                    pass
-            if request_id is None:
-                raise
-            raise OSError("Ask may have started.") from error
+        link = self._link()
+        with link.model_admission() if link is not None else nullcontext():
+            panes = self._chosen(requested, link)
+            if request_id is not None and len(panes) != len(requested):
+                raise ValueError("A selected answer source is unavailable.")
+            answers = self._answers()
+            if any(pane in ai_answers.PC_PANES for pane in panes) and answers.startup_notice:
+                raise ValueError(answers.startup_notice)
+            if any(answers.current(pane) is not None for pane in panes):
+                raise ValueError("Wait for this answer, or stop it.")
+            unfinished = sum(row["state"] not in ai_answers.FINAL for row in answers.snapshot()["answers"])
+            if unfinished + len(panes) > ai_answers.MAX_ANSWERS:
+                raise ai_answers.FullError("full")
+            stored = []
+            try:
+                for pane in panes:
+                    stored.append(answers.ask(pane, question) if request_id is None
+                                  else answers.ask(pane, question, request_id=request_id))
+            except Exception as error:
+                for answer in stored:
+                    try:
+                        answers.fail(answer["id"], "storage_error")
+                    except Exception:
+                        pass
+                if request_id is None:
+                    raise
+                raise OSError("Ask may have started.") from error
         try:
             for answer in stored:
                 if answer["pane"] == "phone" and self.phone is not None:
@@ -565,7 +567,7 @@ class LinkApi:
         if not latest["question"].strip():
             raise ValueError("There is no question to retry.")
         # Refuse before ending the old answer, so a refused Retry leaves it as it was.
-        self._chosen([pane])
+        self._chosen([pane], self._link())
         if pane in ai_answers.PC_PANES and answers.startup_notice:
             raise ValueError(answers.startup_notice)
         if latest["state"] not in ai_answers.FINAL:
