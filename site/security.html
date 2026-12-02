@@ -13,7 +13,7 @@
   <meta property="og:image" content="/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and MacBook labels and framed answer rows.">
+  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -32,7 +32,7 @@
     </div>
   </header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro"><h1>Security and privacy</h1><p class="lede">A phone model processes its question on the phone. A configured MacBook model processes its question on the paired MacBook.</p></header>
+<header class="intro"><h1>Security and privacy</h1><p class="lede">A phone model processes its question on the phone. The computer’s GPU model processes its question on the paired computer.</p></header>
 <figure class="topology">
   <svg viewBox="0 0 360 127" aria-hidden="true" focusable="false">
     <g>
@@ -44,18 +44,18 @@
     </g>
     <text x="45" y="106" text-anchor="middle">Phone</text>
     <text x="158" y="43" text-anchor="middle">USB-C</text>
-    <text x="281" y="119" text-anchor="middle">MacBook</text>
+    <text x="281" y="119" text-anchor="middle">Computer</text>
 
   </svg>
-  <figcaption>The app talks to the local phone service, which other apps on the phone can reach. The paired companion uses USB-C and Android Debug Bridge (ADB) to reach the phone service and passes the question to the MacBook model server.</figcaption>
+  <figcaption>The app talks to the local phone service, which other apps on the phone can reach. The paired companion uses USB-C and Android Debug Bridge (ADB) to reach the phone service and passes the question to the computer model server.</figcaption>
 </figure>
 <div class="prose block">
-<section><h2>Where the question goes</h2><p>The phone service receives the prompt from the app. An on-device runtime handles the phone lane. For the MacBook lane, the companion receives the question over the USB forward, passes it to the local model server, and returns the response to the phone.</p></section>
+<section><h2>Where the question goes</h2><p>The phone service receives the prompt from the app. An on-device runtime handles the phone lane. For the computer lane, the companion receives the question over the USB forward, passes it to the local model server, and returns the response to the phone.</p></section>
 <section><h2>Notes and Rewrite</h2><p>The Android app stores saved notes on the phone in its own preferences. The Android app sends the selected note text directly to a model server on the phone when you choose Rewrite. Other apps may be able to reach that endpoint depending on how the model server is configured. Applying the preview saves the replacement text to the same note.</p></section>
 <section><h2>Two approvals</h2><p>Android’s USB debugging prompt authorizes ADB access to the phone, including actions outside GPU Link. GPU Link then asks you to compare codes and approve the pairing. The companion signs subsequent GPU Link requests. See the signing protocol in <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/phone-service/src/opos/gpu_link_proto.py">the protocol implementation</a>.</p></section>
-<section><h2>Limits on the phone</h2><p>Use a phone and MacBook you control. Other apps on the phone can read questions and answers and can submit, stop or retry questions. During default first pairing, another app can approve its own computer.</p></section>
+<section><h2>Limits on the phone</h2><p>Use a phone and computer you control. Other apps on the phone can read questions and answers and can submit, stop or retry questions. During default first pairing, another app can approve its own computer.</p></section>
 <section><h2>Forget, revoke or recover</h2><dl class="facts">
-<div><dt>Forget</dt><dd>Remove a saved GPU Link pairing in the app’s Info screen in a current source build after pairing a MacBook.</dd></div>
+<div><dt>Forget</dt><dd>Remove a saved GPU Link pairing in the app’s Info screen in a current source build after pairing a computer.</dd></div>
 <div><dt>Revoke USB debugging</dt><dd>Use Android’s developer options to revoke debugging authorizations if you want Android to prompt again.</dd></div>
 <div><dt>Recover pairing</dt><dd>If another app paired its own computer, remove that app first. Stop the phone service, delete <code>gpu-link-pc.json</code> and <code>app-control.json</code> from the service’s state directory, then restart it and pair your computer immediately. If you enabled strict first pairing, follow the temporary override instructions under Known limits in the <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/SECURITY.md">repository security policy</a>.</dd></div>
 </dl></section>

@@ -4,10 +4,10 @@ Draft for the next release. The current checkout is available to build from sour
 
 ## In the current source
 
-- Send one question to several local models. Small phone models run one at a time while NVIDIA Nemotron 3.5 Bolt can answer on an Apple silicon MacBook GPU through MLX over USB-C.
-- Follow framed scoreboard rows as they queue, answer, finish, show an error, or pause when the MacBook is unplugged. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on an eligible row to rerun that model's answer.
+- Send one question to several local models. Small phone models run one at a time while the computer's GPU model can answer over USB-C.
+- Follow framed scoreboard rows as they queue, answer, finish, show an error, or pause when the computer is unplugged. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on an eligible row to rerun that model's answer.
 - Read a full answer, save it to Notes, and preview a Tidy or Shorten rewrite before accepting it.
-- Pair a Galaxy Z Flip6 and Galaxy Z Fold 8 separately with one MacBook using the code and approval shown for each phone.
+- Pair a Galaxy Z Flip6 and Galaxy Z Fold 8 separately with one computer using the code and approval shown for each phone.
 - Run with local model files and bundled fonts. Provision the runtime and weights before using the setup offline.
 
 ## Credits and accessibility

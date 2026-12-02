@@ -13,7 +13,7 @@
   <meta property="og:image" content="/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and MacBook labels and framed answer rows.">
+  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -32,12 +32,13 @@
     </div>
   </header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro"><h1>Compatibility and verification</h1><p class="lede">Device coverage for the phone and MacBook configuration described in these docs.</p></header>
+<header class="intro"><h1>Compatibility and verification</h1><p class="lede">Device coverage for the phone and computer configuration described in these docs.</p></header>
 <div class="prose">
 <section>
   <h2>Physical devices</h2>
+  <p>In the demo, an M5 Pro MacBook ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple silicon.</p>
   <dl class="facts">
-    <div><dt>Galaxy Z Flip6</dt><dd>Passed two consecutive 10-step scripted rehearsals with phone models and the MacBook lane.</dd></div>
+    <div><dt>Galaxy Z Flip6</dt><dd>Passed two consecutive 10-step scripted rehearsals with phone models and the computer’s GPU model.</dd></div>
     <div><dt>Galaxy Z Fold 8</dt><dd>Answered one real six-model question on its outer screen.</dd></div>
     <div><dt>Other combinations</dt><dd>Physical verification is unrecorded here for other phone models, other Fold 8 screens and other GPU backends.</dd></div>
   </dl>
@@ -45,7 +46,12 @@
   <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/HANDS-ON-RUNSHEET.md">Physical test procedure</a> · Two-phone procedure (in the source checkout)</p>
 </section>
 <section>
+  <h2>Computer platforms</h2>
+  <p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion has launchers for macOS, Windows PowerShell and Linux</a>. These launchers connect to a compatible local model server. GPU acceleration depends on the model server and hardware. MLX requires Apple silicon.</p>
+</section>
+<section>
   <h2>Host tests</h2>
+  <p>CI runs the companion suite on Linux and targeted launcher and answer-quality tests on Windows.</p>
   <p>The repository documents Android host tests, companion tests and phone-service tests. Use the contribution guide for the test commands and their requirements.</p>
   <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/CONTRIBUTING.md">Host test instructions</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/.github/workflows/ci.yml">CI suite configuration</a></p>
 </section>

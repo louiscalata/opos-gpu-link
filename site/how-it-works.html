@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>How it works | OPOS GPU Link</title>
-  <meta name="description" content="Follow a question through the phone queue, MacBook lane, answer scoreboard and Notes.">
+  <meta name="description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notes.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="How it works | OPOS GPU Link">
-  <meta property="og:description" content="Follow a question through the phone queue, MacBook lane, answer scoreboard and Notes.">
+  <meta property="og:description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notes.">
   <meta property="og:image" content="/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and MacBook labels and framed answer rows.">
+  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -36,8 +36,8 @@
 <section class="split">
   <div>
     <h2>Ask once</h2>
-    <p>In the full configuration, the phone sends the question to several ready models. Small phone models run one at a time. NVIDIA Nemotron 3.5 Bolt runs through MLX on the MacBook GPU and streams its answer back over USB-C.</p>
-    <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired MacBook can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository. <a href="getting-started.html">See source setup</a>.</p>
+    <p>In the full configuration, the phone sends the question to several ready models. Small phone models run one at a time. The computer’s GPU model streams its answer back over USB-C. In the demo, an M5 Pro MacBook ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple silicon.</p>
+    <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository. <a href="getting-started.html">See source setup</a>.</p>
     <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/README.md">Model configuration</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/phone-service/src/opos/decode_gate.py">Phone queue</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md">MLX setup</a></p>
   </div>
   <figure class="topology">
@@ -51,16 +51,16 @@
     </g>
     <text x="45" y="106" text-anchor="middle">Phone</text>
     <text x="158" y="43" text-anchor="middle">USB-C</text>
-    <text x="281" y="119" text-anchor="middle">MacBook</text>
+    <text x="281" y="119" text-anchor="middle">Computer</text>
 
   </svg>
-  <figcaption>The phone and MacBook exchange the question and MacBook answer over a USB-C data connection.</figcaption>
+  <figcaption>The phone and computer exchange the question and computer answer over a USB-C data connection.</figcaption>
 </figure>
 </section>
 <section class="block prose">
   <h2>Read the scoreboard</h2>
   <p>The Front Page device band shows the computer, link status, and phone. Each framed row shows its model and status. A row can be queued, answering, done, in error or paused. Fastest compares measured times from sending the question to completion, excluding measured interruptions. Only completed answers with a recorded time qualify. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending. Use Retry on an eligible row to rerun that model's answer.</p>
-  <p>If the cable disconnects, the MacBook answer pauses after the link times out and keeps the text already shown. Phone answers can continue. A paused row can be empty if it received no text. Reconnect while the companion and paused turn are still available to let the MacBook generate a continuation from any retained text.</p>
+  <p>If the cable disconnects, the computer answer pauses after the link times out and keeps the text already shown. Phone answers can continue. A paused row can be empty if it received no text. Reconnect while the companion and paused turn are still available to let the computer generate a continuation from any retained text.</p>
   <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/android/app/src/main/java/os/opos/launcher/NewspaperSummary.java">Scoreboard calculations</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md">Disconnect and recovery behavior</a></p>
 </section>
 <section class="block">
@@ -71,7 +71,7 @@
   <div class="board">
     <p class="panel-label">FRONT PAGE</p>
     <p class="board-title">Why does a GPU suit image processing?</p>
-    <div class="answer"><p><strong>Nemotron 3.5 Bolt · MacBook</strong></p><p>Many image filters perform the same calculation for each output pixel. A GPU can work on many of those pixels at once, so a blur or color adjustment can be split across many workers.</p></div>
+    <div class="answer"><p><strong>Nemotron 3.5 Bolt · Computer GPU model</strong></p><p>Many image filters perform the same calculation for each output pixel. A GPU can work on many of those pixels at once, so a blur or color adjustment can be split across many workers.</p></div>
     <ul class="lanes">
       <li class="lane"><span><strong>Nemotron 3.5 Bolt</strong><small>Many pixels can be processed in parallel.</small></span><span class="state">Done · Longest answer so far</span></li>
       <li class="lane"><span><strong>Phone model A</strong><small>Each pixel can use the same calculation.</small></span><span class="state">Done · Fastest so far</span></li>
@@ -94,7 +94,7 @@
 <figure>
   <div class="board">
     <p class="panel-label">MIXED</p>
-    <div class="answer"><p><strong>Nemotron 3.5 Bolt · MacBook</strong></p><p>A GPU can apply the same operation to many pixels in parallel.</p></div>
+    <div class="answer"><p><strong>Nemotron 3.5 Bolt · Computer GPU model</strong></p><p>A GPU can apply the same operation to many pixels in parallel.</p></div>
     <ul class="lanes">
       <li class="lane"><strong>Nemotron 3.5 Bolt</strong><span class="state">Done</span></li>
       <li class="lane"><strong>Phone model A</strong><span class="state">Done</span></li>
@@ -111,7 +111,7 @@
     <p>Open a row to read the full answer. Save a copy in the app’s Notes, then use Rewrite with a local on-device model and review the result. Use Tidy to clean up the note or Shorten to make it more concise.</p>
     <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/README.md">Notes and Rewrite guide</a></p>
     <h2>Pair two phones</h2>
-    <p>Each phone pairs separately. The MacBook companion gives each phone its own link and shares access to the model backend. The diagram shows the supported pairing design. Published coordination tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
+    <p>Each phone pairs separately. The computer companion gives each phone its own link and shares access to the model backend. The diagram shows the supported pairing design. Published coordination tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
     <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/README.md">Multi-phone companion setup</a></p>
   </div>
   <figure class="topology">
@@ -128,9 +128,9 @@
     <text x="45" y="192" text-anchor="middle">Phone B</text>
     <text x="110" y="36" text-anchor="middle">USB-C</text>
     <text x="110" y="165" text-anchor="middle">USB-C</text>
-    <text x="281" y="154" text-anchor="middle">MacBook</text>
+    <text x="281" y="154" text-anchor="middle">Computer</text>
   </svg>
-  <figcaption>Two phones can each pair over USB-C with one MacBook. Each has its own link.</figcaption>
+  <figcaption>Two phones can each pair over USB-C with one computer. Each has its own link.</figcaption>
 </figure>
 </section>
 <p class="next"><a href="getting-started.html">Build from source</a></p>
