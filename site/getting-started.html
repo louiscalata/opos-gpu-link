@@ -68,8 +68,8 @@ cd opos-gpu-link</code></pre>
 <pre><code>python3 -B run_link.py \
   --phone-url "$PHONE_MODEL_URL" \
   --phone-model "$PHONE_MODEL_NAME"</code></pre>
-    <p>Open Ask, send a question, and check that you can open the completed phone answer.</p>
-    <p>Ask uses the phone model endpoint you configure here. To use Rewrite, also make the phone model server available at the endpoint specified by <code>RewriteModel.ENDPOINT</code>.</p></li>
+    <p>Open Ask, send a question, and check that you can open the completed phone answer.</p></li>
+    <li><strong>Optional: try Notes.</strong> From the open answer, choose <strong>Save to Notes</strong>, select a notebook, and tap <strong>Save</strong>. Open Notes to find the copy. To try Rewrite, make the on-phone model server available at the loopback endpoint defined by <code>RewriteModel.ENDPOINT</code>. <a href="how-it-works.html#notebook">See the Notebook flow</a>.</li>
     <li><strong>Optional startup after reboot.</strong> With Termux:Boot installed and an executable startup script configured, Termux can start the local model server and phone service after a reboot. Install <a href="https://github.com/termux/termux-boot">Termux:Boot</a> from the same source as Termux and open it once. Add an executable script in <code>$HOME/.termux/boot/</code> that starts the local model server, waits for it to be ready, then starts the stand-alone service with the arguments above. Reboot and unlock the phone, then check for a phone answer in Ask.</li>
   </ol>
 </section>
