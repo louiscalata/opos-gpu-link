@@ -62,8 +62,12 @@ public class TextView extends View {
     public void setIncludeFontPadding(boolean include) {}
     public void setSingleLine(boolean singleLine) { maxLines = singleLine ? 1 : Integer.MAX_VALUE; }
     public static final int AUTO_SIZE_TEXT_TYPE_NONE = 0;
-    public void setAutoSizeTextTypeWithDefaults(int type) {}
-    public void setAutoSizeTextTypeUniformWithConfiguration(int min, int max, int step, int unit) {}
+    private int autoSizeTextType;
+    public int getAutoSizeTextType() { return autoSizeTextType; }
+    public void setAutoSizeTextTypeWithDefaults(int type) { autoSizeTextType = type; }
+    public void setAutoSizeTextTypeUniformWithConfiguration(int min, int max, int step, int unit) {
+        autoSizeTextType = 1;
+    }
     private int maxLines = Integer.MAX_VALUE;
     public int getMaxLines() { return maxLines; }
     public void setMaxLines(int lines) { maxLines = lines; }

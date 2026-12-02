@@ -122,7 +122,7 @@ final class InfoSectionsTest {
         android.widget.LinearLayout creditsCard = (android.widget.LinearLayout)
                 scrollContent.findViewById(R.id.info_credits_card);
         check(creditsCard == scrollContent.getChildAt(scrollContent.getChildCount() - 1));
-        check(creditsCard.getChildAt(creditsCard.getChildCount() - 1).performClick());
+        check(creditsCard.findViewById(R.id.info_font_licenses_button).performClick());
         check(licensesOpened[0]);
         for (InfoSections.Row row : credits.rows) {
             boolean announced = false;

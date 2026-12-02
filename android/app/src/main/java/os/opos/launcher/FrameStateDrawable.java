@@ -161,7 +161,13 @@ final class FrameStateDrawable extends Drawable {
         float x2 = left + size * 0.75f;
         float y1 = top + size * 0.25f;
         float y2 = top + size * 0.75f;
+        float strokeWidth = paint.getStrokeWidth();
+        float textSize = paint.getTextSize();
+        android.graphics.PathEffect pathEffect = paint.getPathEffect();
+        Paint.Cap cap = paint.getStrokeCap();
         paint.setStrokeWidth(size * 0.14f);
+        paint.setPathEffect(null);
+        paint.setStrokeCap(Paint.Cap.ROUND);
         switch (mark) {
             case "✓":
                 float mid = left + size * 0.45f;
@@ -176,7 +182,15 @@ final class FrameStateDrawable extends Drawable {
                 canvas.drawLine(x1, y1, x1, y2, paint);
                 canvas.drawLine(x2, y1, x2, y2, paint);
                 break;
+            default:
+                paint.setTextSize(size);
+                canvas.drawText(mark, left, top + size, paint);
+                paint.setTextSize(textSize);
+                break;
         }
+        paint.setStrokeWidth(strokeWidth);
+        paint.setPathEffect(pathEffect);
+        paint.setStrokeCap(cap);
     }
 
     private int color(FrameStatePolicy.Style style) {

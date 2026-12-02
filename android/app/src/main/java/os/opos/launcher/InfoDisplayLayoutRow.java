@@ -76,7 +76,6 @@ final class InfoDisplayLayoutRow {
 
     static void select(RadioButton option, boolean selected) {
         option.setChecked(selected);
-        option.setSelected(selected);
     }
 
     static void tint(RadioRow row, int ink, int paper, int rule) {
@@ -88,7 +87,7 @@ final class InfoDisplayLayoutRow {
                 InfoPageBuilder.outline(paper, ink, px * 3));
         background.addState(new int[]{android.R.attr.state_focused},
                 InfoPageBuilder.outline(paper, ink, px * 3));
-        background.addState(new int[]{android.R.attr.state_selected},
+        background.addState(new int[]{android.R.attr.state_checked},
                 InfoPageBuilder.outline(paper, ink, px * 2));
         background.addState(new int[0], InfoPageBuilder.outline(paper, rule, px));
         row.setBackground(background);

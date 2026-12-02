@@ -44,15 +44,16 @@ public final class LayoutPreferenceTest {
         DisplayLayoutSlot slot = new DisplayLayoutSlot(preference, frontPage, bus);
         LinearLayout choices = InfoDisplayLayoutRow.build(context, preference.get(),
                 0xffffffff, 0xff000000, 0xff777777, 16, slot::select);
-        View frontChoice = choices.getChildAt(0);
-        View busChoice = choices.getChildAt(1);
-        View mixedChoice = choices.getChildAt(2);
+        InfoDisplayLayoutRow.RadioRow frontChoice = (InfoDisplayLayoutRow.RadioRow) choices.getChildAt(0);
+        InfoDisplayLayoutRow.RadioRow busChoice = (InfoDisplayLayoutRow.RadioRow) choices.getChildAt(1);
+        InfoDisplayLayoutRow.RadioRow mixedChoice = (InfoDisplayLayoutRow.RadioRow) choices.getChildAt(2);
         eq(context.getString(R.string.layout_mixed) + ". "
                 + context.getString(R.string.layout_mixed_description),
                 mixedChoice.getContentDescription());
         eq(true, mixedChoice.performClick());
         eq(LayoutChoice.MIXED, preference.get());
-        eq(true, mixedChoice.isSelected());
+        eq(true, mixedChoice.isChecked());
+        eq(false, mixedChoice.isSelected());
         eq(true, slot.showsBus());
         eq(View.GONE, frontPage.getVisibility());
         eq(View.VISIBLE, bus.getVisibility());
@@ -64,10 +65,14 @@ public final class LayoutPreferenceTest {
 
         eq(View.VISIBLE, frontPage.getVisibility());
         eq(View.GONE, bus.getVisibility());
-        eq(true, frontChoice.isSelected());
+        eq(true, frontChoice.isChecked());
+        eq(false, frontChoice.isSelected());
         eq(true, busChoice.performClick());
         eq(LayoutChoice.BUS, preference.get());
-        eq(true, busChoice.isSelected());
+        eq(true, busChoice.isChecked());
+        eq(false, busChoice.isSelected());
+        eq(false, frontChoice.isChecked());
+        eq(false, mixedChoice.isChecked());
         eq(View.GONE, frontPage.getVisibility());
         eq(View.VISIBLE, bus.getVisibility());
 

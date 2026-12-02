@@ -55,6 +55,7 @@ final class ReaderTextStyle {
         private Typeface face;
         private Typeface appliedFace;
         private float tracking, extra, multiplier, appliedExtra, appliedTracking, appliedTextSize;
+        private boolean appliedLeading;
         private int gravity, alignment, justification, appliedGravity, appliedAlignment;
         private boolean allCaps;
         private boolean applied;
@@ -68,7 +69,7 @@ final class ReaderTextStyle {
             if (!applied || text.getLetterSpacing() != appliedTracking) {
                 tracking = text.getLetterSpacing();
             }
-            if (!applied || text.getLineSpacingExtra() != appliedExtra
+            if (!appliedLeading || text.getLineSpacingExtra() != appliedExtra
                     || text.getLineSpacingMultiplier() != 1f) {
                 extra = text.getLineSpacingExtra();
                 multiplier = text.getLineSpacingMultiplier();
@@ -95,14 +96,20 @@ final class ReaderTextStyle {
             appliedTracking = label ? TypeConfig.READER_LABEL_TRACKING : TypeConfig.READER_BODY_TRACKING;
             if (text.getLetterSpacing() != appliedTracking) text.setLetterSpacing(appliedTracking);
             if (masthead) ((OneLineMasthead) text.getParent()).setReaderMode(true);
-            float textSize = text.getTextSize();
-            if (!applied || appliedFace != next || appliedTextSize != textSize) {
-                int lineHeight = Math.round(textSize * TypeConfig.READER_LEADING);
-                appliedExtra = lineHeight - text.getPaint().getFontMetricsInt(null);
-                appliedTextSize = textSize;
-            }
-            if (text.getLineSpacingExtra() != appliedExtra || text.getLineSpacingMultiplier() != 1f) {
-                text.setLineSpacing(appliedExtra, 1f);
+            if (text.getAutoSizeTextType() == TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
+                float textSize = text.getTextSize();
+                if (!appliedLeading || appliedFace != next || appliedTextSize != textSize) {
+                    int lineHeight = Math.round(textSize * TypeConfig.READER_LEADING);
+                    appliedExtra = lineHeight - text.getPaint().getFontMetricsInt(null);
+                    appliedTextSize = textSize;
+                }
+                if (text.getLineSpacingExtra() != appliedExtra || text.getLineSpacingMultiplier() != 1f) {
+                    text.setLineSpacing(appliedExtra, 1f);
+                }
+                appliedLeading = true;
+            } else if (appliedLeading) {
+                text.setLineSpacing(extra, multiplier);
+                appliedLeading = false;
             }
             if (text.isAllCaps()) text.setAllCaps(TypeConfig.allCaps(true, allCaps));
             boolean centered = (gravity & Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)

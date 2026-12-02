@@ -29,7 +29,7 @@ final class R {
                 info_screen_timeout=114, info_cover_layout=115;
         static final int reader_mode_toggle=116, reader_open_dyslexic=117, reader_atkinson=118, reader_label=119;
         static final int info_reader_switch_row=120, info_reader_description=121,
-                info_credits_card=122, info_credits_detail=123, info_credits_rule=124;
+                info_credits_card=122, info_credits_detail=123, info_credits_rule=124, info_font_licenses_button=125;
     }
 
     static final class plurals {

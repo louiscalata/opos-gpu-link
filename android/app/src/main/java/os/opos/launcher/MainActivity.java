@@ -321,6 +321,7 @@ public final class MainActivity extends Activity {
     private EditText prompt;
     private LinedNotesEditText notes;
     private LinearLayout noteEditorForm;
+    private TextView noteEditorError;
     private EditText noteTitleInput;
     private Button send, stop, retry, reconnect, resetAsk, info, settings, allow, deny, reopen;
     private TextView resetAskCopy;
@@ -1780,7 +1781,10 @@ public final class MainActivity extends Activity {
         notes.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                if (!syncingNoteText) noteTextRevision++;
+                if (!syncingNoteText) {
+                    noteTextRevision++;
+                    clearNoteEditorError();
+                }
                 if (!syncingNoteText && !notesPageEditor) saveActiveNote(value.toString(), false);
             }
             @Override public void afterTextChanged(Editable value) { applyNotesCompact(); }
@@ -3358,6 +3362,13 @@ public final class MainActivity extends Activity {
         noteTitleInput.setId(View.generateViewId());
         noteTitleInput.setSingleLine(true);
         noteTitleInput.setText(title);
+        noteTitleInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                clearNoteEditorError();
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
         noteTitleInput.setHint(suggestedTitle.isEmpty()
                 ? getString(R.string.notes_editor_title_field) : suggestedTitle);
         noteTitleInput.setMinimumHeight(dp(48));
@@ -3426,10 +3437,26 @@ public final class MainActivity extends Activity {
     private void showNoteEditorError(int messageId) {
         String message = getString(messageId);
         if (typography.readerEnabled()) {
-            showTextNotice(getWindow(), message, Toast.LENGTH_LONG, true);
+            if (noteEditorError == null) {
+                noteEditorError = bodyText("");
+                noteEditorError.setTextColor(themeColor(R.color.newspaper_error));
+                noteEditorError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                noteEditorForm.addView(noteEditorError, noteEditorForm.indexOfChild(notes) + 1,
+                        touchParams());
+                readerTextStyle.apply(noteEditorError);
+            }
+            noteEditorError.setVisibility(View.VISIBLE);
+            noteEditorError.setText(message);
+            TextView error = noteEditorError;
+            error.post(() -> error.requestRectangleOnScreen(
+                    new Rect(0, 0, error.getWidth(), error.getHeight()), false));
         } else {
             notes.setError(message);
         }
+    }
+
+    private void clearNoteEditorError() {
+        if (noteEditorError != null) noteEditorError.setVisibility(View.GONE);
     }
 
     /** List rows by note id, so a save can refresh the active row without a rebuild. */
@@ -9552,8 +9579,11 @@ public final class MainActivity extends Activity {
         }
         readerTextStyle.restore();
         typography.useReader(uiSettings);
-        if (!typography.readerEnabled() && question != null && question.getText() instanceof Spanned) {
-            updateQuestionPrefix(question);
+        if (!typography.readerEnabled()) {
+            clearNoteEditorError();
+            if (question != null && question.getText() instanceof Spanned) {
+                updateQuestionPrefix(question);
+            }
         }
         updateReaderLabels();
         applyUi();
@@ -9566,10 +9596,10 @@ public final class MainActivity extends Activity {
             }
         }
         TextView oldError = dialog.findViewById(R.id.info_forget_error);
-        CharSequence message = oldError.getText();
+        CharSequence message = oldError == null ? "" : oldError.getText();
         populateInfo(dialog);
         TextView newError = dialog.findViewById(R.id.info_forget_error);
-        newError.setText(message);
+        if (newError != null) newError.setText(message);
         applyPaletteToDialog(dialog);
         View keyboardTarget = dialog.findViewById(keyboardFocusId);
         if (keyboardTarget != null) keyboardTarget.requestFocus();
@@ -9579,6 +9609,7 @@ public final class MainActivity extends Activity {
                     AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
         } else if (keyboardTarget == null) {
             View reveal = dialog.findViewById(revealId);
+            if (reveal == null) return;
             reveal.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
                 @Override public void onLayoutChange(View view, int left, int top, int right,
                         int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
@@ -10409,8 +10440,6 @@ public final class MainActivity extends Activity {
                             getString(UiSettings.themeCaption(choice)));
                 }
                 updateOptionRows(themeList, themes, choice);
-                view.sendAccessibilityEvent(
-                        android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
             });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -10877,6 +10906,7 @@ public final class MainActivity extends Activity {
             detach(notes);
             detach(noteEditorForm);
             noteEditorForm = null;
+            noteEditorError = null;
             noteTitleInput = null;
             notes.setRuled(true);
             notes.setError(null);
@@ -11629,9 +11659,11 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, message, duration).show();
             return;
         }
-        if (window == null) return;
-        View anchor = window.getDecorView();
-        if (!anchor.isAttachedToWindow()) return;
+        View anchor = window == null ? null : window.getDecorView();
+        if (anchor == null || !anchor.isAttachedToWindow()) {
+            Toast.makeText(this, message, duration).show();
+            return;
+        }
         if (textNotice != null) detach(textNotice);
         TextView label = bodyText(message.toString());
         label.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -11643,14 +11675,33 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        params.bottomMargin = dp(64);
+        params.bottomMargin = textNoticeBottomInset(anchor) + dp(16);
         textNotice = label;
         window.addContentView(label, params);
         anchor.announceForAccessibility(message);
+        android.view.accessibility.AccessibilityManager accessibility =
+                getSystemService(android.view.accessibility.AccessibilityManager.class);
+        int timeout = duration == Toast.LENGTH_LONG ? 3500 : 2000;
+        if (accessibility != null) {
+            timeout = accessibility.getRecommendedTimeoutMillis(timeout,
+                    android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT);
+        }
         handler.postDelayed(() -> {
             detach(label);
             if (textNotice == label) textNotice = null;
-        }, duration == Toast.LENGTH_LONG ? 3500 : 2000);
+        }, timeout);
+    }
+
+    private int textNoticeBottomInset(View anchor) {
+        WindowInsets insets = anchor.getRootWindowInsets();
+        if (Build.VERSION.SDK_INT >= 30 && insets != null) {
+            return insets.getInsets(WindowInsets.Type.ime() | WindowInsets.Type.systemBars()).bottom;
+        }
+        Rect visible = new Rect();
+        anchor.getWindowVisibleDisplayFrame(visible);
+        int[] location = new int[2];
+        anchor.getLocationOnScreen(location);
+        return Math.max(0, location[1] + anchor.getHeight() - visible.bottom);
     }
 
     private void saveAnswerInNotebook(String notebookId, String text) {

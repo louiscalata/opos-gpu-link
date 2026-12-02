@@ -13,6 +13,7 @@ import android.widget.TextView;
 final class OneLineMasthead extends LinearLayout {
     private final TextView title;
     private final TextView contextText;
+    private final int titleMaxLines, contextMaxLines;
     private float fontScale;
     private boolean compactReaderTitle;
 
@@ -40,6 +41,8 @@ final class OneLineMasthead extends LinearLayout {
         contextText.setTextSize(TypeConfig.subheader().size(fontScale >= 1.5f));
         contextText.setSingleLine(false);
         contextText.setMaxLines(2);
+        titleMaxLines = title.getMaxLines();
+        contextMaxLines = contextText.getMaxLines();
         contextText.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.25f));
         addView(contextText, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
@@ -57,9 +60,9 @@ final class OneLineMasthead extends LinearLayout {
 
     void setReaderMode(boolean enabled) {
         boolean compact = enabled && fontScale <= 0.8f;
-        int lines = compact ? 1 : enabled && fontScale >= 1.5f ? Integer.MAX_VALUE : 2;
+        int lines = compact ? 1 : enabled && fontScale >= 1.5f ? Integer.MAX_VALUE : titleMaxLines;
         if (title.getMaxLines() != lines) title.setMaxLines(lines);
-        int contextLines = enabled ? Integer.MAX_VALUE : 2;
+        int contextLines = enabled ? Integer.MAX_VALUE : contextMaxLines;
         if (contextText.getMaxLines() != contextLines) contextText.setMaxLines(contextLines);
         if (compactReaderTitle == compact) return;
         compactReaderTitle = compact;
