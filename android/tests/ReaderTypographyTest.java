@@ -7,7 +7,7 @@ import java.util.Map;
 
 final class ReaderTypographyTest {
     public static void main(String[] args) {
-        UiSettings settings = new UiSettings(new UiSettings.Store() {
+        UiSettings.Store settingsStore = new UiSettings.Store() {
             private final Map<String, String> values = new HashMap<>();
 
             @Override public String get(String key, String fallback) {
@@ -17,8 +17,10 @@ final class ReaderTypographyTest {
             @Override public void put(String key, String value) {
                 values.put(key, value);
             }
-        });
-        Typography type = new Typography(new Context());
+        };
+        UiSettings settings = new UiSettings(settingsStore);
+        Context context = new Context();
+        Typography type = new Typography(context);
         Typeface newspaper = type.face(TypeConfig.FACE_NOTO_SERIF);
         Typeface code = type.face(TypeConfig.FACE_JETBRAINS_MONO_MEDIUM);
         Typeface metrics = type.face(TypeConfig.FACE_LIBERATION_MONO);
@@ -27,11 +29,17 @@ final class ReaderTypographyTest {
         settings.setReaderMode(true);
         type.useReader(settings);
         check(type.readerEnabled());
-        Typeface openDyslexic = assertReaderFaces(type);
+        assertReaderFaces(type, context, R.font.opendyslexic_regular, R.font.opendyslexic_bold);
 
         settings.setReaderFont(UiSettings.ReaderFont.ATKINSON);
         type.useReader(settings);
-        check(assertReaderFaces(type) != openDyslexic);
+        UiSettings recreated = new UiSettings(settingsStore);
+        type = new Typography(context);
+        type.useReader(recreated);
+        check(recreated.readerMode());
+        check(recreated.readerFont() == UiSettings.ReaderFont.ATKINSON);
+        assertReaderFaces(type, context, R.font.atkinson_hyperlegible_regular,
+                R.font.atkinson_hyperlegible_bold);
         check(type.face(TypeConfig.FACE_JETBRAINS_MONO_MEDIUM) == code);
         check(type.face(TypeConfig.FACE_LIBERATION_MONO) == metrics);
         check(type.readerTypeface(metrics) == metrics);
@@ -54,15 +62,15 @@ final class ReaderTypographyTest {
         System.out.println("ReaderTypographyTest: OK");
     }
 
-    private static Typeface assertReaderFaces(Typography type) {
+    private static void assertReaderFaces(Typography type, Context context, int regularId, int boldId) {
         Typeface regular = type.face(TypeConfig.FACE_NOTO_SERIF);
         check(type.face(TypeConfig.FACE_NOTO_SERIF_ITALIC) == regular);
         check(type.face(TypeConfig.FACE_TEXT_ITALIC) == regular);
         check(type.face(TypeConfig.FACE_NEWSREADER_16_ITALIC) == regular);
         Typeface emphasis = type.face(TypeConfig.emphasisFace(TypeConfig.body().face));
-        check(emphasis != regular);
+        check(regular == context.getResources().getFont(regularId));
+        check(emphasis == context.getResources().getFont(boldId));
         check(type.face(TypeConfig.header().face) == emphasis);
-        return regular;
     }
 
     private static void check(boolean condition) {

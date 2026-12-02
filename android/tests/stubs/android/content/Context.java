@@ -3,6 +3,8 @@ package android.content;
 import android.content.res.Resources;
 
 public class Context {
-    public Resources getResources() { return new Resources(); }
+    private final Resources resources = new Resources();
+
+    public Resources getResources() { return resources; }
     public String getString(int id) { return "Layout"; }
 }
