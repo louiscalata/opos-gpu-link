@@ -12,7 +12,19 @@ public final class PaneKeysTest {
             equal("latest_" + pane + "_id", PaneKeys.pref(pane, "latest_id"));
             equal("latest_" + pane + "_requested", PaneKeys.pref(pane, "requested"));
             equal("previous_" + pane + "_id", PaneKeys.pref(pane, "previous_id"));
+            equal("retry_previous_" + pane + "_id", PaneKeys.pref(pane, "retry_previous_id"));
         }
+        // Regression: a merge once left MainActivity asking for a field PaneKeys did not define,
+        // which crashed the app on launch. Every literal field it passes must be accepted.
+        try {
+            String source = java.nio.file.Files.readString(java.nio.file.Paths.get(
+                    "app/src/main/java/os/opos/launcher/MainActivity.java"));
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("PaneKeys\\.pref\\([^,]+,\\s*\"([a-z_]+)\"\\)").matcher(source);
+            int found = 0;
+            while (m.find()) { PaneKeys.pref("phone", m.group(1)); found++; }
+            check(found >= 4);
+        } catch (java.io.IOException e) { throw new AssertionError("MainActivity.java not readable", e); }
         check(!PaneKeys.valid("m5"));
         check(!PaneKeys.extra("gpu"));
         check(PaneKeys.extra("m4"));
