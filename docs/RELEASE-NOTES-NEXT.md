@@ -10,9 +10,11 @@ Draft for the next release. The current checkout is available to build from sour
 - Pair a Galaxy Z Flip6 and Galaxy Z Fold 8 separately with one MacBook using the code and approval shown for each phone.
 - Run with local model files and bundled fonts. Provision the runtime and weights before using the setup offline.
 
-## In verification
+## Credits and accessibility
 
-The dyslexia-friendly reader mode and Credits screen are implemented on a branch and undergoing verification. Their inclusion in the next release is pending.
+Open Info → Credits to find the author, licenses and sources offline. The app bundles the full font license texts.
+
+A dyslexia-friendly reader mode is coming with OpenDyslexic or Atkinson Hyperlegible, fully offline. It is in verification on a separate branch.
 
 ## Being designed
 

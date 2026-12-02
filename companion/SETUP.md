@@ -113,18 +113,17 @@ cmake --build build-vulkan --config Release --target llama-server
 
 The packer copies these settings from `CMakeCache.txt` into `MANIFEST.json` under `cmake`, but it does not check them. Before you use the pin, open `MANIFEST.json` and confirm each AVX option reads `OFF`.
 
-Then package it:
+Set the four path variables below for your build, SDK, source and output directories. Then package it.
 
 ```sh
 python pack_noavx_vulkan.py \
-  --build ~/src/llama.cpp/build-vulkan/bin \
-  --sdk ~/VulkanSDK/macOS \
-  --llama-src ~/src/llama.cpp \
-  --out ~/gpulink-macpro-zero-setup/artifact \
+  --build "$LLAMA_BUILD_DIR" \
+  --sdk "$VULKAN_SDK_DIR" \
+  --llama-src "$LLAMA_SOURCE_DIR" \
+  --out "$BUNDLE_OUTPUT_DIR" \
   --pins gpu_link_pins.py
 ```
 
-Replace the paths with your own.
 
 The summary it prints leaves out that file list, so do not paste it by hand; if you need to copy the pin, use `pin.json` in the `--out` folder. Then pass the archive to `build_bundle.py --noavx-vulkan`.
 
