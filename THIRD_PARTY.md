@@ -5,7 +5,7 @@ Some files and the release downloads include work by others under their own term
 
 ## In this repository
 
-- **Fonts** in `android/app/src/main/res/font/`: Source Serif 4 (Adobe), Inter (The Inter Project Authors), Newsreader and JetBrains Mono, all under the SIL Open Font License 1.1. License texts and sources are in `android/third_party/fonts/`.
+- **Fonts** in `android/app/src/main/res/font/`: Source Serif 4 (Adobe), Inter (The Inter Project Authors), Newsreader, JetBrains Mono, Noto Serif, Liberation Mono, OpenDyslexic, and Atkinson Hyperlegible, all under the SIL Open Font License 1.1. See the [font sources and license locations](android/third_party/fonts/SOURCES.md).
 
 ## In the one-file computer apps
 

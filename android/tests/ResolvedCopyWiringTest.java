@@ -35,7 +35,7 @@ public final class ResolvedCopyWiringTest {
         require(heat, "boolean compactHeat = coverMode || compactLayout;");
         require(heat, "setIfChanged(heatMeter, getString(HeatMeter.label(compactHeat), word));");
         require(heat, "heatMeter.setContentDescription(getString(R.string.heat_description, word));");
-        require(source, "optionRow(getString(UiSettings.themeCaption(id)),");
+        require(source, "getString(UiSettings.themeCaption(id)), themeColor(R.color.newspaper_ink),");
         require(source, "notes.setHint(R.string.notes_empty_hint);");
         require(source, "ClipData.newPlainText(getString(R.string.save_to_notes), block);");
         System.out.println("ResolvedCopyWiringTest: OK");

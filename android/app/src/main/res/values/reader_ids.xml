@@ -1,0 +1,14 @@
+<resources>
+    <item name="reader_style_root" type="id" />
+    <item name="reader_metric" type="id" />
+    <item name="reader_label" type="id" />
+    <item name="reader_mode_toggle" type="id" />
+    <item name="reader_open_dyslexic" type="id" />
+    <item name="reader_atkinson" type="id" />
+    <item name="info_reader_switch_row" type="id" />
+    <item name="info_reader_description" type="id" />
+    <item name="info_credits_card" type="id" />
+    <item name="info_credits_detail" type="id" />
+    <item name="info_credits_rule" type="id" />
+    <item name="info_font_licenses_button" type="id" />
+</resources>

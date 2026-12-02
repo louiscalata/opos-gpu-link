@@ -16,10 +16,41 @@ final class UiSettings {
     static final String THEME_LIGHT = "light";
     static final String THEME_SYSTEM = "system";
 
+    enum ReaderFont {
+        OPEN_DYSLEXIC(R.string.reader_font_open_dyslexic),
+        ATKINSON(R.string.reader_font_atkinson);
+
+        final int label;
+
+        ReaderFont(int label) {
+            this.label = label;
+        }
+    }
+
+    static final String KEY_READER_MODE = "ui_reader_mode";
+    static final String KEY_READER_FONT = "ui_reader_font";
+
     private final Store store;
 
     UiSettings(Store store) {
         this.store = store;
+    }
+
+    boolean readerMode() {
+        return Boolean.parseBoolean(store.get(KEY_READER_MODE, "false"));
+    }
+
+    void setReaderMode(boolean enabled) {
+        store.put(KEY_READER_MODE, Boolean.toString(enabled));
+    }
+
+    ReaderFont readerFont() {
+        return ReaderFont.ATKINSON.name().equals(store.get(KEY_READER_FONT, ""))
+                ? ReaderFont.ATKINSON : ReaderFont.OPEN_DYSLEXIC;
+    }
+
+    void setReaderFont(ReaderFont font) {
+        store.put(KEY_READER_FONT, font.name());
     }
 
     TypeChoice typography() {

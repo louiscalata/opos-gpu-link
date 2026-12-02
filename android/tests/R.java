@@ -2,11 +2,52 @@ package os.opos.launcher;
 
 /** Host-only stand-in for the generated Android resource identifiers used by pure logic. */
 final class R {
-    static final class id {
-        static final int paused_chip = 0x7f010001;
+    static final class font {
+        static final int newsreader_72pt_semibold = 1;
+        static final int source_serif_display_black=2, source_serif_subhead_bold=3,
+                source_serif_subhead_semibold=4, source_serif_smtext_regular=5,
+                source_serif_smtext_bold=6, source_serif_text_regular=7,
+                source_serif_text_semibold=8, source_serif_text_italic=9,
+                inter_regular=10, inter_medium=11, inter_semibold=12,
+                jetbrains_mono_medium=13, newsreader_16pt_regular=14,
+                newsreader_16pt_italic=15, noto_serif_regular=16, noto_serif_bold=17,
+                noto_serif_italic=18, liberation_mono_regular=19,
+                opendyslexic_regular=20, opendyslexic_bold=21,
+                atkinson_hyperlegible_regular=22, atkinson_hyperlegible_bold=23;
     }
 
+    static final class id {
+        static final int reader_style_root = 12001;
+        static final int reader_metric = 12002;
+        static final int pairing_code = 12003;
+        static final int keeps_color = 12012;
+        static final int paused_chip = 0x7f010001;
+        static final int info_pc=101, info_pc_id=102, info_pc_status=103, info_pairing=104,
+                info_pair_again=105, info_forget_pc=106, info_layout_label_text=107,
+                info_pc_label_text=108, info_pc_id_label_text=109, info_pc_status_label_text=110,
+                info_pairing_label_text=111, info_theme_value=112, info_keep_screen_on=113,
+                info_screen_timeout=114, info_cover_layout=115;
+        static final int reader_mode_toggle=116, reader_open_dyslexic=117, reader_atkinson=118, reader_label=119;
+        static final int info_reader_switch_row=120, info_reader_description=121,
+                info_credits_card=122, info_credits_detail=123, info_credits_rule=124, info_font_licenses_button=125;
+    }
+
+    static final class plurals {
+        static final int answer_comparison_words = 12004;
+    }
     static final class string {
+        static final int scoreboard_phone_queue = 12005;
+        static final int lane_retry_description = 12006;
+        static final int answer_comparison_byline = 12007;
+        static final int ledger_fastest_block = 12008;
+        static final int ledger_longest_block = 12009;
+        static final int reader_ledger_fastest_block = 12010;
+        static final int reader_ledger_longest_block = 12011;
+        public static final int layout_front_description = 9001;
+        public static final int layout_bus_description = 9002;
+        static final int layout_mixed = 1001, layout_mixed_computer = 1002,
+                layout_mixed_phone = 1003;
+        public static final int layout_mixed_description = 9003;
         static final int gpu_failed = 1;
         static final int phone_failed = 2;
         static final int gpu_failed_partial = 3;
@@ -41,5 +82,12 @@ final class R {
         static final int answer_id_missing = 35;
         static final int answer_id_missing_no_retry = 36;
         static final int pairing_reopen_no_change = 37;
+        static final int info_layout=38;
+        static final int reader_font_open_dyslexic=39, reader_font_atkinson=40;
+        static final int info_section_credits=43, info_credits_typefaces=44,
+                info_credits_typefaces_value=45, info_credits_ai=46, info_credits_ai_value=47,
+                info_credits_software=48, info_credits_software_value=49, info_font_licenses=50,
+                info_credits_app=51, info_credits_app_value=52,
+                info_credits_licenses=53, info_credits_licenses_value=54;
     }
 }

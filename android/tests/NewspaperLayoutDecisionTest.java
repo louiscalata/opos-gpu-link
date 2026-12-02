@@ -11,6 +11,9 @@ public final class NewspaperLayoutDecisionTest {
         check(NewspaperLayoutDecision.stackedHeader(2f, false, false));
         check(!NewspaperLayoutDecision.stackedHeader(2f, true, false));
         check(!NewspaperLayoutDecision.stackedHeader(2f, false, true));
+        check(NewspaperLayoutDecision.stackReaderSummaries(true, 130f, 18f));
+        check(!NewspaperLayoutDecision.stackReaderSummaries(true, 175f, 18f));
+        check(!NewspaperLayoutDecision.stackReaderSummaries(false, 130f, 18f));
         equal(64, NewspaperLayoutDecision.composerMinHeightPx(64, -18, 22, 10, 10));
         equal(90, NewspaperLayoutDecision.composerMinHeightPx(64, -45, 25, 10, 10));
         for (int count = 1; count <= 6; count++) {

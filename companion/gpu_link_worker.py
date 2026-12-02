@@ -963,7 +963,7 @@ class AnswerWorker:
         if self.offset > len(data):
             raise ToolError("stored offset exceeds buffered answer")
         if self.pending is None:
-            piece = cut(data[self.offset :], 256)
+            piece = cut(data[self.offset :], 1024)
             final = done and not error and self.offset + len(piece) == len(data)
             if not piece and not final:
                 return
@@ -1002,9 +1002,12 @@ class AnswerWorker:
     def step(self):
         """Perform bounded work; callers close this object even after a failure."""
         self._check_stop()
-        if self.clock() < self.retry_at:
-            return
         try:
+            if self.clock() < self.retry_at:
+                if self.job is not None and self.pc.epoch is not None and self.clock() >= self.next_status:
+                    self.next_status = self.clock() + 1
+                    self._status()
+                return
             if self.pc.epoch is None:
                 self.pc.hello()
                 if self.failed_since is None:
@@ -1035,7 +1038,10 @@ class AnswerWorker:
         try:
             while not stop.is_set():
                 self.step()
-                stop.wait(max(0.05, self.retry_at - self.clock()))
+                wake_at = self.retry_at
+                if self.job is not None and self.pc.epoch is not None:
+                    wake_at = min(wake_at, self.next_status)
+                stop.wait(max(0.05, wake_at - self.clock()))
         except StopRequested:
             pass
         finally:

@@ -35,6 +35,18 @@ Additional official OFL cuts, copied unmodified except for Android resource file
 - JetBrains Mono, version 2.304, The JetBrains Mono Project Authors. Release asset `JetBrainsMono-2.304.zip` (SHA-256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf) from https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304. License: `jetbrains-mono/OFL.txt` (OFL 1.1).
 - Newsreader, Production Type / The Newsreader Project Authors. Static optical-size TTFs from https://github.com/productiontype/Newsreader (`fonts/static/ttf/`, master as fetched 25 Nov 2026). License: `newsreader/OFL.txt` (OFL 1.1, Copyright 2020 The Newsreader Project Authors). 16pt cuts for body, 72pt Semibold for card headers.
 
+All of the above remain under OFL 1.1. They are bundled, not sold, and not renamed as fonts.
+
+## Serif display and reading set
+
+Noto Serif Regular, Bold, and Italic are copied unmodified from Debian's
+`fonts-noto-core` package. Liberation Mono Regular is copied unmodified from
+Debian's `fonts-liberation` package. Both are available under SIL OFL 1.1.
+The upstream repositories recorded in the license files are
+https://github.com/googlei18n/noto-fonts for Noto Serif and
+https://github.com/liberationfonts for Liberation Mono.
+See `noto-serif/LICENSE.txt` and `liberation-mono/LICENSE.txt`.
+
 ## Android subsets
 
 The APK ships subsets of these 15 originals under OFL 1.1. The modified
@@ -53,3 +65,18 @@ python3 android/scripts/subset-fonts.py
 On a shallow checkout, fetch the original source revision or pass
 `--source-dir` with the original TTFs named as Android resources. The table
 hashes identify the expected inputs.
+
+## Reader mode
+
+OpenDyslexic is from https://github.com/antijingoist/opendyslexic/tree/master/compiled
+under SIL OFL 1.1 (`opendyslexic/OFL.txt`). OpenDyslexic is a Reserved
+Font Name, so the fonts must stay unmodified. Atkinson Hyperlegible is from
+https://github.com/googlefonts/atkinson-hyperlegible/tree/main/fonts/ttf
+under SIL OFL 1.1 (`atkinson-hyperlegible/OFL.txt`) and is also bundled unmodified.
+
+| Resource (app/src/main/res/font/) | Upstream file | SHA-256 |
+| --- | --- | --- |
+| opendyslexic_regular.otf | OpenDyslexic-Regular.otf | 32f5840fb2bf844bdabafe372591ddfb9286e98117f5b21950aaf54ea856919a |
+| opendyslexic_bold.otf | OpenDyslexic-Bold.otf | 5d690ea4c87ccb0d5d5d81487826a395e9b20a6c1d606f1f262c060d2bef4f03 |
+| atkinson_hyperlegible_regular.ttf | AtkinsonHyperlegible-Regular.ttf | 7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669 |
+| atkinson_hyperlegible_bold.ttf | AtkinsonHyperlegible-Bold.ttf | 5a3b0c8cc8ca545155150b4512a1fa248298df121c50d6557e651e61fbdab92f |

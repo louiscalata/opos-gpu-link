@@ -94,6 +94,8 @@ final class PaneKeys {
         if ("latest_id".equals(field)) return "latest_" + pane + "_id";
         if ("requested".equals(field)) return "latest_" + pane + "_requested";
         if ("previous_id".equals(field)) return "previous_" + pane + "_id";
+        if ("retry_previous_id".equals(field)) return "retry_previous_" + pane + "_id";
+        if ("retry_question".equals(field)) return "retry_" + pane + "_question";
         throw new IllegalArgumentException("Unknown field");
     }
 

@@ -155,6 +155,9 @@ class PhoneModel:
                 if call.is_cancelled():
                     return "cancelled"
                 connection.connect()
+                # http.client drops connection.sock once a "Connection: close" response arrives,
+                # so keep our own handle for cancel to shut down.
+                call.attach_socket(connection.sock)
                 if call.is_cancelled():
                     return "cancelled"
                 connection.request("POST", self.path, body, {"Content-Type": "application/json",
@@ -215,6 +218,11 @@ class PhoneCall:
         self.cancelled = threading.Event()
         self._lock = threading.Lock()
         self._connection: http.client.HTTPConnection | None = None
+        self._sock: socket.socket | None = None
+
+    def attach_socket(self, sock: socket.socket | None) -> None:
+        with self._lock:
+            self._sock = sock
 
     def attach(self, connection: http.client.HTTPConnection) -> None:
         with self._lock:
@@ -223,6 +231,7 @@ class PhoneCall:
     def detach(self) -> None:
         with self._lock:
             self._connection = None
+            self._sock = None
 
     def is_cancelled(self) -> bool:
         with self._lock:
@@ -231,7 +240,9 @@ class PhoneCall:
     def cancel(self) -> None:
         """Stop the answer and interrupt socket I/O so the server stops generating."""
         with self._lock:
-            sock = self._connection.sock if self._connection is not None else None
+            sock = self._sock
+            if sock is None and self._connection is not None:
+                sock = self._connection.sock
             if sock is not None:
                 try:
                     sock.shutdown(socket.SHUT_RDWR)

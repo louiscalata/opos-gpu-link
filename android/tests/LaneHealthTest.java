@@ -13,7 +13,7 @@ public final class LaneHealthTest {
             check(v.status == LaneHealth.Status.WORKING && !v.retryVisible);
             t += 10_000;
         }
-        // Same bytes for 25 s: stuck, retry visible, automatic retry only 30 s later (last growth at t-10 s).
+        // Same bytes for 25 s: stuck with manual Retry, even past the automatic retry delay.
         LaneHealth.Verdict v = h.observe("g1", "a1", "answering", null, 119, Q, true, t + 10_000);
         check(v.status == LaneHealth.Status.WORKING);
         v = h.observe("g1", "a1", "answering", null, 119, Q, true, t + 16_000);
@@ -21,9 +21,8 @@ public final class LaneHealthTest {
         v = h.observe("g1", "a1", "answering", null, 119, Q, true, t + 31_000);
         check(v.status == LaneHealth.Status.STUCK && !v.autoRetryDue);
         v = h.observe("g1", "a1", "answering", null, 119, Q, true, t + 46_000);
-        check(v.status == LaneHealth.Status.STUCK && v.autoRetryDue);
-        h.markAutoRetried("g1", Q);
-        // New id after the retry: fresh clock, and the automatic retry stays spent.
+        check(v.status == LaneHealth.Status.STUCK && v.retryVisible && !v.autoRetryDue);
+        // New id after Retry: fresh clock.
         v = h.observe("g1", "a2", "answering", null, 0, Q, true, t + 47_000);
         check(v.status == LaneHealth.Status.WORKING);
         v = h.observe("g1", "a2", "answering", null, 0, Q, true, t + 120_000);
@@ -168,6 +167,9 @@ public final class LaneHealthTest {
             long limit = "loading".equals(open) ? LaneHealth.STALL_LOADING_MS : LaneHealth.STALL_ANSWERING_MS;
             v = h.observe("gpu", "warm-" + open, open, null, 80, Q, true, t + 2_000 + 601_000 + limit + 1);
             check(v.status == LaneHealth.Status.STUCK && v.retryVisible);
+            v = h.observe("gpu", "warm-" + open, open, null, 80, Q, true,
+                    t + 2_000 + 601_000 + limit + LaneHealth.AUTO_AFTER_STUCK_MS);
+            check(v.status == LaneHealth.Status.STUCK && v.retryVisible && !v.autoRetryDue);
         }
 
         // A phone lane paused by a backend restart does not wait for the cable: with the cable
@@ -198,7 +200,7 @@ public final class LaneHealthTest {
             String junk = "asks8alion".repeat(8);
             v = h.observe(pane, "bad-1", "answering", null, junk.length(), junk,
                     Q, true, 0);
-            garbled(v, true);
+            garbled(v, !PaneKeys.pc(pane));
             check(h.garbled(pane, "bad-1"));
             check(!h.garbled(pane, "another-id"));
             // The corruption stays failed if the bad tail later scrolls out of the window.

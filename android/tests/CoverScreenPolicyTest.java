@@ -23,6 +23,7 @@ public final class CoverScreenPolicyTest {
         retryReveal();
         stoppedRetryWinsOverPageAnchor();
         headline();
+        scoreboardFit();
         System.out.println("CoverScreenPolicyTest: OK");
     }
 
@@ -67,6 +68,15 @@ public final class CoverScreenPolicyTest {
         check(!CoverScreenPolicy.showNewQuestion(true, true, "", "same", false));
         check(!CoverScreenPolicy.showNewQuestion(false, false, "old", "new", true));
         check(!CoverScreenPolicy.showNewQuestion(true, false, "old", "", true));
+    }
+
+    private static void scoreboardFit() {
+        eq(3, CoverScreenPolicy.scoreboardRows(180, 48, 10));
+        eq(2, CoverScreenPolicy.scoreboardRows(180, 48, 15));
+        eq(1, CoverScreenPolicy.scoreboardRows(47, 48, 10));
+        eq(1, CoverScreenPolicy.scoreboardRows(0, 48, 10));
+        eq(1, CoverScreenPolicy.scoreboardRows(-40, 48, 15));
+        eq(0, CoverScreenPolicy.scoreboardRows(180, 0, 10));
     }
 
     private static void priorities() {

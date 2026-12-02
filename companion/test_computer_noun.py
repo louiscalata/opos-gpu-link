@@ -114,7 +114,9 @@ class ScreenWordsTest(unittest.TestCase):
         phone_code = (android / "java" / "os" / "opos" / "launcher" /
                       "MainActivity.java").read_text(encoding="utf-8")
         setup_text = (HERE / "SETUP.md").read_text(encoding="utf-8")
-        self.assertIn("PaneKeys.extra(pane) ? getString(R.string.waiting_turn)", phone_code)
+        # The phone card shows the waiting text for an extra (phone) lane. Match the behavior, not
+        # one exact spelling, so reformatting the expression doesn't break this check.
+        self.assertRegex(phone_code, r"extra[^;]{0,120}R\.string\.waiting_turn")
         self.assertIn(f"its phone card says **{waiting}**", setup_text)
 
     def test_info_describes_the_usb_c_link_once(self):

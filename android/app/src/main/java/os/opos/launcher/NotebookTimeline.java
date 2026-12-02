@@ -40,11 +40,13 @@ final class NotebookTimeline {
     static final class Tick {
         final int index, yPx;
         final String label;
+        final String readerLabel;
 
         Tick(int index, int yPx, String label) {
             this.index = index;
             this.yPx = yPx;
-            this.label = label;
+            this.label = label.toUpperCase(Locale.US);
+            this.readerLabel = label;
         }
     }
 
@@ -91,7 +93,7 @@ final class NotebookTimeline {
             int y = yAt(index, trackHeightPx, items.size());
             if (!ticks.isEmpty() && y - ticks.get(ticks.size() - 1).yPx < minGapPx) continue;
             LocalDate date = date(items.get(index), zone);
-            String label = (byDay ? DAY : MONTH).format(date).toUpperCase(Locale.US);
+            String label = (byDay ? DAY : MONTH).format(date);
             ticks.add(new Tick(index, y, label));
         }
         return Collections.unmodifiableList(ticks);

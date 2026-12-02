@@ -263,16 +263,16 @@ final class NewspaperSummary {
         // "so far" promises more results; a Stop or a failed lane ends the question too.
         boolean settled = anyIncluded && !anyPending;
         if (fastest != null) {
-            result.append('\n').append(settled ? "Fastest: " : "Fastest so far: ")
+            result.append('\n').append("Fastest: ")
                     .append(fastest.label).append(" (" + seconds(fastest.elapsedMs) + ")");
             // One measured lane is not a range: "Fastest: Phone · Slowest: Phone" reads as a bug.
             if (slowest != fastest) {
-                result.append(" · ").append(settled ? "Slowest: " : "Slowest so far: ")
+                result.append(" · Slowest: ")
                         .append(slowest.label).append(" (" + seconds(slowest.elapsedMs) + ")");
             }
         }
         if (longest != null) result.append('\n')
-                .append(settled ? "Longest answer: " : "Longest answer so far: ")
+                .append("Longest answer: ")
                 .append(longest.label).append(" (" + longest.words + " words)");
         if (first != null && second != null) {
             long margin = Math.max(0, second.finishedAtMs - first.finishedAtMs);

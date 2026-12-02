@@ -43,14 +43,20 @@ final class NotebookStore {
     }
 
     static final class Note {
-        final String id, notebookId, text;
+        final String id, notebookId, title, text;
         final long createdAtMs;
         final List<String> tags, linkIds;
 
         Note(String id, String notebookId, long createdAtMs, String text,
              List<String> tags, List<String> linkIds) {
+            this(id, notebookId, createdAtMs, "", text, tags, linkIds);
+        }
+
+        Note(String id, String notebookId, long createdAtMs, String title, String text,
+             List<String> tags, List<String> linkIds) {
             this.id = validId(id);
             this.notebookId = validId(notebookId);
+            this.title = capped(title, MAX_TITLE_BYTES, "Title");
             this.createdAtMs = createdAtMs;
             this.text = capped(text, MAX_TEXT_BYTES, "Note");
             LinkedHashSet<String> tagSet = new LinkedHashSet<>();
@@ -143,7 +149,7 @@ final class NotebookStore {
         List<String> removals = new ArrayList<>();
         for (String id : ids(NOTE_INDEX, MAX_NOTES)) {
             Note note = note(id);
-            if (note != null && note.text.isEmpty()) removals.add(id);
+            if (note != null && note.text.isEmpty() && note.title.isEmpty()) removals.add(id);
         }
         for (String id : removals) deleteNote(id);
     }
@@ -171,7 +177,8 @@ final class NotebookStore {
             String text = readString(input);
             List<String> tags = readList(input, MAX_TAGS);
             List<String> links = readList(input, MAX_LINKS);
-            Note note = new Note(noteId, notebookId, createdAtMs, text, tags, links);
+            String title = finished(input) ? "" : readString(input);
+            Note note = new Note(noteId, notebookId, createdAtMs, title, text, tags, links);
             return finished(input) && id.equals(note.id) ? note : null;
         } catch (IllegalArgumentException | IOException ignored) {
             // A damaged local record reads as missing.
@@ -238,6 +245,7 @@ final class NotebookStore {
             writeString(output, note.text);
             writeList(output, note.tags);
             writeList(output, note.linkIds);
+            if (!note.title.isEmpty()) writeString(output, note.title);
             output.flush();
             return bytes.toByteArray();
         } catch (IOException impossible) {

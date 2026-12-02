@@ -710,6 +710,20 @@ class PhoneLaneTests(Base):
         self.assertFalse(job.thread.is_alive())
         self.assertEqual(self.answers.get(ident)["state"], "cancelled")
 
+    def test_cancel_after_the_response_started_still_closes_the_stream(self):
+        # The server answers HTTP/1.0 with Connection: close, so http.client drops its own
+        # socket handle once headers arrive; cancel must still wake the blocked read.
+        llama = FakeLlama(hold=threading.Event())
+        self.addCleanup(llama.close)
+        api = self.api(link_api.PhoneModel(llama.url, "tiny.gguf"))
+        _, data = api.post({"action": "ask", "question": "Long?", "panes": ["phone"]})
+        ident = data["phone"]["answer"]["id"]
+        wait_for(lambda: self.answers.get(ident)["text"] != "")  # first piece: headers are in
+        job = api.workers[ident]
+        api.post({"action": "cancel", "id": ident})
+        job.thread.join(2)
+        self.assertFalse(job.thread.is_alive())
+
     def phone_answer(self, llama):
         self.addCleanup(llama.close)
         api = self.api(link_api.PhoneModel(llama.url, "tiny.gguf"))

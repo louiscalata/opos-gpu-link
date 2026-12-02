@@ -9,6 +9,7 @@ public final class RewriteModelTest {
         chunking();
         parsingAndPostProcessing();
         acceptance();
+        rewriteUndo();
         System.out.println("RewriteModelTest: OK");
     }
 
@@ -96,6 +97,12 @@ public final class RewriteModelTest {
         equal(original, stored[0]);
         equal(result, RewritePreview.apply(original, result, true, value -> stored[0] = value));
         equal(result, stored[0]);
+    }
+
+    private static void rewriteUndo() {
+        String original = "  first line\r\n\r\nsecond line  ";
+        RewriteUndo undo = new RewriteUndo(original);
+        equal(original, undo.restore());
     }
 
     private static void contains(String whole, String part) {

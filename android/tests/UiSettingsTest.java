@@ -7,6 +7,20 @@ public final class UiSettingsTest {
     public static void main(String[] args) throws Exception {
         Memory store = new Memory();
         UiSettings settings = new UiSettings(store);
+        check(!settings.readerMode());
+        equal(UiSettings.ReaderFont.OPEN_DYSLEXIC, settings.readerFont());
+        settings.setReaderMode(true);
+        settings.setReaderFont(UiSettings.ReaderFont.ATKINSON);
+        UiSettings restarted = new UiSettings(store);
+        check(restarted.readerMode());
+        equal(UiSettings.ReaderFont.ATKINSON, restarted.readerFont());
+        restarted.setReaderMode(false);
+        check(!new UiSettings(store).readerMode());
+        equal(UiSettings.ReaderFont.ATKINSON, new UiSettings(store).readerFont());
+        store.values.put(UiSettings.KEY_READER_MODE, "invalid");
+        store.values.put(UiSettings.KEY_READER_FONT, "invalid");
+        check(!restarted.readerMode());
+        equal(UiSettings.ReaderFont.OPEN_DYSLEXIC, restarted.readerFont());
         equal(TypeChoice.DEFAULT, settings.typography().id);
         equal("H5", settings.typography().headerId);
         equal("S5", settings.typography().subheaderId);

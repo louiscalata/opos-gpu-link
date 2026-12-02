@@ -19,7 +19,13 @@ ANDROID = Path(__file__).resolve().parents[1]
 RES = ANDROID / "app/src/main/res"
 SOURCE_REV = "4a4358c0013838b750b9ba3cc057c18f9f35276f"
 FONTTOOLS_VERSION = "4.69.1"
-UI_GLYPHS = " °±·×÷ΔΣΩαβγδεθλμπσω–—’•…←↑→↓↔↦⇐⇒⇔∀∂∃∈∏∑√∞∼≈≠≡≤≥⋯⌄─━■●○◐✓✕‖−"
+# Added after the subsetting revision; bundled unmodified, so they have no original to regenerate from.
+UNMODIFIED_FONTS = {
+    "noto_serif_regular.ttf", "noto_serif_bold.ttf", "noto_serif_italic.ttf",
+    "liberation_mono_regular.ttf", "opendyslexic_regular.otf", "opendyslexic_bold.otf",
+    "atkinson_hyperlegible_regular.ttf", "atkinson_hyperlegible_bold.ttf",
+}
+UI_GLYPHS = " °±·×÷ΔΣΩαβγδεθλμπσω–—’•…←↑→↓↔↦⇐⇒⇔∀∂∃∈∏∑√∞∼≈≠≡≤≥⋯⌄─━■●○◐✓✕‖↻−"
 
 
 def codepoints():
@@ -95,6 +101,8 @@ def main():
         parser.error(f"install fonttools=={FONTTOOLS_VERSION}")
     unicodes = codepoints()
     for path in sorted((RES / "font").glob("*.ttf")):
+        if path.name in UNMODIFIED_FONTS:
+            continue  # Bundled as-is. See third_party/fonts/SOURCES.md.
         subset_font(path, args.source_dir, unicodes)
 
 

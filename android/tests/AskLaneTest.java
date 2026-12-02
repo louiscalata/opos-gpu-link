@@ -71,6 +71,26 @@ public final class AskLaneTest {
         });
         equal(true, lane.consume(fatal));
 
+        AskLane<String> actions = new AskLane<>(worker, main);
+        for (String action : new String[]{"retry", "stop"}) {
+            AskLane.Listener<String> departing = (id, value, error) -> {
+                throw new AssertionError("Departing activity received " + value);
+            };
+            actions.attach(departing);
+            long admitted = actions.submit(() -> action);
+            actions.detach(departing);
+            worker.runNext();
+            main.runNext();
+            equal(true, actions.busy());
+            actions.attach((id, value, error) -> {
+                equal(admitted, id);
+                equal(action, value);
+                equal(null, error);
+                equal(true, actions.consume(id));
+            });
+            equal(false, actions.busy());
+        }
+
         AskLane<String> reentrant = new AskLane<>(worker, main);
         StringBuilder reentered = new StringBuilder();
         AskLane.Listener<String> next = (id, value, error) -> reentered.append("next;");

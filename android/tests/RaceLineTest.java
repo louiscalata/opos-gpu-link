@@ -10,7 +10,7 @@ public final class RaceLineTest {
         NewspaperSummary.Lane phoneStreaming = new NewspaperSummary.Lane(
                 "Phone", "ans", "Streaming…", null
         );
-        equal("Fastest so far: MacBook · 28.4 s",
+        equal("Fastest: MacBook · 28.4 s",
                 RaceLine.leader(List.of(macBook, phoneStreaming)));
 
         equal("■■────── 361 words".replace("■■──────", RaceLine.bar(361, 532, 8)),

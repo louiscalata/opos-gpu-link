@@ -1,0 +1,82 @@
+package os.opos.launcher;
+
+/** Pure layout and typography budgets for compact, cover, and foldable two-pane windows. */
+final class FormFactorLayoutPolicy {
+    enum Layout { COVER_LEDGER, CANDYBAR_FRONT_PAGE, TWO_PANE }
+
+    static final class Result {
+        final Layout layout;
+        final int rowBudget;
+        final int bodyTextSp;
+        final int ledgerWidthDp;
+        final int foldGutterDp;
+        final int availableHeightDp;
+
+        private Result(Layout layout, int rowBudget, int bodyTextSp, int ledgerWidthDp,
+                       int foldGutterDp, int availableHeightDp) {
+            this.layout = layout;
+            this.rowBudget = rowBudget;
+            this.bodyTextSp = bodyTextSp;
+            this.ledgerWidthDp = ledgerWidthDp;
+            this.foldGutterDp = foldGutterDp;
+            this.availableHeightDp = availableHeightDp;
+        }
+    }
+
+    private FormFactorLayoutPolicy() {}
+
+    static Result resolve(DeviceProfile profile, int widthDp, int heightDp, float fontScale) {
+        if (profile == null || widthDp <= 0 || heightDp <= 0) {
+            return new Result(Layout.COVER_LEDGER, 1, 14, 0, 0, Math.max(0, heightDp));
+        }
+        float scale = Math.max(0.8f, Math.min(fontScale, 1.5f));
+        int height = Math.max(0, heightDp);
+        if (profile.kind == DeviceProfile.Kind.FOLD8_INNER) {
+            int gutter = 32;
+            int ledger = clamp(widthDp / 3, 300, 360);
+            int rows = Math.max(1, (int) ((height - 220) / (52 * scale)));
+            return new Result(Layout.TWO_PANE, rows, Math.max(14, Math.round(16 * scale)),
+                    ledger, gutter, height);
+        }
+        if (profile.kind == DeviceProfile.Kind.FOLD8_OUTER) {
+            int rows = Math.max(1, (int) ((height - 260) / (56 * scale)));
+            return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
+                    Math.max(14, Math.round(16 * scale)), Math.min(280, widthDp - 32), 0, height);
+        }
+        if (profile.kind == DeviceProfile.Kind.FLIP6_COVER) {
+            int rows = Math.max(1, (int) ((height - 240) / (54 * scale)));
+            return new Result(Layout.COVER_LEDGER, rows, Math.max(14, Math.round(16 * scale)),
+                    Math.min(260, widthDp - 32), 0, height);
+        }
+        if (profile.kind == DeviceProfile.Kind.FLIP6_INNER) {
+            int rows = Math.max(1, (int) ((height - 260) / (56 * scale)));
+            return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
+                    Math.max(14, Math.round(16 * scale)), 0, 0, height);
+        }
+        if (widthDp >= 600) {
+            int gutter = Math.max(24, Math.min(40, widthDp / 32));
+            int ledger = clamp(widthDp / 3, 300, 360);
+            return new Result(Layout.TWO_PANE, Math.max(1, (int) ((height - 220) / (52 * scale))),
+                    Math.max(14, Math.round(16 * scale)), ledger, gutter, height);
+        }
+        return new Result(Layout.COVER_LEDGER,
+                Math.max(1, (int) ((height - 260) / (56 * scale))),
+                Math.max(14, Math.round(16 * scale)), Math.max(0, widthDp - 32), 0, height);
+    }
+
+    static CoverScreenPolicy.Mode pageMode(DeviceProfile profile, Result result, int displayId) {
+        if (profile.kind == DeviceProfile.Kind.GENERIC
+                || profile.kind == DeviceProfile.Kind.FLIP6_INNER) {
+            return CoverScreenPolicy.select(profile.widthDp, profile.heightDp, displayId);
+        }
+        return switch (result.layout) {
+            case COVER_LEDGER -> CoverScreenPolicy.Mode.COVER;
+            case CANDYBAR_FRONT_PAGE -> CoverScreenPolicy.Mode.COMPACT;
+            case TWO_PANE -> CoverScreenPolicy.Mode.WIDE;
+        };
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+}
