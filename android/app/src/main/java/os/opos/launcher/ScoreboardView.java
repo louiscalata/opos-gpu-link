@@ -11,6 +11,9 @@ import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Function;
 
 /** Text-only ledger renderer. Supply the bundled JetBrains Mono face and theme colors. */
@@ -18,6 +21,13 @@ final class ScoreboardView extends ViewGroup {
     interface RowClickListener {
         void onRowClick(String pane);
     }
+
+    record RowRetry(String label, boolean enabled) {}
+
+    private Map<String, RowRetry> rowRetries = Collections.emptyMap();
+    private RowClickListener rowRetryListener;
+    private StaticLayout[] retryLabels = new StaticLayout[0];
+    private int[] retryWidths = new int[0];
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ScoreboardLedger.DisplayRows displayRows;
@@ -78,28 +88,68 @@ final class ScoreboardView extends ViewGroup {
 
     void setRows(ScoreboardLedger.DisplayRows rows) {
         displayRows = rows;
-        while (getChildCount() > rows.rows.size()) removeViewAt(getChildCount() - 1);
-        while (getChildCount() < rows.rows.size()) {
-            int index = getChildCount();
-            Button target = new Button(getContext());
-            target.setBackground(null);
-            target.setOnClickListener(view -> {
+        while (getChildCount() > 2 * rows.rows.size()) removeViewAt(getChildCount() - 1);
+        while (getChildCount() < 2 * rows.rows.size()) {
+            int index = getChildCount() / 2;
+            Button retry = addTarget();
+            retry.setContentDescription(getContext().getString(R.string.lane_retry_description));
+            retry.setOnClickListener(view -> {
+                String pane = displayRows.jumpTarget(index);
+                RowRetry action = rowRetries.get(pane);
+                if (rowRetryListener != null && action != null && action.enabled()) {
+                    rowRetryListener.onRowClick(pane);
+                }
+            });
+            addTarget().setOnClickListener(view -> {
                 if (rowClickListener != null) rowClickListener.onRowClick(displayRows.jumpTarget(index));
             });
-            addView(target, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         }
-        for (int i = 0; i < getChildCount(); i++) {
+        for (int i = 0; i < rows.rows.size(); i++) {
             ScoreboardLedger.Row row = rows.rows.get(i);
             String description = row.accessibilityLabel;
             if (row.state == ScoreboardLedger.State.PAUSED) description += ", " + pausePrompt.apply(row.pane);
-            getChildAt(i).setContentDescription(description);
+            rowTarget(i).setContentDescription(description);
         }
+        updateRetryTargets();
         hasActiveRows = false;
         for (ScoreboardLedger.Row row : rows.rows) hasActiveRows |= FrameStatePolicy.laneState(row.state) == FrameStatePolicy.State.ANSWERING;
         if (hasActiveRows && isShown()) scheduleFrame();
         else frameScheduled = false;
         requestLayout();
         invalidate();
+    }
+
+    private Button addTarget() {
+        Button target = new Button(getContext());
+        target.setBackground(null);
+        addView(target, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        return target;
+    }
+
+    private View retryTarget(int row) { return getChildAt(2 * row); }
+
+    private View rowTarget(int row) { return getChildAt(2 * row + 1); }
+
+    void setRowRetryListener(RowClickListener listener) {
+        rowRetryListener = listener;
+    }
+
+    void setRowRetries(Map<String, RowRetry> retries) {
+        if (rowRetries.equals(retries)) return;
+        rowRetries = new HashMap<>(retries);
+        updateRetryTargets();
+        requestLayout();
+        invalidate();
+    }
+
+    private void updateRetryTargets() {
+        if (displayRows == null) return;
+        for (int i = 0; i < displayRows.rows.size(); i++) {
+            RowRetry action = rowRetries.get(displayRows.jumpTarget(i));
+            View target = retryTarget(i);
+            target.setVisibility(action == null ? GONE : VISIBLE);
+            target.setEnabled(action != null && action.enabled());
+        }
     }
 
     void setPausePrompt(Function<String, String> prompt) { pausePrompt = prompt; }
@@ -131,6 +181,8 @@ final class ScoreboardView extends ViewGroup {
         rowTops = new float[rows];
         frameHeights = new float[rows];
         rowHeights = new float[rows];
+        retryLabels = new StaticLayout[rows];
+        retryWidths = new int[rows];
         names = new StaticLayout[rows];
         details = new StaticLayout[rows];
         recovery = new StaticLayout[rows];
@@ -141,7 +193,17 @@ final class ScoreboardView extends ViewGroup {
         float top = getPaddingTop();
         for (int i = 0; i < rows; i++) {
             ScoreboardLedger.Row row = displayRows.rows.get(i);
-            names[i] = textLayout(row.model, serif, textSizePx, contentWidth);
+            RowRetry action = rowRetries.get(row.pane);
+            if (action != null) {
+                TextPaint labelPaint = textPaint(serif, textSizePx);
+                retryWidths[i] = LedgerRetryPolicy.width(contentWidth,
+                        Layout.getDesiredWidth(action.label(), labelPaint), gap, density);
+                retryLabels[i] = textLayout(action.label(), serif, textSizePx,
+                        Math.max(1, retryWidths[i] - (int) (2 * gap)));
+            }
+            int rowTextWidth = Math.max(1, contentWidth
+                    - (int) Math.ceil(LedgerRetryPolicy.textOffset(retryWidths[i], gap)));
+            names[i] = textLayout(row.model, serif, textSizePx, rowTextWidth);
             CharSequence metadata = row.where;
             if (row.elapsedMs != null || row.words > 0) {
                 String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
@@ -150,16 +212,23 @@ final class ScoreboardView extends ViewGroup {
                         row.where, row.elapsedText(), words);
                 metadata = typography.metricText(metadata.toString(), row.elapsedText(), words);
             }
-            details[i] = textLayout(metadata, typography.readerEnabled() ? serif : mono, textSizePx * .9f, contentWidth);
+            details[i] = textLayout(metadata, typography.readerEnabled() ? serif : mono, textSizePx * .9f, rowTextWidth);
             rowTops[i] = top;
             frameHeights[i] = Math.max(rowHeightPx,
                     names[i].getHeight() + details[i].getHeight() + 2 * gap);
+            if (action != null) {
+                frameHeights[i] = Math.max(frameHeights[i], retryLabels[i].getHeight() + 2 * gap);
+                retryTarget(i).measure(MeasureSpec.makeMeasureSpec(retryWidths[i], MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(Math.round(top + frameHeights[i]) - Math.round(top),
+                                MeasureSpec.EXACTLY));
+            }
             rowHeights[i] = frameHeights[i];
             if (row.state == ScoreboardLedger.State.PAUSED) {
                 recovery[i] = textLayout(pausePrompt.apply(row.pane), serif, textSizePx, contentWidth);
                 rowHeights[i] += recovery[i].getHeight() + 2 * gap;
             }
-            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(Math.max(0, (int) width),
+            int rowTargetWidth = (int) width - retryEnd(i, gap);
+            rowTarget(i).measure(MeasureSpec.makeMeasureSpec(Math.max(0, rowTargetWidth),
                     MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(
                     Math.round(top + rowHeights[i]) - Math.round(top), MeasureSpec.EXACTLY));
             top += rowHeights[i];
@@ -172,12 +241,23 @@ final class ScoreboardView extends ViewGroup {
     }
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        for (int i = 0; i < getChildCount(); i++) {
-            View row = getChildAt(i);
+        float gap = 8f * getResources().getDisplayMetrics().density;
+        for (int i = 0; i < rowTops.length; i++) {
+            int x = getPaddingLeft();
             int y = Math.round(rowTops[i]);
-            row.layout(getPaddingLeft(), y, getWidth() - getPaddingRight(),
+            View retry = retryTarget(i);
+            if (retryWidths[i] > 0) {
+                int retryLeft = x + (int) gap;
+                retry.layout(retryLeft, y, retryLeft + retryWidths[i], y + retry.getMeasuredHeight());
+            }
+            View row = rowTarget(i);
+            row.layout(x + retryEnd(i, gap), y, getWidth() - getPaddingRight(),
                     y + row.getMeasuredHeight());
         }
+    }
+
+    private int retryEnd(int row, float gap) {
+        return retryWidths[row] == 0 ? 0 : (int) gap + retryWidths[row];
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -192,11 +272,16 @@ final class ScoreboardView extends ViewGroup {
             float top = rowTops[i];
             float height = frameHeights[i];
             drawRowFrame(canvas, row, left, right, top, height);
-            float start = left + 8f * density;
+            float gap = 8f * density;
+            float start = left + gap;
             float textTop = top + (height - names[i].getHeight() - details[i].getHeight()) / 2f;
             int color = row.state == ScoreboardLedger.State.DONE ? FrameStateDrawable.WHITE : ink;
-            drawTextLayout(canvas, names[i], start, textTop, color);
-            drawTextLayout(canvas, details[i], start, textTop + names[i].getHeight(), color);
+            if (retryLabels[i] != null) {
+                drawRetry(canvas, retryLabels[i], retryTarget(i), top, height, gap, color);
+            }
+            float textStart = start + LedgerRetryPolicy.textOffset(retryWidths[i], gap);
+            drawTextLayout(canvas, names[i], textStart, textTop, color);
+            drawTextLayout(canvas, details[i], textStart, textTop + names[i].getHeight(), color);
             if (recovery[i] != null) {
                 drawTextLayout(canvas, recovery[i], start, top + height + 8f * density, ink);
             }
@@ -209,6 +294,19 @@ final class ScoreboardView extends ViewGroup {
         if (waitingLayout != null) {
             drawTextLayout(canvas, waitingLayout, left, footerTop + summaryHeight + gap, ink);
         }
+    }
+
+    private void drawRetry(Canvas canvas, StaticLayout label, View target,
+                           float top, float height, float gap, int color) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(color);
+        paint.setStrokeWidth(1f);
+        if (!target.isEnabled()) paint.setAlpha(180);
+        float inset = gap / 2;
+        canvas.drawRect(target.getLeft() + .5f, top + inset,
+                target.getRight() - .5f, top + height - inset, paint);
+        drawTextLayout(canvas, label, target.getLeft() + gap,
+                top + (height - label.getHeight()) / 2f, paint.getColor());
     }
 
     private void measureSummary(float width, float gap) {
@@ -244,14 +342,18 @@ final class ScoreboardView extends ViewGroup {
                 typography.face(TypeConfig.body().face), textSizePx, width);
     }
 
-    private StaticLayout textLayout(CharSequence text, Typeface face, float size, int width) {
+    private TextPaint textPaint(Typeface face, float size) {
         TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         paint.setTypeface(face);
         paint.setTextSize(size);
-        boolean reader = typography.readerEnabled();
+        if (typography.readerEnabled()) paint.setLetterSpacing(TypeConfig.READER_TRACKING);
+        return paint;
+    }
+
+    private StaticLayout textLayout(CharSequence text, Typeface face, float size, int width) {
+        TextPaint paint = textPaint(face, size);
         StaticLayout.Builder builder = StaticLayout.Builder.obtain(text, 0, text.length(), paint, width);
-        if (reader) {
-            paint.setLetterSpacing(TypeConfig.READER_TRACKING);
+        if (typography.readerEnabled()) {
             builder.setAlignment(Layout.Alignment.ALIGN_NORMAL)
                     .setTextDirection(android.text.TextDirectionHeuristics.LTR)
                     .setLineSpacing(Math.round(size * TypeConfig.READER_LEADING)

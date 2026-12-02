@@ -1846,6 +1846,7 @@ public final class MainActivity extends Activity {
         frontScoreboard.setReducedMotion(reduceMotionEnabled);
         frontScoreboard.setId(R.id.scoreboard);
         frontScoreboard.setAccessibilityPaneTitle(getString(R.string.scoreboard_title));
+        frontScoreboard.setRowRetryListener(pane -> retryLane(pane, false));
         frontScoreboard.setRowClickListener(pane -> {
             if (!displayableFoldAnswer(pane)) return;
             if (coverMode) {
@@ -2226,6 +2227,7 @@ public final class MainActivity extends Activity {
             article.speed.setVisibility(View.GONE);
             article.workingRow.setVisibility(View.GONE);
         }
+        syncLedgerRetries();
         refreshBusSpine();
     }
 
@@ -6873,6 +6875,7 @@ public final class MainActivity extends Activity {
                     Boolean.TRUE.equals(laneRetryReady.get(entry.getKey())),
                     reachable, isBusy(), quitting));
         }
+        syncLedgerRetries();
         applyComposerState();
         applyErrorView();
         syncFocusButtons();
@@ -7050,6 +7053,7 @@ public final class MainActivity extends Activity {
                 autoQuestion = question;
             }
         }
+        syncLedgerRetries();
         boolean cancelledAnswerChanged = !cancelledCoverAnswer.equals(coverCancelledAnswerId);
         coverCancelledAnswerId = cancelledCoverAnswer;
         if (cancelledAnswerChanged) {
@@ -7060,6 +7064,23 @@ public final class MainActivity extends Activity {
             laneHealth.markAutoRetried(autoPane, autoQuestion);
             retryLane(autoPane, true);
         }
+    }
+
+    private void syncLedgerRetries() {
+        if (frontScoreboard == null) return;
+        Map<String, ScoreboardView.RowRetry> retries = new HashMap<>();
+        for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
+            String pane = entry.getKey();
+            PaneViews article = paneViews.get(pane);
+            Button button = entry.getValue();
+            if (article != null && LedgerRetryPolicy.show(panel, coverMode,
+                    article.card.getVisibility() == View.VISIBLE, displayableFoldAnswer(pane),
+                    button.getVisibility() == View.VISIBLE)) {
+                retries.put(pane, new ScoreboardView.RowRetry(button.getText().toString(),
+                        button.isEnabled()));
+            }
+        }
+        frontScoreboard.setRowRetries(retries);
     }
 
     private void positionStoppedRetry(String pane, Button button, boolean stopped) {
