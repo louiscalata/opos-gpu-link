@@ -1,26 +1,27 @@
 ---
 name: Bug report
-about: A wrong result, a broken setup step, or a README claim the code does not support
+about: Report a reproducible bug, setup problem, or documentation error
 title: ""
 labels: []
 ---
 
-<!-- Do not paste API keys, pairing codes, model server keys, or private host-app code. -->
+<!-- For vulnerabilities, use the private reporting instructions in SECURITY.md.
+     Remove credentials, pairing codes, device identifiers, host details, local
+     paths, and personal data from all text, logs, and attachments. -->
 
-## What?
-<!-- What went wrong, in two or three sentences. -->
+## Setup
+<!-- Include the commit or build, phone model, Android version, and computer
+     platform if relevant. Include the layout, screen, and model backend if
+     they affect the issue. -->
 
-## Why?
-<!-- Why it matters: a setup step, a device check, or a claim in the docs. -->
+## Steps to reproduce
+<!-- List the smallest set of steps. For a docs issue, give the page and heading. -->
 
-## How?
-<!-- Steps to reproduce, or the command you ran. Mention the phone, computer, and build if you know them. -->
+## Expected result
+<!-- What did you expect to happen? -->
 
-## Testing
-<!-- What you already tried, and the exact result (exit code, on-screen text). -->
+## Actual result
+<!-- What happened? Include any relevant on-screen message or exit status. -->
 
-## Screenshots
-<!-- A screenshot or a short command output. Delete if not relevant. -->
-
-## Anything else?
-<!-- Logs with secrets removed, version or commit, follow-ups. -->
+## Evidence
+<!-- Add a short redacted log excerpt, a design mock, or a redacted screenshot if helpful. -->

@@ -57,7 +57,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
             ("Phone lead", "nvidia_AceInstruct-1.5B-Q4_K_M.gguf", 1117318944,
              "103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb", "CC-BY-NC-4.0"),
             ("Phone `m1`", "Nemotron-Mini-4B-Instruct-Q4_K_M.gguf", 2697387072,
-             "2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48", "NVIDIA Open Model License"),
+             "2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48", "NVIDIA Community Model License"),
             ("Phone `m3` (baseline)", "LFM2-1.2B-Q4_K_M.gguf", 730893248,
              "55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed", "LFM Open License v1.0"),
         )
