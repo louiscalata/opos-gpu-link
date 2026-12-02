@@ -63,6 +63,9 @@ class Page(HTMLParser):
             self.ids.add(element_id)
         self.check_design_nav(tag, attrs, where)
         self.check_heading(tag, where)
+        self.check_link_and_meta(tag, attrs, where)
+
+    def check_link_and_meta(self, tag, attrs, where):
         rel = attrs.get("rel")
         if tag == "link":
             if rel == "preload":
