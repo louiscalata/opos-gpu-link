@@ -1,37 +1,39 @@
 # OPOS GPU Link
 
-Ask one question on a Galaxy foldable and compare answers from local models on the phone and a USB-C-connected MacBook.
+Ask one question on a Galaxy Z Flip6 or on the outer screen of a Galaxy Z Fold 8. Compare answers from small models that take turns on the phone. Add a MacBook over USB-C for an optional NVIDIA Nemotron 3.5 Bolt answer through MLX.
 
 ## Status
 
 | Status | What it covers |
 | --- | --- |
-| Available today from source with local models configured | On Galaxy Z Flip6 and Galaxy Z Fold 8, one question can go to several models. Small phone models run one at a time. The MacBook GPU runs NVIDIA Nemotron 3.5 Bolt through MLX. The scoreboard gives each answer a framed row in Front Page, Bus, or Mixed. Open the full answer, save it to Notes, or rewrite a saved note. Two phones can pair separately with one MacBook. |
+| Available in the full linked configuration | On Galaxy Z Flip6 and Galaxy Z Fold 8, one question can go to several models. Small phone models run one at a time. The MacBook GPU runs NVIDIA Nemotron 3.5 Bolt through MLX. The scoreboard gives each answer a framed row in Front Page, Bus, or Mixed. Open the full answer, save it to Notes, or rewrite a saved note. Two phones can pair separately with one MacBook. |
 | In verification | A dyslexia-friendly reader mode and the Credits screen are implemented on a branch and undergoing verification. |
 | Being designed | Adding and removing models from Settings. |
 
-The only published build is an older debug-signed pre-release. Build from source to use the current checkout. See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
+The public stand-alone service supports one on-device model. The full phone scoreboard requires the separate OPOS host app and local models.
+
+The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug-signed prerelease for sideloading. It predates the later source changes. Build a debug APK from current source. No production-signed release is available. See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
 
 ## How it works
 
-The phone sends the same question to the selected models. The MacBook can work while the phone processes its local queue. Rows show queued, answering, done, or error. Unplugging the cable pauses the MacBook row and keeps the text already shown. The scoreboard also marks Fastest and Longest.
+The phone sends the same question to the selected models. The MacBook can work while the phone processes its local queue. Rows show queued, answering, done, or error. After the USB-C link times out, the MacBook row pauses and keeps the text already shown. Fastest uses elapsed time. Longest uses word count.
 
-Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
+Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline. Airplane-mode operation has no published verification.
 
-[Follow the question and answer flow](docs/how-it-works.md).
+The Flip6 passed two consecutive 10-step scripted rehearsals in the full linked configuration. The Fold 8 answered one real six-model question on its outer screen. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [question and answer flow](docs/how-it-works.md).
 
 ## Requirements
 
 - Galaxy Z Flip6 or Galaxy Z Fold 8 for the setup described here. The APK requires Android 10 or later.
-- Apple silicon MacBook, USB-C data cable, and Android SDK Platform-Tools (`adb`).
-- Python 3.10 or later for the companion, plus a native arm64 Python environment with MLX LM and a local Nemotron 3.5 Bolt MLX model directory. See [MLX setup](companion/SETUP.md#mlx-on-apple-silicon).
+- For the optional MacBook lane, use an Apple silicon MacBook, a USB-C data cable and Android SDK Platform-Tools (`adb`).
+- For the MacBook companion, use Python 3.10 or later, plus a native arm64 Python environment with MLX LM and a local Nemotron 3.5 Bolt MLX model directory. See [MLX setup](companion/SETUP.md#mlx-on-apple-silicon).
 - A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) needs Python 3.11 or later and can serve one local phone model when connected to a local model server. The full phone lineup requires the full OPOS phone setup and its model files.
 - JDK 17, Android SDK platform and build tools, and a debug keystore to [build the APK](CONTRIBUTING.md#build-the-apk).
 
 ## Quick start
 
-1. Connect the phone with a USB-C data cable. Unlock it, enable USB debugging, and approve the prompt for your MacBook.
-2. [Build and install the debug APK](CONTRIBUTING.md#build-the-apk), then start the [phone-side service](phone-service/README.md#start-the-phone-service). To include a phone answer with the stand-alone service, start its local model server too.
+1. [Build and install the debug APK](CONTRIBUTING.md#build-the-apk). For a phone answer, start a compatible model server on the phone, then launch `run_link.py` with the `--phone-url` and `--phone-model` startup options in the [phone service guide](phone-service/README.md#start-the-phone-service). Open Ask and check that the phone row completes.
+2. To add the MacBook lane, connect the unlocked phone with a USB-C data cable and approve USB debugging for a computer you control.
 3. From the checkout root, set `MLX_PYTHON` to the Python executable in your MLX environment and `MLX_MODEL` to the local model directory. Start the companion.
 
    ```sh
@@ -60,17 +62,19 @@ Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) inc
 
 Approving USB debugging grants the trusted computer Android Debug Bridge access, which can include installing apps and running shell commands. GPU Link uses ADB to forward a connection over USB-C. Comparing pairing codes and choosing **Allow** is a separate step. The paired MacBook receives the questions sent to it and the answers it generates locally.
 
-Approve debugging on a computer you trust. Android's developer options let you revoke debugging authorizations. Other apps on the phone can access questions and answers through the local service, and first pairing has limits described in the [security policy](SECURITY.md#known-limits).
+Approve debugging on a computer you trust. Android's developer options let you revoke debugging authorizations. Other apps on the phone can read questions and answers and can submit, stop or retry questions. During default first pairing, another app can approve its own computer. See the [security policy](SECURITY.md#known-limits) for recovery steps.
+
+Saved notes live in the Android app’s preferences on the phone. Rewrite sends the selected text to the phone’s local model endpoint. Applying the preview saves the replacement text to the same note.
 
 ## Docs and contributions
 
-The GitHub Pages docs site is planned. Pages is not enabled yet, so [browse the documentation in the repository](docs/) for now.
+Browse the [documentation in the repository](docs/).
 
 See [Contributing](CONTRIBUTING.md) for builds, tests, issues, and pull requests. Report vulnerabilities privately using the [security reporting instructions](SECURITY.md).
 
 ## Licenses
 
-Project source is [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party terms](THIRD_PARTY.md) for fonts and dependencies. Model weights are provisioned separately and have their own terms. Nemotron 3.5 Bolt is based on Gemma 4 E4B, so check both the NVIDIA model terms and the Gemma terms before redistributing weights.
+Project source is [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party terms](THIRD_PARTY.md) for fonts and dependencies. Model weights are provisioned separately and have their own terms. Review the terms attached to the artifact you use.
 
 ## What you will see
 
