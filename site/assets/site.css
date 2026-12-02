@@ -2,25 +2,25 @@
   font-family: "Source Serif 4";
   src: url("fonts/source_serif_subhead_semibold.woff2") format("woff2");
   font-weight: 600;
-  font-display: swap;
+  font-display: optional;
 }
 
 @font-face {
   font-family: Inter;
   src: url("fonts/inter_regular.woff2") format("woff2");
-  font-display: swap;
+  font-display: optional;
 }
 
 @font-face {
   font-family: "JetBrains Mono";
   src: url("fonts/jetbrains_mono_medium.woff2") format("woff2");
-  font-display: swap;
+  font-display: optional;
 }
 
 @font-face {
   font-family: "Atkinson Hyperlegible";
   src: url("fonts/atkinson-hyperlegible.woff2") format("woff2");
-  font-display: swap;
+  font-display: optional;
 }
 
 .palette-light, :root, :root[data-theme="light"] {
@@ -70,13 +70,22 @@
   --mono: "JetBrains Mono", monospace;
   --measure: 66ch;
   --leading: 1.6;
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-slow: 260ms;
+  --motion-stagger: 40ms;
+  --motion-ease: ease-out;
+  --motion-page-ease: ease-in-out;
+  --motion-rise: 8px;
 }
 
-:root[data-reader] {
+:root[data-reader] main {
   --sans: "Atkinson Hyperlegible", system-ui, sans-serif;
   --serif: var(--sans);
   --measure: 55ch;
   --leading: 1.75;
+  font-family: var(--sans);
+  line-height: var(--leading);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -90,7 +99,8 @@ body {
 }
 
 a { color: var(--accent); text-underline-offset: .22em; }
-a:hover { text-decoration-thickness: .14em; }
+a:is(:hover, :focus-visible) { text-decoration-thickness: .14em; }
+a:active { color: var(--ink); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h1, h2, h3, .board-title, .brand, summary {
   font-family: var(--serif);
@@ -162,7 +172,8 @@ kbd { font: .875em var(--mono); border: 1px solid var(--ink); padding: 0 4px; }
   .primary-nav { gap: 4px; }
   .primary-nav a { padding-inline: 6px; }
 }
-.primary-nav a:hover, .primary-nav [aria-current="page"] { border-color: var(--ink); }
+.primary-nav a:is(:hover, :focus-visible) { border-color: var(--muted); }
+.primary-nav [aria-current="page"] { border-color: var(--ink); }
 .primary-nav a:focus-visible { outline-offset: -2px; }
 .footer-nav [aria-current="page"] { text-decoration-thickness: 2px; }
 
@@ -186,8 +197,11 @@ main { padding-block: 40px 64px; }
   text-decoration: none;
   cursor: pointer;
 }
-.action:hover { border-color: var(--ink); box-shadow: 0 1px 0 var(--ink); text-decoration: underline; }
+.action:is(:hover, :focus-visible) { border-color: var(--ink); text-decoration: underline; }
+.action:active, .primary-nav a:active { border-color: var(--accent); }
+[data-theme-control] { min-inline-size: 9.5rem; }
 .primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.primary:active { color: var(--bg); }
 [data-reader-control][aria-pressed="true"] { border-color: var(--accent); text-decoration: underline; }
 
 .split, .edition-grid, .gallery, .footer-nav { display: grid; gap: 16px; }
@@ -204,7 +218,7 @@ main { padding-block: 40px 64px; }
   background: var(--surface);
   box-shadow: 0 1px 0 var(--rule);
 }
-.frame:hover, .prose > section:hover, .paired > div:hover { border-color: var(--ink); }
+details.frame:is(:hover, :focus-within) { border-color: var(--ink); }
 
 .scoreboard .board { background: var(--bg); padding: 8px; }
 .board > .panel-label {
@@ -278,6 +292,8 @@ main { padding-block: 40px 64px; }
 .dated time { color: var(--muted); }
 .source { font-size: .875rem; color: var(--muted); }
 details.frame { padding-block: 0; }
+summary:is(:hover, :focus-visible) { text-decoration: underline; }
+summary:active { color: var(--accent); }
 summary { cursor: pointer; padding-block: 16px; margin: 0; font-size: 1.1875rem; }
 .detail-body { border-top: 1px solid var(--rule); padding-block: 16px; }
 .next { margin-top: 8px; border-top: 1px solid var(--rule); }
@@ -415,64 +431,65 @@ summary { cursor: pointer; padding-block: 16px; margin: 0; font-size: 1.1875rem;
 }
 
 @media screen and (prefers-reduced-motion: no-preference) {
-  .masthead { position: relative; border-bottom-color: transparent; }
-  .masthead::after {
-    content: "";
-    position: absolute;
-    inset: 100% 0 auto;
-    border-bottom: 4px double var(--ink);
-    pointer-events: none;
-    transform-origin: left;
-    animation: draw-rule 200ms ease-out;
+  .motion-ready {
+    background: var(--bg);
+    transition: background-color var(--motion-base) var(--motion-ease);
   }
-  :is(.frame, .prose > section, .paired > div) {
-    transition: border-color 140ms ease-out, translate 140ms ease-out;
+  .motion-ready :is(body, a, summary, .action, .masthead, .footer, .footer-settings,
+    .frame, .board, .topology, .lane, .prose > section, .paired > div,
+    .edition, .kicker, .panel-label, .note, figcaption, .state, .lane-id small,
+    .detail-body, .facts > div, .dated li, pre) {
+    transition: var(--motion-fast) var(--motion-ease);
+    transition-property: color, background-color, border-color, box-shadow;
   }
-  :is(.frame, .prose > section, .paired > div):focus-within {
-    border-color: var(--ink);
-    translate: 0 -1px;
+  .motion-ready .action {
+    transition-property: color, background-color, border-color, transform;
   }
-  @media (hover: hover) {
-    :is(.frame, .prose > section, .paired > div):hover { translate: 0 -1px; }
-  }
-  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
-    details.frame::details-content {
-      interpolate-size: allow-keywords;
-      block-size: 0;
-      opacity: 0;
-      overflow: clip;
-      overflow-clip-margin: 4px;
-      transition: block-size 180ms ease-out, opacity 180ms ease-out,
-        content-visibility 180ms ease-out allow-discrete;
-    }
-    details.frame[open]::details-content { block-size: auto; opacity: 1; }
-  }
-  @keyframes draw-rule { from { transform: scaleX(0); } }
-}
+  .action:active { transform: translateY(1px); }
 
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
-  .masthead { view-transition-name: masthead; }
-  @supports not (view-transition-name: edition-main) {
-    main { animation: enter 160ms ease-out both; }
+  .revealing { animation: reveal var(--motion-slow) var(--motion-ease) calc(var(--reveal-index) * var(--motion-stagger)) backwards; }
+  .revealing:is(:target, :focus-within),
+  .revealing:has(:target) { animation: none; }
+  @keyframes reveal {
+    from { opacity: .65; transform: translateY(var(--motion-rise)); }
   }
-  main { view-transition-name: edition-main; }
-  html.entrance main { animation: enter 160ms ease-out both; }
-  ::view-transition-old(root), ::view-transition-new(root),
-  ::view-transition-old(masthead), ::view-transition-new(masthead) { animation: none; }
-  ::view-transition-old(edition-main) { animation: leave 160ms ease-in both; }
-  ::view-transition-new(edition-main) { animation: enter 160ms ease-out both; }
-  .running .lane-state > .answering { animation: answering var(--settle) step-end both; }
-  .running .result { animation: settled var(--settle) step-end both; }
+  details[open] > .detail-body { animation: reveal var(--motion-base) var(--motion-ease); }
+
+  @view-transition { navigation: auto; }
+  :root:not(.motion-ready)::view-transition { display: none; }
+  .motion-ready .masthead { view-transition-name: masthead; }
+  .motion-ready main { view-transition-name: edition-main; }
+  ::view-transition-group(*) { animation: none; }
+  ::view-transition-old(root), ::view-transition-old(masthead) { display: none; }
+  ::view-transition-new(root), ::view-transition-new(masthead) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-old(edition-main) { animation: page-out var(--motion-base) var(--motion-page-ease) both; }
+  ::view-transition-new(edition-main) { animation: page-in var(--motion-base) var(--motion-page-ease) both; }
+  @keyframes page-in { from { opacity: 0; transform: translateY(var(--motion-rise)); } }
+  @keyframes page-out { to { opacity: 0; } }
+
   .settle-2 { --settle: 2s; }
   .settle-4 { --settle: 4s; }
   .settle-6 { --settle: 6s; }
   .settle-8 { --settle: 8s; }
   .settle-12 { --settle: 12s; }
-  @keyframes enter { from { opacity: 0; transform: translateY(8px); } }
-  @keyframes leave { to { opacity: 0; transform: translateY(-8px); } }
-  @keyframes answering { from { visibility: visible; } to { visibility: hidden; } }
-  @keyframes settled { from { visibility: hidden; } to { visibility: visible; } }
+  .running .lane-state > .answering {
+    animation: answering var(--motion-fast) var(--motion-ease)
+      calc(var(--settle) - var(--motion-fast)) both;
+  }
+  .running .result {
+    animation: settled var(--motion-fast) var(--motion-ease)
+      calc(var(--settle) - var(--motion-fast)) both;
+  }
+  .running:not(.playing) .lane-state > * { animation-play-state: paused; }
+  @keyframes answering {
+    from { opacity: 1; visibility: visible; }
+    99%, to { visibility: hidden; }
+    to { opacity: 0; }
+  }
+  @keyframes settled {
+    from { opacity: 0; visibility: hidden; transform: translateY(2px); }
+    to { opacity: 1; visibility: visible; transform: none; }
+  }
 }
 
 @media (forced-colors: active) {
