@@ -3,39 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source_file=app/src/main/java/os/opos/launcher/MainActivity.java
 
-fail=0
-if rg -n "findViewById\\(R\\.id\\.composer\\)\\.(setVisibility|setPadding|setMinimumHeight)|findViewById\\(R\\.id\\.question_label\\)\\.(setVisibility|setPadding|setText)" "$source_file"; then
-  echo "unguarded direct dereference of a redesigned-away view ID" >&2
-  fail=1
-fi
-
-if ! rg -q "if \(composer == null\) composer = findViewById\(R\.id\.front_composer\);" "$source_file"; then
-  echo "composer lookup does not resolve the redesigned ID" >&2
-  fail=1
-fi
-
-for field in frontMasthead frontDateline frontScoreboard frontThumbBar frontDeviceBand; do
-  assignments=$(rg -c "${field}\\s*=" "$source_file" || true)
-  dereferences=$(rg -c "${field}\\.[A-Za-z]" "$source_file" || true)
-  if [[ -n "$dereferences" && ( -z "$assignments" || "$assignments" == 0 ) ]]; then
-    echo "${field} is dereferenced but has no assignment" >&2
-    fail=1
-  fi
-done
-
-if ! sed -n '/void onReceive(Context context, Intent intent)/,/schedule(0);/p' "$source_file" |
-    rg 'cableSnapshotGeneration\+\+' >/dev/null; then
-  echo "cable events must invalidate in-flight snapshots" >&2
-  fail=1
-fi
-if [[ $(sed -n '/private void refresh()/,/private static long pollDelay/p' "$source_file" |
-    rg -c 'cableGeneration != cableSnapshotGeneration' || true) != 2 ]]; then
-  echo "both refresh callbacks must reject pre-cable-event results" >&2
-  fail=1
-fi
-
 python3 - "$source_file" <<'PYTHON'
 from pathlib import Path
+import re
 import sys
 
 activity = Path(sys.argv[1])
@@ -45,7 +15,19 @@ scoreboard = activity.with_name("ScoreboardView.java").read_text()
 def between(source, start, end):
     return source.split(start, 1)[1].split(end, 1)[0]
 
+assert not re.search(
+    r"findViewById\(R\.id\.composer\)\.(setVisibility|setPadding|setMinimumHeight)"
+    r"|findViewById\(R\.id\.question_label\)\.(setVisibility|setPadding|setText)", main
+), "unguarded direct dereference of a redesigned-away view ID"
+assert "if (composer == null) composer = findViewById(R.id.front_composer);" in main
+for field in ("frontMasthead", "frontDateline", "frontScoreboard", "frontThumbBar", "frontDeviceBand"):
+    if re.search(rf"{field}\.[A-Za-z]", main):
+        assert re.search(rf"{field}\s*=", main), f"{field} is dereferenced but has no assignment"
+
 cable = between(main, "void onReceive(Context context, Intent intent)", "schedule(0);")
+assert "cableSnapshotGeneration++" in cable
+refresh = between(main, "private void refresh()", "private static long pollDelay")
+assert refresh.count("cableGeneration != cableSnapshotGeneration") == 2
 assert "laneHealth.observeCable(observed, SystemClock.elapsedRealtime())" in cable
 dialog = between(main, "private void showNotebookTitleDialog", "private void createNote()")
 assert dialog.index("validateNotebookTitle(") < dialog.index("title.setError(") < dialog.index("notebookStore.upsert(")
@@ -70,6 +52,10 @@ assert persist.index("save.revision != noteSaveRevision") < persist.index("noteb
 commit = between(main, "private void commitPendingNoteDelete", "private void closeNotesPage")
 assert "synchronized (NOTE_WRITES)" in commit
 assert "handler.removeCallbacks(hideRewriteUndo)" in delete
+listing = between(main, "private void renderNotebookList", "private void setNoteTextFromStore")
+assert "noteRowLabels.clear()" in listing
+flush = between(main, "private void flushActiveNote", "private final Runnable noteSaveFlush")
+assert "if (note != null) persistNote(" in flush
 back = between(main, "private void dismissNotesLayer", "private void unregisterNotesBack")
 assert back.index("closeRewritePanel()") < back.index("leaveNoteEditor()")
 assert "dismissNotesLayer()" in between(main, "public void onBackPressed", "private LinearLayout pageRoot")
@@ -86,5 +72,4 @@ assert "removeViewAt(2 * i)" in scoreboard and "retryTarget(index) == view" in s
 assert "frameScheduled || offline" in scoreboard and "removeCallbacks(animationTick)" in scoreboard
 PYTHON
 
-if [[ "$fail" -ne 0 ]]; then exit 1; fi
 echo "MainActivity view guard scan passed"
