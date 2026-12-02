@@ -337,6 +337,42 @@ summary { cursor: pointer; padding-block: 16px; margin: 0; font-size: 1.1875rem;
   }
 }
 
+@media screen and (prefers-reduced-motion: no-preference) {
+  .masthead { position: relative; border-bottom-color: transparent; }
+  .masthead::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    border-bottom: 4px double var(--ink);
+    pointer-events: none;
+    transform-origin: left;
+    animation: draw-rule 200ms ease-out;
+  }
+  :is(.frame, .prose > section, .paired > div) {
+    transition: border-color 140ms ease-out, translate 140ms ease-out;
+  }
+  :is(.frame, .prose > section, .paired > div):focus-within {
+    border-color: var(--ink);
+    translate: 0 -1px;
+  }
+  @media (hover: hover) {
+    :is(.frame, .prose > section, .paired > div):hover { translate: 0 -1px; }
+  }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    details.frame::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      overflow-clip-margin: 4px;
+      transition: block-size 180ms ease-out, opacity 180ms ease-out,
+        content-visibility 180ms ease-out allow-discrete;
+    }
+    details.frame[open]::details-content { block-size: auto; opacity: 1; }
+  }
+  @keyframes draw-rule { from { transform: scaleX(0); } }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
   .masthead { view-transition-name: masthead; }
