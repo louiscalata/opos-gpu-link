@@ -3,7 +3,8 @@ package android.graphics;
 public class Canvas {
     public int lineCount;
     public int lastLineColor, lastRectColor;
-    public float lastLineWidth, lastLineX;
+    public float lastLineWidth, lastLineX, lastLineY, lastLineEndX;
+    public PathEffect lastLineEffect;
     public String text;
     public float textX, textY, textRight, textTop;
     public int textColor;
@@ -16,6 +17,9 @@ public class Canvas {
         lastLineColor = paint.getColor();
         lastLineWidth = paint.getStrokeWidth();
         lastLineX = startX;
+        lastLineY = startY;
+        lastLineEndX = stopX;
+        lastLineEffect = paint.getPathEffect();
     }
     public void drawText(String value, float x, float y, Paint paint) {
         text = value; textX = x; textY = y; textColor = paint.getColor(); textSize = paint.getTextSize();

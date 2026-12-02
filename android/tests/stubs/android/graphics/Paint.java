@@ -20,5 +20,7 @@ public class Paint {
     public float getTextSize() { return textSize; }
     public float getTextWidth(String value) { return value.length() * textSize * 0.6f; }
     public void setStyle(Style style) {}
-    public void setPathEffect(PathEffect effect) {}
+    private PathEffect pathEffect;
+    public void setPathEffect(PathEffect effect) { pathEffect = effect; }
+    public PathEffect getPathEffect() { return pathEffect; }
 }

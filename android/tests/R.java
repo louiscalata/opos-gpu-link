@@ -17,6 +17,7 @@ final class R {
     }
 
     static final class id {
+        static final int keeps_color = 12012;
         static final int paused_chip = 0x7f010001;
         static final int info_pc=101, info_pc_id=102, info_pc_status=103, info_pairing=104,
                 info_pair_again=105, info_forget_pc=106, info_layout_label_text=107,

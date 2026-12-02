@@ -2,88 +2,131 @@ package os.opos.launcher;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.PathEffect;
-import android.graphics.DashPathEffect;
-import android.graphics.Color;
-import android.view.Gravity;
+import android.text.TextUtils;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Accessible, wrapping text band with a state-specific monochrome rule. */
 final class DeviceBandLine extends LinearLayout {
-    private final RuleView rule;
-    private final TextView line;
+    private final TextView computer, status, phone;
+    private final Paint rule = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int gap;
+    private DeviceBandLinePolicy.Fit fit;
+    private int baseline, rowHeight;
 
     DeviceBandLine(Context context, String phone, String computer,
             DeviceLayoutPolicy.LinkState state, UiPalette palette, float fontScale) {
         super(context);
-        setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER_VERTICAL);
+        float density = getResources().getDisplayMetrics().density;
+        gap = Math.round(Space.XS * density);
+        rule.setStrokeWidth(density);
+        rule.setStyle(Paint.Style.STROKE);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        line = new TextView(context);
-        line.setIncludeFontPadding(true);
-        line.setSingleLine(false);
-        line.setMaxLines(3);
-        line.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        addView(line, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        rule = new RuleView(context);
-        addView(rule, new LayoutParams(LayoutParams.MATCH_PARENT, dp(Space.XS)));
-        int vertical = dp(Space.XS);
-        setPadding(0, vertical, 0, vertical);
+        setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        this.computer = addLabel();
+        status = addLabel();
+        this.phone = addLabel();
         update(phone, computer, state, palette, fontScale);
+    }
+
+    private TextView addLabel() {
+        TextView label = new TextView(getContext());
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        label.setTag(R.id.keeps_color, Boolean.TRUE);
+        addView(label, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        return label;
     }
 
     void update(String phone, String computer, DeviceLayoutPolicy.LinkState state,
             UiPalette palette, float fontScale) {
-        line.setText(phone + "  ━━  USB-C " + DeviceBandLinePolicy.status(state)
-                + "  ━━  " + computer);
-        line.setTextColor(Color.parseColor(state == DeviceLayoutPolicy.LinkState.ERROR
-                ? palette.error() : palette.ink()));
-        line.setTextSize(TypeConfig.body().size(fontScale >= 1.5f));
-        setContentDescription(DeviceBandLinePolicy.description(phone, state, computer));
-        rule.setState(state, palette);
-    }
-
-    void setReaderMode(boolean enabled) {
-        int lines = enabled ? Integer.MAX_VALUE : 3;
-        if (line.getMaxLines() != lines) line.setMaxLines(lines);
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
-    private static final class RuleView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private PathEffect effect;
-
-        RuleView(Context context) {
-            super(context);
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int ink = DeviceBandLinePolicy.ruleColor(state, palette);
+        String link = getContext().getString(DeviceBandLinePolicy.statusLabel(state))
+                .replace('\n', ' ');
+        int size = TypeConfig.body().size(fontScale >= 1.5f);
+        updateLabel(this.computer, computer, size, ink);
+        updateLabel(status, link, size, DeviceBandLinePolicy.statusColor(state, palette));
+        updateLabel(this.phone, phone, size, ink);
+        String description = DeviceBandLinePolicy.description(computer, link, phone);
+        if (!description.contentEquals(getContentDescription() == null
+                ? "" : getContentDescription())) {
+            setContentDescription(description);
         }
+        rule.setColor(ink);
+        float density = rule.getStrokeWidth();
+        PathEffect effect = switch (DeviceBandLinePolicy.rule(state)) {
+            case SOLID -> null;
+            case DASHED -> new DashPathEffect(new float[]{6 * density, 4 * density}, 0);
+            case DOTTED -> new DashPathEffect(new float[]{density, 3 * density}, 0);
+        };
+        rule.setPathEffect(effect);
+        invalidate();
+    }
 
-        void setState(DeviceLayoutPolicy.LinkState state, UiPalette palette) {
-            paint.setColor(state == DeviceLayoutPolicy.LinkState.ERROR
-                    ? Color.parseColor(palette.error()) : Color.parseColor(palette.ink()));
-            paint.setStrokeWidth(getResources().getDisplayMetrics().density);
-            paint.setStyle(Paint.Style.STROKE);
-            DeviceBandLinePolicy.Rule kind = DeviceBandLinePolicy.rule(state);
-            float density = getResources().getDisplayMetrics().density;
-            effect = kind == DeviceBandLinePolicy.Rule.SOLID ? null
-                    : kind == DeviceBandLinePolicy.Rule.DASHED
-                            ? new DashPathEffect(new float[]{6 * density, 4 * density}, 0)
-                            : new DashPathEffect(new float[]{density, 3 * density}, 0);
-            paint.setPathEffect(effect);
-            invalidate();
-        }
+    private static void updateLabel(TextView label, String text, int size, int color) {
+        if (!text.contentEquals(label.getText())) label.setText(text);
+        label.setTextSize(size);
+        label.setTextColor(color);
+    }
 
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float y = getHeight() / 2f;
-            canvas.drawLine(0, y, getWidth(), y, paint);
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        computer.measure(0, 0);
+        status.measure(0, 0);
+        phone.measure(0, 0);
+        int desired = status.getMeasuredWidth() + 2 * (3 * gap
+                + Math.max(computer.getMeasuredWidth(), phone.getMeasuredWidth()));
+        int width = resolveSize(desired, widthSpec);
+        // Keep up to eight ems of each name readable before switching to three rows.
+        fit = DeviceBandLinePolicy.fit(width, computer.getMeasuredWidth(),
+                status.getMeasuredWidth(), phone.getMeasuredWidth(), gap,
+                Math.round(8 * computer.getTextSize()));
+        measureLabel(computer, fit.computerWidth());
+        measureLabel(status, fit.statusWidth());
+        measureLabel(phone, fit.phoneWidth());
+        baseline = Math.max(computer.getBaseline(), Math.max(status.getBaseline(), phone.getBaseline()));
+        int descent = Math.max(belowBaseline(computer),
+                Math.max(belowBaseline(status), belowBaseline(phone)));
+        rowHeight = baseline + descent;
+        int height = 2 * gap + rowHeight;
+        if (fit.stacked()) height += 2 * (rowHeight + gap);
+        setMeasuredDimension(width, resolveSize(height, heightSpec));
+    }
+
+    private static int belowBaseline(TextView label) {
+        return label.getMeasuredHeight() - label.getBaseline();
+    }
+
+    private static void measureLabel(TextView label, int width) {
+        label.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), 0);
+    }
+
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        int step = fit.stacked() ? rowHeight + gap : 0;
+        place(computer, 0, gap);
+        place(status, fit.statusLeft(), gap + step);
+        place(phone, getWidth() - fit.phoneWidth(), gap + 2 * step);
+    }
+
+    private void place(TextView label, int x, int rowTop) {
+        int y = rowTop + baseline - label.getBaseline();
+        label.layout(x, y, x + label.getMeasuredWidth(), y + label.getMeasuredHeight());
+    }
+
+    @Override protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (fit.stacked()) {
+            float y = gap + rowHeight + gap / 2f;
+            canvas.drawLine(0, y, getWidth(), y, rule);
+            y += rowHeight + gap;
+            canvas.drawLine(0, y, getWidth(), y, rule);
+        } else {
+            int y = gap + baseline;
+            canvas.drawLine(computer.getRight() + gap, y, status.getLeft() - gap, y, rule);
+            canvas.drawLine(status.getRight() + gap, y, phone.getLeft() - gap, y, rule);
         }
     }
 }

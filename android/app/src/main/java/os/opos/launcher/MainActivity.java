@@ -2056,7 +2056,7 @@ public final class MainActivity extends Activity {
             frontDeviceBand.update(devicePhoneName.getText().toString(), computer,
                     deviceLinkState, palette, getResources().getConfiguration().fontScale);
         }
-        frontDeviceBand.setReaderMode(typography.readerEnabled());
+        if (typography.readerEnabled()) readerTextStyle.apply(frontDeviceBand);
     }
 
     private void scrollToPane(String pane) {
@@ -5958,10 +5958,12 @@ public final class MainActivity extends Activity {
         deviceLinkState = projection.band;
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
-        String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
-                devicePhoneName.getText().toString(), name);
-        if (!TextUtils.equals(deviceBand.getContentDescription(), description)) {
-            deviceBand.setContentDescription(description);
+        if (!frontPageEnabled) {
+            String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
+                    devicePhoneName.getText().toString(), name);
+            if (!TextUtils.equals(deviceBand.getContentDescription(), description)) {
+                deviceBand.setContentDescription(description);
+            }
         }
         styleDeviceBand();
         if (connectionHelp != null) {

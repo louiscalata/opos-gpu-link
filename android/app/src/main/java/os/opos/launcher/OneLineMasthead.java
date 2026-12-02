@@ -38,8 +38,8 @@ final class OneLineMasthead extends LinearLayout {
         contextText.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         contextText.setTextColor(Color.parseColor(palette.ink()));
         contextText.setTextSize(TypeConfig.subheader().size(fontScale >= 1.5f));
-        contextText.setMaxLines(2);
         contextText.setSingleLine(false);
+        contextText.setMaxLines(2);
         contextText.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.25f));
         addView(contextText, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));

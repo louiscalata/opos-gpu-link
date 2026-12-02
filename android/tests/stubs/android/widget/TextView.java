@@ -25,19 +25,42 @@ public class TextView extends View {
     public android.graphics.Paint getPaint() { return paint; }
     public int getBreakStrategy() { return 0; }
     public int getHyphenationFrequency() { return 0; }
-    public void setEllipsize(android.text.TextUtils.TruncateAt ellipsis) {}
-    public Typeface getTypeface() { return null; }
-    public void setLetterSpacing(float value) {}
-    public void setAllCaps(boolean value) {}
+    private float letterSpacing;
+    private Typeface typeface;
+    private android.text.TextUtils.TruncateAt ellipsize;
+
+    public float getTextSize() { return paint.getTextSize(); }
+    public void setEllipsize(android.text.TextUtils.TruncateAt where) { ellipsize = where; }
+    public android.text.TextUtils.TruncateAt getEllipsize() { return ellipsize; }
+    @Override public int getBaseline() { return Math.round(getTextSize()); }
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int width = Math.round(text.length() * getTextSize() * (0.6f + letterSpacing));
+        setMeasuredDimension(resolveSize(width, widthSpec),
+                resolveSize(Math.round(getTextSize() * 1.25f), heightSpec));
+    }
+    public Typeface getTypeface() { return typeface; }
+    public void setLetterSpacing(float value) { letterSpacing = value; }
+    public float getLetterSpacing() { return letterSpacing; }
+    private boolean allCaps;
+    private int gravity, justification;
+    private float spacingExtra, spacingMultiplier = 1f;
+
+    public void setAllCaps(boolean value) { allCaps = value; }
+    public boolean isAllCaps() { return allCaps; }
+    public int getGravity() { return gravity; }
+    public int getJustificationMode() { return justification; }
+    public void setJustificationMode(int mode) { justification = mode; }
+    public float getLineSpacingExtra() { return spacingExtra; }
+    public float getLineSpacingMultiplier() { return spacingMultiplier; }
     public void setLineHeight(int value) {}
     public void setBreakStrategy(int strategy) {}
     public void setHyphenationFrequency(int frequency) {}
     public void setFontFeatureSettings(String settings) {}
-    public void setLineSpacing(float add, float mult) {}
-    public void setTypeface(Typeface typeface) {}
-    public void setGravity(int gravity) {}
+    public void setLineSpacing(float add, float mult) { spacingExtra = add; spacingMultiplier = mult; }
+    public void setTypeface(Typeface typeface) { this.typeface = typeface; }
+    public void setGravity(int gravity) { this.gravity = gravity; }
     public void setIncludeFontPadding(boolean include) {}
-    public void setSingleLine(boolean singleLine) {}
+    public void setSingleLine(boolean singleLine) { maxLines = singleLine ? 1 : Integer.MAX_VALUE; }
     public static final int AUTO_SIZE_TEXT_TYPE_NONE = 0;
     public void setAutoSizeTextTypeWithDefaults(int type) {}
     public void setAutoSizeTextTypeUniformWithConfiguration(int min, int max, int step, int unit) {}
