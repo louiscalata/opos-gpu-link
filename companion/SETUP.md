@@ -21,7 +21,7 @@ The launchers pass `--headless --always-allow`. Linux runs directly in the termi
 
 In `start-windows.ps1`, set `OPOS_GPU_LINK_PYTHON` to a command name or the full path to an executable or `.ps1` script. This launcher checks for Python 3.10 or newer.
 
-Use `--lm-url http://127.0.0.1:8000/v1` to choose a model server, or pass the full chat-completions route with `--server`. If neither is set, the companion uses a model server it finds only when there is exactly one on an allowed port. Otherwise it keeps the existing 1235 default. Continue to pass `--model` or set `OPOS_GPU_LINK_MODEL`.
+Use `--lm-url http://localhost:8000/v1` to choose a model server, or pass the full chat-completions route with `--server`. If neither is set, the companion uses a model server it finds only when there is exactly one on an allowed port. Otherwise it keeps the existing 1235 default. Continue to pass `--model` or set `OPOS_GPU_LINK_MODEL`.
 
 On first pairing, compare the six-digit codes and tap **Allow** on the phone. While no computer is paired, Allow needs no pairing key, so a fresh phone or a phone after Forget can pair. The launcher keeps its running trust grant across replug. Press Ctrl-C to stop the launcher and let it remove its own forward.
 
@@ -46,7 +46,7 @@ From a checkout, run `tools/demo-deploy.sh [REF [SSH_HOST [ADB_SERIAL [ADB_PATH 
 Append `--discover` to any launcher. For example:
 
 ```sh
-./run-linux.sh --discover --probe-url http://127.0.0.1:9001/v1 --json
+./run-linux.sh --discover --probe-url http://localhost:9001/v1 --json
 ```
 
 This search checks each explicit `--probe-url`, a loopback `OPENAI_BASE_URL`, and the built-in loopback ports 1235 and 8000. It sends only `GET /v1/models` with a two-second timeout per address. Each result includes the server address, a best-effort server kind and model IDs. A generic result is common when a server omits identifying details. The same report shows whether `lms`, `llama-server` and `ollama` are on `PATH` and where they were found. The programs are never run.

@@ -12,8 +12,8 @@ python3 -B run_link.py --label "My phone"
 
 It starts two loopback servers and stops both on Ctrl-C:
 
-- `127.0.0.1:8767`, which the computer companion reaches through the USB forward.
-- `127.0.0.1:8765`, the app API the Android app reads (`GET /ai` for the page token, `GET` and `POST /api/ai`).
+- `localhost:8767`, which the computer companion reaches through the USB forward.
+- `localhost:8765`, the app API the Android app reads (`GET /ai` for the page token, `GET` and `POST /api/ai`).
 
 Pairing and answers are stored in `$HOME/.local/state/opos`, or `$XDG_STATE_HOME/opos` when set. `--state-dir DIR` uses `DIR/opos`. Options: `--port`, `--app-port`, `--no-app-api`, `--label`, `--model FILE.gguf` (a model file the computer may copy) and `--state-dir`.
 
@@ -22,7 +22,7 @@ The app API advertises Ask request-ID version 2 and a per-service epoch. The And
 The phone lane is optional. To answer on the phone too, run an OpenAI-compatible server on the phone's loopback, such as llama.cpp's `llama-server`, and point the runner at it:
 
 ```sh
-python3 -B run_link.py --phone-url http://127.0.0.1:8080/v1 --phone-model my-model
+python3 -B run_link.py --phone-url http://localhost:8080/v1 --phone-model my-model
 ```
 
 Port 8080 here is the phone's own model server, not a port on the computer.

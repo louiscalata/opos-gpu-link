@@ -56,7 +56,7 @@ jobs:
           path: public
 
   deploy:
-    if: ${{ false }}
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     concurrency:

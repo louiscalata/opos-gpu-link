@@ -8,8 +8,7 @@ Ask one question on a Galaxy Z Flip6 or on the outer screen of a Galaxy Z Fold 8
 | --- | --- |
 | Available in the full linked configuration | On Galaxy Z Flip6 and Galaxy Z Fold 8, one question can go to several models. Small phone models run one at a time. The MacBook GPU runs NVIDIA Nemotron 3.5 Bolt through MLX. The scoreboard gives each answer a framed row in Front Page, Bus, or Mixed. Open the full answer, save it to Notes, or rewrite a saved note. Two phones can pair separately with one MacBook. |
 | Available in Info | Open Info → Credits to find the author, licenses and sources offline. The app bundles the full font license texts. |
-| Coming | A dyslexia-friendly reader mode is coming with OpenDyslexic or Atkinson Hyperlegible, fully offline. It is in verification on a separate branch. |
-| Being designed | Adding and removing models from Settings. |
+| Available in Info → Display | Reader mode uses bundled OpenDyslexic or Atkinson Hyperlegible offline. |
 
 A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired MacBook can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository.
 
@@ -17,7 +16,7 @@ The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug
 
 ## How it works
 
-The phone sends the same question to the selected models. The MacBook can work while the phone processes its local queue. Rows show queued, answering, done, or error. After the USB-C link times out, the MacBook row pauses and keeps the text already shown. Reconnect while the companion and paused turn are still available to let the MacBook generate a continuation from the retained text. Fastest compares measured elapsed times for completed answers. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending.
+The phone sends the same question to the selected models. The MacBook can work while the phone processes its local queue. Rows show queued, answering, done, or error. Use Retry on an eligible row to rerun that model's answer. The Front Page device band shows the computer, link status, and phone. After the USB-C link times out, the MacBook row pauses and keeps the text already shown. Reconnect while the companion and paused turn are still available to let the MacBook generate a continuation from the retained text. Fastest compares measured elapsed times for completed answers. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending.
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline. Airplane-mode operation has no published verification.
 
@@ -34,7 +33,7 @@ The Flip6 passed two consecutive 10-step scripted rehearsals with phone models a
 ## Quick start
 
 1. [Build and install the debug APK](CONTRIBUTING.md#build-the-apk). For a phone answer, start a compatible model server on the phone, then run `run_link.py` from an on-device Python 3.11 or later terminal with the `--phone-url` and `--phone-model` startup options in the [phone service guide](phone-service/README.md#start-the-phone-service). Open Ask and check that the phone row completes.
-   If you use Termux, the optional Termux:Boot add-on can start the phone services after a reboot. See [startup after reboot](phone-service/README.md#optional-startup-after-reboot-with-termuxboot).
+   With Termux:Boot installed and an executable startup script configured, Termux can start the local model server and phone service after a reboot. See [startup after reboot](phone-service/README.md#optional-startup-after-reboot-with-termuxboot).
 
 2. To add the MacBook lane, enable Developer options and USB debugging on the phone. Unlock it, connect a USB-C data cable and approve the debugging prompt only for a computer you control.
 3. From the checkout root on the MacBook, set `MLX_PYTHON` to the Python executable in your MLX environment and `MLX_MODEL` to the local model directory. Start the companion.
@@ -61,7 +60,7 @@ See [companion setup](companion/SETUP.md#start-the-companion) for other systems 
 
 ## Accessibility
 
-Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. Reader mode is coming.
+Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
 
 ## USB debugging and privacy
 
@@ -73,7 +72,7 @@ Saved notes live in the Android app’s preferences on the phone. Rewrite sends 
 
 ## Docs and contributions
 
-Browse the [documentation in the repository](docs/).
+Browse the [GPU Link documentation site](https://louiscalata.github.io/opos-gpu-link/) or the [documentation in the repository](docs/).
 
 See [Contributing](CONTRIBUTING.md) for builds, tests, issues, and pull requests. Report vulnerabilities privately using the [security reporting instructions](SECURITY.md).
 
