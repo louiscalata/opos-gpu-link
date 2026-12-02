@@ -9420,6 +9420,7 @@ public final class MainActivity extends Activity {
                 pcWords(R.string.forget_pc),
                 InfoSections.readerRows(uiSettings, getString(R.string.reader_mode),
                         getString(R.string.reader_mode_description), this::getString),
+                InfoSections.credits(this::getString),
                 new InfoSections.Copy(getString(R.string.info_section_computer),
                         getString(R.string.info_section_models), getString(R.string.info_section_display),
                         getString(R.string.info_field_name), getString(R.string.info_field_id),

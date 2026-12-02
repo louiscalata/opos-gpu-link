@@ -3,10 +3,28 @@ package os.opos.launcher;
 final class InfoSectionsTest {
     public static void main(String[] args) throws Exception {
         java.util.List<InfoSections.Section> sections = sections(java.util.List.of());
-        equal(3, sections.size());
+        equal(4, sections.size());
         equal("This MacBook", sections.get(0).title);
         equal("Models", sections.get(1).title);
         equal("Display", sections.get(2).title);
+        InfoSections.Section credits = sections.get(3);
+        equal("Credits", credits.title);
+        equal(java.util.List.of("Typefaces", "On-device AI", "Open source"),
+                credits.rows.stream().map(row -> row.label).toList());
+        String[] typefaces = credits.rows.get(0).value.split("\n");
+        equal(8, typefaces.length);
+        for (String family : java.util.List.of("Source Serif 4", "Inter", "JetBrains Mono",
+                "Newsreader", "Noto Serif", "Liberation Mono", "OpenDyslexic",
+                "Atkinson Hyperlegible")) {
+            check(java.util.Arrays.stream(typefaces).anyMatch(line ->
+                    line.startsWith(family + " (") && line.endsWith("SIL Open Font License 1.1")));
+        }
+        check(credits.rows.stream().noneMatch(row -> row.action || row.readerSwitch
+                || row.readerFont != null));
+        try {
+            credits.rows.clear();
+            throw new AssertionError("credits rows must be immutable");
+        } catch (UnsupportedOperationException expected) { }
         equal("ab12cd", sections.get(0).rows.get(1).value);
         check(sections.get(0).rows.get(1).mono);
         equal("1.0", sections.get(0).rows.get(4).value);
@@ -90,6 +108,17 @@ final class InfoSectionsTest {
                 throw new AssertionError("Info view " + id + " is outside the content container");
             }
         }
+        for (InfoSections.Row row : credits.rows) {
+            boolean announced = false;
+            for (int i = 0; i < scrollContent.getChildCount(); i++) {
+                if ((row.label + ": " + row.value).contentEquals(
+                        java.util.Objects.toString(scrollContent.getChildAt(i).getContentDescription(), ""))) {
+                    announced = true;
+                    break;
+                }
+            }
+            check(announced);
+        }
         equal(1, dialogRoot.getChildCount());
         try {
             sections.clear();
@@ -99,13 +128,22 @@ final class InfoSectionsTest {
     }
 
     private static java.util.List<InfoSections.Section> sections(
-            java.util.List<InfoSections.Row> controls) {
+            java.util.List<InfoSections.Row> controls) throws Exception {
+        java.util.Map<Integer, String> creditsText = java.util.Map.of(
+                R.string.info_section_credits, TestStrings.string("info_section_credits"),
+                R.string.info_credits_typefaces, TestStrings.string("info_credits_typefaces"),
+                R.string.info_credits_typefaces_value, TestStrings.string("info_credits_typefaces_value"),
+                R.string.info_credits_ai, TestStrings.string("info_credits_ai"),
+                R.string.info_credits_ai_value, TestStrings.string("info_credits_ai_value"),
+                R.string.info_credits_open_source, TestStrings.string("info_credits_open_source"),
+                R.string.info_credits_open_source_value, TestStrings.string("info_credits_open_source_value"));
         return InfoSections.build(
                 "M5 Pro MacBook Pro", "ab12cd", "Connected", "Saved for this computer",
                 "Ready", false, new String[]{"Bolt", "Ace"},
                 new String[]{"Ready to ask", "Not ready"}, "1.0", "System font scale: 100%",
                 "Dark", "Layout",
-                "Pair again", "Forget this MacBook", controls);
+                "Pair again", "Forget this MacBook", controls,
+                InfoSections.credits(id -> creditsText.get(id).replace("\\n", "\n")));
     }
 
     private static android.widget.TextView findText(android.widget.LinearLayout parent, String text) {

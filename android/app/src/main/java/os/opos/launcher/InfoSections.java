@@ -63,10 +63,10 @@ final class InfoSections {
                                 String pairingStatus, String pairingControls, boolean controlsError,
                                 String[] modelNames, String[] modelReadiness, String appVersion,
                                 String textSize, String theme, String layoutValue, String pairAgainLabel,
-                                String forgetLabel, List<Row> readerRows) {
+                                String forgetLabel, List<Row> readerRows, Section credits) {
         return build(computerName, computerId, computerStatus, pairingStatus, pairingControls,
                 controlsError, modelNames, modelReadiness, appVersion, textSize, theme, layoutValue,
-                pairAgainLabel, forgetLabel, readerRows, new Copy("This MacBook", "Models", "Display",
+                pairAgainLabel, forgetLabel, readerRows, credits, new Copy("This MacBook", "Models", "Display",
                         "Name", "ID", "Status", "Pairing", "Pairing setup", "App version",
                         "Pair again", "Forget", "Text size", "Theme", "Layout"));
     }
@@ -75,7 +75,7 @@ final class InfoSections {
                                 String pairingStatus, String pairingControls, boolean controlsError,
                                 String[] modelNames, String[] modelReadiness, String appVersion,
                                 String textSize, String theme, String layoutValue, String pairAgainLabel,
-                                String forgetLabel, List<Row> readerRows, Copy copy) {
+                                String forgetLabel, List<Row> readerRows, Section credits, Copy copy) {
         List<Row> computer = new ArrayList<>();
         computer.add(new Row(copy.name, computerName, false, false));
         if (!clean(computerId).isEmpty()) computer.add(new Row(copy.id, computerId, true, false));
@@ -108,7 +108,18 @@ final class InfoSections {
         result.add(new Section(copy.computer, computer));
         result.add(new Section(copy.models, models));
         result.add(new Section(copy.display, display));
+        result.add(credits);
         return Collections.unmodifiableList(result);
+    }
+
+    static Section credits(java.util.function.IntFunction<String> text) {
+        return new Section(text.apply(R.string.info_section_credits), java.util.Arrays.asList(
+                new Row(text.apply(R.string.info_credits_typefaces),
+                        text.apply(R.string.info_credits_typefaces_value), false, false),
+                new Row(text.apply(R.string.info_credits_ai),
+                        text.apply(R.string.info_credits_ai_value), false, false),
+                new Row(text.apply(R.string.info_credits_open_source),
+                        text.apply(R.string.info_credits_open_source_value), false, false)));
     }
 
     static List<Row> readerRows(UiSettings settings, String title, String description,

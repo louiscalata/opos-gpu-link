@@ -69,5 +69,8 @@ final class R {
         static final int info_layout=38;
         static final int reader_font_open_dyslexic=39, reader_font_atkinson=40;
         static final int reader_font_open_dyslexic_detail=41, reader_font_atkinson_detail=42;
+        static final int info_section_credits=43, info_credits_typefaces=44,
+                info_credits_typefaces_value=45, info_credits_ai=46, info_credits_ai_value=47,
+                info_credits_open_source=48, info_credits_open_source_value=49;
     }
 }
