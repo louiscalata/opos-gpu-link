@@ -35,7 +35,15 @@ final class ReaderTypographyTest {
         check(type.face(TypeConfig.FACE_JETBRAINS_MONO_MEDIUM) == code);
         check(type.face(TypeConfig.FACE_LIBERATION_MONO) == metrics);
         check(type.readerTypeface(metrics) == metrics);
-        check(TypeConfig.READER_TRACKING == 0.05f);
+        check(TypeConfig.READER_BODY_TRACKING == 0.05f);
+        check(TypeConfig.READER_LABEL_TRACKING == 0.02f);
+        android.widget.TextView text = new android.widget.TextView(new Context());
+        type.headline(text, type.headingSp());
+        check(text.getTag(R.id.reader_label) != null);
+        type.kicker(text);
+        check(text.getTag(R.id.reader_label) != null);
+        type.body(text, type.bodySp());
+        check(text.getTag(R.id.reader_label) == null);
         check(TypeConfig.READER_LEADING == 1.6f);
         check(!TypeConfig.allCaps(true, TypeConfig.subheader().allCaps));
         check(TypeConfig.allCaps(false, TypeConfig.subheader().allCaps));

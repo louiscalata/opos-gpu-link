@@ -33,7 +33,12 @@ public class TextView extends View {
     public void setGravity(int gravity) {}
     public void setIncludeFontPadding(boolean include) {}
     public void setSingleLine(boolean singleLine) {}
-    public void setMaxLines(int lines) {}
+    public static final int AUTO_SIZE_TEXT_TYPE_NONE = 0;
+    public void setAutoSizeTextTypeWithDefaults(int type) {}
+    public void setAutoSizeTextTypeUniformWithConfiguration(int min, int max, int step, int unit) {}
+    private int maxLines = Integer.MAX_VALUE;
+    public int getMaxLines() { return maxLines; }
+    public void setMaxLines(int lines) { maxLines = lines; }
     public void setContentDescription(CharSequence description) { contentDescription = description; }
     public CharSequence getContentDescription() { return contentDescription; }
     public void setMinHeight(int height) { minHeight = height; }

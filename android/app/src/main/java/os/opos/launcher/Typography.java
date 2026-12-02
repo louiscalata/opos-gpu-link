@@ -138,6 +138,7 @@ final class Typography {
     }
 
     void display(TextView text, int sizeSp) {
+        text.setTag(R.id.reader_label, Boolean.TRUE);
         text.setTypeface(displayBlack);
         text.setTextSize(sizeSp);
         text.setLineSpacing(0, 1f);
@@ -181,6 +182,7 @@ final class Typography {
     void retry(TextView text) {
         TypeConfig.Role role = choice.body();
         apply(text, role, role.size(cover), false, role.face);
+        text.setTag(R.id.reader_label, Boolean.TRUE);
     }
 
     void body(TextView text, int sizeSp) {
@@ -210,6 +212,7 @@ final class Typography {
 
 
     private void apply(TextView text, TypeConfig.Role role, int sizeSp, boolean allCaps, String faceId) {
+        text.setTag(R.id.reader_label, role == choice.body() ? null : Boolean.TRUE);
         text.setTypeface(standardFace(faceId));
         text.setTextSize(sizeSp);
         applyLineHeight(text, sizeSp, role.lineHeight);

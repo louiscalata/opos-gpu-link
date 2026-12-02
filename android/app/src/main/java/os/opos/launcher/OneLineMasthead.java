@@ -3,6 +3,7 @@ package os.opos.launcher;
 import android.content.Context;
 import android.graphics.Color;
 import android.content.res.Resources;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -12,10 +13,13 @@ import android.widget.TextView;
 final class OneLineMasthead extends LinearLayout {
     private final TextView title;
     private final TextView contextText;
+    private float fontScale;
+    private boolean compactReaderTitle;
 
     OneLineMasthead(Context context, String status, String device, String temperature,
             UiPalette palette, float fontScale) {
         super(context);
+        this.fontScale = fontScale;
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setMinimumHeight(dp(OneLineMastheadPolicy.heightDp(fontScale)));
@@ -43,11 +47,28 @@ final class OneLineMasthead extends LinearLayout {
     }
 
     void updateStyle(UiPalette palette, float fontScale) {
+        this.fontScale = fontScale;
         setMinimumHeight(dp(OneLineMastheadPolicy.heightDp(fontScale)));
-        title.setTextSize(TypeConfig.header().size(fontScale >= 1.5f));
+        if (!compactReaderTitle) title.setTextSize(TypeConfig.header().size(fontScale >= 1.5f));
         title.setTextColor(Color.parseColor(palette.ink()));
         contextText.setTextSize(TypeConfig.subheader().size(fontScale >= 1.5f));
         contextText.setTextColor(Color.parseColor(palette.ink()));
+    }
+
+    void setReaderMode(boolean enabled) {
+        boolean compact = enabled && fontScale <= 0.8f;
+        int lines = compact ? 1 : enabled && fontScale >= 1.5f ? Integer.MAX_VALUE : 2;
+        if (title.getMaxLines() != lines) title.setMaxLines(lines);
+        if (compactReaderTitle == compact) return;
+        compactReaderTitle = compact;
+        if (compact) {
+            title.setAutoSizeTextTypeUniformWithConfiguration(
+                    TypeConfig.subheader().size(false), TypeConfig.header().size(false),
+                    1, TypedValue.COMPLEX_UNIT_SP);
+        } else {
+            title.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+            title.setTextSize(TypeConfig.header().size(fontScale >= 1.5f));
+        }
     }
 
     void updateStatus(String status, String device, String temperature) {

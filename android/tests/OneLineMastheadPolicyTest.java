@@ -7,6 +7,19 @@ public final class OneLineMastheadPolicyTest {
         equal(56, OneLineMastheadPolicy.heightDp(2f));
         equal("● Phone cool", OneLineMastheadPolicy.heat("Phone", "cool"));
         equal("● Galaxy Z Flip 6 warm", OneLineMastheadPolicy.heat("Galaxy Z Flip 6", "warm"));
+        android.content.Context context = new android.content.Context();
+        UiPalette palette = new UiPalette(UiPalette.Theme.DARK);
+        OneLineMasthead masthead = new OneLineMasthead(context, "Ready", "Phone", "cool",
+                palette, 0.8f);
+        android.widget.TextView title = (android.widget.TextView) masthead.getChildAt(0);
+        equal(2, title.getMaxLines());
+        masthead.setReaderMode(true);
+        equal(1, title.getMaxLines());
+        masthead.updateStyle(palette, 1.5f);
+        masthead.setReaderMode(true);
+        equal(Integer.MAX_VALUE, title.getMaxLines());
+        masthead.setReaderMode(false);
+        equal(2, title.getMaxLines());
         System.out.println("OneLineMastheadPolicyTest: OK");
     }
 

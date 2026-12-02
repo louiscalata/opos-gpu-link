@@ -5,6 +5,7 @@ import android.text.Layout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.TextView;
 import java.util.WeakHashMap;
 
@@ -48,8 +49,8 @@ final class ReaderTextStyle {
     private static final class Style {
         private Typeface face;
         private Typeface appliedFace;
-        private float tracking, extra, multiplier, appliedExtra;
-        private int gravity, alignment, justification;
+        private float tracking, extra, multiplier, appliedExtra, appliedTracking;
+        private int gravity, alignment, justification, appliedGravity, appliedAlignment;
         private boolean allCaps;
         private boolean applied;
 
@@ -59,7 +60,7 @@ final class ReaderTextStyle {
 
         private void capture(TextView text) {
             if (!applied || text.getTypeface() != appliedFace) face = text.getTypeface();
-            if (!applied || text.getLetterSpacing() != TypeConfig.READER_TRACKING) {
+            if (!applied || text.getLetterSpacing() != appliedTracking) {
                 tracking = text.getLetterSpacing();
             }
             if (!applied || text.getLineSpacingExtra() != appliedExtra
@@ -67,9 +68,8 @@ final class ReaderTextStyle {
                 extra = text.getLineSpacingExtra();
                 multiplier = text.getLineSpacingMultiplier();
             }
-            if (!applied || (text.getGravity() & Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
-                    != Gravity.LEFT) gravity = text.getGravity();
-            if (!applied || text.getTextAlignment() != View.TEXT_ALIGNMENT_GRAVITY) {
+            if (!applied || text.getGravity() != appliedGravity) gravity = text.getGravity();
+            if (!applied || text.getTextAlignment() != appliedAlignment) {
                 alignment = text.getTextAlignment();
             }
             if (!applied || text.getJustificationMode() != Layout.JUSTIFICATION_MODE_NONE) {
@@ -84,20 +84,25 @@ final class ReaderTextStyle {
                     || text.getId() == R.id.pairing_code
                     ? typography.metrics : typography.readerTypeface(face);
             if (text.getTypeface() != next) text.setTypeface(next);
-            if (text.getLetterSpacing() != TypeConfig.READER_TRACKING) {
-                text.setLetterSpacing(TypeConfig.READER_TRACKING);
-            }
+            boolean masthead = text.getParent() instanceof OneLineMasthead;
+            boolean label = masthead || text.getParent() instanceof ThumbBar || text instanceof Button
+                    || text.getTag(R.id.reader_label) != null || text.isAccessibilityHeading() || allCaps;
+            appliedTracking = label ? TypeConfig.READER_LABEL_TRACKING : TypeConfig.READER_BODY_TRACKING;
+            if (text.getLetterSpacing() != appliedTracking) text.setLetterSpacing(appliedTracking);
+            if (masthead) ((OneLineMasthead) text.getParent()).setReaderMode(true);
             int lineHeight = Math.round(text.getTextSize() * TypeConfig.READER_LEADING);
             float lineExtra = lineHeight - text.getPaint().getFontMetricsInt(null);
             if (text.getLineSpacingExtra() != lineExtra || text.getLineSpacingMultiplier() != 1f) {
                 text.setLineSpacing(lineExtra, 1f);
             }
             if (text.isAllCaps()) text.setAllCaps(TypeConfig.allCaps(true, allCaps));
-            int left = (text.getGravity() & ~Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) | Gravity.LEFT;
-            if (text.getGravity() != left) text.setGravity(left);
-            if (text.getTextAlignment() != View.TEXT_ALIGNMENT_GRAVITY) {
-                text.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            }
+            boolean centered = (gravity & Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
+                    == Gravity.CENTER_HORIZONTAL || alignment == View.TEXT_ALIGNMENT_CENTER;
+            appliedGravity = centered || masthead ? gravity
+                    : (gravity & ~Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) | Gravity.LEFT;
+            appliedAlignment = centered || masthead ? alignment : View.TEXT_ALIGNMENT_GRAVITY;
+            if (text.getGravity() != appliedGravity) text.setGravity(appliedGravity);
+            if (text.getTextAlignment() != appliedAlignment) text.setTextAlignment(appliedAlignment);
             if (text.getJustificationMode() != Layout.JUSTIFICATION_MODE_NONE) {
                 text.setJustificationMode(Layout.JUSTIFICATION_MODE_NONE);
             }
@@ -108,6 +113,9 @@ final class ReaderTextStyle {
 
         void restore(TextView text) {
             capture(text);
+            if (text.getParent() instanceof OneLineMasthead) {
+                ((OneLineMasthead) text.getParent()).setReaderMode(false);
+            }
             text.setTypeface(face);
             text.setLetterSpacing(tracking);
             text.setLineSpacing(extra, multiplier);

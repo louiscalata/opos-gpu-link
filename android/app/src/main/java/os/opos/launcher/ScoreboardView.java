@@ -137,11 +137,11 @@ final class ScoreboardView extends ViewGroup {
         Typeface serif = typography.face(TypeConfig.body().face);
         sharedFrame.setMarkTypeface(typography.readerEnabled() ? serif : null);
         waitingLayout = waitingLine
-                ? textLayout(phoneQueueLabel, serif, textSizePx, Math.max(1, (int) width)) : null;
+                ? textLayout(phoneQueueLabel, serif, textSizePx, Math.max(1, (int) width), true) : null;
         float top = getPaddingTop();
         for (int i = 0; i < rows; i++) {
             ScoreboardLedger.Row row = displayRows.rows.get(i);
-            names[i] = textLayout(row.model, serif, textSizePx, contentWidth);
+            names[i] = textLayout(row.model, serif, textSizePx, contentWidth, true);
             CharSequence metadata = row.where;
             if (row.elapsedMs != null || row.words > 0) {
                 String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
@@ -150,13 +150,13 @@ final class ScoreboardView extends ViewGroup {
                         row.where, row.elapsedText(), words);
                 metadata = typography.metricText(metadata.toString(), row.elapsedText(), words);
             }
-            details[i] = textLayout(metadata, typography.readerEnabled() ? serif : mono, textSizePx * .9f, contentWidth);
+            details[i] = textLayout(metadata, typography.readerEnabled() ? serif : mono, textSizePx * .9f, contentWidth, true);
             rowTops[i] = top;
             frameHeights[i] = Math.max(rowHeightPx,
                     names[i].getHeight() + details[i].getHeight() + 2 * gap);
             rowHeights[i] = frameHeights[i];
             if (row.state == ScoreboardLedger.State.PAUSED) {
-                recovery[i] = textLayout(pausePrompt.apply(row.pane), serif, textSizePx, contentWidth);
+                recovery[i] = textLayout(pausePrompt.apply(row.pane), serif, textSizePx, contentWidth, false);
                 rowHeights[i] += recovery[i].getHeight() + 2 * gap;
             }
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(Math.max(0, (int) width),
@@ -241,17 +241,17 @@ final class ScoreboardView extends ViewGroup {
         boolean enabled = typography.readerEnabled();
         String summary = getContext().getString(enabled ? reader : standard, model, metric);
         return textLayout(typography.metricText(summary, metric),
-                typography.face(TypeConfig.body().face), textSizePx, width);
+                typography.face(TypeConfig.body().face), textSizePx, width, true);
     }
 
-    private StaticLayout textLayout(CharSequence text, Typeface face, float size, int width) {
+    private StaticLayout textLayout(CharSequence text, Typeface face, float size, int width, boolean label) {
         TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         paint.setTypeface(face);
         paint.setTextSize(size);
         boolean reader = typography.readerEnabled();
         StaticLayout.Builder builder = StaticLayout.Builder.obtain(text, 0, text.length(), paint, width);
         if (reader) {
-            paint.setLetterSpacing(TypeConfig.READER_TRACKING);
+            paint.setLetterSpacing(label ? TypeConfig.READER_LABEL_TRACKING : TypeConfig.READER_BODY_TRACKING);
             builder.setAlignment(Layout.Alignment.ALIGN_NORMAL)
                     .setTextDirection(android.text.TextDirectionHeuristics.LTR)
                     .setLineSpacing(Math.round(size * TypeConfig.READER_LEADING)

@@ -85,7 +85,8 @@ final class TypeConfig {
             role("B8", "Text 17 / 1.42", FACE_TEXT_REGULAR, 17, 14, 1.42f, 0.008f, false, false, "")
     );
 
-    static final float READER_TRACKING = 0.05f;
+    static final float READER_BODY_TRACKING = 0.05f;
+    static final float READER_LABEL_TRACKING = 0.02f;
     static final float READER_LEADING = 1.6f;
 
     enum ReaderFace { REGULAR, BOLD, MONO }

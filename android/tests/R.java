@@ -23,7 +23,7 @@ final class R {
                 info_pc_label_text=108, info_pc_id_label_text=109, info_pc_status_label_text=110,
                 info_pairing_label_text=111, info_theme_value=112, info_keep_screen_on=113,
                 info_screen_timeout=114, info_cover_layout=115;
-        static final int reader_mode_toggle=116, reader_open_dyslexic=117, reader_atkinson=118;
+        static final int reader_mode_toggle=116, reader_open_dyslexic=117, reader_atkinson=118, reader_label=119;
     }
 
     static final class string {

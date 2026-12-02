@@ -1,6 +1,7 @@
 <resources>
     <item name="reader_style_root" type="id" />
     <item name="reader_metric" type="id" />
+    <item name="reader_label" type="id" />
     <item name="reader_mode_toggle" type="id" />
     <item name="reader_open_dyslexic" type="id" />
     <item name="reader_atkinson" type="id" />
