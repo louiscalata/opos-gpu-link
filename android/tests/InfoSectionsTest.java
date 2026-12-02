@@ -9,16 +9,15 @@ final class InfoSectionsTest {
         equal("Display", sections.get(2).title);
         InfoSections.Section credits = sections.get(3);
         equal("Credits", credits.title);
-        equal(java.util.List.of("Typefaces", "AI runtimes and models", "Open source"),
+        equal(java.util.List.of("App", "Typefaces", "On-device AI", "Software", "Licenses"),
                 credits.rows.stream().map(row -> row.label).toList());
-        String[] typefaces = credits.rows.get(0).value.split("\n");
-        equal(8, typefaces.length);
-        for (String family : java.util.List.of("Source Serif 4", "Inter", "JetBrains Mono",
-                "Newsreader", "Noto Serif", "Liberation Mono", "OpenDyslexic",
-                "Atkinson Hyperlegible")) {
-            check(java.util.Arrays.stream(typefaces).anyMatch(line ->
-                    line.startsWith(family + " (") && line.endsWith("SIL Open Font License 1.1")));
-        }
+        equal("OPOS GPU Link by Louis Calata\nApache-2.0\ngithub.com/louiscalata/opos-gpu-link",
+                credits.rows.get(0).value);
+        checkTypefaceCredits(credits.rows.get(1).value);
+        String ai = credits.rows.get(2).value;
+        check(ai.contains("Nemotron 3.5 Bolt (NVIDIA), OpenMDW-1.1. "
+                + "Gemma 4 E4B base (Google), Gemma terms also apply (see source)."));
+        check(ai.contains("Gemma 4 26B comparison file (Google), Apache-2.0"));
         check(credits.rows.stream().noneMatch(row -> row.action || row.readerSwitch
                 || row.readerFont != null));
         try {
@@ -146,14 +145,13 @@ final class InfoSectionsTest {
 
     private static java.util.List<InfoSections.Section> sections(
             java.util.List<InfoSections.Row> controls) throws Exception {
-        java.util.Map<Integer, String> creditsText = java.util.Map.of(
-                R.string.info_section_credits, TestStrings.string("info_section_credits"),
-                R.string.info_credits_typefaces, TestStrings.string("info_credits_typefaces"),
-                R.string.info_credits_typefaces_value, TestStrings.string("info_credits_typefaces_value"),
-                R.string.info_credits_ai, TestStrings.string("info_credits_ai"),
-                R.string.info_credits_ai_value, TestStrings.string("info_credits_ai_value"),
-                R.string.info_credits_open_source, TestStrings.string("info_credits_open_source"),
-                R.string.info_credits_open_source_value, TestStrings.string("info_credits_open_source_value"));
+        java.util.Map<Integer, String> creditsText = new java.util.HashMap<>();
+        for (java.lang.reflect.Field resource : R.string.class.getDeclaredFields()) {
+            String name = resource.getName();
+            if (name.startsWith("info_credits_") || name.equals("info_section_credits")) {
+                creditsText.put(resource.getInt(null), TestStrings.string(name));
+            }
+        }
         return InfoSections.build(
                 "M5 Pro MacBook Pro", "ab12cd", "Connected", "Saved for this computer",
                 "Ready", false, new String[]{"Bolt", "Ace"},
@@ -161,6 +159,37 @@ final class InfoSectionsTest {
                 "Dark", "Layout",
                 "Pair again", "Forget this MacBook", controls,
                 InfoSections.credits(id -> creditsText.get(id).replace("\\n", "\n")));
+    }
+
+    private static void checkTypefaceCredits(String value) throws java.io.IOException {
+        java.nio.file.Path fonts = java.nio.file.Path.of("third_party/fonts");
+        String sources = java.nio.file.Files.readString(fonts.resolve("SOURCES.md"));
+        java.util.Map<String, String> upstream = java.util.Map.of(
+                "Source Serif 4", "github.com/adobe-fonts/source-serif",
+                "Inter", "github.com/rsms/inter",
+                "Newsreader", "github.com/productiontype/Newsreader",
+                "JetBrains Mono", "github.com/JetBrains/JetBrainsMono",
+                "Noto Serif", "github.com/googlei18n/noto-fonts",
+                "Liberation Mono", "github.com/liberationfonts",
+                "OpenDyslexic", "github.com/antijingoist/opendyslexic/tree/master/compiled",
+                "Atkinson Hyperlegible", "github.com/googlefonts/atkinson-hyperlegible/tree/main/fonts/ttf");
+        String[] credits = value.split("\n\n");
+        equal(upstream.size(), credits.length);
+        try (var families = java.nio.file.Files.list(fonts)) {
+            equal(upstream.keySet().stream()
+                            .map(name -> name.toLowerCase(java.util.Locale.ROOT).replace(' ', '-'))
+                            .collect(java.util.stream.Collectors.toSet()),
+                    families.filter(java.nio.file.Files::isDirectory)
+                            .map(path -> path.getFileName().toString())
+                            .collect(java.util.stream.Collectors.toSet()));
+        }
+        for (var entry : upstream.entrySet()) {
+            check(sources.contains("https://" + entry.getValue()));
+            boolean credited = java.util.Arrays.stream(credits).anyMatch(credit ->
+                    credit.startsWith(entry.getKey() + " (")
+                            && credit.endsWith("SIL OFL 1.1\n" + entry.getValue()));
+            if (!credited) throw new AssertionError("Missing typeface credit for " + entry.getKey());
+        }
     }
 
     private static void equal(Object expected, Object actual) {

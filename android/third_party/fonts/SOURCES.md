@@ -42,6 +42,9 @@ All of the above remain under OFL 1.1. They are bundled, not sold, and not renam
 Noto Serif Regular, Bold, and Italic are copied unmodified from Debian's
 `fonts-noto-core` package. Liberation Mono Regular is copied unmodified from
 Debian's `fonts-liberation` package. Both are available under SIL OFL 1.1.
+The upstream repositories recorded in the license files are
+https://github.com/googlei18n/noto-fonts for Noto Serif and
+https://github.com/liberationfonts for Liberation Mono.
 See `noto-serif/LICENSE.txt` and `liberation-mono/LICENSE.txt`.
 
 ## Android subsets

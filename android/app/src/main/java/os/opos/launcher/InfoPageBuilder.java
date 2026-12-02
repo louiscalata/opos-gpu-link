@@ -130,15 +130,17 @@ final class InfoPageBuilder {
                 if (!row.label.isEmpty()) {
                     TextView label = text(context, row.label, section.credits ? ink : muted,
                             typography.labelSp());
-                    if (section.credits) typography.headline(label, typography.bodySp());
-                    else typography.kicker(label);
+                    typography.kicker(label);
                     label.setId(labelId(row.label));
                     label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     line.addView(label);
                 }
                 TextView value = text(context, row.value, section.credits ? muted : ink,
                         typography.bodySp());
-                if (section.credits) value.setId(R.id.info_credits_detail);
+                if (section.credits) {
+                    value.setId(R.id.info_credits_detail);
+                    value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                }
                 typography.body(value, typography.bodySp());
                 if (!section.credits) value.setId(valueId(row.label));
                 if (row.mono) value.setTypeface(typography.metrics);

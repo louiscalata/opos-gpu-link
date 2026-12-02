@@ -120,12 +120,15 @@ final class InfoSections {
 
     static Section credits(java.util.function.IntFunction<String> text) {
         return new Section(text.apply(R.string.info_section_credits), java.util.Arrays.asList(
-                new Row(text.apply(R.string.info_credits_typefaces),
-                        text.apply(R.string.info_credits_typefaces_value), false, false),
-                new Row(text.apply(R.string.info_credits_ai),
-                        text.apply(R.string.info_credits_ai_value), false, false),
-                new Row(text.apply(R.string.info_credits_open_source),
-                        text.apply(R.string.info_credits_open_source_value), false, false)), true);
+                creditRow(text, R.string.info_credits_app, R.string.info_credits_app_value),
+                creditRow(text, R.string.info_credits_typefaces, R.string.info_credits_typefaces_value),
+                creditRow(text, R.string.info_credits_ai, R.string.info_credits_ai_value),
+                creditRow(text, R.string.info_credits_software, R.string.info_credits_software_value),
+                creditRow(text, R.string.info_credits_licenses, R.string.info_credits_licenses_value)), true);
+    }
+
+    private static Row creditRow(java.util.function.IntFunction<String> text, int label, int value) {
+        return new Row(text.apply(label), text.apply(value), false, false);
     }
 
     static List<Row> readerRows(UiSettings settings, String title, String description,

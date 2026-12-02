@@ -72,6 +72,8 @@ final class R {
         static final int reader_font_open_dyslexic=39, reader_font_atkinson=40;
         static final int info_section_credits=43, info_credits_typefaces=44,
                 info_credits_typefaces_value=45, info_credits_ai=46, info_credits_ai_value=47,
-                info_credits_open_source=48, info_credits_open_source_value=49, info_font_licenses=50;
+                info_credits_software=48, info_credits_software_value=49, info_font_licenses=50,
+                info_credits_app=51, info_credits_app_value=52,
+                info_credits_licenses=53, info_credits_licenses_value=54;
     }
 }
