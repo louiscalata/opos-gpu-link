@@ -26,6 +26,8 @@ class Page(HTMLParser):
         self.stack = []
         self.ids = set()
         self.links = []
+        self.design_nav = set()
+        self.nav = None
         self.heading = 0
         self.h1s = 0
 
@@ -56,6 +58,7 @@ class Page(HTMLParser):
             if element_id in self.ids:
                 fail(where, f"duplicate id {element_id!r}")
             self.ids.add(element_id)
+        self.check_design_nav(tag, attrs, where)
         self.check_heading(tag, where)
         rel = attrs.get("rel")
         if tag == "link" and rel not in {"icon", "stylesheet"}:
@@ -66,6 +69,17 @@ class Page(HTMLParser):
                 self.links.append((where, attrs[name] or "", resource))
         if tag == "meta" and attrs.get("property") == "og:image":
             self.links.append((where, attrs.get("content") or "", False))
+
+    def check_design_nav(self, tag, attrs, where):
+        if tag == "nav":
+            self.nav = attrs.get("aria-label")
+        if tag == "a" and self.nav in {"Primary", "Site directory"}:
+            design_path = PREFIX + "design.html" if self.path.name == "404.html" else "design.html"
+            if attrs.get("href") == design_path:
+                self.design_nav.add(self.nav)
+                current = attrs.get("aria-current") == "page"
+                if current != (self.path.name == "design.html"):
+                    fail(where, "incorrect current-page state for the Design link")
 
     def check_alt(self, attrs, where):
         decorative = attrs.get("role") == "presentation" or attrs.get("aria-hidden") == "true"
@@ -90,6 +104,8 @@ class Page(HTMLParser):
 
     def handle_endtag(self, tag):
         where = f"{self.path.name}:{self.getpos()[0]}"
+        if tag == "nav":
+            self.nav = None
         if not self.stack or self.stack[-1][0] != tag:
             expected = f"</{self.stack[-1][0]}>" if self.stack else "no closing tag"
             fail(where, f"found </{tag}>; expected {expected}")
@@ -102,6 +118,8 @@ class Page(HTMLParser):
         self.close()
         for tag, where in self.stack:
             fail(where, f"unclosed <{tag}>")
+        for nav in {"Primary", "Site directory"} - self.design_nav:
+            fail(self.path.name, f"missing Design link in {nav} navigation")
         if self.h1s != 1:
             fail(self.path.name, "expected exactly one h1")
         if "main" not in self.ids:
@@ -172,6 +190,8 @@ def check_contrast(css):
 
 def main():
     pages = {path: Page(path) for path in sorted(ROOT.glob("*.html"))}
+    if ROOT / "design.html" not in pages:
+        fail("site", "missing design.html")
     for page in pages.values():
         page.parse()
     for path, page in pages.items():
@@ -193,11 +213,16 @@ def main():
     if resources > 309_916:
         fail("assets", f"shared styles, script, fonts and favicon exceed the resource budget ({resources} bytes)")
 
+    total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
+    if total >= 360_000:
+        fail("site", f"site must be under 360 KB ({total:,} bytes)")
+
     if errors:
         print("\n".join(errors))
         return 1
     print(f"Checked {len(pages)} HTML pages, links, text alternatives, headings and theme and print contrast palettes.")
     print(f"Shared styles, script, fonts and favicon: {resources:,} bytes.")
+    print(f"Total site: {total:,} bytes.")
     return 0
 
 
