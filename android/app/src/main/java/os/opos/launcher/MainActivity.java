@@ -2478,7 +2478,13 @@ public final class MainActivity extends Activity {
     }
 
     private static void detach(View view) {
-        if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+        if (view.getParent() instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) view.getParent();
+            parent.removeView(view);
+            // A LayoutTransition keeps a removed child attached until its animation ends, so
+            // re-adding it elsewhere (the stopped lane's Retry) threw "already has a parent".
+            parent.endViewTransition(view);
+        }
     }
 
     /** The NOTES card shrinks to its content: one short line when empty, no reserved height. */
