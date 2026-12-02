@@ -10,17 +10,17 @@ Ask one question on a Galaxy Z Flip6 or on the outer screen of a Galaxy Z Fold 8
 | In verification | A dyslexia-friendly reader mode and the Credits screen are implemented on a branch and undergoing verification. |
 | Being designed | Adding and removing models from Settings. |
 
-The public stand-alone service supports one on-device model. The full phone scoreboard requires the separate OPOS host app and local models.
+A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired MacBook can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository.
 
 The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug-signed prerelease for sideloading. It predates the later source changes. Build a debug APK from current source. No production-signed release is available. See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
 
 ## How it works
 
-The phone sends the same question to the selected models. The MacBook can work while the phone processes its local queue. Rows show queued, answering, done, or error. After the USB-C link times out, the MacBook row pauses and keeps the text already shown. Fastest uses elapsed time. Longest uses word count.
+The phone sends the same question to the selected models. The MacBook can work while the phone processes its local queue. Rows show queued, answering, done, or error. After the USB-C link times out, the MacBook row pauses and keeps the text already shown. Reconnect while the companion and paused turn are still available to let the MacBook generate a continuation from the retained text. Fastest compares measured elapsed times for completed answers. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending.
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline. Airplane-mode operation has no published verification.
 
-The Flip6 passed two consecutive 10-step scripted rehearsals in the full linked configuration. The Fold 8 answered one real six-model question on its outer screen. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [question and answer flow](docs/how-it-works.md).
+The Flip6 passed two consecutive 10-step scripted rehearsals with phone models and the MacBook lane. The Fold 8 answered one real six-model question on its outer screen. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [question and answer flow](docs/how-it-works.md).
 
 ## Requirements
 
@@ -32,9 +32,9 @@ The Flip6 passed two consecutive 10-step scripted rehearsals in the full linked 
 
 ## Quick start
 
-1. [Build and install the debug APK](CONTRIBUTING.md#build-the-apk). For a phone answer, start a compatible model server on the phone, then launch `run_link.py` with the `--phone-url` and `--phone-model` startup options in the [phone service guide](phone-service/README.md#start-the-phone-service). Open Ask and check that the phone row completes.
-2. To add the MacBook lane, connect the unlocked phone with a USB-C data cable and approve USB debugging for a computer you control.
-3. From the checkout root, set `MLX_PYTHON` to the Python executable in your MLX environment and `MLX_MODEL` to the local model directory. Start the companion.
+1. [Build and install the debug APK](CONTRIBUTING.md#build-the-apk). For a phone answer, start a compatible model server on the phone, then run `run_link.py` from an on-device Python 3.11 or later terminal with the `--phone-url` and `--phone-model` startup options in the [phone service guide](phone-service/README.md#start-the-phone-service). Open Ask and check that the phone row completes.
+2. To add the MacBook lane, enable Developer options and USB debugging on the phone. Unlock it, connect a USB-C data cable and approve the debugging prompt only for a computer you control.
+3. From the checkout root on the MacBook, set `MLX_PYTHON` to the Python executable in your MLX environment and `MLX_MODEL` to the local model directory. Start the companion.
 
    ```sh
    python3 companion/gpu_link_autosetup.py \
@@ -42,7 +42,9 @@ The Flip6 passed two consecutive 10-step scripted rehearsals in the full linked 
      --offline --own-server --no-extras
    ```
 
-4. Compare the six-digit codes shown on the phone and MacBook. Tap **Allow** on the phone if they match. Ask a question once the MacBook model is ready.
+   `--offline` disables downloads and uses runtimes and weights already on disk. `--own-server` starts a local model server. `--no-extras` skips extra computer lanes.
+
+4. Compare the six-digit codes shown on the phone and MacBook. Tap **Allow** on the phone only if they match. Ask a question once the MacBook model is ready.
 
 For two phones, connect both and pass `--serial` once per phone when starting the companion. Compare codes and approve pairing on each phone separately. Keep device identifiers out of public reports.
 
@@ -51,7 +53,7 @@ See [companion setup](companion/SETUP.md#start-the-companion) for other systems 
 ## What you can do
 
 - Compare how models explain the same topic, then open the full answer you want to read.
-- Save a useful answer to a notebook and use **Tidy** or **Shorten**. Review the rewrite before accepting it.
+- Save a copy in the app’s Notes and use **Tidy** or **Shorten** with a local on-device model. Ask uses your configured phone model endpoint. Rewrite requires the phone model server to be available at the endpoint specified by `RewriteModel.ENDPOINT`. Review the rewrite before accepting it.
 - Choose Front Page, Bus, or Mixed to change how you scan the scoreboard.
 
 ## Accessibility
