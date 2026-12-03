@@ -4688,7 +4688,7 @@ public final class MainActivity extends Activity {
             return;
         }
         snapshot = data;
-        laneSelection.rememberReadyComputerExtras(paneNames(data), readyPanes(data));
+        laneSelection.rememberComputerExtras(paneNames(data));
         if (pendingAsk == null && askRecovery.unknownUncertain()) {
             long since = getPreferences(MODE_PRIVATE).getLong(PREF_UNRESOLVED_ASK_AT, 0);
             if (askRecovery.expiredUnknown(System.currentTimeMillis(), since)) {

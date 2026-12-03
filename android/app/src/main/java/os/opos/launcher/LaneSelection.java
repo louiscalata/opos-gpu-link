@@ -43,18 +43,18 @@ final class LaneSelection {
                     ? store.get(key, false)
                     : "phone".equals(pane) || "gpu".equals(pane)
                     || (firstChoicePending && (Boolean.TRUE.equals(ready.get(pane))
-                    || PaneKeys.pc(pane) && store.get("seen_ready_" + pane, false)));
+                    || PaneKeys.pc(pane) && store.get("seen_computer_extra_" + pane, false)));
             if (enabled) result.add(pane);
         }
         return result;
     }
 
-    void rememberReadyComputerExtras(List<String> available, Map<String, Boolean> ready) {
+    void rememberComputerExtras(List<String> available) {
         if (hasSavedSelection()) return;
         for (String pane : available) {
-            if (PaneKeys.extra(pane) && PaneKeys.pc(pane) && Boolean.TRUE.equals(ready.get(pane))
-                    && !store.get("seen_ready_" + pane, false)) {
-                store.put("seen_ready_" + pane, true);
+            if (PaneKeys.extra(pane) && PaneKeys.pc(pane)
+                    && !store.get("seen_computer_extra_" + pane, false)) {
+                store.put("seen_computer_extra_" + pane, true);
             }
         }
     }
@@ -64,7 +64,7 @@ final class LaneSelection {
         boolean defaults = !hasSavedSelection();
         for (String pane : PaneKeys.knownPanes()) {
             if (!PaneKeys.extra(pane) || !PaneKeys.pc(pane)) continue;
-            boolean expected = store.get(key(pane), defaults && store.get("seen_ready_" + pane, false));
+            boolean expected = store.get(key(pane), defaults && store.get("seen_computer_extra_" + pane, false));
             if (expected && (!available.contains(pane) || !Boolean.TRUE.equals(eligible.get(pane)))) {
                 missing.add(pane);
             }
