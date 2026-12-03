@@ -36,11 +36,9 @@ class ModelFilesReadmeTest(unittest.TestCase):
         ]
         self.assertEqual(cards, [
             ("Computer", ["Gemma 4 26B-A4B (QAT Q4_0)", "Google", "Computer's GPU model"]),
-            ("Phone lead", ["AceInstruct 1.5B", "NVIDIA", "Lead phone model"]),
+            ("Computer", ["NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context)", "NVIDIA", "Second computer lane"]),
+            ("Phone lead", ["NVIDIA AceInstruct 1.5B", "NVIDIA", "Lead phone model"]),
             ("Phone `m1`", ["Nemotron Mini 4B", "NVIDIA", "Phone model"]),
-            ("Phone `m2`", ["Qwen3.5-2B", "Qwen (Alibaba)", "Phone model"]),
-            ("Phone `m3`", ["LFM2 1.2B (baseline)", "Liquid AI", "Baseline (comparison)"]),
-            ("Phone `m4`", ["Granite 4.1 3B", "IBM", "Phone model"]),
         ])
         for line in lines[2:]:
             with self.subTest(card=line):
@@ -51,13 +49,13 @@ class ModelFilesReadmeTest(unittest.TestCase):
         self.assertEqual(self.header, ["Where", "Model", "File", "Size", "SHA-256", "License"])
         self.assertEqual(self.demo_header, self.header)
         expected = (
-            ("Earlier primary (Apple silicon, Metal)", "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", 6180446208,
+            ("Second computer lane (Apple silicon, Metal)", "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", 6180446208,
              "c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612", "OpenMDW-1.1"),
             ("Phone lead", "nvidia_AceInstruct-1.5B-Q4_K_M.gguf", 1117318944,
              "103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb", "CC-BY-NC-4.0"),
             ("Phone `m1`", "Nemotron-Mini-4B-Instruct-Q4_K_M.gguf", 2697387072,
              "2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48", "NVIDIA Community Model License"),
-            ("Phone `m3` (baseline)", "LFM2-1.2B-Q4_K_M.gguf", 730893248,
+            ("Earlier phone baseline", "LFM2-1.2B-Q4_K_M.gguf", 730893248,
              "55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed", "LFM Open License v1.0"),
         )
         self.assertEqual(len(self.rows), len(expected))

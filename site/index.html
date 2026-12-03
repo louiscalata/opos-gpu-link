@@ -53,14 +53,13 @@
     <figure class="app-captures">
       <img src="assets/flip6-d2efd27-front-page.png" width="480" height="245" alt="OPOS GPU Link Front Page with green completion checks on the Gemma computer row and AceInstruct phone row.">
       <img src="assets/flip6-d2efd27-retry.png" width="480" height="123" alt="Stopped phone model rows with Retry buttons on their leading edge." loading="lazy">
-      <figcaption class="note">Galaxy Z Flip6, app build d2efd27. Computer row: Gemma 4 through llama.cpp. Multiple phone rows need the separate OPOS host app.</figcaption>
+      <figcaption class="note">Galaxy Z Flip6, build d2efd27, earlier capture.</figcaption>
     </figure>
   </div>
 </section>
 <section class="block split paired">
   <article class="overview-copy">
     <h2>How it works</h2>
-    <p>Ask one question and follow each answer as it streams into its own row.</p>
     <p><a href="how-it-works.html">Follow a question through GPU Link</a></p>
   </article>
   <figure class="topology diagram">
@@ -81,9 +80,9 @@
 <section class="block">
   <h2>Devices</h2>
   <div class="edition-grid devices">
-    <article class="frame"><div class="device-mark flip" aria-hidden="true"></div><h3>Galaxy Z Flip6</h3><p>On build d2efd27, the main screen passed all 10 scripted steps twice. The cover was checked by hand only: the app ran with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer.</p></article>
-    <article class="frame"><div class="device-mark fold" aria-hidden="true"></div><h3>Galaxy Z Fold 8</h3><p>The inner and outer screens each passed all 10 scripted steps on build d2efd27.</p></article>
-    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt E4B, first through MLX and later through llama.cpp. </p></article>
+    <article class="frame"><div class="device-mark flip" aria-hidden="true"></div><h3>Galaxy Z Flip6</h3><p>On build 1596fbf, the main screen passed 10/10. On 469f4b8 it improved from 9/10 to 10/10. The Flip6 cover was not re-verified on 1596fbf.</p></article>
+    <article class="frame"><div class="device-mark fold" aria-hidden="true"></div><h3>Galaxy Z Fold 8</h3><p>The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf.</p></article>
+    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context).</p></article>
   </div>
   <p>Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. <a href="compatibility.html">Verification details</a>.</p>
 </section>
@@ -96,7 +95,6 @@
   </div>
   <ul>
     <li><span class="state" aria-hidden="true">—</span> Designed for offline use with models and runtimes installed.</li>
-    <li><span class="state" aria-hidden="true">—</span> Prompts processed on the phone or paired computer</li>
     <li><span class="state" aria-hidden="true">—</span> USB-C pairing with a code check</li>
   </ul>
 </section>
