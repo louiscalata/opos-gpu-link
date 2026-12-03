@@ -264,7 +264,7 @@
     <string name="reader_font_atkinson">Atkinson Hyperlegible</string>
     <string name="settings_selected">Selected</string>
     <string name="save_to_notes">Save to Notes</string>
-    <string name="notes_discard_icon" translatable="false">×</string>
+    <string name="notes_discard_icon" translatable="false">✕</string>
     <string name="notes_read_preview">Reading preview</string>
     <string name="notes_discard_changes">Discard unsaved changes to this note?</string>
     <string name="notes_back_to_notes">← Notes</string>

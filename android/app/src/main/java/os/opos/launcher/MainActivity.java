@@ -3641,8 +3641,6 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams cancelParams = weightedTouchParams();
         if (coverMode) {
             cancel.setContentDescription(getString(R.string.rewrite_discard));
-            cancel.setTypeface(Typeface.DEFAULT);
-            cancel.setTextSize(24);
             cancelParams.width = dp(48);
             cancelParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
             cancelParams.weight = 0f;
