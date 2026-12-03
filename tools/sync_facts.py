@@ -18,6 +18,32 @@ def render(template, values):
     return FIELD.sub(lambda match: values[match[1]], template)
 
 
+def check_visuals(root):
+    for path in sorted(root.glob("docs/diagrams/*.svg")):
+        if not re.search(r"@media[^{}]*\(\s*prefers-color-scheme\s*:\s*dark\s*\)",
+                         path.read_text(encoding="utf-8")):
+            yield f"{path.relative_to(root)}: missing dark color-scheme media query"
+
+    paint = re.compile(
+        r"""\s(?:fill|stroke|color|bgcolor|stop-color)="(?!none"|currentColor"|transparent"|var\(--)[^"]*"
+        |\s(?:fill|stroke|color|bgcolor|stop-color)='(?!none'|currentColor'|transparent'|var\(--)[^']*'""",
+        re.IGNORECASE | re.VERBOSE,
+    )
+    for path in sorted(root.glob("site/*.html")):
+        if paint.search(path.read_text(encoding="utf-8")):
+            yield f"{path.relative_to(root)}: use theme tokens for visual colors"
+
+    css = root / "site/assets/site.css"
+    if css.is_file():
+        declarations = re.sub(
+            r"--(?:bg|surface|ink|muted|rule|live|answering|error|accent):\s*#[0-9a-fA-F]{6};",
+            "",
+            css.read_text(encoding="utf-8"),
+        )
+        if re.search(r":\s*[^{};]*(?:\#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\()", declarations, re.I):
+            yield "site/assets/site.css: use theme tokens for visual colors"
+
+
 def check(root, facts, release, studio):
     values = {key: str(fact["value"]) for key, fact in facts.items()}
     texts = {}
@@ -41,6 +67,7 @@ def check(root, facts, release, studio):
 
     if texts.get(root / STUDIO) != studio:
         errors.append(f"{STUDIO}: differs from generated copy; run render-studio")
+    errors.extend(check_visuals(root))
     return errors, len(texts)
 
 
