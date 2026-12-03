@@ -2118,73 +2118,95 @@ class Companion:
                 self.events.put((generation, "Phone restarted. Reconnecting the models."))
                 stop.set()  # the session restarts through the normal reconnect path
 
+        lane_threads = []
+
+        def start_extra_workers():
+            if not extra_models or stop.is_set() or self.generation != generation:
+                return
+            if not hasattr(self, "extra_checked"):
+                self.extra_checked, self.extra_checked_lock = set(), threading.Lock()
+            pc.on_new_epoch = phone_restarted
+            advertised.set()
+            for index, model in enumerate(extra_models, 1):
+                lane_pc = LanePC(f"{pc.host}:{pc.port}", pc.key, pc.label, f"g{index}")
+                lane_budget = self.guard_budgets.setdefault(f"g{index}", GuardRetryBudget())
+                def factory(job, ident=model["id"], budget=lane_budget):
+                    if job.get("model_id") != ident:
+                        return FailedSource(job)
+                    if runtime is not None and runtime.lane(ident) is not None:
+                        def build():
+                            current = runtime.lane(ident)
+                            return lazy_source(job, current["url"], current["id"], budget)
+                        return RuntimeSource(build, runtime, ident, job,
+                                             ready=lambda: advertised_revision >= runtime.revision)
+                    return lazy_source(job, getattr(self.args, "model_servers", {}).get(ident, self.args.server),
+                                       ident, budget)
+
+                def lane_ready(ident=model["id"]):
+                    lane = runtime.lane(ident) if runtime is not None else None
+                    url = (lane["url"] if lane is not None else
+                           getattr(self.args, "model_servers", {}).get(ident, self.args.server))
+                    return runtime_server_ready(runtime, ident, url, allow_terminal=False, **backend_options)
+
+                def lane_run(client=lane_pc, source_factory=factory, server_ready=lane_ready):
+                    while not stop.is_set():
+                        try:
+                            AnswerWorker(client, source_factory, rate=1, emit=emit,
+                                         show_text=False, give_up_after=30,
+                                         server_ready=server_ready, gate_idle_work=True).run(stop)
+                        except (OSError, ToolError, ValueError):
+                            self.events.put((generation, "A model stopped. Retrying."))
+                        if not stop.is_set():
+                            client.epoch = None
+                            stop.wait(2)
+
+                lane = threading.Thread(target=lane_run, name=f"opos-gpu-g{index}", daemon=True)
+                lane.start()  # started before it is visible to tick(): an unstarted thread reads as dead
+                lane_threads.append(lane)
+            if self.generation == generation and not stop.is_set():
+                self.lane_workers = tuple(lane_threads)  # published whole, never half-built
+
         def run():
-            lane_threads = []
+            startup_pending = False
+            retry_after = 0.0
+
+            def initial_advertisement():
+                nonlocal startup_pending, retry_after
+                startup_pending = False
+                try:
+                    return advertise()
+                except AdvertisementRefused:
+                    if extra_models:
+                        self.events.put((generation, "The phone refused the extra computer models."))
+                except (OSError, ToolError, ValueError, http.client.HTTPException):
+                    startup_pending = True
+                    retry_after = time.monotonic() + 2
+                return False
+
+            def before_step():
+                if not startup_pending:
+                    refresh_advertisement()
+                    return
+                if (not stop.is_set() and self.generation == generation
+                        and pc.epoch is not None and time.monotonic() >= retry_after
+                        and initial_advertisement()):
+                    start_extra_workers()
+                    if lane_threads:
+                        lead.rate = 1
+
             try:
                 if runtime is not None:
                     runtime.listen(runtime_event)
-                try:
-                    try:
-                        accepted = advertise()
-                    except AdvertisementRefused:
-                        raise
-                    except (OSError, ToolError, ValueError, http.client.HTTPException):
-                        if stop.wait(0.25):
-                            return
-                        accepted = advertise()
-                except AdvertisementRefused:
-                    accepted = False
-                    if extra_models:
-                        self.events.put((generation, "The phone refused the extra computer models."))
-                enabled = accepted and bool(extra_models)
+                accepted = initial_advertisement()
+                if startup_pending and not stop.wait(0.25):
+                    accepted = initial_advertisement()
                 if stop.is_set() or self.generation != generation:
                     return
-                if enabled:
-                    if not hasattr(self, "extra_checked"):
-                        self.extra_checked, self.extra_checked_lock = set(), threading.Lock()
-                    pc.on_new_epoch = phone_restarted
-                    advertised.set()
-                    for index, model in enumerate(extra_models, 1):
-                        lane_pc = LanePC(f"{pc.host}:{pc.port}", pc.key, pc.label, f"g{index}")
-                        lane_budget = self.guard_budgets.setdefault(f"g{index}", GuardRetryBudget())
-                        def factory(job, ident=model["id"], budget=lane_budget):
-                            if job.get("model_id") != ident:
-                                return FailedSource(job)
-                            if runtime is not None and runtime.lane(ident) is not None:
-                                def build():
-                                    current = runtime.lane(ident)
-                                    return lazy_source(job, current["url"], current["id"], budget)
-                                return RuntimeSource(build, runtime, ident, job,
-                                                     ready=lambda: advertised_revision >= runtime.revision)
-                            return lazy_source(job, getattr(self.args, "model_servers", {}).get(ident, self.args.server),
-                                               ident, budget)
-
-                        def lane_ready(ident=model["id"]):
-                            lane = runtime.lane(ident) if runtime is not None else None
-                            url = (lane["url"] if lane is not None else
-                                   getattr(self.args, "model_servers", {}).get(ident, self.args.server))
-                            return runtime_server_ready(runtime, ident, url, allow_terminal=False, **backend_options)
-
-                        def lane_run(client=lane_pc, source_factory=factory, server_ready=lane_ready):
-                            while not stop.is_set():
-                                try:
-                                    AnswerWorker(client, source_factory, rate=1, emit=emit,
-                                                 show_text=False, give_up_after=30,
-                                                 server_ready=server_ready, gate_idle_work=True).run(stop)
-                                except (OSError, ToolError, ValueError):
-                                    self.events.put((generation, "A model stopped. Retrying."))
-                                if not stop.is_set():
-                                    client.epoch = None
-                                    stop.wait(2)
-
-                        lane = threading.Thread(target=lane_run, name=f"opos-gpu-g{index}", daemon=True)
-                        lane.start()  # started before it is visible to tick(): an unstarted thread reads as dead
-                        lane_threads.append(lane)
-                    if self.generation == generation and not stop.is_set():
-                        self.lane_workers = tuple(lane_threads)  # published whole, never half-built
-                lead = AnswerWorker(pc, source, rate=1 if enabled else 4, emit=emit, show_text=False,
+                if accepted:
+                    start_extra_workers()
+                lead = AnswerWorker(pc, source, rate=1 if lane_threads else 4, emit=emit, show_text=False,
                                     give_up_after=30, server_ready=main_ready, gate_idle_work=runtime is not None)
-                lead.before_step = refresh_advertisement
+                lead.before_step = before_step
                 lead.run(stop)
             except (OSError, ToolError, ValueError, http.client.HTTPException):
                 self.events.put((generation, "Answer stopped. Checking the phone and model server."))

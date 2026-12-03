@@ -3,6 +3,7 @@
 
 import contextlib
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -2966,6 +2967,44 @@ class R23WorkerLifecycleTests(unittest.TestCase):
             self.assertTrue(self.wait_for(lambda: any(call.args[0] is pc for call in worker.call_args_list)))
             self.assertEqual(len(bodies), 2)
             self.assertEqual(bodies[0], bodies[1])
+            self.assertFalse(app.worker_stop.is_set())
+
+    def test_initial_advertisement_failure_allows_lead_to_work_before_extra_workers_start(self):
+        app = self.companion(list(self.MODELS[:1]))
+        pc = self.AdvertisingPC()
+        clock = [0.0]
+        attempts = []
+
+        def advertise(*_args):
+            attempts.append(1)
+            if len(attempts) <= 2:
+                raise http.client.BadStatusLine("lost advertisement")
+            return True, 0
+
+        def worker(client, *_args, **_kwargs):
+            if client is not pc:
+                return self.blocking_worker()
+            lead = SimpleNamespace(rate=4)
+
+            def run(stop):
+                self.assertEqual(app.lane_workers, ())
+                pc.hello()
+                lead.before_step()
+                self.assertEqual(len(attempts), 2)
+                clock[0] += 2
+                lead.before_step()
+                stop.wait(5)
+
+            lead.run = run
+            return lead
+
+        self.addCleanup(self.stop_everything, app)
+        with patch.object(link, "AnswerWorker", side_effect=worker), \
+                patch.object(link, "advertise_runtime_models", side_effect=advertise), \
+                patch.object(link, "time", SimpleNamespace(monotonic=lambda: clock[0])):
+            app._start_worker(pc)
+            self.assertTrue(self.wait_for(lambda: len(app.lane_workers) == 1))
+            self.assertEqual(len(attempts), 3)
             self.assertFalse(app.worker_stop.is_set())
 
     def test_lead_only_session_withdraws_previous_extra_advertisement(self):
