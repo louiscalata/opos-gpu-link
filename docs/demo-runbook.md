@@ -21,6 +21,8 @@ The checker reads the live setup. The single-server check can send one short loo
 
 With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF. On the presentation phone, send one short question in Front Page and verify answer text and Done for Gemma, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices.
 
+For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" --serial "$PHONE_SERIAL" --panes phone gpu "$SECOND_PHONE_PANE" g1` for each phone. Pass `--question "$SMOKE_QUESTION"` to submit one Ask and require text in all four Done rows for that request. Use the configured second phone pane ID. The Front Page rehearsal also checks row presentation and launcher controls.
+
 ## Ten minutes before going live
 
 | Time | Action |
