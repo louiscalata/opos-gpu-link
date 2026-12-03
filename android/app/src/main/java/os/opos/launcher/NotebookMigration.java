@@ -21,7 +21,9 @@ final class NotebookMigration {
             return false;
         }
         try {
-            if (notebooks.notebooks().isEmpty()) {
+            List<NotebookStore.Notebook> books = notebooks.notebooks();
+            if (books.isEmpty() || (!legacy.isEmpty()
+                    && books.stream().noneMatch(book -> DEFAULT_NOTEBOOK_ID.equals(book.id)))) {
                 notebooks.upsert(new NotebookStore.Notebook(DEFAULT_NOTEBOOK_ID,
                         nowMs, DEFAULT_NOTEBOOK_TITLE));
             }
@@ -32,16 +34,9 @@ final class NotebookMigration {
                     if (note.text.equals(legacy)) present = true;
                 }
                 if (!present) {
-                    String id = "1";
-                    boolean occupied = true;
-                    while (occupied) {
-                        occupied = false;
-                        for (NotebookStore.Note note : notebooks.notes(DEFAULT_NOTEBOOK_ID)) {
-                            if (note.id.equals(id)) occupied = true;
-                        }
-                        if (!occupied) break;
-                        id = Long.toString(Long.parseLong(id) + 1);
-                    }
+                    int candidate = 1;
+                    while (notebooks.hasNoteId(Integer.toString(candidate))) candidate++;
+                    String id = Integer.toString(candidate);
                     notebooks.upsert(new NotebookStore.Note(id, DEFAULT_NOTEBOOK_ID, nowMs,
                             legacy, Collections.emptyList(), Collections.emptyList()));
                 }

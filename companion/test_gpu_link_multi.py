@@ -486,6 +486,55 @@ class FairModelQueueTest(unittest.TestCase):
             finally:
                 source.close()
 
+    def test_slow_prefill_does_not_yield_before_visible_text(self):
+        from test_gpu_link_guard_stream import FakeResponse
+
+        scheduler = SimpleNamespace(waiting_phones=lambda: (FOLD,))
+        with patch.object(worker.ServerSource, "_run", lambda _source: None), \
+                patch.dict(os.environ, {"OPOS_GPU_LINK_GUARD": "0"}):
+            source = worker.ServerSource({"question": "q", "partial": ""},
+                                         "http://127.0.0.1:38101/v1/chat/completions", "model",
+                                         scheduler=scheduler, phone=FLIP)
+        response = FakeResponse([event(""), event("Visible text.", finish="stop"), b"data: [DONE]\n"])
+        try:
+            with patch.object(worker, "time", SimpleNamespace(monotonic=Mock(side_effect=(0, 3, 3, 3)))):
+                source._read(response)
+            self.assertEqual(source.snapshot()[:3], (b"Visible text.", False, "stop"))
+        finally:
+            source.close()
+
+    def test_final_judge_does_not_block_lease_snapshots(self):
+        judging, finish = threading.Event(), threading.Event()
+
+        def final(_text):
+            judging.set()
+            finish.wait(3)
+            return None
+
+        judge = SimpleNamespace(update=lambda _text: None, final=final)
+        fake = FakeHTTP(lambda _body, _index: [event("Final answer.", finish="stop"), b"data: [DONE]\n"])
+        with patch.dict(os.environ, {"OPOS_GPU_LINK_GUARD": "1"}), \
+                patch.object(worker.http.client, "HTTPConnection", fake), \
+                patch.object(worker.ServerSource, "_new_salad", return_value=judge):
+            source = worker.ServerSource({"question": "q", "partial": ""},
+                                         "http://127.0.0.1:38101/v1/chat/completions", "model")
+            took_snapshot = threading.Event()
+
+            def snapshot():
+                source.snapshot()
+                took_snapshot.set()
+
+            reader = threading.Thread(target=snapshot)
+            try:
+                self.assertTrue(judging.wait(2))
+                reader.start()
+                self.assertTrue(took_snapshot.wait(1))
+            finally:
+                finish.set()
+                source.close()
+                if reader.ident is not None:
+                    reader.join(2)
+
     def test_local_turn_limit_yields_when_server_ignores_token_cap(self):
         from test_gpu_link_guard_stream import FakeResponse
 

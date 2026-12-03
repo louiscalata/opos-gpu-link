@@ -567,7 +567,7 @@ class LinkService:
                 # (first-pairing rules) and never the old computer paired under a rotated key.
                 self._store.write_json("gpu-link-pc.json", {}, durable=True)
                 self._pc = None
-                self._poll += 1
+                self._invalidate_work_polls()
                 self._epoch = self._rand(16)
                 self._nonces.clear()
                 self._changed.notify_all()
@@ -614,6 +614,10 @@ class LinkService:
         else:
             self._extra_leases[pane] = lease
 
+    def model_admission(self):
+        """Keep pane identities stable from model selection through Ask admission."""
+        return self._lock
+
     def _advertise(self, models: list[dict]) -> Reply:
         """Bind ordered extra model IDs to stable lanes for this enrolled PC."""
         if not self._token("advertise", 4):
@@ -623,15 +627,15 @@ class LinkService:
             if pane not in updated or updated[pane]["id"] != old["id"]:
                 if self._get_lease(pane) is not None:
                     self._pause(pane)
-                if pane in updated:
+                answer = self._answers.current(pane)
+                while answer is not None:
+                    try:
+                        self._answers.fail(answer["id"], "model")
+                    except OSError:
+                        self._answer_write_faults.add(answer["id"])
+                        raise
+                    self._answer_write_faults.discard(answer["id"])
                     answer = self._answers.current(pane)
-                    if answer is not None and answer["state"] in ("paused", "loading", "answering"):
-                        try:
-                            self._answers.fail(answer["id"], "model")
-                        except OSError:
-                            self._answer_write_faults.add(answer["id"])
-                            raise
-                        self._answer_write_faults.discard(answer["id"])
                 self._extra_last_status.pop(pane, None)
                 self._extra_status.pop(pane, None)
         self._advertised = updated
@@ -667,8 +671,9 @@ class LinkService:
             self._history.clear()
             self._epoch = self._rand(16)
             self._nonces.clear()
-            self._buckets.pop("text", None)
-            self._poll += 1
+            for bucket in ("text", *(f"text:{pane}" for pane in answers_api.PC_PANES)):
+                self._buckets.pop(bucket, None)
+            self._invalidate_work_polls()
             # SEC-01: only now, with the pairing cleared, make the forgotten computer's copy of C
             # useless. A failure is logged; the phone is unpaired and the next Allow retries.
             self._control.new_key_after_unpair()
@@ -827,6 +832,11 @@ class LinkService:
         if any(key in speed["values"] for key in ("tokens", "tps")):
             speed["noted"] = now
 
+    def _invalidate_work_polls(self) -> None:
+        self._poll += 1
+        for pane in self._extra_polls:
+            self._extra_polls[pane] += 1
+
     def _work(self, wait: int, pane: str = "gpu") -> Reply:
         if pane == "gpu":
             self._poll += 1
@@ -928,11 +938,11 @@ class LinkService:
         return Reply(200, (), body, sent=lambda: delivered(True), failed=lambda: delivered(False))
 
     def _text(self, lease: bytes, body: bytes) -> Reply:
-        if not self._token("text", 4):
-            return _error(429, "rate")
-        post = proto.parse_text(body)
         pane = next((pane for pane in ("gpu", *self._extra_leases)
                      if (self._get_lease(pane) or {}).get("id") == lease), None)
+        if not self._token(f"text:{pane}" if pane is not None else "text", 4):
+            return _error(429, "rate")
+        post = proto.parse_text(body)
         live = self._get_lease(pane) if pane is not None else None
         if live is not None and live["failed"]:
             live = None

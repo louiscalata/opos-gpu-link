@@ -1,34 +1,24 @@
 package os.opos.launcher;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public final class NoteSaveQueueTest {
     public static void main(String[] args) {
-        List<String> scheduled = new ArrayList<>();
-        List<Long> delays = new ArrayList<>();
-        NoteSaveQueue<String> queue = new NoteSaveQueue<>(350, (value, delay) -> {
-            scheduled.add(value);
-            delays.add(delay);
-        });
-        long first = queue.enqueue("one");
-        long second = queue.enqueue("two");
-        check(!queue.isLatest(first));
-        check(queue.isLatest(second));
-        equal("one", scheduled.get(0));
-        equal("two", scheduled.get(1));
-        equal(350L, delays.get(0));
-        equal(350L, delays.get(1));
-        List<String> writes = new ArrayList<>();
-        writes.add(scheduled.get(0));
-        writes.add(scheduled.get(1));
-        equal("one", writes.get(0));
-        equal("two", writes.get(1));
+        NoteSaveQueue<NotebookStore.Note> queue = new NoteSaveQueue<>();
+        queue.enqueue(note("1", "first edit"));
+        queue.enqueue(note("1", "final edit"));
+        NotebookStore.Note first = queue.take();
+        queue.enqueue(note("2", "second note"));
+        NotebookStore.Note second = queue.take();
+        if (!first.id.equals("1") || !first.text.equals("final edit")
+                || !second.id.equals("2") || !second.text.equals("second note")
+                || queue.take() != null) {
+            throw new AssertionError("Flushing and switching notes lost a pending edit");
+        }
         System.out.println("NoteSaveQueueTest: OK");
     }
 
-    private static void check(boolean value) { if (!value) throw new AssertionError(); }
-    private static void equal(Object expected, Object actual) {
-        if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
+    private static NotebookStore.Note note(String id, String body) {
+        return new NotebookStore.Note(id, "1", 0, body, List.of(), List.of());
     }
 }

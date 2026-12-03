@@ -27,7 +27,7 @@ from unittest.mock import Mock, call, patch
 from opos import gpu_link_proto as proto
 from opos import gpu_link_server as server
 from opos.ai_answers import AnswerStore
-from opos.gpu_link import LinkService
+from opos.gpu_link import LinkService, Reply
 from opos.store import Store
 from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
 
@@ -114,7 +114,7 @@ class ListenerTests(unittest.TestCase):
         # An evicted reader must not keep its thread until the 5 s or 10 s read deadline.
         known = set(self.listener._handlers)
         held = []
-        for count in range(1, 5):
+        for count in range(1, server.MAX_CONNECTIONS + 1):
             sock = self.connect()
             self.wait_connections(count)
             held.append((sock, self.newest_handler(known)))
@@ -130,7 +130,7 @@ class ListenerTests(unittest.TestCase):
         for thread in evicted:
             thread.join(max(0, deadline - time.monotonic()))
         self.assertEqual(sum(thread.is_alive() for thread in evicted), 0)
-        self.assertLessEqual(len([t for t in self.listener._handlers if t.is_alive()]), 4)
+        self.assertLessEqual(len([t for t in self.listener._handlers if t.is_alive()]), server.MAX_CONNECTIONS)
         started = time.monotonic()
         self.listener.close()
         self.assertLess(time.monotonic() - started, 1)
@@ -152,7 +152,7 @@ class ListenerTests(unittest.TestCase):
             first = self.connect()
             first.sendall(b"GET /v1/hello HTTP/1.1\r\nHost: localhost\r\n\r\n")
             self.assertTrue(entered.wait(1))
-            others = [self.connect() for _ in range(4)]  # the fourth of these evicts `first`
+            others = [self.connect() for _ in range(server.MAX_CONNECTIONS)]
             self.assertEqual(first.recv(1), b"")
             release.set()
             for sock in others:
@@ -467,7 +467,7 @@ class ListenerTests(unittest.TestCase):
             self.assertLess(time.monotonic() - start, 1.5)
             self.assertGreaterEqual(time.monotonic() - start, 0.2)
 
-    def test_fifth_connection_evicts_oldest_reader_and_serves_signed_status(self):
+    def test_connection_at_capacity_evicts_oldest_reader_and_serves_signed_status(self):
         self.enrolled()
         for prefix in (
             b"",
@@ -476,7 +476,7 @@ class ListenerTests(unittest.TestCase):
         ):
             with self.subTest(prefix=prefix):
                 sockets = []
-                for count in range(1, 5):
+                for count in range(1, server.MAX_CONNECTIONS + 1):
                     sock = self.connect()
                     sock.sendall(prefix)
                     sockets.append(sock)
@@ -489,28 +489,46 @@ class ListenerTests(unittest.TestCase):
                     sock.close()
                 self.wait_connections(0)
 
-    def test_fifth_connection_refused_when_all_four_are_answering(self):
+    def test_signed_status_has_room_while_four_lane_polls_are_parked(self):
+        self.enrolled()
+        models = [{"id": f"vendor/model-{i}", "label": f"Model {i}", "maker": "Maker", "gpu": None}
+                  for i in range(3)]
+        self.assertEqual(self.pc.advertise(models).status, 200)
+        with ThreadPoolExecutor(4) as pool:
+            polls = [pool.submit(self.pc.work, 20)]
+            polls.extend(pool.submit(self.pc.lane_work, pane, 20) for pane in ("g1", "g2", "g3"))
+            try:
+                with self.link._changed:
+                    self.assertTrue(self.link._changed.wait_for(
+                        lambda: all(self.link._extra_polls.values()) and self.link._poll,
+                        timeout=2))
+                self.assertEqual(self.pc.status().status, 200)
+            finally:
+                self.link.close()
+            for poll in polls:
+                self.assertEqual(poll.result().status, 204)
+
+    def test_connection_refused_when_all_slots_are_answering(self):
         entered = threading.Condition()
         release = threading.Event()
         calls = []
-        original = self.link.handle
 
         def handle(*args):
             with entered:
                 calls.append(args)
                 entered.notify_all()
             release.wait(3)
-            return original(*args)
+            return Reply(200)
 
         with patch.object(self.link, "handle", handle):
             try:
-                sockets = [self.connect() for _ in range(4)]
+                sockets = [self.connect() for _ in range(server.MAX_CONNECTIONS)]
                 for sock in sockets:
                     sock.sendall(b"GET /v1/hello HTTP/1.1\r\nHost: localhost\r\n\r\n")
                 with entered:
-                    self.assertTrue(entered.wait_for(lambda: len(calls) == 4, timeout=1))
-                fifth = self.connect()
-                self.assertEqual(fifth.recv(1), b"")
+                    self.assertTrue(entered.wait_for(lambda: len(calls) == server.MAX_CONNECTIONS, timeout=1))
+                overflow = self.connect()
+                self.assertEqual(overflow.recv(1), b"")
             finally:
                 release.set()
             for sock in sockets:
@@ -529,7 +547,7 @@ class ListenerTests(unittest.TestCase):
     def test_signed_status_evicts_oldest_refusal_still_draining(self):
         self.enrolled()
         sockets = []
-        for count in range(1, 5):
+        for count in range(1, server.MAX_CONNECTIONS + 1):
             sock = self.connect()
             sock.sendall(b"POST /v1/status HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2049\r\n\r\n")
             # The write side closes before the bounded drain. Keep our write
@@ -539,7 +557,7 @@ class ListenerTests(unittest.TestCase):
             self.wait_connections(count)
         self.assertEqual(self.pc.status().status, 200)
         with self.listener._connections_lock:
-            self.assertEqual(len(self.listener._reading), 3)
+            self.assertEqual(len(self.listener._reading), server.MAX_CONNECTIONS - 1)
         for sock in sockets:
             sock.close()
         self.wait_connections(0)
@@ -1050,6 +1068,74 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual(self.answers.get(lead["id"])["state"], "waiting")
         self.assertIsNone(self.link.snapshot()["storage"])
 
+    def test_text_rate_limit_is_independent_for_each_lane(self):
+        self.enrolled()
+        model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        self.answers.ask("gpu", "lead question")
+        self.answers.ask("g1", "lane question")
+        lead = self.pc.data(self.pc.work())["lease"]
+        extra = self.pc.data(self.pc.lane_work("g1"))["lease"]
+        for offset in range(4):
+            self.assertEqual(self.pc.text(lead, offset, "x").status, 200)
+        self.assertEqual(self.pc.text(lead, 4, "x").status, 429)
+        self.assertEqual(self.pc.text(extra, 0, "y").status, 200)
+
+    def test_removed_lane_does_not_resume_its_answer_on_a_different_model(self):
+        self.enrolled()
+        model = {"id": "vendor/original", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        answer = self.answers.ask("g1", "question")
+        lease = self.pc.data(self.pc.lane_work("g1"))["lease"]
+        self.assertEqual(self.pc.text(lease, 0, "prefix").status, 200)
+        self.assertEqual(self.pc.advertise([]).status, 200)
+        self.assertEqual(self.pc.advertise([dict(model, id="vendor/replacement")]).status, 200)
+        self.assertEqual(self.pc.lane_work("g1").status, 204)
+        self.assertEqual(self.answers.get(answer["id"])["state"], "failed")
+
+    def test_removed_lane_fails_waiting_and_queued_work(self):
+        self.enrolled()
+        model = {"id": "vendor/original", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        waiting = self.answers.ask("g1", "first")
+        queued = self.answers.ask("g1", "second")
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        self.assertEqual(self.answers.get(waiting["id"])["state"], "waiting")
+        self.assertEqual(self.answers.get(queued["id"])["state"], "queued")
+        self.assertEqual(self.pc.advertise([]).status, 200)
+        self.assertEqual(self.pc.advertise([dict(model, id="vendor/replacement")]).status, 200)
+        self.assertEqual(self.pc.lane_work("g1").status, 204)
+        for answer in (waiting, queued):
+            ended = self.answers.get(answer["id"])
+            self.assertEqual((ended["state"], ended["error"]), ("failed", "model"))
+
+    def test_replaced_lane_does_not_take_waiting_work(self):
+        self.enrolled()
+        model = {"id": "vendor/original", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        answer = self.answers.ask("g1", "first")
+        self.assertEqual(self.pc.advertise([dict(model, id="vendor/replacement")]).status, 200)
+        self.assertEqual(self.pc.lane_work("g1").status, 204)
+        self.assertEqual(self.answers.get(answer["id"])["error"], "model")
+
+    def test_pairing_change_releases_pending_extra_lane_poll(self):
+        self.enrolled()
+        model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        replacement = FakePC(self.link, key=b"B" * 32, label="Replacement")
+        with ThreadPoolExecutor(1) as pool:
+            poll = pool.submit(self.pc.lane_work, "g1", 20)
+            try:
+                with self.link._changed:
+                    self.assertTrue(self.link._changed.wait_for(
+                        lambda: self.link._extra_polls["g1"] > 0, timeout=2))
+                    self.assertTrue(self.link.forget())
+                    self.assertEqual(replacement.enrol().status, 202)
+                    self.assertTrue(self.link.allow(replacement.code))
+                self.assertEqual(poll.result(timeout=1).status, 204)
+            finally:
+                self.link.close()
+
     def test_tick_retries_failed_lane_cancellation_after_forget(self):
         self.enrolled()
         models = [{"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}]
@@ -1299,7 +1385,7 @@ class ListenerTests(unittest.TestCase):
             self.assertGreaterEqual(elapsed[0], 0.3)
             self.assertLess(elapsed[0], 0.9)
             self.assertLess(len(self.receive(sock)), 2 * 1024 * 1024)
-        # All four admission slots are reusable, including the stalled one.
+        # All admission slots are reusable, including the stalled one.
         sockets = [self.connect() for _ in range(server.MAX_CONNECTIONS)]
         for sock in sockets:
             sock.sendall(b"G")

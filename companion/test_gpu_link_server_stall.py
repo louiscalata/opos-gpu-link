@@ -93,6 +93,17 @@ class ServerStallTests(unittest.TestCase):
                                            clock=lambda: self.clock[0], give_up_after=30,
                                            server_ready=lambda: self.ready[0])
 
+    def test_managed_idle_worker_reports_loading_and_does_not_claim_work(self):
+        self.reactor.gate_idle_work = True
+        self.reactor.step()
+        self.assertEqual(self.phone.status_states, ["loading"])
+        self.assertEqual(self.phone.leases, 0)
+        self.ready[0] = True
+        self.clock[0] += 1
+        self.reactor.step()
+        self.assertIsNone(self.phone.status_states[-1])
+        self.assertEqual(self.phone.leases, 1)
+
     def test_terminal_owned_crash_marks_phone_error_without_holding(self):
         job = {"lease": "crashed-lease", "question": "A question", "partial": ""}
         self.phone.state, self.phone.lease = "answering", job["lease"]
@@ -130,8 +141,11 @@ class ServerStallTests(unittest.TestCase):
         self.assertEqual(self.phone.errors, [])
         self.assertIsNone(self.reactor.recovery)
 
-    def test_a_server_that_never_answers_is_asked_again_after_the_hold_limit(self):
+    def test_a_managed_server_that_never_answers_retries_held_work_after_the_hold_limit(self):
+        self.reactor.gate_idle_work = True
+        self.ready[0] = True
         self.assertTrue(drive(self.reactor, self.clock, lambda: self.phone.text == FIRST))
+        self.ready[0] = False
         self.reactor.source.error = True
         self.assertTrue(drive(self.reactor, self.clock, lambda: self.phone.state == "paused"))
         self.clock[0] += worker.RECOVERY_MAX_HOLD

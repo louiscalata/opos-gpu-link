@@ -18,6 +18,9 @@ public final class NotebookStoreTest {
         };
         NotebookStore store = new NotebookStore(memory);
         equal(0, store.notebooks().size());
+        equal(NotebookStore.TitleValidation.EMPTY, store.validateNotebookTitle("100", ""));
+        equal(NotebookStore.TitleValidation.VALID, store.validateNotebookTitle("100", "é".repeat(128)));
+        equal(NotebookStore.TitleValidation.TOO_LONG, store.validateNotebookTitle("100", "é".repeat(129)));
 
         store.upsert(new NotebookStore.Notebook("100", 100, "Inbox"));
         store.upsert(new NotebookStore.Notebook("200", 200, "GPUs"));
@@ -95,6 +98,8 @@ public final class NotebookStoreTest {
             store.upsert(new NotebookStore.Notebook(Integer.toString(1000 + i), i, "n" + i));
         }
         equal(NotebookStore.MAX_NOTEBOOKS, store.notebooks().size());
+        equal(NotebookStore.TitleValidation.FULL, store.validateNotebookTitle("999999", "New"));
+        equal(NotebookStore.TitleValidation.VALID, store.validateNotebookTitle("100", "Rename"));
         refused(() -> store.upsert(new NotebookStore.Notebook("9999", 1, "one too many")));
         store.upsert(new NotebookStore.Notebook("200", 200, "GPUs renamed"));
         equal(NotebookStore.MAX_NOTEBOOKS, store.notebooks().size());
