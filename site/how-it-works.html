@@ -45,9 +45,9 @@
 <section class="split paired">
   <div>
     <h2>Ask once</h2>
-    <p>In the full configuration, the phone sends the question to several ready models. Small phone models run one at a time. The computer’s GPU model streams its answer back over USB-C. The example configuration ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple silicon.</p>
+    <p>In the full configuration, the phone sends the question to several ready models. Small phone models run one at a time. The computer’s GPU model streams its answer back over USB-C. The demo runs Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt, first through MLX and later through llama.cpp.</p>
     <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository. <a href="getting-started.html">See source setup</a>.</p>
-    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/README.md">Model configuration</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/phone-service/src/opos/decode_gate.py">Phone queue</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md">MLX setup</a></p>
+    <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/README.md">Model configuration</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/phone-service/src/opos/decode_gate.py">Phone queue</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md">Companion setup</a></p>
   </div>
   <figure class="topology">
   <svg viewBox="0 0 360 127" aria-hidden="true" focusable="false">
@@ -86,9 +86,9 @@
   <div class="board">
     <p class="panel-label">Front Page</p>
     <p class="board-title">Why does a GPU suit image processing?</p>
-    <div class="answer"><p><strong>Nemotron 3.5 Bolt · Computer GPU model</strong></p><p>Many image filters perform the same calculation for each output pixel. A GPU can work on many of those pixels at once, so a blur or color adjustment can be split across many workers.</p></div>
+    <div class="answer"><p><strong>Gemma 4 26B-A4B · Computer GPU model</strong></p><p>Many image filters perform the same calculation for each output pixel. A GPU can work on many of those pixels at once, so a blur or color adjustment can be split across many workers.</p></div>
     <ul class="lanes">
-      <li class="lane"><span class="lane-id"><strong>Nemotron 3.5 Bolt</strong><small>Many pixels can be processed in parallel.</small></span><span class="state done"><span aria-hidden="true">✓</span> Done · Longest answer so far</span></li>
+      <li class="lane"><span class="lane-id"><strong>Gemma 4 26B-A4B</strong><small>Many pixels can be processed in parallel.</small></span><span class="state done"><span aria-hidden="true">✓</span> Done · Longest answer so far</span></li>
       <li class="lane"><span class="lane-id"><strong>Phone model A</strong><small>Each pixel can use the same calculation.</small></span><span class="state done"><span aria-hidden="true">✓</span> Done · Fastest so far</span></li>
       <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Working</span></li>
     </ul>
@@ -99,7 +99,7 @@
   <div class="board">
     <p class="panel-label">Bus</p>
     <ul class="lanes bus-spine">
-      <li class="lane"><strong>Nemotron 3.5 Bolt</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
+      <li class="lane"><strong>Gemma 4 26B-A4B</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
       <li class="lane"><strong>USB-C</strong><span class="state done">Connected</span></li>
       <li class="lane"><strong>Phone</strong></li>
       <li class="lane"><strong>Phone model A</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
@@ -113,7 +113,7 @@
     <p class="panel-label">Mixed</p>
     <p class="panel-label">Computer</p>
     <ul class="lanes">
-      <li class="lane"><strong>Nemotron 3.5 Bolt</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
+      <li class="lane"><strong>Gemma 4 26B-A4B</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
     </ul>
     <p class="panel-label">Phone</p>
     <ul class="lanes">
@@ -136,7 +136,7 @@
 <section class="block split paired">
   <div>
     <h2>Pair two phones</h2>
-    <p>Each phone pairs separately. The computer companion gives each phone its own link and shares access to the model backend. Published coordination tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
+    <p>Each phone pairs separately. The computer companion gives each phone its own link and shares access to the model backend. Published coordination tests use simulated phones. Two physical phones at once have not been verified. <a href="compatibility.html">See verification coverage</a>.</p>
     <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/README.md">Multi-phone companion setup</a></p>
   </div>
   <figure class="topology">

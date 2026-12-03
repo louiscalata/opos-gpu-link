@@ -1,3 +1,5 @@
+Historical wiring plan. Bus is wired in the app.
+
 # Bus layout wiring for phase B
 
 The Bus building blocks live in `android/app/src/main/java/os/opos/launcher/BusSpineModel.java`, `BusSpineLayout.java`, `FrameStatePolicy.java`, `FrameStateDrawable.java`, `LayoutChoice.java`, `LayoutPreference.java`, and `InfoDisplayLayoutRow.java`. This phase does not wire them into the app.
