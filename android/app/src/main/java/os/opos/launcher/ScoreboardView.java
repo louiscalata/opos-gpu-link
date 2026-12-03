@@ -53,6 +53,8 @@ final class ScoreboardView extends ViewGroup {
     private StaticLayout[] details = new StaticLayout[0];
     private StaticLayout[] recovery = new StaticLayout[0];
     private StaticLayout waitingLayout;
+    private final View fastestTarget;
+    private final View longestTarget;
     private StaticLayout fastestLayout;
     private StaticLayout longestLayout;
     private int summaryWidth;
@@ -79,6 +81,8 @@ final class ScoreboardView extends ViewGroup {
         setWillNotDraw(false);
         phoneQueueLabel = context.getString(R.string.scoreboard_phone_queue);
         this.frameForRow = frameForRow;
+        fastestTarget = addSummaryTarget();
+        longestTarget = addSummaryTarget();
         sharedFrame = new FrameStateDrawable(getResources().getDisplayMetrics().density);
         sharedFrame.setPalette(successColor, errorColor, waitingStroke, inkColor);
     }
@@ -94,13 +98,13 @@ final class ScoreboardView extends ViewGroup {
     void setRows(ScoreboardLedger.DisplayRows rows) {
         ScoreboardLedger.DisplayRows previous = displayRows;
         displayRows = rows;
-        while (getChildCount() > 2 * rows.rows.size()) {
-            int last = getChildCount() - 1;
+        while (rowTargetCount() > 2 * rows.rows.size()) {
+            int last = rowTargetCount() - 1;
             getChildAt(last).cancelPendingInputEvents();
             removeViewAt(last);
         }
-        while (getChildCount() < 2 * rows.rows.size()) {
-            int index = getChildCount() / 2;
+        while (rowTargetCount() < 2 * rows.rows.size()) {
+            int index = rowTargetCount() / 2;
             addRowTargets(index, rows.jumpTarget(index));
         }
         for (int i = 0; i < rows.rows.size(); i++) {
@@ -133,7 +137,7 @@ final class ScoreboardView extends ViewGroup {
         Button retry = addTarget(2 * index);
         retry.setOnClickListener(view -> {
             RowRetry action = rowRetries.get(pane);
-            if (!offline && index < getChildCount() / 2 && retryTarget(index) == view
+            if (!offline && index < rowTargetCount() / 2 && retryTarget(index) == view
                     && rowRetryListener != null
                     && action != null && action.enabled()) {
                 rowRetryListener.onRowClick(pane);
@@ -147,6 +151,17 @@ final class ScoreboardView extends ViewGroup {
         addView(target, index, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         return target;
     }
+
+    private View addSummaryTarget() {
+        View target = new View(getContext());
+        target.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        target.setScreenReaderFocusable(true);
+        target.setVisibility(GONE);
+        addView(target, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        return target;
+    }
+
+    private int rowTargetCount() { return getChildCount() - 2; }
 
     private View retryTarget(int row) { return getChildAt(2 * row); }
 
@@ -297,6 +312,7 @@ final class ScoreboardView extends ViewGroup {
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         if (measuredRows != displayRows) return;
+        int footer = getPaddingTop();
         float gap = 8f * getResources().getDisplayMetrics().density;
         for (int i = 0; i < rowTops.length; i++) {
             int x = getPaddingLeft();
@@ -309,7 +325,13 @@ final class ScoreboardView extends ViewGroup {
             View row = rowTarget(i);
             row.layout(x + retryEnd(i, gap), y, getWidth() - getPaddingRight(),
                     y + row.getMeasuredHeight());
+            footer = Math.round(rowTops[i] + rowHeights[i]);
         }
+        int x = getPaddingLeft();
+        layoutSummaryTarget(fastestTarget, x, footer, gap);
+        layoutSummaryTarget(longestTarget,
+                fastestLayout == null || stackSummary ? x : x + summaryWidth + (int) gap,
+                footer + (stackSummary ? summaryBoxHeight : 0), gap);
     }
 
     private int retryEnd(int row, float gap) {
@@ -390,6 +412,22 @@ final class ScoreboardView extends ViewGroup {
         int textHeight = Math.max(fastestHeight, longestHeight);
         summaryBoxHeight = textHeight == 0 ? 0 : (int) Math.ceil(textHeight + 3 * gap);
         summaryHeight = stackSummary ? 2 * summaryBoxHeight : summaryBoxHeight;
+        measureSummaryTarget(fastestTarget, fastestLayout, gap);
+        measureSummaryTarget(longestTarget, longestLayout, gap);
+    }
+
+    private void measureSummaryTarget(View target, StaticLayout text, float gap) {
+        target.setVisibility(text == null ? GONE : VISIBLE);
+        target.setContentDescription(text == null ? null : text.getText());
+        if (text != null) {
+            target.measure(MeasureSpec.makeMeasureSpec(summaryWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(summaryBoxHeight - (int) gap, MeasureSpec.EXACTLY));
+        }
+    }
+
+    private void layoutSummaryTarget(View target, int x, int y, float gap) {
+        if (target.getVisibility() != VISIBLE) return;
+        target.layout(x, y + (int) gap, x + summaryWidth, y + summaryBoxHeight);
     }
 
     private void drawSummary(Canvas canvas, StaticLayout text, float x, float top, float gap) {
