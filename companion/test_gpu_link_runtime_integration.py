@@ -1630,6 +1630,8 @@ class RuntimeFixture(unittest.TestCase):
         app.args = SimpleNamespace(model=self.alias, runtime=self.rt, extra_models=[])
         pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
 
+        pc.send = Mock(return_value=(200, {"accepted": 0}))
+
         def make_worker(_pc, _source, **kwargs):
             reactor = worker.AnswerWorker(_pc, _source, emit=kwargs["emit"],
                                           clock=lambda: 10, server_ready=lambda: True)

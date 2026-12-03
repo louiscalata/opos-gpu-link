@@ -68,11 +68,11 @@ setopt sh_word_split
 log() { printf '\n==> %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 serial=$1 adb=$2 model=$3 question=$4
-python_override=$5 port_override=$6 serial_override=$7 adb_override=$8 model_override=$9 log_dir_override=${10} tree=$11
+python_override=$5 port_override=$6 serial_override=$7 adb_override=$8 model_override=$9 log_dir_override=${10} stamp=$11
 backend_override=${12} mlx_python_override=${13} mlx_model_override=${14}
 root="$HOME/Library/Application Support/OPOS GPU Link/deployments"
 mkdir -p "$root" || fail "cannot create deployment directory: $root"
-stamp=${tree##*/}
+tree="$root/$stamp"
 [[ -d $tree ]] || fail "deployment archive was not extracted: $tree"
 
 log "prepare companion runtime"
@@ -81,7 +81,7 @@ plist="$HOME/Library/LaunchAgents/os.opos.gpulink.companion.plist"
 previous_plist="$root/$stamp-previous-companion.plist"
 [[ -f $plist ]] || fail "current companion plist is unavailable; refusing to replace the running agent"
 cp "$plist" "$previous_plist" || fail "could not back up current companion plist"
-plist_values=$(python3 - "$plist" <<'PY'
+plist_values=$(python3 - "$plist" "$backend_override" <<'PY'
 import plistlib
 import sys
 from pathlib import Path
@@ -89,7 +89,12 @@ p = Path(sys.argv[1])
 try:
     args = plistlib.loads(p.read_bytes()).get("ProgramArguments", [])
 except (OSError, plistlib.InvalidFileException):
-    args = []
+    sys.exit("ERROR: invalid companion plist; refusing to replace the running agent")
+options = [arg.partition("=")[0] for arg in args]
+if options.count("--serial") > 1:
+    sys.exit("ERROR: current companion has multiple --serial values; preserve the multi-phone agent")
+if {"--extra-model", "--model-server", "--models-file"}.intersection(options):
+    sys.exit("ERROR: the login installer cannot preserve explicit extra-model mappings")
 keys = {"--port": "", "--serial": "", "--adb": "", "--model-path": "", "--log-dir": "",
         "--backend": "", "--mlx-python": "", "--mlx-model": ""}
 python = args[0] if args else ""
@@ -101,10 +106,13 @@ while i < len(args):
     if key in keys and i + 1 < len(args):
         keys[key] = args[i + 1]; i += 2; continue
     i += 1
+backend = sys.argv[2] or keys["--backend"] or "llamacpp"
+if backend == "llamacpp" and "--no-extras" not in args:
+    sys.exit("ERROR: llama.cpp redeploy requires --no-extras or an explicit extra-model mapping")
 print("\n".join([python] + [keys[k] for k in ("--port", "--serial", "--adb", "--model-path",
                                              "--log-dir", "--backend", "--mlx-python", "--mlx-model")]))
 PY
-)
+) || fail "current companion configuration cannot be redeployed"
 plist_lines=("${(@f)plist_values}")
 plist_python=${plist_lines[1]:-}
 plist_port=${plist_lines[2]:-}
@@ -218,6 +226,30 @@ log "install APK with adb install -r"
 
 log "install login agent"
 cd "$tree/companion"
+logfile="$HOME/Library/Logs/OPOS GPU Link/companion.out.log"
+log_probe() {
+    "$python" - "$logfile" "${1:-}" <<'PY_LOG'
+import os
+import shutil
+import sys
+
+try:
+    with open(sys.argv[1], "rb") as log:
+        stat = os.fstat(log.fileno())
+        identity = f"{stat.st_dev}:{stat.st_ino}"
+        if not sys.argv[2]:
+            print(identity, stat.st_size)
+        else:
+            previous, size = sys.argv[2].split()
+            if identity == previous and stat.st_size >= int(size):
+                log.seek(int(size))
+            shutil.copyfileobj(log, sys.stdout.buffer)
+except FileNotFoundError:
+    if not sys.argv[2]:
+        print("- 0")
+PY_LOG
+}
+install_cursor=$(log_probe)
 rollback_armed=1
 deployment_complete=0
 rollback_agent() {
@@ -238,19 +270,19 @@ trap rollback_agent EXIT
 "$python" gpu_link_login_agent.py "${agent_args[@]}" install || fail "login agent install failed"
 
 log "wait for companion readiness"
-logfile="$HOME/Library/Logs/OPOS GPU Link/companion.out.log"
 ready=0
 check_companion_errors() {
-    if [[ -f $logfile ]] && grep -Fq 'A model or tool is missing' "$logfile"; then
+    fresh_log=$(log_probe "$install_cursor")
+    if [[ $fresh_log == *'A model or tool is missing'* ]]; then
         fail "companion log reports a missing model or tool"
     fi
-    if [[ -f $logfile ]] && grep -Fq 'USB tools are missing' "$logfile"; then
+    if [[ $fresh_log == *'USB tools are missing'* ]]; then
         fail "companion log reports missing USB tools"
     fi
 }
 for ((i=0; i<120; i++)); do
     check_companion_errors
-    if [[ -f $logfile ]] && grep -Fq 'Ready for questions on the phone' "$logfile"; then ready=1; break; fi
+    if [[ $fresh_log == *'Ready for questions on the phone'* ]]; then ready=1; break; fi
     sleep 1
 done
 ((ready)) || fail "readiness text not found in $logfile"
@@ -260,11 +292,12 @@ if [[ -n $question ]]; then
     log "send smoke question on inner display and confirm answer"
     "$adb" -s "$serial" shell input -d 0 tap 540 900 || fail "could not tap question field on inner display"
     "$adb" -s "$serial" shell input -d 0 text "${question// /%s}" || fail "could not enter smoke question"
+    smoke_cursor=$(log_probe)
     "$adb" -s "$serial" shell input -d 0 keyevent 66 || fail "could not submit smoke question"
     answered=0
     for ((i=0; i<120; i++)); do
         check_companion_errors
-        if grep -Fq 'Answer started' "$logfile"; then answered=1; break; fi
+        if [[ $(log_probe "$smoke_cursor") == *'Answer started'* ]]; then answered=1; break; fi
         sleep 1
     done
     ((answered)) || fail "Answer started not found in $logfile"
@@ -280,7 +313,7 @@ if ((dry_run)); then
     printf 'DRY RUN: host commands (SSH not executed)\n'
     printf '  1. git archive --format=tar %s | ssh %s "mkdir -p \\\"$tree\\\" && tar -xf - -C \\\"$tree\\\""\n' "$ref" "$host"
     printf '  host shell: zsh; tree: "$HOME/Library/Application Support/OPOS GPU Link/deployments/$stamp"\n'
-    printf '  2. zsh -s -- serial adb model question agent-overrides tree\n'
+    printf '  2. zsh -s -- serial adb model question agent-overrides stamp\n'
     printf '  2. ./android/scripts/build-debug-apk.sh; apksigner verify --verbose --print-certs "$APK"\n'
     printf '  3. %q -s %q exec-out run-as os.opos.launcher tar -cf - . > "$backup"\n' "$adb" "$serial"
     printf '  4. %q -s %q install -r "$APK"\n' "$adb" "$serial"
@@ -299,11 +332,11 @@ if ((dry_run)); then
 fi
 
 stamp=$(date +%Y%m%d-%H%M%S)
-tree="$HOME/Library/Application Support/OPOS GPU Link/deployments/$stamp"
-remote_args+=("$tree" "$backend_arg" "$mlx_python_arg" "$mlx_model_arg")
+remote_args+=("$stamp" "$backend_arg" "$mlx_python_arg" "$mlx_model_arg")
 ssh_opts=()
 [[ -z $ssh_config ]] || ssh_opts=(-F "$ssh_config")
-git archive --format=tar "$ref" | ssh "${ssh_opts[@]}" "$host" "mkdir -p \"$tree\" && tar -xf - -C \"$tree\"" || {
+remote_tree='$HOME/Library/Application Support/OPOS GPU Link/deployments/'"$stamp"
+git archive --format=tar "$ref" | ssh "${ssh_opts[@]}" "$host" "mkdir -p \"$remote_tree\" && tar -xf - -C \"$remote_tree\"" || {
     printf 'ERROR: local archive transfer failed for ref %s\n' "$ref" >&2
     exit 1
 }

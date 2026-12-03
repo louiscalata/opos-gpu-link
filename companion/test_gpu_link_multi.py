@@ -342,7 +342,7 @@ class MultiPhoneCoordinatorTest(unittest.TestCase):
                                phone_name=NAMES[FOLD])
         with patch.object(link, "AnswerWorker", FakeAnswerWorker):
             app = link.Companion(args, headless=True, status=CaptureStatus())
-            app._start_worker(SimpleNamespace())
+            app._start_worker(SimpleNamespace(send=lambda *_args: (200, {"accepted": 0})))
             app.worker.join(2)
         while not app.events.empty():
             event_value = app.events.get_nowait()
