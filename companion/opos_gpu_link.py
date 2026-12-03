@@ -2055,6 +2055,7 @@ class Companion:
         revision_lock = threading.Lock()
         advertised_revision = sent_revision = wanted_revision = -1
         refresh_pending = False
+        refresh_after = 0.0
 
         def advertise():
             nonlocal advertised_revision, sent_revision
@@ -2065,20 +2066,24 @@ class Companion:
             return enabled
 
         def refresh_advertisement():
-            nonlocal refresh_pending
+            nonlocal refresh_pending, refresh_after
             if not advertised.is_set() or stop.is_set() or self.generation != generation or pc.epoch is None:
                 return
             with revision_lock:
-                if not refresh_pending:
+                if not refresh_pending or time.monotonic() < refresh_after:
                     return
                 refresh_pending = False
                 if wanted_revision <= sent_revision:
                     return
             try:
                 if not advertise():
-                    raise ToolError("extra model advertisement refused")
-            except (OSError, ToolError, ValueError, http.client.HTTPException):
+                    stop.set()
+            except AdvertisementRefused:
                 stop.set()
+            except (OSError, ToolError, ValueError, http.client.HTTPException):
+                with revision_lock:
+                    refresh_pending = True
+                    refresh_after = time.monotonic() + 2
 
         def runtime_event(event):
             nonlocal wanted_revision, refresh_pending
@@ -2119,7 +2124,14 @@ class Companion:
                 if runtime is not None:
                     runtime.listen(runtime_event)
                 try:
-                    accepted = advertise()
+                    try:
+                        accepted = advertise()
+                    except AdvertisementRefused:
+                        raise
+                    except (OSError, ToolError, ValueError, http.client.HTTPException):
+                        if stop.wait(0.25):
+                            return
+                        accepted = advertise()
                 except AdvertisementRefused:
                     accepted = False
                     if extra_models:

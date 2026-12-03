@@ -2945,6 +2945,29 @@ class R23WorkerLifecycleTests(unittest.TestCase):
             self.assertFalse(app.worker_stop.is_set())
             self.assertEqual(app.lane_workers, ())
 
+    def test_ambiguous_advertisement_retries_the_same_mapping_before_starting_workers(self):
+        app = self.companion()
+        pc = self.AdvertisingPC()
+        original_send = pc.send
+        bodies = []
+
+        def send(method, target, body=b"", signed=True):
+            reply = original_send(method, target, body, signed)
+            if target == "/v1/advertise":
+                bodies.append(body)
+                if len(bodies) == 1:
+                    raise OSError("reply lost")
+            return reply
+
+        pc.send = send
+        self.addCleanup(self.stop_everything, app)
+        with patch.object(link, "AnswerWorker", side_effect=self.blocking_worker) as worker:
+            app._start_worker(pc)
+            self.assertTrue(self.wait_for(lambda: any(call.args[0] is pc for call in worker.call_args_list)))
+            self.assertEqual(len(bodies), 2)
+            self.assertEqual(bodies[0], bodies[1])
+            self.assertFalse(app.worker_stop.is_set())
+
     def test_lead_only_session_withdraws_previous_extra_advertisement(self):
         app = self.companion([])
         pc = self.AdvertisingPC()
