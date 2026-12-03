@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" role="img">
+<title>The phone model, saved notes and Rewrite stay on the phone. The paired computer receives the questions sent to its local model and returns its answers over USB-C.</title>
+<rect width="320" height="160" rx="6" fill="#fffdf8"/>
+<g fill="none" stroke="#22251f" stroke-width="1.5" stroke-linejoin="round">
+<rect x="8" y="8" width="146" height="86" rx="4"/>
+<rect x="166" y="8" width="146" height="86" rx="4"/>
+<path d="M81 94v38h158V94m-5 6 5-6 5 6m-168 0 5-6 5 6"/>
+</g>
+<g fill="#22251f" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15">
+<text x="81" y="32">Phone</text>
+<text x="81" y="56">Phone inference</text>
+<text x="81" y="78">Notes and Rewrite</text>
+<text x="239" y="32">Computer</text>
+<text x="239" y="67">Local GPU model</text>
+<text x="160" y="153">Question and answer over USB-C</text>
+</g>
+</svg>
