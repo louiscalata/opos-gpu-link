@@ -86,12 +86,12 @@ final class BusSpineLayout extends LinearLayout {
 
     void setStops(List<BusSpineModel.Stop> stops, int ink, int paper, int success,
                   int error, float fontScale, int bodySizeSp, int compactSizeSp) {
-        if (mixed) {
-            for (int i = 0; i < Math.min(rows.size(), stops.size()); i++) {
-                if (rowParent(stops.get(i)) != rows.get(i).getParent()) {
-                    clearRows();
-                    break;
-                }
+        for (int i = 0; i < Math.min(rows.size(), stops.size()); i++) {
+            BusSpineModel.Stop stop = stops.get(i);
+            if (!stop.pane.equals(this.stops.get(i).pane)
+                    || rowParent(stop) != rows.get(i).getParent()) {
+                clearRows();
+                break;
             }
         }
         this.stops = stops;
@@ -106,6 +106,7 @@ final class BusSpineLayout extends LinearLayout {
         while (rows.size() > stops.size()) {
             int last = rows.size() - 1;
             TextView row = rows.get(last);
+            row.cancelPendingInputEvents();
             ((LinearLayout) row.getParent()).removeView(row);
             rows.remove(last);
             frames.remove(last);
@@ -200,6 +201,7 @@ final class BusSpineLayout extends LinearLayout {
                 dp(Space.L), dp(cover ? Space.XS : Space.S));
         row.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         row.setOnClickListener(view -> {
+            if (index >= rows.size() || rows.get(index) != view) return;
             BusSpineModel.Stop stop = stops.get(index);
             if (!stop.pane.isEmpty()) listener.onStopTapped(stop);
         });
@@ -217,7 +219,10 @@ final class BusSpineLayout extends LinearLayout {
     }
 
     private void clearRows() {
-        for (TextView row : rows) ((LinearLayout) row.getParent()).removeView(row);
+        for (TextView row : rows) {
+            row.cancelPendingInputEvents();
+            ((LinearLayout) row.getParent()).removeView(row);
+        }
         rows.clear();
         frames.clear();
     }

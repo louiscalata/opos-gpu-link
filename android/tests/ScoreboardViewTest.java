@@ -30,9 +30,16 @@ public final class ScoreboardViewTest {
         NewspaperSummary.Lane phone = lane("Phone model", "Failed: error", "phone");
         show(ledger, gpu, phone);
         View oldRetry = ledger.getChildAt(0);
+        View oldRow = ledger.getChildAt(1);
+        List<String> reorderedClicks = new ArrayList<>();
+        ledger.setRowClickListener(reorderedClicks::add);
         show(ledger, lane("GPU model", "Failed: error", "gpu"),
                 lane("Phone model", "Stopped", "phone"));
         oldRetry.performClick();
+        oldRow.performClick();
+        if (!reorderedClicks.isEmpty()) throw new AssertionError(reorderedClicks);
+        ledger.getChildAt(1).performClick();
+        if (!reorderedClicks.equals(List.of("phone"))) throw new AssertionError(reorderedClicks);
         if (!requests.isEmpty()) throw new AssertionError("Obsolete Retry dispatched " + requests);
         ledger.getChildAt(0).performClick();
         if (!requests.equals(List.of("phone"))) throw new AssertionError(requests);

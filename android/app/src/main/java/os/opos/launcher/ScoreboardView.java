@@ -101,20 +101,16 @@ final class ScoreboardView extends ViewGroup {
         }
         while (getChildCount() < 2 * rows.rows.size()) {
             int index = getChildCount() / 2;
-            addRetryTarget(index, rows.jumpTarget(index));
-            addTarget(getChildCount()).setOnClickListener(view -> {
-                if (rowClickListener != null && index < displayRows.rows.size() && rowTarget(index) == view) {
-                    rowClickListener.onRowClick(displayRows.jumpTarget(index));
-                }
-            });
+            addRowTargets(index, rows.jumpTarget(index));
         }
         for (int i = 0; i < rows.rows.size(); i++) {
             String pane = rows.jumpTarget(i);
             if (previous != null && i < previous.rows.size() && !pane.equals(previous.jumpTarget(i))) {
-                View target = retryTarget(i);
-                target.cancelPendingInputEvents();
+                rowTarget(i).cancelPendingInputEvents();
+                retryTarget(i).cancelPendingInputEvents();
+                removeViewAt(2 * i + 1);
                 removeViewAt(2 * i);
-                addRetryTarget(i, pane);
+                addRowTargets(i, pane);
             }
         }
         updateRowDescriptions();
@@ -127,7 +123,13 @@ final class ScoreboardView extends ViewGroup {
         invalidate();
     }
 
-    private void addRetryTarget(int index, String pane) {
+    private void addRowTargets(int index, String pane) {
+        addTarget(2 * index)
+                .setOnClickListener(view -> {
+                    if (rowClickListener != null && index < displayRows.rows.size() && rowTarget(index) == view) {
+                        rowClickListener.onRowClick(pane);
+                    }
+                });
         Button retry = addTarget(2 * index);
         retry.setOnClickListener(view -> {
             RowRetry action = rowRetries.get(pane);
