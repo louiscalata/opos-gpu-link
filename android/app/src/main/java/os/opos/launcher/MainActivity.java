@@ -815,6 +815,7 @@ public final class MainActivity extends Activity {
             showWaiting();
         }
         RetainedNotes carriedNotes = carried == null ? null : carried.notes();
+        if (carriedNotes == null || carriedNotes.pendingDelete() == null) restorePendingNoteDelete();
         if (carriedNotes != null) restoreNotes(carriedNotes);
         else if (state != null && state.containsKey("note_draft_title")) {
             String body = state.getString("note_draft_body", "");
@@ -11194,6 +11195,7 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(hideRewriteUndo);
         appliedRewrite = null;
         if (note.id.equals(activeNoteId)) flushActiveNote();
+        notebookStore.queueDelete(note.id, System.currentTimeMillis() + NoteUndoQueue.WINDOW_MS);
         noteUndoQueue.enqueue(note);
         if (note.id.equals(activeNoteId)) {
             noteCache.remove(note.id);
@@ -11214,13 +11216,28 @@ public final class MainActivity extends Activity {
         handler.postDelayed(commitNoteDelete, NoteUndoQueue.WINDOW_MS);
     }
 
+    private void restorePendingNoteDelete() {
+        long now = System.currentTimeMillis();
+        NotebookStore.PendingDelete pending = notebookStore.pendingDelete(now);
+        if (pending != null) {
+            long remaining = Math.min(NoteUndoQueue.WINDOW_MS, pending.expiresAtMs() - now);
+            noteUndoQueue.enqueue(pending.note());
+            noteDeleteAt = SystemClock.elapsedRealtime() + remaining;
+            handler.postDelayed(commitNoteDelete, remaining);
+        }
+        renderNotebookList();
+    }
+
     private void configureNoteDeleteUndo() {
         if (noteUndoBar == null) return;
         noteUndoBar.setContentDescription(getString(R.string.notes_undo_delete_description));
         noteUndoBar.setOnClickListener(view -> {
             handler.removeCallbacks(commitNoteDelete);
             NotebookStore.Note note = noteUndoQueue.undo();
-            if (note != null) renderNotebookList();
+            if (note != null) {
+                notebookStore.undoDelete();
+                renderNotebookList();
+            }
             noteUndoBar.setVisibility(View.GONE);
         });
     }
