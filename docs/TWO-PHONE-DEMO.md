@@ -1,6 +1,6 @@
-# Two-phone OPOS GPU Link runbook
+# Two-phone OPOS GPU Link setup and checks
 
-In the demo, an M5 Pro MacBook ran the companion and MLX on Apple silicon. To follow this procedure, use an Apple silicon Mac and two phones with the GPU Link phone service running. Connect each phone with its own USB-C data cable. For the model server, follow [MLX setup](../companion/SETUP.md#mlx-on-apple-silicon). Keep the computer awake during the run.
+This procedure uses MLX. For the protected llama.cpp presentation setup, see the [operator runbook](demo-runbook.md). To follow this procedure, use an Apple silicon Mac and two phones with the GPU Link phone service running. Connect each phone with its own USB-C data cable. For the model server, follow [MLX setup](../companion/SETUP.md#mlx-on-apple-silicon). Keep the computer awake during the run.
 
 ## Connect and pair
 
@@ -11,19 +11,19 @@ In the demo, an M5 Pro MacBook ran the companion and MLX on Apple silicon. To fo
    ```sh
    python3 -B companion/gpu_link_login_agent.py install \
      --backend mlx --mlx-python "$MLX_PYTHON" --mlx-model "$MLX_MODEL" \
-     --serial "$PHONE_A_SERIAL" --phone-name "${PHONE_A_SERIAL}=Phone A" \
-     --serial "$PHONE_B_SERIAL" --phone-name "${PHONE_B_SERIAL}=Phone B"
+     --serial "$PHONE_A_SERIAL" --phone-name "${PHONE_A_SERIAL}=Flip6" \
+     --serial "$PHONE_B_SERIAL" --phone-name "${PHONE_B_SERIAL}=Fold 8"
    ```
 
-4. Open **Info** on each phone. Compare that phone’s six-digit code with its code on the computer and tap **Allow** only when they match. Confirm **Info** shows the computer connected on each phone.
+4. Open **Info** on each phone. Compare the six-digit code in Info with the code in the companion’s Pairing code dialog on the Mac and tap **Allow** only when they match. Confirm **Info** shows the computer connected on each phone.
 
 ## Run the sequence
 
 1. Send a short question from each phone. Check that each receives its own computer answer.
 2. During a computer answer, unplug that phone’s USB-C cable. After the link times out, check for **Paused** and verify that any answer text already received is still visible.
-3. Reconnect while the companion is running and the turn is still available. Check that the affected phone returns to ready and that the computer can generate a continuation. Check the other phone’s connection.
+3. Reconnect while the companion is running and the turn is still available. Check that new text follows the retained answer on the MacBook row. Check the other phone’s connection.
 4. In the app’s Notes, save a short note. Reopen it and check that the text is still there.
 
-If a phone is missing from the device list or the GPU lane stays paused, see [connection troubleshooting](../companion/SETUP.md#unplugging-and-troubleshooting). Keep device identifiers out of shared reports.
+If a phone is missing from the device list or the MacBook row stays **Paused**, see [connection troubleshooting](../companion/SETUP.md#unplugging-and-troubleshooting). Keep device identifiers out of shared reports.
 
 To remove the login companion, run `python3 -B companion/gpu_link_login_agent.py uninstall` on the computer.

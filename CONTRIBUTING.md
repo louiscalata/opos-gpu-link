@@ -4,7 +4,7 @@ Open an issue for a reproducible bug, a setup problem, or a documentation correc
 
 ## Before you start
 
-- Read the [quick start](README.md#quick-start) and [agent instructions](AGENTS.md).
+- Read the [quick start](README.md#quick-start). If you use a coding agent, see [AGENTS.md](AGENTS.md).
 - Include the commit or build, the phone model and Android version, and the shortest steps that reproduce the problem.
 - Remove credentials, pairing codes, device identifiers, host details, local paths, and personal data from public reports and attachments. Use design mocks or redacted screenshots.
 - Report vulnerabilities privately using the [security policy](SECURITY.md).
@@ -38,12 +38,19 @@ android/scripts/run-host-tests.sh
 
 ## Build the APK
 
-Set `JAVA_HOME` to JDK 17 and `ANDROID_SDK_ROOT` to an Android SDK with platform `android-37.0` and build-tools `37.0.0`. Set `DEBUG_KEYSTORE` if your debug keystore is outside the default Android location.
+Set `JAVA_HOME` to JDK 17 and `ANDROID_SDK_ROOT` to an Android SDK with platform `android-37.0` and build-tools `37.0.0`.
 
-Connect an Android phone with USB debugging authorized and run from the checkout root:
+If you have no debug keystore, create one using the key generation command in the [Android build job](.github/workflows/ci.yml). Use the debug keystore path expected by the build script, or set `DEBUG_KEYSTORE` to the key you created. Preserve any existing key.
+
+Build the APK on your computer. From the checkout root, run:
 
 ```sh
 android/scripts/build-debug-apk.sh
+```
+
+Before installing it, connect the phone with a USB data cable, enable USB debugging, and approve the computer on the phone.
+
+```sh
 adb install android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
