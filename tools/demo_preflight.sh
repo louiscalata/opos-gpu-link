@@ -6,7 +6,7 @@ usage() {
     cat <<'USAGE'
 Usage: tools/demo_preflight.sh [--ssh HOST] [--ssh-config FILE] [--adb PATH]
                                [--build-commit SHA --apk-sha256 SHA256]
-                               [--allow-port PORTS] [--completion-seconds N]
+                               [--allow-port PORTS] [--completion-seconds N] [--second-model PATH]
 
 Run locally on the Mac, or stream the checker over SSH from this checkout.
 Provide a trusted host-signed APK digest and its source commit for build checks.
@@ -22,10 +22,11 @@ commit=${DEMO_BUILD_COMMIT:-}
 digest=${DEMO_APK_SHA256:-}
 allowed=
 seconds=12
+second_model=
 while (($#)); do
     case "$1" in
         -h|--help) usage; exit 0 ;;
-        --ssh|--ssh-config|--adb|--build-commit|--apk-sha256|--allow-port|--completion-seconds)
+        --ssh|--ssh-config|--adb|--build-commit|--apk-sha256|--allow-port|--completion-seconds|--second-model)
             (($# >= 2)) || { usage >&2; exit 2; }
             case "$1" in
                 --ssh) host=$2 ;;
@@ -35,6 +36,7 @@ while (($#)); do
                 --apk-sha256) digest=$2 ;;
                 --allow-port) allowed=$2 ;;
                 --completion-seconds) seconds=$2 ;;
+                --second-model) second_model=$2 ;;
             esac
             shift 2 ;;
         *) usage >&2; exit 2 ;;
@@ -46,7 +48,7 @@ main=$(GIT_TERMINAL_PROMPT=0 git -C "$directory" \
     -c http.lowSpeedLimit=1 -c http.lowSpeedTime=8 \
     ls-remote --exit-code github refs/heads/main 2>/dev/null) || main=
 main=${main%%$'\t'*}
-args=("$main" "$commit" "$digest" "$adb" "$allowed" "$seconds")
+args=("$main" "$commit" "$digest" "$adb" "$allowed" "$seconds" "$second_model")
 if [[ -z $host ]]; then
     exec python3 -B "$directory/demo_preflight.py" "${args[@]}"
 fi

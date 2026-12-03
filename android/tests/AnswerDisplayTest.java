@@ -35,10 +35,16 @@ public final class AnswerDisplayTest {
         equal("1. first", AnswerDisplay.text("m2", "\n 1. first"));
         equal("~~~\n**literal**\n~~~", AnswerDisplay.text("m1", "\u2003~~~\n**literal**\n~~~"));
         equal("- first", AnswerDisplay.text("m3", "\n\u2003- first"));
+        equal(true, AnswerDisplay.retainsLoadingPrefix("g1", "loading",
+                AnswerDisplay.text("g1", "Saved words")));
+        equal(false, AnswerDisplay.retainsLoadingPrefix("g1", "loading",
+                AnswerDisplay.text("g1", " \n")));
+        equal(false, AnswerDisplay.retainsLoadingPrefix("g1", "waiting", "Saved words"));
+        equal(false, AnswerDisplay.retainsLoadingPrefix("m1", "loading", "Saved words"));
         System.out.println("AnswerDisplayTest: OK");
     }
 
-    private static void equal(String expected, String actual) {
+    private static void equal(Object expected, Object actual) {
         if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
     }
 }
