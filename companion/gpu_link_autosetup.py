@@ -2474,6 +2474,21 @@ def _offline_choice(args):
 
 
 def choose_models(args, gpu, profile):
+    if getattr(args, "extra_model_path", None):
+        paths = [Path(value).expanduser().resolve() for value in (args.model_path, args.extra_model_path)]
+        if paths[0] == paths[1]:
+            raise ValueError("The two pinned GGUF models must be distinct.")
+        lanes = []
+        for path in paths:
+            if not path.is_file() or path.suffix.lower() != ".gguf":
+                raise ValueError(f"Pinned GGUF not found: {path}")
+            size_mb = path.stat().st_size // (1024 * 1024)
+            lanes.append({"choice": "local", "path": str(path), "name": path.name,
+                          "label": label_of(path.name), "maker": maker_of(path.name),
+                          "size_mb": size_mb, "need_mb": need_mb(size_mb)})
+        lanes[0]["local_found"] = len(lanes)
+        return lanes[0], lanes[1:]
+
     local = scan_local_ggufs(scan_roots(args))
     if profile and not args.model_path:
         local = profile_local_ok(profile, local)  # --model-path still lets you pick anything
@@ -2594,6 +2609,7 @@ def arguments(argv=None):
     p.add_argument("--own-server", action="store_true", help="start a model server here instead of using one already running")
     p.add_argument("--port", type=int, default=DEFAULT_LAUNCH_PORT, help="first port to try for our servers")
     p.add_argument("--model-path", help="model file to prefer; another local model may be used if it is missing")
+    p.add_argument("--extra-model-path", help="second pinned local GGUF (requires --own-server and --model-path)")
     p.add_argument("--budget-mb", type=int, help="override detected GPU memory budget")
     p.add_argument("--gpu", choices=GPU_CHOICES, default=normalize_gpu_choice(os.environ.get(GPU_ENV)),
                    help="use only this GPU vendor and hide the others (default auto, or $" + GPU_ENV + "); "
@@ -2620,6 +2636,9 @@ def arguments(argv=None):
     p.add_argument("--keep-server", action="store_true", help="leave our model server running on exit")
     args, rest = p.parse_known_args(argv)
     validate_mlx_arguments(p, args)
+    if args.extra_model_path and (args.backend != LLAMACPP.name or not args.own_server
+                                  or not args.model_path or args.no_extras or not args.extras):
+        p.error("--extra-model-path requires llama.cpp, --own-server, --model-path and extra lanes enabled")
     args.serials = tuple(args.serial or ())
     if len(set(args.serials)) != len(args.serials):
         p.error("--serial values must be unique")
@@ -2849,7 +2868,7 @@ class Runtime:
             return
         self.args, self.gpu = args, dict(gpu)
         available, catalog = [], []
-        if self.model_backend.uses_gguf_catalog:
+        if self.model_backend.uses_gguf_catalog and not getattr(args, "extra_model_path", None):
             rows = [*(profile_catalog(gpu.get("profile"), "main") or
                       tuple(catalog_entry(row) for row in pins.MODELS if row["role"] == "main")),
                     *(profile_catalog(gpu.get("profile"), "extra") or

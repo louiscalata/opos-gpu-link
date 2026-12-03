@@ -93,7 +93,7 @@ except (OSError, plistlib.InvalidFileException):
 options = [arg.partition("=")[0] for arg in args]
 if options.count("--serial") > 1:
     sys.exit("ERROR: current companion has multiple --serial values; preserve the multi-phone agent")
-if {"--extra-model", "--model-server", "--models-file"}.intersection(options):
+if {"--extra-model", "--extra-model-path", "--model-server", "--models-file"}.intersection(options):
     sys.exit("ERROR: the login installer cannot preserve explicit extra-model mappings")
 keys = {"--port": "", "--serial": "", "--adb": "", "--model-path": "", "--log-dir": "",
         "--backend": "", "--mlx-python": "", "--mlx-model": ""}

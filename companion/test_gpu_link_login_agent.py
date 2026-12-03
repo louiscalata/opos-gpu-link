@@ -1,6 +1,9 @@
 import plistlib
+import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
+from unittest.mock import patch
 
 import gpu_link_login_agent as agent
 
@@ -16,6 +19,47 @@ class LoginAgentTest(unittest.TestCase):
         self.assertEqual(args[args.index("--serial") + 1], "S1")
         self.assertEqual(args[args.index("--model-path") + 1], "/m.gguf")
         self.assertNotIn("--api-key", args)
+
+    def test_pinned_models_are_exact_and_cannot_be_replaced_by_single_model(self):
+        import gpu_link_autosetup as autosetup
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            lead, extra = root / "lead.gguf", root / "bolt.gguf"
+            lead.touch()
+            extra.touch()
+            args = agent.companion_args("py", root, model_path=str(lead),
+                                        extra_model_path=str(extra), serial=["S1", "S2"])
+            with patch.dict("os.environ"):
+                parsed = autosetup.arguments(args[4:])
+            primary, extras = autosetup.choose_models(parsed, {"backend": "cpu"}, None)
+            self.assertEqual(primary["path"], str(lead.resolve()))
+            self.assertEqual([lane["path"] for lane in extras], [str(extra.resolve())])
+            extra.unlink()
+            with self.assertRaisesRegex(ValueError, "Pinned GGUF not found"):
+                autosetup.choose_models(parsed, {"backend": "cpu"}, None)
+            plist = root / "agent.plist"
+            plist.write_bytes(plistlib.dumps({"ProgramArguments": args}))
+            with self.assertRaisesRegex(SystemExit, "extra models"):
+                agent.preserve_existing_topology(plist, ["py", "--serial", "S1"])
+            with self.assertRaisesRegex(SystemExit, "multiple phones"):
+                agent.preserve_existing_topology(plist, agent.companion_args(
+                    "py", root, extra_model_path=str(extra), serial=["S1"]))
+            agent.preserve_existing_topology(plist, args)
+
+    def test_pinned_runtime_keeps_the_owned_restart_without_catalog_substitution(self):
+        import gpu_link_autosetup as autosetup
+
+        runtime = autosetup.Runtime()
+        runtime.servers = [SimpleNamespace(port=38400, launch={"size": 20, "model_path": Path("first.gguf")})]
+        runtime.lanes = [{"id": "first", "label": "First"}]
+        args = SimpleNamespace(extra_model_path="second.gguf", no_download=True)
+        with patch.object(autosetup, "watchdog_enabled", return_value=False), \
+                patch.object(autosetup, "scan_local_ggufs") as scan:
+            runtime.start_guards(args, {"backend": "cpu"})
+        scan.assert_not_called()
+        self.assertEqual(set(runtime.launches), {38400})
+        self.assertEqual(set(runtime.models), {"first"})
 
     def test_optional_flags_are_left_out(self):
         args = agent.companion_args("py", Path("/c"))
