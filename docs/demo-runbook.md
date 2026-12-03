@@ -54,7 +54,7 @@ Optional Bolt check for a separate two-computer-lane setup: on a preflight check
 
 1. Ask “How does a GPU differ from a CPU?” on the primary phone. Verify answer text and Done on the Gemma computer row and each configured phone row. Check the same rows on the second phone separately before switching devices.
 2. Ask a longer question and tap Stop while a phone model is still working. Stop affects all open lanes. Tap Retry on the stopped phone model row.
-3. On the same phone, retry the stopped Gemma row. Once a few words appear on that row, unplug the phone’s USB-C cable. Check that the phone model can keep answering and the Gemma row shows Paused. Replug the cable. If the companion and paused turn are still available, watch for a continuation after the retained text. Say “The phone keeps the text it already received” while waiting.
+3. On the same phone, ask another question. Once a few words appear on the Gemma row, unplug that phone’s USB-C cable. Check that the phone model can keep answering and the Gemma row shows Paused. Replug the cable. If the companion and paused turn are still available, watch for a continuation after the retained text. Say “The phone keeps the text it already received” while waiting.
 4. Fold and unfold the Fold 8. Show the active panel and verify the same question is still visible before using another control.
 5. Open Notes and the staged scratch note. Tap ⋯, choose Rewrite, then Tidy prose. Tap Discard to keep the original, or tap Accept and then Save. Reopen the note to show the saved wording.
 

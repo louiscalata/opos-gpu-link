@@ -136,7 +136,7 @@
   },
   "ace": {
     "value": "AceInstruct 1.5B",
-    "source": "README.md:42",
+    "source": "README.md:44",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -144,7 +144,7 @@
   },
   "mini": {
     "value": "Nemotron Mini 4B",
-    "source": "README.md:43",
+    "source": "README.md:45",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -152,7 +152,7 @@
   },
   "qwen": {
     "value": "Qwen3.5-2B",
-    "source": "README.md:44",
+    "source": "README.md:46",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -160,7 +160,7 @@
   },
   "lfm": {
     "value": "LFM2 1.2B",
-    "source": "README.md:45",
+    "source": "README.md:47",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -168,7 +168,7 @@
   },
   "granite": {
     "value": "Granite 4.1 3B",
-    "source": "README.md:46",
+    "source": "README.md:48",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -176,7 +176,7 @@
   },
   "model_file": {
     "value": "gemma-4-26B_q4_0-it.gguf",
-    "source": "README.md:130",
+    "source": "README.md:132",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -184,7 +184,7 @@
   },
   "model_sha": {
     "value": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d",
-    "source": "README.md:130",
+    "source": "README.md:132",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{model_file}[^\\n]*{value}"
@@ -311,7 +311,7 @@
   },
   "license": {
     "value": "Apache-2.0",
-    "source": "README.md:111",
+    "source": "README.md:113",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "Project source is \\[{value}\\]\\(LICENSE\\)",
