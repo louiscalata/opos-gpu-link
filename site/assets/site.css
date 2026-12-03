@@ -700,7 +700,20 @@ figcaption { font-size: .875rem; line-height: 1.5; }
   h1, h2, h3 { break-after: avoid; }
   p { orphans: 3; widows: 3; }
   .results-scroll { overflow: visible; }
-  .results-scroll table { width: 100%; min-width: 0; table-layout: fixed; overflow-wrap: anywhere; }
+  .results-scroll table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+    font-size: .75rem;
+    line-height: 1.4;
+  }
+  .results-scroll :is(th, td) { padding: var(--space-1); }
+  .results-scroll th:nth-child(1) { width: 15%; }
+  .results-scroll th:nth-child(2) { width: 10%; }
+  .results-scroll th:nth-child(3) { width: 20%; }
+  .results-scroll th:nth-child(4) { width: 12%; }
+  .results-scroll th:nth-child(5) { width: 13%; }
   .results-scroll table a::after { content: none !important; }
   .results-scroll tr { break-inside: avoid; }
 }
