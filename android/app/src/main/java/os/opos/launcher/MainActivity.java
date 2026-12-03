@@ -727,7 +727,8 @@ public final class MainActivity extends Activity {
             prompt.setText(state.getString("prompt", ""));
             draftRevision = state.getLong("draft_revision", 0);
             draftSendToken = state.getLong("draft_send_token", 0);
-            sendState.restore(state.getString("not_sent"));
+            sendState.restore(state.getString("not_sent"), state.getBoolean("send_unconfirmed")
+                    ? SendState.Notice.UNCONFIRMED : SendState.Notice.NOT_SENT);
         }
         if (continuity != null) {
             prompt.setText(continuity.composerDraft);
@@ -742,8 +743,9 @@ public final class MainActivity extends Activity {
             // acknowledged, a failed question handed back) shows in the editor at once.
             @Override public void afterTextChanged(Editable text) {
                 syncPromptToFocusEditor();
-                if (sendState.draftChanged(text.toString())
-                        && getString(R.string.compose_not_sent).contentEquals(error.getText())) {
+                int notice = draftSendNotice();
+                if (sendState.draftChanged(text.toString()) && notice != 0
+                        && getString(notice).contentEquals(error.getText())) {
                     error.setText("");
                     applyErrorView();
                 }
@@ -4443,8 +4445,11 @@ public final class MainActivity extends Activity {
         state.putLong("draft_revision", draftRevision);
         state.putLong("draft_send_token", draftSendToken);
         state.putBoolean("compose_focus", composeFocus.editing());
-        String notSent = sendState.notSentDraft();
-        if (notSent != null && SavedDraft.fits(notSent, 4096)) state.putString("not_sent", notSent);
+        String noticeDraft = sendState.noticeDraft();
+        if (noticeDraft != null && SavedDraft.fits(noticeDraft, 4096)) {
+            state.putString("not_sent", noticeDraft);
+            state.putBoolean("send_unconfirmed", sendState.notice() == SendState.Notice.UNCONFIRMED);
+        }
         ExpandedReaderPosition reader = pendingExpandedReader;
         if (articleDialog != null && articleDialog.isShowing() && expandedScroll != null) {
             PaneViews article = paneViews.get(expandedPane);
@@ -4883,8 +4888,8 @@ public final class MainActivity extends Activity {
                     SystemClock.elapsedRealtime());
         }
         reconcileUncertain(data);
-        setIfChanged(error, sendState.notSent() && !askRecovery.unresolved()
-                ? getString(R.string.compose_not_sent) : "");
+        int notice = draftSendNotice();
+        setIfChanged(error, notice == 0 ? "" : getString(notice));
         JSONObject link = gpu.optJSONObject("link");
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         String label = pcLabel(gpu);
@@ -4993,6 +4998,7 @@ public final class MainActivity extends Activity {
                 && askRecovery.expiredWithoutStart(askAnswers(data, pendingAsk.requested), true,
                         SystemClock.elapsedRealtime(), pendingAsk.startedAtMs,
                         System.currentTimeMillis(), pendingAsk.submittedAtWallMs)) {
+            rememberUnconfirmedDraft(pendingAsk, pendingAskToken);
             clearAskRecovery();
             return;
         }
@@ -8592,6 +8598,21 @@ public final class MainActivity extends Activity {
         return false;
     }
 
+    private void rememberUnconfirmedDraft(PendingAsk submitted, long token) {
+        if (sendState.rememberUnconfirmed(draftSendToken, token, draftRevision,
+                submitted.draftRevision, submitted.draft, prompt.getText().toString())
+                && visible && !quitting && composeFocus.editing()) {
+            showFocusSendError(getString(R.string.compose_send_unconfirmed));
+        }
+    }
+
+    private int draftSendNotice() {
+        SendState.Notice notice = sendState.notice();
+        if (notice == null || askRecovery.unresolved()) return 0;
+        return notice == SendState.Notice.NOT_SENT
+                ? R.string.compose_not_sent : R.string.compose_send_unconfirmed;
+    }
+
     private void clearDraftIfUntouched(long token, String draft, long submittedRevision) {
         if (!SendState.mayClearDraft(draftSendToken, token, draftRevision, submittedRevision,
                 draft, prompt.getText().toString())) {
@@ -9092,17 +9113,20 @@ public final class MainActivity extends Activity {
         if (!askModels()) {
             CharSequence why = running ? null : error.getText();
             CharSequence message = TextUtils.isEmpty(why) ? getString(R.string.compose_not_sent) : why;
-            focusError.setText(message);
-            focusErrorWanted = true;
-            focusError.setVisibility(View.VISIBLE);
-            layoutFocusCard(); // the error line takes room from the text area, never the buttons
-            // A notice keeps the reason visible when the inline error has no room.
-            if (ComposeFocusLayout.errorNotice(focusErrorLines) == ComposeFocusLayout.ErrorNotice.TOAST) {
-                showTextNotice(getWindow(), message, Toast.LENGTH_LONG, true);
-            }
+            showFocusSendError(message);
             return;
         }
         closeComposeFocus(true);
+    }
+
+    private void showFocusSendError(CharSequence message) {
+        focusError.setText(message);
+        focusErrorWanted = true;
+        focusError.setVisibility(View.VISIBLE);
+        layoutFocusCard();
+        if (ComposeFocusLayout.errorNotice(focusErrorLines) == ComposeFocusLayout.ErrorNotice.TOAST) {
+            showTextNotice(getWindow(), message, Toast.LENGTH_LONG, true);
+        }
     }
 
     /** The card field changed under an open editor: show the same words there. */
@@ -9141,8 +9165,9 @@ public final class MainActivity extends Activity {
         prompt.getGlobalVisibleRect(focusSource);
         focusEditor.setText(prompt.getText());
         focusEditor.setSelection(focusEditor.length());
-        focusErrorWanted = sendState.notSent() && !askRecovery.unresolved();
-        if (focusErrorWanted) focusError.setText(R.string.compose_not_sent);
+        int notice = draftSendNotice();
+        focusErrorWanted = notice != 0;
+        if (focusErrorWanted) focusError.setText(notice);
         focusError.setVisibility(focusErrorWanted ? View.VISIBLE : View.GONE);
         focusImeVisible = false;
         focusLayer.setVisibility(View.VISIBLE);

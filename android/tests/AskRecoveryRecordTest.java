@@ -94,7 +94,7 @@ public final class AskRecoveryRecordTest {
             @Override public void clearUnresolved() { }
         }, "Why?");
         equal(SendState.Decision.SAVE_FAILED, decision);
-        equal(true, refused.notSent());
+        equal(SendState.Notice.NOT_SENT, refused.notice());
         bad.put("phone", new AskRecoveryPolicy.Answer("x".repeat(16_385), "", 0, ""));
         invalidAttempt(new AskRecoveryPolicy.Attempt("Why?", Arrays.asList("phone"), bad));
         bad.clear();
