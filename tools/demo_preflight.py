@@ -45,15 +45,16 @@ def forward_ports(listing, serial):
 
 
 def build_check(main, commit, expected, installed):
-    if not re.fullmatch("[a-f0-9]{40}", main):
-        return "current github/main unavailable"
     if not re.fullmatch("[a-f0-9]{40}", commit) or not re.fullmatch("[a-f0-9]{64}", expected):
-        return "trusted build commit and APK digest required"
-    if main != commit:
-        return f"reference {commit[:8]} differs from main {main[:8]}"
+        return "FAIL", "trusted build commit and APK digest required"
     if installed != expected:
-        return "installed APK differs from reference" if installed else "installed APK unreadable"
-    return f"main {main[:8]} verified"
+        detail = "installed APK differs from reference" if installed else "installed APK unreadable"
+        return "FAIL", detail
+    if not re.fullmatch("[a-f0-9]{40}", main):
+        return "WARN", f"receipt {commit[:8]} verified; current github/main unavailable"
+    if main != commit:
+        return "WARN", f"receipt {commit[:8]} verified; main is {main[:8]}"
+    return "PASS", f"main {main[:8]} verified"
 
 
 def crash_grade(log):
@@ -127,8 +128,8 @@ def probe_phone(read_adb, forwards, serial, name, build, row):
         output = adb("shell", "sha256sum " + shlex.quote(apk[0]))
         match = re.match(r"[a-f0-9]{64}\b", output or "")
         sha = match[0] if match else None
-    detail = build_check(*build, sha)
-    report("build", detail.endswith(" verified"), detail, "Verify the signed main APK receipt and deployment.")
+    grade, detail = build_check(*build, sha)
+    row(f"{name} build", grade, detail, "Check the trusted APK receipt and review upstream drift.")
     grade, detail = crash_grade(adb("logcat", "-b", "crash", "-d"))
     row(f"{name} crash", grade, detail, "Review crash time and stack before using this phone.")
 
@@ -204,7 +205,7 @@ def listener_uses_model(pid, model_path):
     return paths == [model_path]
 
 
-def mac_checks(row, budget, allowed_ports, model_path):
+def mac_checks(row, budget, allowed_ports, model_path, second_model=""):
     def report(check, ok, detail, hint, severity="FAIL"):
         row(f"Mac {check}", "PASS" if ok else severity, detail, hint)
 
@@ -218,34 +219,51 @@ def mac_checks(row, budget, allowed_ports, model_path):
     port = int(port_text) if port_text and port_text.isdecimal() else 38400
     family = process_family(read("/bin/ps", "-axo", "pid=,ppid="), pid)
     ports = set(listeners(read("/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpfn")))
-    owners = {owner for owner, local in ports if local == port}
-    healthy = bool(running and owners and owners <= family and
-                   object_reply(http(port, "/health")).get("status") == "ok")
-    report("health", healthy, f"companion port {port}", "Check the job owns the port and review its health log.")
-    data = object_reply(http(port, "/v1/models")).get("data") if healthy else None
-    model = next((item["id"] for item in data if isinstance(item, dict)
-                  and isinstance(item.get("id"), str) and item["id"]), None) if isinstance(data, list) else None
-    protected = bool(healthy and not isinstance(data, list) and model_path and Path(model_path).is_file()
-                     and all(listener_uses_model(owner, model_path) for owner in owners))
-    model_detail = "model listed" if model else "no verified loaded model"
-    if protected:
-        model_detail = f"model {Path(model_path).name} loaded (key-protected server)"
-    report("model", bool(model) or protected, model_detail,
-           "Check the configured model and wait for ready.")
-    if protected:
-        row("Mac completion", "WARN", "key-protected server: verify completion on the presentation phone",
-            "On the presentation phone, send a short question. Verify that the MacBook row shows answer text and reaches Done.")
+    if second_model:
+        checks = (("gpu", model_path), ("g1", second_model))
+        for pane, path in checks:
+            candidates = {
+                local for _, local in ports
+                if path and model_path != second_model and Path(path).is_file()
+                and all(owner in family and listener_uses_model(owner, path)
+                        for owner, bound in ports if bound == local)
+            }
+            ready = len(candidates) == 1 and running and bool(
+                object_reply(http(next(iter(candidates)), "/health")).get("status") == "ok")
+            report(pane, ready, f"healthy configured model: {Path(path).name}" if ready
+                   else "configured model has no unique healthy owned listener",
+                   "Check the expected model path, process ownership and health.")
+        row("Mac completion", "WARN", "verify both computer answers on the presentation phone",
+            "Send one question and verify that gpu and g1 both show text and reach Done.")
     else:
-        start = time.monotonic()
-        answer = http(port, "/v1/chat/completions", budget, {
-            "model": model, "messages": [{"role": "user", "content": "Reply with OK. /no_think"}],
-            "max_tokens": 12, "temperature": 0, "stream": False,
-            "chat_template_kwargs": {"enable_thinking": False},
-        }) if model else None
-        elapsed = time.monotonic() - start
-        report("completion", completion_works(answer) and elapsed <= budget,
-               f"{elapsed:.1f}s / {budget}s budget" if model else "blocked by model/health",
-               "Check model load and latency, then rerun while idle.")
+        owners = {owner for owner, local in ports if local == port}
+        healthy = bool(running and owners and owners <= family and
+                       object_reply(http(port, "/health")).get("status") == "ok")
+        report("health", healthy, f"companion port {port}", "Check the job owns the port and review its health log.")
+        data = object_reply(http(port, "/v1/models")).get("data") if healthy else None
+        model = next((item["id"] for item in data if isinstance(item, dict)
+                      and isinstance(item.get("id"), str) and item["id"]), None) if isinstance(data, list) else None
+        protected = bool(healthy and not isinstance(data, list) and model_path and Path(model_path).is_file()
+                         and all(listener_uses_model(owner, model_path) for owner in owners))
+        model_detail = "model listed" if model else "no verified loaded model"
+        if protected:
+            model_detail = f"model {Path(model_path).name} loaded (key-protected server)"
+        report("model", bool(model) or protected, model_detail,
+               "Check the configured model and wait for ready.")
+        if protected:
+            row("Mac completion", "WARN", "key-protected server: verify completion on the presentation phone",
+                "On the presentation phone, send a short question. Verify that the MacBook row shows answer text and reaches Done.")
+        else:
+            start = time.monotonic()
+            answer = http(port, "/v1/chat/completions", budget, {
+                "model": model, "messages": [{"role": "user", "content": "Reply with OK. /no_think"}],
+                "max_tokens": 12, "temperature": 0, "stream": False,
+                "chat_template_kwargs": {"enable_thinking": False},
+            }) if model else None
+            elapsed = time.monotonic() - start
+            report("completion", completion_works(answer) and elapsed <= budget,
+                   f"{elapsed:.1f}s / {budget}s budget" if model else "blocked by model/health",
+                   "Check model load and latency, then rerun while idle.")
 
     battery = read("/usr/bin/pmset", "-g", "batt") or ""
     power = read("/usr/bin/pmset", "-g")
@@ -301,7 +319,7 @@ def mac_checks(row, budget, allowed_ports, model_path):
            "Identify the owner and approve only intentional listeners.", "WARN")
 
 
-def main(main_commit, commit, digest, adb, allow, seconds):
+def main(main_commit, commit, digest, adb, allow, seconds, second_model=""):
     if not re.fullmatch(r"[1-9]\d?", seconds) or (
             allow and not re.fullmatch(r"\d{1,5}(,\d{1,5})*", allow)):
         print("FAIL  configuration  Check the completion budget and allowed ports.\nNOT READY")
@@ -345,7 +363,7 @@ def main(main_commit, commit, digest, adb, allow, seconds):
             if ready:
                 probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row)
         mac_checks(row, int(seconds), set(map(int, allow.split(","))) if allow else set(),
-                   plist_option(agent, "--model-path"))
+                   plist_option(agent, "--model-path"), second_model)
 
     print(f"{'CHECK':<21} {'STATE':<5} {'RESULT':<43} FIX")
     for check, grade, detail, hint in rows:
