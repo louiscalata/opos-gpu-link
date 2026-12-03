@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 188" role="img">
+<title>The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp. The phone shows the answers on the Front Page.</title>
+<rect width="320" height="188" rx="6" fill="#fffdf8"/>
+<g fill="none" stroke="#22251f" stroke-width="1.5" stroke-linejoin="round">
+<rect x="12" y="10" width="296" height="52" rx="4"/>
+<rect x="12" y="122" width="296" height="56" rx="4"/>
+<path d="M80 66v52m-5-46 5-6 5 6m-10 40 5 6 5-6M132 159h48m-42-5-6 5 6 5m36-10 6 5-6 5"/>
+</g>
+<g fill="#22251f" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15">
+<text x="160" y="31">Phone app</text>
+<text x="160" y="51">Front Page scoreboard</text>
+<text x="160" y="98">USB-C data cable</text>
+<text x="160" y="142">Computer</text>
+<text x="75" y="165">Companion</text>
+<text x="239" y="165">llama.cpp</text>
+</g>
+</svg>

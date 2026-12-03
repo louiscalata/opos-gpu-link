@@ -55,61 +55,35 @@
       <img src="assets/flip6-d2efd27-retry.png" width="480" height="123" alt="Stopped phone model rows with Retry buttons on their leading edge." loading="lazy">
       <figcaption class="note">Galaxy Z Flip6, app build d2efd27. Computer row: Gemma 4 through llama.cpp. Multiple phone rows need the separate OPOS host app.</figcaption>
     </figure>
-    <details>
-      <summary>Illustrated scoreboard</summary>
-      <figure>
-        <div class="board">
-          <p class="panel-label">Front Page</p>
-          <p class="note">Illustrated answers. Multiple phone models require the separate OPOS host app.</p>
-          <p class="board-title">Why can I see the Moon during the day?</p>
-          <ol class="lanes">
-            <li class="lane frame">
-              <span class="lane-id"><strong>Computer GPU · USB-C</strong><small>Gemma 4 26B-A4B</small></span>
-              <span class="state done"><span aria-hidden="true">✓</span> Done</span>
-              <p>The Moon reflects sunlight. If it’s above your horizon, you can see it in daylight.</p>
-            </li>
-            <li class="lane frame">
-              <span class="lane-id"><strong>AceInstruct 1.5B</strong><small>Phone</small></span>
-              <span class="state done"><span aria-hidden="true">✓</span> Done</span>
-              <p>A bright Moon can stand out against the blue sky.</p>
-            </li>
-            <li class="lane frame">
-              <span class="lane-id"><strong>Nemotron Mini 4B</strong><small>Phone</small></span>
-              <span class="state done"><span aria-hidden="true">✓</span> Done</span>
-              <p>The Moon rises and sets at different times throughout its orbit.</p>
-            </li>
-            <li class="lane frame">
-              <span class="lane-id"><strong>Qwen3.5-2B</strong><small>Phone</small></span>
-              <span class="state done"><span aria-hidden="true">✓</span> Done</span>
-              <p>How much of the lit side we see depends on the Moon’s phase.</p>
-            </li>
-            <li class="lane frame">
-              <span class="retry">Retry</span>
-              <span class="lane-id"><strong>Granite 4.1 3B</strong><small>Phone</small></span>
-              <span class="state"><span aria-hidden="true">■</span> Stopped</span>
-              <p>Like Earth, the Moon is lit by the Sun.</p>
-            </li>
-          </ol>
-        </div>
-        <figcaption class="sr-only">Illustrated results from a computer model and four phone models using the separate OPOS host app.</figcaption>
-      </figure>
-    </details>
   </div>
 </section>
-<section class="block">
-  <h2>How it works</h2>
-  <ol class="edition-grid steps">
-    <li class="frame"><span class="panel-label">01</span><h3>Connect by USB-C</h3><p>Pair a computer if you want to include its GPU model.</p></li>
-    <li class="frame"><span class="panel-label">02</span><h3>Ask one question</h3><p>Send the same prompt to your configured models from Android.</p></li>
-    <li class="frame"><span class="panel-label">03</span><h3>Compare on the Front Page</h3><p>Follow each framed row and open an answer in full.</p></li>
-  </ol>
+<section class="block split paired">
+  <article class="overview-copy">
+    <h2>How it works</h2>
+    <p>Ask one question and follow each answer as it streams into its own row.</p>
+    <p><a href="how-it-works.html">Follow a question through GPU Link</a></p>
+  </article>
+  <figure class="topology diagram">
+<svg viewBox="0 0 320 188" aria-hidden="true" focusable="false">
+<rect x="12" y="10" width="296" height="52" rx="4"/>
+<rect x="12" y="122" width="296" height="56" rx="4"/>
+<path d="M80 66v52m-5-46 5-6 5 6m-10 40 5 6 5-6M132 159h48m-42-5-6 5 6 5m36-10 6 5-6 5"/>
+<text x="160" y="31">Phone app</text>
+<text x="160" y="51">Front Page scoreboard</text>
+<text x="160" y="98">USB-C data cable</text>
+<text x="160" y="142">Computer</text>
+<text x="75" y="165">Companion</text>
+<text x="239" y="165">llama.cpp</text>
+</svg>
+<figcaption>The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp. The phone shows the answers on the Front Page.</figcaption>
+</figure>
 </section>
 <section class="block">
   <h2>Devices</h2>
   <div class="edition-grid devices">
     <article class="frame"><div class="device-mark flip" aria-hidden="true"></div><h3>Galaxy Z Flip6</h3><p>On build d2efd27, the main screen passed all 10 scripted steps twice. The cover was checked by hand only: the app ran with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer.</p></article>
     <article class="frame"><div class="device-mark fold" aria-hidden="true"></div><h3>Galaxy Z Fold 8</h3><p>The inner and outer screens each passed all 10 scripted steps on build d2efd27.</p></article>
-    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>The demo runs Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt, first through MLX and later through llama.cpp. GPU acceleration depends on the server and hardware.</p><p class="note">Tested setup: M5 Pro MacBook</p></article>
+    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>The demo runs Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt, first through MLX and later through llama.cpp. GPU acceleration depends on the server and hardware.</p></article>
   </div>
   <p><a href="compatibility.html">See device verification and requirements</a></p>
 </section>

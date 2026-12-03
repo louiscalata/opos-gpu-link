@@ -1,32 +1,36 @@
 # OPOS GPU Link
 
-Compare answers from one local phone model and an optional computer GPU model over USB-C on an Android scoreboard. The public phone service runs one phone model. The multi-model queue requires the separate private OPOS host app and local model files.
+Compare answers from a local phone model and an optional computer GPU model on the Android Front Page. The computer connects over USB-C. Multiple phone models require the separate OPOS host app and local model files.
 
-[Build and install from source](#quick-start)
+[Build from source](#quick-start) · [See the scoreboard on a Galaxy Z Flip6](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
-![OPOS GPU Link Front Page with green completion checks on the Gemma computer row and AceInstruct phone row.](site/assets/flip6-d2efd27-front-page.png)
+![GPU Link system overview](docs/diagrams/system.svg)
 
-![Stopped phone model rows with Retry buttons on their leading edge.](site/assets/flip6-d2efd27-retry.png)
-
-*Flip6, build d2efd27*
-
-[See the illustrated scoreboard](https://louiscalata.github.io/opos-gpu-link/)
+The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp, and the phone shows the answers on the Front Page.
 
 ## Status
 
-A debug APK built from current source includes the scoreboard. Open the full answer, save it to Notes, or rewrite a saved note. Info → Credits includes the author, sources and bundled font licenses offline. Info → Display offers bundled Reader mode fonts.
-
-The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug-signed prerelease for sideloading. It predates the later source changes. Build a debug APK from current source. No production-signed release is available. See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
+The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug-signed prerelease for sideloading. The scoreboard is available in a [debug APK built from source](#quick-start). See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
 
 ## How it works
 
-The phone sends the same question to the selected models. The computer can work while the phone processes its local queue. Ledger row states are Queued, Preparing model, Working, Done, Paused, Stopped, or Failed. Use Retry on a stopped or failed row when the action is available. The Front Page device band shows the computer, link status, and phone. After the USB-C link times out, the computer row pauses and keeps the text already shown. Reconnect while the companion and paused turn are still available to let the computer generate a continuation from the retained text. In the compact ledger, Fastest compares timed completed answers and Longest compares completed answer word counts. The Front Page summary can include partial text in Longest answer.
+- [Pair the computer](docs/how-it-works.md#pairing-and-trust) by comparing codes and tapping **Allow** on the phone.
+- [Ask one question](docs/how-it-works.md#one-questions-journey) and follow each model’s answer in its own row. Phone models run one at a time. The computer can run alongside them.
+- [See what stays where](docs/how-it-works.md#what-stays-where), including where Notes and Rewrite run.
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
 
 The demo runs Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt, first through MLX and later through llama.cpp.
 
-Galaxy Z Flip6. On build d2efd27, the main screen passed all 10 scripted steps twice. The cover was checked by hand only: the app ran with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. Galaxy Z Fold 8. The inner and outer screens each passed all 10 scripted steps on build d2efd27. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. The accessibility tree was checked. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [question and answer flow](docs/how-it-works.md).
+On build d2efd27:
+
+| Device and screen | Result |
+| --- | --- |
+| Galaxy Z Flip6 main | Passed all 10 scripted steps twice |
+| Galaxy Z Flip6 cover | Checked by hand with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer |
+| Galaxy Z Fold 8 inner and outer | Each passed all 10 scripted steps |
+
+The accessibility tree was checked. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md).
 
 ## What you will see
 
@@ -98,7 +102,7 @@ Saved notes live in the Android app’s preferences on the phone. Rewrite sends 
 
 ## Docs and contributions
 
-Browse the [GPU Link documentation site](https://louiscalata.github.io/opos-gpu-link/) or the [documentation in the repository](docs/).
+Browse the [GPU Link documentation site](https://louiscalata.github.io/opos-gpu-link/) or the [documentation in the repository](docs/README.md).
 
 See [Contributing](CONTRIBUTING.md) for builds, tests, issues, and pull requests. Report vulnerabilities privately using the [security reporting instructions](SECURITY.md).
 

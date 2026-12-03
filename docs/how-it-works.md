@@ -1,20 +1,31 @@
 # How GPU Link works
 
-```text
-Galaxy phone                                 Computer
-  Ask one question ─────── USB-C / ADB ──────► Companion
-        │                                         │
-        ▼                                         ▼
-  Queue of phone models                      Computer's GPU model
-  Run one model at a time
-        │                                         │
-        ▼                                         │
-  Scoreboard rows ◄──── streamed computer answer ─┘
-        │
-        ▼
-  Full answer → Notes
-```
+## System overview
 
-The phone streams each local answer into its own row. If the cable is pulled, the computer row pauses and keeps the text already shown. Phone answers can continue. The Front Page device band shows the computer, link status, and phone. Use Retry on an eligible row to rerun that model's answer.
+![Phone and computer connection](diagrams/system.svg)
 
-Each phone approves its own pairing. One companion can serve two phones attached by USB-C. See [companion setup](../companion/SETUP.md#start-the-companion) and [pairing and privacy](../README.md#usb-debugging-and-privacy).
+The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp. The phone shows the answers on the Front Page.
+
+The public phone service supports one configured phone model. Multiple phone rows require the separate OPOS host app and local model files. See [companion setup](../companion/SETUP.md#start-the-companion).
+
+## Pairing and trust
+
+![Pairing and signed requests](diagrams/pairing.svg)
+
+The companion sends a shared key with its pairing request. Compare the six-digit code on the phone with the companion dialog or headless terminal and tap **Allow** if they match. The companion and phone service then use the shared key to sign requests and replies. The paired companion also delivers a separate pairing-control key to the Android app.
+
+Android's USB debugging approval is separate. Each phone approves its own pairing. The companion can serve two USB-connected phones, with verification limited to simulations. See [pairing and privacy](../README.md#usb-debugging-and-privacy) and [security limits](../SECURITY.md#known-limits).
+
+## One question's journey
+
+![Question and answer flow](diagrams/question.svg)
+
+The question goes to the configured models, and each answer streams into its own row. Phone models run one at a time. If the cable disconnects, the computer row pauses after the link times out and keeps the text already shown. Phone answers can continue. If the companion and paused turn are still available, reconnecting lets the computer generate a continuation from any retained text.
+
+The Front Page device band shows the computer, link status, and phone. Use **Retry** on an eligible row to rerun that model's answer. In the compact ledger, **Fastest** compares timed completed answers and **Longest** compares completed answer word counts. The Front Page summary can include partial text in **Longest answer**.
+
+## What stays where
+
+![Phone and computer data boundaries](diagrams/privacy.svg)
+
+Phone inference, saved notes and Rewrite stay on the phone. The paired computer receives the questions sent to its local model and returns its answers over USB-C. Other apps on the phone may be able to reach the phone service. See [security limits](../SECURITY.md#known-limits).
