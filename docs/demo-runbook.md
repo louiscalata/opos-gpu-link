@@ -28,7 +28,7 @@ With `--second-model`, preflight checks that the companion owns one healthy list
 | T−10 | Connect Mac AC and both USB-C data cables. Confirm the correct display is visible on each phone and the Mac lid is in its planned position. |
 | T−8 | Verify the signed build receipt and run preflight. Save the table. |
 | T−6 | Triage each FAIL and WARN using the table below. Check notification exceptions on the actual presentation screens. |
-| T−4 | Rerun after any operator adjustment. Confirm both lanes are visible from the intended demo phone. Practice a short question offstage if time allows. |
+| T−4 | Rerun after any operator adjustment. On each phone, send a short question in Front Page and require answer text and Done on all four rows before using the full flow. |
 | T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Open the rehearsal recording in a local player on the presentation computer and pause at the opening frame. Use the full live flow only when both phones and the Mac are ready. |
 
 ## If a check flags a problem
@@ -45,7 +45,8 @@ With `--second-model`, preflight checks that the companion owns one healthy list
 | Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll keep this session running through the demo.” |
 | USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. Skip the USB recovery step if the route remains unverified. | “Here’s the cable recovery from rehearsal.” |
 | Launchd, health | Check the GUI login and companion log for the running job and its model endpoint. | “I’ll demonstrate the phone lane and show the Mac lane from rehearsal.” |
-| Model, completion | Wait for the model to load, then retry preflight while idle. Use the rehearsal recording if the completion misses its budget. | “Here’s the completed comparison from rehearsal.” |
+| Mac gpu, Mac g1 | Check each configured GGUF path and its companion-owned listener. Retry preflight when both listeners are healthy. | “I’ll show the completed comparison from rehearsal.” |
+| Model, completion | With two models, the completion warning calls for a four-row Ask on each phone. With one model, wait for it to load and rerun preflight while idle. Use the recording if completion fails. | “Here’s the completed comparison from rehearsal.” |
 | AC, sleep, lid | Confirm AC and the approved `disablesleep` setting. Keep the lid open if closed-lid operation is uncertain. | “I’ll keep the Mac open for this run.” |
 | Disk, memory, temp servers | Check free space, available memory and owners of flagged server ports. The scan covers recognizable listeners visible to the login user. Mark a verified unrelated listener with `--allow-port`. If resources stay constrained, use the rehearsal recording. | “I’ll show the rehearsal recording so you can see the full run.” |
 | Wi-Fi / Bluetooth | No radio setup is needed for the USB link. Diagnose GitHub or time reachability separately if flagged. | “The phone-to-Mac link runs over USB.” |
@@ -55,7 +56,7 @@ With `--second-model`, preflight checks that the companion owns one healthy list
 1. Ask “How does a GPU differ from a CPU?” on the primary phone. Follow the phone and Mac lanes through the answer.
 2. In Front Page, send a longer comparison question. Tap the page-level Stop while Bolt is still active. Stop affects all open lanes. Find Retry on the stopped Bolt row.
 3. Tap Retry on Bolt. Once a few words appear, unplug that phone’s USB-C cable. Wait for Paused and point out the last visible words. Replug and watch for new text after the retained answer.
-4. Fold and unfold the Fold 8. Show the active panel and verify the same question is still visible before using another control.
+4. On the Fold 8, open Front Page and identify the question on the headline. If the Flip6 handled the earlier questions, send a short question on the Fold 8 first. Fold and unfold the Fold 8 and verify its headline still shows that question.
 5. Open Notes and the staged scratch note. Tap ⋯, choose Rewrite, then Tidy prose. Tap Discard to keep the original, or tap Accept and then Save. Reopen the note to show the saved wording.
 
 ## Rollback

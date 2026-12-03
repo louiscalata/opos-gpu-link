@@ -205,7 +205,7 @@ def plist_option(args, name):
 
 
 def phone_targets(args):
-    serials = [value for flag, value in zip(args, args[1:]) if flag == "--serial"]
+    serials = [args[index + 1] for index, flag in enumerate(args[:-1]) if flag == "--serial"]
     if (args[-1:] == ["--serial"] or len(serials) != 2 or len(set(serials)) != 2
             or any(not serial or serial.startswith("-") for serial in serials)):
         return []
