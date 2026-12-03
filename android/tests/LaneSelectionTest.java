@@ -90,6 +90,17 @@ public final class LaneSelectionTest {
         });
         equal(Arrays.asList("phone", "gpu", "m1", "m2", "m3", "m4", "g1", "g3"),
                 PaneKeys.readyPanes(nine, readyForSelected(nine, allOn, nineReady)));
+        values.clear();
+        ready.put("g1", true);
+        selection.rememberReadyComputerExtras(panes, ready);
+        equal(List.of(), selection.missingComputerExtras(panes, ready));
+        ready.put("g1", false);
+        equal(List.of("g1"), new LaneSelection(memory).missingComputerExtras(panes, ready));
+        equal(List.of("g1"), selection.missingComputerExtras(remaining, ready));
+        check(selection.set(panes, ready, "g1", false));
+        equal(List.of(), selection.missingComputerExtras(remaining, ready));
+        check(selection.set(panes, ready, "g1", true));
+        equal(List.of("g1"), selection.missingComputerExtras(remaining, ready));
         System.out.println("LaneSelectionTest: OK");
     }
 

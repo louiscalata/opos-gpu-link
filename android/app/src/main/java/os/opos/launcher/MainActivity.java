@@ -4609,6 +4609,7 @@ public final class MainActivity extends Activity {
             return;
         }
         snapshot = data;
+        laneSelection.rememberReadyComputerExtras(paneNames(data), readyPanes(data));
         if (pendingAsk == null && askRecovery.unknownUncertain()) {
             long since = getPreferences(MODE_PRIVATE).getLong(PREF_UNRESOLVED_ASK_AT, 0);
             if (askRecovery.expiredUnknown(System.currentTimeMillis(), since)) {
@@ -7237,6 +7238,15 @@ public final class MainActivity extends Activity {
                     && (!failedOnly
                     || retryablePane(pane, answerOf(snapshot, pane))));
         }
+        List<String> unavailable = failedOnly ? Collections.emptyList()
+                : laneSelection.missingComputerExtras(ordered, eligible);
+        if (!unavailable.isEmpty()) {
+            String pane = unavailable.get(0);
+            error.setText(getString(R.string.selected_model_unavailable,
+                    modelLabel(pane, paneOf(snapshot, pane))));
+            applyErrorView();
+            return false;
+        }
         JSONArray panes = new JSONArray();
         for (String pane : PaneKeys.readyPanes(ordered, eligible)) panes.put(pane);
         if (panes.length() == 0) {
@@ -9233,6 +9243,9 @@ public final class MainActivity extends Activity {
         for (String pane : available) {
             if (PaneKeys.extra(pane) && PaneKeys.pc(pane)) result.add(pane);
         }
+        for (String pane : laneSelection.missingComputerExtras(available, readyPanes(snapshot))) {
+            if (!result.contains(pane)) result.add(pane);
+        }
         return result;
     }
 
@@ -9323,7 +9336,7 @@ public final class MainActivity extends Activity {
             }
         });
         toggle.setOnClickListener(tapped -> {
-            List<String> available = paneNames(snapshot);
+            List<String> available = groupedModelPanes();
             Map<String, Boolean> readyNow = readyPanes(snapshot);
             boolean next = !laneSelection.isOn(available, readyNow, pane);
             if (!laneSelection.set(available, readyNow, pane, next)) {
@@ -9365,7 +9378,7 @@ public final class MainActivity extends Activity {
                 if (PaneKeys.pc(pane)) addModelRow(pane);
             }
         }
-        List<String> available = paneNames(snapshot);
+        List<String> available = grouped;
         Map<String, Boolean> ready = readyPanes(snapshot);
         for (String pane : grouped) {
             JSONObject view = paneOf(snapshot, pane);
