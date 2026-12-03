@@ -3606,6 +3606,12 @@ public final class MainActivity extends Activity {
             boolean shortEditor = b - t < dp(232);
             titleLabel.setVisibility(shortEditor ? View.GONE : View.VISIBLE);
             bodyHeader.setVisibility(shortEditor ? View.GONE : View.VISIBLE);
+            WindowInsets insets = view.getRootWindowInsets();
+            boolean coverKeyboard = coverMode && shortEditor && Build.VERSION.SDK_INT >= 30
+                    && insets != null && insets.isVisible(WindowInsets.Type.ime());
+            actions.setVisibility(coverKeyboard ? View.GONE : View.VISIBLE);
+            noteTitleInput.setVisibility(coverKeyboard && notes.hasFocus()
+                    ? View.GONE : View.VISIBLE);
         });
         notesDetail.addView(noteEditorForm, new LinearLayout.LayoutParams(-1, 0, 1f));
         setNoteEditorVisible(true);
