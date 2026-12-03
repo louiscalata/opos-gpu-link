@@ -143,6 +143,14 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/composer_notice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:textColor="@color/newspaper_error"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/reset_ask_copy"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

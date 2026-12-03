@@ -361,6 +361,7 @@ public final class MainActivity extends Activity {
     private Button send, stop, retry, reconnect, resetAsk, info, settings, allow, deny, reopen;
     private TextView resetAskCopy;
     private TextView status, error, question, pairingText, pairingCode, pairingCountdown;
+    private TextView composerNotice;
     private int pairingSeconds = -1;
     private int lastPairingSeconds = -1;
     private long lastPairingSecondsAtMs;
@@ -706,6 +707,8 @@ public final class MainActivity extends Activity {
         pairingClosed = findViewById(R.id.pairing_closed);
         status = findViewById(R.id.connection);
         error = findViewById(R.id.error);
+        composerNotice = findViewById(R.id.composer_notice);
+        keepColor(composerNotice);
         question = findViewById(R.id.question);
         pairingText = findViewById(R.id.pairing_text);
         pairingCode = findViewById(R.id.pairing_code);
@@ -729,6 +732,7 @@ public final class MainActivity extends Activity {
             draftSendToken = state.getLong("draft_send_token", 0);
             sendState.restore(state.getString("not_sent"), state.getBoolean("send_unconfirmed")
                     ? SendState.Notice.UNCONFIRMED : SendState.Notice.NOT_SENT);
+            if (state.getBoolean("send_notice_announced")) sendState.takeUnconfirmedAnnouncement();
         }
         if (continuity != null) {
             prompt.setText(continuity.composerDraft);
@@ -744,10 +748,13 @@ public final class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable text) {
                 syncPromptToFocusEditor();
                 int notice = draftSendNotice();
-                if (sendState.draftChanged(text.toString()) && notice != 0
-                        && getString(notice).contentEquals(error.getText())) {
-                    error.setText("");
-                    applyErrorView();
+                if (sendState.draftChanged(text.toString())) {
+                    if (notice == R.string.compose_not_sent
+                            && getString(notice).contentEquals(error.getText())) {
+                        error.setText("");
+                        applyErrorView();
+                    }
+                    renderComposerNotice();
                 }
             }
         });
@@ -4449,6 +4456,7 @@ public final class MainActivity extends Activity {
         if (noticeDraft != null && SavedDraft.fits(noticeDraft, 4096)) {
             state.putString("not_sent", noticeDraft);
             state.putBoolean("send_unconfirmed", sendState.notice() == SendState.Notice.UNCONFIRMED);
+            state.putBoolean("send_notice_announced", sendState.unconfirmedAnnounced());
         }
         ExpandedReaderPosition reader = pendingExpandedReader;
         if (articleDialog != null && articleDialog.isShowing() && expandedScroll != null) {
@@ -4888,8 +4896,8 @@ public final class MainActivity extends Activity {
                     SystemClock.elapsedRealtime());
         }
         reconcileUncertain(data);
-        int notice = draftSendNotice();
-        setIfChanged(error, notice == 0 ? "" : getString(notice));
+        setIfChanged(error, draftSendNotice() == R.string.compose_not_sent
+                ? getString(R.string.compose_not_sent) : "");
         JSONObject link = gpu.optJSONObject("link");
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         String label = pcLabel(gpu);
@@ -4998,8 +5006,14 @@ public final class MainActivity extends Activity {
                 && askRecovery.expiredWithoutStart(askAnswers(data, pendingAsk.requested), true,
                         SystemClock.elapsedRealtime(), pendingAsk.startedAtMs,
                         System.currentTimeMillis(), pendingAsk.submittedAtWallMs)) {
-            rememberUnconfirmedDraft(pendingAsk, pendingAskToken);
+            boolean retained = sendState.rememberUnconfirmed(draftSendToken, pendingAskToken,
+                    draftRevision, pendingAsk.draftRevision, pendingAsk.draft,
+                    prompt.getText().toString());
             clearAskRecovery();
+            if (retained && visible && !quitting && composeFocus.editing()) {
+                setFocusSendError(getString(R.string.compose_send_unconfirmed),
+                        sendState.takeUnconfirmedAnnouncement());
+            }
             return;
         }
         if (decision.next != AskRecoveryPolicy.Next.BIND) return;
@@ -7469,6 +7483,7 @@ public final class MainActivity extends Activity {
         syncLedgerRetries();
         applyComposerState();
         applyErrorView();
+        renderComposerNotice();
         syncFocusButtons();
     }
 
@@ -8598,11 +8613,19 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    private void rememberUnconfirmedDraft(PendingAsk submitted, long token) {
-        if (sendState.rememberUnconfirmed(draftSendToken, token, draftRevision,
-                submitted.draftRevision, submitted.draft, prompt.getText().toString())
-                && visible && !quitting && composeFocus.editing()) {
-            showFocusSendError(getString(R.string.compose_send_unconfirmed));
+    private void renderComposerNotice() {
+        boolean show = visible && !quitting && !composeFocus.visible()
+                && !pairingShowing() && notesPageRoot == null
+                && draftSendNotice() == R.string.compose_send_unconfirmed;
+        if (show && composerNotice.getVisibility() != View.VISIBLE) {
+            composerNotice.setAccessibilityLiveRegion(sendState.takeUnconfirmedAnnouncement()
+                    ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE);
+            composerNotice.setVisibility(View.VISIBLE);
+            composerNotice.setText(R.string.compose_send_unconfirmed);
+        } else if (!show && composerNotice.getVisibility() != View.GONE) {
+            composerNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+            composerNotice.setVisibility(View.GONE);
+            composerNotice.setText("");
         }
     }
 
@@ -9119,11 +9142,17 @@ public final class MainActivity extends Activity {
         closeComposeFocus(true);
     }
 
-    private void showFocusSendError(CharSequence message) {
-        focusError.setText(message);
+    private void setFocusSendError(CharSequence message, boolean announce) {
+        focusError.setAccessibilityLiveRegion(announce
+                ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE);
         focusErrorWanted = true;
         focusError.setVisibility(View.VISIBLE);
+        if (!TextUtils.equals(focusError.getText(), message)) focusError.setText(message);
         layoutFocusCard();
+    }
+
+    private void showFocusSendError(CharSequence message) {
+        setFocusSendError(message, true);
         if (ComposeFocusLayout.errorNotice(focusErrorLines) == ComposeFocusLayout.ErrorNotice.TOAST) {
             showTextNotice(getWindow(), message, Toast.LENGTH_LONG, true);
         }
@@ -9167,6 +9196,9 @@ public final class MainActivity extends Activity {
         focusEditor.setSelection(focusEditor.length());
         int notice = draftSendNotice();
         focusErrorWanted = notice != 0;
+        focusError.setAccessibilityLiveRegion(notice != R.string.compose_send_unconfirmed
+                || sendState.takeUnconfirmedAnnouncement()
+                ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE);
         if (focusErrorWanted) focusError.setText(notice);
         focusError.setVisibility(focusErrorWanted ? View.VISIBLE : View.GONE);
         focusImeVisible = false;
@@ -9410,6 +9442,7 @@ public final class MainActivity extends Activity {
                         hardKeyboard);
         int visibility = hidden ? View.INVISIBLE : View.VISIBLE;
         if (bottomDock.getVisibility() != visibility) bottomDock.setVisibility(visibility);
+        renderComposerNotice();
     }
 
     private void registerFocusBack() {
@@ -11027,6 +11060,8 @@ public final class MainActivity extends Activity {
         typography.body(info, typography.bodySp());
         typography.body(settings, typography.bodySp());
         typography.body(error, typography.bodySp());
+        typography.state(composerNotice);
+        composerNotice.setTextColor(parseHex(palette.error()));
         typography.retry(retry);
         for (Button laneRetry : laneRetryButtons.values()) typography.retry(laneRetry);
         View questionLabel = findViewById(R.id.question_label);
