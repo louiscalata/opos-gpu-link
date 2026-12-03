@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark light">
   <title>Android model scoreboard over USB-C | OPOS GPU Link</title>
   <meta name="description" content="Compare answers from a local phone model and an optional computer model over USB-C.">
   <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/">
@@ -27,9 +27,8 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead wrap">
-    <p class="edition">Front Page edition <span aria-hidden="true">·</span> Source build</p>
-    <a class="brand" href="index.html">OPOS GPU Link</a>
+  <header class="masthead"><div class="wrap mast-inner">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>OPOS GPU Link</a>
     <nav class="primary-nav" aria-label="Primary">
         <a href="index.html" aria-current="page">Front Page</a>
         <a href="how-it-works.html">How it works</a>
@@ -39,9 +38,9 @@
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
     </nav>
-  </header>
+  </div></header>
   <main class="wrap" id="main" tabindex="-1">
-<section class="hero split">
+<section class="hero">
   <div class="hero-copy">
     <h1>Ask once. Read every answer on one page.</h1>
     <p class="lede">Compare answers from a local phone model and an optional computer model over USB-C.</p>
@@ -49,30 +48,72 @@
       <a class="action primary" href="getting-started.html">Build from source</a>
     </div>
   </div>
-  <div class="scoreboard">
-    <figure class="app-captures">
-      <img src="assets/flip6-d2efd27-front-page.png" width="480" height="245" alt="OPOS GPU Link Front Page with green completion checks on the Gemma computer row and AceInstruct phone row.">
-      <img src="assets/flip6-d2efd27-retry.png" width="480" height="123" alt="Stopped phone model rows with Retry buttons on their leading edge." loading="lazy">
-      <figcaption class="note">Galaxy Z Flip6, build d2efd27, earlier capture.</figcaption>
-    </figure>
-  </div>
+</section>
+<section class="instrument" data-interactive aria-labelledby="trace-title">
+<h2 class="instrument-head" id="trace-title">Signal path</h2>
+<div class="bench"><svg class="wire" viewBox="0 0 1040 184" fill="none" aria-hidden="true" focusable="false">
+<g stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke">
+<rect x="39" y="9" width="112" height="165" rx="14" fill="var(--surface)"/>
+<rect x="48" y="20" width="94" height="141" rx="8"/>
+<path d="M81 28h27m-43 20h48m-48 9h60m-60 67h35"/>
+<rect x="63" y="72" width="64" height="17" stroke="var(--live)"/>
+<rect x="63" y="95" width="64" height="17"/>
+<path d="m114 80 3 3 5-5" stroke="var(--live)"/>
+<path d="M151 112h17v27h-17m17-24h21v21h-21m10-16v11"/>
+<path d="M189 125h91c21 0 21-28 42-28h384c24 0 23 28 47 28h70" stroke="var(--rule)" stroke-width="9"/>
+<path d="M189 125h91c21 0 21-28 42-28h384c24 0 23 28 47 28h70" stroke="currentColor" stroke-width="1"/>
+<path class="trace trace-pairing" d="M190 125h96" stroke-width="4"/>
+<path class="trace trace-signed" d="M330 97h124" stroke-width="4"/>
+<path class="trace trace-model" d="M590 97h114" stroke-width="4"/>
+<path class="trace trace-stream" d="M694 97H330" stroke-width="4"/>
+<path class="trace trace-pause" d="M780 125h44" stroke-width="4"/>
+<rect x="823" y="115" width="28" height="21" rx="2" fill="var(--surface)"/>
+<path d="M832 120v11m9-11v11"/>
+<path d="M851 139V28a7 7 0 0 1 7-7h120a7 7 0 0 1 7 7v111m-134 0h153l-8 11H841l-10-11h20Z" fill="var(--surface)"/>
+<rect x="860" y="30" width="116" height="99" rx="2"/>
+<path d="M877 47h82m-82 11h52m-52 49h29m10 0h14m8 0h21"/>
+<path d="M877 89h13l8-11 8 11h12l9-16 8 16h24" stroke="var(--live)"/>
+<path d="M210 71h620m-620-5v10m620-10v10" stroke="var(--rule)" stroke-dasharray="2 5"/>
+</g>
+<text x="520" y="60" fill="var(--muted)" text-anchor="middle" font-family="monospace" font-size="15" letter-spacing="3">USB-C / ADB FORWARD</text>
+</svg><div class="device-labels"><span>Android phone</span><span>USB-C</span><span>Computer</span></div></div>
+<div class="stages" role="group" aria-label="Signal stages" hidden>
+  <button type="button" value="pairing" aria-pressed="false">Pairing</button>
+  <button type="button" value="signed" aria-pressed="false">Signed request</button>
+  <button type="button" value="model" aria-pressed="false">Model</button>
+  <button type="button" value="stream" aria-pressed="false">Stream</button>
+  <button type="button" value="pause" aria-pressed="false">Pause / replug</button>
+</div>
+<div class="stage-list">
+  <p id="pairing"><strong>Pairing.</strong> Compare the six-digit codes on the phone and companion, then tap Allow. Approval saves the shared key sent by the companion.</p>
+  <p id="signed"><strong>Signed request.</strong> The paired computer and phone service use their shared key to sign requests and replies across the USB-C adb forward.</p>
+  <p id="model"><strong>Model.</strong> The companion passes the question to its local model server. The phone can run its own model alongside the computer.</p>
+  <p id="stream"><strong>Stream.</strong> Answers stream into separate rows on the phone. The computer sends text back over the cable while the phone model answers locally.</p>
+  <p id="pause"><strong>Pause / replug.</strong> After the link times out, the computer rows pause and keep the text already shown. The computer can continue after you reconnect if the companion and paused turn are still available.</p>
+</div>
 </section>
 <section class="block split paired">
   <article class="overview-copy">
     <h2>How it works</h2>
     <p><a href="how-it-works.html">Follow a question through GPU Link</a></p>
+    <figure class="app-captures">
+      <img src="assets/flip6-d2efd27-front-page.png" width="480" height="245" alt="OPOS GPU Link Front Page with green completion checks on the Gemma computer row and AceInstruct phone row.">
+      <img src="assets/flip6-d2efd27-retry.png" width="480" height="123" alt="Stopped phone model rows with Retry buttons on their leading edge." loading="lazy">
+      <figcaption class="note">Galaxy Z Flip6, build d2efd27, earlier capture.</figcaption>
+    </figure>
   </article>
   <figure class="topology diagram">
 <svg viewBox="0 0 320 188" aria-hidden="true" focusable="false">
-<rect x="12" y="10" width="296" height="52" rx="4"/>
-<rect x="12" y="122" width="296" height="56" rx="4"/>
-<path d="M80 66v52m-5-46 5-6 5 6m-10 40 5 6 5-6M132 159h48m-42-5-6 5 6 5m36-10 6 5-6 5"/>
-<text x="160" y="31">Phone service and app</text>
-<text x="160" y="51">Front Page scoreboard</text>
-<text x="160" y="98">USB-C data cable</text>
-<text x="160" y="142">Computer</text>
-<text x="75" y="165">Companion</text>
-<text x="243" y="165">Model server</text>
+<rect x="12" y="10" width="296" height="52"/>
+<rect x="12" y="122" width="296" height="56"/>
+<path d="M80 62v60m-4-53 4-5 4 5m-8 44 4 5 4-5M117 161h56m-51-4-5 4 5 4m46-8 5 4-5 4"/>
+<circle cx="80" cy="93" r="3"/>
+<text x="25" y="32">Phone service and app</text>
+<text x="25" y="51">Front Page scoreboard</text>
+<text x="111" y="100">USB-C data cable</text>
+<text x="25" y="143">Computer</text>
+<text x="25" y="166">Companion</text>
+<text x="185" y="166">Model server</text>
 </svg>
 <figcaption>The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.</figcaption>
 </figure>
@@ -80,9 +121,9 @@
 <section class="block">
   <h2>Devices</h2>
   <div class="edition-grid devices">
-    <article class="frame"><div class="device-mark flip" aria-hidden="true"></div><h3>Galaxy Z Flip6</h3><p>On build 1596fbf, the main screen passed 10/10. On 469f4b8 it improved from 9/10 to 10/10. The Flip6 cover was not re-verified on 1596fbf.</p></article>
-    <article class="frame"><div class="device-mark fold" aria-hidden="true"></div><h3>Galaxy Z Fold 8</h3><p>The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf.</p></article>
-    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context).</p></article>
+    <article class="frame"><h3>Galaxy Z Flip6</h3><p class="readout-result done">10/10 · Main</p><p>On build 1596fbf, the main screen passed 10/10. On 469f4b8 it improved from 9/10 to 10/10. The Flip6 cover was not re-verified on 1596fbf.</p></article>
+    <article class="frame"><h3>Galaxy Z Fold 8</h3><p class="readout-result done">10/10 · Inner</p><p>The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf.</p></article>
+    <article class="frame"><h3>Computer with a local model server</h3><p class="readout-result">Two lanes</p><p>The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context).</p></article>
   </div>
   <p>Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. <a href="compatibility.html">Verification details</a>.</p>
 </section>

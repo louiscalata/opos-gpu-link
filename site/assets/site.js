@@ -22,20 +22,6 @@ function applyTheme() {
 
 applyTheme();
 root.toggleAttribute("data-reader", reader);
-const motion = matchMedia("screen and (prefers-reduced-motion: no-preference)");
-
-function skipPageTransition(event, activation) {
-  if (!event.viewTransition) return;
-  const url = activation?.entry?.url;
-  if (!motion.matches || activation?.navigationType !== "push" ||
-      !url || new URL(url).hash) {
-    event.viewTransition.skipTransition();
-  }
-}
-
-addEventListener("pageswap", event => skipPageTransition(event, event.activation));
-addEventListener("pagereveal", event => skipPageTransition(event, window.navigation?.activation));
-
 function openLinkedDisclosure() {
   if (!location.hash) return;
   let id;
@@ -110,39 +96,7 @@ document.addEventListener("DOMContentLoaded", () => {
     applyReader();
   });
 
-  root.classList.add("motion-ready");
-  if (!("IntersectionObserver" in window) || !motion.matches) return;
-  const navigation = performance.getEntriesByType("navigation")[0];
-  if (location.hash || (navigation && navigation.type !== "navigate")) return;
-
-  const reveal = new IntersectionObserver(entries => {
-    let index = 0;
-    for (const { target, isIntersecting } of entries) {
-      if (!isIntersecting) continue;
-      reveal.unobserve(target);
-      if (!motion.matches || document.hidden || index === 6) continue;
-      target.style.setProperty("--reveal-index", index++);
-      target.classList.add("revealing");
-    }
-  });
-  addEventListener("pagehide", () => reveal.disconnect(), { once: true });
-  const targets = document.querySelectorAll(
-    "main > .block:not(.prose, .split), main > :is(.prose, .split) > :is(section, details, figure, div)"
-  );
-  for (const target of targets) {
-    if (target.getBoundingClientRect().top >= innerHeight) reveal.observe(target);
-  }
-
-  const board = document.querySelector(".scoreboard .board");
-  if (board) {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting || document.hidden) return;
-      observer.disconnect();
-      board.classList.add("is-visible");
-    });
-    observer.observe(board);
-    addEventListener("pagehide", () => observer.disconnect(), { once: true });
-  }
+  setupSignalTrace();
 });
 
 let openedForPrint = [];
@@ -156,3 +110,30 @@ addEventListener("afterprint", () => {
   for (const detail of openedForPrint) detail.open = false;
   openedForPrint = [];
 });
+
+function setupSignalTrace() {
+  const panel = document.querySelector("[data-interactive]");
+  if (!panel) return;
+
+  const controls = panel.querySelector(".stages");
+  const buttons = [...controls.querySelectorAll("button")];
+  const readout = panel.querySelector(".stage-list");
+  const descriptions = [...readout.querySelectorAll("p")];
+
+  function selectStage(stage) {
+    panel.dataset.stage = stage;
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", String(button.value === stage));
+    }
+    for (const description of descriptions) {
+      description.hidden = description.id !== stage;
+    }
+  }
+
+  selectStage(buttons[0].value);
+  controls.hidden = false;
+  readout.setAttribute("aria-live", "polite");
+  for (const button of buttons) {
+    button.addEventListener("click", () => selectStage(button.value));
+  }
+}

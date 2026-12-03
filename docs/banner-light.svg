@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="220" viewBox="0 0 960 220" role="img" aria-label="OPOS GPU Link. Android to computer over USB-C.">
+<rect width="960" height="220" fill="#f2f1ec"/><rect x="9.5" y="9.5" width="941" height="201" fill="none" stroke="#485250"/>
+<path d="M10 49h940m-940 127h940m-308 0V49" stroke="#485250" stroke-width="1"/>
+<g font-family="monospace"><text x="29" y="35" fill="#146539" font-size="16">ANDROID / USB-C / LOCAL INFERENCE</text><text x="29" y="123" fill="#161916" font-size="58" font-weight="bold" letter-spacing="-3">OPOS GPU LINK</text>
+<text x="29" y="199" fill="#485250" font-size="14">BUILD 1596fbf</text><text x="930" y="199" text-anchor="end" fill="#485250" font-size="14">PHONE + COMPUTER</text></g>
+<g fill="none" stroke="#161916" stroke-width="2"><rect x="671" y="73" width="42" height="76" rx="7"/><path d="M680 84h24m-24 28h24m-24 10h24m9 9h24l22-21h37l23 21h19m0 9V87h72v53m-86 0h100l-10 8h-80z"/><path d="M759 110h37m52-1h10l6-8 8 12 7-9 7 5h14" stroke="#146539"/></g>
+</svg>

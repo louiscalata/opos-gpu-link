@@ -1,26 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 188" role="img">
-<title>The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 188" role="img" aria-labelledby="title desc">
+<title id="title">System topology</title><desc id="desc">The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.</desc>
 <style>
-:root { --paper: #fffdf8; --ink: #22251f; }
-@media screen and (prefers-color-scheme: dark) {
-  :root { --paper: #161815; --ink: #ece9e0; }
+:root { --surface: #fbfaf6; --ink: #161916; }
+@media (prefers-color-scheme: dark) {
+  :root { --surface: #171917; --ink: #f2f1ec; }
 }
 @media (forced-colors: active) {
-  :root { --paper: Canvas; --ink: CanvasText; }
+  :root { --surface: Canvas; --ink: CanvasText; }
 }
+rect, path, circle { stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: round; }
+rect { fill: var(--surface); }
+path { fill: none; }
+circle { fill: var(--surface); }
+text { fill: var(--ink); font: 12.5px ui-monospace, monospace; }
 </style>
-<rect width="320" height="188" rx="6" fill="var(--paper)"/>
-<g fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round">
-<rect x="12" y="10" width="296" height="52" rx="4"/>
-<rect x="12" y="122" width="296" height="56" rx="4"/>
-<path d="M80 66v52m-5-46 5-6 5 6m-10 40 5 6 5-6M132 159h48m-42-5-6 5 6 5m36-10 6 5-6 5"/>
-</g>
-<g fill="var(--ink)" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15">
-<text x="160" y="31">Phone service and app</text>
-<text x="160" y="51">Front Page scoreboard</text>
-<text x="160" y="98">USB-C data cable</text>
-<text x="160" y="142">Computer</text>
-<text x="75" y="165">Companion</text>
-<text x="243" y="165">Model server</text>
-</g>
+<rect x="12" y="10" width="296" height="52"/>
+<rect x="12" y="122" width="296" height="56"/>
+<path d="M80 62v60m-4-53 4-5 4 5m-8 44 4 5 4-5M117 161h56m-51-4-5 4 5 4m46-8 5 4-5 4"/>
+<circle cx="80" cy="93" r="3"/>
+<text x="25" y="32">Phone service and app</text>
+<text x="25" y="51">Front Page scoreboard</text>
+<text x="111" y="100">USB-C data cable</text>
+<text x="25" y="143">Computer</text>
+<text x="25" y="166">Companion</text>
+<text x="185" y="166">Model server</text>
 </svg>

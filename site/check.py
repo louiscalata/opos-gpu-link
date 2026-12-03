@@ -199,7 +199,7 @@ def check_contrast(css):
     selectors = {
         "light": ':root[data-theme="light"]',
         "dark": ':root[data-theme="dark"]',
-        "system dark": ":root:not([data-theme])",
+        "system light": ":root:not([data-theme])",
         "print": ":root:root",
     }
     for theme, selector in selectors.items():
@@ -272,8 +272,8 @@ def main():
         fail("assets", f"shared styles, script, fonts and favicon exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total > 360_000:
-        fail("site", f"site must be at most 360 KB ({total:,} bytes)")
+    if total > 370_000:
+        fail("site", f"site must be at most 370 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))

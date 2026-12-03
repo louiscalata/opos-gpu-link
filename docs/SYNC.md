@@ -14,3 +14,23 @@ The full check reads the sibling `FINALPASS-release-body.md`. Use `--release-bod
 - After the owner enables **Settings → Security → Advanced Security → Private vulnerability reporting** and verifies the form, set `security_status.value` to `enabled` in the facts file. In the opening paragraph of `SECURITY.md` and the “Report a vulnerability” section of `site/security.html`, replace the disabled notice and public issue instructions with “Report vulnerabilities privately through GitHub security advisories.” Link “GitHub security advisories” to the repository’s advisory form. Render the studio draft again. The README and contributing guide already link to the policy.
 - Apply the studio copy and assets by hand. Check image alt text and SVG support.
 - Apply the release body and GitHub About copy by hand. Keep the historical tag and its assets intact.
+
+## GitHub copy and artwork
+
+**About** — Compare answers from a local phone model and an optional computer model over USB-C.
+
+**Website** — https://louiscalata.github.io/opos-gpu-link/
+
+**Topics** — `android`, `local-ai`, `on-device-ai`, `llama-cpp`, `usb-c`, `adb`, `edge-inference`, `old-phone-os`
+
+**Social preview** — [1280 × 640 artwork](social-preview.png).
+
+**Historical release title** — OPOS GPU Link v0.1.0-demo (historical debug prerelease)
+
+> Historical debug-signed prerelease, published 26 November 2026. Both APKs predate the current scoreboard. Use r23k for the later of the two APKs in this release, or [build the current scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html).
+>
+> Ask on Android and compare an answer from the local phone model with an answer from your computer’s GPU over USB-C. When you unplug mid-answer, the phone keeps the text already shown. The computer can continue after you reconnect if the companion and paused turn are still available.
+>
+> The companion uses Android SDK Platform-Tools and a local llama.cpp runtime. Compare the six-digit pairing codes and tap Allow on the phone. Check downloads against the release’s SHA256SUMS file. The project source is Apache-2.0 and bundled components have [their own terms](https://github.com/louiscalata/opos-gpu-link/blob/v0.1.0-demo/THIRD_PARTY.md).
+
+Keep the historical tag, prerelease flag, both APKs, computer bundles and checksums. The [next release draft](RELEASE-NOTES-NEXT.md) is separate from the historical release.

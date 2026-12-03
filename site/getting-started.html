@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark light">
   <title>Getting started | OPOS GPU Link</title>
   <meta name="description" content="Build the Android app and prepare the phone service, local models and optional computer link.">
   <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
@@ -27,9 +27,8 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead wrap">
-    <p class="edition">Getting started edition <span aria-hidden="true">·</span> Source build</p>
-    <a class="brand" href="index.html">OPOS GPU Link</a>
+  <header class="masthead"><div class="wrap mast-inner">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>OPOS GPU Link</a>
     <nav class="primary-nav" aria-label="Primary">
         <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
@@ -39,7 +38,7 @@
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
     </nav>
-  </header>
+  </div></header>
   <main class="wrap" id="main" tabindex="-1">
 <header class="intro"><p class="kicker">Source setup</p><h1>Getting started</h1><p class="lede">Build the Android app from source and prepare the local runtimes before pairing.</p></header>
 <div class="prose">
@@ -96,13 +95,15 @@ cd opos-gpu-link</code></pre>
     <p><code>--own-server</code> starts a local model server. <code>--no-extras</code> skips extra computer lanes.</p>
 <figure class="topology diagram">
 <svg viewBox="0 0 320 174" aria-hidden="true" focusable="false">
-<rect x="12" y="8" width="296" height="38" rx="4"/>
-<rect x="12" y="68" width="296" height="38" rx="4"/>
-<rect x="12" y="128" width="296" height="38" rx="4"/>
-<path d="M160 46v22m-5-6 5 6 5-6m-5 44v22m-5-6 5 6 5-6"/>
-<text x="160" y="32">Compare the six-digit code</text>
-<text x="160" y="92">Allow to save the shared key</text>
-<text x="160" y="152">Signed requests and replies</text>
+<rect x="12" y="8" width="296" height="38"/>
+<rect x="12" y="68" width="296" height="38"/>
+<rect x="12" y="128" width="296" height="38"/>
+<path d="M160 46v22m-4-6 4 5 4-5m-4 44v22m-4-6 4 5 4-5"/>
+<circle cx="160" cy="54" r="3"/>
+<circle cx="160" cy="114" r="3"/>
+<text x="25" y="32">Compare the six-digit code</text>
+<text x="25" y="92">Allow to save the shared key</text>
+<text x="25" y="152">Signed requests and replies</text>
 </svg>
 <figcaption>The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.</figcaption>
 </figure>
