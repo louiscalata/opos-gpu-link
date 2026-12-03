@@ -1,6 +1,6 @@
-# OPOS GPU Link demo runbook
+# OPOS GPU Link runbook
 
-Dec 10 setup · Galaxy Z Flip6 and Z Fold 8 on USB-C data cables to the M5 Pro MacBook. Run as the Mac user who owns the companion GUI LaunchAgent.
+Galaxy Z Flip6 and Z Fold 8 on USB-C data cables to the M5 Pro MacBook. Run as the Mac user who owns the companion GUI LaunchAgent.
 
 For the separate MLX setup, see [Two-phone setup and checks](TWO-PHONE-DEMO.md).
 
@@ -44,7 +44,7 @@ For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" -
 | Phone DND, Mac Focus | Confirm Do Not Disturb and its exceptions on each visible display. The Mac assertion file is advisory. | “I’ll clear that notification.” |
 | Clock | Confirm date, time and local zone against an independent clock. The phones are compared to the Mac. | |
 | 8765, 8767, llama-server | Check Termux and the app API, Link listener and model process. Use only lanes confirmed healthy. | “I’ll show the available lane and use the rehearsal recording for the comparison.” |
-| Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll keep this session running through the demo.” |
+| Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll keep this session running through the session.” |
 | USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. Skip the USB recovery step if the route remains unverified. | “Here’s the cable recovery from rehearsal.” |
 | Launchd, health | Check the GUI login and companion log for the running job and its model endpoint. | “I’ll demonstrate the phone lane and show the Mac lane from rehearsal.” |
 | Mac gpu, Mac g1 | Check each configured GGUF path and its companion-owned listener. Retry preflight when both listeners are healthy. | “I’ll show the completed comparison from rehearsal.” |
@@ -53,7 +53,7 @@ For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" -
 | Disk, memory, temp servers | Check free space, available memory and owners of flagged server ports. The scan covers recognizable listeners visible to the login user. Mark a verified unrelated listener with `--allow-port`. If resources stay constrained, use the rehearsal recording. | “I’ll show the rehearsal recording so you can see the full run.” |
 | Wi-Fi / Bluetooth | No radio setup is needed for the USB link. Diagnose GitHub or time reachability separately if flagged. | “The phone-to-Mac link runs over USB.” |
 
-## Demo flow
+## Live flow
 
 1. Ask “How does a GPU differ from a CPU?” on the primary phone. Follow the phone and Mac lanes through the answer.
 2. In Front Page, send a longer comparison question. Tap the page-level Stop while Bolt is still active. Stop affects all open lanes. Find Retry on the stopped Bolt row.
@@ -61,9 +61,13 @@ For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" -
 4. On the Fold 8, open Front Page and identify the question on the headline. If the Flip6 handled the earlier questions, send a short question on the Fold 8 first. Fold and unfold the Fold 8 and verify its headline still shows that question.
 5. Open Notes and the staged scratch note. Tap ⋯, choose Rewrite, then Tidy prose. Tap Discard to keep the original, or tap Accept and then Save. Reopen the note to show the saved wording.
 
+## Gemma-only fallback
+
+Have the deployment owner restore the saved Gemma-only LaunchAgent and stop Bolt. Rerun preflight without `--second-model`. If preflight warns that Gemma is key-protected, verify a fresh answer and Done from the Gemma row in Front Page. Confirm Bolt is absent and both configured phone rows can answer. Use the same live flow with Gemma as the sole computer lane.
+
 ## Rollback
 
-- Stop the demo request in the UI, return to Ask and clear the question field, then restore the original USB cable routing and fold posture.
+- Stop the request in the UI, return to Ask and clear the question field, then restore the original USB cable routing and fold posture.
 - Delete the scratch copy if you saved it, or tap Discard if the preview is still open. Restore any operator-adjusted display, Focus, or power settings after the session.
 - Switch to the rehearsal recording if any essential lane is unavailable. Keep the preflight table for follow-up.
 - If a deployment rollback is needed, hand off the previous signed APK and companion LaunchAgent backup to the deployment owner. Schedule the restore separately from preflight and retain app data and logs.

@@ -7,7 +7,7 @@ Open an issue for a reproducible bug, a setup problem, or a documentation correc
 - Read the [quick start](README.md#quick-start). If you use a coding agent, see [AGENTS.md](AGENTS.md).
 - Include the commit or build, the phone model and Android version, and the shortest steps that reproduce the problem.
 - Remove credentials, pairing codes, device identifiers, host details, local paths, and personal data from public reports and attachments. Use design mocks or redacted screenshots.
-- Report vulnerabilities privately using the [security policy](SECURITY.md).
+- See the [security policy](SECURITY.md) for vulnerability reporting.
 
 ## Tests
 

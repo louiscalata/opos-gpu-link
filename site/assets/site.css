@@ -216,7 +216,7 @@ main:focus { outline: none; }
 
 .split, .edition-grid, .gallery, .footer-nav, .paired { display: grid; gap: 16px; }
 .split, .hero { gap: 24px; }
-.hero-copy { align-self: center; }
+.hero-copy, .overview-copy { align-self: center; }
 .hero { padding-bottom: 24px; border-bottom: 1px solid var(--rule); }
 .block { margin-top: 64px; }
 .block > h2 { margin-bottom: 16px; }
@@ -231,7 +231,7 @@ main:focus { outline: none; }
 details.frame:is(:hover, :focus-within) { border-color: var(--ink); }
 
 .app-captures { display: grid; gap: 8px; margin-bottom: 8px; }
-.app-captures img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+.app-captures img { display: block; width: 100%; height: auto; border: 1px solid var(--muted); }
 .scoreboard .board { background: var(--bg); padding: 8px; }
 .board > .panel-label {
   display: flex;
@@ -245,7 +245,7 @@ details.frame:is(:hover, :focus-within) { border-color: var(--ink); }
 }
 .board-title { font-size: 1.1875rem; }
 .scoreboard .board-title { margin: 0 4px 8px; }
-.lanes, .steps, .trust ul, .dated { list-style: none; margin: 0; padding: 0; }
+.lanes, .trust ul, .dated { list-style: none; margin: 0; padding: 0; }
 .lane {
   display: flex;
   flex-wrap: wrap;
@@ -266,8 +266,6 @@ details.frame:is(:hover, :focus-within) { border-color: var(--ink); }
 .answer { border-top: 1px solid var(--rule); padding-block: 8px; }
 
 .setup-steps > li + li { margin-top: 24px; }
-.steps li { margin: 0; }
-.steps .panel-label { display: block; margin-bottom: 8px; }
 .devices article { min-width: 0; }
 .device-mark {
   width: 32px;
@@ -294,6 +292,16 @@ details.frame:is(:hover, :focus-within) { border-color: var(--ink); }
 .topology svg { width: 100%; height: auto; display: block; }
 .topology svg text { fill: currentColor; font: 1.125rem var(--sans); }
 .topology svg g { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.explain-grid { display: grid; gap: 32px; }
+.explain-grid section { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 12px; }
+.explain-grid :is(h2, p) { margin: 0; }
+.diagram svg { max-width: 25rem; margin-inline: auto; }
+.diagram svg text { font-size: 15px; text-anchor: middle; }
+.diagram svg :is(rect, path) { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.diagram svg rect { fill: var(--bg); }
+.diagram svg path { fill: none; }
+.setup-steps .diagram { margin-block: 16px; }
+
 .facts { margin: 16px 0; }
 .facts > div, .dated li { border-top: 1px solid var(--rule); padding: 8px 0; }
 strong, .facts dt { font-weight: 600; }
@@ -404,6 +412,7 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 .design-recovery .state { margin-inline-start: auto; }
 
 @media screen and (min-width: 600px) {
+  .explain-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .split, .edition-grid, .gallery, .trust, .paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .facts > div, .dated li { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr; gap: 16px; }
   .closing { grid-template-columns: 1fr auto; }
@@ -471,6 +480,9 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 }
 
 @media (forced-colors: active) {
+  .topology svg { color: CanvasText; }
+  .diagram svg :is(rect, path) { stroke: CanvasText; }
+  .design-palette dt::before { content: none; }
   .action { border-color: ButtonText; }
   :focus-visible { outline-color: Highlight; }
 }

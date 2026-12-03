@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 238" role="img">
+<title>Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.</title>
+<style>
+:root { --paper: #fffdf8; --ink: #22251f; }
+@media screen and (prefers-color-scheme: dark) {
+  :root { --paper: #161815; --ink: #ece9e0; }
+}
+@media (forced-colors: active) {
+  :root { --paper: Canvas; --ink: CanvasText; }
+}
+</style>
+<rect width="320" height="238" rx="6" fill="var(--paper)"/>
+<g fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round">
+<rect x="85" y="8" width="150" height="34" rx="4"/>
+<rect x="10" y="72" width="140" height="44" rx="4"/>
+<rect x="170" y="72" width="140" height="44" rx="4"/>
+<rect x="49" y="152" width="222" height="34" rx="4"/>
+<path d="M160 42v14H80v16m-5-6 5 6 5-6m75-10h80v16m-5-6 5 6 5-6M80 116v36m-5-6 5 6 5-6m155-30v36m-5-6 5 6 5-6"/>
+</g>
+<g fill="var(--ink)" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15">
+<text x="160" y="30">Ask one question</text>
+<text x="80" y="90">Phone models</text>
+<text x="80" y="108">One at a time</text>
+<text x="240" y="90">Computer models</text>
+<text x="240" y="108">If connected</text>
+<text x="160" y="174">Stream to scoreboard rows</text>
+<text x="160" y="208">Unplug → computer row pauses</text>
+<text x="160" y="227">Replug → may continue</text>
+</g>
+</svg>

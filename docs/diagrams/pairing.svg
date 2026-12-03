@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 174" role="img">
+<title>The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.</title>
+<style>
+:root { --paper: #fffdf8; --ink: #22251f; }
+@media screen and (prefers-color-scheme: dark) {
+  :root { --paper: #161815; --ink: #ece9e0; }
+}
+@media (forced-colors: active) {
+  :root { --paper: Canvas; --ink: CanvasText; }
+}
+</style>
+<rect width="320" height="174" rx="6" fill="var(--paper)"/>
+<g fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round">
+<rect x="12" y="8" width="296" height="38" rx="4"/>
+<rect x="12" y="68" width="296" height="38" rx="4"/>
+<rect x="12" y="128" width="296" height="38" rx="4"/>
+<path d="M160 46v22m-5-6 5 6 5-6m-5 44v22m-5-6 5 6 5-6"/>
+</g>
+<g fill="var(--ink)" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15">
+<text x="160" y="32">Compare the six-digit code</text>
+<text x="160" y="92">Allow to save the shared key</text>
+<text x="160" y="152">Signed requests and replies</text>
+</g>
+</svg>

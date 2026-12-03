@@ -41,7 +41,7 @@
     </nav>
   </header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro"><p class="kicker">Devices and evidence</p><h1>Compatibility and verification</h1><p class="lede">Device coverage for the phone and computer configuration described in these docs.</p></header>
+<header class="intro"><p class="kicker">Devices and evidence</p><h1>Compatibility and verification</h1></header>
 <div class="prose">
 <section>
   <h2>Published prerelease checks</h2>
@@ -49,12 +49,13 @@
 </section>
 <section>
   <h2>Later physical rehearsals</h2>
-  <p>The demo runs Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt, first through MLX and later through llama.cpp.</p>
+  <p>The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both used launchd. Both phones used NVIDIA AceInstruct 1.5B as lead and Nemotron Mini 4B as the only pool model.</p>
   <dl class="facts">
-    <div><dt>Galaxy Z Flip6</dt><dd>On build d2efd27, the main screen passed all 10 scripted steps twice. The cover was checked by hand only: the app ran with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer.</dd></div>
-    <div><dt>Galaxy Z Fold 8</dt><dd>The inner and outer screens each passed all 10 scripted steps on build d2efd27.</dd></div>
+    <div><dt>Galaxy Z Flip6</dt><dd>On build 1596fbf, the main screen passed 10/10. On 469f4b8 it improved from 9/10 to 10/10. The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer.</dd></div>
+    <div><dt>Galaxy Z Fold 8</dt><dd>The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf.</dd></div>
     <div><dt>Other combinations</dt><dd>Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. Other phone models and computer configurations have not been verified for this build.</dd></div>
   </dl>
+  <p>On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth. Preflight returned READY.</p>
   <p>Per-commit test logs for these runs are unavailable here. The source checkout contains the test procedures.</p>
   <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/HANDS-ON-RUNSHEET.md">Physical test procedure</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/docs/TWO-PHONE-DEMO.md">Two-phone procedure</a></p>
 </section>
@@ -65,7 +66,6 @@
 <section>
   <h2>Host tests</h2>
   <p>CI runs the companion suite on Linux and targeted launcher and answer-quality tests on Windows.</p>
-  <p>The repository documents Android host tests, companion tests and phone-service tests. Use the contribution guide for the test commands and their requirements.</p>
   <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/CONTRIBUTING.md">Host test instructions</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/.github/workflows/ci.yml">CI suite configuration</a></p>
 </section>
 <section>
