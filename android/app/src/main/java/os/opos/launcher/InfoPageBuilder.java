@@ -82,8 +82,7 @@ final class InfoPageBuilder {
                 if (row.readerFont != null) {
                     InfoDisplayLayoutRow.RadioRow option = InfoDisplayLayoutRow.radioRow(
                             context, row.label, ink, paper, rule, typography.bodySp(), 56);
-                    option.setId(row.readerFont == UiSettings.ReaderFont.OPEN_DYSLEXIC
-                            ? R.id.reader_open_dyslexic : R.id.reader_atkinson);
+                    option.setId(row.readerFont.viewId);
                     InfoDisplayLayoutRow.select(option, row.checked);
                     typography.body(option, typography.bodySp());
                     option.setOnClickListener(view -> readerListener.selectFont(row.readerFont));

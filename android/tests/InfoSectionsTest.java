@@ -48,9 +48,11 @@ final class InfoSectionsTest {
                 values.put(key, value);
             }
         });
+        String monoLabel = TestStrings.string("reader_font_mono");
         java.util.function.IntFunction<String> fontLabel = id -> {
             if (id == R.string.reader_font_open_dyslexic) return "OpenDyslexic";
             if (id == R.string.reader_font_atkinson) return "Atkinson Hyperlegible";
+            if (id == R.string.reader_font_mono) return monoLabel;
             return "Font description";
         };
         String mode = TestStrings.string("reader_mode");
@@ -65,13 +67,15 @@ final class InfoSectionsTest {
         check(!controls.get(0).checked);
         settings.setReaderMode(true);
         controls = InfoSections.readerRows(settings, mode, detail, fontLabel);
-        equal(3, controls.size());
-        equal(6, sections(controls).get(2).rows.size());
+        equal(4, controls.size());
+        equal(7, sections(controls).get(2).rows.size());
         check(controls.get(0).checked);
         equal("OpenDyslexic", controls.get(1).label);
         check(controls.get(1).checked);
         equal("Atkinson Hyperlegible", controls.get(2).label);
         check(!controls.get(2).checked);
+        equal("Mono", controls.get(3).label);
+        check(!controls.get(3).checked);
         settings.setReaderFont(UiSettings.ReaderFont.ATKINSON);
         controls = InfoSections.readerRows(settings, mode, detail, fontLabel);
         check(!controls.get(1).checked);
@@ -101,6 +105,17 @@ final class InfoSectionsTest {
         equal(56, openDyslexic.getMinHeight());
         check(openDyslexic.performClick());
         equal(UiSettings.ReaderFont.OPEN_DYSLEXIC, settings.readerFont());
+        android.widget.RadioButton mono = (android.widget.RadioButton)
+                scrollContent.findViewById(R.id.reader_mono);
+        equal("Mono", mono.getText());
+        check(!mono.isChecked());
+        equal(56, mono.getMinHeight());
+        check(mono.performClick());
+        equal(UiSettings.ReaderFont.MONO, settings.readerFont());
+        controls = InfoSections.readerRows(settings, mode, detail, fontLabel);
+        check(!controls.get(1).checked);
+        check(!controls.get(2).checked);
+        check(controls.get(3).checked);
         android.widget.Switch toggle = (android.widget.Switch) scrollContent.findViewById(R.id.reader_mode_toggle);
         equal(56, toggle.getMinHeight());
         InfoPageBuilder.tintSwitch(toggle, 7, 9);
