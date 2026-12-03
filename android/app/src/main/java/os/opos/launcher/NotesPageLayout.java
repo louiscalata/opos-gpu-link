@@ -19,6 +19,14 @@ final class NotesPageLayout {
         return latestOnly(panel) && imeVisible;
     }
 
+    static int actionWidth(float labelWidth, int horizontalPadding, int minTouchWidth) {
+        return Math.max(minTouchWidth, (int) Math.ceil(labelWidth) + horizontalPadding);
+    }
+
+    static boolean stackActions(int availableWidth, int requiredWidth) {
+        return availableWidth < requiredWidth;
+    }
+
     static int overlayBottom(int safeBottom, int imeBottom) {
         return Math.max(safeBottom, imeBottom);
     }

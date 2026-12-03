@@ -89,7 +89,42 @@ public final class ReaderTextStyleTest {
         equal(statusLines, status.getMaxLines());
         equal(TextView.AUTO_SIZE_TEXT_TYPE_NONE, title.getAutoSizeTextType());
         equal(originalTitleFace, title.getTypeface());
+        checkNotesFaces(context, typography, settings, style);
         System.out.println("ReaderTextStyleTest: OK");
+    }
+
+    private static void checkNotesFaces(Context context, Typography typography,
+                                        UiSettings settings, ReaderTextStyle style) {
+        for (boolean cover : new boolean[]{false, true}) {
+            typography.useCover(cover);
+            LinearLayout notes = new LinearLayout(context);
+            TextView listTitle = new TextView(context);
+            typography.headline(listTitle, typography.headingSp());
+            TextView listPreview = new TextView(context);
+            typography.body(listPreview, typography.bodySp());
+            TextView editorTitle = new TextView(context);
+            typography.headline(editorTitle, typography.headingSp());
+            TextView editorBody = new TextView(context);
+            typography.body(editorBody, typography.bodySp());
+            for (TextView view : new TextView[]{listTitle, listPreview, editorTitle, editorBody}) {
+                notes.addView(view);
+            }
+            for (UiSettings.ReaderFont font : UiSettings.ReaderFont.values()) {
+                settings.setReaderFont(font);
+                typography.useReader(settings);
+                style.apply(notes);
+                Typeface bold = typography.face(TypeConfig.header().face);
+                Typeface regular = typography.face(TypeConfig.body().face);
+                equal(bold, listTitle.getTypeface());
+                equal(bold, editorTitle.getTypeface());
+                equal(regular, listPreview.getTypeface());
+                equal(regular, editorBody.getTypeface());
+                if (font == UiSettings.ReaderFont.MONO) {
+                    equal(context.getResources().getFont(R.font.liberation_mono_bold), bold);
+                    equal(context.getResources().getFont(R.font.liberation_mono_regular), regular);
+                }
+            }
+        }
     }
 
     private static void equal(Object expected, Object actual) {

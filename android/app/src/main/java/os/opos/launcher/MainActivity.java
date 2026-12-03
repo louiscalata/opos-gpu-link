@@ -2781,6 +2781,7 @@ public final class MainActivity extends Activity {
             }
             notebookHeaderRow.setVisibility(View.GONE);
             notebookToolbarRow.setVisibility(View.GONE);
+            if (typography.readerEnabled()) readerTextStyle.apply(notesPageRoot);
             addNotebookButton.setVisibility(View.GONE);
             rewriteButton.setVisibility(View.GONE);
         }
@@ -3635,18 +3636,38 @@ public final class MainActivity extends Activity {
         bodyParams.topMargin = dp(Space.XS);
         noteEditorForm.addView(notes, bodyParams);
 
-        LinearLayout actions = new LinearLayout(this);
+        LinearLayout actions = new LinearLayout(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int requiredWidth = 0;
+                for (int i = 0; i < getChildCount(); i++) {
+                    Button button = (Button) getChildAt(i);
+                    LayoutParams params = (LayoutParams) button.getLayoutParams();
+                    float labelWidth = android.text.Layout.getDesiredWidth(
+                            button.getText(), button.getPaint());
+                    params.width = NotesPageLayout.actionWidth(labelWidth,
+                            button.getCompoundPaddingLeft() + button.getCompoundPaddingRight(),
+                            dp(48));
+                    params.weight = coverMode && i == 0 ? 0f : 1f;
+                    requiredWidth += params.width;
+                }
+                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
+                        && NotesPageLayout.stackActions(MeasureSpec.getSize(widthSpec), requiredWidth);
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                if (stack) {
+                    for (int i = 0; i < getChildCount(); i++) {
+                        LayoutParams params = (LayoutParams) getChildAt(i).getLayoutParams();
+                        params.width = LayoutParams.MATCH_PARENT;
+                        params.weight = 0f;
+                    }
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         Button cancel = outlineButton(getString(coverMode
                 ? R.string.notes_discard_icon : R.string.rewrite_discard));
-        LinearLayout.LayoutParams cancelParams = weightedTouchParams();
-        if (coverMode) {
-            cancel.setContentDescription(getString(R.string.rewrite_discard));
-            cancelParams.width = dp(48);
-            cancelParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
-            cancelParams.weight = 0f;
-        }
+        if (coverMode) cancel.setContentDescription(getString(R.string.rewrite_discard));
         cancel.setOnClickListener(view -> leaveNoteEditor());
-        actions.addView(cancel, cancelParams);
+        actions.addView(cancel, weightedTouchParams());
         Button rewrite = outlineButton(getString(R.string.notes_menu_rewrite));
         rewrite.setEnabled(!body.trim().isEmpty());
         rewrite.setOnClickListener(view -> showRewriteChoices());
@@ -3659,13 +3680,12 @@ public final class MainActivity extends Activity {
         actions.addView(save, weightedTouchParams());
         for (int i = 0; i < actions.getChildCount(); i++) {
             Button button = (Button) actions.getChildAt(i);
-            button.setMinWidth(coverMode ? dp(48) : 0);
-            button.setMinimumWidth(coverMode ? dp(48) : 0);
-            if (coverMode) {
-                button.setSingleLine(false);
-                button.setMaxLines(2);
-            }
-            button.setPadding(dp(Space.XS), 0, dp(Space.XS), 0);
+            button.setSingleLine(true);
+            button.setEllipsize(TextUtils.TruncateAt.END);
+            button.setMinWidth(dp(48));
+            button.setMinimumWidth(dp(48));
+            int padding = coverMode && i == 0 ? 0 : dp(Space.XS);
+            button.setPadding(padding, 0, padding, 0);
         }
         noteEditorForm.addView(actions, touchParams());
         if (coverMode) {
@@ -3680,6 +3700,7 @@ public final class MainActivity extends Activity {
             });
         }
         notesDetail.addView(noteEditorForm, new LinearLayout.LayoutParams(-1, 0, 1f));
+        if (typography.readerEnabled()) readerTextStyle.apply(noteEditorForm);
         setNoteEditorVisible(true);
         noteEditorForm.requestFocus();
         if (!NotesPageLayout.split(panel)) notesNotebookScroll.scrollTo(0, 0);
