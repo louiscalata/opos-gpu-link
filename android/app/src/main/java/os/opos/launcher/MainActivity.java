@@ -3382,12 +3382,15 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(rows);
         content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        AlertDialog dialog = showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                 .setTitle(R.string.notes_directory_title)
                 .setView(content)
-                .setNeutralButton(R.string.notes_new_notebook, (ignored, which) -> createNotebook())
-                .setPositiveButton(R.string.notes_manage_notebook, (ignored, which) -> manageNotebook())
-                .setNegativeButton(R.string.cancel, null));
+                .setNegativeButton(R.string.cancel, null);
+        if (!coverMode) {
+            builder.setNeutralButton(R.string.notes_new_notebook, (ignored, which) -> createNotebook())
+                    .setPositiveButton(R.string.notes_manage_notebook, (ignored, which) -> manageNotebook());
+        }
+        AlertDialog dialog = showAlert(builder);
         Runnable filter = () -> {
             rows.removeAllViews();
             String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
@@ -3410,6 +3413,20 @@ public final class MainActivity extends Activity {
                 hasResults = true;
             }
             if (!hasResults) rows.addView(bodyText(getString(R.string.notes_no_matching_notebooks)));
+            if (coverMode) {
+                Button add = outlineButton(getString(R.string.notes_new_notebook));
+                add.setOnClickListener(view -> {
+                    dialog.dismiss();
+                    createNotebook();
+                });
+                rows.addView(add, touchParams());
+                Button manage = outlineButton(getString(R.string.notes_manage_notebook));
+                manage.setOnClickListener(view -> {
+                    dialog.dismiss();
+                    manageNotebook();
+                });
+                rows.addView(manage, touchParams());
+            }
             scroll.scrollTo(0, 0);
         };
         search.addTextChangedListener(new TextWatcher() {
@@ -3621,10 +3638,17 @@ public final class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         Button cancel = outlineButton(getString(coverMode
                 ? R.string.notes_discard_icon : R.string.rewrite_discard));
-        if (coverMode) cancel.setContentDescription(getString(R.string.rewrite_discard));
+        LinearLayout.LayoutParams cancelParams = weightedTouchParams();
+        if (coverMode) {
+            cancel.setContentDescription(getString(R.string.rewrite_discard));
+            cancel.setTypeface(Typeface.DEFAULT);
+            cancel.setTextSize(24);
+            cancelParams.width = dp(48);
+            cancelParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            cancelParams.weight = 0f;
+        }
         cancel.setOnClickListener(view -> leaveNoteEditor());
-        actions.addView(cancel, coverMode
-                ? new LinearLayout.LayoutParams(dp(48), -1) : weightedTouchParams());
+        actions.addView(cancel, cancelParams);
         Button rewrite = outlineButton(getString(R.string.notes_menu_rewrite));
         rewrite.setEnabled(!body.trim().isEmpty());
         rewrite.setOnClickListener(view -> showRewriteChoices());
@@ -11523,7 +11547,7 @@ public final class MainActivity extends Activity {
             detach(noteEditorForm);
             noteEditorForm = null;
             coverEditorActions = null;
-            notes.setHint(null);
+            if (coverMode) notes.setHint(R.string.notes_empty_hint);
             if (notesPageHeader != null) notesPageHeader.setVisibility(View.VISIBLE);
             noteEditorError = null;
             noteTitleInput = null;
