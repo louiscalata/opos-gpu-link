@@ -30,8 +30,7 @@ jobs:
         run: |
           mkdir -p public/assets/fonts
           cp site/.nojekyll site/*.html site/robots.txt site/sitemap.xml public/
-          cp site/assets/site.css site/assets/site.js site/assets/favicon.svg \
-            site/assets/favicon.ico site/assets/apple-touch-icon.png site/assets/gpu-link-share.png public/assets/
+          cp site/assets/*.* public/assets/
           cp site/assets/fonts/*.woff2 site/assets/fonts/*-OFL.txt public/assets/fonts/
       - name: Upload Pages artifact
         if: github.ref == 'refs/heads/main'
