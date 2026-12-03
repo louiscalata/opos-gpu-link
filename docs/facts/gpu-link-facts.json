@@ -16,7 +16,7 @@
     "source": "README.md:3",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
-      "site/index.html": "<p class=\"lede\">{value}</p>",
+      "site/index.html": "<meta name=\"description\" content=\"{value}\">",
       "README.md": "{value}"
     }
   },

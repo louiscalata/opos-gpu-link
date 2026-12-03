@@ -29,13 +29,11 @@
   <header class="masthead"><div class="wrap mast-inner">
     <a class="brand" href="index.html"><img src="assets/wordmark.svg" width="228" height="32" alt="OPOS GPU Link"></a>
     <nav class="primary-nav" id="site-nav" aria-label="Primary">
-        <a href="index.html">Front Page</a>
+        <a href="index.html">Home</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
-        <a href="design.html">Design</a>
         <a href="compatibility.html" aria-current="page">Compatibility</a>
-        <a href="security.html">Security</a>
-        <a href="faq.html">FAQ</a>
+        <a href="design.html">Design</a>
     </nav>
       <div class="settings mast-settings" hidden>
         <button class="action" type="button" data-theme-control hidden>Theme: System</button>
@@ -65,21 +63,23 @@
   <div class="guide-body prose">
 <section>
   <h2 id="results">Physical rehearsals and soak results</h2>
+  <p>On build 1596fbf, Galaxy Z Flip6 main and Galaxy Z Fold 8 inner each passed all ten rehearsal steps. Fold 8 outer passed all ten on 469f4b8. The Flip6 cover received a hand check on d2efd27.</p>
   <p class="results-hint" id="results-hint">Scroll the table sideways on narrow screens for the build, date and interrupted attempts.</p>
   <div class="results-scroll" role="region" aria-label="Device results" aria-describedby="results-hint" tabindex="0"><table>
+    <caption class="sr-only">Physical checks by phone, screen, and build</caption>
     <thead><tr><th scope="col">Device</th><th scope="col">Screen</th><th scope="col">Result</th><th scope="col">Commit</th><th scope="col">Date</th><th scope="col">Interrupted or failed attempts</th></tr></thead>
     <tbody>
-      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>First attempt stopped at step 02 with a prior answer still active.</td></tr>
-      <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
-      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified">15/15 soak asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>First run stopped at 11/15 with ask 12 stuck in the composer.</td></tr>
-      <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified">15/15 soak asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
-      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified">10/10 rehearsal steps on retry</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>First run passed 9/10.</td></tr>
-      <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified">10/10 rehearsal steps twice</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
-      <tr><th scope="row">Galaxy Z Fold 8</th><td>Outer</td><td><span class="verified">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>First attempt stopped at step 02 with a prior answer still active.</td></tr>
+      <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">15/15 soak asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>First run stopped at 11/15 with ask 12 stuck in the composer.</td></tr>
+      <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">15/15 soak asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 rehearsal steps on retry</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>First run passed 9/10.</td></tr>
+      <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">10/10 rehearsal steps twice</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
+      <tr><th scope="row">Galaxy Z Fold 8</th><td>Outer</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
       <tr><th scope="row">Galaxy Z Flip6</th><td>Cover</td><td><span class="hand-checked">USB-C connected, Gemma completed, no crashes in buffer</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/d2efd27"><code>d2efd27</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
     </tbody>
   </table></div>
-  <p>The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both used launchd. Both phones used NVIDIA AceInstruct 1.5B as lead and Nemotron Mini 4B as the only pool model.</p>
+  <p>The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. The separate OPOS host app on both phones used NVIDIA AceInstruct 1.5B as lead and Nemotron Mini 4B as the only pool model. The public phone service runs one phone model.</p>
   <p>10/10 means all ten scripted rehearsal steps passed. A soak counts completed asks.</p>
   <p>The rehearsal checks app launch, USB-C connection, Ask submission, completed computer rows, the active phone row, Stop and answer reading, the Info screen, layout switching, 1.5× text scaling, and cleanup.</p>
   <p>The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. Fold outer was not re-verified on 1596fbf.</p>
@@ -88,7 +88,7 @@
     <p>Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified.</p>
   </aside>
   <p>On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth. Preflight returned READY.</p>
-  <p><code>1596fbf</code> identifies the final tested APK. <code>469f4b8</code> identifies the earlier rehearsal APK. <code>d2efd27</code> and <code>9c2d6dd</code> identify the light and dark screenshot builds. The <a href="https://github.com/louiscalata/opos-gpu-link/commits/main/">main branch</a> can advance independently of these records.</p>
+  <p><code>1596fbf</code> identifies the final tested APK. <code>469f4b8</code> identifies another rehearsal APK. <code>d2efd27</code> and <code>9c2d6dd</code> identify the light and dark screenshot builds. The <a href="https://github.com/louiscalata/opos-gpu-link/commits/main/">main branch</a> can advance independently of these records.</p>
   <p>Per-commit test logs for these runs are unavailable here. The source checkout contains the test procedures.</p>
   <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/1596fbf/HANDS-ON-RUNSHEET.md">Physical test procedure</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/docs/TWO-PHONE-DEMO.md">Two-phone procedure</a></p>
 </section>
@@ -117,7 +117,7 @@
   <footer class="footer wrap">
     <nav class="footer-nav" aria-label="Site directory">
       <div><p class="panel-label">Start here</p>
-        <a href="index.html">Front Page</a>
+        <a href="index.html">Home</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
         <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
@@ -135,9 +135,6 @@
         <a href="credits.html">Credits</a>
       </div>
     </nav>
-    <div class="footer-settings">
-      <p class="panel-label">OPOS GPU Link · Source documentation</p>
-    </div>
   </footer>
 </body>
 </html>
