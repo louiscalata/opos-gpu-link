@@ -783,6 +783,12 @@ public final class MainActivity extends Activity {
             if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) askModels();
             return true;
         });
+        if (state != null && state.containsKey("expanded_pane")) {
+            pendingExpandedReader = new ExpandedReaderPosition(state.getString("expanded_pane"),
+                    state.getString("expanded_answer_id"), state.getInt("expanded_scroll_y"),
+                    state.getBoolean("expanded_user_scrolled"), state.getBoolean("expanded_following"),
+                    state.getBoolean("expanded_bus_inspector"));
+        }
         if (carried != null && carried.snapshot() != null) {
             foldRestored = true;
             cableConnected = LinkWatcherService.cableConnected(this);
@@ -1912,6 +1918,7 @@ public final class MainActivity extends Activity {
     }
 
     private Button busInspectorRetry;
+    private ExpandedReaderPosition pendingExpandedReader;
 
     private void setupBusSpine(View ledger) {
         busSpine = new BusSpineLayout(this, coverMode, stop -> {
@@ -3969,6 +3976,33 @@ public final class MainActivity extends Activity {
         syncWorkingAnimation();
     }
 
+    private void restoreExpandedReader() {
+        ExpandedReaderPosition saved = pendingExpandedReader;
+        pendingExpandedReader = null;
+        if (saved == null || articleDialog != null || pairingPending) return;
+        PaneViews article = paneViews.get(saved.pane());
+        JSONObject answer = answerOf(snapshot, saved.pane());
+        if (article == null || !saved.matches(article.renderedAnswerId)
+                || answer == null || !saved.matches(answer.optString("id"))) return;
+        expandArticle(saved.pane(), saved.busInspector());
+        expandedUserScrolled = saved.userScrolled();
+        if (!saved.following()) expandedFollow.userMoved(1, 0, 1);
+        ScrollView scroll = expandedScroll;
+        TextView text = expandedAnswer;
+        scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (expandedScroll == scroll && saved.matches(article.renderedAnswerId)) {
+                    boolean streaming = progressing(answerOf(snapshot, saved.pane()));
+                    expandedProgrammaticScroll = true;
+                    scroll.scrollTo(0, snappedScrollY(scroll, text, saved.wantedScrollY(streaming)));
+                    expandedProgrammaticScroll = false;
+                }
+                return true;
+            }
+        });
+    }
+
     private void updateExpanded(PaneViews article) {
         if (!article.pane.equals(expandedPane) || expandedAnswer == null) return;
         expandedSaveToNotes.setVisibility(canSaveAnswer(article) ? View.VISIBLE : View.GONE);
@@ -4236,6 +4270,23 @@ public final class MainActivity extends Activity {
         state.putLong("draft_send_token", draftSendToken);
         state.putBoolean("compose_focus", composeFocus.editing());
         state.putString("not_sent", sendState.notSentDraft());
+        ExpandedReaderPosition reader = pendingExpandedReader;
+        if (articleDialog != null && articleDialog.isShowing() && expandedScroll != null) {
+            PaneViews article = paneViews.get(expandedPane);
+            if (article != null) {
+                reader = new ExpandedReaderPosition(expandedPane, article.renderedAnswerId,
+                        expandedScroll.getScrollY(), expandedUserScrolled,
+                        expandedFollow != null && expandedFollow.following(), busInspectorRetry != null);
+            }
+        }
+        if (reader != null) {
+            state.putString("expanded_pane", reader.pane());
+            state.putString("expanded_answer_id", reader.answerId());
+            state.putInt("expanded_scroll_y", reader.scrollY());
+            state.putBoolean("expanded_user_scrolled", reader.userScrolled());
+            state.putBoolean("expanded_following", reader.following());
+            state.putBoolean("expanded_bus_inspector", reader.busInspector());
+        }
         if (notesPageEditor && noteTitleInput != null) {
             state.putString("note_draft_notebook", activeNotebookId);
             state.putString("note_draft_id", activeNoteId);
@@ -4575,6 +4626,7 @@ public final class MainActivity extends Activity {
         if (pendingAsk == null && !SEND_LANE.busy()) askRecovery.syncUnknownMarker(
                 getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         if (data.optBoolean("locked")) {
+            pendingExpandedReader = null;
             snapshot = null;
             updateNoSelectionCard();
             stopWaitingForId = false;
@@ -4702,6 +4754,7 @@ public final class MainActivity extends Activity {
         renderAnswers(!newCoverQuestion);
         updateModelSelectionRows();
         updateLaneRetry(data);
+        restoreExpandedReader();
         if (continuity == null && (revealQuestion || newCoverQuestion)) revealCoverQuestion();
         archiveCompletedQuestion();
         restoreFailedDraftIfUntouched();
