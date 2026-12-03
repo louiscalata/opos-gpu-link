@@ -18,7 +18,6 @@
   <meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
   <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -30,7 +29,7 @@
   <header class="masthead"><div class="wrap mast-inner">
     <a class="brand" href="index.html"><img src="assets/wordmark.svg" width="228" height="32" alt="OPOS GPU Link"></a>
     <nav class="primary-nav" id="site-nav" aria-label="Primary">
-        <a href="index.html">Home</a>
+        <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
         <a href="design.html">Design</a>
@@ -54,7 +53,7 @@
 <details class="frame"><summary><h2>Do I need a computer?</h2></summary><div class="detail-body"><p>No. You can ask a phone model on its own. Pair a computer over USB-C to add an answer from the computer’s GPU model.</p></div></details>
 <details class="frame"><summary><h2>What happens if I unplug?</h2></summary><div class="detail-body"><p>The computer lane pauses after the link times out. The phone keeps the text already shown, and phone lanes can continue. Reconnect while the companion and paused turn are still available. The computer can generate a continuation from that text.</p></div></details>
 <details class="frame"><summary><h2>Can I prepare for offline use?</h2></summary><div class="detail-body"><p>GPU Link is offline-capable by design with local runtimes and model files already installed. The Android app bundles its fonts. Obtain setup dependencies before disconnecting. Airplane-mode operation has no published verification.</p></div></details>
-<details class="frame"><summary><h2>Which build can I get?</h2></summary><div class="detail-body"><p>Build a debug APK from source. The only tagged release, <code>v0.1.0-demo</code>, is an older debug-signed prerelease that predates the behavior described here. See the <a href="changelog.html">changelog</a>. See the <a href="getting-started.html">source build guide</a> for requirements.</p></div></details>
+<details class="frame"><summary><h2>Which build can I get?</h2></summary><div class="detail-body"><p>Build a debug APK from source. The only tagged release, <code>v0.1.0-demo</code>, is an older debug-signed prerelease that predates the behavior described here. See the <a href="changelog.html">release history</a> and <a href="getting-started.html">source build requirements</a>.</p></div></details>
 <details class="frame" id="notebook"><summary><h2>Where are notes stored?</h2></summary><div class="detail-body"><p>The Android app saves notebooks and notes in its private preferences on the phone. Rewrite also runs on the phone, even when a computer is paired.</p></div></details>
 <details class="frame"><summary><h2>What does Rewrite send, and where?</h2></summary><div class="detail-body"><p>Rewrite sends the open note’s body and instructions for the chosen rewrite to the model server on the phone’s loopback interface. For long notes, the app may send chunks and pass intermediate drafts back to the same server to shorten them further. Rewrite uses its own request outside the Ask flow.</p></div></details>
 <details class="frame"><summary><h2>What happened to my earlier Notes text?</h2></summary><div class="detail-body"><p>On first launch after upgrading, the app copies the earlier single text block as one note in the default Notebook. It removes the old entry after verifying that the exact text was saved. If the copy fails, the old entry stays on the phone.</p></div></details>
@@ -67,7 +66,7 @@
   <footer class="footer wrap">
     <nav class="footer-nav" aria-label="Site directory">
       <div><p class="panel-label">Start here</p>
-        <a href="index.html">Home</a>
+        <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
         <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>

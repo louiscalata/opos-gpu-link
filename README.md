@@ -11,7 +11,7 @@ Compare answers from a local phone model and an optional computer model over USB
 
 ![The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.](docs/diagrams/system.svg)
 
-The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.
+The Android app shows each answer in its own row.
 
 ## Status
 
@@ -62,7 +62,7 @@ The two-lane rehearsal used these rows. The public phone service supports one lo
 - Galaxy Z Flip6 or Galaxy Z Fold 8 for the setup described here. The APK requires Android 10 or later.
 - For the optional computer link, use a USB-C data cable, Android SDK Platform-Tools (`adb`) and Python 3.10 or later. The [companion launchers](companion/SETUP.md#start-the-companion) connect to a compatible local model server on macOS, Windows and Linux.
 - The MLX setup below requires Apple silicon, a native arm64 Python environment with MLX LM, and a local Nemotron 3.5 Bolt MLX model directory. See [MLX setup](companion/SETUP.md#mlx-on-apple-silicon).
-- A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) uses Termux with Python 3.11 or later and can serve one local phone model when connected to a local model server. The full phone lineup requires the full OPOS phone setup and its model files.
+- A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) uses Termux with Python 3.11 or later and can serve one local phone model when connected to a local model server. The full phone lineup requires the separate OPOS host app and local model files.
 - JDK 17, Android SDK platform and build tools, and a debug keystore to [build the APK](CONTRIBUTING.md#build-the-apk).
 
 ## Quick start

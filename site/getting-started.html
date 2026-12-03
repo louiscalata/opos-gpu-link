@@ -18,7 +18,6 @@
   <meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
   <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -30,7 +29,7 @@
   <header class="masthead"><div class="wrap mast-inner">
     <a class="brand" href="index.html"><img src="assets/wordmark.svg" width="228" height="32" alt="OPOS GPU Link"></a>
     <nav class="primary-nav" id="site-nav" aria-label="Primary">
-        <a href="index.html">Home</a>
+        <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html" aria-current="page">Getting started</a>
         <a href="design.html">Design</a>
@@ -50,14 +49,30 @@
   </div></header>
   <main class="wrap" id="main" tabindex="-1">
 <header class="intro"><p class="kicker">Source setup</p><h1>Getting started</h1><p class="lede">Build the Android app from source and prepare the local runtimes before pairing.</p></header>
-<div class="prose">
+<div class="guide">
+  <details class="contents">
+    <summary>On this page</summary>
+    <nav aria-label="On this page">
+      <ul>
+      <li><a href="#requirements">Requirements</a></li>
+      <li><a href="#source">Get the source</a></li>
+      <li><a href="#phone">Set up the phone</a></li>
+      <li><a href="#computer">Add a computer model</a></li>
+      <li><a href="#mlx">Earlier MLX setup</a></li>
+      <li><a href="#notes">Try Notes</a></li>
+      <li><a href="#reboot">Start after reboot</a></li>
+      </ul>
+    </nav>
+  </details>
+  <div class="guide-body prose">
 <section class="board">
   <h2>What a source build includes</h2>
-  <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and OPOS, the separate app that queues several phone models, maintained outside this repository.</p>
+  <p>A debug APK built from current source includes the scoreboard.</p>
+  <p>The stand-alone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which queues models and is maintained outside this repository.</p>
   <p>The only tagged release, <code>v0.1.0-demo</code>, is an older debug-signed prerelease that predates the behavior described here. Use a build from current source for the steps below.</p>
 </section>
 <section>
-  <h2>What you need</h2>
+  <h2 id="requirements">What you need</h2>
   <dl class="facts">
     <div><dt>Phone</dt><dd>Android 10 or later. <a href="compatibility.html">See tested devices</a>.</dd></div>
     <div><dt>Android build tools</dt><dd>JDK 17, Android SDK platform <code>android-37.0</code>, build-tools <code>37.0.0</code> and a debug keystore.</dd></div>
@@ -66,13 +81,13 @@
   </dl>
 </section>
 <section>
-  <h2>Get the source</h2>
+  <h2 id="source">Get the source</h2>
   <p>Clone the public repository on your build computer and enter the checkout.</p>
 <pre><code>git clone https://github.com/louiscalata/opos-gpu-link.git
 cd opos-gpu-link</code></pre>
 </section>
 <section>
-  <h2>Set up the phone</h2>
+  <h2 id="phone">Set up the phone</h2>
   <ol class="setup-steps">
     <li><strong>Build and install the Android app.</strong> On your build computer, set <code>JAVA_HOME</code> and <code>ANDROID_SDK_ROOT</code>, then run this from the checkout root.
 <pre><code>android/scripts/build-debug-apk.sh</code></pre>
@@ -113,27 +128,28 @@ cd opos-gpu-link</code></pre>
   </ol>
 </section>
 <section>
-  <h2>Earlier Nemotron setup with MLX</h2>
+  <h2 id="mlx">Earlier Nemotron setup with MLX</h2>
   <p>On Apple silicon, set <code>MLX_PYTHON</code> to a native Python executable with <code>mlx-lm</code> installed and <code>MLX_MODEL</code> to the local Bolt MLX model directory. Follow the same USB and pairing steps with this launcher command.</p>
 <pre><code>python3 companion/gpu_link_autosetup.py \
   --backend mlx --mlx-python "$MLX_PYTHON" \
   --mlx-model "$MLX_MODEL" --offline --own-server --no-extras</code></pre>
 </section>
 <section>
-  <h2>Try Notes (optional)</h2>
+  <h2 id="notes">Try Notes (optional)</h2>
   <p>From the open answer, choose <strong>Save to Notes</strong>, select a notebook, and tap <strong>Save</strong>. Open Notes to find the copy. To try Rewrite, make the on-phone model server available at <code>http://127.0.0.1:8080/v1/chat/completions</code>. <a href="how-it-works.html#notebook">See the Notebook flow</a>.</p>
 </section>
 <section>
-  <h2>Start the service after reboot (optional)</h2>
+  <h2 id="reboot">Start the service after reboot (optional)</h2>
   <p>With Termux:Boot installed and an executable startup script configured, Termux can start the local model server and phone service after a reboot. Install <a href="https://github.com/termux/termux-boot">Termux:Boot</a> from the same source as Termux and open it once. Add an executable script in <code>$HOME/.termux/boot/</code> that starts the local model server, waits for it to be ready, then starts the stand-alone service with the arguments above. Reboot and unlock the phone, then check for a phone answer in Ask.</p>
 </section>
 <p class="next">Try asking “How does a GPU differ from a CPU?” <a href="use-cases.html">More example prompts</a></p>
+</div>
 </div>
   </main>
   <footer class="footer wrap">
     <nav class="footer-nav" aria-label="Site directory">
       <div><p class="panel-label">Start here</p>
-        <a href="index.html">Home</a>
+        <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html" aria-current="page">Getting started</a>
         <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>

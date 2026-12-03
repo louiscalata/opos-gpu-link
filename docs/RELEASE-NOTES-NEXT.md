@@ -4,7 +4,7 @@ Draft for the next release. The current checkout is available to build from sour
 
 ## In the current source
 
-- Send one question to several local models. Small phone models run one at a time while the computer's GPU model can answer over USB-C.
+- Send one question to several local models. Phone models run one at a time while the computer’s GPU model can answer over USB-C. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files.
 - Follow framed scoreboard rows as they queue, answer, finish, show an error, or pause when the computer is unplugged. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on an eligible row to rerun that model's answer.
 - Read a full answer, save it to Notes, and preview a Tidy or Shorten rewrite before accepting it.
 - Pair a Galaxy Z Flip6 and Galaxy Z Fold 8 separately with one computer using the code and approval shown for each phone.
@@ -12,7 +12,7 @@ Draft for the next release. The current checkout is available to build from sour
 
 ## Documentation site
 
-- The documentation site and README use the Two-Part Check wordmark. The two separate bars represent the phone and computer.
+- The documentation site and README use the Two-Part Check wordmark. The two separate bars represent the phone and computer. The website includes an interactive signal trace, Reader mode, and a design guide. Long setup, compatibility and security pages include a section index.
 
 ## Credits and accessibility
 
