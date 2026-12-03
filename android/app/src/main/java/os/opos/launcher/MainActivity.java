@@ -4940,11 +4940,18 @@ public final class MainActivity extends Activity {
         boolean changed = false;
         boolean matched = false;
         double matchedAsked = 0;
+        double oldestReplacement = Double.POSITIVE_INFINITY;
         for (String pane : latestRequestedPanes) {
             JSONObject answer = answerOf(data, pane);
-            if (answer == null) continue;
+            if (answer == null) {
+                oldestReplacement = 0;
+                continue;
+            }
             String id = answer.optString("id");
             String expected = latestRequestIds.get(pane);
+            double replacement = expected == null || id.isEmpty()
+                    || id.equals(previousAnswerIds.get(pane)) ? 0 : answer.optDouble("asked", 0);
+            oldestReplacement = Math.min(oldestReplacement, replacement);
             if (expected == null && !id.isEmpty()
                     && (allowedUncertainIds == null || allowedUncertainIds.contains(pane))
                     && !id.equals(previousAnswerIds.get(pane))
@@ -4982,7 +4989,9 @@ public final class MainActivity extends Activity {
         for (String pane : latestRequestedPanes) {
             if (!latestRequestIds.containsKey(pane)) missingId = true;
         }
-        if (matched && !missingId && latestAskedSeconds > matchedAsked + 1) {
+        if (!missingId && (matched && latestAskedSeconds > matchedAsked + 1
+                || !matched && laneRetryRebind.isEmpty() && !askRecovery.unresolved()
+                && RequestReplacement.allNewer(oldestReplacement, latestRequestAtWallMs))) {
             clearLatestRequest();
         }
     }
