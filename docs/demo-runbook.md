@@ -2,7 +2,7 @@
 
 Dec 10 setup · Galaxy Z Flip6 and Z Fold 8 on USB-C data cables to the M5 Pro MacBook. Run as the Mac user who owns the companion GUI LaunchAgent.
 
-For the separate MLX setup, see [Two-phone setup and checks](TWO-PHONE-DEMO.md).
+Use Gemma as the only computer model. For the separate MLX setup, see [Two-phone setup and checks](TWO-PHONE-DEMO.md).
 
 ```sh
 # From the preflight computer, in the preflight checkout
@@ -15,11 +15,13 @@ tools/demo_preflight.sh --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_
   --second-model "$BOLT_GGUF"
 ```
 
-Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest and reports live upstream drift or unavailability as a warning. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac and verify that the running LaunchAgent names the Gemma GGUF in `--model-path`. Preserve the verified LaunchAgent. The stock installer disables extras and the stock deploy script can replace both the lane and phone configuration. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
+Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest. The current checker on main reports upstream drift or unavailability as a warning. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
 
 The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. Phone Link traffic uses USB. GitHub and the optional Mac clock comparison can use the host's existing network connection.
 
 With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF. On the presentation phone, send one short question in Front Page and verify answer text and Done for Gemma, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices.
+
+Optional Bolt check for a separate two-computer-lane setup: on a preflight checkout that supports `--second-model`, append `--second-model "$BOLT_GGUF"` to either command. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac. The checker expects a healthy companion-owned listener for each configured GGUF.
 
 ## Ten minutes before going live
 
@@ -28,7 +30,7 @@ With `--second-model`, preflight checks that the companion owns one healthy list
 | T−10 | Connect Mac AC and both USB-C data cables. Confirm the correct display is visible on each phone and the Mac lid is in its planned position. |
 | T−8 | Verify the signed build receipt and run preflight. Save the table. |
 | T−6 | Triage each FAIL and WARN using the table below. Check notification exceptions on the actual presentation screens. |
-| T−4 | Rerun after any operator adjustment. Confirm both lanes are visible from the intended demo phone. Practice a short question offstage if time allows. |
+| T−4 | Rerun after any operator adjustment. Confirm the Gemma computer row and the configured phone rows are visible. Keep the second computer lane off. Practice a short question offstage if time allows. |
 | T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Open the rehearsal recording in a local player on the presentation computer and pause at the opening frame. Use the full live flow only when both phones and the Mac are ready. |
 
 ## If a check flags a problem
@@ -52,9 +54,9 @@ With `--second-model`, preflight checks that the companion owns one healthy list
 
 ## Demo flow
 
-1. Ask “How does a GPU differ from a CPU?” on the primary phone. Follow the phone and Mac lanes through the answer.
-2. In Front Page, send a longer comparison question. Tap the page-level Stop while Bolt is still active. Stop affects all open lanes. Find Retry on the stopped Bolt row.
-3. Tap Retry on Bolt. Once a few words appear, unplug that phone’s USB-C cable. Wait for Paused and point out the last visible words. Replug and watch for new text after the retained answer.
+1. Ask “How does a GPU differ from a CPU?” on the primary phone. Verify answer text and Done on the Gemma computer row and each configured phone row. Check the same rows on the second phone separately before switching devices.
+2. Ask a longer question and tap Stop while a phone model is still working. Stop affects all open lanes. Tap Retry on the stopped phone model row.
+3. On the same phone, ask another question. Once a few words appear on the Gemma row, unplug that phone’s USB-C cable. Check that the phone model can keep answering and the Gemma row shows Paused. Replug the cable. If the companion and paused turn are still available, watch for a continuation after the retained text. Say “The phone keeps the text it already received” while waiting.
 4. Fold and unfold the Fold 8. Show the active panel and verify the same question is still visible before using another control.
 5. Open Notes and the staged scratch note. Tap ⋯, choose Rewrite, then Tidy prose. Tap Discard to keep the original, or tap Accept and then Save. Reopen the note to show the saved wording.
 

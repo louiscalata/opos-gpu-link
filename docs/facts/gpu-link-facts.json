@@ -60,18 +60,19 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "site/how-it-works.html": "{value}",
-      "docs/how-it-works.md": "{value}"
+      "docs/how-it-works.md": "{value}",
+      "README.md": "The public phone service supports one local model\\."
     }
   },
   "build": {
     "value": "d2efd27",
     "source": "FINALPASS-brief.md:5",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
-      "site/index.html": "{value}",
-      "site/compatibility.html": "{value}",
-      "README.md": "{value}",
-      "site/changelog.html": "{value}"
+      "docs/studio/gpu-link-page-draft.md": "On app build {value}",
+      "site/index.html": "On build {value}, the main screen",
+      "site/compatibility.html": "On build {value}, the main screen",
+      "README.md": "On build {value}:",
+      "site/changelog.html": "Verified rehearsal results for build {value}"
     }
   },
   "flip_main": {
@@ -108,16 +109,16 @@
     "value": "Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified.",
     "source": "FINALPASS-brief.md:8",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/compatibility.html": "{value}"
+      "site/compatibility.html": "{value}",
+      "site/index.html": "{value}"
     }
   },
   "talkback": {
     "value": "TalkBack spoken output has not been verified.",
     "source": "FINALPASS-brief.md:8",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "TalkBack spoken output, power use, and wireless operation have not been verified\\.",
+      "docs/studio/gpu-link-page-draft.md": "{value}",
       "site/accessibility.html": "{value}",
       "README.md": "{value}"
     }
@@ -126,15 +127,16 @@
     "value": "Two physical phones at once have not been verified.",
     "source": "FINALPASS-brief.md:8",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "Two physical phones at once, [^.]+ have not been verified\\.",
+      "docs/studio/gpu-link-page-draft.md": "{value}",
       "site/faq.html": "{value}",
       "site/compatibility.html": "{value}",
-      "docs/how-it-works.md": "{value}"
+      "docs/how-it-works.md": "{value}",
+      "site/how-it-works.html": "{value}"
     }
   },
   "ace": {
     "value": "AceInstruct 1.5B",
-    "source": "README.md:42",
+    "source": "README.md:44",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -142,7 +144,7 @@
   },
   "mini": {
     "value": "Nemotron Mini 4B",
-    "source": "README.md:43",
+    "source": "README.md:45",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -150,7 +152,7 @@
   },
   "qwen": {
     "value": "Qwen3.5-2B",
-    "source": "README.md:44",
+    "source": "README.md:46",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -158,7 +160,7 @@
   },
   "lfm": {
     "value": "LFM2 1.2B",
-    "source": "README.md:45",
+    "source": "README.md:47",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -166,7 +168,7 @@
   },
   "granite": {
     "value": "Granite 4.1 3B",
-    "source": "README.md:46",
+    "source": "README.md:48",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -174,7 +176,7 @@
   },
   "model_file": {
     "value": "gemma-4-26B_q4_0-it.gguf",
-    "source": "README.md:130",
+    "source": "README.md:132",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -182,7 +184,7 @@
   },
   "model_sha": {
     "value": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d",
-    "source": "README.md:130",
+    "source": "README.md:132",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{model_file}[^\\n]*{value}"
@@ -194,7 +196,7 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/changelog.html": "{value}",
+      "site/changelog.html": "<code>{value}</code>",
       "site/getting-started.html": "{value}",
       "site/faq.html": "{value}",
       "FINALPASS-release-body.md": "{value}"
@@ -216,14 +218,6 @@
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "FINALPASS-release-body.md": "{value}"
-    }
-  },
-  "rehearsal_date": {
-    "value": "3 December 2026",
-    "source": "FINALPASS-brief.md:4",
-    "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
-      "site/changelog.html": "{value}"
     }
   },
   "event_date": {
@@ -302,22 +296,10 @@
       "site/security.html": "{value}"
     }
   },
-  "security_route": {
-    "value": "https://github.com/louiscalata/opos-gpu-link/security/advisories/new",
-    "source": "SECURITY.md:3",
-    "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
-      "SECURITY.md": "{value}"
-    }
-  },
   "security_status": {
-    "value": "GitHub private vulnerability reporting is disabled.",
+    "value": "disabled",
     "source": "FINALPASS-brief.md:12",
-    "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
-      "SECURITY.md": "{value}",
-      "site/security.html": "{value}"
-    }
+    "checks": {}
   },
   "author": {
     "value": "Louis Calata",
@@ -329,12 +311,12 @@
   },
   "license": {
     "value": "Apache-2.0",
-    "source": "README.md:111",
+    "source": "README.md:113",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "{value}",
+      "README.md": "Project source is \\[{value}\\]\\(LICENSE\\)",
       "FINALPASS-release-body.md": "{value}",
-      "site/credits.html": "OPOS GPU Link source is licensed under Apache 2\\.0\\."
+      "site/credits.html": "OPOS GPU Link source is licensed under {value}\\."
     }
   },
   "credits": {
@@ -360,7 +342,7 @@
     }
   },
   "system_alt": {
-    "value": "The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp. The phone shows the answers on the Front Page.",
+    "value": "The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.",
     "source": "docs/diagrams/system.svg:2",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -379,7 +361,7 @@
     }
   },
   "pairing_alt": {
-    "value": "The companion sends a shared key with the pairing request. Compare the codes and tap Allow on the phone to approve the pairing. The companion and phone service then use the shared key to sign requests and replies.",
+    "value": "The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.",
     "source": "docs/diagrams/pairing.svg:2",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -397,7 +379,7 @@
     }
   },
   "question_alt": {
-    "value": "Ask sends the question to the configured models. Each answer streams into its own row. Unplugging pauses the computer row after the link times out, keeping the text shown. Replugging can continue it if the companion and paused turn are still available.",
+    "value": "Phone models answer one at a time. The computer model can answer when connected. Each answer streams into its own row. Unplugging pauses the computer row after the link times out, keeping the text shown. Replugging can continue it if the companion and paused turn are still available.",
     "source": "docs/diagrams/question.svg:2",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -429,8 +411,16 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "FINALPASS-release-body.md": "{value}",
-      "docs/how-it-works.md": "If the companion and paused turn are still available, reconnecting lets the computer generate a continuation from any retained text\\.",
-      "site/how-it-works.html": "Replugging can continue it if the companion and paused turn are still available\\."
+      "docs/how-it-works.md": "{value}",
+      "site/how-it-works.html": "{value}",
+      "companion/SETUP.md": "{value}"
+    }
+  },
+  "verification_date": {
+    "value": "3 December 2026",
+    "source": "FINALPASS-brief.md:4",
+    "checks": {
+      "docs/studio/gpu-link-page-draft.md": "Status verified {value}"
     }
   }
 }

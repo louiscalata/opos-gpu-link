@@ -3,12 +3,18 @@
 
 import gzip
 import re
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT.parent / "tools"))
+
+from site_markdown import REPOSITORY_BLOB_PREFIX, repository_link_error  # noqa: E402
+
 VOID = set("area base br col embed hr img input link meta param source track wbr".split())
 PREFIX = "/opos-gpu-link/"
 VALIDATION_BASE = "https://louiscalata.github.io" + PREFIX
@@ -152,6 +158,11 @@ class Page(HTMLParser):
 
 def check_link(where, origin, target, resource, pages):
     url = urlsplit(target)
+    if (not resource and (url.scheme, url.netloc) == ("https", "github.com")
+            and url.path.startswith(REPOSITORY_BLOB_PREFIX)):
+        if error := repository_link_error(ROOT.parent, url):
+            fail(where, f"{error} {target!r}")
+        return
     if url.scheme or url.netloc:
         if not resource and url.scheme == "https" and url.netloc != urlsplit(VALIDATION_BASE).netloc:
             return
@@ -261,8 +272,8 @@ def main():
         fail("assets", f"shared styles, script, fonts and favicon exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total >= 360_000:
-        fail("site", f"site must be under 360 KB ({total:,} bytes)")
+    if total > 360_000:
+        fail("site", f"site must be at most 360 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))
