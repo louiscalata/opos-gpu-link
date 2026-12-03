@@ -56,12 +56,24 @@ def build_check(main, commit, expected, installed):
     return "PASS", f"main {main[:8]} verified"
 
 
-def crash_grade(log):
+def crash_grade(log, installed_at=None):
     if log is None:
         return "FAIL", "crash buffer unavailable"
-    if re.search(r"(?<![\w.])" + re.escape(PACKAGE) + r"(?=[:\s,/]|$)", log):
-        return "FAIL", "GPU Link crash retained"
-    return "PASS", "no GPU Link crash retained"
+    process = re.compile(r"(?<![\w.])" + re.escape(PACKAGE) + r"(?=[:\s,/]|$)")
+    retained = [line for line in log.splitlines() if process.search(line)]
+    if not retained:
+        return "PASS", "no GPU Link crash retained"
+    if installed_at is not None and all(
+            (stamp := re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?=\.)", line))
+            and stamp[0] < installed_at for line in retained):
+        return "WARN", "GPU Link crashes predate the current install"
+    return "FAIL", "GPU Link crash retained"
+
+
+def package_update_time(details):
+    match = re.search(r"^\s*lastUpdateTime=(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*$",
+                      details or "", re.MULTILINE)
+    return match[1] if match else None
 
 
 def http(port, path, budget=3, payload=None):
@@ -135,7 +147,9 @@ def probe_phone(read_adb, forwards, serial, name, build, row):
         sha = match[0] if match else None
     grade, detail = build_check(*build, sha)
     row(f"{name} build", grade, detail, "Check the trusted APK receipt and review upstream drift.")
-    grade, detail = crash_grade(adb("logcat", "-b", "crash", "-d"))
+    installed_at = package_update_time(adb("shell", "dumpsys", "package", PACKAGE))
+    grade, detail = crash_grade(adb("logcat", "-b", "crash", "-d", "-v", "threadtime", "-v", "year"),
+                                installed_at)
     row(f"{name} crash", grade, detail, "Review crash time and stack before using this phone.")
 
     level = number(r"^\s*level:\s*(\d+)\s*$", adb("shell", "dumpsys", "battery"))

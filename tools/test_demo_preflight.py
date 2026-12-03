@@ -13,6 +13,7 @@ from demo_preflight import (
     listeners,
     mac_checks,
     ntp_bounds,
+    package_update_time,
     phone_targets,
     process_family,
     usb_ready,
@@ -60,6 +61,16 @@ class DemoPreflightParsingTests(unittest.TestCase):
         self.assertEqual(crash_grade("Process: os.opos.launcher, PID: 5")[0], "FAIL")
         self.assertEqual(crash_grade(">>> os.opos.launcher:renderer <<<")[0], "FAIL")
         self.assertEqual(crash_grade("Process: os.opos.launcher.dev, PID: 5")[0], "PASS")
+
+    def test_only_crashes_before_the_current_install_are_warnings(self):
+        installed_at = package_update_time("    lastUpdateTime=2026-12-03 09:17:00\n")
+        self.assertEqual(installed_at, "2026-12-03 09:17:00")
+        old = "2026-12-02 09:12:11.470 Process: os.opos.launcher, PID: 5"
+        new = "2026-12-03 09:17:00.101 Process: os.opos.launcher, PID: 8"
+        self.assertEqual(crash_grade(old, installed_at)[0], "WARN")
+        self.assertEqual(crash_grade(f"{old}\n{new}", installed_at)[0], "FAIL")
+        self.assertEqual(crash_grade("Process: os.opos.launcher, PID: 5", installed_at)[0], "FAIL")
+        self.assertEqual(crash_grade(old, None)[0], "FAIL")
 
     def test_listener_and_process_ownership(self):
         self.assertEqual(list(listeners("p15\nf1\nn127.0.0.1:38400\np21\nf3\nn[::1]:55000\n")),
