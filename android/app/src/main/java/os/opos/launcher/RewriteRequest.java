@@ -43,7 +43,9 @@ final class RewriteRequest {
         ;
         String format = shape == Shape.PROSE
                 ? "Use plain paragraphs with no headings or list markers."
-                : "Use Markdown ## headings and - bullet lists. Do not add facts."
+                : mode == Mode.SHORTEN
+                        ? "Use only a Markdown bullet list. Start each item with a dash and a space."
+                        : "Use Markdown ## headings and - bullet lists. Do not add facts."
         ;
         String continuation = previousHeading.isEmpty() ? ""
                 : " Continue this section under the heading: " + previousHeading;

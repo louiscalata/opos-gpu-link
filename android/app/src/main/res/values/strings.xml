@@ -265,6 +265,13 @@
     <string name="reader_font_mono">Mono</string>
     <string name="settings_selected">Selected</string>
     <string name="save_to_notes">Save to Notes</string>
+    <string name="notes_discard_icon" translatable="false">✕</string>
+    <string name="notes_read_preview">Reading preview</string>
+    <string name="notes_discard_changes">Discard unsaved changes to this note?</string>
+    <string name="notes_back_to_notes">← Notes</string>
+    <string name="notes_select_note">Select a note or create a new one.</string>
+    <string name="notes_draft_too_large">The unsaved note was too large to recover. Saved notes are unchanged.</string>
+    <string name="rewrite_incomplete">Rewrite reached the output limit. Try a shorter note or choose Shorten.</string>
     <string name="notes_empty_hint">Tap to add a note</string>
     <string name="notes_editor_description">Edit the selected note</string>
     <string name="notes_migration_blocked">The saved note is shown read only because it exceeds the notebook size limit.</string>
@@ -321,6 +328,7 @@
     <string name="rewrite_cancel">Cancel</string>
     <string name="rewrite_running">Rewriting</string>
     <string name="rewrite_running_detail">Your note stays unchanged until you accept the preview.</string>
+    <string name="rewrite_missing_bullets">Rewrite returned prose. Retry to request bullets again.</string>
     <string name="rewrite_unavailable">Rewrite is unavailable. Check the phone model and try again.</string>
     <string name="rewrite_preview_title">Preview</string>
     <string name="rewrite_accept">Accept</string>
