@@ -5,7 +5,8 @@ final class LedgerRetryPolicy {
 
     static boolean show(DeviceProfile.Kind panel, boolean coverMode, boolean cardVisible,
                         boolean answerDisplayable, boolean retryVisible, boolean stopped) {
-        return retryVisible && ((panel == DeviceProfile.Kind.FOLD8_INNER && stopped)
+        boolean inner = panel == DeviceProfile.Kind.FOLD8_INNER || panel == DeviceProfile.Kind.FLIP6_INNER;
+        return retryVisible && ((inner && stopped)
                 || (!cardVisible
                 && (coverMode || panel == DeviceProfile.Kind.FOLD8_OUTER || !answerDisplayable)));
     }

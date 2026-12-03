@@ -32,8 +32,15 @@ final class LedgerRetryPolicyTest {
                 "Working lane has no Retry");
         check(!LedgerRetryPolicy.show(outer, false, false, true, done.retryVisible, false),
                 "Completed lane has no Retry");
-        check(!LedgerRetryPolicy.show(DeviceProfile.Kind.FLIP6_INNER, false, true, true, true, true),
-                "Flip inner keeps Retry on the visible card");
+        DeviceProfile.Kind flip = DeviceProfile.Kind.FLIP6_INNER;
+        check(LedgerRetryPolicy.show(flip, false, true, true, stopped.retryVisible, true),
+                "Flip inner offers Retry on a stopped row even when its card is visible");
+        check(LedgerRetryPolicy.show(flip, false, false, true, stopped.retryVisible, true),
+                "Flip inner offers Retry on a stopped row with a reachable but hidden card");
+        check(!LedgerRetryPolicy.show(flip, false, false, true, false, true),
+                "Flip inner keeps an unavailable Retry hidden");
+        check(!LedgerRetryPolicy.show(flip, false, true, true, error.retryVisible, false),
+                "Flip inner keeps Retry for a failed answer on the visible card");
         DeviceProfile.Kind inner = DeviceProfile.Kind.FOLD8_INNER;
         check(LedgerRetryPolicy.show(inner, false, false, true, stopped.retryVisible, true),
                 "Fold inner offers Retry on a stopped row with a reachable but hidden card");
