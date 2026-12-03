@@ -230,6 +230,8 @@ main:focus { outline: none; }
 }
 details.frame:is(:hover, :focus-within) { border-color: var(--ink); }
 
+.app-captures { display: grid; gap: 8px; margin-bottom: 8px; }
+.app-captures img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
 .scoreboard .board { background: var(--bg); padding: 8px; }
 .board > .panel-label {
   display: flex;
