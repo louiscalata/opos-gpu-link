@@ -817,12 +817,17 @@ public final class MainActivity extends Activity {
         RetainedNotes carriedNotes = carried == null ? null : carried.notes();
         if (carriedNotes != null) restoreNotes(carriedNotes);
         else if (state != null && state.containsKey("note_draft_title")) {
+            String body = state.getString("note_draft_body", "");
+            RewritePreview.Saved saved = RewritePreview.Saved.restore(state.getString("rewrite_preview"),
+                    state.getString("rewrite_preview_mode"), state.getString("rewrite_preview_shape"));
+            RewriteDraft preview = saved == null ? null
+                    : new RewriteDraft(body, saved.result(), saved.mode(), saved.shape(), true, null);
             restoreNotes(new RetainedNotes(state.getString("note_draft_notebook", ""),
                     state.getString("note_draft_id", ""), true,
-                    state.getString("note_draft_title", ""), state.getString("note_draft_body", ""),
+                    state.getString("note_draft_title", ""), body,
                     state.getInt("note_draft_title_start", -1), state.getInt("note_draft_title_end", -1),
                     state.getInt("note_draft_body_start", -1), state.getInt("note_draft_body_end", -1),
-                    false, false, null, null, 0, null));
+                    false, false, preview, null, 0, null));
         }
         foldingWindow.observe(this, feature -> {
             posture = feature.posture();
@@ -4296,6 +4301,17 @@ public final class MainActivity extends Activity {
             state.putInt("note_draft_title_end", noteTitleInput.getSelectionEnd());
             state.putInt("note_draft_body_start", notes.getSelectionStart());
             state.putInt("note_draft_body_end", notes.getSelectionEnd());
+            if (rewritePanel != null && rewritePreviewReady
+                    && rewriteTargetIsCurrent(rewritePanelNoteId, rewritePanelNotebookId,
+                    rewritePanelSource, rewritePanelSourceRevision)) {
+                RewritePreview.Saved preview = RewritePreview.Saved.restore(
+                        rewriteResult, rewriteMode.name(), rewriteShape.name());
+                if (preview != null) {
+                    state.putString("rewrite_preview", preview.result());
+                    state.putString("rewrite_preview_mode", preview.mode().name());
+                    state.putString("rewrite_preview_shape", preview.shape().name());
+                }
+            }
         }
         super.onSaveInstanceState(state);
     }
