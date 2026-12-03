@@ -753,8 +753,8 @@ public final class MainActivity extends Activity {
         layoutMode = currentLayoutMode(profile, formFactor);
         coverMode = CoverScreenPolicy.cover(layoutMode);
         frontPageEnabled = true;
-        setupNewspaper();
         reduceMotionEnabled = readReducedMotion();
+        setupNewspaper();
         applySmoothGrowth();
         applyScreenSize();
         applyInsets();
@@ -3799,8 +3799,7 @@ public final class MainActivity extends Activity {
             if (!card.getGlobalVisibleRect(bounds) || !Rect.intersects(bounds, visible)) continue;
             if (!item.getValue().enter(true)) continue;
             if (skip == null) {
-                reduceMotionEnabled = readReducedMotion();
-                if (frontScoreboard != null) frontScoreboard.setReducedMotion(reduceMotionEnabled);
+                refreshReducedMotion();
                 skip = reduceMotionEnabled;
             }
             if (NewspaperLayoutDecision.animateReveal(firstLayout, skip)) {
@@ -3958,7 +3957,7 @@ public final class MainActivity extends Activity {
             }
         });
         updateExpanded(article);
-        reduceMotionEnabled = readReducedMotion();
+        refreshReducedMotion();
         Window window = dialog.getWindow();
         if (window != null && reduceMotionEnabled) window.setWindowAnimations(0);
         dialog.show();
@@ -4046,14 +4045,25 @@ public final class MainActivity extends Activity {
         return resumed;
     }
 
+    private void refreshReducedMotion() {
+        boolean wasReduced = reduceMotionEnabled;
+        reduceMotionEnabled = readReducedMotion();
+        if (frontScoreboard != null) frontScoreboard.setReducedMotion(reduceMotionEnabled);
+        if (wasReduced == reduceMotionEnabled) return;
+        applySmoothGrowth();
+        if (reduceMotionEnabled && busSpine != null) {
+            busSpine.removeCallbacks(busFrame);
+            busFramePosted = false;
+        }
+        updateBusFrames(false);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
+        refreshReducedMotion();
         updateBusFrames(false);
-        boolean motionWasOff = reduceMotionEnabled;
-        reduceMotionEnabled = readReducedMotion();
-        if (motionWasOff != reduceMotionEnabled) applySmoothGrowth();
         lastCollapseFraction = -1f;
         if (resultsScroll != null) setHeaderCollapse(resultsScroll.getScrollY());
         getSystemService(NotificationManager.class).cancel(LinkWatcherService.LINK_ID);

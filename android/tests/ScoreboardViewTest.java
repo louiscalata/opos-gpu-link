@@ -68,6 +68,16 @@ public final class ScoreboardViewTest {
         ledger.onDraw(new Canvas());
         if (!frames.equals(List.of(ScoreboardLedger.State.WORKING))) throw new AssertionError(frames);
 
+        android.animation.ValueAnimator.enabled = true;
+        ledger.setReducedMotion(true);
+        show(ledger, lane("GPU model", "Working", "gpu"));
+        if (ledger.hasAnimationCallback()) throw new AssertionError("Animated initial reduced-motion rows");
+        ledger.setReducedMotion(false);
+        if (!ledger.hasAnimationCallback()) throw new AssertionError("Motion did not resume");
+        ledger.setReducedMotion(true);
+        if (ledger.hasAnimationCallback()) throw new AssertionError("Motion kept running");
+        android.animation.ValueAnimator.enabled = false;
+
         View removedRow = ledger.getChildAt(1);
         List<String> clicks = new ArrayList<>();
         ledger.setRowClickListener(clicks::add);
