@@ -34,6 +34,7 @@ final class Typography {
     private final Typeface notoSerifItalic;
     final Typeface metrics;
     private final Resources resources;
+    private Typeface monoBold;
     private Typeface readerRegular;
     private Typeface readerBold;
     private UiSettings.ReaderFont readerFont;
@@ -67,6 +68,12 @@ final class Typography {
         UiSettings.ReaderFont font = settings.readerMode() ? settings.readerFont() : null;
         if (font == readerFont) return;
         readerFont = font;
+        if (font == UiSettings.ReaderFont.MONO) {
+            if (monoBold == null) monoBold = Typeface.create(metrics, Typeface.BOLD);
+            readerRegular = metrics;
+            readerBold = monoBold;
+            return;
+        }
         readerRegular = font == null ? null : resources.getFont(font == UiSettings.ReaderFont.ATKINSON
                 ? R.font.atkinson_hyperlegible_regular : R.font.opendyslexic_regular);
         readerBold = font == null ? null : resources.getFont(font == UiSettings.ReaderFont.ATKINSON

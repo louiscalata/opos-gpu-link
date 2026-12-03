@@ -9947,14 +9947,13 @@ public final class MainActivity extends Activity {
                     @Override public void changeMode(boolean enabled) {
                         uiSettings.setReaderMode(enabled);
                         applyReaderPreference(dialog, enabled
-                                ? R.id.reader_open_dyslexic : R.id.reader_mode_toggle);
+                                ? uiSettings.readerFont().viewId : R.id.reader_mode_toggle);
                     }
 
                     @Override public void selectFont(UiSettings.ReaderFont font) {
                         if (font == uiSettings.readerFont()) return;
                         uiSettings.setReaderFont(font);
-                        applyReaderPreference(dialog, font == UiSettings.ReaderFont.ATKINSON
-                                ? R.id.reader_atkinson : R.id.reader_open_dyslexic);
+                        applyReaderPreference(dialog, font.viewId);
                     }
 
                     @Override public void openFontLicenses() {
@@ -10002,11 +10001,15 @@ public final class MainActivity extends Activity {
     private void applyReaderPreference(Dialog dialog, int revealId) {
         View keyboardFocus = dialog.getCurrentFocus();
         int keyboardFocusId = keyboardFocus == null ? View.NO_ID : keyboardFocus.getId();
-        int accessibilityFocusId = View.NO_ID;
-        for (int id : new int[]{R.id.reader_mode_toggle, R.id.reader_open_dyslexic,
-                R.id.reader_atkinson}) {
-            View control = dialog.findViewById(id);
-            if (control != null && control.isAccessibilityFocused()) accessibilityFocusId = id;
+        View toggle = dialog.findViewById(R.id.reader_mode_toggle);
+        int accessibilityFocusId = toggle != null && toggle.isAccessibilityFocused()
+                ? toggle.getId() : View.NO_ID;
+        for (UiSettings.ReaderFont font : UiSettings.ReaderFont.values()) {
+            View option = dialog.findViewById(font.viewId);
+            if (option != null && option.isAccessibilityFocused()) {
+                accessibilityFocusId = font.viewId;
+                break;
+            }
         }
         readerTextStyle.restore();
         typography.useReader(uiSettings);

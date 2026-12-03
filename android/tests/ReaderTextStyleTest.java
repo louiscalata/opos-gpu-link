@@ -59,7 +59,24 @@ public final class ReaderTextStyleTest {
         equal(2f, title.getLineSpacingExtra());
         equal(1.1f, title.getLineSpacingMultiplier());
 
+        TextView body = new TextView(context);
+        body.setTypeface(typography.textRegular);
+        root.addView(body);
+        settings.setReaderFont(UiSettings.ReaderFont.MONO);
+        typography.useReader(settings);
+        for (float size : new float[]{12.8f, 16f, 24f}) {
+            body.setTextSize(size);
+            style.apply(root);
+            equal(typography.metrics, body.getTypeface());
+            equal(typography.face(TypeConfig.header().face), title.getTypeface());
+            equal(size, body.getTextSize());
+            equal(1f, body.getLineSpacingMultiplier());
+            equal((float) Math.round(size * TypeConfig.READER_LEADING),
+                    body.getPaint().getFontMetricsInt(null) + body.getLineSpacingExtra());
+        }
+
         style.restore();
+        equal(typography.textRegular, body.getTypeface());
         equal(typography.metrics, centered.getTypeface());
         equal(true, centered.isAllCaps());
         equal(Gravity.CENTER, centered.getGravity());

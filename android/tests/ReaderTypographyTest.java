@@ -55,6 +55,15 @@ final class ReaderTypographyTest {
         check(TypeConfig.READER_LEADING == 1.6f);
         check(!TypeConfig.allCaps(true, TypeConfig.subheader().allCaps));
         check(TypeConfig.allCaps(false, TypeConfig.subheader().allCaps));
+        settings.setReaderFont(UiSettings.ReaderFont.MONO);
+        type.useReader(settings);
+        check(type.face(TypeConfig.body().face) == metrics);
+        check(type.readerTypeface(type.textItalic) == metrics);
+        Typeface monoBold = type.face(TypeConfig.header().face);
+        check(monoBold.isBold());
+        check(type.readerTypeface(type.subheadSemibold) == monoBold);
+        check(type.face(TypeConfig.FACE_JETBRAINS_MONO_MEDIUM) == code);
+        check(type.readerTypeface(metrics) == metrics);
         settings.setReaderMode(false);
         type.useReader(settings);
         check(!type.readerEnabled());
