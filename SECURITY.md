@@ -1,6 +1,6 @@
 # Security
 
-Please report vulnerabilities privately through [GitHub security advisories](https://github.com/louiscalata/opos-gpu-link/security/advisories/new). Do not open a public issue, pull request, or discussion with exploit details.
+GitHub private vulnerability reporting is disabled. The intended private route is [GitHub security advisories](https://github.com/louiscalata/opos-gpu-link/security/advisories/new) once reporting is enabled. Do not open a public issue, pull request, or discussion with exploit details.
 
 OPOS GPU Link has not been independently audited.
 

@@ -1,10 +1,10 @@
 # OPOS GPU Link
 
-Compare answers from a local phone model and an optional computer GPU model on the Android Front Page. The computer connects over USB-C. Multiple phone models require the separate OPOS host app and local model files.
+Compare answers from a local phone model and an optional computer model over USB-C. Multiple phone models require the separate OPOS host app and local model files.
 
 [Build from source](#quick-start) · [See the scoreboard on a Galaxy Z Flip6](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
-![GPU Link system overview](docs/diagrams/system.svg)
+![The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp. The phone shows the answers on the Front Page.](docs/diagrams/system.svg)
 
 The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp, and the phone shows the answers on the Front Page.
 
@@ -20,7 +20,7 @@ The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
 
-The demo runs Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt, first through MLX and later through llama.cpp.
+The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The second computer lane was off. Earlier runs used NVIDIA Nemotron 3.5 Bolt E4B, first through MLX and later through llama.cpp.
 
 On build d2efd27:
 
