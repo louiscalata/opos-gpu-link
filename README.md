@@ -2,7 +2,7 @@
 
 Compare answers from a local phone model and an optional computer model over USB-C. Multiple phone models require the separate OPOS host app and local model files.
 
-[Build from source](#quick-start) · [See the scoreboard on a Galaxy Z Flip6](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
+[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (build d2efd27, earlier capture)](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
 ![The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.](docs/diagrams/system.svg)
 
@@ -20,32 +20,30 @@ The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
 
-The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The second computer lane was off. Earlier runs used NVIDIA Nemotron 3.5 Bolt E4B, first through MLX and later through llama.cpp.
+The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
 
-On build d2efd27:
+Both phones ran the M5-signed APK from main commit `1596fbfb57b9c8326e1afe1eac52ecaa40b32c25`.
 
 | Device and screen | Result |
 | --- | --- |
-| Galaxy Z Flip6 main | Passed all 10 scripted steps twice |
-| Galaxy Z Flip6 cover | Checked by hand with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer |
-| Galaxy Z Fold 8 inner and outer | Each passed all 10 scripted steps |
+| Galaxy Z Flip6 main | Passed 10/10 on 1596fbf and improved from 9/10 to 10/10 on 469f4b8 |
+| Galaxy Z Flip6 cover | The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. |
+| Galaxy Z Fold 8 inner and outer | The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf. |
 
-Build-linked records for these rehearsals are unavailable here.
+On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth. Preflight returned READY.
 
 The accessibility tree was checked. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. See the [device test procedure](HANDS-ON-RUNSHEET.md).
 
 ## What you will see
 
-The full demo setup uses these rows. The public phone service supports one local model. Some captures predate this lineup.
+The two-lane rehearsal used these rows. The public phone service supports one local model. Some captures predate this lineup.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |
 | Computer | Gemma 4 26B-A4B (QAT Q4_0) | Google | Computer's GPU model |
-| Phone lead | AceInstruct 1.5B | NVIDIA | Lead phone model |
+| Computer | NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) | NVIDIA | Second computer lane |
+| Phone lead | NVIDIA AceInstruct 1.5B | NVIDIA | Lead phone model |
 | Phone `m1` | Nemotron Mini 4B | NVIDIA | Phone model |
-| Phone `m2` | Qwen3.5-2B | Qwen (Alibaba) | Phone model |
-| Phone `m3` | LFM2 1.2B (baseline) | Liquid AI | Baseline (comparison) |
-| Phone `m4` | Granite 4.1 3B | IBM | Phone model |
 
 ## Requirements
 
@@ -120,10 +118,10 @@ This inventory covers previously recorded GGUF files. The MLX quick start uses a
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
-| Earlier primary (Apple silicon, Metal) | [NVIDIA Nemotron 3.5 Bolt E4B 4GB, Q4_K_M](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB) | `Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf` | 6.18 GB (6,180,446,208 bytes) | `c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612` | OpenMDW-1.1 |
+| Second computer lane (Apple silicon, Metal) | [NVIDIA Nemotron 3.5 Bolt E4B 4GB, Q4_K_M](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB) | `Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf` | 6.18 GB (6,180,446,208 bytes) | `c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612` | OpenMDW-1.1 |
 | Phone lead | [NVIDIA AceInstruct 1.5B, Q4_K_M](https://huggingface.co/bartowski/nvidia_AceInstruct-1.5B-GGUF) (community quant) | `nvidia_AceInstruct-1.5B-Q4_K_M.gguf` | 1.12 GB (1,117,318,944 bytes) | `103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb` | CC-BY-NC-4.0 |
 | Phone `m1` | [NVIDIA Nemotron Mini 4B Instruct, Q4_K_M](https://huggingface.co/bartowski/Nemotron-Mini-4B-Instruct-GGUF) (community quant) | `Nemotron-Mini-4B-Instruct-Q4_K_M.gguf` | 2.70 GB (2,697,387,072 bytes) | `2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48` | NVIDIA Community Model License |
-| Phone `m3` (baseline) | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
+| Earlier phone baseline | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
 
 ### Demo computer model
 

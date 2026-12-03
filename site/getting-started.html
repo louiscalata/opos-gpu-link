@@ -80,7 +80,7 @@ cd opos-gpu-link</code></pre>
 </section>
 <section>
   <h2 id="computer">Add the computer’s GPU model</h2>
-  <p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion guide</a> covers macOS, Windows and Linux. The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Below is the earlier MLX setup.</p>
+  <p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion guide</a> covers macOS, Windows and Linux. The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Below is the earlier MLX setup.</p>
   <ol class="setup-steps">
     <li><strong>Test the MLX server.</strong> From the checkout root, set <code>MLX_PYTHON</code> to your native MLX environment’s Python executable and <code>MLX_MODEL</code> to your local NVIDIA Nemotron 3.5 Bolt MLX model directory. Check that the server starts with the phone disconnected.
 <pre><code>python3 companion/gpu_link_autosetup.py \

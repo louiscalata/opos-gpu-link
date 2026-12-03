@@ -27,8 +27,9 @@ PUBLIC_COPY = (
 STALE_COPY = (
     r"\bsame word\b",
     r"\bcover\b[^.<|\n]*\b(?:10/10|passed all 10 scripted steps)\b",
-    r"\b38[4]00\b",
-    r"\bNemotron 3\.5 Bolt\s*\|\s*NVIDIA\s*\|\s*Computer\s*\|",
+    r"\b(?:38[4]00|38[5]11)\b",
+    r"\bthe second computer lane (?:is|was) off\b",
+    r"\bBolt(?: E4B)? (?:is|was) (?:the )?(?:earlier )?primary\b",
     r"\bnothing lost\b",
     r"(?:six-digit|pairing) code[^.<\n]*\bInfo screen\b",
 )

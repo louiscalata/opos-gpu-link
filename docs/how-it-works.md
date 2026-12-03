@@ -18,7 +18,7 @@ Android's USB debugging approval is separate. Each phone approves its own pairin
 
 ## One question's journey
 
-![Phone models answer one at a time. The computer model can answer when connected. Each answer streams into its own row. Unplugging pauses the computer row after the link times out, keeping the text shown. Replugging can continue it if the companion and paused turn are still available.](diagrams/question.svg)
+![Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.](diagrams/question.svg)
 
 The question goes to the configured models, and each answer streams into its own row. Phone models run one at a time. If the cable disconnects, the computer row pauses after the link times out and keeps the text already shown. Phone answers can continue. The computer can continue after you reconnect if the companion and paused turn are still available.
 

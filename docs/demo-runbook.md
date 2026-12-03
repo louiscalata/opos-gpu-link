@@ -1,8 +1,8 @@
-# OPOS GPU Link demo runbook
+# OPOS GPU Link runbook
 
-Dec 10 setup · Galaxy Z Flip6 and Z Fold 8 on USB-C data cables to the M5 Pro MacBook. Run as the Mac user who owns the companion GUI LaunchAgent.
+Galaxy Z Flip6 and Z Fold 8 on USB-C data cables to the M5 Pro MacBook. Run as the Mac user who owns the companion GUI LaunchAgent.
 
-Use Gemma as the only computer model. For the separate MLX setup, see [Two-phone setup and checks](TWO-PHONE-DEMO.md).
+For the separate MLX setup, see [Two-phone setup and checks](TWO-PHONE-DEMO.md).
 
 ```sh
 # From the preflight computer, in the preflight checkout
@@ -15,13 +15,11 @@ tools/demo_preflight.sh --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_
   --second-model "$BOLT_GGUF"
 ```
 
-Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest. The current checker on main reports upstream drift or unavailability as a warning. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
+Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest and reports live upstream drift or unavailability as a warning. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac and verify that the running LaunchAgent names the Gemma GGUF in `--model-path`. Preserve the verified LaunchAgent. The stock installer disables extras and the stock deploy script can replace both the lane and phone configuration. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
 
 The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. Phone Link traffic uses USB. GitHub and the optional Mac clock comparison can use the host's existing network connection.
 
-With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF. On the presentation phone, send one short question in Front Page and verify answer text and Done for Gemma, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices.
-
-Optional Bolt check for a separate two-computer-lane setup: on a preflight checkout that supports `--second-model`, append `--second-model "$BOLT_GGUF"` to either command. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac. The checker expects a healthy companion-owned listener for each configured GGUF.
+For the default Gemma and Bolt configuration, use `--second-model`. With that option, preflight checks that the companion owns one healthy listener for each configured GGUF. On the presentation phone, send one short question in Front Page and verify answer text and Done for Gemma, Bolt, AceInstruct and Nemotron Mini. Check the same four rows on the second phone in a separate run.
 
 ## Ten minutes before going live
 
@@ -30,8 +28,8 @@ Optional Bolt check for a separate two-computer-lane setup: on a preflight check
 | T−10 | Connect Mac AC and both USB-C data cables. Confirm the correct display is visible on each phone and the Mac lid is in its planned position. |
 | T−8 | Verify the signed build receipt and run preflight. Save the table. |
 | T−6 | Triage each FAIL and WARN using the table below. Check notification exceptions on the actual presentation screens. |
-| T−4 | Rerun after any operator adjustment. Confirm the Gemma computer row and the configured phone rows are visible. Keep the second computer lane off. Practice a short question offstage if time allows. |
-| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Open the rehearsal recording in a local player on the presentation computer and pause at the opening frame. Use the full live flow only when both phones and the Mac are ready. |
+| T−4 | Rerun after any operator adjustment. Confirm both lanes are visible from the intended phone. Practice a short question offstage if time allows. |
+| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Open the rehearsal recording in a local player on the presentation computer and pause at the opening frame. Use the live flow on a verified phone. |
 
 ## If a check flags a problem
 
@@ -44,7 +42,7 @@ Optional Bolt check for a separate two-computer-lane setup: on a preflight check
 | Phone DND, Mac Focus | Confirm Do Not Disturb and its exceptions on each visible display. The Mac assertion file is advisory. | “I’ll clear that notification.” |
 | Clock | Confirm date, time and local zone against an independent clock. The phones are compared to the Mac. | |
 | 8765, 8767, llama-server | Check Termux and the app API, Link listener and model process. Use only lanes confirmed healthy. | “I’ll show the available lane and use the rehearsal recording for the comparison.” |
-| Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll keep this session running through the demo.” |
+| Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll keep this session running through the session.” |
 | USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. Skip the USB recovery step if the route remains unverified. | “Here’s the cable recovery from rehearsal.” |
 | Launchd, health | Check the GUI login and companion log for the running job and its model endpoint. | “I’ll demonstrate the phone lane and show the Mac lane from rehearsal.” |
 | Model, completion | Wait for the model to load, then retry preflight while idle. Use the rehearsal recording if the completion misses its budget. | “Here’s the completed comparison from rehearsal.” |
@@ -52,17 +50,21 @@ Optional Bolt check for a separate two-computer-lane setup: on a preflight check
 | Disk, memory, temp servers | Check free space, available memory and owners of flagged server ports. The scan covers recognizable listeners visible to the login user. Mark a verified unrelated listener with `--allow-port`. If resources stay constrained, use the rehearsal recording. | “I’ll show the rehearsal recording so you can see the full run.” |
 | Wi-Fi / Bluetooth | No radio setup is needed for the USB link. Diagnose GitHub or time reachability separately if flagged. | “The phone-to-Mac link runs over USB.” |
 
-## Demo flow
+## Live flow
 
-1. Ask “How does a GPU differ from a CPU?” on the primary phone. Verify answer text and Done on the Gemma computer row and each configured phone row. Check the same rows on the second phone separately before switching devices.
-2. Ask a longer question and tap Stop while a phone model is still working. Stop affects all open lanes. Tap Retry on the stopped phone model row.
-3. On the same phone, ask another question. Once a few words appear on the Gemma row, unplug that phone’s USB-C cable. Check that the phone model can keep answering and the Gemma row shows Paused. Replug the cable. If the companion and paused turn are still available, watch for a continuation after the retained text. Say “The phone keeps the text it already received” while waiting.
+1. Ask “How does a GPU differ from a CPU?” on the primary phone. Follow the phone and Mac lanes through the answer.
+2. Send a longer question and tap Stop while a phone model is still working. Stop affects all open lanes. Tap Retry on the stopped phone model row.
+3. Ask another question. Once a few words appear on Gemma, unplug that phone’s USB-C cable. Check that the phone model can keep answering and that Gemma shows Paused with its text retained. Replug the cable. If the companion and paused turn are still available, watch for a continuation after the retained text.
 4. Fold and unfold the Fold 8. Show the active panel and verify the same question is still visible before using another control.
 5. Open Notes and the staged scratch note. Tap ⋯, choose Rewrite, then Tidy prose. Tap Discard to keep the original, or tap Accept and then Save. Reopen the note to show the saved wording.
 
+## Gemma-only fallback
+
+Have the deployment owner restore the saved Gemma-only LaunchAgent and stop Bolt. Rerun preflight without `--second-model`. If preflight warns that Gemma is key-protected, verify a fresh answer and Done from the Gemma row in Front Page. Confirm Bolt is absent and both configured phone rows can answer. Use the same live flow with Gemma as the sole computer lane.
+
 ## Rollback
 
-- Stop the demo request in the UI, return to Ask and clear the question field, then restore the original USB cable routing and fold posture.
+- Stop the request in the UI, return to Ask and clear the question field, then restore the original USB cable routing and fold posture.
 - Delete the scratch copy if you saved it, or tap Discard if the preview is still open. Restore any operator-adjusted display, Focus, or power settings after the session.
 - Switch to the rehearsal recording if any essential lane is unavailable. Keep the preflight table for follow-up.
 - If a deployment rollback is needed, hand off the previous signed APK and companion LaunchAgent backup to the deployment owner. Schedule the restore separately from preflight and retain app data and logs.

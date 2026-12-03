@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sync_facts import STUDIO, check, check_visuals, render
+from sync_facts import FORBIDDEN, STUDIO, check, check_forbidden, check_visuals, render
 
 
 class SyncFactsTests(unittest.TestCase):
@@ -78,9 +78,23 @@ class SyncFactsTests(unittest.TestCase):
             self.assertTrue(any("forbidden copy" in error
                                 for error in check(root, facts, root / "release.md", copy)[0]))
 
-    def test_studio_handoff_checks_replacements_without_flagging_old_copy(self):
-        from sync_facts import check_forbidden
+    def test_current_bolt_lane_and_historical_gemma_only_run_are_allowed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            readme = root / "README.md"
+            release = root / "release.md"
+            readme.write_text(
+                "Bolt is the second computer lane. Build d2efd27 used Gemma alone.",
+                encoding="utf-8",
+            )
+            self.assertEqual(list(check_forbidden(root, release, FORBIDDEN)), [])
+            readme.write_text(
+                "The second computer lane was off. Bolt is primary.",
+                encoding="utf-8",
+            )
+            self.assertEqual(len(list(check_forbidden(root, release, FORBIDDEN))), 2)
 
+    def test_studio_handoff_checks_replacements_without_flagging_old_copy(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             studio = root / STUDIO
