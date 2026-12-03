@@ -82,7 +82,12 @@ public class View implements ViewParent {
     protected void onWindowVisibilityChanged(int visibility) {}
     public int getWindowVisibility() { return VISIBLE; }
     public void cancelPendingInputEvents() {}
-    public boolean removeCallbacks(Runnable action) { return true; }
+    private Runnable animationCallback;
+    public boolean hasAnimationCallback() { return animationCallback != null; }
+    public boolean removeCallbacks(Runnable action) {
+        if (animationCallback == action) animationCallback = null;
+        return true;
+    }
     public int getPaddingLeft() { return 0; }
 
     public void requestLayout() {}
@@ -131,7 +136,7 @@ public class View implements ViewParent {
     public void invalidate(int left, int top, int right, int bottom) {}
     public boolean isAttachedToWindow() { return true; }
     public boolean isShown() { return visibility == VISIBLE; }
-    public boolean postOnAnimation(Runnable action) { action.run(); return true; }
+    public boolean postOnAnimation(Runnable action) { animationCallback = action; return true; }
     protected void onDetachedFromWindow() {}
     public interface OnClickListener { void onClick(View view); }
     public static class AccessibilityDelegate {

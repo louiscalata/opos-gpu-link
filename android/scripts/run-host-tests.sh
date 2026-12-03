@@ -1,5 +1,14 @@
 #!/bin/bash
 set -euo pipefail
+compile_app=0
+if [[ ${1:-} == --compile-app ]]; then
+  compile_app=1
+  shift
+fi
+if (($#)); then
+  printf 'Usage: %s [--compile-app]\n' "$0" >&2
+  exit 2
+fi
 cd "$(dirname "$0")/.."
 JDK="${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
 OUT=.build-tmp/host-tests
@@ -19,4 +28,7 @@ for file in tests/*Test.java; do
   "$JDK/bin/java" -cp "$OUT" "os.opos.launcher.$class"
   count=$((count + 1))
 done
+if ((compile_app)); then
+  scripts/build-debug-apk.sh --compile-only
+fi
 echo "JAVA_CLASSES_PASSED=$count"

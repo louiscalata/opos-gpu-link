@@ -15,11 +15,13 @@ tools/demo_preflight.sh --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_
   --second-model "$BOLT_GGUF"
 ```
 
-Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest and reports live upstream drift or unavailability as a warning. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac and verify that the running LaunchAgent names the Gemma GGUF in `--model-path`. Preserve the verified LaunchAgent. The stock installer disables extras and the stock deploy script can replace both the lane and phone configuration. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
+Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest and reports live upstream drift or unavailability as a warning. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac and verify that the running LaunchAgent names the Gemma GGUF in `--model-path`. Preserve the verified LaunchAgent. For a new llama.cpp agent, pass both pinned GGUFs with `--model-path` and `--extra-model-path`, and repeat `--serial` for both phones. The stock deploy script refuses an agent with multiple phone targets or explicit extra model mappings. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
 
-The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. Phone Link traffic uses USB. GitHub and the optional Mac clock comparison can use the host's existing network connection.
+The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It reads both USB serials from the companion LaunchAgent and uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. Phone Link traffic uses USB. GitHub and the optional Mac clock comparison can use the host's existing network connection.
 
-For the default Gemma and Bolt configuration, use `--second-model`. With that option, preflight checks that the companion owns one healthy listener for each configured GGUF. On the presentation phone, send one short question in Front Page and verify answer text and Done for Gemma, Bolt, AceInstruct and Nemotron Mini. Check the same four rows on the second phone in a separate run.
+With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF and each phone reports the extra computer pane ready. On the presentation phone, send one short question in Front Page and verify answer text and Done for Gemma, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices.
+
+For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" --serial "$PHONE_SERIAL" --panes phone gpu "$SECOND_PHONE_PANE" g1` for each phone. Pass `--question "$SMOKE_QUESTION"` to submit one Ask and require text in all four Done rows for that request. Use the configured second phone pane ID. The Front Page rehearsal also checks row presentation and launcher controls.
 
 ## Ten minutes before going live
 
@@ -28,8 +30,8 @@ For the default Gemma and Bolt configuration, use `--second-model`. With that op
 | T−10 | Connect Mac AC and both USB-C data cables. Confirm the correct display is visible on each phone and the Mac lid is in its planned position. |
 | T−8 | Verify the signed build receipt and run preflight. Save the table. |
 | T−6 | Triage each FAIL and WARN using the table below. Check notification exceptions on the actual presentation screens. |
-| T−4 | Rerun after any operator adjustment. Confirm both lanes are visible from the intended phone. Practice a short question offstage if time allows. |
-| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Open the rehearsal recording in a local player on the presentation computer and pause at the opening frame. Use the live flow on a verified phone. |
+| T−4 | Rerun after any operator adjustment. On each phone, send a short question in Front Page and require answer text and Done on all four rows before using the full flow. |
+| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Open the rehearsal recording in a local player on the presentation computer and pause at the opening frame. Use the full live flow only when both phones and the Mac are ready. |
 
 ## If a check flags a problem
 
@@ -45,7 +47,8 @@ For the default Gemma and Bolt configuration, use `--second-model`. With that op
 | Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll keep this session running through the session.” |
 | USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. Skip the USB recovery step if the route remains unverified. | “Here’s the cable recovery from rehearsal.” |
 | Launchd, health | Check the GUI login and companion log for the running job and its model endpoint. | “I’ll demonstrate the phone lane and show the Mac lane from rehearsal.” |
-| Model, completion | Wait for the model to load, then retry preflight while idle. Use the rehearsal recording if the completion misses its budget. | “Here’s the completed comparison from rehearsal.” |
+| Mac gpu, Mac g1 | Check each configured GGUF path and its companion-owned listener. Retry preflight when both listeners are healthy. | “I’ll show the completed comparison from rehearsal.” |
+| Model, completion | With two models, the completion warning calls for a four-row Ask on each phone. With one model, wait for it to load and rerun preflight while idle. Use the recording if completion fails. | “Here’s the completed comparison from rehearsal.” |
 | AC, sleep, lid | Confirm AC and the approved `disablesleep` setting. Keep the lid open if closed-lid operation is uncertain. | “I’ll keep the Mac open for this run.” |
 | Disk, memory, temp servers | Check free space, available memory and owners of flagged server ports. The scan covers recognizable listeners visible to the login user. Mark a verified unrelated listener with `--allow-port`. If resources stay constrained, use the rehearsal recording. | “I’ll show the rehearsal recording so you can see the full run.” |
 | Wi-Fi / Bluetooth | No radio setup is needed for the USB link. Diagnose GitHub or time reachability separately if flagged. | “The phone-to-Mac link runs over USB.” |
@@ -53,9 +56,9 @@ For the default Gemma and Bolt configuration, use `--second-model`. With that op
 ## Live flow
 
 1. Ask “How does a GPU differ from a CPU?” on the primary phone. Follow the phone and Mac lanes through the answer.
-2. Send a longer question and tap Stop while a phone model is still working. Stop affects all open lanes. Tap Retry on the stopped phone model row.
-3. Ask another question. Once a few words appear on Gemma, unplug that phone’s USB-C cable. Check that the phone model can keep answering and that Gemma shows Paused with its text retained. Replug the cable. If the companion and paused turn are still available, watch for a continuation after the retained text.
-4. Fold and unfold the Fold 8. Show the active panel and verify the same question is still visible before using another control.
+2. In Front Page, send a longer comparison question. Tap the page-level Stop while Bolt is still active. Stop affects all open lanes. Find Retry on the stopped Bolt row.
+3. Tap Retry on Bolt. Once a few words appear, unplug that phone’s USB-C cable. Wait for Paused and point out the last visible words. Replug and watch for new text after the retained answer.
+4. On the Fold 8, open Front Page and identify the question on the headline. If the Flip6 handled the earlier questions, send a short question on the Fold 8 first. Fold and unfold the Fold 8 and verify its headline still shows that question.
 5. Open Notes and the staged scratch note. Tap ⋯, choose Rewrite, then Tidy prose. Tap Discard to keep the original, or tap Accept and then Save. Reopen the note to show the saved wording.
 
 ## Gemma-only fallback

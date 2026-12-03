@@ -14,6 +14,7 @@ public final class StaticLayout {
         this.extra = extra;
     }
     public Paint getPaint() { return paint; }
+    public CharSequence getText() { return text; }
     public int getHeight() { return lines * paint.getFontMetricsInt(null) + Math.round((lines - 1) * extra); }
     public void draw(android.graphics.Canvas canvas) { canvas.drawText(text.toString(), 0, 0, paint); }
     public int getLineCount() { return lines; }

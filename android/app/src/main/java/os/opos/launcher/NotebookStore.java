@@ -29,6 +29,7 @@ final class NotebookStore {
     private static final String NOTEBOOK_PREFIX = "notebook_v1_";
     private static final String NOTE_INDEX = "note_index_v1";
     private static final String NOTE_PREFIX = "note_v1_";
+    private static final String PENDING_DELETE = "note_pending_delete_v1";
     private static final String ID = "[0-9]{1,19}";
 
     static final class Notebook {
@@ -153,12 +154,48 @@ final class NotebookStore {
         store.update(writes, removals);
     }
 
+    record PendingDelete(Note note, long expiresAtMs) {}
+
+    void queueDelete(String id, long expiresAtMs) {
+        store.update(Collections.singletonMap(PENDING_DELETE, validId(id) + ":" + expiresAtMs),
+                Collections.emptyList());
+    }
+
+    PendingDelete pendingDelete(long nowMs) {
+        String raw = store.get(PENDING_DELETE);
+        if (raw == null) return null;
+        String[] fields = raw.split(":", -1);
+        if (fields.length == 2 && fields[0].matches(ID)) {
+            try {
+                long expiresAt = Long.parseLong(fields[1]);
+                Note target = note(fields[0]);
+                if (target != null) {
+                    if (nowMs < expiresAt) return new PendingDelete(target, expiresAt);
+                    deleteNote(target.id);
+                    return null;
+                }
+            } catch (NumberFormatException invalid) {
+                // Ignore a corrupt expiry.
+            }
+        }
+        undoDelete();
+        return null;
+    }
+
+    void undoDelete() {
+        store.update(Collections.emptyMap(), Collections.singletonList(PENDING_DELETE));
+    }
+
     void deleteNote(String id) {
         List<String> ids = ids(NOTE_INDEX, MAX_NOTES);
         ids.remove(id);
         Map<String, String> writes = new HashMap<>();
         writes.put(NOTE_INDEX, String.join("\n", ids));
-        store.update(writes, Collections.singletonList(NOTE_PREFIX + id));
+        String pending = store.get(PENDING_DELETE);
+        List<String> removals = new ArrayList<>();
+        removals.add(NOTE_PREFIX + id);
+        if (pending != null && pending.startsWith(id + ":")) removals.add(PENDING_DELETE);
+        store.update(writes, removals);
     }
 
     /** Removes only the exact-empty placeholders written by the earlier Notes flow. */

@@ -26,6 +26,11 @@ public final class AnswerStartsTest {
         check(AnswerStarts.sameBoot(saved, -1, -1, 221_400_000L).isEmpty());
         check(AnswerStarts.sameBoot(null, 41, 41, 1L).isEmpty());
 
+        check(AnswerStarts.fromWallSeconds(100, 110_500, 30_000) == 19_500);
+        check(AnswerStarts.fromWallSeconds(100, 110_500, 5_000) == 5_000);
+        check(AnswerStarts.fromWallSeconds(111, 110_500, 30_000) == 30_000);
+        check(AnswerStarts.fromWallSeconds(0, 110_500, 30_000) == 30_000);
+
         Map<String, Long> starts = new HashMap<>();
         starts.put("db2574b20167", 10L);
         starts.put("95edbcfb2f5f", 5L);

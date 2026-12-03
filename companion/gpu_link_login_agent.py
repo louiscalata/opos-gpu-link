@@ -6,7 +6,7 @@ that runs gpu_link_autosetup.py from this checkout, offline, on its own model se
 fixed ports, so the phone finds the computer as soon as you sign in and plug in the cable.
 No admin rights, nothing system-wide, and no network access beyond localhost.
 
-    python3 gpu_link_login_agent.py install [--model-path PATH] [--serial SERIAL ...] [--adb PATH]
+    python3 gpu_link_login_agent.py install [--model-path PATH [--extra-model-path PATH]] [--serial SERIAL ...] [--adb PATH]
     python3 gpu_link_login_agent.py status
     python3 gpu_link_login_agent.py uninstall
     python3 gpu_link_login_agent.py print       # show the plist without installing
@@ -39,7 +39,8 @@ def agent_path(home: Path | None = None) -> Path:
 
 
 def companion_args(python: str, companion_dir: Path, *, port: int = DEFAULT_PORT,
-                   model_path: str | None = None, serial: str | tuple[str, ...] | list[str] | None = None,
+                   model_path: str | None = None, extra_model_path: str | None = None,
+                   serial: str | tuple[str, ...] | list[str] | None = None,
                    phone_names: dict[str, str] | list[str] | None = None,
                    adb: str | None = None, log_dir: str | None = None,
                    backend: str = LLAMACPP.name,
@@ -47,7 +48,8 @@ def companion_args(python: str, companion_dir: Path, *, port: int = DEFAULT_PORT
     """The companion command line: offline, strict ports, own server, no prompts."""
     args = [python, "-u", "-B", str(companion_dir / "gpu_link_autosetup.py"),
             "--offline", "--strict-ports", "--own-server", "--port", str(port),
-            "--no-extras", "--no-pause"]
+            "--no-pause"]
+    args += ["--extra-model-path", extra_model_path] if extra_model_path else ["--no-extras"]
     if backend == MLX.name:
         args += ["--backend", backend, "--mlx-python", mlx_python, "--mlx-model", mlx_model]
     for value in ([serial] if isinstance(serial, str) else serial or []):
@@ -137,6 +139,34 @@ def rotate_logs(log_dir: Path, max_bytes: int = 5 * 1024 * 1024, backups: int = 
         current.replace(log_dir / f"{name}.1")
 
 
+def preserve_existing_topology(plist_file: Path, args: list[str]) -> None:
+    if not plist_file.exists():
+        return
+    try:
+        with plist_file.open("rb") as file:
+            old_args = plistlib.load(file)["ProgramArguments"]
+        if not isinstance(old_args, list) or any(not isinstance(arg, str) for arg in old_args):
+            raise ValueError("invalid ProgramArguments")
+    except (OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
+        raise SystemExit("Cannot read the current login agent; preserve it before installing.") from error
+    options = [arg.partition("=")[0] for arg in old_args]
+    if {"--extra-model", "--models-file", "--model-server"}.intersection(options):
+        raise SystemExit("Current login agent has custom model mappings; preserve it.")
+    if ("--extra-model-path" in options or "--extras" in options) and "--extra-model-path" not in args:
+        raise SystemExit("Current login agent has extra models; pass both pinned model paths to replace it.")
+    if options.count("--serial") > 1:
+        old_serials = set()
+        for index, arg in enumerate(old_args):
+            name, equals, value = arg.partition("=")
+            if name == "--serial":
+                if not equals and index + 1 == len(old_args):
+                    raise SystemExit("Current login agent has an incomplete USB serial argument.")
+                old_serials.add(value if equals else old_args[index + 1])
+        new_serials = {args[i + 1] for i, arg in enumerate(args) if arg == "--serial"}
+        if not old_serials <= new_serials:
+            raise SystemExit("Current login agent serves multiple phones; pass all existing USB serials.")
+
+
 def _domain() -> str:
     return f"gui/{os.getuid()}"
 
@@ -149,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     add_mlx_arguments(p)
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--model-path", help="model file to prefer; check startup for the model used")
+    p.add_argument("--extra-model-path", help="run a second pinned local GGUF alongside --model-path")
     p.add_argument("--serial", action="append", help="phone USB serial; repeat for more than one phone")
     p.add_argument("--phone-name", action="append", help="SERIAL=NAME for status text; repeat per phone")
     p.add_argument("--adb", help="adb executable")
@@ -160,6 +191,12 @@ def main(argv: list[str] | None = None) -> int:
         if staged is not None:
             a.mlx_python, a.mlx_model = map(str, staged)
     validate_mlx_arguments(p, a)
+    if a.extra_model_path:
+        if a.backend != LLAMACPP.name or not a.model_path:
+            p.error("--extra-model-path requires llama.cpp and --model-path")
+        paths = [Path(absolute(value)).resolve() for value in (a.model_path, a.extra_model_path)]
+        if paths[0] == paths[1] or any(path.suffix.lower() != ".gguf" or not path.is_file() for path in paths):
+            p.error("both pinned model paths must name distinct existing GGUF files")
 
     if a.action in {"uninstall", "status"} and len(argv if argv is not None else sys.argv[1:]) > 1:
         p.error("uninstall and status do not accept install options")
@@ -182,7 +219,8 @@ def main(argv: list[str] | None = None) -> int:
 
     agent_logs = Path.home() / "Library" / "Logs" / "OPOS GPU Link"
     args = companion_args(executable(a.python), HERE, port=a.port,
-                          model_path=absolute(a.model_path), serial=a.serial,
+                          model_path=absolute(a.model_path), extra_model_path=absolute(a.extra_model_path),
+                          serial=a.serial,
                           phone_names=a.phone_name,
                           adb=executable(a.adb), log_dir=absolute(a.log_dir), backend=a.backend,
                           mlx_python=executable(a.mlx_python), mlx_model=absolute(a.mlx_model))
@@ -191,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(data.decode())
         return 0
 
+    preserve_existing_topology(plist_file, args)
     agent_logs.mkdir(parents=True, exist_ok=True)
     plist_file.parent.mkdir(parents=True, exist_ok=True)
     _launchctl("bootout", f"{_domain()}/{LABEL}")

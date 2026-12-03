@@ -196,7 +196,14 @@ with tempfile.TemporaryDirectory() as directory:
         status, refusal = ai_page.post({"action": "ask", "question": "",
                                         "panes": ["phone"], "request_id": "f6" * 16,
                                         "request_id_epoch": "0" * 32})
-        assert status == 400 and "request_not_started" not in refusal
+        assert status == 409 and "request_not_started" not in refusal
+        with mock.patch.object(ai_page, "_chosen_panes", return_value=(["m1"], {})), \
+             mock.patch.object(page, "_start_jobs"):
+            status, refusal = ai_page.post({"action": "ask", "question": "After restart",
+                                            "panes": ["m1"], "request_id": "f8" * 16,
+                                            "request_id_epoch": "0" * 32})
+        assert status == 409 and "request_not_started" not in refusal
+        assert len(answers.snapshot()["answers"]) == 2
         page.seen_request_ids.update(f"{i:032x}" for i in range(ai_page.MAX_REQUEST_PROOFS))
         status, refusal = ai_page.post({"action": "ask", "question": "",
                                         "panes": ["phone"], "request_id": "f7" * 16,

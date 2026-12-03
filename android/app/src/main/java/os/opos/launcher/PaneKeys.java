@@ -96,6 +96,7 @@ final class PaneKeys {
         if ("previous_id".equals(field)) return "previous_" + pane + "_id";
         if ("retry_previous_id".equals(field)) return "retry_previous_" + pane + "_id";
         if ("retry_question".equals(field)) return "retry_" + pane + "_question";
+        if ("retry_started_at".equals(field)) return "retry_" + pane + "_started_at";
         throw new IllegalArgumentException("Unknown field");
     }
 

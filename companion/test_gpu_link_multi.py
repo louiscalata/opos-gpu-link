@@ -19,8 +19,8 @@ import opos_gpu_link as link
 from test_gpu_link_guard_stream import FakeHTTP, event
 from test_gpu_link_main_window import FONTS, FakeRoot, FakeTk
 
-FLIP = "R5CX63CRXEY"
-FOLD = "RFGL823008F"
+FLIP = "TESTFLIP001"
+FOLD = "TESTFOLD002"
 NAMES = {FLIP: "Galaxy Z Flip6", FOLD: "Galaxy Z Fold 8"}
 
 

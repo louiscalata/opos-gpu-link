@@ -13,6 +13,9 @@ from demo_preflight import (
     listeners,
     mac_checks,
     ntp_bounds,
+    package_update_time,
+    phone_targets,
+    probe_phone,
     process_family,
     usb_ready,
 )
@@ -28,6 +31,14 @@ class DemoPreflightParsingTests(unittest.TestCase):
         self.assertFalse(usb_ready(listing, "fold"))
         self.assertFalse(usb_ready(listing, "wifi"))
         self.assertFalse(usb_ready(None, "flip"))
+
+    def test_phone_targets_follow_the_installed_agent(self):
+        args = ["--serial", "replacement1", "--serial", "replacement2"]
+        self.assertEqual(phone_targets(args),
+                         [("Phone 1", "replacement1"), ("Phone 2", "replacement2")])
+        for invalid in ([], args[:2], args[:2] * 2, args + ["--serial"],
+                        ["--serial", "--port", "--serial", "replacement2"]):
+            self.assertEqual(phone_targets(invalid), [])
 
     def test_forward_matches_serial_and_destination(self):
         listing = "flip tcp:58253 tcp:8767\nfold tcp:62961 tcp:8767\nflip tcp:23123 tcp:8765\n"
@@ -52,6 +63,39 @@ class DemoPreflightParsingTests(unittest.TestCase):
         self.assertEqual(crash_grade(">>> os.opos.launcher:renderer <<<")[0], "FAIL")
         self.assertEqual(crash_grade("Process: os.opos.launcher.dev, PID: 5")[0], "PASS")
 
+    def test_only_crashes_before_the_current_install_are_warnings(self):
+        installed_at = package_update_time("    lastUpdateTime=2026-12-03 09:17:00\n")
+        self.assertEqual(installed_at, "2026-12-03 09:17:00")
+        old = "2026-12-02 09:12:11.470 Process: os.opos.launcher, PID: 5"
+        new = "2026-12-03 09:17:00.101 Process: os.opos.launcher, PID: 8"
+        self.assertEqual(crash_grade(old, installed_at)[0], "WARN")
+        self.assertEqual(crash_grade(f"{old}\n{new}", installed_at)[0], "FAIL")
+        self.assertEqual(crash_grade("Process: os.opos.launcher, PID: 5", installed_at)[0], "FAIL")
+        self.assertEqual(crash_grade(old, None)[0], "FAIL")
+
+    def test_each_phone_must_report_g1_ready_in_two_model_preflight(self):
+        snapshots = {
+            "FIRST": '{"models":[{"pane":"g1","ready":true}]}',
+            "SECOND": '{"models":[{"pane":"g1","ready":false}]}',
+        }
+
+        def adb(_flag, serial, *args):
+            if "GET /api/ai" in args[-1]:
+                return "HTTP/1.1 200 OK\n\n" + snapshots[serial]
+            return None
+
+        row = Mock()
+        for serial in snapshots:
+            probe_phone(adb, "", serial, serial, ("", "", ""), row, check_extra=True)
+        reports = {call.args[0]: call.args[1:3] for call in row.call_args_list}
+        self.assertEqual(reports["FIRST g1"], ("PASS", "g1 ready"))
+        self.assertEqual(reports["SECOND g1"], ("FAIL", "g1 is unavailable"))
+        snapshots["SECOND"] = '{"models":[]}'
+        row.reset_mock()
+        probe_phone(adb, "", "SECOND", "SECOND", ("", "", ""), row, check_extra=True)
+        self.assertIn(("SECOND g1", "FAIL", "g1 is missing"),
+                      [call.args[:3] for call in row.call_args_list])
+
     def test_listener_and_process_ownership(self):
         self.assertEqual(list(listeners("p15\nf1\nn127.0.0.1:38400\np21\nf3\nn[::1]:55000\n")),
                          [(15, 38400), (21, 55000)])
@@ -59,7 +103,13 @@ class DemoPreflightParsingTests(unittest.TestCase):
 
     def test_link_identity_and_completion_require_application_payload(self):
         self.assertIsNone(link_identity('{"status":"ok"}'))
-        self.assertEqual(link_identity('{"proto":1,"epoch":"abc","label":"Flip"}'), (1, "abc", "Flip"))
+        epoch = "a" * 32
+        for version in (1, 2):
+            self.assertEqual(link_identity(f'{{"proto":{version},"epoch":"{epoch}","label":"Flip"}}'),
+                             (version, epoch, "Flip"))
+        self.assertIsNone(link_identity(f'{{"proto":3,"epoch":"{epoch}","label":"Flip"}}'))
+        self.assertIsNone(link_identity('{"proto":2,"epoch":"abc","label":"Flip"}'))
+        self.assertIsNone(link_identity(f'{{"proto":2,"epoch":"{epoch}","label":""}}'))
         self.assertTrue(completion_works('{"choices":[{"message":{"content":"OK"}}]}'))
         for body in (None, "[]", '{"choices":[]}', '{"choices":[{"message":{"content":" "}}]}'):
             self.assertFalse(completion_works(body))

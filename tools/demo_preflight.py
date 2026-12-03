@@ -14,7 +14,6 @@ import sys
 import time
 from pathlib import Path
 
-PHONES = (("Flip6", "R5CX63CRXEY"), ("Fold 8", "RFGL823008F"))
 PACKAGE = "os.opos.launcher"
 JOB = "os.opos.gpulink.companion"
 
@@ -57,12 +56,24 @@ def build_check(main, commit, expected, installed):
     return "PASS", f"main {main[:8]} verified"
 
 
-def crash_grade(log):
+def crash_grade(log, installed_at=None):
     if log is None:
         return "FAIL", "crash buffer unavailable"
-    if re.search(r"(?<![\w.])" + re.escape(PACKAGE) + r"(?=[:\s,/]|$)", log):
-        return "FAIL", "GPU Link crash retained"
-    return "PASS", "no GPU Link crash retained"
+    process = re.compile(r"(?<![\w.])" + re.escape(PACKAGE) + r"(?=[:\s,/]|$)")
+    retained = [line for line in log.splitlines() if process.search(line)]
+    if not retained:
+        return "PASS", "no GPU Link crash retained"
+    if installed_at is not None and all(
+            (stamp := re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?=\.)", line))
+            and stamp[0] < installed_at for line in retained):
+        return "WARN", "GPU Link crashes predate the current install"
+    return "FAIL", "GPU Link crash retained"
+
+
+def package_update_time(details):
+    match = re.search(r"^\s*lastUpdateTime=(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*$",
+                      details or "", re.MULTILINE)
+    return match[1] if match else None
 
 
 def http(port, path, budget=3, payload=None):
@@ -94,8 +105,14 @@ def link_identity(body):
     reply = object_reply(body)
     epoch = reply.get("epoch")
     label = reply.get("label")
-    if type(reply.get("proto")) is int and isinstance(epoch, str) and isinstance(label, str):
-        return reply["proto"], epoch, label
+    version = reply.get("proto")
+    # This script also runs standalone over SSH. Match the companion's hello contract.
+    if (reply.keys() == {"proto", "epoch", "label"}
+            and type(version) is int and version in (1, 2)
+            and isinstance(epoch, str) and re.fullmatch("[a-f0-9]{32}", epoch)
+            and isinstance(label, str)
+            and re.fullmatch("[A-Za-z0-9](?:[A-Za-z0-9 -]{0,22}[A-Za-z0-9])?", label)):
+        return version, epoch, label
     return None
 
 
@@ -104,7 +121,17 @@ def ntp_bounds(output):
     return tuple(map(float, match.groups())) if match else None
 
 
-def probe_phone(read_adb, forwards, serial, name, build, row):
+def extra_pane_status(body):
+    models = object_reply(body).get("models")
+    if not isinstance(models, list):
+        return "phone model inventory unavailable"
+    pane = next((item for item in models if isinstance(item, dict) and item.get("pane") == "g1"), None)
+    if pane is None:
+        return "g1 is missing"
+    return "g1 ready" if pane.get("ready") is True else "g1 is unavailable"
+
+
+def probe_phone(read_adb, forwards, serial, name, build, row, check_extra=False):
     def adb(*args):
         return read_adb("-s", serial, *args)
 
@@ -113,6 +140,21 @@ def probe_phone(read_adb, forwards, serial, name, build, row):
         command = f"printf %s {shlex.quote(request)} | nc -w 2 -W 2 127.0.0.1 {port}"
         if headers_only:
             command += " | head -n 1"
+        result = adb("shell", command)
+        if not re.match(r"HTTP/1\.[01] 200\b", result or ""):
+            return None
+        return result.partition("\n\n")[2]
+
+    def phone_models():
+        page = "GET /ai HTTP/1.1\r\nHost: 127.0.0.1:8765\r\nConnection: close\r\n\r\n"
+        api = ("GET /api/ai HTTP/1.1\r\nHost: 127.0.0.1:8765\r\n"
+               "X-OPOS-Token: %s\r\nConnection: close\r\n\r\n")
+        token = r's/.*<meta[[:space:]]*name="opos-token"[[:space:]]*content="\([A-Za-z0-9_-]*\)".*/\1/p'
+        command = (
+            f'token=$(printf %s {shlex.quote(page)} | nc -w 2 -W 2 127.0.0.1 8765'
+            f' | sed -n {shlex.quote(token)} | head -n 1); '
+            f'[ -n "$token" ] && printf {shlex.quote(api)} "$token" | nc -w 2 -W 2 127.0.0.1 8765'
+        )
         result = adb("shell", command)
         if not re.match(r"HTTP/1\.[01] 200\b", result or ""):
             return None
@@ -130,7 +172,9 @@ def probe_phone(read_adb, forwards, serial, name, build, row):
         sha = match[0] if match else None
     grade, detail = build_check(*build, sha)
     row(f"{name} build", grade, detail, "Check the trusted APK receipt and review upstream drift.")
-    grade, detail = crash_grade(adb("logcat", "-b", "crash", "-d"))
+    installed_at = package_update_time(adb("shell", "dumpsys", "package", PACKAGE))
+    grade, detail = crash_grade(adb("logcat", "-b", "crash", "-d", "-v", "threadtime", "-v", "year"),
+                                installed_at)
     row(f"{name} crash", grade, detail, "Review crash time and stack before using this phone.")
 
     level = number(r"^\s*level:\s*(\d+)\s*$", adb("shell", "dumpsys", "battery"))
@@ -157,6 +201,10 @@ def probe_phone(read_adb, forwards, serial, name, build, row):
 
     report("8765", phone_http(8765, "/ai", headers_only=True) is not None, "app API GET /ai",
            "Inspect the Termux app API and phone-service status.")
+    if check_extra:
+        extra = extra_pane_status(phone_models())
+        report("g1", extra == "g1 ready", extra,
+               "Check the extra computer model in the phone's Models list.")
     identity = link_identity(phone_http(8767, "/v1/hello"))
     report("8767", bool(identity), "Link GET /v1/hello",
            "Inspect the Termux Link listener.")
@@ -197,6 +245,14 @@ def process_family(output, root):
 
 def plist_option(args, name):
     return args[args.index(name) + 1] if name in args and args[-1] != name else None
+
+
+def phone_targets(args):
+    serials = [args[index + 1] for index, flag in enumerate(args[:-1]) if flag == "--serial"]
+    if (args[-1:] == ["--serial"] or len(serials) != 2 or len(set(serials)) != 2
+            or any(not serial or serial.startswith("-") for serial in serials)):
+        return []
+    return [(f"Phone {index}", serial) for index, serial in enumerate(serials, 1)]
 
 
 def listener_uses_model(pid, model_path):
@@ -356,12 +412,17 @@ def main(main_commit, commit, digest, adb, allow, seconds, second_model=""):
 
         listing = read_adb("devices", "-l")
         forwards = read_adb("forward", "--list")
-        for name, serial in PHONES:
+        phones = phone_targets(agent)
+        if not phones:
+            row("Phone inventory", "FAIL", "two distinct USB serials required",
+                "Check the two --serial arguments in the installed companion LaunchAgent.")
+        for name, serial in phones:
             ready = usb_ready(listing, serial)
             row(f"{name} USB", "PASS" if ready else "FAIL", "USB ready" if ready else "USB unavailable",
                 "Check the USB data cable and accept the debugging prompt.")
             if ready:
-                probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row)
+                probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row,
+                            check_extra=bool(second_model))
         mac_checks(row, int(seconds), set(map(int, allow.split(","))) if allow else set(),
                    plist_option(agent, "--model-path"), second_model)
 

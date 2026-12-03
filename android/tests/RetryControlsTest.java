@@ -15,6 +15,17 @@ public final class RetryControlsTest {
         check(!RetryControls.laneEnabled("phone", false, true, false, false, false));
         check(!RetryControls.laneEnabled("phone", false, true, true, true, false));
         check(!RetryControls.laneEnabled("phone", false, true, true, false, true));
+        android.widget.Button inspector = new android.widget.Button(new android.content.Context());
+        android.widget.Button lane = new android.widget.Button(inspector.getContext());
+        lane.setText("Retry");
+        lane.setContentDescription("Retry Bolt");
+        RetryControls.mirrorLaneRetry(inspector, lane, false);
+        check(inspector.isEnabled() && "Retry Bolt".contentEquals(inspector.getContentDescription()));
+        RetryControls.mirrorLaneRetry(inspector, lane, true);
+        check(!inspector.isEnabled());
+        lane.setVisibility(android.view.View.GONE);
+        RetryControls.mirrorLaneRetry(inspector, lane, false);
+        check(inspector.getVisibility() == android.view.View.GONE);
         Map<String, Boolean> saved = new HashMap<>();
         LaneSelection selection = new LaneSelection(new LaneSelection.Store() {
             public boolean contains(String key) { return saved.containsKey(key); }

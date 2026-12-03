@@ -18,6 +18,10 @@ public final class DeviceProfileTest {
                 "Fold8"));
         eq(DeviceProfile.Kind.GENERIC, identify(0, 876, DeviceProfile.Posture.UNKNOWN,
                 "SM-F971U"));
+        eq(DeviceProfile.Kind.FLIP6_INNER, identify(360, 840, DeviceProfile.Posture.UNKNOWN,
+                "SM-F741U"));
+        eq(DeviceProfile.Kind.GENERIC, identify(360, 840, DeviceProfile.Posture.UNKNOWN,
+                "Other"));
         System.out.println("DeviceProfileTest: OK");
     }
 

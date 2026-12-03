@@ -123,6 +123,13 @@ class GuardStreamTests(unittest.TestCase):
         self.assertTrue(source.snapshot()[1])
         return source.snapshot()
 
+    def test_done_without_finish_cannot_succeed_with_partial_text(self):
+        fake = FakeHTTP(lambda _body, _index: [event(PROSE), b"data: [DONE]\n"])
+        with patch.object(worker.http.client, "HTTPConnection", fake):
+            source = worker.ServerSource(job(), URL, "model")
+            _, _, _, _, error = self.finish(source)
+        self.assertTrue(error)
+
     def test_first_garble_closes_early_and_retries_from_trimmed_prefix(self):
         bad = [event(PROSE), event("@" * 200), event("must never be consumed")]
         fake = FakeHTTP(lambda _body, index: bad if index == 0 else answer("The display reads it."))
