@@ -3602,17 +3602,20 @@ public final class MainActivity extends Activity {
             button.setPadding(dp(Space.XS), 0, dp(Space.XS), 0);
         }
         noteEditorForm.addView(actions, touchParams());
-        noteEditorForm.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
-            boolean shortEditor = b - t < dp(232);
-            titleLabel.setVisibility(shortEditor ? View.GONE : View.VISIBLE);
-            bodyHeader.setVisibility(shortEditor ? View.GONE : View.VISIBLE);
-            WindowInsets insets = view.getRootWindowInsets();
-            boolean coverKeyboard = coverMode && shortEditor && Build.VERSION.SDK_INT >= 30
-                    && insets != null && insets.isVisible(WindowInsets.Type.ime());
-            actions.setVisibility(coverKeyboard ? View.GONE : View.VISIBLE);
-            noteTitleInput.setVisibility(coverKeyboard && notes.hasFocus()
-                    ? View.GONE : View.VISIBLE);
-        });
+        EditText editorTitle = noteTitleInput;
+        noteEditorForm.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) ->
+                view.post(() -> {
+                    if (view != noteEditorForm) return;
+                    boolean shortEditor = view.getHeight() < dp(232);
+                    titleLabel.setVisibility(shortEditor || coverMode ? View.GONE : View.VISIBLE);
+                    bodyHeader.setVisibility(shortEditor ? View.GONE : View.VISIBLE);
+                    WindowInsets insets = view.getRootWindowInsets();
+                    boolean coverKeyboard = coverMode && shortEditor && Build.VERSION.SDK_INT >= 30
+                            && insets != null && insets.isVisible(WindowInsets.Type.ime());
+                    actions.setVisibility(coverKeyboard ? View.GONE : View.VISIBLE);
+                    editorTitle.setVisibility(coverKeyboard && notes.hasFocus()
+                            ? View.GONE : View.VISIBLE);
+                }));
         notesDetail.addView(noteEditorForm, new LinearLayout.LayoutParams(-1, 0, 1f));
         setNoteEditorVisible(true);
         noteEditorForm.requestFocus();
