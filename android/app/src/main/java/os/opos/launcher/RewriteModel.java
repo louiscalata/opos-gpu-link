@@ -25,22 +25,59 @@ final class RewriteModel {
                 + ",\"temperature\":0.2,\"stream\":false}";
     }
 
+    static final class IncompleteReply extends IOException {
+        IncompleteReply() { super("Rewrite reached the output limit"); }
+    }
+
     static String parseReply(String json) throws IOException {
         if (json == null) throw new IOException("Empty model reply");
-        int choices = json.indexOf("\"choices\"");
-        int message = choices < 0 ? -1 : json.indexOf("\"message\"", choices);
-        int content = message < 0 ? -1 : json.indexOf("\"content\"", message);
-        if (content < 0) {
-            int error = json.indexOf("\"message\"");
-            int colon = error < 0 ? -1 : json.indexOf(':', error + 9);
-            String detail = colon < 0 ? "Invalid model reply" : readJsonString(json, colon + 1);
-            throw new IOException(detail == null || detail.isEmpty()
-                    ? "Invalid model reply" : detail);
+        int choices = fieldValue(json, nextNonSpace(json, 0), "choices");
+        if (choices >= 0 && json.charAt(choices) == '[') {
+            int choice = nextNonSpace(json, choices + 1);
+            int finish = fieldValue(json, choice, "finish_reason");
+            if (finish >= 0 && "length".equals(readJsonString(json, finish))) {
+                throw new IncompleteReply();
+            }
+            int message = fieldValue(json, choice, "message");
+            int content = fieldValue(json, message, "content");
+            String value = content < 0 ? null : readJsonString(json, content);
+            if (value != null) return value;
         }
-        int colon = json.indexOf(':', content + 9);
-        String value = colon < 0 ? null : readJsonString(json, colon + 1);
-        if (value == null) throw new IOException("Invalid model reply");
-        return value;
+        int error = fieldValue(json, nextNonSpace(json, 0), "error");
+        int message = fieldValue(json, error, "message");
+        String detail = message < 0 ? null : readJsonString(json, message);
+        throw new IOException(detail == null || detail.isEmpty() ? "Invalid model reply" : detail);
+    }
+
+    private static int nextNonSpace(String json, int offset) {
+        while (offset < json.length() && Character.isWhitespace(json.charAt(offset))) offset++;
+        return offset;
+    }
+
+    private static int fieldValue(String json, int object, String field) {
+        if (object < 0 || object >= json.length() || json.charAt(object) != '{') return -1;
+        int depth = 0;
+        for (int i = object + 1; i < json.length(); i++) {
+            char token = json.charAt(i);
+            if (token == '{' || token == '[') depth++;
+            else if (token == '}' || token == ']') {
+                if (depth == 0) break;
+                depth--;
+            } else if (token == '"') {
+                int start = i++;
+                while (i < json.length() && json.charAt(i) != '"') {
+                    i += json.charAt(i) == '\\' ? 2 : 1;
+                }
+                if (depth != 0 || i >= json.length()) continue;
+                int colon = nextNonSpace(json, i + 1);
+                if (colon < json.length() && json.charAt(colon) == ':'
+                        && field.equals(readJsonString(json, start))) {
+                    int value = nextNonSpace(json, colon + 1);
+                    return value < json.length() ? value : -1;
+                }
+            }
+        }
+        return -1;
     }
 
     static String rewrite(String source, RewriteRequest.Mode mode, RewriteRequest.Shape shape,

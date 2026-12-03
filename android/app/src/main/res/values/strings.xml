@@ -264,6 +264,12 @@
     <string name="reader_font_atkinson">Atkinson Hyperlegible</string>
     <string name="settings_selected">Selected</string>
     <string name="save_to_notes">Save to Notes</string>
+    <string name="notes_read_preview">Reading preview</string>
+    <string name="notes_discard_changes">Discard unsaved changes to this note?</string>
+    <string name="notes_back_to_notes">← Notes</string>
+    <string name="notes_select_note">Select a note or create a new one.</string>
+    <string name="notes_draft_too_large">The unsaved note was too large to recover. Saved notes are unchanged.</string>
+    <string name="rewrite_incomplete">Rewrite reached the output limit. Try a shorter note or choose Shorten.</string>
     <string name="notes_empty_hint">Tap to add a note</string>
     <string name="notes_editor_description">Edit the selected note</string>
     <string name="notes_migration_blocked">The saved note is shown read only because it exceeds the notebook size limit.</string>

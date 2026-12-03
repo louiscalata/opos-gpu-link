@@ -8,6 +8,7 @@ public final class RewriteModelTest {
         requestBuilding();
         chunking();
         parsingAndPostProcessing();
+        rejectsTruncatedChoice();
         acceptance();
         rewriteUndo();
         System.out.println("RewriteModelTest: OK");
@@ -79,6 +80,22 @@ public final class RewriteModelTest {
         equal("Here are the 3 actions:\nDone", RewritePostProcess.clean(
                 "Here are the 3 actions:\nDone", "Other"));
         equal("```\ncode\n```", RewritePostProcess.clean("```\ncode\n```", "```\ncode\n```"));
+    }
+
+    private static void rejectsTruncatedChoice() throws Exception {
+        String complete = "{\"message\":{\"content\":\"Finished.\"},\"finish_reason\":\"stop\"}";
+        String truncated = "{\"finish_reason\":\"length\",\"message\":{\"content\":\"Partial\"}}";
+        equal("Finished.", RewriteModel.parseReply(
+                "{\"choices\":[" + complete + "," + truncated + "]}"));
+        try {
+            RewriteModel.rewrite("Original text.", RewriteRequest.Mode.TIDY,
+                    RewriteRequest.Shape.PROSE, body -> RewriteModel.parseReply(
+                            "{\"choices\":[" + truncated + "," + complete + "]}"));
+            throw new AssertionError("Truncated reply reached the preview");
+        } catch (RewriteModel.IncompleteReply expected) { }
+        equal("Finished.", RewriteModel.parseReply(
+                "{\"choices\":[{\"message\":{\"content\":\"Finished.\","
+                + "\"finish_reason\":\"length\"},\"finish_reason\":null}]}"));
     }
 
     private static void acceptance() throws Exception {
