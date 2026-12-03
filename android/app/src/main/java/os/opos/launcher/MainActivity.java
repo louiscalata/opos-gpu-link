@@ -7579,6 +7579,12 @@ public final class MainActivity extends Activity {
 
     private void stopAnswers() {
         if (snapshot == null || !reachable || isBusy() || quitting) return;
+        for (String pane : paneNames(snapshot)) {
+            JSONObject answer = answerOf(snapshot, pane);
+            if (answer != null && answerShown(pane, answer)) {
+                laneHealth.stopAutomaticRetry(pane, answer.optString("id"));
+            }
+        }
         List<String> seenIds = openAnswerIds(snapshot);
         Map<String, String> seenStates = openAnswerStates(snapshot);
         stopWaitingForId = false;

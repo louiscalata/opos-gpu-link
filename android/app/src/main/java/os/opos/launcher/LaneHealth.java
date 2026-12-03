@@ -61,6 +61,7 @@ final class LaneHealth {
 
     private final Map<String, Seen> seen = new HashMap<>();
     private final Set<String> autoSpent = new HashSet<>();
+    private final Map<String, String> stoppedIds = new HashMap<>();
     private Boolean lastCable;
     private long cableSinceMs;
     /** Readiness is per lane: each PC lane's companion worker comes back on its own. */
@@ -111,7 +112,7 @@ final class LaneHealth {
         String key = pane + "|" + (question == null ? "" : question);
         // Quiet time alone is not proof of a stall, so the automatic retry waits for a cable
         // that is known to be connected; an unknown cable only ever offers the manual button.
-        boolean autoLeft = !autoSpent.contains(key) && laneReady
+        boolean autoLeft = !id.equals(stoppedIds.get(pane)) && !autoSpent.contains(key) && laneReady
                 && (!pc || Boolean.TRUE.equals(lastCable));
         Long readySince = readySinceMs.get(pane);
         if (readySince == null || !java.util.Objects.equals(lastReady.get(pane), laneReady)
@@ -196,6 +197,10 @@ final class LaneHealth {
         return new Verdict(Status.STUCK, true, autoAllowed && quiet >= limit + AUTO_AFTER_STUCK_MS);
     }
 
+    void stopAutomaticRetry(String pane, String id) {
+        stoppedIds.put(pane, id);
+    }
+
     /** One automatic retry per lane and question. A manual tap never spends it. */
     void markAutoRetried(String pane, String question) {
         autoSpent.add(pane + "|" + (question == null ? "" : question));
@@ -208,6 +213,7 @@ final class LaneHealth {
     void reset() {
         seen.clear();
         autoSpent.clear();
+        stoppedIds.clear();
         lastCable = null;
         lastReady.clear();
         cableSinceMs = 0;
