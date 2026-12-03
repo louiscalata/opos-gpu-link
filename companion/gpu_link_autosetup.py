@@ -3405,7 +3405,13 @@ def start_runtime(args, info, runner=subprocess.run):
                                                  rt.key_file, alias, profile=profile)
                     rt.servers.append(server)
                     if not wait_healthy(server):
-                        raise RuntimeError(f"llama-server (CPU fallback) did not become ready; see {server.log_path}")
+                        if index == 0:
+                            raise RuntimeError(
+                                f"llama-server (CPU fallback) did not become ready; see {server.log_path}")
+                        say(f"Extra model {label} did not start on the CPU; continuing without it.")
+                        server.stop(quiet=True)
+                        rt.servers.pop()
+                        continue
                     on_gpu, evidence = False, evidence + ["GPU output was blank; this lane runs on the CPU instead"]
                     if index == 0:
                         rt.on_gpu, rt.evidence = on_gpu, evidence

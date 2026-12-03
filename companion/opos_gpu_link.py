@@ -562,7 +562,7 @@ def parse_enrol_reply(raw: bytes) -> tuple[int, str]:
     return int(match.group(1)), value["state"]
 
 
-def listener_owned_by_adb(port: int, adb: str) -> bool:
+def listener_owned_by_adb(port: int, adb: str) -> bool | None:
     """Require a loopback listener owned by the selected adb executable."""
     selected = shutil.which(adb)
     if selected is None:
@@ -619,7 +619,9 @@ def listener_owned_by_adb(port: int, adb: str) -> bool:
             if binary.returncode != 0 or expected not in paths:
                 return False
         return True
-    except (OSError, subprocess.TimeoutExpired, ValueError):
+    except subprocess.TimeoutExpired:
+        return None
+    except (OSError, ValueError):
         return False
 
 

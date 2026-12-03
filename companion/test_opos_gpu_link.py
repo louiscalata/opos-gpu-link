@@ -270,6 +270,20 @@ assert callable(worker.gpu_link_salad.default_judge)
             self.assertTrue(bridge.forward_present())
         self.assertEqual(seen, [18767, 18767])
 
+    def test_listener_probe_timeout_is_indeterminate_for_existing_forward(self):
+        fake = FakeAdb()
+        fake.state = "device"
+        fake.assigned = [18767]
+        bridge = link.AdbBridge("fake-adb", "PHONE", runner=fake)
+        with patch.object(link.shutil, "which", return_value="/usr/bin/adb"), patch.object(
+                link.subprocess, "run", side_effect=subprocess.TimeoutExpired("lsof", 5)):
+            with self.assertRaises(link.ForwardOwnershipError):
+                bridge.create_forward()
+            self.assertNotIn(18767, fake.forwards)
+            with patch.object(bridge, "_listed", return_value=True):
+                bridge.port = 18767
+                self.assertIsNone(bridge.forward_present())
+
     def test_forward_refuses_unverified_listener(self):
         fake = FakeAdb()
         fake.state = "device"
