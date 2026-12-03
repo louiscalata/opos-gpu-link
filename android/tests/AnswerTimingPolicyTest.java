@@ -2,6 +2,15 @@ package os.opos.launcher;
 
 public final class AnswerTimingPolicyTest {
     public static void main(String[] args) {
+        AnswerTimingPolicy pruned = new AnswerTimingPolicy();
+        pruned.observe("gpu", "paused", "replaced", false, 100);
+        pruned.observe("g1", "paused", "current", false, 200);
+        if (!pruned.retainAnswers(java.util.Set.of("current"))
+                || pruned.interrupted("replaced") || pruned.pauseMeasured("replaced")
+                || !pruned.interrupted("current") || pruned.pauseMs("current", 500) != 300) {
+            throw new AssertionError("Timing prune lost a current pause or kept a replaced answer");
+        }
+
         AnswerTimingPolicy policy = new AnswerTimingPolicy();
         equal("Done · 2.4 s", AnswerTimingPolicy.doneLabel(2400L, 0, false, false));
         equal("Done", AnswerTimingPolicy.doneLabel(null, 0, false, false));

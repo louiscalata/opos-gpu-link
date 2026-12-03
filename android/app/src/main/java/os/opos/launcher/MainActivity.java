@@ -4736,6 +4736,7 @@ public final class MainActivity extends Activity {
                     work == null ? 0 : work.optDouble("asked", 0));
         }
         reconcileLatestRequest(data);
+        pruneTiming(data);
         if (!displayPinned) syncModelViews(data);
         showAskError();
         setIfChanged(error, pairingFailure.errorLine(answerProblem()));
@@ -5036,6 +5037,19 @@ public final class MainActivity extends Activity {
         setIfChanged(view.heading, view.modelLabel);
         setIfChanged(view.byline, PhoneByline.forCard(reported, answered, answer != null,
                 shown, PaneKeys.shownWhere("phone", where)));
+    }
+
+    private void pruneTiming(JSONObject data) {
+        Set<String> kept = new HashSet<>(latestRequestIds.values());
+        for (String pane : paneNames(data)) {
+            JSONObject answer = answerOf(data, pane);
+            if (answer != null) kept.add(answer.optString("id"));
+        }
+        boolean changed = answerStarts.keySet().retainAll(kept);
+        changed |= answerDurations.keySet().retainAll(kept);
+        changed |= answerFinishedAt.keySet().retainAll(kept);
+        changed |= answerTiming.retainAnswers(kept);
+        if (changed) saveLatestRequest();
     }
 
     private void reconcileLatestRequest(JSONObject data) {
