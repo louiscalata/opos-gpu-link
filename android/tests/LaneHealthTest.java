@@ -267,6 +267,18 @@ public final class LaneHealthTest {
         fresh = h.observe("g2", "q2", "queued", null, 0, Q, true, 41_000 + LaneHealth.PC_QUEUED_WITH_CABLE_MS);
         check(fresh.status == LaneHealth.Status.STUCK && fresh.retryVisible);
 
+        for (boolean pageStopped : new boolean[]{false, true}) {
+            LaneHealth compare = new LaneHealth();
+            compare.observeCable(true, 0);
+            compare.observe("gpu", "open", "answering", null, 5, Q, true, 0);
+            compare.observe("g1", "failed", "failed", "stream_error", 0, Q, true, 0);
+            if (pageStopped) compare.stopAutomaticRetry("g1", "failed");
+            compare.observe("gpu", "open", "cancelled", null, 5, Q, true, 4000);
+            LaneHealth.Verdict sibling = compare.observe("g1", "failed", "failed",
+                    "stream_error", 0, Q, true, 4000);
+            check(sibling.retryVisible && sibling.autoRetryDue != pageStopped);
+        }
+
         System.out.println("LaneHealthTest: OK");
     }
 

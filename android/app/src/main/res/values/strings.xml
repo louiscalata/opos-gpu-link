@@ -410,6 +410,7 @@
     <string name="welcome_ask_phone">Ask phone models</string>
     <string name="welcome_open_phone">Open the phone to finish pairing</string>
     <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
+    <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Models.</string>
 </resources>
 
 

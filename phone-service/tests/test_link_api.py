@@ -50,7 +50,7 @@ class FakeLlama:
     """A loopback OpenAI-compatible server that streams fixed pieces."""
 
     def __init__(self, pieces=("Blue ", "light ", "scatters."), hold=None, finish="stop", done=True,
-                 status=200, content_type="text/event-stream", chunked=False):
+                 status=200, content_type="text/event-stream", chunked=False, stream_error=False):
         outer = self
         self.pieces, self.hold, self.requests = pieces, hold, []
         self.finish, self.done, self.status, self.content_type = finish, done, status, content_type
@@ -82,6 +82,8 @@ class FakeLlama:
                 if outer.finish is not None:
                     done = {"choices": [{"delta": {}, "finish_reason": outer.finish}]}
                     self.write_event(f"data: {json.dumps(done)}\n\n".encode())
+                if stream_error:
+                    self.write_event(b'data: {"error":{"message":"backend failed"}}\n\n')
                 if outer.done:
                     self.write_event(b"data: [DONE]\n\n")
                 if chunked:
@@ -585,6 +587,37 @@ class AiPageReopenTests(Base):
             spec.loader.exec_module(page)
         return page
 
+    def test_host_phone_worker_finishes_at_a_complete_utf8_boundary(self):
+        page = self.host_page()
+        ident = self.answers.ask("phone", "Long answer")["id"]
+        self.answers.begin(ident)
+        route = type("Route", (), {"name": "phone model", "where": "phone"})()
+
+        class Stream:
+            tokens = 10
+            tps = None
+            finish = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def __iter__(self):
+                return iter(["a" * (ai_answers.MAX_ANSWER_BYTES - 3), "é🌍", "unused"])
+
+        stream = Stream()
+        stream.route = route
+        worker = page.PhoneWorker(self.answers, ident)
+        with mock.patch.object(page.muse, "stream", return_value=stream, create=True), \
+                mock.patch.object(worker, "_work", side_effect=lambda: worker._read(route, "Long answer")):
+            worker._run()
+        answer = self.answers.get(ident)
+        self.assertEqual((answer["state"], answer["finish"]), ("done", "length"))
+        self.assertEqual(answer["bytes"], ai_answers.MAX_ANSWER_BYTES - 1)
+        self.assertTrue(answer["text"].endswith("é"))
+
     def test_host_page_reopen_refuses_noop_and_clears_three_refusals(self):
         page = self.host_page()
         with mock.patch.object(page, "_service", return_value=self.link), \
@@ -781,6 +814,7 @@ class PhoneLaneTests(Base):
             (dict(finish="length"), ("done", "length", None)),
             (dict(finish="tool_calls"), ("done", "stop", None)),
             (dict(finish=None, done=True), ("done", "stop", None)),
+            (dict(finish=None, stream_error=True), ("failed", None, "stream_error")),
             (dict(finish=None, done=False), ("failed", None, "stream_error")),  # cut off mid-answer
             (dict(status=500), ("failed", None, "stream_error")),
             (dict(content_type="application/json"), ("failed", None, "stream_error")),
@@ -816,6 +850,26 @@ class PhoneLaneTests(Base):
         wait_for(lambda: self.answers.get(ident)["state"] == "failed")
         self.assertEqual(self.answers.get(ident)["error"], "no_model")
         self.assertFalse(api.snapshot()["phone"]["ready"])
+
+    def test_health_loading_is_not_ready_but_unsupported_health_is_compatible(self):
+        for status, ready in [(200, True), (503, False), (404, True), (501, True)]:
+            with self.subTest(status=status):
+                connection = mock.MagicMock()
+                connection.getresponse.return_value.__enter__.return_value.status = status
+                model = link_api.PhoneModel("http://127.0.0.1:8080/v1", "tiny.gguf")
+                with mock.patch.object(http.client, "HTTPConnection", return_value=connection):
+                    self.assertEqual(model.ready(), ready)
+                connection.request.assert_called_once_with("GET", "/health")
+
+    def test_connected_model_timing_out_before_headers_is_a_stream_error(self):
+        model = link_api.PhoneModel("http://127.0.0.1:8080/v1", "tiny.gguf")
+        connection = mock.Mock()
+        connection.getresponse.side_effect = TimeoutError("header timeout")
+        with mock.patch.object(http.client, "HTTPConnection", return_value=connection), \
+                self.assertRaises(link_api.StreamError):
+            next(model.stream("A question", link_api.PhoneCall()))
+        connection.connect.assert_called_once()
+        connection.close.assert_called_once()
 
     def test_phone_readiness_tracks_server_loss_and_recovery(self):
         llama = FakeLlama()

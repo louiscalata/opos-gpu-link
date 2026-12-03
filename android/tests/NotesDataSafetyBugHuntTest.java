@@ -6,6 +6,13 @@ public final class NotesDataSafetyBugHuntTest {
         acceptRewriteMustNotOverwriteInterveningEdit();
         acceptRewriteMustStayOnRewrittenNote();
         acceptRewriteMustStayInRewrittenNotebook();
+        RewritePreview.Saved preview = RewritePreview.Saved.restore("proposed", "SHORTEN", "STRUCTURED");
+        check(preview != null && preview.mode() == RewriteRequest.Mode.SHORTEN
+                && preview.shape() == RewriteRequest.Shape.STRUCTURED);
+        check("original".equals(RewritePreview.resolvedText("original", preview.result(), false)));
+        check(RewritePreview.Saved.restore(null, "TIDY", "PROSE") == null);
+        check(RewritePreview.Saved.restore("proposed", "UNKNOWN", "PROSE") == null);
+        check(RewritePreview.Saved.restore("é".repeat(10_001), "TIDY", "PROSE") == null);
     }
 
     private static void acceptRewriteMustNotOverwriteInterveningEdit() {

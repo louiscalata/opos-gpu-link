@@ -3,6 +3,7 @@
 
 import contextlib
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -269,6 +270,20 @@ assert callable(worker.gpu_link_salad.default_judge)
         with patch.object(bridge, "_listed", side_effect=listed):
             self.assertTrue(bridge.forward_present())
         self.assertEqual(seen, [18767, 18767])
+
+    def test_listener_probe_timeout_is_indeterminate_for_existing_forward(self):
+        fake = FakeAdb()
+        fake.state = "device"
+        fake.assigned = [18767]
+        bridge = link.AdbBridge("fake-adb", "PHONE", runner=fake)
+        with patch.object(link.shutil, "which", return_value="/usr/bin/adb"), patch.object(
+                link.subprocess, "run", side_effect=subprocess.TimeoutExpired("lsof", 5)):
+            with self.assertRaises(link.ForwardOwnershipError):
+                bridge.create_forward()
+            self.assertNotIn(18767, fake.forwards)
+            with patch.object(bridge, "_listed", return_value=True):
+                bridge.port = 18767
+                self.assertIsNone(bridge.forward_present())
 
     def test_forward_refuses_unverified_listener(self):
         fake = FakeAdb()
@@ -2415,18 +2430,40 @@ class FanoutTests(unittest.TestCase):
             finally:
                 source.close()
 
-    def test_scheduled_extra_preflight_timeout_ends_attempt(self):
-        scheduler = SimpleNamespace(acquire=Mock(return_value="ticket"), release=Mock())
-        with patch.object(link, "model_server_preflight", return_value=None) as preflight:
+    def test_scheduled_extra_preflight_yields_ticket_then_retries_a_slow_load(self):
+        scheduler = SimpleNamespace(acquire=Mock(side_effect=["first", "next"]), release=Mock())
+
+        def probe(*_args, **options):
+            self.assertTrue(options["retry_on_timeout"])
+            self.assertLessEqual(options["first_event_timeout"], 5)
+            self.assertLessEqual(options["completion_timeout"], 5)
+            if scheduler.acquire.call_count == 1:
+                return None
+            scheduler.release.assert_called_once_with("first")
+            return True
+
+        with patch.object(link, "model_server_preflight", side_effect=probe), \
+                patch.object(link, "ServerSource") as server:
             source = link.LazyServerSource({"question": "q", "partial": ""}, "http://127.0.0.1:1235/v1",
                                            "extra", set(), threading.Lock(), scheduler=scheduler)
             try:
-                source.thread.join(0.5)
+                source.thread.join(3)
+                self.assertFalse(source.thread.is_alive())
+                server.assert_called_once()
+                self.assertEqual([call.args[0] for call in scheduler.release.call_args_list], ["first", "next"])
+            finally:
+                source.close()
+
+    def test_scheduled_extra_preflight_gives_up_after_three_timeouts(self):
+        scheduler = SimpleNamespace(acquire=Mock(return_value="ticket"), release=Mock())
+        with patch.object(link, "model_server_preflight", return_value=None):
+            source = link.LazyServerSource({"question": "q", "partial": ""}, "http://127.0.0.1:1235/v1",
+                                           "extra", set(), threading.Lock(), scheduler=scheduler)
+            try:
+                source.thread.join(4)
                 self.assertFalse(source.thread.is_alive())
                 self.assertTrue(source.snapshot()[-1])
-                self.assertLessEqual(preflight.call_args.kwargs["first_event_timeout"], 5)
-                self.assertLessEqual(preflight.call_args.kwargs["completion_timeout"], 5)
-                scheduler.release.assert_called_once_with("ticket")
+                self.assertEqual(scheduler.release.call_count, 3)
             finally:
                 source.close()
 
@@ -2908,6 +2945,67 @@ class R23WorkerLifecycleTests(unittest.TestCase):
             self.assertIs(worker.call_args.args[0], pc)
             self.assertFalse(app.worker_stop.is_set())
             self.assertEqual(app.lane_workers, ())
+
+    def test_ambiguous_advertisement_retries_the_same_mapping_before_starting_workers(self):
+        app = self.companion()
+        pc = self.AdvertisingPC()
+        original_send = pc.send
+        bodies = []
+
+        def send(method, target, body=b"", signed=True):
+            reply = original_send(method, target, body, signed)
+            if target == "/v1/advertise":
+                bodies.append(body)
+                if len(bodies) == 1:
+                    raise OSError("reply lost")
+            return reply
+
+        pc.send = send
+        self.addCleanup(self.stop_everything, app)
+        with patch.object(link, "AnswerWorker", side_effect=self.blocking_worker) as worker:
+            app._start_worker(pc)
+            self.assertTrue(self.wait_for(lambda: any(call.args[0] is pc for call in worker.call_args_list)))
+            self.assertEqual(len(bodies), 2)
+            self.assertEqual(bodies[0], bodies[1])
+            self.assertFalse(app.worker_stop.is_set())
+
+    def test_initial_advertisement_failure_allows_lead_to_work_before_extra_workers_start(self):
+        app = self.companion(list(self.MODELS[:1]))
+        pc = self.AdvertisingPC()
+        clock = [0.0]
+        attempts = []
+
+        def advertise(*_args):
+            attempts.append(1)
+            if len(attempts) <= 2:
+                raise http.client.BadStatusLine("lost advertisement")
+            return True, 0
+
+        def worker(client, *_args, **_kwargs):
+            if client is not pc:
+                return self.blocking_worker()
+            lead = SimpleNamespace(rate=4)
+
+            def run(stop):
+                self.assertEqual(app.lane_workers, ())
+                pc.hello()
+                lead.before_step()
+                self.assertEqual(len(attempts), 2)
+                clock[0] += 2
+                lead.before_step()
+                stop.wait(5)
+
+            lead.run = run
+            return lead
+
+        self.addCleanup(self.stop_everything, app)
+        with patch.object(link, "AnswerWorker", side_effect=worker), \
+                patch.object(link, "advertise_runtime_models", side_effect=advertise), \
+                patch.object(link, "time", SimpleNamespace(monotonic=lambda: clock[0])):
+            app._start_worker(pc)
+            self.assertTrue(self.wait_for(lambda: len(app.lane_workers) == 1))
+            self.assertEqual(len(attempts), 3)
+            self.assertFalse(app.worker_stop.is_set())
 
     def test_lead_only_session_withdraws_previous_extra_advertisement(self):
         app = self.companion([])

@@ -13,6 +13,11 @@ public final class ScoreboardViewTest {
             @Override public String getString(int id) {
                 return id == R.string.stale_snapshot ? "Last received" : super.getString(id);
             }
+            @Override public String getString(int id, Object... args) {
+                if (id == R.string.ledger_fastest_block) return "Fastest: " + args[0];
+                if (id == R.string.ledger_longest_block) return "Longest: " + args[0];
+                return super.getString(id, args);
+            }
         };
         Typography typography = new Typography(context);
         List<String> requests = new ArrayList<>();
@@ -30,9 +35,16 @@ public final class ScoreboardViewTest {
         NewspaperSummary.Lane phone = lane("Phone model", "Failed: error", "phone");
         show(ledger, gpu, phone);
         View oldRetry = ledger.getChildAt(0);
+        View oldRow = ledger.getChildAt(1);
+        List<String> reorderedClicks = new ArrayList<>();
+        ledger.setRowClickListener(reorderedClicks::add);
         show(ledger, lane("GPU model", "Failed: error", "gpu"),
                 lane("Phone model", "Stopped", "phone"));
         oldRetry.performClick();
+        oldRow.performClick();
+        if (!reorderedClicks.isEmpty()) throw new AssertionError(reorderedClicks);
+        ledger.getChildAt(1).performClick();
+        if (!reorderedClicks.equals(List.of("phone"))) throw new AssertionError(reorderedClicks);
         if (!requests.isEmpty()) throw new AssertionError("Obsolete Retry dispatched " + requests);
         ledger.getChildAt(0).performClick();
         if (!requests.equals(List.of("phone"))) throw new AssertionError(requests);
@@ -56,6 +68,16 @@ public final class ScoreboardViewTest {
         ledger.onDraw(new Canvas());
         if (!frames.equals(List.of(ScoreboardLedger.State.WORKING))) throw new AssertionError(frames);
 
+        android.animation.ValueAnimator.enabled = true;
+        ledger.setReducedMotion(true);
+        show(ledger, lane("GPU model", "Working", "gpu"));
+        if (ledger.hasAnimationCallback()) throw new AssertionError("Animated initial reduced-motion rows");
+        ledger.setReducedMotion(false);
+        if (!ledger.hasAnimationCallback()) throw new AssertionError("Motion did not resume");
+        ledger.setReducedMotion(true);
+        if (ledger.hasAnimationCallback()) throw new AssertionError("Motion kept running");
+        android.animation.ValueAnimator.enabled = false;
+
         View removedRow = ledger.getChildAt(1);
         List<String> clicks = new ArrayList<>();
         ledger.setRowClickListener(clicks::add);
@@ -65,7 +87,25 @@ public final class ScoreboardViewTest {
         removedRow.performClick();
         ledger.getChildAt(1).performClick();
         if (!clicks.equals(List.of("phone"))) throw new AssertionError(clicks);
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                new NewspaperSummary.Lane("Quick", "some text", "Done", 1000L, null,
+                        true, 2, false, null, false, "gpu"),
+                new NewspaperSummary.Lane("Verbose", "more words here", "Done", 2000L, null,
+                        true, 3, false, null, false, "phone"))), false));
+        ledger.onMeasure(width, height);
+        ledger.onLayout(true, 0, 0, 360, 300);
+        View fastest = ledger.getChildAt(4);
+        View longest = ledger.getChildAt(5);
+        if (!"Fastest: Quick".contentEquals(fastest.getContentDescription())
+                || !"Longest: Verbose".contentEquals(longest.getContentDescription())
+                || fastest.getHeight() <= 0 || longest.getHeight() <= 0) {
+            throw new AssertionError("Missing comparison summary targets");
+        }
         show(ledger);
+        ledger.onMeasure(width, height);
+        if (fastest.getVisibility() != View.GONE || longest.getVisibility() != View.GONE) {
+            throw new AssertionError("Obsolete comparison summary targets");
+        }
         ledger.onLayout(true, 0, 0, 360, 100);
         ledger.onDraw(new Canvas());
     }

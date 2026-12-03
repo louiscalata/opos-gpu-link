@@ -124,6 +124,14 @@ final class AnswerTimingPolicy {
         confirmedOpenAfterPause.clear();
     }
 
+    boolean retainAnswers(Set<String> current) {
+        boolean changed = interruptedIds.retainAll(current);
+        changed |= pauseMs.keySet().retainAll(current);
+        changed |= pauseStartedAt.keySet().retainAll(current);
+        changed |= confirmedOpenAfterPause.retainAll(current);
+        return changed;
+    }
+
     void clear() {
         interruptedIds.clear();
         pauseMs.clear();

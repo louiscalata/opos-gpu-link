@@ -197,6 +197,7 @@ class PhoneWorker:
         except muse.MuseError:
             self._end(open_error)
             return
+        finish = None
         with stream:
             self.answers.note(self.ident, model=stream.route.name[:64], where=stream.route.where[:64])
             for piece in stream:
@@ -211,7 +212,10 @@ class PhoneWorker:
                     last_speed = now
                 pending += ai_answers.clean(piece).encode("utf-8")
                 if offset + len(pending) > ai_answers.MAX_ANSWER_BYTES:
-                    raise ai_answers.TooLongError(offset)
+                    room = ai_answers.MAX_ANSWER_BYTES - offset
+                    pending = pending[:room].decode("utf-8", errors="ignore").encode("utf-8")
+                    finish = "length"
+                    break
                 if pending and time.monotonic() - last >= APPEND_INTERVAL:
                     self.answers.append(self.ident, offset, pending)
                     offset += len(pending)
@@ -220,7 +224,7 @@ class PhoneWorker:
             if self.cancelled.wait(max(0, APPEND_INTERVAL - (time.monotonic() - last))):
                 return
             self.answers.note(self.ident, tokens=stream.tokens, tps=stream.tps)
-            self.answers.append(self.ident, offset, pending, done=True, finish=stream.finish or "stop")
+            self.answers.append(self.ident, offset, pending, done=True, finish=finish or stream.finish or "stop")
 
     def _work(self) -> str | None:
         if not self._wait_turn() or not _DECODE_GATE.phone_turn(self.cancelled):
@@ -776,6 +780,7 @@ def post(data: Any) -> tuple[int, dict]:
             if action == "ask":
                 request_id = data.get("request_id")
                 if ai_answers.valid_request_id(request_id):
+                    epoch = data.get("request_id_epoch")
                     if request_id in _STATE.seen_request_ids:
                         return 409, {"error": "This request cannot be sent again."}
                     try:
@@ -783,9 +788,11 @@ def post(data: Any) -> tuple[int, dict]:
                             return 409, {"error": "This request cannot be sent again."}
                     except Exception:
                         return 500, {"error": "The phone could not check the request."}
+                    if epoch is not None and epoch != _STATE.request_epoch:
+                        return 409, {"error": "The phone service restarted. Refresh before sending."}
                     if len(_STATE.seen_request_ids) < MAX_REQUEST_PROOFS:
                         _STATE.seen_request_ids.add(request_id)
-                        proof_eligible = data.get("request_id_epoch") == _STATE.request_epoch
+                        proof_eligible = epoch == _STATE.request_epoch
                 _STATE.ask(data)
             elif action == "cancel":
                 ids = data.get("ids")

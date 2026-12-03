@@ -93,7 +93,7 @@ except (OSError, plistlib.InvalidFileException):
 options = [arg.partition("=")[0] for arg in args]
 if options.count("--serial") > 1:
     sys.exit("ERROR: current companion has multiple --serial values; preserve the multi-phone agent")
-if {"--extra-model", "--model-server", "--models-file"}.intersection(options):
+if {"--extra-model", "--extra-model-path", "--model-server", "--models-file"}.intersection(options):
     sys.exit("ERROR: the login installer cannot preserve explicit extra-model mappings")
 keys = {"--port": "", "--serial": "", "--adb": "", "--model-path": "", "--log-dir": "",
         "--backend": "", "--mlx-python": "", "--mlx-model": ""}
@@ -289,18 +289,9 @@ done
 check_companion_errors
 
 if [[ -n $question ]]; then
-    log "send smoke question on inner display and confirm answer"
-    "$adb" -s "$serial" shell input -d 0 tap 540 900 || fail "could not tap question field on inner display"
-    "$adb" -s "$serial" shell input -d 0 text "${question// /%s}" || fail "could not enter smoke question"
-    smoke_cursor=$(log_probe)
-    "$adb" -s "$serial" shell input -d 0 keyevent 66 || fail "could not submit smoke question"
-    answered=0
-    for ((i=0; i<120; i++)); do
-        check_companion_errors
-        if [[ $(log_probe "$smoke_cursor") == *'Answer started'* ]]; then answered=1; break; fi
-        sleep 1
-    done
-    ((answered)) || fail "Answer started not found in $logfile"
+    log "submit an identified smoke question and verify both answers"
+    "$python" "$tree/tools/demo_smoke.py" --adb "$adb" --serial "$serial" \
+        --panes phone gpu --question="$question" || fail "smoke question did not complete"
 fi
 check_companion_errors
 deployment_complete=1
@@ -325,7 +316,7 @@ if ((dry_run)); then
     fi
     printf '  6. wait for Ready for questions on the phone in companion.out.log\n'
     if [[ -n $smoke_question ]]; then
-        printf '  7. %q -s %q shell input -d 0 ... %q; wait for Answer started\n' "$adb" "$serial" "$smoke_question"
+        printf '  7. "$python" tools/demo_smoke.py --adb %q --serial %q --panes phone gpu --question=%q\n' "$adb" "$serial" "$smoke_question"
     fi
     while IFS= read -r line; do [[ -n $line ]] && printf '  %s\n' "$line"; done <<< "$host_script"
     exit 0

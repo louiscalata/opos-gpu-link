@@ -42,10 +42,34 @@ final class LaneSelection {
             boolean enabled = store.contains(key)
                     ? store.get(key, false)
                     : "phone".equals(pane) || "gpu".equals(pane)
-                    || (firstChoicePending && Boolean.TRUE.equals(ready.get(pane)));
+                    || (firstChoicePending && (Boolean.TRUE.equals(ready.get(pane))
+                    || PaneKeys.pc(pane) && store.get("seen_computer_extra_" + pane, false)));
             if (enabled) result.add(pane);
         }
         return result;
+    }
+
+    void rememberComputerExtras(List<String> available) {
+        if (hasSavedSelection()) return;
+        for (String pane : available) {
+            if (PaneKeys.extra(pane) && PaneKeys.pc(pane)
+                    && !store.get("seen_computer_extra_" + pane, false)) {
+                store.put("seen_computer_extra_" + pane, true);
+            }
+        }
+    }
+
+    List<String> missingComputerExtras(List<String> available, Map<String, Boolean> eligible) {
+        List<String> missing = new ArrayList<>();
+        boolean defaults = !hasSavedSelection();
+        for (String pane : PaneKeys.knownPanes()) {
+            if (!PaneKeys.extra(pane) || !PaneKeys.pc(pane)) continue;
+            boolean expected = store.get(key(pane), defaults && store.get("seen_computer_extra_" + pane, false));
+            if (expected && (!available.contains(pane) || !Boolean.TRUE.equals(eligible.get(pane)))) {
+                missing.add(pane);
+            }
+        }
+        return missing;
     }
 
     boolean isOn(List<String> available, Map<String, Boolean> ready, String pane) {

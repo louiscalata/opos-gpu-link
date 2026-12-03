@@ -98,6 +98,11 @@ class DemoDeployHostScriptTests(unittest.TestCase):
         return textwrap.dedent(f"""\
             #!/bin/bash
             if [[ ${{1:-}} == -c ]]; then exit 0; fi
+            if [[ ${{1:-}} == */demo_smoke.py ]]; then
+                printf 'smoke' >> "$TRACE"; printf ' <%s>' "$@" >> "$TRACE"; printf '\\n' >> "$TRACE"
+                [[ $LOG_MODE == ready ]]
+                exit $?
+            fi
             if [[ ${{1:-}} == gpu_link_mlx_stage.py ]]; then printf 'stage\\n' >> "$TRACE"; fi
             if [[ ${{1:-}} == gpu_link_login_agent.py ]]; then
                 printf 'agent' >> "$TRACE"; printf ' <%s>' "$@" >> "$TRACE"; printf '\\n' >> "$TRACE"
@@ -263,7 +268,9 @@ class DemoDeployHostScriptTests(unittest.TestCase):
         logfile = self.home / "Library/Logs/OPOS GPU Link/companion.out.log"
         logfile.write_text("Answer started\n")
         result = self._run_deploy("append-ready", "--smoke-question", "test")
-        self.assertIn("Answer started not found", result.stderr)
+        self.assertIn("smoke question did not complete", result.stderr)
+        self.assertIn("<--panes> <phone> <gpu> <--question=test>", self.trace.read_text())
+        self.assertEqual(plistlib.loads(self.plist.read_bytes()), self.old_plist)
         self.assertNotEqual(result.returncode, 0)
 
     def test_readiness_timeout_reinstalls_previous_agent(self):

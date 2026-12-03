@@ -5,12 +5,46 @@ import java.util.List;
 
 public final class BusSpineLayoutTest {
     public static void main(String[] args) {
+        reorderedTap();
+        retainedRows();
         orderingAndCableCopy();
         coverFitsAtFontScales();
         contentDescription();
         parallelGroups();
         activePhoneLeadsOnlyOnCover();
         System.out.println("BusSpineLayoutTest: OK");
+    }
+
+    private static void retainedRows() {
+        BusSpineModel.Stop active = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
+                "Bolt", "Answering", "1.2s", 2, "kept text", false,
+                FrameStatePolicy.State.ANSWERING);
+        BusSpineModel.Stop retained = active.lastReceived("Last received");
+        eq("kept text", retained.fullAnswer);
+        eq("Bolt, Last received, 1.2s, 2 words", retained.contentDescription());
+        check(!FrameStatePolicy.resolve(retained.frameState, false, false, 0, 0).animated);
+        BusSpineModel.Stop done = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
+                "Bolt", "Done", "1.2s", 2, "kept text", false, FrameStatePolicy.State.DONE);
+        eq(done, done.lastReceived("Last received"));
+    }
+
+    private static void reorderedTap() {
+        java.util.ArrayList<String> clicked = new java.util.ArrayList<>();
+        BusSpineLayout layout = new BusSpineLayout(new android.content.Context(),
+                false, stop -> clicked.add(stop.pane));
+        BusSpineModel.Stop first = BusSpineModel.fromLane(BusSpineModel.Kind.PHONE_MODEL,
+                new NewspaperSummary.Lane("First", "", "Queued", null, null,
+                        true, 0, false, null, false, "phone"));
+        BusSpineModel.Stop second = BusSpineModel.fromLane(BusSpineModel.Kind.PHONE_MODEL,
+                new NewspaperSummary.Lane("Second", "", "Queued", null, null,
+                        true, 0, false, null, false, "m1"));
+        layout.setStops(List.of(first, second), 0, 0, 0, 0, 1, 16, 12);
+        android.view.View old = layout.getChildAt(0);
+        layout.setStops(List.of(second, first), 0, 0, 0, 0, 1, 16, 12);
+        old.performClick();
+        eq(List.of(), clicked);
+        layout.getChildAt(0).performClick();
+        eq(List.of("m1"), clicked);
     }
 
     private static void parallelGroups() {
