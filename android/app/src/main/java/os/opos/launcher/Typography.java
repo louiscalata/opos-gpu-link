@@ -34,7 +34,6 @@ final class Typography {
     private final Typeface notoSerifItalic;
     final Typeface metrics;
     private final Resources resources;
-    private Typeface monoBold;
     private Typeface readerRegular;
     private Typeface readerBold;
     private UiSettings.ReaderFont readerFont;
@@ -69,9 +68,8 @@ final class Typography {
         if (font == readerFont) return;
         readerFont = font;
         if (font == UiSettings.ReaderFont.MONO) {
-            if (monoBold == null) monoBold = Typeface.create(metrics, Typeface.BOLD);
             readerRegular = metrics;
-            readerBold = monoBold;
+            readerBold = resources.getFont(R.font.liberation_mono_bold);
             return;
         }
         readerRegular = font == null ? null : resources.getFont(font == UiSettings.ReaderFont.ATKINSON

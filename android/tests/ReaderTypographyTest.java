@@ -57,10 +57,9 @@ final class ReaderTypographyTest {
         check(TypeConfig.allCaps(false, TypeConfig.subheader().allCaps));
         settings.setReaderFont(UiSettings.ReaderFont.MONO);
         type.useReader(settings);
-        check(type.face(TypeConfig.body().face) == metrics);
+        assertReaderFaces(type, context, R.font.liberation_mono_regular, R.font.liberation_mono_bold);
         check(type.readerTypeface(type.textItalic) == metrics);
         Typeface monoBold = type.face(TypeConfig.header().face);
-        check(monoBold.isBold());
         check(type.readerTypeface(type.subheadSemibold) == monoBold);
         check(type.face(TypeConfig.FACE_JETBRAINS_MONO_MEDIUM) == code);
         check(type.readerTypeface(metrics) == metrics);

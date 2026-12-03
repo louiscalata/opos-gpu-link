@@ -13,7 +13,8 @@ final class R {
                 newsreader_16pt_italic=15, noto_serif_regular=16, noto_serif_bold=17,
                 noto_serif_italic=18, liberation_mono_regular=19,
                 opendyslexic_regular=20, opendyslexic_bold=21,
-                atkinson_hyperlegible_regular=22, atkinson_hyperlegible_bold=23;
+                atkinson_hyperlegible_regular=22, atkinson_hyperlegible_bold=23,
+                liberation_mono_bold=24;
     }
 
     static final class id {
