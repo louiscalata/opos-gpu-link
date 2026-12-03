@@ -339,7 +339,7 @@
   },
   "credits": {
     "value": "https://louiscalata.github.io/opos-gpu-link/credits.html",
-    "source": "site/credits.html:15",
+    "source": "site/credits.html:9",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}"
     }

@@ -32,7 +32,10 @@ def check(root, facts, release, studio):
                     texts[path] = path.read_text(encoding="utf-8") if path.is_file() else ""
                 fields = {**values, "value": values[key]}
                 pattern = render(rule, {name: re.escape(value) for name, value in fields.items()})
-                if not re.search(pattern, texts[path]):
+                surface = texts[path]
+                if target == STUDIO.as_posix():
+                    surface = surface.partition("\n---\n")[0]
+                if not re.search(pattern, surface):
                     errors.append(f"{path.name if target == RELEASE else path.relative_to(root)}: "
                                   f"{key} expected {render(rule, fields)!r} ({fact['source']})")
 
