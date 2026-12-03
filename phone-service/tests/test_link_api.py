@@ -851,6 +851,26 @@ class PhoneLaneTests(Base):
         self.assertEqual(self.answers.get(ident)["error"], "no_model")
         self.assertFalse(api.snapshot()["phone"]["ready"])
 
+    def test_health_loading_is_not_ready_but_unsupported_health_is_compatible(self):
+        for status, ready in [(200, True), (503, False), (404, True), (501, True)]:
+            with self.subTest(status=status):
+                connection = mock.MagicMock()
+                connection.getresponse.return_value.__enter__.return_value.status = status
+                model = link_api.PhoneModel("http://127.0.0.1:8080/v1", "tiny.gguf")
+                with mock.patch.object(http.client, "HTTPConnection", return_value=connection):
+                    self.assertEqual(model.ready(), ready)
+                connection.request.assert_called_once_with("GET", "/health")
+
+    def test_connected_model_timing_out_before_headers_is_a_stream_error(self):
+        model = link_api.PhoneModel("http://127.0.0.1:8080/v1", "tiny.gguf")
+        connection = mock.Mock()
+        connection.getresponse.side_effect = TimeoutError("header timeout")
+        with mock.patch.object(http.client, "HTTPConnection", return_value=connection), \
+                self.assertRaises(link_api.StreamError):
+            next(model.stream("A question", link_api.PhoneCall()))
+        connection.connect.assert_called_once()
+        connection.close.assert_called_once()
+
     def test_phone_readiness_tracks_server_loss_and_recovery(self):
         llama = FakeLlama()
         api = self.api(link_api.PhoneModel(llama.url, "tiny.gguf"))

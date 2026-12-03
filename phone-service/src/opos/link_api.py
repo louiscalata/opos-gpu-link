@@ -121,7 +121,7 @@ class PhoneModel:
         self._probe_ready = False
 
     def ready(self) -> bool:
-        """Return cached loopback reachability, probing at most once per interval."""
+        """Check backend health, with reachability as a fallback for servers without the route."""
         now = time.monotonic()
         with self._probe_lock:
             if now - self._probe_at < PHONE_PROBE_INTERVAL:
@@ -129,9 +129,10 @@ class PhoneModel:
             self._probe_at = now
             connection = http.client.HTTPConnection(self.host, self.port, timeout=1.0)
             try:
-                connection.connect()
-                self._probe_ready = True
-            except (ConnectionError, OSError, TimeoutError, socket.timeout):
+                connection.request("GET", "/health")
+                with connection.getresponse() as response:
+                    self._probe_ready = response.status in (200, 404, 405, 501)
+            except (OSError, http.client.HTTPException):
                 self._probe_ready = False
             finally:
                 connection.close()
@@ -152,24 +153,23 @@ class PhoneModel:
         connection = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
         call.attach(connection)
         try:
+            if call.is_cancelled():
+                return "cancelled"
             try:
-                if call.is_cancelled():
-                    return "cancelled"
                 connection.connect()
-                # http.client drops connection.sock once a "Connection: close" response arrives,
-                # so keep our own handle for cancel to shut down.
-                call.attach_socket(connection.sock)
-                if call.is_cancelled():
-                    return "cancelled"
-                connection.request("POST", self.path, body, {"Content-Type": "application/json",
-                                                             "Accept": "text/event-stream"})
-                response = connection.getresponse()
-                if connection.sock is not None:
-                    connection.sock.settimeout(timeout)
-            except (ConnectionError, socket.timeout, TimeoutError, OSError) as err:
+            except OSError as err:
                 if call.is_cancelled():
                     return "cancelled"
                 raise NoModel() from err
+            # HTTPResponse may take socket ownership after the headers arrive.
+            call.attach_socket(connection.sock)
+            if call.is_cancelled():
+                return "cancelled"
+            connection.request("POST", self.path, body, {"Content-Type": "application/json",
+                                                         "Accept": "text/event-stream"})
+            response = connection.getresponse()
+            if connection.sock is not None:
+                connection.sock.settimeout(timeout)
             if response.status != 200 or response.headers.get_content_type() != "text/event-stream":
                 raise StreamError()
             finish = None
