@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <style>
-    :root { --paper: #111; --ink: #fff; }
-    @media (prefers-color-scheme: dark) {
-      :root { --paper: #fff; --ink: #111; }
-    }
-    @media (forced-colors: active) {
-      :root { --paper: CanvasText; --ink: Canvas; }
-    }
-  </style>
-  <rect width="48" height="48" rx="8" fill="var(--paper)"/>
-  <path d="M10 13h28v6H10zm0 11h19v5H10zm0 10h24v4H10z" fill="var(--ink)"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img"><title>Cable favicon</title><style>:root{--paper:#F2F1EC;--ink:#161916;--live:#146539}@media(prefers-color-scheme:dark){:root{--paper:#101110;--ink:#F2F1EC;--live:#8FF0AE}}@media(forced-colors:active){:root{--paper:Canvas;--ink:CanvasText;--live:CanvasText;forced-color-adjust:none}}.paper{fill:var(--paper)}.ink{fill:var(--ink)}.live{fill:var(--live)}.rule{fill:none;stroke:var(--ink);vector-effect:non-scaling-stroke;stroke-width:1}.signal{fill:none;stroke:var(--live);stroke-linecap:round;stroke-linejoin:round}</style><rect width="32" height="32" class="paper"/><rect class="rule" x="0.5" y="0.5" width="31" height="31"/><g transform="translate(2 2) scale(0.875)"><path class="ink" d="M8 6h10a5 5 0 0 1 0 10H8A5 5 0 0 1 8 6Zm0 2a3 3 0 0 0 0 6h10a3 3 0 0 0 0-6Zm1 2h8v2H9Z" fill-rule="evenodd"/><path class="signal" stroke-width="2" d="M15 16v4a4 4 0 0 0 4 4h4"/><circle class="live" cx="26" cy="24" r="3"/></g></svg>

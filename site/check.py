@@ -282,7 +282,7 @@ def main():
     shared_assets = ("site.css", "site.js", "favicon.svg", "favicon.ico", "apple-touch-icon.png")
     resources += sum((ROOT / "assets" / name).stat().st_size for name in shared_assets)
     if resources > 309_916:
-        fail("assets", f"shared styles, script, fonts and favicon exceed the resource budget ({resources} bytes)")
+        fail("assets", f"shared styles, script, fonts and branding exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
     if total > 430_000:
@@ -292,7 +292,7 @@ def main():
         print("\n".join(errors))
         return 1
     print(f"Checked {len(pages)} HTML pages, links, text alternatives, headings, canonical URLs, sitemap and theme and print contrast palettes.")
-    print(f"Shared styles, script, fonts and favicon: {resources:,} bytes.")
+    print(f"Shared styles, script, fonts and branding: {resources:,} bytes.")
     print(f"Total site: {total:,} bytes.")
     return 0
 

@@ -151,22 +151,9 @@ kbd { font: .875em var(--mono); border: 1px solid var(--ink); padding: 0 4px; }
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   min-height: 48px;
-  color: inherit;
-  font: 1rem var(--mono);
-  text-decoration: none;
-  margin: 0;
 }
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 27px;
-  height: 19px;
-  border: 1px solid;
-  border-radius: 5px;
-}
-.brand-mark::after { content: ""; width: 13px; height: 5px; border: 1px solid; border-radius: 4px; }
+.brand img { width: clamp(171px, 50vw, 228px); height: auto; }
 .primary-nav { display: flex; flex-wrap: wrap; }
 .primary-nav a, .footer-nav a {
   display: inline-flex;
@@ -507,6 +494,16 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 :root[data-reader] .stage-list p + p { margin-top: 8px; }
 
 @media (forced-colors: active) {
+  .brand { position: relative; }
+  .brand img { opacity: 0; }
+  .brand::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: CanvasText;
+    mask: url("wordmark.svg") center / contain no-repeat;
+    forced-color-adjust: none;
+  }
   .topology svg, .wire { color: CanvasText; }
   .stages { background: CanvasText; forced-color-adjust: none; }
   .stages button { color: ButtonText; background: ButtonFace; }
@@ -544,6 +541,7 @@ summary h2 { display: inline; font: inherit; margin: 0; }
   nav, .skip, .settings { display: none !important; }
   .wrap { width: 100%; }
   .masthead { --bg: #FFFFFF; --ink: #000000; }
+  .brand img { filter: brightness(0); }
   :root[data-reader] .masthead { display: none; }
   :root[data-reader] main { width: 100%; }
   .stages { display: none; }
