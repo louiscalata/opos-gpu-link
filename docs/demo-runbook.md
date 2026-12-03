@@ -53,6 +53,10 @@ For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" -
 | Disk, memory, temp servers | Check free space, available memory and owners of flagged server ports. The scan covers recognizable listeners visible to the login user. Mark a verified unrelated listener with `--allow-port`. If resources stay constrained, use the rehearsal recording. | “I’ll show the rehearsal recording so you can see the full run.” |
 | Wi-Fi / Bluetooth | No radio setup is needed for the USB link. Diagnose GitHub or time reachability separately if flagged. | “The phone-to-Mac link runs over USB.” |
 
+## If a question stays next to Send
+
+Rehearsal soaks lost about one Send in twelve: the launcher accepted the question, the Mac never showed new answers, and the question returned to the composer next to Send. If a question still sits unsent next to Send after about 10 seconds, with the previous answers unchanged, tap Send again. Your question is kept; the launcher never resubmits it on its own. A short notice says "Send wasn't confirmed. Your question is kept." Say: "That one didn't go through, sending it again." Do not tap Stop first, and do not rewrite the question.
+
 ## Live flow
 
 1. Ask “How does a GPU differ from a CPU?” on the primary phone. Follow the phone and Mac lanes through the answer.
