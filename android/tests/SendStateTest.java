@@ -67,13 +67,32 @@ public final class SendStateTest {
         uncertain.rememberUnconfirmed(8, 8, 4, 3, "draft", "draft");
         uncertain.rememberUnconfirmed(8, 8, 3, 3, "draft", "edited");
         equal(null, uncertain.notice());
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
         uncertain.rememberUnconfirmed(8, 8, 3, 3, "draft", "draft");
+        equal(true, uncertain.takeUnconfirmedAnnouncement());
+        equal(true, uncertain.unconfirmedAnnounced());
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
+        equal(SendState.Notice.UNCONFIRMED, uncertain.notice());
+        equal("draft", uncertain.noticeDraft());
+        equal(false, uncertain.draftChanged("draft"));
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
+
         SendState restoredUncertain = new SendState();
         restoredUncertain.restore(uncertain.noticeDraft(), uncertain.notice());
         equal(SendState.Notice.UNCONFIRMED, restoredUncertain.notice());
         equal(false, restoredUncertain.draftChanged("draft"));
         equal(true, restoredUncertain.draftChanged("next question"));
         equal(null, restoredUncertain.notice());
+        equal(false, restoredUncertain.takeUnconfirmedAnnouncement());
+
+        FakeMarker nextSend = new FakeMarker(false, true);
+        equal(SendState.Decision.ADMITTED, uncertain.admit(nextSend, "draft"));
+        equal(null, uncertain.notice());
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
+        equal(true, uncertain.rememberUnconfirmed(9, 9, 3, 3, "draft", "draft"));
+        equal(true, uncertain.takeUnconfirmedAnnouncement());
+        equal(true, uncertain.draftChanged(""));
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
 
         SendState.MarkerOwner owner = new SendState.MarkerOwner();
         long oldAttempt = owner.admitted();

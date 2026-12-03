@@ -26,6 +26,7 @@ final class SendState {
 
     private String noticeDraft;
     private Notice notice;
+    private boolean unconfirmedAnnounced;
 
     Decision admit(Marker marker, String draft) {
         restore(null, null);
@@ -49,6 +50,14 @@ final class SendState {
 
     Notice notice() { return notice; }
 
+    boolean unconfirmedAnnounced() { return unconfirmedAnnounced; }
+
+    boolean takeUnconfirmedAnnouncement() {
+        if (notice != Notice.UNCONFIRMED || unconfirmedAnnounced) return false;
+        unconfirmedAnnounced = true;
+        return true;
+    }
+
     String noticeDraft() { return noticeDraft; }
 
     /** True when this edit ends the notice. */
@@ -59,6 +68,7 @@ final class SendState {
     }
 
     void restore(String saved, Notice savedNotice) {
+        unconfirmedAnnounced = false;
         noticeDraft = saved;
         notice = saved == null ? null : savedNotice;
     }
