@@ -4,11 +4,11 @@ Put your phone to good use. Local AI, right in your pocket.
 
 Compare answers from a local phone model and an optional computer model over USB-C.
 
-Tested on Galaxy Z Flip6 and Galaxy Z Fold 8 · 3 December 2026
+Tested on Galaxy Z Flip6 and Galaxy Z Fold 8 · Status verified 3 December 2026
 
 [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link)
 
-[Download the historical debug prerelease](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo). `v0.1.0-demo` shipped on 26 November 2026 with APKs r23j and r23k. Both predate the scoreboard. Passing tests for that release included 587 for the computer companion, 136 for the phone side and 49 host test classes for the app.
+[Download the historical debug prerelease](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo). `v0.1.0-demo` shipped on 26 November 2026 with APKs r23j and r23k. Both predate the current scoreboard. Passing tests for that release included 587 for the computer companion, 136 for the phone side and 49 host test classes for the app.
 
 ## The feature
 
@@ -18,11 +18,11 @@ The public phone service supports one local model. Multiple phone models require
 
 ## How it works
 
-![The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp. The phone shows the answers on the Front Page.](../../docs/diagrams/system.svg)
+![The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.](../../docs/diagrams/system.svg)
 
-![The companion sends a shared key with the pairing request. Compare the codes and tap Allow on the phone to approve the pairing. The companion and phone service then use the shared key to sign requests and replies.](../../docs/diagrams/pairing.svg)
+![The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.](../../docs/diagrams/pairing.svg)
 
-![Ask sends the question to the configured models. Each answer streams into its own row. Unplugging pauses the computer row after the link times out, keeping the text shown. Replugging can continue it if the companion and paused turn are still available.](../../docs/diagrams/question.svg)
+![Phone models answer one at a time. The computer model can answer when connected. Each answer streams into its own row. Unplugging pauses the computer row after the link times out, keeping the text shown. Replugging can continue it if the companion and paused turn are still available.](../../docs/diagrams/question.svg)
 
 ## The app in use
 
@@ -36,7 +36,7 @@ Retry a stopped model from its own row.
 
 ## Models in the rehearsal
 
-The setup for 10 December 2026 used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The second computer lane was off.
+The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The second computer lane was off. The 10 December 2026 demo uses the same setup.
 
 | Where | Model |
 | --- | --- |
@@ -46,17 +46,17 @@ The setup for 10 December 2026 used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp
 | Phone m3 | LFM2 1.2B (baseline) |
 | Phone m4 | Granite 4.1 3B |
 
-In the earlier run, NVIDIA Nemotron 3.5 Bolt E4B was the MacBook model, first through MLX and later through llama.cpp.
+Earlier runs used NVIDIA Nemotron 3.5 Bolt E4B on the MacBook, first through MLX and later through llama.cpp.
 
 The recorded computer model file is `gemma-4-26B_q4_0-it.gguf`. Its SHA-256 is `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d`.
 
 ## Unplug, and it waits
 
-Pull the cable mid-answer and the phone keeps the text already shown. The computer can continue after you reconnect if the companion and paused turn are still available. A Galaxy Z Flip6 resumed a paused answer in the 26 November 2026 cable test.
+Pull the cable mid-answer and the phone keeps the text already shown. The MacBook banner reads “CABLE OUT · MacBook answer paused”. The computer can continue after you reconnect if the companion and paused turn are still available.
 
-## Heat changes speed
+## Heat meter
 
-The device band shows the phone, computer and USB-C link. Cool and warm appear as plain ink text. Hot and worse appear as paper text on an ink chip.
+The device band shows the phone, computer and USB-C link. The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip.
 
 ## What stays private
 
@@ -64,7 +64,7 @@ The models run on your own devices once the tools and model files are installed.
 
 ![The phone model, saved notes and Rewrite stay on the phone. The paired computer receives the questions sent to its local model and returns its answers over USB-C.](../../docs/diagrams/privacy.svg)
 
-GitHub private vulnerability reporting is disabled. See the [repository security policy](https://github.com/louiscalata/opos-gpu-link/blob/main/SECURITY.md) for the [intended reporting route](https://github.com/louiscalata/opos-gpu-link/security/advisories/new).
+GitHub private vulnerability reporting is disabled. Open a minimal public issue requesting a private channel. Keep vulnerability details out of the issue. See the [repository security policy](https://github.com/louiscalata/opos-gpu-link/blob/main/SECURITY.md).
 
 ## What you need
 
@@ -78,7 +78,7 @@ GitHub private vulnerability reporting is disabled. See the [repository security
 
 On app build d2efd27, the Galaxy Z Flip6 main screen passed all 10 scripted steps twice. The cover was checked by hand only. The app ran with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. The Galaxy Z Fold 8 inner and outer screens each passed all 10 scripted steps.
 
-The accessibility tree was checked. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified.
+The accessibility tree was checked. Two physical phones at once have not been verified. TalkBack spoken output has not been verified. Airplane-mode operation on a phone, power use, and wireless operation have not been verified. Other phone models and computer configurations have not been verified for this build.
 
 ## Running costs
 
@@ -119,13 +119,14 @@ Old text below comes from the live page. Use the replacement page above for copy
 | --- | --- | --- |
 | Hero tagline | Put your phone to good use: private AI, right in your pocket. | Put your phone to good use. Local AI, right in your pocket. |
 | Hero subline | Local, offline, and private. No cloud. | Compare answers from a local phone model and an optional computer model over USB-C. |
-| Hero status | Preview · tested on one Galaxy Z Flip 6 | Tested on Galaxy Z Flip6 and Galaxy Z Fold 8 · 3 December 2026 |
+| Update line | updated 26 Nov 2026 | updated 3 Dec 2026 |
+| Hero status | Preview · tested on one Galaxy Z Flip 6 | Tested on Galaxy Z Flip6 and Galaxy Z Fold 8 · Status verified 3 December 2026 |
 | Hero download and links | Download v0.1.0-demo on GitHub (preview, sideload only) | [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link) · [Download the historical debug prerelease](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo) |
-| The feature | A Galaxy Z Flip 6 plugged into a MacBook with a USB-C cable. NVIDIA Nemotron 3.5 Bolt E4B runs on the computer’s GPU, not in a data center. | The setup for 10 December 2026 used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The second computer lane was off. |
+| The feature | A Galaxy Z Flip 6 plugged into a MacBook with a USB-C cable. NVIDIA Nemotron 3.5 Bolt E4B runs on the computer’s GPU, not in a data center. | The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The second computer lane was off. The 10 December 2026 demo uses the same setup. |
 | The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. |
-| The feature | When the cable is in and the link is up, a green line reads “CONNECTED · MacBook over USB-C.” Lanes that are streaming or thinking show a green Working… line. A heat meter in the header stays green while the phone is cool and turns red from warm up. | The device band shows the phone, computer and USB-C link. Cool and warm appear as plain ink text. Hot and worse appear as paper text on an ink chip. |
+| The feature | When the cable is in and the link is up, a green line reads “CONNECTED · MacBook over USB-C.” Lanes that are streaming or thinking show a green Working… line. A heat meter in the header stays green while the phone is cool and turns red from warm up. | The device band shows the phone, computer and USB-C link. The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
 | The feature | The Flip’s cover screen can show a small link schematic; that Design lab view is off by default. | Remove. |
-| How it works, image alt and text alternative | Wireless support is planned. | Replace the live diagram with the four SVGs and their exact alt text listed above. |
+| How it works, image alt and text alternative | Wireless support is planned. | Use the three How it works SVGs with their listed alt text. Place the fourth under What stays private. |
 | The app in use | These captures show the live phone pool. | Galaxy Z Flip6 on app build d2efd27. The computer row shows Gemma and the lead phone row shows AceInstruct. |
 | Gallery caption | The full phone view, with the cable link and model summary. | Galaxy Z Flip6 on app build d2efd27. The computer row shows Gemma and the lead phone row shows AceInstruct. |
 | Gallery caption | Phone · USB-C connection · MacBook. | Remove with the earlier gallery. |
@@ -136,21 +137,22 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Gallery caption | m4 · Granite 4.1 3B | Remove with the earlier gallery. |
 | Gallery caption | The same session in landscape, with the phone and MacBook answers side by side. | Remove with the earlier gallery. |
 | Phone pool heading | The live phone pool | Models in the rehearsal |
-| Phone pool paragraph | The phone lanes run in the order shown. Nemotron 3.5 Bolt is primary on the computer GPU. | In the earlier run, NVIDIA Nemotron 3.5 Bolt E4B was the MacBook model, first through MLX and later through llama.cpp. |
+| Phone pool paragraph | The phone lanes run in the order shown. Nemotron 3.5 Bolt is primary on the computer GPU. | Earlier runs used NVIDIA Nemotron 3.5 Bolt E4B on the MacBook, first through MLX and later through llama.cpp. |
 | Bolt card label | Primary · computer GPU | Remove the earlier Bolt card. |
-| Unplug | When the cable is pulled mid-answer, the computer lanes pause and the phone lanes keep going. The banner reads “CABLE OUT · MacBook paused, nothing lost,” and the status reads “Paused — plug the cable back in.” That pause uses inverted ink, not error red. Plug the cable back in and the computer lanes carry on from the same word. This was tested mid-answer on a Galaxy Z Flip 6 on 26 Nov 2026. | Pull the cable mid-answer and the phone keeps the text already shown. The computer can continue after you reconnect if the companion and paused turn are still available. A Galaxy Z Flip6 resumed a paused answer in the 26 November 2026 cable test. |
+| Unplug | When the cable is pulled mid-answer, the computer lanes pause and the phone lanes keep going. The banner reads “CABLE OUT · MacBook paused, nothing lost,” and the status reads “Paused — plug the cable back in.” That pause uses inverted ink, not error red. Plug the cable back in and the computer lanes carry on from the same word. This was tested mid-answer on a Galaxy Z Flip 6 on 26 Nov 2026. | Pull the cable mid-answer and the phone keeps the text already shown. The MacBook banner reads “CABLE OUT · MacBook answer paused”. The computer can continue after you reconnect if the companion and paused turn are still available. |
 | What stays private | Private: runs on your phone and your own computer, not in the cloud. | The models run on your own devices once the tools and model files are installed. Other apps on the phone can read questions and answers. |
 | What you need, phone | Galaxy Z Flip 6 (the only phone tested) | An Android phone with the GPU Link app, a phone service and a compatible local model. |
 | What you need, companion | A computer running the desktop companion | For computer answers, a USB-C data cable, Android Platform-Tools, the companion and a compatible model server. |
-| What you need, Apple silicon | Mac (Apple silicon) — tested on a MacBook (not verified on a fresh computer) | Move to Models in the rehearsal. The setup for 10 December 2026 used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The second computer lane was off. |
+| What you need, Apple silicon | Mac (Apple silicon) — tested on a MacBook (not verified on a fresh computer) | Move to Models in the rehearsal. The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The second computer lane was off. The 10 December 2026 demo uses the same setup. |
 | Where it stands, link | Green CONNECTED · MacBook over USB-C line, and CABLE OUT · MacBook paused, nothing lost when the cable comes out mid-answer | The device band shows the phone, computer and USB-C link. |
-| Where it stands, states and heat | Green Working… line on streaming or thinking lanes, and a heat meter that is green while cool and red from warm up | Cool and warm appear as plain ink text. Hot and worse appear as paper text on an ink chip. |
+| Where it stands, states and heat | Green Working… line on streaming or thinking lanes, and a heat meter that is green while cool and red from warm up | The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
 | Where it stands, unplug | Pause on unplug and resume on replug, including a mid-stream test on a Galaxy Z Flip 6 (26 Nov 2026) | The computer can continue after you reconnect if the companion and paused turn are still available. |
 | Where it stands, startup | Offline-by-default start scripts | The models run on your own devices once the tools and model files are installed. |
 | Where it stands, output check | A word-salad detector is in the latest main build. It stays off until the computer companion is restarted on that build. | Remove |
 | Where it stands, schematic | The cover-screen link schematic is in Design lab and is off by default | Remove |
 | Where it stands, verification | Not verified yet: airplane mode on the real phone | On app build d2efd27, the Galaxy Z Flip6 main screen passed all 10 scripted steps twice. The cover was checked by hand only. The app ran with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. The Galaxy Z Fold 8 inner and outer screens each passed all 10 scripted steps. |
-| Where it stands, unverified coverage | Not verified yet: other phones | The accessibility tree was checked. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. |
+| Where it stands, fresh computer | Not verified yet: a fresh computer | Other computer configurations have not been verified for this build. |
+| Where it stands, unverified coverage | Not verified yet: other phones | The accessibility tree was checked. Two physical phones at once have not been verified. TalkBack spoken output has not been verified. Airplane-mode operation on a phone, power use, and wireless operation have not been verified. Other phone models and computer configurations have not been verified for this build. |
 | Quality and price lead | Running locally has no API fee and no subscription — $0 per use, on hardware you already own. | The local models have no API fee or subscription. The phone and computer use your hardware. |
 | Quality snapshot | These rows belong to the earlier tests and are separate from the live phone pool above. | Remove with historical quality and pricing tables |
 | Quality header | Where it runs | Remove with historical quality and pricing tables |
@@ -161,7 +163,6 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Price lead | Official hosted API rates and consumer plans are in the table. | Remove with historical quality and pricing tables |
 | Price, Bolt row | NVIDIA Nemotron 3.5 Bolt E4B (GPU Link) | Remove with historical quality and pricing tables |
 | Price, phone row | Flip on-device models | Remove with historical quality and pricing tables |
-| Price, add current computer row | Flip on-device models | Remove with historical quality and pricing tables |
 | Price, Gemini 4 Carbon cell | $2 / $10 through 30 Nov 2026; $4 / $20 from 1 Dec 2026 | Remove with historical quality and pricing tables |
 | Price methodology | Gemini 4 Carbon’s API rate is $2 / $10 through 30 Nov 2026 and $4 / $20 from 1 Dec 2026. | Remove with historical quality and pricing tables |
 | Planned work | Wireless support | Remove |
@@ -170,7 +171,7 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Phone pool timing sentence | Each phone generation speed is from one prompt and one run per model, not an average. | Remove with the historical timing figures |
 | Heat section, computer timing | The MacBook running NVIDIA Nemotron 3.5 Bolt E4B over the cable barely changed: 9.0 seconds with the phone cool, under 10 seconds with the phone hot. | Remove with the historical timing figures |
 | Privacy table, setup downloads | First-time setup can download runtimes and models unless you choose no-download. | The models run on your own devices once the tools and model files are installed. |
-| Section | Heat changes speed | Heat changes speed. Remove the historical chart. |
+| Section | Heat changes speed | Heat meter. Remove the historical chart. |
 | Section | Quality and price | Running costs. Remove Quality, Price and How these figures were gathered. |
 | Section | Planned work | Remove the section. |
 | Section | Licence | Licence and credits |

@@ -4,9 +4,9 @@ Compare answers from a local phone model and an optional computer model over USB
 
 [Build from source](#quick-start) · [See the scoreboard on a Galaxy Z Flip6](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
-![The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp. The phone shows the answers on the Front Page.](docs/diagrams/system.svg)
+![The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.](docs/diagrams/system.svg)
 
-The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp, and the phone shows the answers on the Front Page.
+The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.
 
 ## Status
 
@@ -30,11 +30,13 @@ On build d2efd27:
 | Galaxy Z Flip6 cover | Checked by hand with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer |
 | Galaxy Z Fold 8 inner and outer | Each passed all 10 scripted steps |
 
-The accessibility tree was checked. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md).
+Build-linked records for these rehearsals are unavailable here.
+
+The accessibility tree was checked. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. See the [device test procedure](HANDS-ON-RUNSHEET.md).
 
 ## What you will see
 
-The full demo setup uses these rows. Some captures predate this lineup.
+The full demo setup uses these rows. The public phone service supports one local model. Some captures predate this lineup.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |
@@ -76,7 +78,7 @@ The managed companion defaults to llama.cpp, which the demo uses on Metal. See [
 
    `--offline` disables downloads and uses runtimes and weights already on disk. `--own-server` starts a local model server. `--no-extras` skips extra computer lanes.
 
-2. Compare the six-digit code in the phone’s Info screen with the companion’s Pairing code dialog or its headless terminal line: “Compare code NNN NNN on the phone. Tap Allow there.” Tap **Allow** on the phone only if they match. Ask a question once the computer's GPU model is ready.
+2. Compare the six-digit code in the phone’s “Pair with …?” prompt with the code in the companion’s terminal or, for a windowed launch, its Pairing code dialog. Tap **Allow** on the phone only if they match. Ask a question once the computer's GPU model is ready.
 
 For two phones, connect both and pass `--serial` once per phone when starting the companion. Compare codes and approve pairing on each phone separately. Running both at once has passed simulated checks only and has not been verified on two physical phones. Keep device identifiers out of public reports.
 
@@ -104,7 +106,7 @@ Saved notes live in the Android app’s preferences on the phone. Rewrite sends 
 
 Browse the [GPU Link documentation site](https://louiscalata.github.io/opos-gpu-link/) or the [documentation in the repository](docs/README.md).
 
-See [Contributing](CONTRIBUTING.md) for builds, tests, issues, and pull requests. Report vulnerabilities privately using the [security reporting instructions](SECURITY.md).
+See [Contributing](CONTRIBUTING.md) for builds, tests, issues, and pull requests and the [security policy](SECURITY.md) for vulnerability reporting.
 
 ## Licenses
 

@@ -68,14 +68,14 @@
 <rect x="12" y="10" width="296" height="52" rx="4"/>
 <rect x="12" y="122" width="296" height="56" rx="4"/>
 <path d="M80 66v52m-5-46 5-6 5 6m-10 40 5 6 5-6M132 159h48m-42-5-6 5 6 5m36-10 6 5-6 5"/>
-<text x="160" y="31">Phone app</text>
+<text x="160" y="31">Phone service and app</text>
 <text x="160" y="51">Front Page scoreboard</text>
 <text x="160" y="98">USB-C data cable</text>
 <text x="160" y="142">Computer</text>
 <text x="75" y="165">Companion</text>
-<text x="239" y="165">llama.cpp</text>
+<text x="243" y="165">Model server</text>
 </svg>
-<figcaption>The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp. The phone shows the answers on the Front Page.</figcaption>
+<figcaption>The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.</figcaption>
 </figure>
 </section>
 <section class="block">
@@ -83,19 +83,19 @@
   <div class="edition-grid devices">
     <article class="frame"><div class="device-mark flip" aria-hidden="true"></div><h3>Galaxy Z Flip6</h3><p>On build d2efd27, the main screen passed all 10 scripted steps twice. The cover was checked by hand only: the app ran with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer.</p></article>
     <article class="frame"><div class="device-mark fold" aria-hidden="true"></div><h3>Galaxy Z Fold 8</h3><p>The inner and outer screens each passed all 10 scripted steps on build d2efd27.</p></article>
-    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt E4B, first through MLX and later through llama.cpp. GPU acceleration depends on the server and hardware.</p></article>
+    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt E4B, first through MLX and later through llama.cpp. </p></article>
   </div>
-  <p><a href="compatibility.html">See device verification and requirements</a></p>
+  <p>Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. <a href="compatibility.html">Verification details</a>.</p>
 </section>
 <section class="block frame trust">
   <div>
     <p class="kicker">Security</p>
     <h2>Local models, direct link</h2>
-    <p>The phone service stores questions and answers in Termux. Other apps on the phone may be able to reach the local service.</p>
+    <p>The phone service stores questions and answers in Termux. Other apps can read questions and answers through it.</p>
     <a href="security.html">Read security and privacy</a>
   </div>
   <ul>
-    <li><span class="state" aria-hidden="true">—</span> Designed for offline use with models and runtimes installed. Airplane-mode operation has no published verification.</li>
+    <li><span class="state" aria-hidden="true">—</span> Designed for offline use with models and runtimes installed.</li>
     <li><span class="state" aria-hidden="true">—</span> Prompts processed on the phone or paired computer</li>
     <li><span class="state" aria-hidden="true">—</span> USB-C pairing with a code check</li>
   </ul>

@@ -55,7 +55,7 @@
     <div><dt>Android build tools</dt><dd>JDK 17, Android SDK platform <code>android-37.0</code>, build-tools <code>37.0.0</code> and a debug keystore.</dd></div>
     <div><dt>Phone runtime and weights</dt><dd>Termux with Python 3.11 or later for the stand-alone service, plus a compatible local model server and weights for an on-device answer.</dd></div>
     <div><dt>Optional computer link</dt><dd>Python 3.10 or later, a USB-C data cable and <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> for the computer setup.</dd></div>
-    <div><dt>MLX on Apple silicon</dt><dd>A native Python environment with <code>mlx-lm</code>, and the local MLX weights, tokenizer and configuration.</dd></div>
+    <div><dt>MLX on Apple silicon (earlier Nemotron setup)</dt><dd>Native Python, <code>mlx-lm</code> and local MLX model files.</dd></div>
   </dl>
 </section>
 <section>
@@ -80,16 +80,16 @@ cd opos-gpu-link</code></pre>
 </section>
 <section>
   <h2 id="computer">Add the computer’s GPU model</h2>
-  <p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion setup guide</a> covers macOS, Windows PowerShell and Linux launchers with a compatible local model server. The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The steps below use MLX on Apple silicon for the earlier Nemotron setup.</p>
+  <p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion guide</a> covers macOS, Windows and Linux. The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Below is the earlier MLX setup.</p>
   <ol class="setup-steps">
-    <li><strong>Test the MLX server.</strong> From the checkout root on the computer, set <code>MLX_PYTHON</code> to your native MLX environment’s Python executable and <code>MLX_MODEL</code> to your local NVIDIA Nemotron 3.5 Bolt MLX model directory. Check that the server starts with the phone disconnected.
+    <li><strong>Test the MLX server.</strong> From the checkout root, set <code>MLX_PYTHON</code> to your native MLX environment’s Python executable and <code>MLX_MODEL</code> to your local NVIDIA Nemotron 3.5 Bolt MLX model directory. Check that the server starts with the phone disconnected.
 <pre><code>python3 companion/gpu_link_autosetup.py \
   --backend mlx --mlx-python "$MLX_PYTHON" \
   --mlx-model "$MLX_MODEL" --no-phone --offline</code></pre>
-    <p><code>--no-phone</code> starts the model setup without waiting for a phone. <code>--offline</code> disables downloads and uses runtimes and weights already on disk. Airplane-mode verification is separate.</p>
-    <p>Wait for “Models ready. Phone link is off. Press Ctrl-C to stop.” Then press Ctrl-C and connect the phone.</p></li>
-    <li><strong>Authorize USB debugging.</strong> Use a USB-C data cable. Unlock the phone and enable USB debugging in Developer options. Approve Android’s debugging prompt only for a computer you control. This grants broader debugging access. <a href="security.html">Read the pairing and privacy details</a>. If the computer cannot see the phone, check Android’s USB notification for an available data mode and confirm the phone appears in <code>adb devices</code> on the computer.</li>
-    <li><strong>Start the companion and pair.</strong> With the phone service running, launch the companion from the checkout root on the computer.
+    <p><code>--no-phone</code> skips the phone link. <code>--offline</code> disables downloads and uses runtimes and weights already on disk. </p>
+    <p>When models are ready, press Ctrl-C and connect the phone.</p></li>
+    <li><strong>Authorize USB debugging.</strong> Connect an unlocked phone with a USB-C data cable. Enable USB debugging in Developer options and <a href="security.html">approve only computers you control</a>. Confirm it appears in <code>adb devices</code>.</li>
+    <li><strong>Start the companion and pair.</strong> Run from the checkout root with the phone service running.
 <pre><code>python3 companion/gpu_link_autosetup.py \
   --backend mlx --mlx-python "$MLX_PYTHON" \
   --mlx-model "$MLX_MODEL" --offline --own-server --no-extras</code></pre>
@@ -104,9 +104,9 @@ cd opos-gpu-link</code></pre>
 <text x="160" y="92">Allow to save the shared key</text>
 <text x="160" y="152">Signed requests and replies</text>
 </svg>
-<figcaption>The companion sends a shared key with the pairing request. Compare the codes and tap Allow on the phone to approve the pairing. The companion and phone service then use the shared key to sign requests and replies.</figcaption>
+<figcaption>The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.</figcaption>
 </figure>
-    <p>Compare the six-digit code in the phone’s Info screen with the companion’s Pairing code dialog or its headless terminal line: “Compare code NNN NNN on the phone. Tap Allow there.” Tap <strong>Allow</strong> on the phone only if the codes match. Send a question and check that the computer row completes.</p></li>
+    <p>Compare the six-digit code in the phone’s “Pair with …?” prompt with the companion’s terminal code or its windowed Pairing code dialog. Tap <strong>Allow</strong> on the phone only if the codes match. Send a question and check that the computer row completes.</p></li>
   </ol>
 </section>
 <section>

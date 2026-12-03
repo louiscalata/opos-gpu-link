@@ -113,6 +113,6 @@ Recovery applies to companion-owned servers and allows one smaller-model swap pe
 Run these from `companion/` with your local paths. Review answers and check recovery on the phone separately.
 
 ```sh
-python3 -B gpu_link_health.py preflight --offline --backend metal --binary /path/to/llama-server --model-path /path/to/model.gguf --port 38400 --receipt /tmp/gpu-link-preflight.json
+python3 -B gpu_link_health.py preflight --offline --backend metal --binary /path/to/llama-server --model-path /path/to/model.gguf --port PORT --receipt /tmp/gpu-link-preflight.json
 python3 -B gpu_link_validate.py --own-server --strict-ports --llama-server /path/to/llama-server --model-file /path/to/model.gguf --model MODEL_ID --backend metal --report /tmp/gpu-link-validator.json
 ```

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 174" role="img">
-<title>The companion sends a shared key with the pairing request. Compare the codes and tap Allow on the phone to approve the pairing. The companion and phone service then use the shared key to sign requests and replies.</title>
+<title>The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.</title>
 <style>
 :root { --paper: #fffdf8; --ink: #22251f; }
 @media screen and (prefers-color-scheme: dark) {

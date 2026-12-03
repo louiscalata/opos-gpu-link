@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>How it works | OPOS GPU Link</title>
-  <meta name="description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notes.">
+  <meta name="description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notebook.">
   <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/how-it-works.html">
   <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/how-it-works.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="How it works | OPOS GPU Link">
-  <meta property="og:description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notes.">
+  <meta property="og:description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notebook.">
   <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -41,7 +41,7 @@
     </nav>
   </header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro"><p class="kicker">The answer flow</p><h1>How it works</h1><p class="lede">Follow one question from Ask through the scoreboard and into Notes.</p></header>
+<header class="intro"><p class="kicker">The answer flow</p><h1>How it works</h1><p class="lede">Follow a question from Ask to Notebook.</p></header>
 <div class="explain-grid">
 <section>
   <h2>Connect the phone and computer</h2>
@@ -50,14 +50,14 @@
 <rect x="12" y="10" width="296" height="52" rx="4"/>
 <rect x="12" y="122" width="296" height="56" rx="4"/>
 <path d="M80 66v52m-5-46 5-6 5 6m-10 40 5 6 5-6M132 159h48m-42-5-6 5 6 5m36-10 6 5-6 5"/>
-<text x="160" y="31">Phone app</text>
+<text x="160" y="31">Phone service and app</text>
 <text x="160" y="51">Front Page scoreboard</text>
 <text x="160" y="98">USB-C data cable</text>
 <text x="160" y="142">Computer</text>
 <text x="75" y="165">Companion</text>
-<text x="239" y="165">llama.cpp</text>
+<text x="243" y="165">Model server</text>
 </svg>
-<figcaption>The phone app and computer companion exchange questions and answers over USB-C. The companion talks to a local model server such as llama.cpp. The phone shows the answers on the Front Page.</figcaption>
+<figcaption>The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.</figcaption>
 </figure>
   <p>The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. <a href="getting-started.html">See source setup</a>.</p>
 </section>
@@ -73,7 +73,7 @@
 <text x="160" y="92">Allow to save the shared key</text>
 <text x="160" y="152">Signed requests and replies</text>
 </svg>
-<figcaption>The companion sends a shared key with the pairing request. Compare the codes and tap Allow on the phone to approve the pairing. The companion and phone service then use the shared key to sign requests and replies.</figcaption>
+<figcaption>The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.</figcaption>
 </figure>
   <p>Check the code against the companion dialog or headless terminal. Android’s USB debugging approval is a separate step. <a href="security.html">Read the pairing limits</a>.</p>
 </section>
@@ -95,9 +95,9 @@
 <text x="160" y="208">Unplug → computer row pauses</text>
 <text x="160" y="227">Replug → may continue</text>
 </svg>
-<figcaption>Ask sends the question to the configured models. Each answer streams into its own row. Unplugging pauses the computer row after the link times out, keeping the text shown. Replugging can continue it if the companion and paused turn are still available.</figcaption>
+<figcaption>Phone models answer one at a time. The computer model can answer when connected. Each answer streams into its own row. Unplugging pauses the computer row after the link times out, keeping the text shown. Replugging can continue it if the companion and paused turn are still available.</figcaption>
 </figure>
-  <p>Phone answers can continue while the computer is paused. A new computer generation can use the retained text as context. <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#unplugging-and-troubleshooting">See how reconnect works</a>.</p>
+  <p>The computer can continue after you reconnect if the companion and paused turn are still available. <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#unplugging-and-troubleshooting">Reconnect details</a>.</p>
 </section>
 <section>
   <h2>See what stays where</h2>
@@ -110,12 +110,12 @@
 <text x="81" y="56">Phone inference</text>
 <text x="81" y="78">Notes and Rewrite</text>
 <text x="239" y="32">Computer</text>
-<text x="239" y="67">Local GPU model</text>
+<text x="239" y="67">Local model server</text>
 <text x="160" y="153">Question and answer over USB-C</text>
 </svg>
 <figcaption>The phone model, saved notes and Rewrite stay on the phone. The paired computer receives the questions sent to its local model and returns its answers over USB-C.</figcaption>
 </figure>
-  <p>Other apps on the phone may be able to reach the phone service. <a href="security.html">Read the local access limits</a>.</p>
+  <p>Other apps on the phone can read questions and answers through the phone service. <a href="security.html">Local access limits</a>.</p>
 </section>
 </div>
 <section class="block prose">
@@ -185,7 +185,7 @@
 </section>
 <section class="block prose">
   <h2>Pair two phones</h2>
-  <p>Each phone pairs over its own USB-C link. The companion shares access to the model backend. Published tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
+  <p>Phones pair separately and share a model server. Tests use simulated phones. Two physical phones at once have not been verified. <a href="compatibility.html">Verification coverage</a>.</p>
 </section>
 <p class="next"><a href="getting-started.html">Build from source</a></p>
   </main>

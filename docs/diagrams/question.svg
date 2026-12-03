@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 238" role="img">
-<title>Ask sends the question to the configured models. Each answer streams into its own row. Unplugging pauses the computer row after the link times out, keeping the text shown. Replugging can continue it if the companion and paused turn are still available.</title>
+<title>Phone models answer one at a time. The computer model can answer when connected. Each answer streams into its own row. Unplugging pauses the computer row after the link times out, keeping the text shown. Replugging can continue it if the companion and paused turn are still available.</title>
 <style>
 :root { --paper: #fffdf8; --ink: #22251f; }
 @media screen and (prefers-color-scheme: dark) {
