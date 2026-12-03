@@ -1,30 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 238" role="img">
-<title>Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 238" role="img" aria-labelledby="title desc">
+<title id="title">Question lifecycle</title><desc id="desc">Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.</desc>
 <style>
-:root { --paper: #fffdf8; --ink: #22251f; }
-@media screen and (prefers-color-scheme: dark) {
-  :root { --paper: #161815; --ink: #ece9e0; }
+:root { --surface: #fbfaf6; --ink: #161916; }
+@media (prefers-color-scheme: dark) {
+  :root { --surface: #171917; --ink: #f2f1ec; }
 }
 @media (forced-colors: active) {
-  :root { --paper: Canvas; --ink: CanvasText; }
+  :root { --surface: Canvas; --ink: CanvasText; }
 }
+rect, path, circle { stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: round; }
+rect { fill: var(--surface); }
+path { fill: none; }
+circle { fill: var(--surface); }
+text { fill: var(--ink); font: 12.5px ui-monospace, monospace; }
 </style>
-<rect width="320" height="238" rx="6" fill="var(--paper)"/>
-<g fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round">
-<rect x="85" y="8" width="150" height="34" rx="4"/>
-<rect x="10" y="72" width="140" height="44" rx="4"/>
-<rect x="170" y="72" width="140" height="44" rx="4"/>
-<rect x="49" y="152" width="222" height="34" rx="4"/>
-<path d="M160 42v14H80v16m-5-6 5 6 5-6m75-10h80v16m-5-6 5 6 5-6M80 116v36m-5-6 5 6 5-6m155-30v36m-5-6 5 6 5-6"/>
-</g>
-<g fill="var(--ink)" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15">
-<text x="160" y="30">Ask one question</text>
-<text x="80" y="90">Phone models</text>
-<text x="80" y="108">One at a time</text>
-<text x="240" y="90">Computer models</text>
-<text x="240" y="108">If connected</text>
-<text x="160" y="174">Stream to scoreboard rows</text>
-<text x="160" y="208">Unplug → computer row pauses</text>
-<text x="160" y="227">Replug → may continue</text>
-</g>
+<rect x="77" y="8" width="166" height="34"/>
+<rect x="10" y="72" width="142" height="44"/>
+<rect x="168" y="72" width="142" height="44"/>
+<rect x="44" y="152" width="232" height="34"/>
+<path d="M160 42v14H80v16m-4-6 4 5 4-5m76-10h80v16m-4-6 4 5 4-5M80 116v36m-4-6 4 5 4-5m156-30v36m-4-6 4 5 4-5"/>
+<circle cx="160" cy="56" r="3"/>
+<circle cx="80" cy="132" r="3"/>
+<circle cx="240" cy="132" r="3"/>
+<text x="90" y="30">Ask one question</text>
+<text x="21" y="90">Phone models</text>
+<text x="21" y="107">One at a time</text>
+<text x="178" y="90">Computer models</text>
+<text x="178" y="107">If connected</text>
+<text x="55" y="174">Stream to scoreboard rows</text>
+<text x="24" y="207">Unplug → computer rows pause</text>
+<text x="24" y="225">Replug → may continue</text>
 </svg>

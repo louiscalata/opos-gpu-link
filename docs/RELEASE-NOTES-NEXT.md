@@ -10,6 +10,10 @@ Draft for the next release. The current checkout is available to build from sour
 - Pair a Galaxy Z Flip6 and Galaxy Z Fold 8 separately with one computer using the code and approval shown for each phone.
 - Run with local model files and bundled fonts. Provision the runtime and weights before using the setup offline.
 
+## Documentation site
+
+- The documentation site and README use the Two-Part Check wordmark. The two separate bars represent the phone and computer.
+
 ## Credits and accessibility
 
 Open Info → Credits to find the author, licenses and sources offline. The app bundles the full font license texts.

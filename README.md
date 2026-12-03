@@ -1,8 +1,13 @@
 # OPOS GPU Link
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg">
+  <img src="docs/banner-light.svg" width="1280" height="320" alt="OPOS GPU Link wordmark with a two-part check.">
+</picture>
+
 Compare answers from a local phone model and an optional computer model over USB-C. Multiple phone models require the separate OPOS host app and local model files.
 
-[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (build d2efd27, earlier capture)](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
+[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (dark, build 9c2d6dd)](site/assets/flip6-dark-front-page.png) · [Light capture (build d2efd27)](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
 ![The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.](docs/diagrams/system.svg)
 
@@ -22,17 +27,24 @@ Local model inference and bundled fonts make the setup offline-capable by design
 
 The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
 
+## Verification
+
 Both phones ran the M5-signed APK from main commit `1596fbfb57b9c8326e1afe1eac52ecaa40b32c25`.
 
-| Device and screen | Result |
-| --- | --- |
-| Galaxy Z Flip6 main | Passed 10/10 on 1596fbf and improved from 9/10 to 10/10 on 469f4b8 |
-| Galaxy Z Flip6 cover | The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. |
-| Galaxy Z Fold 8 inner and outer | The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf. |
+| Device and screen | On 1596fbf | Run history |
+| --- | --- | --- |
+| Galaxy Z Flip6 main | Verified | Passed 10/10 on 1596fbf and improved from 9/10 to 10/10 on 469f4b8 |
+| Galaxy Z Flip6 cover | Unverified | The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. |
+| Galaxy Z Fold 8 inner and outer | Inner verified · Outer unverified | The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf. |
 
 On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth. Preflight returned READY.
 
-The accessibility tree was checked. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. See the [device test procedure](HANDS-ON-RUNSHEET.md).
+| Other checks | Result |
+| --- | --- |
+| Accessibility tree | Checked |
+| Two physical phones at once, phone airplane mode, TalkBack speech, power use, wireless | Unverified |
+
+Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. See the [device test procedure](HANDS-ON-RUNSHEET.md).
 
 ## What you will see
 
@@ -64,7 +76,7 @@ For optional startup after reboot, see [the Termux:Boot instructions](phone-serv
 
 ### Add the computer’s GPU model (optional)
 
-The managed companion defaults to llama.cpp, which the demo uses on Metal. See [companion setup](companion/SETUP.md#start-the-companion) for connecting to a local model server. The steps below cover the earlier Nemotron setup.
+The managed companion defaults to llama.cpp, which the two-lane setup uses on Metal. See [companion setup](companion/SETUP.md#start-the-companion) for connecting to a local model server. The steps below cover the earlier Nemotron setup.
 
 1. Launch the companion. For MLX on Apple silicon, start from the checkout root with `MLX_PYTHON` set to the Python executable in your MLX environment and `MLX_MODEL` set to the local model directory.
 

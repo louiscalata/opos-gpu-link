@@ -15,7 +15,6 @@ RELEASE = "FINALPASS-release-body.md"
 FIELD = re.compile(r"\{([a-z][a-z_]*|value)\}")
 
 DIAGRAMS = {
-    "site/index.html": ("system",),
     "site/getting-started.html": ("pairing",),
     "site/how-it-works.html": ("system", "pairing", "question", "privacy"),
 }
@@ -55,7 +54,8 @@ def check_diagram_labels(root):
         path = root / target
         if not path.is_file():
             continue
-        inline = re.findall(r"<svg\b[^>]*>.*?</svg>", path.read_text(encoding="utf-8"), re.S)
+        inline = re.findall(r'<svg\b(?![^>]*class="wire")[^>]*>.*?</svg>',
+                            path.read_text(encoding="utf-8"), re.S)
         if len(inline) != len(diagrams):
             yield f"{target}: expected {len(diagrams)} inline diagrams"
             continue

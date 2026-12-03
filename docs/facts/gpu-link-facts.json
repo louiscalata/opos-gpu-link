@@ -78,8 +78,7 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/index.html": "{value}",
-      "site/compatibility.html": "{value}"
+      "site/index.html": "{value}"
     }
   },
   "unverified": {
@@ -295,7 +294,6 @@
       "docs/diagrams/system.svg": "{value}",
       "docs/how-it-works.md": "!\\[{value}\\]\\(diagrams/system\\.svg\\)",
       "site/how-it-works.html": "<figcaption>{value}</figcaption>",
-      "site/index.html": "<figcaption>{value}</figcaption>",
       "README.md": "!\\[{value}\\]\\(docs/diagrams/system\\.svg\\)"
     }
   },
@@ -400,6 +398,20 @@
       "README.md": "{value}",
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}"
+    }
+  },
+  "flip6_front_page_alt": {
+    "value": "Front Page on a Galaxy Z Flip6. Answer rows show completion checks.",
+    "source": "site/assets/flip6-dark-front-page.png",
+    "checks": {
+      "site/index.html": "src=\"assets/flip6-dark-front-page\\.png\"[^>]* alt=\"{value}\""
+    }
+  },
+  "flip6_retry_alt": {
+    "value": "Two stopped phone model rows on a Galaxy Z Flip6 with Retry buttons at the leading edge.",
+    "source": "site/assets/flip6-dark-retry.png",
+    "checks": {
+      "site/index.html": "src=\"assets/flip6-dark-retry\\.png\"[^>]* alt=\"{value}\""
     }
   }
 }

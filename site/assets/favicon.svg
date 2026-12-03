@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <style>
-    :root { --paper: #111; --ink: #fff; }
-    @media (prefers-color-scheme: dark) {
-      :root { --paper: #fff; --ink: #111; }
-    }
-    @media (forced-colors: active) {
-      :root { --paper: CanvasText; --ink: Canvas; }
-    }
-  </style>
-  <rect width="48" height="48" rx="8" fill="var(--paper)"/>
-  <path d="M10 13h28v6H10zm0 11h19v5H10zm0 10h24v4H10z" fill="var(--ink)"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img"><title>Two-Part Check</title><style>:root{--ink:#0d0d0d;--green:#17804a;--paper:#f2f1ec}@media(prefers-color-scheme:dark){:root{--ink:#f2f1ec;--green:#2fbf71;--paper:#0d0d0d}}@media(forced-colors:active){:root{--ink:CanvasText;--green:CanvasText;--paper:Canvas;forced-color-adjust:none}}@media print{:root{--ink:#0d0d0d;--green:#0d0d0d;--paper:#fff}}.accent{fill:var(--green)}</style><rect width="100%" height="100%" fill="var(--paper)"/><g fill="var(--ink)"><path d="m11 18 14 14-7 7L4 25Z"/><path class="accent" d="m23 44 30-30 7 7-30 30Z"/></g></svg>

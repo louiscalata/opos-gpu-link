@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark light">
   <title>How it works | OPOS GPU Link</title>
   <meta name="description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notebook.">
   <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/how-it-works.html">
@@ -13,9 +13,9 @@
   <meta property="og:title" content="How it works | OPOS GPU Link">
   <meta property="og:description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notebook.">
   <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
@@ -23,15 +23,14 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="assets/site.css">
-  <script src="assets/site.js"></script>
+  <script defer src="assets/site.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead wrap">
-    <p class="edition">How it works edition <span aria-hidden="true">·</span> Source build</p>
-    <a class="brand" href="index.html">OPOS GPU Link</a>
-    <nav class="primary-nav" aria-label="Primary">
-        <a href="index.html">Front Page</a>
+  <header class="masthead"><div class="wrap mast-inner">
+    <a class="brand" href="index.html"><img src="assets/wordmark.svg" width="228" height="32" alt="OPOS GPU Link"></a>
+    <nav class="primary-nav" id="site-nav" aria-label="Primary">
+        <a href="index.html">Home</a>
         <a href="how-it-works.html" aria-current="page">How it works</a>
         <a href="getting-started.html">Getting started</a>
         <a href="design.html">Design</a>
@@ -39,7 +38,16 @@
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
     </nav>
-  </header>
+      <div class="settings mast-settings" hidden>
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+        <div class="reader-size" hidden>
+          <button class="action" type="button" data-reader-size="-1" aria-label="Decrease reading text size">A−</button>
+          <button class="action" type="button" data-reader-size="1" aria-label="Increase reading text size">A+</button>
+        </div>
+        <span class="sr-only" role="status" data-reader-status></span>
+      </div>
+  </div></header>
   <main class="wrap" id="main" tabindex="-1">
 <header class="intro"><p class="kicker">The answer flow</p><h1>How it works</h1><p class="lede">Follow a question from Ask to Notebook.</p></header>
 <div class="explain-grid">
@@ -47,15 +55,16 @@
   <h2>Connect the phone and computer</h2>
   <figure class="topology diagram">
 <svg viewBox="0 0 320 188" aria-hidden="true" focusable="false">
-<rect x="12" y="10" width="296" height="52" rx="4"/>
-<rect x="12" y="122" width="296" height="56" rx="4"/>
-<path d="M80 66v52m-5-46 5-6 5 6m-10 40 5 6 5-6M132 159h48m-42-5-6 5 6 5m36-10 6 5-6 5"/>
-<text x="160" y="31">Phone service and app</text>
-<text x="160" y="51">Front Page scoreboard</text>
-<text x="160" y="98">USB-C data cable</text>
-<text x="160" y="142">Computer</text>
-<text x="75" y="165">Companion</text>
-<text x="243" y="165">Model server</text>
+<rect x="12" y="10" width="296" height="52"/>
+<rect x="12" y="122" width="296" height="56"/>
+<path d="M80 62v60m-4-53 4-5 4 5m-8 44 4 5 4-5M117 161h56m-51-4-5 4 5 4m46-8 5 4-5 4"/>
+<circle cx="80" cy="93" r="3"/>
+<text x="25" y="32">Phone service and app</text>
+<text x="25" y="51">Front Page scoreboard</text>
+<text x="111" y="100">USB-C data cable</text>
+<text x="25" y="143">Computer</text>
+<text x="25" y="166">Companion</text>
+<text x="185" y="166">Model server</text>
 </svg>
 <figcaption>The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.</figcaption>
 </figure>
@@ -65,13 +74,15 @@
   <h2>Approve pairing</h2>
   <figure class="topology diagram">
 <svg viewBox="0 0 320 174" aria-hidden="true" focusable="false">
-<rect x="12" y="8" width="296" height="38" rx="4"/>
-<rect x="12" y="68" width="296" height="38" rx="4"/>
-<rect x="12" y="128" width="296" height="38" rx="4"/>
-<path d="M160 46v22m-5-6 5 6 5-6m-5 44v22m-5-6 5 6 5-6"/>
-<text x="160" y="32">Compare the six-digit code</text>
-<text x="160" y="92">Allow to save the shared key</text>
-<text x="160" y="152">Signed requests and replies</text>
+<rect x="12" y="8" width="296" height="38"/>
+<rect x="12" y="68" width="296" height="38"/>
+<rect x="12" y="128" width="296" height="38"/>
+<path d="M160 46v22m-4-6 4 5 4-5m-4 44v22m-4-6 4 5 4-5"/>
+<circle cx="160" cy="54" r="3"/>
+<circle cx="160" cy="114" r="3"/>
+<text x="25" y="32">Compare the six-digit code</text>
+<text x="25" y="92">Allow to save the shared key</text>
+<text x="25" y="152">Signed requests and replies</text>
 </svg>
 <figcaption>The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.</figcaption>
 </figure>
@@ -81,19 +92,22 @@
   <h2>Follow one question</h2>
   <figure class="topology diagram">
 <svg viewBox="0 0 320 238" aria-hidden="true" focusable="false">
-<rect x="85" y="8" width="150" height="34" rx="4"/>
-<rect x="10" y="72" width="140" height="44" rx="4"/>
-<rect x="170" y="72" width="140" height="44" rx="4"/>
-<rect x="49" y="152" width="222" height="34" rx="4"/>
-<path d="M160 42v14H80v16m-5-6 5 6 5-6m75-10h80v16m-5-6 5 6 5-6M80 116v36m-5-6 5 6 5-6m155-30v36m-5-6 5 6 5-6"/>
-<text x="160" y="30">Ask one question</text>
-<text x="80" y="90">Phone models</text>
-<text x="80" y="108">One at a time</text>
-<text x="240" y="90">Computer models</text>
-<text x="240" y="108">If connected</text>
-<text x="160" y="174">Stream to scoreboard rows</text>
-<text x="160" y="208">Unplug → computer row pauses</text>
-<text x="160" y="227">Replug → may continue</text>
+<rect x="77" y="8" width="166" height="34"/>
+<rect x="10" y="72" width="142" height="44"/>
+<rect x="168" y="72" width="142" height="44"/>
+<rect x="44" y="152" width="232" height="34"/>
+<path d="M160 42v14H80v16m-4-6 4 5 4-5m76-10h80v16m-4-6 4 5 4-5M80 116v36m-4-6 4 5 4-5m156-30v36m-4-6 4 5 4-5"/>
+<circle cx="160" cy="56" r="3"/>
+<circle cx="80" cy="132" r="3"/>
+<circle cx="240" cy="132" r="3"/>
+<text x="90" y="30">Ask one question</text>
+<text x="21" y="90">Phone models</text>
+<text x="21" y="107">One at a time</text>
+<text x="178" y="90">Computer models</text>
+<text x="178" y="107">If connected</text>
+<text x="55" y="174">Stream to scoreboard rows</text>
+<text x="24" y="207">Unplug → computer rows pause</text>
+<text x="24" y="225">Replug → may continue</text>
 </svg>
 <figcaption>Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.</figcaption>
 </figure>
@@ -103,15 +117,17 @@
   <h2>See what stays where</h2>
   <figure class="topology diagram">
 <svg viewBox="0 0 320 160" aria-hidden="true" focusable="false">
-<rect x="8" y="8" width="146" height="86" rx="4"/>
-<rect x="166" y="8" width="146" height="86" rx="4"/>
-<path d="M81 94v38h158V94m-5 6 5-6 5 6m-168 0 5-6 5 6"/>
-<text x="81" y="32">Phone</text>
-<text x="81" y="56">Phone inference</text>
-<text x="81" y="78">Notes and Rewrite</text>
-<text x="239" y="32">Computer</text>
-<text x="239" y="67">Local model server</text>
-<text x="160" y="153">Question and answer over USB-C</text>
+<rect x="8" y="8" width="146" height="86"/>
+<rect x="166" y="8" width="146" height="86"/>
+<path d="M81 94v38h158V94m-4 6 4-5 4 5m-166 0 4-5 4 5"/>
+<circle cx="81" cy="132" r="3"/>
+<circle cx="239" cy="132" r="3"/>
+<text x="18" y="32">Phone</text>
+<text x="18" y="56">Phone inference</text>
+<text x="18" y="78">Notes and Rewrite</text>
+<text x="177" y="32">Paired computer</text>
+<text x="177" y="67">Local model server</text>
+<text x="30" y="153">Question and answer over USB-C</text>
 </svg>
 <figcaption>The phone model, saved notes and Rewrite stay on the phone. The paired computer receives the questions sent to its local model and returns its answers over USB-C.</figcaption>
 </figure>
@@ -192,7 +208,7 @@
   <footer class="footer wrap">
     <nav class="footer-nav" aria-label="Site directory">
       <div><p class="panel-label">Start here</p>
-        <a href="index.html">Front Page</a>
+        <a href="index.html">Home</a>
         <a href="how-it-works.html" aria-current="page">How it works</a>
         <a href="getting-started.html">Getting started</a>
         <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
@@ -212,10 +228,6 @@
     </nav>
     <div class="footer-settings">
       <p class="panel-label">OPOS GPU Link · Source documentation</p>
-      <div class="settings">
-        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
-        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
-      </div>
     </div>
   </footer>
 </body>

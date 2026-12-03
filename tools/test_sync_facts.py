@@ -112,12 +112,14 @@ class SyncFactsTests(unittest.TestCase):
             root = Path(directory)
             standalone = root / "docs/diagrams/system.svg"
             standalone.parent.mkdir(parents=True)
-            page = root / "site/index.html"
+            page = root / "site/how-it-works.html"
             page.parent.mkdir()
             svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>Phone</text><text>Computer</text></svg>'
             standalone.write_text(svg, encoding="utf-8")
+            for name in ("pairing", "question", "privacy"):
+                standalone.with_name(f"{name}.svg").write_text(svg, encoding="utf-8")
             caption = "<figcaption>Phone and computer</figcaption>"
-            page.write_text(svg + caption, encoding="utf-8")
+            page.write_text(svg * 4 + caption, encoding="utf-8")
             self.assertEqual(list(check_diagram_labels(root)), [])
-            page.write_text(svg.replace(">Phone<", ">Other<") + caption, encoding="utf-8")
+            page.write_text(svg.replace(">Phone<", ">Other<") + svg * 3 + caption, encoding="utf-8")
             self.assertIn("SVG text labels differ", next(check_diagram_labels(root)))

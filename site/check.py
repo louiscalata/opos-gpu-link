@@ -19,7 +19,7 @@ VOID = set("area base br col embed hr img input link meta param source track wbr
 PREFIX = "/opos-gpu-link/"
 VALIDATION_BASE = "https://louiscalata.github.io" + PREFIX
 SHARE_IMAGE = VALIDATION_BASE + "assets/gpu-link-share.png"
-EMBEDDED_RESOURCES = {"embed", "iframe", "object", "source", "video", "audio", "style"}
+EMBEDDED_RESOURCES = {"embed", "iframe", "object", "video", "audio", "style"}
 errors = []
 
 
@@ -51,7 +51,9 @@ class Page(HTMLParser):
             self.stack.append((tag, where))
         if tag == "html" and not attrs.get("lang"):
             fail(where, "missing document language")
-        if tag in EMBEDDED_RESOURCES or "srcset" in attrs or "style" in attrs:
+        if tag == "source":
+            self.check_picture_source(attrs, where)
+        if tag in EMBEDDED_RESOURCES or ("srcset" in attrs and tag != "source") or "style" in attrs:
             fail(where, f"unexpected resource-loading markup: <{tag}>")
         if tag == "img":
             self.check_alt(attrs, where)
@@ -60,7 +62,7 @@ class Page(HTMLParser):
             return
         if tag == "script":
             script = PREFIX + "assets/site.js" if self.path.name == "404.html" else "assets/site.js"
-            if attrs != {"src": script}:
+            if attrs not in ({"src": script}, {"src": script, "defer": None}):
                 fail(where, "only the shared local script is allowed")
         if tag == "svg" and attrs.get("aria-hidden") != "true" and not (
             attrs.get("aria-label") or attrs.get("aria-labelledby")
@@ -73,6 +75,17 @@ class Page(HTMLParser):
         self.check_design_nav(tag, attrs, where)
         self.check_heading(tag, where)
         self.check_link_and_meta(tag, attrs, where)
+
+    def check_picture_source(self, attrs, where):
+        target = attrs.get("srcset") or ""
+        if (
+            not self.stack or self.stack[-1][0] != "picture"
+            or attrs.get("media") != "(prefers-color-scheme: light)"
+            or not re.fullmatch(r"assets/[a-z0-9-]+\.png", target)
+        ):
+            fail(where, "expected one local PNG in a light-theme picture source")
+            return
+        self.links.append((where, target, True))
 
     def check_link_and_meta(self, tag, attrs, where):
         rel = attrs.get("rel")
@@ -199,7 +212,7 @@ def check_contrast(css):
     selectors = {
         "light": ':root[data-theme="light"]',
         "dark": ':root[data-theme="dark"]',
-        "system dark": ":root:not([data-theme])",
+        "system light": ":root:not([data-theme])",
         "print": ":root:root",
     }
     for theme, selector in selectors.items():
@@ -269,17 +282,17 @@ def main():
     shared_assets = ("site.css", "site.js", "favicon.svg", "favicon.ico", "apple-touch-icon.png")
     resources += sum((ROOT / "assets" / name).stat().st_size for name in shared_assets)
     if resources > 309_916:
-        fail("assets", f"shared styles, script, fonts and favicon exceed the resource budget ({resources} bytes)")
+        fail("assets", f"shared styles, script, fonts and branding exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total > 360_000:
-        fail("site", f"site must be at most 360 KB ({total:,} bytes)")
+    if total > 430_000:
+        fail("site", f"site must be at most 430 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))
         return 1
     print(f"Checked {len(pages)} HTML pages, links, text alternatives, headings, canonical URLs, sitemap and theme and print contrast palettes.")
-    print(f"Shared styles, script, fonts and favicon: {resources:,} bytes.")
+    print(f"Shared styles, script, fonts and branding: {resources:,} bytes.")
     print(f"Total site: {total:,} bytes.")
     return 0
 

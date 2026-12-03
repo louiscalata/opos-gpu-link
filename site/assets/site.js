@@ -14,28 +14,26 @@ function preference(key, value) {
 let theme = preference("opos-theme");
 if (!themes.includes(theme)) theme = "system";
 let reader = preference("opos-reader") === "true";
+const readerSizes = ["1", "2", "3"];
+let readerSize = readReaderSize();
+
+function readReaderSize() {
+  const saved = readerSizes.indexOf(preference("opos-reader-size"));
+  return saved < 0 ? 0 : saved;
+}
 
 function applyTheme() {
   if (theme === "system") delete root.dataset.theme;
   else root.dataset.theme = theme;
 }
 
-applyTheme();
-root.toggleAttribute("data-reader", reader);
-const motion = matchMedia("screen and (prefers-reduced-motion: no-preference)");
-
-function skipPageTransition(event, activation) {
-  if (!event.viewTransition) return;
-  const url = activation?.entry?.url;
-  if (!motion.matches || activation?.navigationType !== "push" ||
-      !url || new URL(url).hash) {
-    event.viewTransition.skipTransition();
-  }
+function applyReader() {
+  root.toggleAttribute("data-reader", reader);
+  root.dataset.readerSize = readerSizes[readerSize];
 }
 
-addEventListener("pageswap", event => skipPageTransition(event, event.activation));
-addEventListener("pagereveal", event => skipPageTransition(event, window.navigation?.activation));
-
+applyTheme();
+applyReader();
 function openLinkedDisclosure() {
   if (!location.hash) return;
   let id;
@@ -56,46 +54,51 @@ document.addEventListener("DOMContentLoaded", () => {
   openLinkedDisclosure();
   addEventListener("hashchange", openLinkedDisclosure);
 
-  const themeControl = document.querySelector("[data-theme-control]");
-  const updateThemeLabel = () => {
+  const settings = document.querySelector(".mast-settings");
+  const themeControl = settings.querySelector("[data-theme-control]");
+  const lightCaptures = document.querySelectorAll("[data-light-capture]");
+  function updateTheme() {
+    applyTheme();
     themeControl.textContent = "Theme: " + theme[0].toUpperCase() + theme.slice(1);
-  };
-  updateThemeLabel();
+    for (const source of lightCaptures) {
+      source.media = theme === "system" ? "(prefers-color-scheme: light)" : theme === "light" ? "all" : "not all";
+    }
+  }
+  updateTheme();
   themeControl.hidden = false;
   themeControl.addEventListener("click", () => {
     theme = themes[(themes.indexOf(theme) + 1) % themes.length];
     preference("opos-theme", theme);
-    applyTheme();
-    updateThemeLabel();
+    updateTheme();
   });
 
-  const readerControls = document.querySelectorAll("[data-reader-control]");
-  const applyReader = () => {
-    root.toggleAttribute("data-reader", reader);
-    for (const control of readerControls) control.setAttribute("aria-pressed", String(reader));
-  };
-  applyReader();
-  let loadingReaderFont = false;
-  for (const control of readerControls) {
-    control.hidden = false;
-    control.addEventListener("click", async () => {
-      if (loadingReaderFont) return;
-      const next = !reader;
-      if (next) {
-        loadingReaderFont = true;
-        try {
-          await document.fonts.load('1rem "Atkinson Hyperlegible"');
-        } catch {
-          // Keep the reading layout available with the fallback font.
-        } finally {
-          loadingReaderFont = false;
-        }
-      }
-      const top = control.getBoundingClientRect().top;
-      reader = next;
-      preference("opos-reader", String(reader));
-      applyReader();
-      window.scrollBy(0, control.getBoundingClientRect().top - top);
+  const readerControl = settings.querySelector("[data-reader-control]");
+  const sizeControls = settings.querySelector(".reader-size");
+  const sizeButtons = [...sizeControls.querySelectorAll("button")];
+  const status = settings.querySelector("[data-reader-status]");
+  function updateReader() {
+    applyReader();
+    readerControl.setAttribute("aria-pressed", String(reader));
+    sizeControls.hidden = !reader;
+    sizeButtons[0].setAttribute("aria-disabled", String(readerSize === 0));
+    sizeButtons[1].setAttribute("aria-disabled", String(readerSize === readerSizes.length - 1));
+  }
+  updateReader();
+  readerControl.hidden = false;
+  settings.hidden = false;
+  readerControl.addEventListener("click", () => {
+    reader = !reader;
+    preference("opos-reader", String(reader));
+    updateReader();
+    status.textContent = reader ? "Reader mode on." : "Reader mode off.";
+  });
+  for (const button of sizeButtons) {
+    button.addEventListener("click", () => {
+      if (button.getAttribute("aria-disabled") === "true") return;
+      readerSize += Number(button.dataset.readerSize);
+      preference("opos-reader-size", readerSizes[readerSize]);
+      updateReader();
+      status.textContent = "Reading text size " + readerSizes[readerSize] + " of " + readerSizes.length + ".";
     });
   }
 
@@ -105,44 +108,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const savedReader = preference("opos-reader");
     if (themes.includes(savedTheme)) theme = savedTheme;
     if (savedReader === "true" || savedReader === "false") reader = savedReader === "true";
-    applyTheme();
-    updateThemeLabel();
-    applyReader();
+    readerSize = readReaderSize();
+    updateTheme();
+    updateReader();
   });
 
-  root.classList.add("motion-ready");
-  if (!("IntersectionObserver" in window) || !motion.matches) return;
-  const navigation = performance.getEntriesByType("navigation")[0];
-  if (location.hash || (navigation && navigation.type !== "navigate")) return;
-
-  const reveal = new IntersectionObserver(entries => {
-    let index = 0;
-    for (const { target, isIntersecting } of entries) {
-      if (!isIntersecting) continue;
-      reveal.unobserve(target);
-      if (!motion.matches || document.hidden || index === 6) continue;
-      target.style.setProperty("--reveal-index", index++);
-      target.classList.add("revealing");
-    }
-  });
-  addEventListener("pagehide", () => reveal.disconnect(), { once: true });
-  const targets = document.querySelectorAll(
-    "main > .block:not(.prose, .split), main > :is(.prose, .split) > :is(section, details, figure, div)"
-  );
-  for (const target of targets) {
-    if (target.getBoundingClientRect().top >= innerHeight) reveal.observe(target);
-  }
-
-  const board = document.querySelector(".scoreboard .board");
-  if (board) {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting || document.hidden) return;
-      observer.disconnect();
-      board.classList.add("is-visible");
-    });
-    observer.observe(board);
-    addEventListener("pagehide", () => observer.disconnect(), { once: true });
-  }
+  setupMenu();
+  setupSignalTrace();
 });
 
 let openedForPrint = [];
@@ -156,3 +128,53 @@ addEventListener("afterprint", () => {
   for (const detail of openedForPrint) detail.open = false;
   openedForPrint = [];
 });
+
+function setupSignalTrace() {
+  const panel = document.querySelector("[data-interactive]");
+  if (!panel) return;
+
+  const controls = panel.querySelector(".stages");
+  const buttons = [...controls.querySelectorAll("button")];
+  const readout = panel.querySelector(".stage-list");
+  const descriptions = [...readout.querySelectorAll("p")];
+
+  function selectStage(stage) {
+    panel.dataset.stage = stage;
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", String(button.value === stage));
+    }
+    for (const description of descriptions) {
+      description.hidden = description.id !== stage;
+    }
+  }
+
+  selectStage(buttons[0].value);
+  readout.setAttribute("aria-live", "polite");
+  for (const button of buttons) {
+    button.addEventListener("click", () => selectStage(button.value));
+  }
+}
+
+
+function setupMenu() {
+  const nav = document.getElementById("site-nav");
+  if (!nav) return;
+
+  const menu = document.createElement("button");
+  menu.className = "action mast-menu";
+  menu.type = "button";
+  menu.textContent = "Menu";
+  menu.setAttribute("aria-controls", nav.id);
+  menu.setAttribute("aria-expanded", "false");
+  nav.before(menu);
+
+  function setOpen(open) {
+    menu.setAttribute("aria-expanded", String(open));
+  }
+  menu.addEventListener("click", () => setOpen(menu.getAttribute("aria-expanded") === "false"));
+  menu.parentElement.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || menu.getAttribute("aria-expanded") !== "true" || !menu.getClientRects().length) return;
+    setOpen(false);
+    menu.focus();
+  });
+}
