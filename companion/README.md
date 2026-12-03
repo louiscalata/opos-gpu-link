@@ -110,7 +110,7 @@ value keeps it off.
 
 Recovery applies to companion-owned servers and allows one smaller-model swap per lane per run.
 
-Run these from `companion/` with your local paths. Review answers and check recovery on the phone separately.
+Run these from `companion/` with your local paths. PORT is the configured companion port. Review answers and check recovery on the phone separately.
 
 ```sh
 python3 -B gpu_link_health.py preflight --offline --backend metal --binary /path/to/llama-server --model-path /path/to/model.gguf --port PORT --receipt /tmp/gpu-link-preflight.json
