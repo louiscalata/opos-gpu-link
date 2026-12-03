@@ -4908,7 +4908,8 @@ public final class MainActivity extends Activity {
             String candidate = work.optString("question");
             if (candidate.isEmpty()) continue;
             double asked = work.optDouble("asked", 0);
-            if (asked > newest || asked == newest && candidate.equals(lastSubmittedQuestion)) {
+            if (asked > newest || asked == newest && (candidate.equals(lastSubmittedQuestion)
+                    || !selected.equals(lastSubmittedQuestion) && candidate.equals(latestQuestion))) {
                 selected = candidate;
                 newest = asked;
             }
@@ -5066,6 +5067,8 @@ public final class MainActivity extends Activity {
         boolean matched = false;
         double matchedAsked = 0;
         double oldestReplacement = Double.POSITIVE_INFINITY;
+        String replacementRequest = null;
+        String replacementQuestion = "";
         for (String pane : latestRequestedPanes) {
             JSONObject answer = answerOf(data, pane);
             if (answer == null) {
@@ -5077,6 +5080,13 @@ public final class MainActivity extends Activity {
             double replacement = expected == null || id.isEmpty()
                     || id.equals(previousAnswerIds.get(pane)) ? 0 : answer.optDouble("asked", 0);
             oldestReplacement = Math.min(oldestReplacement, replacement);
+            String request = answer.optString("request_id", "");
+            if (replacementRequest == null) {
+                replacementRequest = request;
+                replacementQuestion = answer.optString("question");
+            } else if (!replacementRequest.equals(request)) {
+                replacementRequest = "";
+            }
             if (expected == null && !id.isEmpty()
                     && (allowedUncertainIds == null || allowedUncertainIds.contains(pane))
                     && !id.equals(previousAnswerIds.get(pane))
@@ -5117,9 +5127,13 @@ public final class MainActivity extends Activity {
         for (String pane : latestRequestedPanes) {
             if (!latestRequestIds.containsKey(pane)) missingId = true;
         }
-        if (!missingId && (matched && latestAskedSeconds > matchedAsked + 1
-                || !matched && laneRetryRebind.isEmpty() && !askRecovery.unresolved()
-                && RequestReplacement.allNewer(oldestReplacement, latestRequestAtWallMs))) {
+        if (missingId) return;
+        boolean identified = replacementRequest != null && !replacementRequest.isEmpty();
+        if (!matched && laneRetryRebind.isEmpty() && !askRecovery.unresolved()
+                && RequestReplacement.allNewer(oldestReplacement, latestRequestAtWallMs, identified)) {
+            clearLatestRequest();
+            if (identified) lastSubmittedQuestion = replacementQuestion;
+        } else if (matched && latestAskedSeconds > matchedAsked + 1) {
             clearLatestRequest();
         }
     }
