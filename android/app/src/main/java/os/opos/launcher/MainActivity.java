@@ -1911,15 +1911,19 @@ public final class MainActivity extends Activity {
         setupBusSpine(frontScoreboard);
     }
 
+    private Button busInspectorRetry;
+
     private void setupBusSpine(View ledger) {
         busSpine = new BusSpineLayout(this, coverMode, stop -> {
+            Button retry = laneRetryButtons.get(stop.pane);
+            boolean canInspectRetry = retry != null && retry.getVisibility() == View.VISIBLE;
             if (coverMode || panel == DeviceProfile.Kind.FOLD8_OUTER) {
-                if (!displayableFoldAnswer(stop.pane)) return;
+                if (!canInspectRetry && !displayableFoldAnswer(stop.pane)) return;
                 if (coverMode) coverExcerptPane = stop.pane;
                 else readingLane = stop.pane;
-                expandArticle(stop.pane);
-            } else if (foldSplit()) selectReadingLane(stop.pane);
-            else expandArticle(stop.pane);
+                expandArticle(stop.pane, true);
+            } else if (foldSplit() && !canInspectRetry) selectReadingLane(stop.pane);
+            else expandArticle(stop.pane, true);
         });
         busSpine.setId(R.id.bus_spine);
         busSpine.useTypography(typography);
@@ -3812,6 +3816,10 @@ public final class MainActivity extends Activity {
     }
 
     private void expandArticle(String pane) {
+        expandArticle(pane, false);
+    }
+
+    private void expandArticle(String pane, boolean busInspector) {
         PaneViews article = paneViews.get(pane);
         if (article == null || articleDialog != null && articleDialog.isShowing()) return;
         Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme) {
@@ -3919,6 +3927,12 @@ public final class MainActivity extends Activity {
         expandedSaveToNotes = outlineButton(getString(R.string.save_to_notes));
         expandedSaveToNotes.setOnClickListener(view -> saveCardToNotes(pane));
         page.addView(expandedSaveToNotes, touchParams());
+        if (busInspector) {
+            busInspectorRetry = outlineButton(getString(R.string.lane_retry));
+            busInspectorRetry.setOnClickListener(view -> retryLane(pane, false));
+            page.addView(busInspectorRetry, touchParams());
+            syncInspectorRetry();
+        }
         dialog.setContentView(page);
         dialog.setOnDismissListener(ignored -> {
             if (articleDialog == dialog) {
@@ -3932,6 +3946,7 @@ public final class MainActivity extends Activity {
                 expandedByline = null;
                 expandedScroll = null;
                 expandedSaveToNotes = null;
+                busInspectorRetry = null;
                 expandedFollow = null;
                 expandedTouching = false;
                 expandedUserScrolled = false;
@@ -7352,7 +7367,14 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void syncInspectorRetry() {
+        if (busInspectorRetry != null) {
+            RetryControls.mirrorLaneRetry(busInspectorRetry, laneRetryButtons.get(expandedPane), offline);
+        }
+    }
+
     private void syncLedgerRetries() {
+        syncInspectorRetry();
         if (frontScoreboard == null) return;
         Map<String, ScoreboardView.RowRetry> retries = new HashMap<>();
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
