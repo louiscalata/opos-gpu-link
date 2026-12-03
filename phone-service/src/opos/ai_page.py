@@ -780,6 +780,7 @@ def post(data: Any) -> tuple[int, dict]:
             if action == "ask":
                 request_id = data.get("request_id")
                 if ai_answers.valid_request_id(request_id):
+                    epoch = data.get("request_id_epoch")
                     if request_id in _STATE.seen_request_ids:
                         return 409, {"error": "This request cannot be sent again."}
                     try:
@@ -787,9 +788,11 @@ def post(data: Any) -> tuple[int, dict]:
                             return 409, {"error": "This request cannot be sent again."}
                     except Exception:
                         return 500, {"error": "The phone could not check the request."}
+                    if epoch is not None and epoch != _STATE.request_epoch:
+                        return 409, {"error": "The phone service restarted. Refresh before sending."}
                     if len(_STATE.seen_request_ids) < MAX_REQUEST_PROOFS:
                         _STATE.seen_request_ids.add(request_id)
-                        proof_eligible = data.get("request_id_epoch") == _STATE.request_epoch
+                        proof_eligible = epoch == _STATE.request_epoch
                 _STATE.ask(data)
             elif action == "cancel":
                 ids = data.get("ids")
