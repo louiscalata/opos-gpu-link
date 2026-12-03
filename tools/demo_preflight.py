@@ -94,8 +94,14 @@ def link_identity(body):
     reply = object_reply(body)
     epoch = reply.get("epoch")
     label = reply.get("label")
-    if type(reply.get("proto")) is int and isinstance(epoch, str) and isinstance(label, str):
-        return reply["proto"], epoch, label
+    version = reply.get("proto")
+    # This script also runs standalone over SSH. Match the companion's hello contract.
+    if (reply.keys() == {"proto", "epoch", "label"}
+            and type(version) is int and version in (1, 2)
+            and isinstance(epoch, str) and re.fullmatch("[a-f0-9]{32}", epoch)
+            and isinstance(label, str)
+            and re.fullmatch("[A-Za-z0-9](?:[A-Za-z0-9 -]{0,22}[A-Za-z0-9])?", label)):
+        return version, epoch, label
     return None
 
 

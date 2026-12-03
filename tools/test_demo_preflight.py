@@ -59,7 +59,13 @@ class DemoPreflightParsingTests(unittest.TestCase):
 
     def test_link_identity_and_completion_require_application_payload(self):
         self.assertIsNone(link_identity('{"status":"ok"}'))
-        self.assertEqual(link_identity('{"proto":1,"epoch":"abc","label":"Flip"}'), (1, "abc", "Flip"))
+        epoch = "a" * 32
+        for version in (1, 2):
+            self.assertEqual(link_identity(f'{{"proto":{version},"epoch":"{epoch}","label":"Flip"}}'),
+                             (version, epoch, "Flip"))
+        self.assertIsNone(link_identity(f'{{"proto":3,"epoch":"{epoch}","label":"Flip"}}'))
+        self.assertIsNone(link_identity('{"proto":2,"epoch":"abc","label":"Flip"}'))
+        self.assertIsNone(link_identity(f'{{"proto":2,"epoch":"{epoch}","label":""}}'))
         self.assertTrue(completion_works('{"choices":[{"message":{"content":"OK"}}]}'))
         for body in (None, "[]", '{"choices":[]}', '{"choices":[{"message":{"content":" "}}]}'):
             self.assertFalse(completion_works(body))
