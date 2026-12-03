@@ -969,6 +969,7 @@ class LazyServerSource:
         # A scheduled probe holds the shared generation ticket.
         probe_options = ({"first_event_timeout": 5, "completion_timeout": 5}
                          if self.scheduler is not None else {})
+        timeouts = 0
         while not ready and not self.stop.is_set():
             ticket = self.scheduler.acquire(self.phone, self.stop) if self.scheduler is not None else None
             if self.scheduler is not None and ticket is None:
@@ -976,16 +977,18 @@ class LazyServerSource:
             try:
                 try:
                     result = model_server_preflight(self.url, self.model, cancelled=self.stop.is_set,
-                                                    retry_on_timeout=self.scheduler is None,
+                                                    retry_on_timeout=True,
                                                     **probe_options, **self.backend_options)
                 finally:
                     if ticket is not None:
                         self.scheduler.release(ticket)
             except (OSError, ValueError, TypeError, ToolError):
                 result = False
-            if result is None and self.scheduler is None:
-                self.stop.wait(1)
-                continue  # A slow first load stays in the loading state, never a lane error.
+            if result is None:
+                timeouts += 1
+                if self.scheduler is None or timeouts < 3:
+                    self.stop.wait(1)
+                    continue
             ready = result
             break
         if ready and not self.stop.is_set():

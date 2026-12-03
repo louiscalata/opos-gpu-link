@@ -2429,18 +2429,40 @@ class FanoutTests(unittest.TestCase):
             finally:
                 source.close()
 
-    def test_scheduled_extra_preflight_timeout_ends_attempt(self):
-        scheduler = SimpleNamespace(acquire=Mock(return_value="ticket"), release=Mock())
-        with patch.object(link, "model_server_preflight", return_value=None) as preflight:
+    def test_scheduled_extra_preflight_yields_ticket_then_retries_a_slow_load(self):
+        scheduler = SimpleNamespace(acquire=Mock(side_effect=["first", "next"]), release=Mock())
+
+        def probe(*_args, **options):
+            self.assertTrue(options["retry_on_timeout"])
+            self.assertLessEqual(options["first_event_timeout"], 5)
+            self.assertLessEqual(options["completion_timeout"], 5)
+            if scheduler.acquire.call_count == 1:
+                return None
+            scheduler.release.assert_called_once_with("first")
+            return True
+
+        with patch.object(link, "model_server_preflight", side_effect=probe), \
+                patch.object(link, "ServerSource") as server:
             source = link.LazyServerSource({"question": "q", "partial": ""}, "http://127.0.0.1:1235/v1",
                                            "extra", set(), threading.Lock(), scheduler=scheduler)
             try:
-                source.thread.join(0.5)
+                source.thread.join(3)
+                self.assertFalse(source.thread.is_alive())
+                server.assert_called_once()
+                self.assertEqual([call.args[0] for call in scheduler.release.call_args_list], ["first", "next"])
+            finally:
+                source.close()
+
+    def test_scheduled_extra_preflight_gives_up_after_three_timeouts(self):
+        scheduler = SimpleNamespace(acquire=Mock(return_value="ticket"), release=Mock())
+        with patch.object(link, "model_server_preflight", return_value=None):
+            source = link.LazyServerSource({"question": "q", "partial": ""}, "http://127.0.0.1:1235/v1",
+                                           "extra", set(), threading.Lock(), scheduler=scheduler)
+            try:
+                source.thread.join(4)
                 self.assertFalse(source.thread.is_alive())
                 self.assertTrue(source.snapshot()[-1])
-                self.assertLessEqual(preflight.call_args.kwargs["first_event_timeout"], 5)
-                self.assertLessEqual(preflight.call_args.kwargs["completion_timeout"], 5)
-                scheduler.release.assert_called_once_with("ticket")
+                self.assertEqual(scheduler.release.call_count, 3)
             finally:
                 source.close()
 
