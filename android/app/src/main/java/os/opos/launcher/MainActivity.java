@@ -206,6 +206,7 @@ public final class MainActivity extends Activity {
     private final Map<String, Button> laneRetryButtons = new HashMap<>();
     private final Map<String, Boolean> laneRetryReady = new HashMap<>();
     private final Map<String, String> laneRetryRebind = new HashMap<>();
+    private final Map<String, Long> laneRetryStarts = new HashMap<>();
     private final Map<View, NewspaperLayoutDecision.RevealOnce> revealStates = new IdentityHashMap<>();
     private final Map<View, ValueAnimator> laneStrokeAnimations = new IdentityHashMap<>();
     private final List<String> paneOrder = new ArrayList<>();
@@ -4968,7 +4969,10 @@ public final class MainActivity extends Activity {
                 // A lane Retry whose reply was lost still reached the phone: follow the new answer.
                 laneRetryRebind.remove(pane);
                 latestRequestIds.put(pane, id);
-                answerStarts.put(id, SystemClock.elapsedRealtime());
+                long now = SystemClock.elapsedRealtime();
+                Long started = laneRetryStarts.remove(pane);
+                answerStarts.put(id, started != null ? started : AnswerStarts.fromWallSeconds(
+                        answer.optLong("asked", 0), System.currentTimeMillis(), now));
                 laneHealth.markRetried(pane);
                 archivedIssueId = "";
                 expected = id;
@@ -5015,6 +5019,12 @@ public final class MainActivity extends Activity {
                 }
             }
         }
+        Map<String, Long> retryStarts = new HashMap<>();
+        for (String pane : laneRetryRebind.keySet()) {
+            retryStarts.put(pane, preferences.getLong(PaneKeys.pref(pane, "retry_started_at"), 0));
+        }
+        laneRetryStarts.putAll(AnswerStarts.sameBoot(retryStarts,
+                preferences.getInt("retry_starts_boot", -1), bootCount(), SystemClock.elapsedRealtime()));
         lastSubmittedQuestion = FollowUpPolicy.originalQuestion("",
                 preferences.getString("latest_question", ""));
         if (FollowUpPolicy.bareFollowUp(lastSubmittedQuestion)) lastSubmittedQuestion = "";
@@ -5130,8 +5140,10 @@ public final class MainActivity extends Activity {
                     previousAnswerIds.getOrDefault(pane, ""));
             editor.putString(PaneKeys.pref(pane, "retry_previous_id"), retriedPreviousIds.get(pane));
             editor.putString(PaneKeys.pref(pane, "retry_question"), laneRetryRebind.get(pane));
+            editor.putLong(PaneKeys.pref(pane, "retry_started_at"), laneRetryStarts.getOrDefault(pane, 0L));
         }
-        editor.putString("latest_question", lastSubmittedQuestion)
+        editor.putInt("retry_starts_boot", bootCount())
+                .putString("latest_question", lastSubmittedQuestion)
                 .putLong("latest_request_at", latestRequestAtWallMs)
                 .putLong("question_started_at", questionStartedAtMs)
                 .putLong("overall_elapsed_ms", overallElapsedMs);
@@ -5188,6 +5200,7 @@ public final class MainActivity extends Activity {
         latestRequestIds.clear();
         retriedPreviousIds.clear();
         laneRetryRebind.clear();
+        laneRetryStarts.clear();
         latestRequestedPanes.clear();
         displayedPanes.clear();
         displayPinned = false;
@@ -7402,6 +7415,7 @@ public final class MainActivity extends Activity {
             }
         }
         laneRetryRebind.put(pane, question);
+        laneRetryStarts.put(pane, SystemClock.elapsedRealtime());
         retriedPreviousIds.put(pane, oldId);
         saveLatestRequest();
         String actionFailed = getString(R.string.action_failed);
@@ -7489,6 +7503,7 @@ public final class MainActivity extends Activity {
         }
         if (retrying && outcome.definiteFailure()) {
             laneRetryRebind.remove(pane);
+            laneRetryStarts.remove(pane);
             retriedPreviousIds.remove(pane, outcome.previousId());
             saveLatestRequest();
         }
@@ -8264,6 +8279,7 @@ public final class MainActivity extends Activity {
             laneHealth.reset();
             retriedPreviousIds.clear();
             laneRetryRebind.clear();
+            laneRetryStarts.clear();
             latestRequestIds.clear();
             latestRequestedPanes.clear();
             previousAnswerIds.clear();

@@ -27,6 +27,12 @@ final class AnswerStarts {
         return kept;
     }
 
+    static long fromWallSeconds(long askedSeconds, long nowWallMs, long nowElapsedMs) {
+        if (askedSeconds <= 0 || askedSeconds > nowWallMs / 1000) return nowElapsedMs;
+        long ageMs = nowWallMs - askedSeconds * 1000;
+        return ageMs < nowElapsedMs ? nowElapsedMs - ageMs : nowElapsedMs;
+    }
+
     /** Keep only the starts of the answers the current question is following (save and restore). */
     static Map<String, Long> onlyFollowed(Map<String, Long> starts, Collection<String> currentIds) {
         Map<String, Long> kept = new HashMap<>();
