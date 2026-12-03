@@ -220,13 +220,11 @@ main:focus { outline: none; }
 
 .split, .edition-grid, .gallery, .footer-nav, .paired { display: grid; gap: 16px; }
 .split, .hero { gap: 24px; }
-.hero { padding-bottom: 28px; }
-.hero h1 { max-width: 18ch; font-size: clamp(2.6rem, 7vw, 6rem); }
-.overview-copy { align-self: start; }
-.overview-copy > p { margin-bottom: 20px; }
+.hero { display: grid; align-items: center; padding-bottom: 28px; }
+.hero h1 { max-width: 18ch; font-size: clamp(2.25rem, 5vw, 4.5rem); }
 .block { margin-top: 64px; }
 .block > h2 { margin-bottom: 16px; }
-.prose { max-width: 60rem; display: grid; gap: 16px; }
+.prose { max-width: 60rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .frame, .topology, .prose > section, .explain-grid > section, .paired > div {
   padding: 16px;
   border: 1px solid var(--rule);
@@ -480,7 +478,6 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 .instrument[data-stage] .stage-list p[hidden] { display: block !important; visibility: hidden; }
 @media (max-width: 620px) {
   .bench { padding-inline: 8px; }
-  .wire text { display: none; }
   .device-labels { padding-inline: 0; font-size: .75rem; }
   .stages button { flex-basis: 6rem; }
 }
@@ -568,3 +565,25 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 
 .design-reading { font: 1.125rem/1.75 "Atkinson Hyperlegible", system-ui, sans-serif; }
 .design-data { font-variant-numeric: tabular-nums; }
+
+@media screen and (min-width: 901px) {
+  :root:not([data-reader]) .hero { grid-template-columns: 1fr 1fr; }
+}
+.retry-capture { max-width: 480px; }
+.results-scroll { overflow-x: auto; margin-block: 16px; }
+.results-scroll table { min-width: max(100%, 42rem); border-collapse: collapse; }
+.results-scroll :is(th, td) { padding: 8px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.masthead .mast-menu { display: none; }
+@media screen and (max-width: 900px) {
+  .mast-inner:has(.mast-menu) { display: flex; }
+  .masthead .mast-menu { display: inline-flex; margin-inline-start: auto; }
+  .mast-menu[aria-expanded="false"] + .primary-nav,
+  :root[data-reader] .masthead .mast-menu { display: none; }
+  .primary-nav { flex-basis: 100%; }
+  .hero { gap: 12px; }
+  main:has(.hero) { padding-top: 20px; }
+  .hero .actions { margin-top: 12px; }
+}
+@media print {
+  .results-scroll table { min-width: 0; }
+}

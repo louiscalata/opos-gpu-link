@@ -62,7 +62,7 @@ class Page(HTMLParser):
             return
         if tag == "script":
             script = PREFIX + "assets/site.js" if self.path.name == "404.html" else "assets/site.js"
-            if attrs != {"src": script}:
+            if attrs not in ({"src": script}, {"src": script, "defer": None}):
                 fail(where, "only the shared local script is allowed")
         if tag == "svg" and attrs.get("aria-hidden") != "true" and not (
             attrs.get("aria-label") or attrs.get("aria-labelledby")

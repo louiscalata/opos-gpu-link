@@ -15,7 +15,6 @@ RELEASE = "FINALPASS-release-body.md"
 FIELD = re.compile(r"\{([a-z][a-z_]*|value)\}")
 
 DIAGRAMS = {
-    "site/index.html": ("system",),
     "site/getting-started.html": ("pairing",),
     "site/how-it-works.html": ("system", "pairing", "question", "privacy"),
 }

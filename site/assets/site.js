@@ -113,6 +113,7 @@ document.addEventListener("DOMContentLoaded", () => {
     updateReader();
   });
 
+  setupMenu();
   setupSignalTrace();
 });
 
@@ -148,9 +149,32 @@ function setupSignalTrace() {
   }
 
   selectStage(buttons[0].value);
-  controls.hidden = false;
   readout.setAttribute("aria-live", "polite");
   for (const button of buttons) {
     button.addEventListener("click", () => selectStage(button.value));
   }
+}
+
+
+function setupMenu() {
+  const nav = document.getElementById("site-nav");
+  if (!nav) return;
+
+  const menu = document.createElement("button");
+  menu.className = "action mast-menu";
+  menu.type = "button";
+  menu.textContent = "Menu";
+  menu.setAttribute("aria-controls", nav.id);
+  menu.setAttribute("aria-expanded", "false");
+  nav.before(menu);
+
+  function setOpen(open) {
+    menu.setAttribute("aria-expanded", String(open));
+  }
+  menu.addEventListener("click", () => setOpen(menu.getAttribute("aria-expanded") === "false"));
+  menu.parentElement.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || menu.getAttribute("aria-expanded") !== "true" || !menu.getClientRects().length) return;
+    setOpen(false);
+    menu.focus();
+  });
 }
