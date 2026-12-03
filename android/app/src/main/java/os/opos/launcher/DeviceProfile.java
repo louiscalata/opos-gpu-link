@@ -24,8 +24,8 @@ final class DeviceProfile {
         }
         int shortSide = Math.min(widthDp, heightDp);
         int longSide = Math.max(widthDp, heightDp);
-        boolean flipHint = model != null && model.toLowerCase(java.util.Locale.ROOT)
-                .contains("flip6");
+        String modelHint = model == null ? "" : model.trim().toLowerCase(java.util.Locale.ROOT);
+        boolean flipHint = modelHint.contains("flip6") || modelHint.startsWith("sm-f741");
         boolean foldHint = model != null && model.toLowerCase(java.util.Locale.ROOT)
                 .contains("fold8");
 
