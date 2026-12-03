@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 
 from demo_preflight import (
     build_check,
@@ -8,6 +11,7 @@ from demo_preflight import (
     forward_ports,
     link_identity,
     listeners,
+    mac_checks,
     ntp_bounds,
     process_family,
     usb_ready,
@@ -63,6 +67,72 @@ class DemoPreflightParsingTests(unittest.TestCase):
         self.assertEqual(ntp_bounds("+0.001932 +/- 0.015214 server address\n"), (0.001932, 0.015214))
         self.assertEqual(ntp_bounds("-0.50 +/- 0.10 server address\n"), (-0.5, 0.1))
         self.assertIsNone(ntp_bounds("timed out"))
+
+
+class MacPreflightTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.model = Path(directory) / "configured model.gguf"
+        self.model.touch()
+
+    def check_mac(self, command, owner=16, models=None):
+        reads = {
+            ("/bin/ps", "-axo", "pid=,ppid="): "15 1\n16 15\n",
+            ("/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpfn"):
+                f"p{owner}\nn127.0.0.1:38400\n",
+            ("/bin/ps", "-ww", "-p", str(owner), "-o", "command="): command,
+        }
+        replies = {
+            "/health": '{"status":"ok"}',
+            "/v1/models": models,
+            "/v1/chat/completions": '{"choices":[{"message":{"content":"OK"}}]}',
+        }
+        row = Mock()
+        with patch("demo_preflight.read") as read, patch("demo_preflight.http") as http:
+            read.side_effect = lambda *args, **kwargs: (
+                "\tstate = running\n\tpid = 15\n" if args[0] == "/bin/launchctl" else reads.get(args))
+            http.side_effect = lambda port, path, *args: replies[path]
+            mac_checks(row, 3, set(), str(self.model))
+        return {call.args[0]: call.args[1:] for call in row.call_args_list}, http
+
+    def test_protected_model_passes_and_completion_uses_rehearsal(self):
+        rows, http = self.check_mac(f"llama-server -m {self.model} --api-key-file /private/key")
+        self.assertEqual(rows["Mac model"][:2], ("PASS", f"model {self.model.name} loaded (key-protected server)"))
+        self.assertEqual(rows["Mac completion"], (
+            "WARN", "key-protected server: completion covered by the phone rehearsal (MacBook lane step 04)",
+            "Run rehearse-device.sh.",
+        ))
+        self.assertEqual([call.args[1] for call in http.call_args_list], ["/health", "/v1/models"])
+
+    def test_mismatched_model_path_fails(self):
+        rows, http = self.check_mac(f"llama-server --model {self.model}.other")
+        self.assertEqual(rows["Mac model"][:2], ("FAIL", "no verified loaded model"))
+        self.assertEqual(rows["Mac completion"][0], "FAIL")
+        self.assertEqual([call.args[1] for call in http.call_args_list], ["/health", "/v1/models"])
+
+    def test_non_companion_listener_fails(self):
+        rows, http = self.check_mac(f"llama-server -m {self.model}", owner=31)
+        self.assertEqual(rows["Mac model"][:2], ("FAIL", "no verified loaded model"))
+        self.assertEqual(rows["Mac completion"][0], "FAIL")
+        http.assert_not_called()
+
+    def test_listener_credentials_stay_out_of_report(self):
+        rows, _ = self.check_mac(f"llama-server --model {self.model} --api-key SECRET123",
+                                 models='{"error":"Unauthorized"}')
+        self.assertEqual(rows["Mac model"][0], "PASS")
+        self.assertNotIn("SECRET123", str(rows))
+
+    def test_missing_model_file_fails(self):
+        self.model.unlink()
+        rows, _ = self.check_mac(f"llama-server -m {self.model}")
+        self.assertEqual(rows["Mac model"][0], "FAIL")
+
+    def test_public_model_still_gets_completion_probe(self):
+        rows, http = self.check_mac(f"llama-server -m {self.model}", models='{"data":[{"id":"public"}]}')
+        self.assertEqual(rows["Mac model"][:2], ("PASS", "model listed"))
+        self.assertEqual(rows["Mac completion"][0], "PASS")
+        self.assertEqual(http.call_args.args[1], "/v1/chat/completions")
+        self.assertEqual(http.call_args.args[3]["model"], "public")
 
 
 if __name__ == "__main__":

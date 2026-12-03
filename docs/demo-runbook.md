@@ -13,7 +13,9 @@ tools/demo_preflight.sh --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_
 
 Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the receipt's commit with live `github/main` via the initiating checkout's `github` remote. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
 
-The checker reads the live setup and sends one short loopback completion outside Android app history. It uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. Phone Link traffic uses USB. GitHub and the optional Mac clock comparison can use the host's existing network connection.
+The checker reads the live setup and sends one short loopback completion outside Android app history when the Mac server lists its models. It uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. Phone Link traffic uses USB. GitHub and the optional Mac clock comparison can use the host's existing network connection.
+
+For a key-protected llama.cpp server, the model check passes when the healthy listener belongs to the companion and uses the existing model file configured in its LaunchAgent. The completion check reports WARN and skips the loopback request. Run `rehearse-device.sh` and verify MacBook lane step 04.
 
 ## Ten minutes before going live
 

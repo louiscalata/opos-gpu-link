@@ -198,7 +198,13 @@ def plist_option(args, name):
     return args[args.index(name) + 1] if name in args and args[-1] != name else None
 
 
-def mac_checks(row, budget, allowed_ports):
+def listener_uses_model(pid, model_path):
+    command = read("/bin/ps", "-ww", "-p", str(pid), "-o", "command=") or ""
+    paths = re.findall(r"(?:^|\s)(?:-m|--model)[= \t]+(.+?)(?=[ \t]+-\S|\s*$)", command)
+    return paths == [model_path]
+
+
+def mac_checks(row, budget, allowed_ports, model_path):
     def report(check, ok, detail, hint, severity="FAIL"):
         row(f"Mac {check}", "PASS" if ok else severity, detail, hint)
 
@@ -219,18 +225,27 @@ def mac_checks(row, budget, allowed_ports):
     data = object_reply(http(port, "/v1/models")).get("data") if healthy else None
     model = next((item["id"] for item in data if isinstance(item, dict)
                   and isinstance(item.get("id"), str) and item["id"]), None) if isinstance(data, list) else None
-    report("model", bool(model), "model listed" if model else "no verified loaded model",
+    protected = bool(healthy and not isinstance(data, list) and model_path and Path(model_path).is_file()
+                     and all(listener_uses_model(owner, model_path) for owner in owners))
+    model_detail = "model listed" if model else "no verified loaded model"
+    if protected:
+        model_detail = f"model {Path(model_path).name} loaded (key-protected server)"
+    report("model", bool(model) or protected, model_detail,
            "Check the configured model and wait for ready.")
-    start = time.monotonic()
-    answer = http(port, "/v1/chat/completions", budget, {
-        "model": model, "messages": [{"role": "user", "content": "Reply with OK. /no_think"}],
-        "max_tokens": 12, "temperature": 0, "stream": False,
-        "chat_template_kwargs": {"enable_thinking": False},
-    }) if model else None
-    elapsed = time.monotonic() - start
-    report("completion", completion_works(answer) and elapsed <= budget,
-           f"{elapsed:.1f}s / {budget}s budget" if model else "blocked by model/health",
-           "Check model load and latency, then rerun while idle.")
+    if protected:
+        row("Mac completion", "WARN", "key-protected server: completion covered by the phone rehearsal (MacBook lane step 04)",
+            "Run rehearse-device.sh.")
+    else:
+        start = time.monotonic()
+        answer = http(port, "/v1/chat/completions", budget, {
+            "model": model, "messages": [{"role": "user", "content": "Reply with OK. /no_think"}],
+            "max_tokens": 12, "temperature": 0, "stream": False,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }) if model else None
+        elapsed = time.monotonic() - start
+        report("completion", completion_works(answer) and elapsed <= budget,
+               f"{elapsed:.1f}s / {budget}s budget" if model else "blocked by model/health",
+               "Check model load and latency, then rerun while idle.")
 
     battery = read("/usr/bin/pmset", "-g", "batt") or ""
     power = read("/usr/bin/pmset", "-g")
@@ -329,7 +344,8 @@ def main(main_commit, commit, digest, adb, allow, seconds):
                 "Check the USB data cable and accept the debugging prompt.")
             if ready:
                 probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row)
-        mac_checks(row, int(seconds), set(map(int, allow.split(","))) if allow else set())
+        mac_checks(row, int(seconds), set(map(int, allow.split(","))) if allow else set(),
+                   plist_option(agent, "--model-path"))
 
     print(f"{'CHECK':<21} {'STATE':<5} {'RESULT':<43} FIX")
     for check, grade, detail, hint in rows:
