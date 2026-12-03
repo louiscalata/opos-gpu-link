@@ -121,7 +121,17 @@ def ntp_bounds(output):
     return tuple(map(float, match.groups())) if match else None
 
 
-def probe_phone(read_adb, forwards, serial, name, build, row):
+def extra_pane_status(body):
+    models = object_reply(body).get("models")
+    if not isinstance(models, list):
+        return "phone model inventory unavailable"
+    pane = next((item for item in models if isinstance(item, dict) and item.get("pane") == "g1"), None)
+    if pane is None:
+        return "g1 is missing"
+    return "g1 ready" if pane.get("ready") is True else "g1 is unavailable"
+
+
+def probe_phone(read_adb, forwards, serial, name, build, row, check_extra=False):
     def adb(*args):
         return read_adb("-s", serial, *args)
 
@@ -130,6 +140,21 @@ def probe_phone(read_adb, forwards, serial, name, build, row):
         command = f"printf %s {shlex.quote(request)} | nc -w 2 -W 2 127.0.0.1 {port}"
         if headers_only:
             command += " | head -n 1"
+        result = adb("shell", command)
+        if not re.match(r"HTTP/1\.[01] 200\b", result or ""):
+            return None
+        return result.partition("\n\n")[2]
+
+    def phone_models():
+        page = "GET /ai HTTP/1.1\r\nHost: 127.0.0.1:8765\r\nConnection: close\r\n\r\n"
+        api = ("GET /api/ai HTTP/1.1\r\nHost: 127.0.0.1:8765\r\n"
+               "X-OPOS-Token: %s\r\nConnection: close\r\n\r\n")
+        token = r's/.*<meta[[:space:]]*name="opos-token"[[:space:]]*content="\([A-Za-z0-9_-]*\)".*/\1/p'
+        command = (
+            f'token=$(printf %s {shlex.quote(page)} | nc -w 2 -W 2 127.0.0.1 8765'
+            f' | sed -n {shlex.quote(token)} | head -n 1); '
+            f'[ -n "$token" ] && printf {shlex.quote(api)} "$token" | nc -w 2 -W 2 127.0.0.1 8765'
+        )
         result = adb("shell", command)
         if not re.match(r"HTTP/1\.[01] 200\b", result or ""):
             return None
@@ -176,6 +201,10 @@ def probe_phone(read_adb, forwards, serial, name, build, row):
 
     report("8765", phone_http(8765, "/ai", headers_only=True) is not None, "app API GET /ai",
            "Inspect the Termux app API and phone-service status.")
+    if check_extra:
+        extra = extra_pane_status(phone_models())
+        report("g1", extra == "g1 ready", extra,
+               "Check the extra computer model in the phone's Models list.")
     identity = link_identity(phone_http(8767, "/v1/hello"))
     report("8767", bool(identity), "Link GET /v1/hello",
            "Inspect the Termux Link listener.")
@@ -392,7 +421,8 @@ def main(main_commit, commit, digest, adb, allow, seconds, second_model=""):
             row(f"{name} USB", "PASS" if ready else "FAIL", "USB ready" if ready else "USB unavailable",
                 "Check the USB data cable and accept the debugging prompt.")
             if ready:
-                probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row)
+                probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row,
+                            check_extra=bool(second_model))
         mac_checks(row, int(seconds), set(map(int, allow.split(","))) if allow else set(),
                    plist_option(agent, "--model-path"), second_model)
 

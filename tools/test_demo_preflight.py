@@ -15,6 +15,7 @@ from demo_preflight import (
     ntp_bounds,
     package_update_time,
     phone_targets,
+    probe_phone,
     process_family,
     usb_ready,
 )
@@ -71,6 +72,29 @@ class DemoPreflightParsingTests(unittest.TestCase):
         self.assertEqual(crash_grade(f"{old}\n{new}", installed_at)[0], "FAIL")
         self.assertEqual(crash_grade("Process: os.opos.launcher, PID: 5", installed_at)[0], "FAIL")
         self.assertEqual(crash_grade(old, None)[0], "FAIL")
+
+    def test_each_phone_must_report_g1_ready_in_two_model_preflight(self):
+        snapshots = {
+            "FIRST": '{"models":[{"pane":"g1","ready":true}]}',
+            "SECOND": '{"models":[{"pane":"g1","ready":false}]}',
+        }
+
+        def adb(_flag, serial, *args):
+            if "GET /api/ai" in args[-1]:
+                return "HTTP/1.1 200 OK\n\n" + snapshots[serial]
+            return None
+
+        row = Mock()
+        for serial in snapshots:
+            probe_phone(adb, "", serial, serial, ("", "", ""), row, check_extra=True)
+        reports = {call.args[0]: call.args[1:3] for call in row.call_args_list}
+        self.assertEqual(reports["FIRST g1"], ("PASS", "g1 ready"))
+        self.assertEqual(reports["SECOND g1"], ("FAIL", "g1 is unavailable"))
+        snapshots["SECOND"] = '{"models":[]}'
+        row.reset_mock()
+        probe_phone(adb, "", "SECOND", "SECOND", ("", "", ""), row, check_extra=True)
+        self.assertIn(("SECOND g1", "FAIL", "g1 is missing"),
+                      [call.args[:3] for call in row.call_args_list])
 
     def test_listener_and_process_ownership(self):
         self.assertEqual(list(listeners("p15\nf1\nn127.0.0.1:38400\np21\nf3\nn[::1]:55000\n")),
