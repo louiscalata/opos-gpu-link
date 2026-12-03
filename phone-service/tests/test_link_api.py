@@ -50,7 +50,7 @@ class FakeLlama:
     """A loopback OpenAI-compatible server that streams fixed pieces."""
 
     def __init__(self, pieces=("Blue ", "light ", "scatters."), hold=None, finish="stop", done=True,
-                 status=200, content_type="text/event-stream", chunked=False):
+                 status=200, content_type="text/event-stream", chunked=False, stream_error=False):
         outer = self
         self.pieces, self.hold, self.requests = pieces, hold, []
         self.finish, self.done, self.status, self.content_type = finish, done, status, content_type
@@ -82,6 +82,8 @@ class FakeLlama:
                 if outer.finish is not None:
                     done = {"choices": [{"delta": {}, "finish_reason": outer.finish}]}
                     self.write_event(f"data: {json.dumps(done)}\n\n".encode())
+                if stream_error:
+                    self.write_event(b'data: {"error":{"message":"backend failed"}}\n\n')
                 if outer.done:
                     self.write_event(b"data: [DONE]\n\n")
                 if chunked:
@@ -781,6 +783,7 @@ class PhoneLaneTests(Base):
             (dict(finish="length"), ("done", "length", None)),
             (dict(finish="tool_calls"), ("done", "stop", None)),
             (dict(finish=None, done=True), ("done", "stop", None)),
+            (dict(finish=None, stream_error=True), ("failed", None, "stream_error")),
             (dict(finish=None, done=False), ("failed", None, "stream_error")),  # cut off mid-answer
             (dict(status=500), ("failed", None, "stream_error")),
             (dict(content_type="application/json"), ("failed", None, "stream_error")),

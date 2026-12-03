@@ -188,7 +188,10 @@ class PhoneModel:
                 if data == "[DONE]":
                     return finish or "stop"
                 try:
-                    choice = json.loads(data)["choices"][0]
+                    event = json.loads(data)
+                    if isinstance(event, dict) and "error" in event:
+                        raise StreamError()
+                    choice = event["choices"][0]
                     delta = choice.get("delta") or {}
                     piece = delta.get("content") if isinstance(delta, dict) else None
                     reason = choice.get("finish_reason")
