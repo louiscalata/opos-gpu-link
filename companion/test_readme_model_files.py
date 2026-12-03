@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check current card names and the recorded model files without reading model files."""
 
-import re
 import unittest
 from pathlib import Path
 
@@ -14,7 +13,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
         readme = README.read_text(encoding="utf-8")
         cls.current = readme.split("## What you will see\n", 1)[1].split("\n## ", 1)[0]
         cls.section = readme.split("## Recorded model files\n", 1)[1].split("\n## ", 1)[0]
-        current_files, comparison_files = cls.section.split("### Comparison model\n", 1)
+        current_files, demo_files = cls.section.split("### Demo computer model\n", 1)
 
         def table(part):
             lines = [line for line in part.splitlines() if line.startswith("| ")]
@@ -26,7 +25,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
             return header, rows
 
         cls.header, cls.rows = table(current_files)
-        cls.comparison_header, cls.comparison_rows = table(comparison_files)
+        cls.demo_header, cls.demo_rows = table(demo_files)
 
     def test_current_cards_have_owner_names_without_invented_file_details(self):
         lines = [line for line in self.current.splitlines() if line.startswith("| ")]
@@ -36,7 +35,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
             for cells in (line.strip("| ").split(" | ") for line in lines[2:])
         ]
         self.assertEqual(cards, [
-            ("Computer", ["Nemotron 3.5 Bolt", "NVIDIA", "Computer's GPU model"]),
+            ("Computer", ["Gemma 4 26B-A4B (QAT Q4_0)", "Google", "Computer's GPU model"]),
             ("Phone lead", ["AceInstruct 1.5B", "NVIDIA", "Lead phone model"]),
             ("Phone `m1`", ["Nemotron Mini 4B", "NVIDIA", "Phone model"]),
             ("Phone `m2`", ["Qwen3.5-2B", "Qwen (Alibaba)", "Phone model"]),
@@ -50,9 +49,9 @@ class ModelFilesReadmeTest(unittest.TestCase):
     def test_recorded_files_match_supplied_on_disk_values(self):
         self.assertIn("Recorded hashes were computed with `shasum -a 256`.", self.section)
         self.assertEqual(self.header, ["Where", "Model", "File", "Size", "SHA-256", "License"])
-        self.assertEqual(self.comparison_header, self.header)
+        self.assertEqual(self.demo_header, self.header)
         expected = (
-            ("Apple silicon (Metal)", "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", 6180446208,
+            ("Earlier primary (Apple silicon, Metal)", "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", 6180446208,
              "c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612", "OpenMDW-1.1"),
             ("Phone lead", "nvidia_AceInstruct-1.5B-Q4_K_M.gguf", 1117318944,
              "103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb", "CC-BY-NC-4.0"),
@@ -70,14 +69,13 @@ class ModelFilesReadmeTest(unittest.TestCase):
                 self.assertEqual(row[4], f"`{digest}`")
                 self.assertIn(license_name, row[5])
 
-    def test_gemma_comparison_has_size_but_no_invented_digest(self):
-        self.assertEqual(len(self.comparison_rows), 1)
-        row = self.comparison_rows["Computer, comparison only"]
+    def test_gemma_demo_has_recorded_size_and_digest(self):
+        self.assertEqual(len(self.demo_rows), 1)
+        row = self.demo_rows["Computer (demo)"]
         self.assertEqual(row[2], "`gemma-4-26B_q4_0-it.gguf`")
         self.assertEqual(row[3], "14.44 GB (14,439,363,584 bytes)")
-        self.assertEqual(row[4], "Not recorded")
+        self.assertEqual(row[4], "`3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d`")
         self.assertIn("Apache-2.0", row[5])
-        self.assertIsNone(re.search(r"\b[0-9a-f]{64}\b", " | ".join(row), flags=re.IGNORECASE))
 
 
 if __name__ == "__main__":

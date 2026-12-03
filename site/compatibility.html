@@ -49,13 +49,13 @@
 </section>
 <section>
   <h2>Later physical rehearsals</h2>
-  <p>The example configuration ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple silicon.</p>
+  <p>The demo runs Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt, first through MLX and later through llama.cpp.</p>
   <dl class="facts">
-    <div><dt>Galaxy Z Flip6</dt><dd>Passed two consecutive 10-step scripted rehearsals with phone models and the computer’s GPU model.</dd></div>
-    <div><dt>Galaxy Z Fold 8</dt><dd>Answered one real six-model question on its outer screen.</dd></div>
-    <div><dt>Other combinations</dt><dd>Physical verification is unrecorded here for other phone models, other Fold 8 screens and other GPU backends.</dd></div>
+    <div><dt>Galaxy Z Flip6</dt><dd>On build d2efd27, the main screen passed all 10 scripted steps twice. The cover was checked by hand only: the app ran with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer.</dd></div>
+    <div><dt>Galaxy Z Fold 8</dt><dd>The inner and outer screens each passed all 10 scripted steps on build d2efd27.</dd></div>
+    <div><dt>Other combinations</dt><dd>Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. Other phone models and computer configurations have not been verified for this build.</dd></div>
   </dl>
-  <p>Per-commit test logs for these runs are unavailable here. The source checkout contains the test procedures. Airplane-mode operation has no published verification.</p>
+  <p>Per-commit test logs for these runs are unavailable here. The source checkout contains the test procedures.</p>
   <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/HANDS-ON-RUNSHEET.md">Physical test procedure</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/docs/TWO-PHONE-DEMO.md">Two-phone procedure</a></p>
 </section>
 <section>
@@ -70,7 +70,7 @@
 </section>
 <section>
   <h2>Simulations</h2>
-  <p>The two-phone procedure describes the supported setup. The published coordination evidence here comes from companion tests with simulated phones, covering queueing and coordination.</p>
+  <p>Companion tests use simulated phones to check queueing and coordination. Two physical phones at once have not been verified.</p>
   <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/test_gpu_link_multi.py">Simulated multi-phone tests</a></p>
 </section>
 <p class="next"><a href="getting-started.html">Check setup requirements</a></p>

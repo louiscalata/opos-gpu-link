@@ -1,6 +1,6 @@
 # OPOS GPU Link
 
-Compare answers from one local phone model and an optional computer GPU model over USB-C on an Android scoreboard. Several phone models can take turns with the separate OPOS host app and local model files.
+Compare answers from one local phone model and an optional computer GPU model over USB-C on an Android scoreboard. The public phone service runs one phone model. The multi-model queue requires the separate private OPOS host app and local model files.
 
 [Build and install from source](#quick-start)
 
@@ -22,17 +22,19 @@ The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug
 
 The phone sends the same question to the selected models. The computer can work while the phone processes its local queue. Ledger row states are Queued, Preparing model, Working, Done, Paused, Stopped, or Failed. Use Retry on a stopped or failed row when the action is available. The Front Page device band shows the computer, link status, and phone. After the USB-C link times out, the computer row pauses and keeps the text already shown. Reconnect while the companion and paused turn are still available to let the computer generate a continuation from the retained text. In the compact ledger, Fastest compares timed completed answers and Longest compares completed answer word counts. The Front Page summary can include partial text in Longest answer.
 
-Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline. Airplane-mode operation has no published verification.
+Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
 
-In the recorded MLX setup, an M5 Pro MacBook ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple silicon. The Flip6 passed two consecutive 10-step scripted rehearsals with phone models and the computer's GPU model. The Fold 8 answered one real six-model question on its outer screen. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [question and answer flow](docs/how-it-works.md).
+The demo runs Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. Earlier runs used NVIDIA Nemotron 3.5 Bolt, first through MLX and later through llama.cpp.
+
+Galaxy Z Flip6. On build d2efd27, the main screen passed all 10 scripted steps twice. The cover was checked by hand only: the app ran with USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. Galaxy Z Fold 8. The inner and outer screens each passed all 10 scripted steps on build d2efd27. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. The accessibility tree was checked. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [question and answer flow](docs/how-it-works.md).
 
 ## What you will see
 
-The recorded full OPOS setup used these model rows. The stand-alone phone service supports one local phone model.
+The full demo setup uses these rows. Some captures predate this lineup.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |
-| Computer | Nemotron 3.5 Bolt | NVIDIA | Computer's GPU model |
+| Computer | Gemma 4 26B-A4B (QAT Q4_0) | Google | Computer's GPU model |
 | Phone lead | AceInstruct 1.5B | NVIDIA | Lead phone model |
 | Phone `m1` | Nemotron Mini 4B | NVIDIA | Phone model |
 | Phone `m2` | Qwen3.5-2B | Qwen (Alibaba) | Phone model |
@@ -58,6 +60,8 @@ For optional startup after reboot, see [the Termux:Boot instructions](phone-serv
 
 ### Add the computer’s GPU model (optional)
 
+The managed companion defaults to llama.cpp, which the demo uses on Metal. See [companion setup](companion/SETUP.md#start-the-companion) for connecting to a local model server. The steps below cover the earlier Nemotron setup.
+
 1. Launch the companion. For MLX on Apple silicon, start from the checkout root with `MLX_PYTHON` set to the Python executable in your MLX environment and `MLX_MODEL` set to the local model directory.
 
    ```sh
@@ -68,9 +72,9 @@ For optional startup after reboot, see [the Termux:Boot instructions](phone-serv
 
    `--offline` disables downloads and uses runtimes and weights already on disk. `--own-server` starts a local model server. `--no-extras` skips extra computer lanes.
 
-2. Compare the six-digit code in the phone’s Info screen with the code in the companion’s Pairing code dialog. Tap **Allow** on the phone only if they match. Ask a question once the computer's GPU model is ready.
+2. Compare the six-digit code in the phone’s Info screen with the companion’s Pairing code dialog or its headless terminal line: “Compare code NNN NNN on the phone. Tap Allow there.” Tap **Allow** on the phone only if they match. Ask a question once the computer's GPU model is ready.
 
-For two phones, connect both and pass `--serial` once per phone when starting the companion. Compare codes and approve pairing on each phone separately. Keep device identifiers out of public reports.
+For two phones, connect both and pass `--serial` once per phone when starting the companion. Compare codes and approve pairing on each phone separately. Running both at once has passed simulated checks only and has not been verified on two physical phones. Keep device identifiers out of public reports.
 
 See [companion setup](companion/SETUP.md#start-the-companion) to use a running local model server, and [connection troubleshooting](companion/SETUP.md#unplugging-and-troubleshooting).
 
@@ -82,7 +86,7 @@ See [companion setup](companion/SETUP.md#start-the-companion) to use a running l
 
 ## Accessibility
 
-Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
+Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. TalkBack spoken output has not been verified. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
 
 ## USB debugging and privacy
 
@@ -110,15 +114,13 @@ This inventory covers previously recorded GGUF files. The MLX quick start uses a
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
-| Apple silicon (Metal) | [NVIDIA Nemotron 3.5 Bolt E4B 4GB, Q4_K_M](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB) | `Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf` | 6.18 GB (6,180,446,208 bytes) | `c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612` | OpenMDW-1.1 |
+| Earlier primary (Apple silicon, Metal) | [NVIDIA Nemotron 3.5 Bolt E4B 4GB, Q4_K_M](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB) | `Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf` | 6.18 GB (6,180,446,208 bytes) | `c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612` | OpenMDW-1.1 |
 | Phone lead | [NVIDIA AceInstruct 1.5B, Q4_K_M](https://huggingface.co/bartowski/nvidia_AceInstruct-1.5B-GGUF) (community quant) | `nvidia_AceInstruct-1.5B-Q4_K_M.gguf` | 1.12 GB (1,117,318,944 bytes) | `103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb` | CC-BY-NC-4.0 |
 | Phone `m1` | [NVIDIA Nemotron Mini 4B Instruct, Q4_K_M](https://huggingface.co/bartowski/Nemotron-Mini-4B-Instruct-GGUF) (community quant) | `Nemotron-Mini-4B-Instruct-Q4_K_M.gguf` | 2.70 GB (2,697,387,072 bytes) | `2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48` | NVIDIA Community Model License |
 | Phone `m3` (baseline) | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
 
-### Comparison model
-
-Only the Gemma file's size was recorded in that inventory.
+### Demo computer model
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
-| Computer, comparison only | [Gemma 4 26B (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | Not recorded | Apache-2.0 |
+| Computer (demo) | [Gemma 4 26B-A4B QAT Q4_0 (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` | Apache-2.0 |

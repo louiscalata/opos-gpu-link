@@ -1,6 +1,6 @@
 # Hands-on runsheet
 
-Galaxy Z Flip 6, USB-C data cable, Apple-silicon MacBook, desktop companion. Complete these checks in one sitting. Start the phone service and companion using the [quick start](README.md#quick-start). Keep the companion running through cable pulls.
+Galaxy Z Flip6 or Galaxy Z Fold 8, USB-C data cable, Apple-silicon MacBook, desktop companion. Complete these checks in one sitting. Start the phone service and companion using the [quick start](README.md#quick-start). Keep the companion running through cable pulls.
 
 Use the [live link checklist](docs/LIVE-LINK-CHECKLIST.md) to check model and connection status.
 
@@ -61,7 +61,7 @@ Write local clock times. Mark each row **PASS**, **FAIL**, or **NOT_RUN** only a
 2. With the cable connected, start a new ask. Once MacBook text appears, write down its last visible complete word. Pull the cable physically. Wait for the pause state and confirm the shown prefix stays on screen.
 3. Replug without restarting the companion. Compare the resumed answer with that saved prefix.
 
-**PASS:** The phone accepts the ask during the pause. The computer lane recovers after replug. The mid-answer prefix is unchanged, and new text follows the same last word without a duplicate or gap. Later wording may differ from an uninterrupted answer.
+**PASS:** The phone accepts the ask during the pause. The computer lane recovers after replug. The phone keeps the saved prefix. New text continues after the saved prefix if the companion and paused turn are still available. Record any duplicate or gap.
 
 | Check | Pull / replug / resume times | Result | Last word / note |
 | --- | --- | --- | --- |

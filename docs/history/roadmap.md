@@ -1,3 +1,5 @@
+Historical roadmap. The companion accepts repeated serial options, with simultaneous use verified in simulation only. Both MLX and llama.cpp are implemented. The managed launcher defaults to llama.cpp.
+
 # GPU Link roadmap
 
 ## Multi-phone companion

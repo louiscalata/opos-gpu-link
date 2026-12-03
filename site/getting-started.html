@@ -80,7 +80,7 @@ cd opos-gpu-link</code></pre>
 </section>
 <section>
   <h2 id="computer">Add the computer’s GPU model</h2>
-  <p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion setup guide</a> covers macOS, Windows PowerShell and Linux launchers with a compatible local model server. The steps below use MLX on Apple silicon, as in the example configuration.</p>
+  <p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion setup guide</a> covers macOS, Windows PowerShell and Linux launchers with a compatible local model server. The demo runs Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The steps below use MLX on Apple silicon for the earlier Nemotron setup.</p>
   <ol class="setup-steps">
     <li><strong>Test the MLX server.</strong> From the checkout root on the computer, set <code>MLX_PYTHON</code> to your native MLX environment’s Python executable and <code>MLX_MODEL</code> to your local NVIDIA Nemotron 3.5 Bolt MLX model directory. Check that the server starts with the phone disconnected.
 <pre><code>python3 companion/gpu_link_autosetup.py \
@@ -94,7 +94,7 @@ cd opos-gpu-link</code></pre>
   --backend mlx --mlx-python "$MLX_PYTHON" \
   --mlx-model "$MLX_MODEL" --offline --own-server --no-extras</code></pre>
     <p><code>--own-server</code> starts a local model server. <code>--no-extras</code> skips extra computer lanes.</p>
-    <p>Compare the six-digit code in the phone’s Info screen with the code in the companion’s Pairing code dialog. Tap <strong>Allow</strong> on the phone only if the codes match. Send a question and check that the computer row completes.</p></li>
+    <p>Compare the six-digit code in the phone’s Info screen with the companion’s Pairing code dialog or its headless terminal line: “Compare code NNN NNN on the phone. Tap Allow there.” Tap <strong>Allow</strong> on the phone only if the codes match. Send a question and check that the computer row completes.</p></li>
   </ol>
 </section>
 <section>
