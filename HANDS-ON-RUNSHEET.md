@@ -8,6 +8,19 @@ In a second Mac terminal, set `ADB` to the exact adb executable the companion us
 
 Write local clock times. Mark each row **PASS**, **FAIL**, or **NOT_RUN** only after observing it. Add a short reason for a failure or an unavailable lane. The stand-alone phone service does not provide the `m1`–`m4` pool. Those checks need the full OPOS phone app with ready local models.
 
+## Two phones and two computer models
+
+Use the [two-phone setup](docs/TWO-PHONE-DEMO.md) and confirm both authorized USB serials with the companion's adb. Keep the companion and both model listeners running between phones.
+
+1. On each phone, turn on both computer models and both phone models in **Models**. Ask one question and record the result for each model after it shows Done with answer text.
+2. Ask a second question on the phone you will use for Stop. Tap **Stop** while the second computer model is active. Retry that row and verify that the other completed computer answer keeps its text.
+3. With both phones answering, disconnect one phone mid-answer. Confirm the other phone continues and the disconnected phone keeps its visible prefix. Replug and verify the paused answer continues from that prefix.
+
+| Phone | First phone model | Second phone model | Lead computer model | Extra computer model |
+| --- | --- | --- | --- | --- |
+| First USB serial | ____ | ____ | ____ | ____ |
+| Second USB serial | ____ | ____ | ____ | ____ |
+
 ## 1. Flip screens and new-computer prompt
 
 **Goal:** Check the inner front page, Info, and Settings; the closed cover front page; and a new-computer pairing prompt on the cover.

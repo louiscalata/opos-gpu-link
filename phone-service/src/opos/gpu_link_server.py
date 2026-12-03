@@ -5,7 +5,7 @@ Read caps include line endings: 2,000 request-line bytes, 40 header fields and
 8,000 header-block bytes. No parsing or hashing occurs until those bounds pass.
 Absolute deadlines defeat byte-at-a-time clients. The design's ten-second limit
 for the complete incoming request is stricter than a separate body deadline;
-both are enforced. Four connections include long polls and file transfers.
+both are enforced. The connection limit includes long polls and file transfers.
 """
 
 from __future__ import annotations
@@ -241,7 +241,7 @@ class _Handler(socketserver.BaseRequestHandler):
 
 
 class Listener(socketserver.ThreadingMixIn, socketserver.TCPServer):
-    """Four-connection loopback server; close() joins every owned thread.
+    """Connection-limited loopback server; close() joins every owned thread.
 
     Construction binds but does not start threads. run() starts the accept and
     quarter-second timer threads. This separate object permits isolated tests.

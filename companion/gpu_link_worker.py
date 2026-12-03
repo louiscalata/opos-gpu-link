@@ -607,6 +607,8 @@ class ServerSource:
                 continue
             data = line[5:].strip()
             if data == b"[DONE]":
+                if not ended:
+                    raise ToolError("server stream ended early")
                 return
             value = json.loads(data)
             if self._event(value):

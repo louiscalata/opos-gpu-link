@@ -14,4 +14,12 @@ final class NotesPageLayout {
     static boolean latestOnly(DeviceProfile.Kind panel) {
         return panel == DeviceProfile.Kind.FLIP6_COVER;
     }
+
+    static boolean compactEditor(DeviceProfile.Kind panel, boolean imeVisible) {
+        return latestOnly(panel) && imeVisible;
+    }
+
+    static int overlayBottom(int safeBottom, int imeBottom) {
+        return Math.max(safeBottom, imeBottom);
+    }
 }

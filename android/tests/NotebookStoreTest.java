@@ -91,7 +91,15 @@ public final class NotebookStoreTest {
         check(values.get("note_v1_103").length() <= NotebookStore.MAX_RECORD_BYTES);
         equal(NotebookStore.MAX_LINKS, store.notes("100").stream()
                 .filter(note -> note.id.equals("103")).findFirst().orElseThrow().linkIds.size());
-        store.deleteNote("103");
+        store.queueDelete("103", 5000);
+        NotebookStore restored = new NotebookStore(memory);
+        equal("103", restored.pendingDelete(4000).note().id);
+        restored.undoDelete();
+        check(new NotebookStore(memory).pendingDelete(5000) == null);
+        check(store.hasNoteId("103"));
+        store.queueDelete("103", 6000);
+        check(new NotebookStore(memory).pendingDelete(6000) == null);
+        check(!store.hasNoteId("103"));
         check(store.notes("100").stream().noneMatch(note -> note.id.equals("103")));
 
         for (int i = 4; i < NotebookStore.MAX_NOTEBOOKS; i++) {

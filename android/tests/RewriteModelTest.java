@@ -9,6 +9,7 @@ public final class RewriteModelTest {
         chunking();
         parsingAndPostProcessing();
         rejectsTruncatedChoice();
+        requiresBulletsForStructuredShorten();
         acceptance();
         rewriteUndo();
         System.out.println("RewriteModelTest: OK");
@@ -41,7 +42,8 @@ public final class RewriteModelTest {
                 contains(json, mode == RewriteRequest.Mode.TIDY
                         ? "Preserve every fact" : "about 40 percent");
                 contains(json, shape == RewriteRequest.Shape.PROSE
-                        ? "plain paragraphs" : "Markdown ## headings");
+                        ? "plain paragraphs" : mode == RewriteRequest.Mode.SHORTEN
+                            ? "Markdown bullet list" : "Markdown ## headings");
                 contains(json, "\"max_tokens\":" + request.maxTokens());
             }
         }
@@ -96,6 +98,16 @@ public final class RewriteModelTest {
         equal("Finished.", RewriteModel.parseReply(
                 "{\"choices\":[{\"message\":{\"content\":\"Finished.\","
                 + "\"finish_reason\":\"length\"},\"finish_reason\":null}]}"));
+    }
+
+    private static void requiresBulletsForStructuredShorten() throws Exception {
+        try {
+            RewriteModel.rewrite("Original text.", RewriteRequest.Mode.SHORTEN,
+                    RewriteRequest.Shape.STRUCTURED, body -> "Shorter prose.");
+            throw new AssertionError("Prose reply reached the bullet preview");
+        } catch (RewriteModel.MissingBullets expected) { }
+        equal("- Shorter item.", RewriteModel.rewrite("Original text.", RewriteRequest.Mode.SHORTEN,
+                RewriteRequest.Shape.STRUCTURED, body -> "- Shorter item."));
     }
 
     private static void acceptance() throws Exception {

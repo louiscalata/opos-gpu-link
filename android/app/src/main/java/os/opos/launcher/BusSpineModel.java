@@ -47,6 +47,14 @@ final class BusSpineModel {
             this.frameState = frameState == null ? FrameStatePolicy.State.QUEUED : frameState;
         }
 
+        Stop lastReceived(String label) {
+            return switch (frameState) {
+                case ANSWERING, CONNECTED, QUEUED -> new Stop(kind, pane, model, label,
+                        time, words, fullAnswer, excerpt, selected, FrameStatePolicy.State.STALE);
+                default -> this;
+            };
+        }
+
         String contentDescription() {
             FrameStatePolicy.Frame frame = FrameStatePolicy.resolve(frameState, false, false, 0, 0);
             String spokenState = frame.accessibilityState.isEmpty()

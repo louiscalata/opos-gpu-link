@@ -4,6 +4,16 @@ set -euo pipefail
 # Direct SDK-tool debug build (no Gradle daemon). Needs JDK 17 and an Android SDK
 # with platform android-37.0 and build-tools 37.0.0.
 #   JAVA_HOME=/path/to/jdk17 ANDROID_SDK_ROOT=/path/to/sdk ./scripts/build-debug-apk.sh
+compile_only=0
+if [[ ${1:-} == --compile-only ]]; then
+    compile_only=1
+    shift
+fi
+if (($#)); then
+    printf 'Usage: %s [--compile-only]\n' "$0" >&2
+    exit 2
+fi
+
 PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$PROJECT"
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
@@ -40,6 +50,11 @@ find app/src/main/java -name '*.java' -print0 |
     xargs -0 "$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 \
     -cp "$ANDROID_JAR" -d "$WORK/classes" \
     "$WORK/generated/os/opos/launcher/R.java"
+
+if ((compile_only)); then
+    echo "ANDROID_APP_COMPILED"
+    exit 0
+fi
 
 find "$WORK/classes" -name '*.class' -print0 |
     xargs -0 "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --output "$WORK/dex"

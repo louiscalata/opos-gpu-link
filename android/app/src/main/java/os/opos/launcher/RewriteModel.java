@@ -3,6 +3,7 @@ package os.opos.launcher;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** Pure request, chunking, stitching, and reply rules for the phone-local rewrite endpoint. */
 final class RewriteModel {
@@ -10,6 +11,8 @@ final class RewriteModel {
     static final String ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions";
 
     interface Caller { String complete(String requestJson) throws IOException; }
+
+    private static final Pattern BULLET = Pattern.compile("(?m)^ *[-*+] +[^ \\n]");
 
     private RewriteModel() {}
 
@@ -27,6 +30,10 @@ final class RewriteModel {
 
     static final class IncompleteReply extends IOException {
         IncompleteReply() { super("Rewrite reached the output limit"); }
+    }
+
+    static final class MissingBullets extends IOException {
+        MissingBullets() { super("Rewrite returned no bullet list"); }
     }
 
     static String parseReply(String json) throws IOException {
@@ -104,7 +111,7 @@ final class RewriteModel {
             callCount++;
         }
         if (mode == RewriteRequest.Mode.TIDY || chunks.size() == 1) {
-            return RewriteStitcher.join(mode, shape, first);
+            return finish(mode, shape, first);
         }
 
         List<String> level = first;
@@ -124,9 +131,19 @@ final class RewriteModel {
                 callCount++;
             }
             level = merged;
-            if (mergeChunks.size() == 1) return RewriteStitcher.join(mode, shape, level);
+            if (mergeChunks.size() == 1) return finish(mode, shape, level);
         }
         throw new IOException("Rewrite could not finish within the request limit");
+    }
+
+    private static String finish(RewriteRequest.Mode mode, RewriteRequest.Shape shape,
+                                 List<String> outputs) throws MissingBullets {
+        String result = RewriteStitcher.join(mode, shape, outputs);
+        if (mode == RewriteRequest.Mode.SHORTEN && shape == RewriteRequest.Shape.STRUCTURED
+                && !BULLET.matcher(result).find()) {
+            throw new MissingBullets();
+        }
+        return result;
     }
 
     static int estimatedCalls(int sourceChars, RewriteRequest.Mode mode) {

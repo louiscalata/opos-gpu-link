@@ -2104,6 +2104,50 @@ class ServedLeadLabelTests(unittest.TestCase):
         self.assertEqual(a.safe_label(info["gpu"], "Darwin", "MacBook Pro"), "M5 Pro MacBook Pro")
         self.assertEqual(a.safe_label(info["gpu"], "Linux"), "M5 Pro PC")
 
+    def test_unhealthy_extra_cpu_fallback_leaves_lead_running(self):
+        args = a.arguments(["--own-server", "--no-download", "--port", "18090"])
+        model = {"choice": "local", "size_mb": 1000, "maker": "Local", "name": "model.gguf"}
+        info = {
+            "gpu": {"name": "Test GPU", "vendor": "Apple", "backend": "metal", "budget_mb": 8000},
+            "runtime": {"type": "llama-server"},
+            "model": model,
+            "extras": [model],
+        }
+        lead, extra, fallback = [
+            SimpleNamespace(base_url=f"http://127.0.0.1:{port}", log_path=Path("/unused/server.log"),
+                            port=port, process=object(), stop=unittest.mock.Mock())
+            for port in (18090, 18091, 18091)
+        ]
+        with contextlib.ExitStack() as stack:
+            for name, options in {
+                "ensure_llama_server": {"return_value": Path("/unused/server")},
+                "runtime_env": {"return_value": {}},
+                "probe_binary": {"return_value": (True, "fake")},
+                "list_devices": {"return_value": ""},
+                "classify_devices": {"return_value": ["Metal test"]},
+                "vram_used_mb": {"return_value": None},
+                "ensure_model": {"return_value": (Path("/unused/model"), "Model")},
+                "launch_llama_server": {"side_effect": [lead, extra, fallback]},
+                "wait_healthy": {"side_effect": [True, True, False]},
+                "verify_gpu": {"side_effect": [(True, []), (True, [])]},
+                "check_lane_output": {"side_effect": [(True, "ok"), (False, "blank")]},
+                "choose_port": {"side_effect": [18090, 18091]},
+                "new_key": {"return_value": "fixture"},
+                "write_key_file": {"return_value": Path("/unused/key")},
+                "say": {},
+                "banner": {},
+            }.items():
+                stack.enter_context(patch.object(a, name, **options))
+            stack.enter_context(patch.object(a.Runtime, "start_guards"))
+            stack.enter_context(patch.object(a.Runtime, "drop_key_file"))
+            stack.enter_context(patch.dict(a.os.environ))
+            rt = a.start_runtime(args, info)
+        self.assertEqual(rt.servers, [lead])
+        self.assertEqual(len(rt.lanes), 1)
+        lead.stop.assert_not_called()
+        extra.stop.assert_called_once_with(quiet=True)
+        fallback.stop.assert_called_once_with(quiet=True)
+
     def test_managed_runtime_uses_file_name_when_selected_label_is_blank(self):
         args = a.arguments(["--own-server", "--no-download", "--port", "18090"])
         args.log_dir = Path("/unused/logs")

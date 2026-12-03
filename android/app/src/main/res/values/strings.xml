@@ -264,6 +264,7 @@
     <string name="reader_font_atkinson">Atkinson Hyperlegible</string>
     <string name="settings_selected">Selected</string>
     <string name="save_to_notes">Save to Notes</string>
+    <string name="notes_discard_icon" translatable="false">×</string>
     <string name="notes_read_preview">Reading preview</string>
     <string name="notes_discard_changes">Discard unsaved changes to this note?</string>
     <string name="notes_back_to_notes">← Notes</string>
@@ -326,6 +327,7 @@
     <string name="rewrite_cancel">Cancel</string>
     <string name="rewrite_running">Rewriting</string>
     <string name="rewrite_running_detail">Your note stays unchanged until you accept the preview.</string>
+    <string name="rewrite_missing_bullets">Rewrite returned prose. Retry to request bullets again.</string>
     <string name="rewrite_unavailable">Rewrite is unavailable. Check the phone model and try again.</string>
     <string name="rewrite_preview_title">Preview</string>
     <string name="rewrite_accept">Accept</string>
@@ -416,6 +418,7 @@
     <string name="welcome_ask_phone">Ask phone models</string>
     <string name="welcome_open_phone">Open the phone to finish pairing</string>
     <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
+    <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Models.</string>
 </resources>
 
 

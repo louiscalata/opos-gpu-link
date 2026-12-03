@@ -1093,11 +1093,12 @@ class ReplayedFallbackAdvertisement(unittest.TestCase):
         pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
         pc.epoch = bytes(range(16))
         sent = []
+        clock = [0.0]
         listening, release, refreshed = threading.Event(), threading.Event(), threading.Event()
 
         def advertise(client, _models, current):
             sent.append((client, threading.current_thread(), current.revision))
-            if fail_refresh and len(sent) > 1:
+            if fail_refresh and len(sent) == 2:
                 raise http.client.BadStatusLine("bad reply")
             return accepted, current.revision
 
@@ -1112,11 +1113,16 @@ class ReplayedFallbackAdvertisement(unittest.TestCase):
                 listening.set()
                 if release.wait(5):
                     self.before_step()
+                    if fail_refresh:
+                        self.before_step()  # The failed revision is backed off.
+                        clock[0] += 2
+                        self.before_step()
                     refreshed.set()
                 stop.wait(5)
 
         with patch.object(link, "advertise_runtime_models", advertise), \
-                patch.object(link, "AnswerWorker", Blocking), patch.object(link, "LanePC"):
+                patch.object(link, "AnswerWorker", Blocking), patch.object(link, "LanePC"), \
+                patch.object(link, "time", SimpleNamespace(monotonic=lambda: clock[0])):
             app._start_worker(pc)
             try:
                 self.assertTrue(listening.wait(2))
@@ -1161,14 +1167,14 @@ class ReplayedFallbackAdvertisement(unittest.TestCase):
         self.assertFalse(stopped)
         self.assertEqual(self.run_session(rt, accepted=True), ([2], False))
 
-    def test_refresh_http_failure_stops_only_its_session(self):
+    def test_refresh_http_failure_retries_without_stopping_lead(self):
         rt = runtime()
 
         def fallback(_app):
             rt.revision = 1
             rt._notify({"lane": "g1", "status": "fallback", "revision": 1})
 
-        self.assertEqual(self.run_session(rt, True, fallback, fail_refresh=True), ([0, 1], True))
+        self.assertEqual(self.run_session(rt, True, fallback, fail_refresh=True), ([0, 1, 1], False))
         self.assertEqual(self.run_session(rt, True), ([1], False))
 
 
