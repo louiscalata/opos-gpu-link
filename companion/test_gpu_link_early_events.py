@@ -25,13 +25,19 @@ def runtime():
     return rt
 
 
+def fake_phone():
+    pc = worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer")
+    pc.send = MagicMock(return_value=(200, {"accepted": 0}))
+    return pc
+
+
 def companion_lines(rt):
     """Run one companion session against rt and return the lines it queued, in order."""
     app = link.Companion.__new__(link.Companion)
     app.running, app.events = True, queue.SimpleQueue()
     app.args = SimpleNamespace(model=LEAD, runtime=rt, extra_models=[])
     with patch.object(link, "AnswerWorker"):
-        app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
+        app._start_worker(fake_phone())
         app.worker.join(2)
     return app, drain(app)
 
@@ -182,7 +188,7 @@ class EarlyRuntimeEvents(unittest.TestCase):
                 release.wait(5)  # hold run() before its finally can unlisten
 
         with patch.object(link, "AnswerWorker", Blocking):
-            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
+            app._start_worker(fake_phone())
             self.assertTrue(listening.wait(2))
             app.generation += 1  # what _stop_worker does first, before the worker unlistens
             rt._watch_event({"port": 18090, "status": "restarted"})
@@ -193,7 +199,7 @@ class EarlyRuntimeEvents(unittest.TestCase):
         self.assertNotIn("Model server for Nemotron 3.5 Bolt restarted.", drain(app))
         app.generation += 1  # leave the stale generation behind before the next session
         with patch.object(link, "AnswerWorker"):
-            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
+            app._start_worker(fake_phone())
             app.worker.join(2)
         self.assertEqual(drain(app), ["Model server for Nemotron 3.5 Bolt restarted.",
                                       "Reconnecting if the phone is ready."])
@@ -215,7 +221,7 @@ class EarlyRuntimeEvents(unittest.TestCase):
                 release.wait(5)
 
         with patch.object(link, "AnswerWorker", Blocking):
-            app._start_worker(worker.PC("127.0.0.1:38641", bytes(range(32)), "Computer"))
+            app._start_worker(fake_phone())
             self.assertTrue(listening.wait(2))
             rt._watch_event({"port": 18090, "status": "restarted"})  # accepted while current
             app.generation += 1  # then the session is invalidated before tick() shows it
