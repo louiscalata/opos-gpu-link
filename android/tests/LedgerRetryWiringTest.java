@@ -14,8 +14,6 @@ final class LedgerRetryWiringTest {
         requireMethod(activity, "syncLedgerRetries", "button.getVisibility() == View.VISIBLE");
         requireMethod(activity, "syncLedgerRetries", "button.getText().toString()");
         requireMethod(activity, "syncLedgerRetries", "button.isEnabled()");
-        String scoreboard = Files.readString(launcher.resolve("ScoreboardView.java"));
-        require(scoreboard, "retry.setContentDescription(getContext().getString(R.string.lane_retry_description));");
         System.out.println("LedgerRetryWiringTest: OK");
     }
 

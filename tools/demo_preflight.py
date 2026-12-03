@@ -233,8 +233,8 @@ def mac_checks(row, budget, allowed_ports, model_path):
     report("model", bool(model) or protected, model_detail,
            "Check the configured model and wait for ready.")
     if protected:
-        row("Mac completion", "WARN", "key-protected server: completion covered by the phone rehearsal (MacBook lane step 04)",
-            "Run rehearse-device.sh.")
+        row("Mac completion", "WARN", "key-protected server: verify completion on the presentation phone",
+            "On the presentation phone, send a short question. Verify that the MacBook row shows answer text and reaches Done.")
     else:
         start = time.monotonic()
         answer = http(port, "/v1/chat/completions", budget, {

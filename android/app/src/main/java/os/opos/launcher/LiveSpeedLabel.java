@@ -4,9 +4,9 @@ package os.opos.launcher;
 final class LiveSpeedLabel {
     private LiveSpeedLabel() {}
 
-    static String text(Object reported, String state, boolean answerVisible,
+    static String text(String pane, Object reported, String state, boolean answerVisible,
                        String displayedState, String streamingLabel) {
-        if (!answerVisible || streamingLabel == null || !streamingLabel.equals(displayedState)
+        if (!PaneKeys.pc(pane) || !answerVisible || streamingLabel == null || !streamingLabel.equals(displayedState)
                 || !"answering".equals(state)
                 || !(reported instanceof Number)) {
             return "";

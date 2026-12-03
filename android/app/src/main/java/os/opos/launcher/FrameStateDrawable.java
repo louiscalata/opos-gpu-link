@@ -13,7 +13,7 @@ final class FrameStateDrawable extends Drawable {
     static final int GREEN = 0xff39b54a;
     static final int DONE_FILL = 0xff23613e;
     static final int RED = 0xffd32f2f;
-    static final int DIM_GRAY = 0xff666666;
+    static final int DIM_GRAY = 0xff5c5c5c;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private FrameStatePolicy.Frame frame = FrameStatePolicy.resolve(
@@ -104,7 +104,7 @@ final class FrameStateDrawable extends Drawable {
 
     void draw(Canvas canvas, float left, float top, float right, float bottom,
               FrameStatePolicy.Frame frame) {
-        float widthDp = frame.accessibilityState.equals("answering")
+        float widthDp = frame.style == FrameStatePolicy.Style.ACTIVE
                 ? LaneFrameStroke.ACTIVE_WIDTH_DP
                 : frame.style == FrameStatePolicy.Style.DIM_GRAY ? LaneFrameStroke.WAITING_WIDTH_DP
                 : LaneFrameStroke.RESULT_WIDTH_DP;
@@ -195,12 +195,9 @@ final class FrameStateDrawable extends Drawable {
 
     private int color(FrameStatePolicy.Style style) {
         switch (style) {
-            case DIM_GRAY: return WHITE;
-            case NEUTRAL: return gray;
-            case DASHED: return WHITE;
+            case DIM_GRAY: return gray;
             case GREEN: return green;
             case RED: return red;
-            case WHITE: return WHITE;
             default: return neutral;
         }
     }

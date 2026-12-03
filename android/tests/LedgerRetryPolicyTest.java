@@ -8,9 +8,11 @@ import android.view.View;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Element;
 
 final class LedgerRetryPolicyTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         LaneHealth health = new LaneHealth();
         LaneHealth.Verdict stopped = health.observe("phone", "a", "cancelled", "", 0, "Q", true, 0);
         LaneHealth.Verdict error = health.observe("phone", "b", "failed", "", 0, "Q", true, 0);
@@ -71,8 +73,20 @@ final class LedgerRetryPolicyTest {
         System.out.println("LedgerRetryPolicyTest: OK");
     }
 
-    private static void checkReaderRetry() {
-        Context context = new Context();
+    private static void checkReaderRetry() throws Exception {
+        var strings = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse("app/src/main/res/values/strings.xml").getElementsByTagName("string");
+        Map<String, String> resources = new HashMap<>();
+        for (int i = 0; i < strings.getLength(); i++) {
+            Element string = (Element) strings.item(i);
+            resources.put(string.getAttribute("name"), string.getTextContent());
+        }
+        Context context = new Context() {
+            @Override public String getString(int id) {
+                return id == R.string.lane_retry_description
+                        ? resources.get("lane_retry_description") : super.getString(id);
+            }
+        };
         UiSettings settings = new UiSettings(new UiSettings.Store() {
             private final Map<String, String> values = new HashMap<>();
             @Override public String get(String key, String fallback) {
@@ -93,6 +107,13 @@ final class LedgerRetryPolicyTest {
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(stopped)), true));
         ledger.setRowRetries(Map.of(pane, new ScoreboardView.RowRetry(label, true)));
         View button = ledger.getChildAt(0);
+        check("Retry Model with the same question".contentEquals(button.getContentDescription()),
+                "Retry announces the bound model");
+        NewspaperSummary.Lane other = new NewspaperSummary.Lane("Other", "", "Stopped",
+                null, null, true, 0, false, null, false, pane);
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(other)), true));
+        check("Retry Other with the same question".contentEquals(button.getContentDescription()),
+                "Retry refreshes the model on a reused target");
         View row = ledger.getChildAt(1);
         String[] clicked = {null};
         ledger.setRowRetryListener(target -> clicked[0] = target);

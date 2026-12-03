@@ -129,7 +129,6 @@ final class ScoreboardView extends ViewGroup {
 
     private void addRetryTarget(int index, String pane) {
         Button retry = addTarget(2 * index);
-        retry.setContentDescription(getContext().getString(R.string.lane_retry_description));
         retry.setOnClickListener(view -> {
             RowRetry action = rowRetries.get(pane);
             if (!offline && index < getChildCount() / 2 && retryTarget(index) == view
@@ -168,6 +167,8 @@ final class ScoreboardView extends ViewGroup {
         for (int i = 0; i < displayRows.rows.size(); i++) {
             RowRetry action = rowRetries.get(displayRows.jumpTarget(i));
             View target = retryTarget(i);
+            target.setContentDescription(action == null ? null : getContext().getString(
+                    R.string.lane_retry_description, displayRows.rows.get(i).model));
             target.setVisibility(action == null ? GONE : VISIBLE);
             target.setEnabled(!offline && action != null && action.enabled());
         }
@@ -356,11 +357,13 @@ final class ScoreboardView extends ViewGroup {
                            float top, float height, float gap, int color) {
         paint.setStyle(Paint.Style.STROKE);
         paint.setColor(color);
-        paint.setStrokeWidth(1f);
+        float density = getResources().getDisplayMetrics().density;
+        float halfStroke = density / 2f;
+        paint.setStrokeWidth(density);
         if (!target.isEnabled()) paint.setAlpha(180);
         float inset = gap / 2;
-        canvas.drawRect(target.getLeft() + .5f, top + inset,
-                target.getRight() - .5f, top + height - inset, paint);
+        canvas.drawRect(target.getLeft() + halfStroke, top + inset,
+                target.getRight() - halfStroke, top + height - inset, paint);
         drawTextLayout(canvas, label, target.getLeft() + gap,
                 top + (height - label.getHeight()) / 2f, paint.getColor());
     }
@@ -390,9 +393,11 @@ final class ScoreboardView extends ViewGroup {
     private void drawSummary(Canvas canvas, StaticLayout text, float x, float top, float gap) {
         paint.setStyle(Paint.Style.STROKE);
         paint.setColor(ink);
-        paint.setStrokeWidth(1f);
-        canvas.drawRect(x + .5f, top + gap + .5f, x + summaryWidth - .5f,
-                top + summaryBoxHeight - .5f, paint);
+        float density = getResources().getDisplayMetrics().density;
+        float halfStroke = density / 2f;
+        paint.setStrokeWidth(density);
+        canvas.drawRect(x + halfStroke, top + gap + halfStroke,
+                x + summaryWidth - halfStroke, top + summaryBoxHeight - halfStroke, paint);
         drawTextLayout(canvas, text, x + gap, top + 2 * gap, ink);
     }
 

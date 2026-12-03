@@ -3,7 +3,7 @@ package os.opos.launcher;
 /** Maps runtime state to a frame appearance and breathing opacity. */
 final class FrameStatePolicy {
     enum State { QUEUED, ANSWERING, DONE, ERROR, PAUSED, STOPPED, CONNECTED }
-    enum Style { DIM_GRAY, NEUTRAL, WHITE, GREEN, RED, DASHED }
+    enum Style { DIM_GRAY, NEUTRAL, WHITE, ACTIVE, GREEN, RED, DASHED }
 
     static final long BREATH_PERIOD_MS = 2800L;
     static final float QUEUED_WIDTH_DP = 0.75f;
@@ -38,17 +38,17 @@ final class FrameStatePolicy {
         if (state == State.ERROR) return new Frame(Style.RED, 255, false, "✕", "error");
         if (state == State.DONE) return new Frame(Style.GREEN, 255, false, "✓", "done");
         if (state == State.STOPPED) return new Frame(Style.NEUTRAL, 255, false, "", "stopped");
-        if (state == State.QUEUED) return new Frame(Style.DIM_GRAY, QUEUED_ALPHA, false, "", "");
+        if (state == State.QUEUED) return new Frame(Style.DIM_GRAY, 255, false, "", "");
         if (state == State.PAUSED || paused) return new Frame(Style.DASHED, 255, false, "‖", "paused");
         if (state == State.ANSWERING) {
             int alpha = reducedMotion ? ANSWERING_MAX_ALPHA : breathingAlpha(elapsedMs);
-            return new Frame(Style.WHITE, alpha, !reducedMotion, "", "Answering");
+            return new Frame(Style.ACTIVE, alpha, !reducedMotion, "", "Answering");
         }
         return new Frame(Style.WHITE, 255, false, "", "");
     }
 
     static Style queuedEdge(Frame frame, boolean retried) {
-        return frame.style == Style.DIM_GRAY ? (retried ? Style.RED : Style.GREEN) : null;
+        return frame.style == Style.DIM_GRAY ? (retried ? Style.DIM_GRAY : Style.GREEN) : null;
     }
 
     static int breathingAlpha(long elapsedMs) {
