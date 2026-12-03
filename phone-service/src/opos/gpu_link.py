@@ -890,11 +890,15 @@ class LinkService:
                 if pane == "gpu" else proto.extra_work_reply(lease, model_id, answer["question"], answer["text"]))
         if old is None:
             try:
-                self._answers.begin(answer["id"])
+                started = (self._answers.begin(answer["id"]) if pane == "gpu"
+                           else self._answers.begin(answer["id"], extra_model_id=model_id))
             except OSError:
                 self._answer_write_faults.add(answer["id"])
                 raise
             self._answer_write_faults.discard(answer["id"])
+            if started["state"] == "failed":
+                self._changed.notify_all()
+                return None
         self._set_lease(pane, {
             "id": lease,
             "answer": answer["id"],
@@ -1054,7 +1058,7 @@ class LinkService:
                     models.append({"pane": pane, **display_model_row(deepcopy(model)),
                                    "live": pane in self._advertised and
                                    now - self._extra_last_status.get(pane, -float("inf")) < LINK_SECONDS and
-                                   lane_status.get("state") != "error"})
+                                   lane_status.get("state") not in {"error", "loading"}})
                     models[-1]["live_speed"] = lane_status.get("tps")
                 pc.update(
                     id=proto.pc_id(self._pc[1]),

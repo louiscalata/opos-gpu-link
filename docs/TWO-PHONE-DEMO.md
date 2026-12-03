@@ -15,7 +15,7 @@ This procedure uses MLX. For the protected llama.cpp presentation setup, see the
      --serial "$PHONE_B_SERIAL" --phone-name "${PHONE_B_SERIAL}=Fold 8"
    ```
 
-4. Open **Info** on each phone. Compare the six-digit code in Info with the code in the companion’s Pairing code dialog on the Mac and tap **Allow** only when they match. Confirm **Info** shows the computer connected on each phone.
+4. Compare the six-digit code on each phone’s pairing sheet with the code on the Mac. Tap **Allow** on the phone when the codes match, then open **Info** to verify the connection.
 
 ## Run the sequence
 

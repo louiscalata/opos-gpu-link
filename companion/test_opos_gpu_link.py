@@ -899,6 +899,28 @@ assert callable(worker.gpu_link_salad.default_judge)
             self.assertEqual(app.next_try, 103.0)
             self.assertEqual(fake.forwards, {})
 
+    def test_indeterminate_forward_probe_keeps_worker_until_consecutive_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = FakeAdb()
+            fake.state = "device"
+            app = app_fixture(directory, fake, [100.0])
+            app.keys.save_first_allow(bytes(range(32)))
+            with patch.object(link, "PC", FakePC), \
+                    patch.object(link, "authenticated_idle", return_value=True), \
+                    patch.object(link, "model_server_listening", return_value=True), \
+                    patch.object(link, "model_server_preflight", return_value=True):
+                app.tick()
+                finish_preflight(app)
+                with patch.object(app.bridge, "_listed",
+                                  side_effect=[link.RetryLater("probe unavailable"), True,
+                                               link.RetryLater("probe unavailable"),
+                                               link.RetryLater("probe unavailable"), True]):
+                    for _ in range(3):
+                        app.tick()
+                        self.assertTrue(app.online)
+                    app.tick()
+                    self.assertFalse(app.online)
+
     def test_forwards_cleared_while_device_stays_listed_are_rebuilt(self):
         """adbd restarted but the adb server never saw the device leave."""
         with tempfile.TemporaryDirectory() as directory:
@@ -2393,6 +2415,30 @@ class FanoutTests(unittest.TestCase):
             finally:
                 source.close()
 
+    def test_scheduled_extra_preflight_timeout_ends_attempt(self):
+        scheduler = SimpleNamespace(acquire=Mock(return_value="ticket"), release=Mock())
+        with patch.object(link, "model_server_preflight", return_value=None) as preflight:
+            source = link.LazyServerSource({"question": "q", "partial": ""}, "http://127.0.0.1:1235/v1",
+                                           "extra", set(), threading.Lock(), scheduler=scheduler)
+            try:
+                source.thread.join(0.5)
+                self.assertFalse(source.thread.is_alive())
+                self.assertTrue(source.snapshot()[-1])
+                self.assertLessEqual(preflight.call_args.kwargs["first_event_timeout"], 5)
+                self.assertLessEqual(preflight.call_args.kwargs["completion_timeout"], 5)
+                scheduler.release.assert_called_once_with("ticket")
+            finally:
+                source.close()
+
+    def test_model_servers_reject_unknown_and_duplicate_extra_ids(self):
+        args = ["--model", "main", "--extra-model", "bolt:Bolt:NVIDIA"]
+        url = "http://127.0.0.1:39001/v1/chat/completions"
+        self.assertEqual(link.arguments(args + ["--model-server", "bolt=" + url]).model_servers, {"bolt": url})
+        for mappings in (["blot=" + url], ["bolt=" + url, "bolt=" + url]):
+            with self.subTest(mappings=mappings), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    link.arguments(args + [item for mapping in mappings for item in ("--model-server", mapping)])
+
     def test_extra_model_flags_file_and_protocol_reply(self):
         args = link.arguments(["--model", "main", "--extra-model", "qwen/qwen3-4b:Qwen 3 4B:Qwen",
                                "--extra-model", "lfm3-1.7b:LFM 3:Liquid AI"])
@@ -2808,6 +2854,73 @@ class R23WorkerLifecycleTests(unittest.TestCase):
             finally:
                 source.close()
         self.assertNotIn("extra", checked)
+
+    def test_extra_worker_holds_idle_admission_until_endpoint_is_ready(self):
+        app = self.companion(self.MODELS[:1])
+        pc = self.AdvertisingPC()
+        reports = []
+        extra_calls = []
+        reported = threading.Event()
+        worker_class = link.AnswerWorker
+
+        class Lane:
+            epoch = b"epoch"
+            lane = "g1"
+
+            def status(self, _lease, _tokens, _tps, _error, state):
+                reports.append(state)
+                return 200, {}
+
+            def send(self, method, target, body=b""):
+                extra_calls.append(target)
+                return 204, {}
+
+        def worker(client, factory, **kwargs):
+            if client is pc:
+                return self.blocking_worker()
+            lane_worker = worker_class(client, factory, **kwargs)
+
+            def run(stop):
+                lane_worker.step()
+                reported.set()
+                stop.wait(3)
+
+            return SimpleNamespace(run=run)
+
+        self.addCleanup(self.stop_everything, app)
+        with patch.object(link, "LanePC", return_value=Lane()), \
+                patch.object(link, "AnswerWorker", side_effect=worker), \
+                patch.object(link, "runtime_server_ready", return_value=False):
+            app._start_worker(pc)
+            self.assertTrue(reported.wait(3))
+            self.stop_everything(app)
+            self.assertEqual(reports, ["loading"])
+            self.assertEqual(extra_calls, [])
+
+    def test_definitive_extra_refusal_keeps_lead_worker(self):
+        app = self.companion()
+        pc = self.AdvertisingPC()
+        pc.state["advertise"] = 422
+        self.addCleanup(self.stop_everything, app)
+        with patch.object(link, "AnswerWorker", side_effect=self.blocking_worker) as worker:
+            app._start_worker(pc)
+            self.assertTrue(self.wait_for(lambda: worker.called, seconds=0.5))
+            self.assertIs(worker.call_args.args[0], pc)
+            self.assertFalse(app.worker_stop.is_set())
+            self.assertEqual(app.lane_workers, ())
+
+    def test_lead_only_session_withdraws_previous_extra_advertisement(self):
+        app = self.companion([])
+        pc = self.AdvertisingPC()
+        self.addCleanup(self.stop_everything, app)
+        with patch.object(pc, "send", wraps=pc.send) as send, \
+                patch.object(link, "AnswerWorker", side_effect=self.blocking_worker) as worker:
+            app._start_worker(pc)
+            self.assertTrue(self.wait_for(lambda: worker.called))
+            send.assert_called_once()
+            self.assertEqual(json.loads(send.call_args.args[2]), {"models": []})
+            self.assertEqual(app.lane_workers, ())
+            self.assertEqual(worker.call_args.kwargs["rate"], 4)
 
     # --- finding 4: phone backend restart => advertise again ---
     def test_phone_restart_readvertises_the_extra_models(self):

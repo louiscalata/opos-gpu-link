@@ -7,17 +7,19 @@ Use Gemma as the only computer model. For the separate MLX setup, see [Two-phone
 ```sh
 # From the preflight computer, in the preflight checkout
 tools/demo_preflight.sh --ssh "$PREFLIGHT_SSH_HOST" --ssh-config /path/to/fleet-config \
-  --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_APK_SHA256"
+  --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_APK_SHA256" \
+  --second-model "$BOLT_GGUF"
 
 # On the Mac, in the preflight checkout
-tools/demo_preflight.sh --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_APK_SHA256"
+tools/demo_preflight.sh --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_APK_SHA256" \
+  --second-model "$BOLT_GGUF"
 ```
 
 Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest. The current checker on main reports upstream drift or unavailability as a warning. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
 
-The checker reads the live setup and sends one short loopback completion outside Android app history when the Mac server lists its models. It uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. Phone Link traffic uses USB. GitHub and the optional Mac clock comparison can use the host's existing network connection.
+The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. Phone Link traffic uses USB. GitHub and the optional Mac clock comparison can use the host's existing network connection.
 
-For a key-protected llama.cpp server, the model check passes when the healthy listener belongs to the companion and uses the existing model file configured in its LaunchAgent. The completion check reports WARN and skips the loopback request. On the presentation phone, send a short question. Verify that the MacBook row shows answer text and reaches Done.
+With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF. On the presentation phone, send one short question in Front Page and verify answer text and Done for Gemma, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices.
 
 Optional Bolt check for a separate two-computer-lane setup: on a preflight checkout that supports `--second-model`, append `--second-model "$BOLT_GGUF"` to either command. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac. The checker expects a healthy companion-owned listener for each configured GGUF.
 
