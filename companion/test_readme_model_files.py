@@ -30,7 +30,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
 
     def test_current_cards_have_owner_names_without_invented_file_details(self):
         lines = [line for line in self.current.splitlines() if line.startswith("| ")]
-        self.assertEqual(lines[0], "| Card | Model | Maker | Role |")
+        self.assertEqual(lines[0], "| Row | Model | Maker | Role |")
         cards = [
             (cells[0], cells[1:])
             for cells in (line.strip("| ").split(" | ") for line in lines[2:])

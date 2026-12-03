@@ -36,7 +36,26 @@ function skipPageTransition(event, activation) {
 addEventListener("pageswap", event => skipPageTransition(event, event.activation));
 addEventListener("pagereveal", event => skipPageTransition(event, window.navigation?.activation));
 
+function openLinkedDisclosure() {
+  if (!location.hash) return;
+  let id;
+  try {
+    id = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    return;
+  }
+  const target = document.getElementById(id);
+  const detail = target?.closest("details");
+  if (detail && !detail.open) {
+    detail.open = true;
+    target.scrollIntoView();
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  openLinkedDisclosure();
+  addEventListener("hashchange", openLinkedDisclosure);
+
   const themeControl = document.querySelector("[data-theme-control]");
   const updateThemeLabel = () => {
     themeControl.textContent = "Theme: " + theme[0].toUpperCase() + theme.slice(1);

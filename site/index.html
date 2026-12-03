@@ -4,12 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>One question. Several answers. | OPOS GPU Link</title>
-  <meta name="description" content="Compare local model answers on a Galaxy phone. Add an optional computer answer over USB-C.">
+  <title>Android model scoreboard over USB-C | OPOS GPU Link</title>
+  <meta name="description" content="Build the Android app to compare one local phone model with an optional computer answer over USB-C">
+  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/">
+  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
-  <meta property="og:title" content="One question. Several answers. | OPOS GPU Link">
-  <meta property="og:description" content="Compare local model answers on a Galaxy phone. Add an optional computer answer over USB-C.">
+  <meta property="og:title" content="Android model scoreboard over USB-C | OPOS GPU Link">
+  <meta property="og:description" content="Build the Android app to compare one local phone model with an optional computer answer over USB-C">
   <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -30,9 +32,9 @@
     <a class="brand" href="index.html">OPOS GPU Link</a>
     <nav class="primary-nav" aria-label="Primary">
         <a href="index.html" aria-current="page">Front Page</a>
-        <a href="design.html">Design</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
+        <a href="design.html">Design</a>
         <a href="compatibility.html">Compatibility</a>
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
@@ -41,18 +43,16 @@
   <main class="wrap" id="main" tabindex="-1">
 <section class="hero split">
   <div class="hero-copy">
-    <p class="kicker">One question · Many models</p>
     <h1>Ask once. Read every answer on one page.</h1>
-    <p class="lede">Run a local model on your phone. Pair a computer over USB-C to add an answer from its model.</p>
+    <p class="lede">Build the Android app to compare one local phone model with an optional computer answer over USB-C</p>
     <div class="actions">
-      <a class="action primary" href="getting-started.html">Get started</a>
-      <a class="action" href="how-it-works.html">How it works</a>
+      <a class="action primary" href="getting-started.html">Build from source</a>
     </div>
-    <p class="note source">With the separate OPOS host app, several phone models can take turns.</p>
   </div>
   <figure class="scoreboard">
     <div class="board">
-      <p class="panel-label">Front Page <span>Illustrated answers</span></p>
+      <p class="panel-label">Front Page</p>
+      <p class="note">Illustrated answers. Multiple phone models require the separate OPOS host app.</p>
       <p class="board-title">Why can I see the Moon during the day?</p>
       <ol class="lanes">
         <li class="lane frame">
@@ -76,8 +76,9 @@
           <p>How much of the lit side we see depends on the Moon’s phase.</p>
         </li>
         <li class="lane frame">
+          <span class="retry">Retry</span>
           <span class="lane-id"><strong>Granite 4.1 3B</strong><small>Phone</small></span>
-          <span class="result"><span class="state stopped"><span aria-hidden="true">■</span> Stopped</span><span class="retry">Retry</span></span>
+          <span class="state"><span aria-hidden="true">■</span> Stopped</span>
           <p>Like Earth, the Moon is lit by the Sun.</p>
         </li>
       </ol>
@@ -98,15 +99,15 @@
   <div class="edition-grid devices">
     <article class="frame"><div class="device-mark flip" aria-hidden="true"></div><h3>Galaxy Z Flip6</h3><p>Passed two consecutive 10-step scripted rehearsals with phone models and the computer’s GPU model.</p></article>
     <article class="frame"><div class="device-mark fold" aria-hidden="true"></div><h3>Galaxy Z Fold 8</h3><p>Answered one real six-model question on its outer screen.</p></article>
-    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>Computer GPU verification covers MLX on Apple silicon only. GPU acceleration depends on the server and hardware.</p></article>
+    <article class="frame"><div class="device-mark computer" aria-hidden="true"></div><h3>Computer with a local model server</h3><p>Computer GPU verification covers MLX on Apple silicon only. GPU acceleration depends on the server and hardware.</p><p class="note">Tested setup: M5 Pro MacBook</p></article>
   </div>
-  <p class="note panel-label">Tested setup: M5 Pro MacBook</p>
   <p><a href="compatibility.html">See device verification and requirements</a></p>
 </section>
 <section class="block frame trust">
   <div>
     <p class="kicker">Security</p>
     <h2>Local models, direct link</h2>
+    <p>The phone service stores questions and answers in Termux. Other apps on the phone may be able to reach the local service.</p>
     <a href="security.html">Read security and privacy</a>
   </div>
   <ul>
@@ -120,8 +121,8 @@
   <p>Write a note or save a model answer to revisit on your phone.</p>
 </aside>
 <section class="block frame closing">
-  <div><p class="kicker">Your first question</p><h2>What will you ask first?</h2></div>
-  <a class="action primary" href="getting-started.html">Get started</a>
+  <div><h2>Build from source</h2><a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a></div>
+  <a class="action primary print-setup" href="getting-started.html" data-print-url="https://louiscalata.github.io/opos-gpu-link/getting-started.html">Open the setup guide</a>
 </section>
   </main>
   <footer class="footer wrap">
@@ -130,6 +131,7 @@
         <a href="index.html" aria-current="page">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
       </div>
       <div><p class="panel-label">Usage</p>
         <a href="compatibility.html">Compatibility</a>

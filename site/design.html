@@ -4,12 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Design and typography | OPOS GPU Link</title>
-  <meta name="description" content="Explore the layout, typography, colour and motion of OPOS GPU Link.">
+  <title>Design | OPOS GPU Link</title>
+  <meta name="description" content="Explore the layout, typography, color and motion of OPOS GPU Link.">
+  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/design.html">
+  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/design.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
-  <meta property="og:title" content="Design and typography | OPOS GPU Link">
-  <meta property="og:description" content="Explore the layout, typography, colour and motion of OPOS GPU Link.">
+  <meta property="og:title" content="Design | OPOS GPU Link">
+  <meta property="og:description" content="Explore the layout, typography, color and motion of OPOS GPU Link.">
   <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -30,9 +32,9 @@
     <a class="brand" href="index.html">OPOS GPU Link</a>
     <nav class="primary-nav" aria-label="Primary">
         <a href="index.html">Front Page</a>
-        <a href="design.html" aria-current="page">Design</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
+        <a href="design.html" aria-current="page">Design</a>
         <a href="compatibility.html">Compatibility</a>
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
@@ -40,7 +42,7 @@
   </header>
   <main class="wrap" id="main" tabindex="-1">
     <header class="intro">
-      <h1>Design and typography</h1>
+      <h1>Design</h1>
       <p class="lede">How OPOS GPU Link organizes devices, answers and the states in between.</p>
     </header>
 
@@ -71,7 +73,7 @@
             <div><dt>Display · OPOS Serif · 31 px</dt><dd class="design-display">Front Page</dd></div>
             <div><dt>Headline · OPOS Serif · 21 px</dt><dd class="design-headline">Read the full answer</dd></div>
             <div><dt>Interface · Inter · 16 px</dt><dd class="design-interface">Save to Notes</dd></div>
-            <div><dt>Data · JetBrains Mono · 13 px</dt><dd class="design-data">0.8 s · 17 words</dd></div>
+            <div><dt>Data · JetBrains Mono · 13 px</dt><dd class="design-data">0.8s · 17 words</dd></div>
           </dl>
         </div>
         <div>
@@ -85,7 +87,7 @@
     </section>
 
     <section class="block" aria-labelledby="colour">
-      <h2 id="colour">Colour</h2>
+      <h2 id="colour">Color</h2>
       <p>The Android interface uses white type on black and charcoal surfaces, green for live or successful states, and red for errors. The light and dark swatches below show how this website adapts the design.</p>
       <p>Ratios compare each token with the card surface, except Surface, which is compared with the page. The rule is a decorative divider.</p>
       <div class="edition-grid paired">
@@ -98,7 +100,7 @@
             <div class="swatch-muted"><dt>Muted ink</dt><dd>#5A574E · 7.10:1</dd></div>
             <div class="swatch-rule"><dt>Rule</dt><dd>#D8D3C6 · 1.47:1</dd></div>
             <div class="swatch-live"><dt>Live</dt><dd>#0B6B3A · 6.50:1</dd></div>
-            <div class="swatch-answering"><dt>Answering</dt><dd>#8A5A00 · 5.83:1</dd></div>
+            <div class="swatch-answering"><dt>Working</dt><dd>#8A5A00 · 5.83:1</dd></div>
             <div class="swatch-error"><dt>Error</dt><dd>#A3271B · 7.21:1</dd></div>
             <div class="swatch-accent"><dt>Link and focus</dt><dd>#1B4D7A · 8.65:1</dd></div>
           </dl>
@@ -112,7 +114,7 @@
             <div class="swatch-muted"><dt>Muted ink</dt><dd>#A6A396 · 7.06:1</dd></div>
             <div class="swatch-rule"><dt>Rule</dt><dd>#626860 · 3.12:1</dd></div>
             <div class="swatch-live"><dt>Live</dt><dd>#4ADE80 · 10.25:1</dd></div>
-            <div class="swatch-answering"><dt>Answering</dt><dd>#E0B454 · 9.21:1</dd></div>
+            <div class="swatch-answering"><dt>Working</dt><dd>#E0B454 · 9.21:1</dd></div>
             <div class="swatch-error"><dt>Error</dt><dd>#FF8A7A · 7.80:1</dd></div>
             <div class="swatch-accent"><dt>Link and focus</dt><dd>#7BB4E8 · 8.11:1</dd></div>
           </dl>
@@ -120,9 +122,9 @@
       </div>
       <ul class="lanes design-states" aria-label="Example state marks">
         <li class="state"><span aria-hidden="true">○</span> Queued</li>
-        <li class="state answering"><span aria-hidden="true">◐</span> Answering</li>
+        <li class="state answering"><span aria-hidden="true">◐</span> Working</li>
         <li class="state done"><span aria-hidden="true">✓</span> Done</li>
-        <li class="state error"><span aria-hidden="true">✕</span> Error</li>
+        <li class="state error"><span aria-hidden="true">✕</span> Failed</li>
         <li class="state"><span aria-hidden="true">‖</span> Paused</li>
         <li class="state">Stopped</li>
       </ul>
@@ -153,9 +155,10 @@
         <div class="lane design-recovery">
           <span class="retry">Retry</span>
           <span class="lane-id">Local model <small>Phone</small></span>
-          <span class="state error"><span aria-hidden="true">✕</span> Error</span>
+          <span class="state"><span aria-hidden="true">■</span> Stopped</span>
+          <p>Many pixels can be processed in parallel.</p>
         </div>
-        <figcaption>The frame groups model, device and state. Finished lanes can show timing and word count. On eligible compact ledger rows, a separate Retry control at the leading edge resubmits the same question for that model.</figcaption>
+        <figcaption>The frame groups model, device and state. Finished lanes can show timing and word count. Use Retry on a stopped or failed row when the action is available.</figcaption>
       </figure>
     </section>
 
@@ -177,7 +180,7 @@
       <div>
         <section aria-labelledby="accessibility">
           <h2 id="accessibility">Accessibility notes</h2>
-          <p>The app aims for touch targets of at least 48 dp, screen reader labels that identify the model and state, layouts that adapt to larger text, and visible focus distinct from selection.</p>
+          <p><a href="accessibility.html#app-controls">Read about app controls and accessibility</a>.</p>
           <p>This site offers a keyboard skip link, visible focus, system-aware themes and reflow from a single column to two columns and then a 12-column grid. With JavaScript enabled, Theme and Reader mode controls appear in the footer.</p>
         </section>
       </div>
@@ -189,6 +192,7 @@
         <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
       </div>
       <div><p class="panel-label">Usage</p>
         <a href="compatibility.html">Compatibility</a>
