@@ -67,6 +67,11 @@ final class Typography {
         UiSettings.ReaderFont font = settings.readerMode() ? settings.readerFont() : null;
         if (font == readerFont) return;
         readerFont = font;
+        if (font == UiSettings.ReaderFont.MONO) {
+            readerRegular = metrics;
+            readerBold = resources.getFont(R.font.liberation_mono_bold);
+            return;
+        }
         readerRegular = font == null ? null : resources.getFont(font == UiSettings.ReaderFont.ATKINSON
                 ? R.font.atkinson_hyperlegible_regular : R.font.opendyslexic_regular);
         readerBold = font == null ? null : resources.getFont(font == UiSettings.ReaderFont.ATKINSON

@@ -262,6 +262,7 @@
     <string name="reader_mode_description">Dyslexia-friendly type for the whole app. Works offline.</string>
     <string name="reader_font_open_dyslexic">OpenDyslexic</string>
     <string name="reader_font_atkinson">Atkinson Hyperlegible</string>
+    <string name="reader_font_mono">Mono</string>
     <string name="settings_selected">Selected</string>
     <string name="save_to_notes">Save to Notes</string>
     <string name="notes_discard_icon" translatable="false">✕</string>

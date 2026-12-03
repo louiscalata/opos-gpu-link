@@ -17,6 +17,13 @@ public final class UiSettingsTest {
         restarted.setReaderMode(false);
         check(!new UiSettings(store).readerMode());
         equal(UiSettings.ReaderFont.ATKINSON, new UiSettings(store).readerFont());
+        store.values.put("ui_reader_font", "OPEN_DYSLEXIC");
+        equal(UiSettings.ReaderFont.OPEN_DYSLEXIC, restarted.readerFont());
+        store.values.put("ui_reader_font", "ATKINSON");
+        equal(UiSettings.ReaderFont.ATKINSON, restarted.readerFont());
+        settings.setReaderFont(UiSettings.ReaderFont.MONO);
+        equal("MONO", store.values.get("ui_reader_font"));
+        equal(UiSettings.ReaderFont.MONO, new UiSettings(store).readerFont());
         store.values.put(UiSettings.KEY_READER_MODE, "invalid");
         store.values.put(UiSettings.KEY_READER_FONT, "invalid");
         check(!restarted.readerMode());

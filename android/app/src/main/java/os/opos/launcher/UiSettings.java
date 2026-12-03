@@ -17,13 +17,16 @@ final class UiSettings {
     static final String THEME_SYSTEM = "system";
 
     enum ReaderFont {
-        OPEN_DYSLEXIC(R.string.reader_font_open_dyslexic),
-        ATKINSON(R.string.reader_font_atkinson);
+        OPEN_DYSLEXIC(R.string.reader_font_open_dyslexic, R.id.reader_open_dyslexic),
+        ATKINSON(R.string.reader_font_atkinson, R.id.reader_atkinson),
+        MONO(R.string.reader_font_mono, R.id.reader_mono);
 
         final int label;
+        final int viewId;
 
-        ReaderFont(int label) {
+        ReaderFont(int label, int viewId) {
             this.label = label;
+            this.viewId = viewId;
         }
     }
 
@@ -45,8 +48,11 @@ final class UiSettings {
     }
 
     ReaderFont readerFont() {
-        return ReaderFont.ATKINSON.name().equals(store.get(KEY_READER_FONT, ""))
-                ? ReaderFont.ATKINSON : ReaderFont.OPEN_DYSLEXIC;
+        String stored = store.get(KEY_READER_FONT, "");
+        for (ReaderFont font : ReaderFont.values()) {
+            if (font.name().equals(stored)) return font;
+        }
+        return ReaderFont.OPEN_DYSLEXIC;
     }
 
     void setReaderFont(ReaderFont font) {
