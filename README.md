@@ -2,7 +2,15 @@
 
 Compare answers from one local phone model and an optional computer GPU model over USB-C on an Android scoreboard. Several phone models can take turns with the separate OPOS host app and local model files.
 
-[Build and install from source](#quick-start) · [See the illustrated scoreboard](https://louiscalata.github.io/opos-gpu-link/)
+[Build and install from source](#quick-start)
+
+![OPOS GPU Link Front Page with green completion checks on the Gemma computer row and AceInstruct phone row.](site/assets/flip6-d2efd27-front-page.png)
+
+![Stopped phone model rows with Retry buttons on their leading edge.](site/assets/flip6-d2efd27-retry.png)
+
+*Flip6, build d2efd27*
+
+[See the illustrated scoreboard](https://louiscalata.github.io/opos-gpu-link/)
 
 ## Status
 
