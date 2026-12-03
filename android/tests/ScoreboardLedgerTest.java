@@ -42,6 +42,24 @@ public final class ScoreboardLedgerTest {
         ScoreboardLedger.DisplayRows pending = ScoreboardLedger.display(
                 Arrays.asList(rows.get(2), rows.get(3)), false);
         check(pending.fastest == null && pending.longest == null);
+        ScoreboardLedger.DisplayRows single = ScoreboardLedger.display(
+                Arrays.asList(rows.get(0), rows.get(4)), false);
+        check(single.fastest == null && single.longest == null);
+        ScoreboardLedger.DisplayRows timed = ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("First", "Done", 20L, 4, "gpu"),
+                lane("Empty", "Done", 30L, 0, "phone"))), false);
+        equal("First", timed.fastest.model);
+        check(timed.longest == null);
+        ScoreboardLedger.DisplayRows counted = ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("First", "Done", 20L, 4, "gpu"),
+                lane("Untimed", "Done", null, 2, "phone"))), false);
+        check(counted.fastest == null);
+        equal("First", counted.longest.model);
+        ScoreboardLedger.DisplayRows both = ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("First", "Done", 20L, 4, "gpu"),
+                lane("Second", "Done", 30L, 2, "phone"))), false);
+        equal("First", both.fastest.model);
+        equal("First", both.longest.model);
         List<String> expectedTargets = Arrays.asList("gpu", "m2", "phone", "m1", "m3", "g1");
         equal(expectedTargets.size(), inner.rows.size());
         for (int i = 0; i < expectedTargets.size(); i++) {

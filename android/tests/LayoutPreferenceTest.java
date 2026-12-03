@@ -94,7 +94,7 @@ public final class LayoutPreferenceTest {
         eq(255, pausedFrame.alpha);
         FrameStatePolicy.Frame answeringFrame = FrameStatePolicy.resolve(
                 FrameStatePolicy.State.ANSWERING, false, false, 900, 0f);
-        eq(FrameStatePolicy.Style.WHITE, answeringFrame.style);
+        eq(FrameStatePolicy.Style.ACTIVE, answeringFrame.style);
         eq(true, answeringFrame.animated);
         bus.updateFrame(0, pausedFrame, false);
         bus.updateFrame(stops.size() - 1, FrameStatePolicy.resolve(

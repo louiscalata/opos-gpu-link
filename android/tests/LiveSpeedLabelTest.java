@@ -5,6 +5,9 @@ public final class LiveSpeedLabelTest {
         equal("17 tokens per second · this run", speed(17, "answering", true, "Streaming…"));
         equal("2.5 tokens per second · this run", speed(2.5, "answering", true, "Streaming…"));
         equal("1 token per second · this run", speed(1, "answering", true, "Streaming…"));
+        for (String pane : new String[] {"m1", "m2", "m3", "m4"}) {
+            equal("", LiveSpeedLabel.text(pane, 17, "answering", true, "Streaming…", "Streaming…"));
+        }
         equal("", speed(17, "done", true, "Done"));
         equal("", speed(17, "answering", false, "Streaming…"));
         equal("", speed(17, "answering", true, "Paused. Resumes when the computer is back."));
@@ -25,7 +28,7 @@ public final class LiveSpeedLabelTest {
 
     private static String speed(Object reported, String state, boolean answerVisible,
                                 String displayedState) {
-        return LiveSpeedLabel.text(reported, state, answerVisible, displayedState, "Streaming…");
+        return LiveSpeedLabel.text("g1", reported, state, answerVisible, displayedState, "Streaming…");
     }
 
     private static void equal(String expected, String actual) {

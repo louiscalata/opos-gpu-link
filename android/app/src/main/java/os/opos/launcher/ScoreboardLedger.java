@@ -84,13 +84,20 @@ final class ScoreboardLedger {
     static DisplayRows display(List<Row> rows, boolean cover) {
         Row fastest = null;
         Row longest = null;
+        int timed = 0;
+        int counted = 0;
         if (!cover) for (Row row : rows) {
             if (row.state != State.DONE) continue;
-            if (row.elapsedMs != null
-                    && (fastest == null || row.elapsedMs < fastest.elapsedMs)) fastest = row;
-            if (longest == null || row.words > longest.words) longest = row;
+            if (row.elapsedMs != null) {
+                timed++;
+                if (fastest == null || row.elapsedMs < fastest.elapsedMs) fastest = row;
+            }
+            if (row.words > 0) {
+                counted++;
+                if (longest == null || row.words > longest.words) longest = row;
+            }
         }
-        return new DisplayRows(rows, fastest, longest);
+        return new DisplayRows(rows, timed >= 2 ? fastest : null, counted >= 2 ? longest : null);
     }
 
     static boolean phoneLaneQueued(List<Row> rows) {

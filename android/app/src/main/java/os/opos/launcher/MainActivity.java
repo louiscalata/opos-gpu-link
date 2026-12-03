@@ -5800,7 +5800,7 @@ public final class MainActivity extends Activity {
             stateWords = getString(R.string.streaming);
         }
         if (extra) {
-            setLiveSpeed(article, LiveSpeedLabel.text(pane.opt("live_speed"), state,
+            setLiveSpeed(article, LiveSpeedLabel.text(paneName, pane.opt("live_speed"), state,
                     answerShown(paneName, answer), stateWords, getString(R.string.streaming)));
         }
         setLaneState(stateView, article.card, stateWords);
@@ -7225,7 +7225,6 @@ public final class MainActivity extends Activity {
         button.setSingleLine(false);
         button.setEllipsize(null);
         button.setVisibility(View.GONE);
-        button.setContentDescription(getString(R.string.lane_retry_description));
         button.setOnClickListener(view -> retryLane(pane, false));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -7285,6 +7284,13 @@ public final class MainActivity extends Activity {
             setIfChanged(button, getString(verdict.garbled ? R.string.answer_garbled
                     : verdict.status == LaneHealth.Status.STUCK
                     ? R.string.lane_retry_stuck : stopped ? R.string.lane_retry_stopped : R.string.lane_retry));
+            PaneViews article = paneViews.get(pane);
+            String model = article == null || article.modelLabel.isEmpty()
+                    ? PaneKeys.fallbackLabel(pane) : article.modelLabel;
+            int description = verdict.garbled ? R.string.lane_retry_description_garbled
+                    : verdict.status == LaneHealth.Status.STUCK ? R.string.lane_retry_description_stuck
+                    : R.string.lane_retry_description;
+            button.setContentDescription(getString(description, model));
             styleLaneRetry(button, verdict);
             boolean enabled = RetryControls.laneEnabled(pane, cableConnected, laneReady,
                     reachable, isBusy(), quitting);

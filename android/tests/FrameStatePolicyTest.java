@@ -8,10 +8,10 @@ public final class FrameStatePolicyTest {
         eq(FrameStatePolicy.Style.WHITE, resolve(FrameStatePolicy.State.CONNECTED, false, false, 0, 0).style);
         FrameStatePolicy.Frame queued = resolve(FrameStatePolicy.State.QUEUED, false, false, 0, 0);
         eq(FrameStatePolicy.Style.GREEN, FrameStatePolicy.queuedEdge(queued, false));
-        eq(FrameStatePolicy.Style.RED, FrameStatePolicy.queuedEdge(queued, true));
+        eq(FrameStatePolicy.Style.DIM_GRAY, FrameStatePolicy.queuedEdge(queued, true));
         check(FrameStatePolicy.queuedEdge(
                 resolve(FrameStatePolicy.State.ANSWERING, false, false, 0, 0), true) == null);
-        eq(128, queued.alpha);
+        eq(255, queued.alpha);
         for (boolean retried : new boolean[] {false, true}) {
             FrameStateDrawable drawable = new FrameStateDrawable(2f);
             drawable.setBounds(0, 0, 120, 48);
@@ -20,7 +20,7 @@ public final class FrameStatePolicyTest {
             android.graphics.Canvas canvas = new android.graphics.Canvas();
             drawable.draw(canvas);
             eq(5, canvas.lineCount);
-            eq(retried ? FrameStateDrawable.RED : FrameStateDrawable.GREEN, canvas.lastLineColor);
+            eq(retried ? FrameStateDrawable.DIM_GRAY : FrameStateDrawable.GREEN, canvas.lastLineColor);
             near(6f, canvas.lastLineWidth);
             near(3f, canvas.lastLineX);
             eq(null, canvas.text);
@@ -55,7 +55,7 @@ public final class FrameStatePolicyTest {
         eq("error", resolve(FrameStatePolicy.State.ERROR, false, false, 0, 0).accessibilityState);
 
         FrameStatePolicy.Frame active = resolve(FrameStatePolicy.State.ANSWERING, false, false, 600, 0);
-        eq(FrameStatePolicy.Style.WHITE, active.style);
+        eq(FrameStatePolicy.Style.ACTIVE, active.style);
         check(active.animated);
         eq(FrameStatePolicy.breathingAlpha(600), active.alpha);
         eq(true, active.animated);
@@ -90,8 +90,37 @@ public final class FrameStatePolicyTest {
             check(canvas.textTop >= 2f && canvas.textY <= 48f - 2f);
             check(canvas.textSize > 0f && canvas.textSize <= 16f * scale);
         }
+        verifyTheme(false);
+        verifyTheme(true);
         readerMarkPreservesPaint();
         System.out.println("FrameStatePolicyTest: OK");
+    }
+
+    private static void verifyTheme(boolean light) {
+        UiPalette palette = new UiPalette(light ? UiPalette.Theme.LIGHT : UiPalette.Theme.DARK);
+        int ink = light ? 0xff000000 : FrameStateDrawable.WHITE;
+        FrameStateDrawable drawable = new FrameStateDrawable(2f);
+        drawable.setPalette(FrameStateDrawable.GREEN, FrameStateDrawable.RED,
+                FrameStateDrawable.DIM_GRAY, ink);
+        drawable.setBounds(0, 0, 120, 48);
+        drawable.setShowQueuedEdge(false);
+        drawable.setFrame(resolve(FrameStatePolicy.State.QUEUED, false, false, 0, 0));
+        android.graphics.Canvas canvas = new android.graphics.Canvas();
+        drawable.draw(canvas);
+        String waiting = String.format("#%06X", canvas.lastLineColor & 0xffffff);
+        check(UiPalette.contrast(palette.paper(), waiting) >= UiPalette.MIN_STROKE_CONTRAST);
+        for (FrameStatePolicy.State state : new FrameStatePolicy.State[] {
+                FrameStatePolicy.State.CONNECTED, FrameStatePolicy.State.PAUSED,
+                FrameStatePolicy.State.STOPPED}) {
+            drawable.setFrame(resolve(state, false, false, 0, 0));
+            drawable.draw(canvas);
+            eq(ink, canvas.lastLineColor);
+            near(2 * LaneFrameStroke.RESULT_WIDTH_DP, canvas.lastLineWidth);
+        }
+        drawable.setFrame(resolve(FrameStatePolicy.State.ANSWERING, true, false, 900, 0));
+        drawable.draw(canvas);
+        near(2 * LaneFrameStroke.ACTIVE_WIDTH_DP, canvas.lastLineWidth);
+        check(!drawable.isAnimated());
     }
 
     private static void readerMarkPreservesPaint() {

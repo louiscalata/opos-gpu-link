@@ -99,8 +99,8 @@ class MacPreflightTests(unittest.TestCase):
         rows, http = self.check_mac(f"llama-server -m {self.model} --api-key-file /private/key")
         self.assertEqual(rows["Mac model"][:2], ("PASS", f"model {self.model.name} loaded (key-protected server)"))
         self.assertEqual(rows["Mac completion"], (
-            "WARN", "key-protected server: completion covered by the phone rehearsal (MacBook lane step 04)",
-            "Run rehearse-device.sh.",
+            "WARN", "key-protected server: verify completion on the presentation phone",
+            "On the presentation phone, send a short question. Verify that the MacBook row shows answer text and reaches Done.",
         ))
         self.assertEqual([call.args[1] for call in http.call_args_list], ["/health", "/v1/models"])
 
