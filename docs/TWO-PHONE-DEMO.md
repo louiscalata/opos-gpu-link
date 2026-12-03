@@ -2,6 +2,8 @@
 
 This procedure uses MLX. For the protected llama.cpp presentation setup, see the [operator runbook](demo-runbook.md). To follow this procedure, use an Apple silicon Mac and two phones with the GPU Link phone service running. Connect each phone with its own USB-C data cable. For the model server, follow [MLX setup](../companion/SETUP.md#mlx-on-apple-silicon). Keep the computer awake during the run.
 
+Installing this MLX login agent replaces the existing GPU Link LaunchAgent. Preserve the running agent on a computer configured for the protected two-model llama.cpp setup.
+
 ## Connect and pair
 
 1. On each phone, enable Developer options and USB debugging. Unlock each phone, connect its data cable and approve Android’s debugging prompt only for a computer you control.

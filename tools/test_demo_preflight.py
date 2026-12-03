@@ -13,6 +13,7 @@ from demo_preflight import (
     listeners,
     mac_checks,
     ntp_bounds,
+    phone_targets,
     process_family,
     usb_ready,
 )
@@ -28,6 +29,14 @@ class DemoPreflightParsingTests(unittest.TestCase):
         self.assertFalse(usb_ready(listing, "fold"))
         self.assertFalse(usb_ready(listing, "wifi"))
         self.assertFalse(usb_ready(None, "flip"))
+
+    def test_phone_targets_follow_the_installed_agent(self):
+        args = ["--serial", "replacement1", "--serial", "replacement2"]
+        self.assertEqual(phone_targets(args),
+                         [("Phone 1", "replacement1"), ("Phone 2", "replacement2")])
+        for invalid in ([], args[:2], args[:2] * 2, args + ["--serial"],
+                        ["--serial", "--port", "--serial", "replacement2"]):
+            self.assertEqual(phone_targets(invalid), [])
 
     def test_forward_matches_serial_and_destination(self):
         listing = "flip tcp:58253 tcp:8767\nfold tcp:62961 tcp:8767\nflip tcp:23123 tcp:8765\n"

@@ -14,7 +14,6 @@ import sys
 import time
 from pathlib import Path
 
-PHONES = (("Flip6", "R5CX63CRXEY"), ("Fold 8", "RFGL823008F"))
 PACKAGE = "os.opos.launcher"
 JOB = "os.opos.gpulink.companion"
 
@@ -205,6 +204,14 @@ def plist_option(args, name):
     return args[args.index(name) + 1] if name in args and args[-1] != name else None
 
 
+def phone_targets(args):
+    serials = [value for flag, value in zip(args, args[1:]) if flag == "--serial"]
+    if (args[-1:] == ["--serial"] or len(serials) != 2 or len(set(serials)) != 2
+            or any(not serial or serial.startswith("-") for serial in serials)):
+        return []
+    return [(f"Phone {index}", serial) for index, serial in enumerate(serials, 1)]
+
+
 def listener_uses_model(pid, model_path):
     command = read("/bin/ps", "-ww", "-p", str(pid), "-o", "command=") or ""
     paths = re.findall(r"(?:^|\s)(?:-m|--model)[= \t]+(.+?)(?=[ \t]+-\S|\s*$)", command)
@@ -362,7 +369,11 @@ def main(main_commit, commit, digest, adb, allow, seconds, second_model=""):
 
         listing = read_adb("devices", "-l")
         forwards = read_adb("forward", "--list")
-        for name, serial in PHONES:
+        phones = phone_targets(agent)
+        if not phones:
+            row("Phone inventory", "FAIL", "two distinct USB serials required",
+                "Check the two --serial arguments in the installed companion LaunchAgent.")
+        for name, serial in phones:
             ready = usb_ready(listing, serial)
             row(f"{name} USB", "PASS" if ready else "FAIL", "USB ready" if ready else "USB unavailable",
                 "Check the USB data cable and accept the debugging prompt.")
