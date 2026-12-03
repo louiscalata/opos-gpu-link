@@ -7,9 +7,9 @@ Some files and the release downloads include work by others under their own term
 
 - **Fonts** in `android/app/src/main/res/font/`: Source Serif 4 (Adobe), Inter (The Inter Project Authors), Newsreader, JetBrains Mono, Noto Serif, Liberation Mono, OpenDyslexic, and Atkinson Hyperlegible, all under the SIL Open Font License 1.1. See the [font sources and license locations](android/third_party/fonts/SOURCES.md).
 
-## In the one-file computer apps
+## When you build a one-file computer app
 
-They are built with PyInstaller and carry:
+The PyInstaller build includes:
 
 - **Python** runtime (PSF License).
 - **PyInstaller** bootloader (GPL-2.0 with the bootloader exception, which allows distribution under any license).

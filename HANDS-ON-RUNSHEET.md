@@ -205,11 +205,11 @@ After playback, delete only the named phone files you made. If you made a cover 
 
 1. Before first launch of the updated app, record the earlier Notes text. Launch the app and open Notes. Confirm the text appears as a note in the default notebook, exactly as saved. If the legacy value exceeds the notebook limit, confirm it remains available in the legacy editor and is not truncated.
 2. Create two notes with distinct text, one after the other. Confirm the newest appears first in the list. Open the older note, edit it, close and reopen it, then restart the app and confirm the edited text persists.
-3. Open a note with enough text for a visible change. Run Notes Rewrite with either mode and shape. In the preview, tap **Discard** and confirm the editor and saved note retain the original. Run Rewrite again, review the preview, tap **Accept**, and confirm the note and its list row show the accepted text.
+3. Open a note with enough text for a visible change. Run Notes Rewrite with either mode and shape. In the preview, tap **Discard** and confirm the editor and saved note retain the original. Run Rewrite again, review the preview, tap **Accept**, then **Save**. Reopen the note and confirm that the note and its list row show the accepted text.
 4. Check the Notes cover layout at font scales 0.8 and 1.5, then the inner layout at 0.8 and 1.5. At each setting, open Notes and inspect the cover controls or inner vertical controls, notebook list, timeline and editor. Confirm controls and text fit, remain usable, and can be reached with TalkBack. Close Notes after each pass.
 5. With Notes closed, send an Ask and confirm it streams normally. Start another Ask and tap **Stop** during its active response; confirm streaming ends and no late answer appears.
 
-**PASS:** Migration preserves the earlier text; new notes list newest first; edits persist across reopening and restart; Discard leaves the original intact; Accept saves the preview; all four layout and font combinations remain readable and operable; Ask and Stop behave normally with Notes closed.
+**PASS:** Migration preserves the earlier text; new notes list newest first; edits persist across reopening and restart; Discard leaves the original intact; Save persists the accepted rewrite; all four layout and font combinations remain readable and operable; Ask and Stop behave normally with Notes closed.
 
 | Check | Time | Result | Note |
 | --- | --- | --- | --- |
@@ -217,7 +217,7 @@ After playback, delete only the named phone files you made. If you made a cover 
 | New note and newest-first list | ____ | ____ | ____ |
 | Open, edit, reopen and restart persistence | ____ | ____ | ____ |
 | Rewrite Discard preserves original | ____ | ____ | ____ |
-| Rewrite Accept saves preview | ____ | ____ | ____ |
+| Accepted rewrite persists after Save | ____ | ____ | ____ |
 | Cover Notes at 0.8 font scale | ____ | ____ | ____ |
 | Cover Notes at 1.5 font scale | ____ | ____ | ____ |
 | Inner Notes at 0.8 font scale | ____ | ____ | ____ |
