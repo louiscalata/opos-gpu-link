@@ -6,6 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <title>Getting started | OPOS GPU Link</title>
   <meta name="description" content="Build the Android app and prepare the phone service, local models and optional computer link.">
+  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
+  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="Getting started | OPOS GPU Link">
@@ -30,9 +32,9 @@
     <a class="brand" href="index.html">OPOS GPU Link</a>
     <nav class="primary-nav" aria-label="Primary">
         <a href="index.html">Front Page</a>
-        <a href="design.html">Design</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html" aria-current="page">Getting started</a>
+        <a href="design.html">Design</a>
         <a href="compatibility.html">Compatibility</a>
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
@@ -43,17 +45,17 @@
 <div class="prose">
 <section class="board">
   <h2>What a source build includes</h2>
-  <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository.</p>
+  <p>A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and OPOS, the separate app that queues several phone models, maintained outside this repository.</p>
   <p>The only tagged release, <code>v0.1.0-demo</code>, is an older debug-signed prerelease that predates the behavior described here. Use a build from current source for the steps below.</p>
 </section>
 <section>
   <h2>What you need</h2>
   <dl class="facts">
-    <div><dt>Phone</dt><dd>Galaxy Z Flip6 or Galaxy Z Fold 8 for the configurations described here.</dd></div>
+    <div><dt>Phone</dt><dd>Android 10 or later. <a href="compatibility.html">See tested devices</a>.</dd></div>
     <div><dt>Android build tools</dt><dd>JDK 17, Android SDK platform <code>android-37.0</code>, build-tools <code>37.0.0</code> and a debug keystore.</dd></div>
-    <div><dt>Phone runtime and weights</dt><dd>Python 3.11 or later for the stand-alone service, plus a compatible local model server and weights for an on-device answer.</dd></div>
-    <div><dt>Optional computer link</dt><dd>USB-C data cable and <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> for the computer setup.</dd></div>
-    <div><dt>Track B example · MLX on Apple silicon</dt><dd>A native Python environment with <code>mlx-lm</code>, and the local MLX weights, tokenizer and configuration.</dd></div>
+    <div><dt>Phone runtime and weights</dt><dd>Termux with Python 3.11 or later for the stand-alone service, plus a compatible local model server and weights for an on-device answer.</dd></div>
+    <div><dt>Optional computer link</dt><dd>Python 3.10 or later, a USB-C data cable and <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> for the computer setup.</dd></div>
+    <div><dt>MLX on Apple silicon</dt><dd>A native Python environment with <code>mlx-lm</code>, and the local MLX weights, tokenizer and configuration.</dd></div>
   </dl>
 </section>
 <section>
@@ -63,40 +65,47 @@
 cd opos-gpu-link</code></pre>
 </section>
 <section>
-  <h2>Track A · Phone only</h2>
-  <ol>
+  <h2>Set up the phone</h2>
+  <ol class="setup-steps">
     <li><strong>Build and install the Android app.</strong> On your build computer, set <code>JAVA_HOME</code> and <code>ANDROID_SDK_ROOT</code>, then run this from the checkout root.
 <pre><code>android/scripts/build-debug-apk.sh</code></pre>
-    <p>Check that the script produces <code>app-debug.apk</code>. Find it under <code>android/app/build/outputs/apk/debug/</code>. Transfer it to the phone and open the APK to install it. If Android prompts you, allow installation from the app you used to open the file.</p></li>
+    <p>Check that the script produces <code>app-debug.apk</code>. Find it under <code>android/app/build/outputs/apk/debug/</code>. Transfer it to the phone and open the APK to install it. If Android prompts you, allow installation from the app you used to open the file. Open GPU Link from your app list after installation.</p></li>
     <li><strong>Start the phone model server.</strong> Load one local model in an OpenAI-compatible server on the phone. Check that the server is running and has loaded the configured model.</li>
-    <li><strong>Start the stand-alone service.</strong> Copy the <code>phone-service</code> directory to the phone. On the phone, open a terminal with Python 3.11 or later and change into the copied directory. Set <code>PHONE_MODEL_URL</code> to your phone model server’s OpenAI-compatible base URL ending in <code>/v1</code> and <code>PHONE_MODEL_NAME</code> to its configured model name. Then run the service:
+    <li><strong>Start the stand-alone service.</strong> Copy the <code>phone-service</code> directory to the phone. In Termux, change into the copied directory. Set <code>PHONE_MODEL_URL</code> to your phone model server’s OpenAI-compatible base URL ending in <code>/v1</code>. For example, use <code>http://127.0.0.1:8080/v1</code>. Set <code>PHONE_MODEL_NAME</code> to the configured model name. Then run the service:
 <pre><code>python3 -B run_link.py \
   --phone-url "$PHONE_MODEL_URL" \
   --phone-model "$PHONE_MODEL_NAME"</code></pre>
-    <p>Open Ask, send a question, and check that you can open the completed phone answer.</p></li>
-    <li><strong>Optional: try Notes.</strong> From the open answer, choose <strong>Save to Notes</strong>, select a notebook, and tap <strong>Save</strong>. Open Notes to find the copy. To try Rewrite, make the on-phone model server available at the loopback endpoint defined by <code>RewriteModel.ENDPOINT</code>. <a href="how-it-works.html#notebook">See the Notebook flow</a>.</li>
-    <li><strong>Optional startup after reboot.</strong> With Termux:Boot installed and an executable startup script configured, Termux can start the local model server and phone service after a reboot. Install <a href="https://github.com/termux/termux-boot">Termux:Boot</a> from the same source as Termux and open it once. Add an executable script in <code>$HOME/.termux/boot/</code> that starts the local model server, waits for it to be ready, then starts the stand-alone service with the arguments above. Reboot and unlock the phone, then check for a phone answer in Ask.</li>
+    <p>Open Ask, send a question, and check that you can open the completed phone answer. You can then <a href="#computer">add the computer’s GPU model</a>.</p></li>
   </ol>
 </section>
 <section>
-  <h2>Track B · Add the computer’s GPU model</h2>
+  <h2 id="computer">Add the computer’s GPU model</h2>
   <p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion setup guide</a> covers macOS, Windows PowerShell and Linux launchers with a compatible local model server. The steps below use MLX on Apple silicon, as in the example configuration.</p>
-  <ol>
+  <ol class="setup-steps">
     <li><strong>Test the MLX server.</strong> From the checkout root on the computer, set <code>MLX_PYTHON</code> to your native MLX environment’s Python executable and <code>MLX_MODEL</code> to your local NVIDIA Nemotron 3.5 Bolt MLX model directory. Check that the server starts with the phone disconnected.
 <pre><code>python3 companion/gpu_link_autosetup.py \
   --backend mlx --mlx-python "$MLX_PYTHON" \
   --mlx-model "$MLX_MODEL" --no-phone --offline</code></pre>
-    <p><code>--no-phone</code> starts the model setup without waiting for a phone. <code>--offline</code> disables downloads and uses runtimes and weights already on disk. Airplane-mode verification is separate.</p></li>
-    <li><strong>Connect over USB-C.</strong> Stop the startup check on the computer. On the phone, enable Developer options and USB debugging. Unlock the phone and connect it with a USB-C data cable. Approve Android’s debugging prompt only for a computer you control. This grants broader debugging access. <a href="security.html">Read the pairing and privacy details</a>. If the computer cannot see the phone, check Android’s USB notification for an available data mode and confirm the phone appears in <code>adb devices</code> on the computer.</li>
+    <p><code>--no-phone</code> starts the model setup without waiting for a phone. <code>--offline</code> disables downloads and uses runtimes and weights already on disk. Airplane-mode verification is separate.</p>
+    <p>Wait for “Models ready. Phone link is off. Press Ctrl-C to stop.” Then press Ctrl-C and connect the phone.</p></li>
+    <li><strong>Authorize USB debugging.</strong> Use a USB-C data cable. Unlock the phone and enable USB debugging in Developer options. Approve Android’s debugging prompt only for a computer you control. This grants broader debugging access. <a href="security.html">Read the pairing and privacy details</a>. If the computer cannot see the phone, check Android’s USB notification for an available data mode and confirm the phone appears in <code>adb devices</code> on the computer.</li>
     <li><strong>Start the companion and pair.</strong> With the phone service running, launch the companion from the checkout root on the computer.
 <pre><code>python3 companion/gpu_link_autosetup.py \
   --backend mlx --mlx-python "$MLX_PYTHON" \
   --mlx-model "$MLX_MODEL" --offline --own-server --no-extras</code></pre>
     <p><code>--own-server</code> starts a local model server. <code>--no-extras</code> skips extra computer lanes.</p>
-    <p>Check that both devices show the same six-digit code, then tap <strong>Allow</strong> on the phone. If the codes differ, leave pairing unapproved. Send a question and check that the computer row completes.</p></li>
+    <p>Compare the six-digit code in the phone’s Info screen with the code in the companion’s Pairing code dialog. Tap <strong>Allow</strong> on the phone only if the codes match. Send a question and check that the computer row completes.</p></li>
   </ol>
 </section>
-<p class="next"><a href="use-cases.html">Try an example prompt</a></p>
+<section>
+  <h2>Try Notes (optional)</h2>
+  <p>From the open answer, choose <strong>Save to Notes</strong>, select a notebook, and tap <strong>Save</strong>. Open Notes to find the copy. To try Rewrite, make the on-phone model server available at <code>http://127.0.0.1:8080/v1/chat/completions</code>. <a href="how-it-works.html#notebook">See the Notebook flow</a>.</p>
+</section>
+<section>
+  <h2>Start the service after reboot (optional)</h2>
+  <p>With Termux:Boot installed and an executable startup script configured, Termux can start the local model server and phone service after a reboot. Install <a href="https://github.com/termux/termux-boot">Termux:Boot</a> from the same source as Termux and open it once. Add an executable script in <code>$HOME/.termux/boot/</code> that starts the local model server, waits for it to be ready, then starts the stand-alone service with the arguments above. Reboot and unlock the phone, then check for a phone answer in Ask.</p>
+</section>
+<p class="next">Try asking “How does a GPU differ from a CPU?” <a href="use-cases.html">More example prompts</a></p>
 </div>
   </main>
   <footer class="footer wrap">
@@ -105,6 +114,7 @@ cd opos-gpu-link</code></pre>
         <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html" aria-current="page">Getting started</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
       </div>
       <div><p class="panel-label">Usage</p>
         <a href="compatibility.html">Compatibility</a>

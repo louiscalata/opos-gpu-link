@@ -1,42 +1,56 @@
 # OPOS GPU Link
 
-Ask one question on a Galaxy Z Flip6 or on the outer screen of a Galaxy Z Fold 8. Compare answers from small models that take turns on the phone. Pair a computer over USB-C to add an optional answer from the computer's GPU model.
+Compare answers from one local phone model and an optional computer GPU model over USB-C on an Android scoreboard. Several phone models can take turns with the separate OPOS host app and local model files.
+
+[Build and install from source](#quick-start) · [See the illustrated scoreboard](https://louiscalata.github.io/opos-gpu-link/)
 
 ## Status
 
-| Status | What it covers |
-| --- | --- |
-| Available in the full linked configuration | On Galaxy Z Flip6 and Galaxy Z Fold 8, one question can go to several models. Small phone models run one at a time. The computer's GPU model can answer while the phone works through its queue. The scoreboard gives each answer a framed row in Front Page, Bus, or Mixed. Open the full answer, save it to Notes, or rewrite a saved note. Two phones can pair separately with one computer. |
-| Available in Info | Open Info → Credits to find the author, licenses and sources offline. The app bundles the full font license texts. |
-| Available in Info → Display | Reader mode uses bundled OpenDyslexic or Atkinson Hyperlegible offline. |
-
-A debug APK built from current source includes the scoreboard. The stand-alone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which is maintained outside this public repository.
+A debug APK built from current source includes the scoreboard. Open the full answer, save it to Notes, or rewrite a saved note. Info → Credits includes the author, sources and bundled font licenses offline. Info → Display offers bundled Reader mode fonts.
 
 The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug-signed prerelease for sideloading. It predates the later source changes. Build a debug APK from current source. No production-signed release is available. See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
 
 ## How it works
 
-The phone sends the same question to the selected models. The computer can work while the phone processes its local queue. Rows show queued, answering, done, or error. Use Retry on an eligible row to rerun that model's answer. The Front Page device band shows the computer, link status, and phone. After the USB-C link times out, the computer row pauses and keeps the text already shown. Reconnect while the companion and paused turn are still available to let the computer generate a continuation from the retained text. Fastest compares measured elapsed times for completed answers. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending.
+The phone sends the same question to the selected models. The computer can work while the phone processes its local queue. Ledger row states are Queued, Preparing model, Working, Done, Paused, Stopped, or Failed. Use Retry on a stopped or failed row when the action is available. The Front Page device band shows the computer, link status, and phone. After the USB-C link times out, the computer row pauses and keeps the text already shown. Reconnect while the companion and paused turn are still available to let the computer generate a continuation from the retained text. In the compact ledger, Fastest compares timed completed answers and Longest compares completed answer word counts. The Front Page summary can include partial text in Longest answer.
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline. Airplane-mode operation has no published verification.
 
-In the demo, an M5 Pro MacBook ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple silicon. The Flip6 passed two consecutive 10-step scripted rehearsals with phone models and the computer's GPU model. The Fold 8 answered one real six-model question on its outer screen. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [question and answer flow](docs/how-it-works.md).
+In the recorded MLX setup, an M5 Pro MacBook ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple silicon. The Flip6 passed two consecutive 10-step scripted rehearsals with phone models and the computer's GPU model. The Fold 8 answered one real six-model question on its outer screen. Build-linked records for those runs are unavailable here. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [question and answer flow](docs/how-it-works.md).
+
+## What you will see
+
+The recorded full OPOS setup used these model rows. The stand-alone phone service supports one local phone model.
+
+| Row | Model | Maker | Role |
+| --- | --- | --- | --- |
+| Computer | Nemotron 3.5 Bolt | NVIDIA | Computer's GPU model |
+| Phone lead | AceInstruct 1.5B | NVIDIA | Lead phone model |
+| Phone `m1` | Nemotron Mini 4B | NVIDIA | Phone model |
+| Phone `m2` | Qwen3.5-2B | Qwen (Alibaba) | Phone model |
+| Phone `m3` | LFM2 1.2B (baseline) | Liquid AI | Baseline (comparison) |
+| Phone `m4` | Granite 4.1 3B | IBM | Phone model |
 
 ## Requirements
 
 - Galaxy Z Flip6 or Galaxy Z Fold 8 for the setup described here. The APK requires Android 10 or later.
 - For the optional computer link, use a USB-C data cable, Android SDK Platform-Tools (`adb`) and Python 3.10 or later. The [companion launchers](companion/SETUP.md#start-the-companion) connect to a compatible local model server on macOS, Windows and Linux.
 - The MLX setup below requires Apple silicon, a native arm64 Python environment with MLX LM, and a local Nemotron 3.5 Bolt MLX model directory. See [MLX setup](companion/SETUP.md#mlx-on-apple-silicon).
-- A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) needs Python 3.11 or later and can serve one local phone model when connected to a local model server. The full phone lineup requires the full OPOS phone setup and its model files.
+- A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) uses Termux with Python 3.11 or later and can serve one local phone model when connected to a local model server. The full phone lineup requires the full OPOS phone setup and its model files.
 - JDK 17, Android SDK platform and build tools, and a debug keystore to [build the APK](CONTRIBUTING.md#build-the-apk).
 
 ## Quick start
 
-1. [Build and install the debug APK](CONTRIBUTING.md#build-the-apk). For a phone answer, start a compatible model server on the phone, then run `run_link.py` from an on-device Python 3.11 or later terminal with the `--phone-url` and `--phone-model` startup options in the [phone service guide](phone-service/README.md#start-the-phone-service). Open Ask and check that the phone row completes.
-   With Termux:Boot installed and an executable startup script configured, Termux can start the local model server and phone service after a reboot. See [startup after reboot](phone-service/README.md#optional-startup-after-reboot-with-termuxboot).
+1. For USB installation or the computer link, enable Developer options and USB debugging on the phone. Unlock it, connect a USB-C data cable and approve the debugging prompt only for a computer you control.
+2. [Build and install the debug APK](CONTRIBUTING.md#build-the-apk). Open GPU Link from your app list after installation.
+3. Start a compatible model server on the phone, then run `run_link.py` in Termux with the `--phone-url` and `--phone-model` options in the [phone service guide](phone-service/README.md#start-the-phone-service). An example Ask base URL is `http://127.0.0.1:8080/v1`.
+4. Open Ask, send a question and check that you can open the completed phone answer.
 
-2. To add the computer's GPU model, enable Developer options and USB debugging on the phone. Unlock it, connect a USB-C data cable and approve the debugging prompt only for a computer you control.
-3. For MLX on Apple silicon, open a terminal at the checkout root and set `MLX_PYTHON` to the Python executable in your MLX environment and `MLX_MODEL` to the local model directory. Start the companion.
+For optional startup after reboot, see [the Termux:Boot instructions](phone-service/README.md#optional-startup-after-reboot-with-termuxboot).
+
+### Add the computer’s GPU model (optional)
+
+1. Launch the companion. For MLX on Apple silicon, start from the checkout root with `MLX_PYTHON` set to the Python executable in your MLX environment and `MLX_MODEL` set to the local model directory.
 
    ```sh
    python3 companion/gpu_link_autosetup.py \
@@ -46,7 +60,7 @@ In the demo, an M5 Pro MacBook ran NVIDIA Nemotron 3.5 Bolt through MLX on Apple
 
    `--offline` disables downloads and uses runtimes and weights already on disk. `--own-server` starts a local model server. `--no-extras` skips extra computer lanes.
 
-4. Compare the six-digit codes shown on the phone and computer. Tap **Allow** on the phone only if they match. Ask a question once the computer's GPU model is ready.
+2. Compare the six-digit code in the phone’s Info screen with the code in the companion’s Pairing code dialog. Tap **Allow** on the phone only if they match. Ask a question once the computer's GPU model is ready.
 
 For two phones, connect both and pass `--serial` once per phone when starting the companion. Compare codes and approve pairing on each phone separately. Keep device identifiers out of public reports.
 
@@ -55,7 +69,7 @@ See [companion setup](companion/SETUP.md#start-the-companion) to use a running l
 ## What you can do
 
 - Compare how models explain the same topic, then open the full answer you want to read.
-- Save a copy in the app’s Notes and use **Tidy** or **Shorten** with a local on-device model. Ask uses your configured phone model endpoint. Rewrite requires the phone model server to be available at the endpoint specified by `RewriteModel.ENDPOINT`. Review the rewrite before accepting it.
+- Save a copy in the app’s Notes and open **Rewrite** and choose **Tidy prose** or **Shorten to bullets** with a local on-device model. Ask uses your configured phone model endpoint. Rewrite requires the phone model server to be available at `http://127.0.0.1:8080/v1/chat/completions`. Review the rewrite before accepting it.
 - Choose Front Page, Bus, or Mixed to change how you scan the scoreboard.
 
 ## Accessibility
@@ -68,7 +82,7 @@ Approving USB debugging grants the trusted computer Android Debug Bridge access,
 
 Approve debugging on a computer you trust. Android's developer options let you revoke debugging authorizations. Other apps on the phone can read questions and answers and can submit, stop or retry questions. During default first pairing, another app can approve its own computer. See the [security policy](SECURITY.md#known-limits) for recovery steps.
 
-Saved notes live in the Android app’s preferences on the phone. Rewrite sends the selected text to the phone’s local model endpoint. Applying the preview saves the replacement text to the same note.
+Saved notes live in the Android app’s preferences on the phone. Rewrite sends the selected text to the phone’s local model endpoint. Accept applies the rewrite to the editor. Tap Save to keep it.
 
 ## Docs and contributions
 
@@ -79,19 +93,6 @@ See [Contributing](CONTRIBUTING.md) for builds, tests, issues, and pull requests
 ## Licenses
 
 Project source is [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party terms](THIRD_PARTY.md) for fonts and dependencies. Model weights are provisioned separately and have their own terms. Review the terms attached to the artifact you use.
-
-## What you will see
-
-The full OPOS setup used in the demo shows these model rows. The stand-alone phone service supports one local phone model.
-
-| Card | Model | Maker | Role |
-| --- | --- | --- | --- |
-| Computer | Nemotron 3.5 Bolt | NVIDIA | Computer's GPU model |
-| Phone lead | AceInstruct 1.5B | NVIDIA | Lead phone model |
-| Phone `m1` | Nemotron Mini 4B | NVIDIA | Phone model |
-| Phone `m2` | Qwen3.5-2B | Qwen (Alibaba) | Phone model |
-| Phone `m3` | LFM2 1.2B (baseline) | Liquid AI | Baseline (comparison) |
-| Phone `m4` | Granite 4.1 3B | IBM | Phone model |
 
 ## Recorded model files
 

@@ -6,6 +6,7 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent
 VOID = set("area base br col embed hr img input link meta param source track wbr".split())
@@ -29,6 +30,8 @@ class Page(HTMLParser):
         self.links = []
         self.design_nav = set()
         self.nav = None
+        self.canonicals = []
+        self.og_urls = []
         self.share_image = None
         self.twitter_card = None
         self.heading = 0
@@ -71,12 +74,16 @@ class Page(HTMLParser):
             if rel == "preload":
                 if (attrs.get("as"), attrs.get("type")) != ("font", "font/woff2") or "crossorigin" not in attrs:
                     fail(where, "expected a cross-origin-enabled WOFF2 font preload")
+            elif rel == "canonical":
+                self.canonicals.append(attrs.get("href"))
             elif rel not in {"icon", "apple-touch-icon", "stylesheet"}:
                 fail(where, f"unexpected link relation: {rel}")
         for name in ("href", "src"):
             if name in attrs:
-                resource = name == "src" or tag == "link"
+                resource = name == "src" or (tag == "link" and rel != "canonical")
                 self.links.append((where, attrs[name] or "", resource))
+        if tag == "meta" and attrs.get("property") == "og:url":
+            self.og_urls.append(attrs.get("content"))
         if tag == "meta" and attrs.get("property") == "og:image":
             self.share_image = attrs.get("content")
             self.links.append((where, self.share_image or "", False))
@@ -192,7 +199,7 @@ def check_contrast(css):
         colors = dict(re.findall(r"--([a-z]+):\s*#([0-9a-fA-F]{6})\s*;", palette[1]))
         # Rules divide surrounding content. The muted border defines controls.
         threshold = 4.5
-        for fg in ("ink", "muted", "live", "answering", "stopped", "accent"):
+        for fg in ("ink", "muted", "live", "answering", "error", "accent"):
             for bg in ("bg", "surface"):
                 if fg not in colors or bg not in colors:
                     fail("site.css", f"{theme}: missing --{fg} or --{bg}")
@@ -201,6 +208,28 @@ def check_contrast(css):
                 ratio = (high + 0.05) / (low + 0.05)
                 if ratio < threshold:
                     fail("site.css", f"{theme}: --{fg} on --{bg} is {ratio:.2f}:1, needs {threshold}:1")
+
+
+def check_indexing(pages):
+    expected_urls = set()
+    for path, page in pages.items():
+        expected = []
+        if path.name != "404.html":
+            url = VALIDATION_BASE + ("" if path.name == "index.html" else path.name)
+            expected = [url]
+            expected_urls.add(url)
+        if page.canonicals != expected or page.og_urls != expected:
+            fail(path.name, f"expected canonical and og:url values {expected}")
+
+    namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+    try:
+        sitemap = ElementTree.parse(ROOT / "sitemap.xml").getroot()
+    except (OSError, ElementTree.ParseError) as error:
+        fail("sitemap.xml", str(error))
+        return
+    urls = [loc.text for loc in sitemap.findall(f"{namespace}url/{namespace}loc")]
+    if sitemap.tag != f"{namespace}urlset" or len(urls) != len(expected_urls) or set(urls) != expected_urls:
+        fail("sitemap.xml", "expected one entry per canonical page")
 
 
 def main():
@@ -212,6 +241,8 @@ def main():
     for path, page in pages.items():
         for where, target, resource in page.links:
             check_link(where, path.name, target, resource, pages)
+
+    check_indexing(pages)
 
     css = (ROOT / "assets/site.css").read_text()
     check_contrast(css)
@@ -236,7 +267,7 @@ def main():
     if errors:
         print("\n".join(errors))
         return 1
-    print(f"Checked {len(pages)} HTML pages, links, text alternatives, headings and theme and print contrast palettes.")
+    print(f"Checked {len(pages)} HTML pages, links, text alternatives, headings, canonical URLs, sitemap and theme and print contrast palettes.")
     print(f"Shared styles, script, fonts and favicon: {resources:,} bytes.")
     print(f"Total site: {total:,} bytes.")
     return 0

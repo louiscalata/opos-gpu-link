@@ -6,6 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <title>How it works | OPOS GPU Link</title>
   <meta name="description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notes.">
+  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/how-it-works.html">
+  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/how-it-works.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="How it works | OPOS GPU Link">
@@ -30,16 +32,16 @@
     <a class="brand" href="index.html">OPOS GPU Link</a>
     <nav class="primary-nav" aria-label="Primary">
         <a href="index.html">Front Page</a>
-        <a href="design.html">Design</a>
         <a href="how-it-works.html" aria-current="page">How it works</a>
         <a href="getting-started.html">Getting started</a>
+        <a href="design.html">Design</a>
         <a href="compatibility.html">Compatibility</a>
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
     </nav>
   </header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro"><p class="kicker">The answer flow</p><h1>How it works</h1><p class="lede">Follow one question from Ask through the scoreboard and into Notes.</p><p>The only tagged release, <code>v0.1.0-demo</code>, is an older debug-signed prerelease that predates the behavior described here. See the <a href="getting-started.html">source setup</a>.</p></header>
+<header class="intro"><p class="kicker">The answer flow</p><h1>How it works</h1><p class="lede">Follow one question from Ask through the scoreboard and into Notes.</p></header>
 <section class="split paired">
   <div>
     <h2>Ask once</h2>
@@ -66,9 +68,15 @@
 </section>
 <section class="block prose">
   <h2 id="scoreboard">Read the scoreboard</h2>
-  <p>The Front Page device band shows the computer, link status, and phone. Each framed row shows its model and status. A row can be queued, answering, done, in error, paused or stopped. A cancelled answer shows Stopped and keeps any text it already received. If the app cannot confirm that every answer stopped, it asks you to try Stop again. Fastest compares measured times from sending the question to completion, excluding measured interruptions. Only completed answers with a recorded time qualify. Longest answer compares current word counts, including partial answers. Both rankings are provisional while answers are pending. On an eligible compact ledger row, Retry resubmits the same question for that model.</p>
+  <h3>Read a row</h3>
+  <p>The Front Page device band shows the computer, link status, and phone. Compact ledger states are Queued, Preparing model, Working, Done, Paused, Stopped, or Failed.</p>
+  <h3>Stop and retry</h3>
+  <p>A stopped answer keeps the text it already received. If the app cannot confirm that every answer stopped, it asks you to try Stop again. Use Retry on a stopped or failed row when the action is available.</p>
+  <h3>Compare answers</h3>
+  <p>In the compact ledger, Fastest compares timed completed answers. Longest compares completed answer word counts. The Front Page summary can include partial text in Longest answer.</p>
+  <h3>Recover after unplugging</h3>
   <p>If the cable disconnects, the computer answer pauses after the link times out and keeps the text already shown. Phone answers can continue. A paused row can be empty if it received no text. Reconnect while the companion and paused turn are still available to let the computer generate a continuation from any retained text.</p>
-  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/android/app/src/main/java/os/opos/launcher/NewspaperSummary.java">Scoreboard calculations</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#unplugging-and-troubleshooting">Disconnect and recovery behavior</a></p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/android/app/src/main/java/os/opos/launcher/ScoreboardLedger.java">Compact ledger rankings</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#unplugging-and-troubleshooting">Disconnect and recovery behavior</a></p>
 </section>
 <section class="block">
   <h2>Choose a layout</h2>
@@ -76,39 +84,44 @@
   <div class="gallery">
 <figure>
   <div class="board">
-    <p class="panel-label">FRONT PAGE</p>
+    <p class="panel-label">Front Page</p>
     <p class="board-title">Why does a GPU suit image processing?</p>
     <div class="answer"><p><strong>Nemotron 3.5 Bolt · Computer GPU model</strong></p><p>Many image filters perform the same calculation for each output pixel. A GPU can work on many of those pixels at once, so a blur or color adjustment can be split across many workers.</p></div>
     <ul class="lanes">
       <li class="lane"><span class="lane-id"><strong>Nemotron 3.5 Bolt</strong><small>Many pixels can be processed in parallel.</small></span><span class="state done"><span aria-hidden="true">✓</span> Done · Longest answer so far</span></li>
       <li class="lane"><span class="lane-id"><strong>Phone model A</strong><small>Each pixel can use the same calculation.</small></span><span class="state done"><span aria-hidden="true">✓</span> Done · Fastest so far</span></li>
-      <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Answering</span></li>
+      <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Working</span></li>
     </ul>
   </div>
   <figcaption>A lead excerpt and previews in the answer rows.</figcaption>
 </figure>
 <figure>
   <div class="board">
-    <p class="panel-label">BUS</p>
-    <ul class="lanes">
+    <p class="panel-label">Bus</p>
+    <ul class="lanes bus-spine">
       <li class="lane"><strong>Nemotron 3.5 Bolt</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
+      <li class="lane"><strong>USB-C</strong><span class="state done">Connected</span></li>
+      <li class="lane"><strong>Phone</strong></li>
       <li class="lane"><strong>Phone model A</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
-      <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Answering</span></li>
+      <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Working</span></li>
     </ul>
   </div>
   <figcaption>Compact rows for checking model status at a glance.</figcaption>
 </figure>
 <figure>
   <div class="board">
-    <p class="panel-label">MIXED</p>
-    <div class="answer"><p><strong>Nemotron 3.5 Bolt · Computer GPU model</strong></p><p>A GPU can apply the same operation to many pixels in parallel.</p></div>
+    <p class="panel-label">Mixed</p>
+    <p class="panel-label">Computer</p>
     <ul class="lanes">
       <li class="lane"><strong>Nemotron 3.5 Bolt</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
+    </ul>
+    <p class="panel-label">Phone</p>
+    <ul class="lanes">
       <li class="lane"><strong>Phone model A</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
-      <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Answering</span></li>
+      <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Working</span></li>
     </ul>
   </div>
-  <figcaption>One featured answer above a compact status list.</figcaption>
+  <figcaption>Separate computer and phone groups.</figcaption>
 </figure>
   </div>
 </section>
@@ -123,7 +136,7 @@
 <section class="block split paired">
   <div>
     <h2>Pair two phones</h2>
-    <p>Each phone pairs separately. The computer companion gives each phone its own link and shares access to the model backend. The diagram shows the intended pairing design. Published coordination tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
+    <p>Each phone pairs separately. The computer companion gives each phone its own link and shares access to the model backend. Published coordination tests use simulated phones. <a href="compatibility.html">See verification coverage</a>.</p>
     <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/README.md">Multi-phone companion setup</a></p>
   </div>
   <figure class="topology">
@@ -142,7 +155,7 @@
     <text x="110" y="165" text-anchor="middle">USB-C</text>
     <text x="281" y="154" text-anchor="middle">Computer</text>
   </svg>
-  <figcaption>Two-phone pairing design. Each phone has its own USB-C link to one computer. Published coordination tests used simulated phones.</figcaption>
+  <figcaption>Each phone has a separate USB-C connection to the same computer.</figcaption>
 </figure>
 </section>
 <p class="next"><a href="getting-started.html">Build from source</a></p>
@@ -153,6 +166,7 @@
         <a href="index.html">Front Page</a>
         <a href="how-it-works.html" aria-current="page">How it works</a>
         <a href="getting-started.html">Getting started</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
       </div>
       <div><p class="panel-label">Usage</p>
         <a href="compatibility.html">Compatibility</a>

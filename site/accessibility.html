@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Accessibility and typography | OPOS GPU Link</title>
+  <title>Accessibility | OPOS GPU Link</title>
   <meta name="description" content="Explore this website’s typography, keyboard navigation and display preferences.">
+  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/accessibility.html">
+  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/accessibility.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
-  <meta property="og:title" content="Accessibility and typography | OPOS GPU Link">
+  <meta property="og:title" content="Accessibility | OPOS GPU Link">
   <meta property="og:description" content="Explore this website’s typography, keyboard navigation and display preferences.">
   <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1200">
@@ -30,16 +32,16 @@
     <a class="brand" href="index.html">OPOS GPU Link</a>
     <nav class="primary-nav" aria-label="Primary">
         <a href="index.html">Front Page</a>
-        <a href="design.html">Design</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
+        <a href="design.html">Design</a>
         <a href="compatibility.html">Compatibility</a>
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
     </nav>
   </header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro"><p class="kicker">Reading and navigation</p><h1>Accessibility and typography</h1><p class="lede">The documented layouts pair readable text with framed rows and written status labels.</p></header>
+<header class="intro"><p class="kicker">Reading and navigation</p><h1>Accessibility</h1><p class="lede">How to read and navigate this site and the app</p></header>
 <div class="prose">
 <section>
   <h2>Type specimen</h2>
@@ -47,9 +49,9 @@
     <p class="panel-label">OPOS Serif · Heading</p>
     <p class="design-headline">Read the full answer</p>
     <p class="panel-label">Inter · Body and controls</p>
-    <p>Each model answers in its own row. Open a completed answer to read it from start to finish, then save a copy to Notes if you want to revisit it.</p>
+    <p class="design-interface">Each model answers in its own row. Open a completed answer to read it from start to finish, then save a copy to Notes if you want to revisit it.</p>
     <p class="panel-label">JetBrains Mono · Code and status labels</p>
-    <p><code>Done · Answering · Queued · Error · Paused · Stopped</code></p>
+    <p><code>Done · Working · Queued · Failed · Paused · Stopped</code></p>
   </div>
   <p><a href="how-it-works.html#scoreboard">Explore the scoreboard</a></p>
   <p class="note">Headings use OPOS Serif, based on Source Serif 4. Inter sets body text and controls. JetBrains Mono sets code and status labels.</p>
@@ -64,6 +66,11 @@
   <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
   <p>In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.</p>
 </section>
+<section>
+  <h2 id="app-controls">App controls</h2>
+  <p>The app aims for touch targets of at least 48 dp, screen reader labels that identify the model and state, layouts that adapt to larger text, and visible focus distinct from selection.</p>
+  <p><a href="design.html">Explore Design</a></p>
+</section>
 <p class="next"><a href="credits.html">Read font credits and licenses</a></p>
 </div>
   </main>
@@ -73,6 +80,7 @@
         <a href="index.html">Front Page</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
       </div>
       <div><p class="panel-label">Usage</p>
         <a href="compatibility.html">Compatibility</a>
