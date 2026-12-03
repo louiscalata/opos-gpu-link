@@ -136,8 +136,6 @@ kbd { font: .875em var(--mono); border: 1px solid var(--ink); padding: 0 4px; }
 .skip { top: 8px; left: 16px; z-index: 1; background: var(--surface); padding: 12px; }
 
 .masthead {
-  --bg: #080908;
-  --ink: #F2F1EC;
   background: var(--bg);
   color: var(--ink);
   border-bottom: 1px solid var(--rule);

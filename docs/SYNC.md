@@ -23,7 +23,7 @@ The full check reads the sibling `FINALPASS-release-body.md`. Use `--release-bod
 
 **Topics** — `android`, `local-ai`, `on-device-ai`, `llama-cpp`, `usb-c`, `adb`, `edge-inference`, `old-phone-os`
 
-**Social preview** — [1280 × 640 artwork](social-preview.png).
+**Two-Part Check branding** — [Light README banner](banner-light.svg), [dark README banner](banner-dark.svg) and [1280 × 640 social preview](social-preview.png). Use the same wordmark and split check for Pages and GitHub artwork.
 
 **Historical release title** — OPOS GPU Link v0.1.0-demo (historical debug prerelease)
 

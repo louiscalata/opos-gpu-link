@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg">
-  <img src="docs/banner-light.svg" width="1280" height="320" alt="OPOS GPU Link. Android to computer over USB-C.">
+  <img src="docs/banner-light.svg" width="1280" height="320" alt="OPOS GPU Link wordmark with a two-part check.">
 </picture>
 
 Compare answers from a local phone model and an optional computer model over USB-C. Multiple phone models require the separate OPOS host app and local model files.
