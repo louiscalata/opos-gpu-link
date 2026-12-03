@@ -38,6 +38,7 @@ final class R {
     static final class string {
         static final int scoreboard_phone_queue = 12005;
         static final int lane_retry_description = 12006;
+        static final int stale_snapshot = 12012;
         static final int answer_comparison_byline = 12007;
         static final int ledger_fastest_block = 12008;
         static final int ledger_longest_block = 12009;

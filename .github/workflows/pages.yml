@@ -1,0 +1,58 @@
+name: GitHub Pages
+
+on:
+  pull_request:
+    paths:
+      - 'site/**'
+      - .github/workflows/pages.yml
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate static site
+        run: python3 -B site/check.py
+      - name: Stage public files
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p public/assets/fonts
+          cp site/.nojekyll site/*.html site/robots.txt public/
+          cp site/assets/site.css site/assets/site.js site/assets/favicon.svg \
+            site/assets/favicon.ico site/assets/apple-touch-icon.png site/assets/gpu-link-share.png public/assets/
+          cp site/assets/fonts/*.woff2 site/assets/fonts/*-OFL.txt public/assets/fonts/
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: public
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

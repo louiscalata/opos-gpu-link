@@ -9,6 +9,13 @@ import java.util.Map;
 
 /** Local-only Send gating. An uncertain POST cannot be made safe by repeating it. */
 final class AskRecoveryPolicy {
+    static boolean retrySibling(String requestId, String question, double asked,
+            String siblingRequestId, String siblingQuestion, double siblingAsked) {
+        if (!requestId.isEmpty()) return requestId.equals(siblingRequestId);
+        return siblingRequestId.isEmpty() && question.equals(siblingQuestion)
+                && asked > 0 && siblingAsked > 0 && Math.abs(asked - siblingAsked) <= 1;
+    }
+
     static final long ID_WAIT_MS = 20_000;
 
     enum AskKind { SEND, RETRY }

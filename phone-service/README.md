@@ -12,17 +12,17 @@ python3 -B run_link.py --label "My phone"
 
 It starts two loopback servers and stops both on Ctrl-C:
 
-- `127.0.0.1:8767`, which the computer companion reaches through the USB forward.
-- `127.0.0.1:8765`, the app API the Android app reads (`GET /ai` for the page token, `GET` and `POST /api/ai`).
+- `localhost:8767`, which the computer companion reaches through the USB forward.
+- `localhost:8765`, the app API the Android app reads (`GET /ai` for the page token, `GET` and `POST /api/ai`).
 
-Pairing and answers are stored in `~/.local/state/opos`, or `$XDG_STATE_HOME/opos` when set. `--state-dir DIR` uses `DIR/opos`. Options: `--port`, `--app-port`, `--no-app-api`, `--label`, `--model FILE.gguf` (a model file the computer may copy) and `--state-dir`.
+Pairing and answers are stored in `$HOME/.local/state/opos`, or `$XDG_STATE_HOME/opos` when set. `--state-dir DIR` uses `DIR/opos`. Options: `--port`, `--app-port`, `--no-app-api`, `--label`, `--model FILE.gguf` (a model file the computer may copy) and `--state-dir`.
 
 The app API advertises Ask request-ID version 2 and a per-service epoch. The Android app uses these fields to match a saved answer to its Send after a disconnect. The service refuses duplicate request IDs that it has tracked in this service run or that still appear in retained answer history. An Ask carrying an epoch from an earlier service run is refused even if its answer has left retained history. It returns HTTP 409 without a not-started proof. Refresh the snapshot and reconcile the pending request before sending a new one. A definitive refusal can confirm that a request with the current epoch never started. Older clients can continue to send questions without an epoch or request ID.
 
 The phone lane is optional. To answer on the phone too, run an OpenAI-compatible server on the phone's loopback, such as llama.cpp's `llama-server`, and point the runner at it:
 
 ```sh
-python3 -B run_link.py --phone-url http://127.0.0.1:8080/v1 --phone-model my-model
+python3 -B run_link.py --phone-url http://localhost:8080/v1 --phone-model my-model
 ```
 
 Port 8080 here is the phone's own model server, not a port on the computer.
@@ -30,6 +30,11 @@ Port 8080 here is the phone's own model server, not a port on the computer.
 Without it, the phone lane shows as not ready and questions go to the computer.
 
 In the full OPOS setup, the phone's lead card is AceInstruct 1.5B by NVIDIA. Its pool has `m1` Nemotron Mini 4B by NVIDIA, `m2` Qwen3.5-2B by Qwen (Alibaba), `m3` LFM2 1.2B by Liquid AI (the baseline comparison), and `m4` Granite 4.1 3B by IBM. This stand-alone service does not load the pool. Those cards need the full OPOS phone app and its local model files; those files are not included here.
+
+### Optional startup after reboot with Termux:Boot
+
+Install [Termux:Boot](https://github.com/termux/termux-boot) from the same source as Termux and open it once. In Termux, create `$HOME/.termux/boot/` and add a shell script that starts your local model server, waits until the configured model is ready, then runs `run_link.py` from the copied service directory with the same arguments you tested manually. Use absolute paths or paths based on `$HOME` inside the script, and make it executable. Reboot and unlock the phone, then open Ask and check that the phone model answers.
+
 
 ## Pairing controls
 
@@ -57,7 +62,7 @@ Recovery when the app never got the paired computer's key, because the computer 
 If another app paired it, remove that app before recovery.
 
 1. Stop the phone service.
-2. Delete `gpu-link-pc.json` and `app-control.json` from its state directory (`~/.local/state/opos`, `$XDG_STATE_HOME/opos`, or `DIR/opos` with `--state-dir DIR`).
+2. Delete `gpu-link-pc.json` and `app-control.json` from its state directory (`$HOME/.local/state/opos`, `$XDG_STATE_HOME/opos`, or `DIR/opos` with `--state-dir DIR`).
 3. Start the service again. It creates a new control key. In strict mode, start it with `OPOS_GPU_LINK_APP_CONTROL=off` for this pairing.
 4. Pair your computer immediately. In default mode, Allow works without a key; your computer's companion then gives the app the new key. If you used the override, restart without it after pairing.
 

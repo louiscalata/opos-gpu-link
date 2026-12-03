@@ -384,6 +384,7 @@ class PC:
             try:
                 self.on_new_epoch(epoch)
             except BaseException:
+                self.epoch = None
                 self.known_epoch = previous  # the restart was not handled: report it again next time
                 raise
 
@@ -583,7 +584,7 @@ class ServerSource:
 
     def _read(self, response):
         total, ended, flowing = 0, False, False
-        turn_started, streamed_chars = time.monotonic(), 0
+        turn_started, streamed_chars = None, 0
         while not self.stop.is_set():
             line = response.readline(65537)
             if self.stop.is_set():
@@ -614,8 +615,12 @@ class ServerSource:
             if self.scheduler is not None and not ended:
                 streamed_chars += sum(len(c.get("delta", {}).get("content") or "")
                                       for c in value.get("choices", []))
-                if self.scheduler.waiting_phones() and (streamed_chars >= 256
-                                                        or time.monotonic() - turn_started >= 2):
+                if not streamed_chars:
+                    continue
+                now = time.monotonic()
+                if turn_started is None:
+                    turn_started = now
+                if self.scheduler.waiting_phones() and (streamed_chars >= 256 or now - turn_started >= 2):
                     with self.lock:
                         self.finish = "length"
                     return
@@ -688,11 +693,14 @@ class ServerSource:
                     at_cap = (self.generated_bytes >= proto.MAX_ANSWER_BYTES if self.guard is not None
                               else len(self.data) >= proto.MAX_ANSWER_BYTES)
                     more = self.scheduler is not None and self.finish == "length" and not at_cap
-                    if self.guard is not None and reason is None and not more:
-                        self.attempt_reason = self.guard.feed("", final=True)
+                if self.guard is not None and reason is None and not more:
+                    reason = self.guard.feed("", final=True)
+                    if self.stop.is_set():
+                        return
+                    with self.lock:
                         self.data = cut(clean(self.guard.safe_text).encode(), proto.MAX_ANSWER_BYTES)
-                    reason = self.attempt_reason
-                    if reason:
+                if reason:
+                    with self.lock:
                         self.guard_reason = reason
                 if reason is None:
                     if more:
@@ -750,7 +758,7 @@ class AnswerWorker:
 
     def __init__(
         self, pc, source, rate=4, emit=print, show_text=False, clock=time.monotonic, give_up_after=300,
-        server_ready=None,
+        server_ready=None, gate_idle_work=False,
     ):
         if not math.isfinite(rate) or not 0 < rate <= 4:
             raise ToolError("rate must be greater than zero and at most 4")
@@ -767,6 +775,8 @@ class AnswerWorker:
         self.started = clock()
         self.stop_event = None
         self.server_ready = server_ready
+        self.gate_idle_work, self.idle_ready = gate_idle_work, False
+        self.before_step = None
         self.last_status_message = None
         self.holding_since, self.next_ready_check = None, 0
         self.recovery = None  # (question, tries, acknowledged bytes) of the answer last held
@@ -781,6 +791,9 @@ class AnswerWorker:
             self.source.close()
         self.source, self.job, self.pending = None, None, None
         self.post_failed_since = None
+        if self.gate_idle_work:
+            self.idle_ready = False
+            self.next_status = 0
 
     def _request(self, send):
         """Repeat the same operation once after an epoch change, with a fresh nonce."""
@@ -848,7 +861,11 @@ class AnswerWorker:
             if tokens is not None:
                 tps = min(100000, round(tokens / max(0.001, self.clock() - self.started), 3))
         warming = self.source is not None and getattr(self.source, "warming", False)
-        state = "loading" if warming or self.job is None and self.holding_since is not None else None
+        if self.job is None and self.gate_idle_work:
+            self.idle_ready = self.holding_since is None and self._server_available()
+        state = "loading" if warming or self.job is None and (
+            self.holding_since is not None or self.gate_idle_work and not self.idle_ready
+        ) else None
         status, value = self._send_status(self.job["lease"] if self.job else None, tokens, tps, state=state)
         if status == 404 and self.job and value.get("error") == "lease":
             self.recovery = None
@@ -869,14 +886,17 @@ class AnswerWorker:
             elif self.job:
                 message = "Status busy"
             else:
-                try:
-                    available = self.server_ready is None or bool(self.server_ready())
-                except Exception:
-                    available = False
+                available = self.idle_ready if self.gate_idle_work else self._server_available()
                 message = "Status ready" if available else "Status unavailable"
             if message != self.last_status_message:
                 self.emit(message)
                 self.last_status_message = message
+
+    def _server_available(self):
+        try:
+            return self.server_ready is None or bool(self.server_ready())
+        except Exception:
+            return False
 
     def _hold_for_recovery(self):
         """Give the lease back without an error so the phone pauses the answer and keeps its text."""
@@ -905,9 +925,7 @@ class AnswerWorker:
         ready = held >= RECOVERY_MAX_HOLD
         if not ready:
             try:
-                ready = self.server_ready is None or bool(self.server_ready())
-            except Exception:
-                ready = False
+                ready = self._server_available()
             finally:
                 # Counted from the end of the probe: a hung server makes the probe itself slow.
                 self.next_ready_check = self.clock() + 1
@@ -1014,7 +1032,9 @@ class AnswerWorker:
                     self.emit("Hello accepted")
             if self.clock() >= self.next_status:
                 self._status()
-            if self.job is None and self.clock() >= self.next_poll and self._recovered():
+            held = self.holding_since is not None
+            if (self.job is None and self.clock() >= self.next_poll
+                    and (held or not self.gate_idle_work or self.idle_ready) and self._recovered()):
                 self._check_stop()
                 self._work()
             if self.job is not None and self.clock() >= self.next_post:
@@ -1037,6 +1057,9 @@ class AnswerWorker:
         self.stop_event = stop
         try:
             while not stop.is_set():
+                if self.before_step is not None:
+                    self.before_step()
+                    self._check_stop()
                 self.step()
                 wake_at = self.retry_at
                 if self.job is not None and self.pc.epoch is not None:

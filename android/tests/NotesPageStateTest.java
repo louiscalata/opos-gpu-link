@@ -13,6 +13,13 @@ public final class NotesPageStateTest {
                 || NotesPageState.inlineIndex(false, 2) != -1) {
             throw new AssertionError("Cover Notes should follow the scoreboard in the results");
         }
+        NotebookStore.Note note = new NotebookStore.Note("3", "2", 0, "title", "body",
+                java.util.List.of("tag"), java.util.List.of("4"));
+        if (NotesPageState.canRestoreInline("1", note)
+                || NotesPageState.canRestoreInline("2", null)
+                || !NotesPageState.canRestoreInline("2", note)) {
+            throw new AssertionError("Restore only the selected notebook's existing note");
+        }
         NoteIdGenerator ids = new NoteIdGenerator();
         if (ids.next(100L).equals(ids.next(100L))) throw new AssertionError("duplicate ids");
         NoteUndoQueue<String> queue = new NoteUndoQueue<>();

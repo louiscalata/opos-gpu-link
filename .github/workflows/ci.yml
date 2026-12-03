@@ -92,6 +92,9 @@ jobs:
       - name: Run Android host tests
         working-directory: android
         run: ./scripts/run-host-tests.sh
+      - name: Check Android activity guards
+        working-directory: android
+        run: ./scripts/check-main-activity-view-guards.sh
 
   android-apk:
     name: Android debug build

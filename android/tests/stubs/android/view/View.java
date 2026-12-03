@@ -78,6 +78,11 @@ public class View implements ViewParent {
     public int getPaddingBottom() { return 0; }
     public int getPaddingRight() { return 0; }
     protected void onAttachedToWindow() {}
+    protected void onVisibilityChanged(View changedView, int visibility) {}
+    protected void onWindowVisibilityChanged(int visibility) {}
+    public int getWindowVisibility() { return VISIBLE; }
+    public void cancelPendingInputEvents() {}
+    public boolean removeCallbacks(Runnable action) { return true; }
     public int getPaddingLeft() { return 0; }
 
     public void requestLayout() {}

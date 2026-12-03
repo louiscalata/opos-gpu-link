@@ -1414,6 +1414,7 @@ class Companion:
         self.link_probe_thread: threading.Thread | None = None
         self.link_probe_done: threading.Event | None = None
         self.link_probe_result = None
+        self.presence_probe_failed = False
         self.connect_thread: threading.Thread | None = None
         self.connect_result: Future | None = None
         self.next_connect_probe = 0.0
@@ -1929,24 +1930,6 @@ class Companion:
         return any((runtime_event_line(event) or "").startswith("Error:")
                    for event in self._queued_runtime_events())
 
-    def _refresh_advertisement(self) -> None:
-        """Resend the extra-model snapshot after a fallback the phone has not seen yet."""
-        refresh = getattr(self, "guard_refresh", None)
-        if refresh is None or not refresh.is_set():
-            return
-        sent = getattr(self, "guard_sent_revision", None)
-        if sent is None:
-            return  # the session's first advertisement is still due; it reads the newest revision
-        refresh.clear()
-        if getattr(self, "guard_wanted_revision", float("inf")) <= sent:
-            return  # e.g. a replayed fallback the first advertisement already included
-        try:
-            if not self.guard_advertise():
-                raise ToolError("extra model advertisement refused")
-        except (OSError, ToolError, ValueError, http.client.HTTPException):
-            if self.worker_stop is not None:
-                self.worker_stop.set()
-
     def _forget_extra_checks(self) -> None:
         """Drop the "model already verified" cache: LM Studio may have unloaded a model, or the
         phone restarted, since the last session."""
@@ -2053,24 +2036,36 @@ class Companion:
                 return  # No question, answer, token, path, key or raw error in status.
             self.events.put((generation, line))
 
-        advertise_lock = threading.RLock()
-        def advertise():
-            """Tell the phone which extra computer models exist. True when it accepted them."""
-            with advertise_lock:
-                enabled, revision = advertise_runtime_models(pc, extra_models, runtime)
-                if self.generation == generation:
-                    self.guard_sent_revision = revision  # the phone saw this revision, accepted or not
-                if enabled and runtime is not None:
-                    self.guard_advertised_revision = revision
-                return enabled
+        revision_lock = threading.Lock()
+        advertised_revision = sent_revision = wanted_revision = -1
+        refresh_pending = False
 
-        self.guard_refresh = threading.Event()
-        self.guard_advertised_revision = -1
-        self.guard_sent_revision = None  # None until the session's first advertisement
-        self.guard_wanted_revision = -1
-        self.guard_advertise = advertise
+        def advertise():
+            nonlocal advertised_revision, sent_revision
+            enabled, revision = advertise_runtime_models(pc, extra_models, runtime)
+            sent_revision = revision
+            if enabled:
+                advertised_revision = revision
+            return enabled
+
+        def refresh_advertisement():
+            nonlocal refresh_pending
+            if not advertised.is_set() or stop.is_set() or self.generation != generation or pc.epoch is None:
+                return
+            with revision_lock:
+                if not refresh_pending:
+                    return
+                refresh_pending = False
+                if wanted_revision <= sent_revision:
+                    return
+            try:
+                if not advertise():
+                    raise ToolError("extra model advertisement refused")
+            except (OSError, ToolError, ValueError, http.client.HTTPException):
+                stop.set()
 
         def runtime_event(event):
+            nonlocal wanted_revision, refresh_pending
             if stop.is_set() or self.generation != generation:
                 # _stop_worker invalidated this session before run() could unlisten:
                 # decline, so the runtime holds the event for the next session.
@@ -2078,9 +2073,10 @@ class Companion:
             self._forget_extra_checks()
             if event["status"] == "fallback" and extra_models:
                 revision = event.get("revision")
-                wanted = revision if isinstance(revision, int) else float("inf")
-                self.guard_wanted_revision = max(self.guard_wanted_revision, wanted)
-                self.guard_refresh.set()
+                wanted = revision if isinstance(revision, int) else runtime.revision
+                with revision_lock:
+                    wanted_revision = max(wanted_revision, wanted)
+                    refresh_pending = True
             line = runtime_event_line(event)
             if line:
                 # Not tied to this session: an accepted model-server line must not be
@@ -2097,7 +2093,7 @@ class Companion:
             try:
                 if not advertise():  # a restarted phone that now refuses the route has no extra models
                     raise ToolError("extra model advertisement refused")
-            except (OSError, ToolError, ValueError):
+            except (OSError, ToolError, ValueError, http.client.HTTPException):
                 self.events.put((generation, "Phone restarted. Reconnecting the models."))
                 stop.set()  # the session restarts through the normal reconnect path
 
@@ -2125,7 +2121,7 @@ class Companion:
                                     current = runtime.lane(ident)
                                     return lazy_source(job, current["url"], current["id"], budget)
                                 return RuntimeSource(build, runtime, ident, job,
-                                                     ready=lambda: self.guard_advertised_revision >= runtime.revision)
+                                                     ready=lambda: advertised_revision >= runtime.revision)
                             return lazy_source(job, getattr(self.args, "model_servers", {}).get(ident, self.args.server),
                                                ident, budget)
 
@@ -2152,9 +2148,11 @@ class Companion:
                         lane_threads.append(lane)
                     if self.generation == generation and not stop.is_set():
                         self.lane_workers = tuple(lane_threads)  # published whole, never half-built
-                AnswerWorker(pc, source, rate=1 if enabled else 4, emit=emit, show_text=False,
-                             give_up_after=30, server_ready=main_ready).run(stop)
-            except (OSError, ToolError, ValueError):
+                lead = AnswerWorker(pc, source, rate=1 if enabled else 4, emit=emit, show_text=False,
+                                    give_up_after=30, server_ready=main_ready, gate_idle_work=runtime is not None)
+                lead.before_step = refresh_advertisement
+                lead.run(stop)
+            except (OSError, ToolError, ValueError, http.client.HTTPException):
                 self.events.put((generation, "Answer stopped. Checking the phone and model server."))
             finally:
                 stop.set()
@@ -2612,11 +2610,24 @@ class Companion:
     def tick(self) -> None:
         if not self.running:
             return
+        delay = 1000
+        try:
+            delay = self._tick()
+        except Exception as error:
+            status = f"Error: Connection check interrupted ({type(error).__name__}). Retrying."
+            try:
+                self.status.set(status)
+            except Exception:
+                pass
+        finally:
+            if not self.headless and self.running:
+                self.root.after(delay, self.tick)
+
+    def _tick(self) -> int:
         self._expire_grant()
         runtime = getattr(self.args, "runtime", None)
         if runtime is not None:
             runtime.resolve_start_failures()
-        self._refresh_advertisement()
         while self.running and not self.events.empty():
             event = self.events.get_nowait()
             if callable(event):
@@ -2628,28 +2639,28 @@ class Companion:
             else:
                 self.status.set(event)
         if not self.running:
-            return
+            return 1000
         connecting = not self.headless and self.connect_thread is not None
         completed_probe_detached = False
+        probing_presence = False
         try:
             if connecting:
                 if not self.connect_result.done():
                     self._poll_connect_liveness()
-                    self.root.after(100, self.tick)
-                    return
+                    return 100
                 if self.link_probe_thread is not None:
                     if not self.link_probe_done.is_set():
                         self._refresh_main_window()
-                        self.root.after(100, self.tick)
-                        return
+                        return 100
                     probe = self._window_liveness()
                     if probe[3] is None:
                         self._track_detachment(probe[0])
                         completed_probe_detached = not probe[0]
                 completed_probe_detached |= (self.detached_polls_at_final_check is not None
                                              and self.detached_polls_at_final_check != self.detached_polls)
-                error = self.connect_result.result()
+                result = self.connect_result
                 self.connect_thread = self.connect_result = None
+                error = result.result()
                 if error is not None:
                     detached_at_final_check = self.detached_polls_at_final_check
                     completed_probe_detached |= (detached_at_final_check is not None
@@ -2663,11 +2674,13 @@ class Companion:
             probe = None if self.headless else self._window_liveness()
             if not self.headless and probe is None:
                 self._refresh_main_window()
-                self.root.after(100, self.tick)
-                return
+                return 100
+            probing_presence = True
             if probe is not None and probe[3] is not None:
                 raise probe[3]
             present = probe[0] if probe is not None else self.bridge.authorized()
+            probing_presence = False
+            self.presence_probe_failed = False
             self._track_detachment(present)
             if not present:
                 self.last_launch = -1e9  # a real replug may open the models screen again
@@ -2688,8 +2701,9 @@ class Companion:
                 self._link_lost_while_warming()
             forward_ok = self.online and present and (
                 probe[1] if probe is not None else self.bridge.forward_present())
-            server_ok = forward_ok and (
-                probe[2] if probe is not None else model_server_listening(self.args.server))
+            # Managed model failures and recovery belong to the lane worker.
+            server_ok = forward_ok and (runtime is not None or (
+                probe[2] if probe is not None else model_server_listening(self.args.server)))
             worker_ok = self._workers_alive()
             if self.online and not (present and forward_ok and server_ok and worker_ok):
                 self._stop_worker()
@@ -2735,16 +2749,23 @@ class Companion:
             self.status.set(str(error))
             self.blocked_until_detach = True
         except RetryLater as error:
-            self._stop_worker()
-            if not connecting and self.session_pc is None:
-                self.bridge.remove_own_forward()
-            # e.g. the lead server stays down after the watchdog gave up. Its error names the
-            # cause of a model-server retry; any other retry (a USB loss) keeps its own step.
-            # Each status write is guarded: a broken stdout must not skip the retry.
-            try:
-                self._show_held_runtime_errors(replace_status=error.model_server, status=str(error))
-            finally:
-                self._schedule_retry()
+            if probing_presence and self.online and not self.presence_probe_failed:
+                self.presence_probe_failed = True
+            else:
+                self._stop_worker()
+                if self.online:
+                    self.online = False
+                    self.session_pc = None
+                    self.presence_probe_failed = False
+                if not connecting and self.session_pc is None:
+                    self.bridge.remove_own_forward()
+                # e.g. the lead server stays down after the watchdog gave up. Its error names the
+                # cause of a model-server retry; any other retry (a USB loss) keeps its own step.
+                # Each status write is guarded: a broken stdout must not skip the retry.
+                try:
+                    self._show_held_runtime_errors(replace_status=error.model_server, status=str(error))
+                finally:
+                    self._schedule_retry()
         except CompanionError as error:
             self._stop_worker()
             self._cancel_preflight()
@@ -2763,7 +2784,7 @@ class Companion:
             self._schedule_retry()
         if not self.headless and self.running:
             self._refresh_main_window()
-            self.root.after(100 if self.connect_thread is not None else 1000, self.tick)
+        return 100 if not self.headless and self.connect_thread is not None else 1000
 
     def _refresh_main_window(self) -> None:
         if not hasattr(self, "main_window"):

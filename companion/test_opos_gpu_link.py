@@ -17,7 +17,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import ANY, patch
+from unittest.mock import ANY, Mock, patch
 
 import gpu_link_autosetup as setup
 import opos_gpu_link as link
@@ -139,6 +139,7 @@ def app_fixture(directory, fake, now):
     app.preflight_cancel = None
     app.preflight_result = False
     app.link_probe_thread = None
+    app.presence_probe_failed = False
     app.retry_delay = 3
     app.starts = 0
 
@@ -1429,6 +1430,44 @@ assert callable(worker.gpu_link_salad.default_judge)
                 "http://127.0.0.1:9001/v1/chat/completions", "stage-model",
                 first_event_timeout=0.2))
         self.assertTrue(connection.aborted.is_set())
+
+    def test_one_failed_adb_probe_keeps_active_workers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = app_fixture(directory, FakeAdb(), [100.0])
+            failed = link.RetryLater("adb timed out")
+            app.bridge = SimpleNamespace(authorized=Mock(side_effect=[failed, True, failed, failed]),
+                                         forward_present=lambda: True,
+                                         remove_own_forward=Mock())
+            app.online = True
+            app.session_pc = object()
+            app._start_worker(None)
+            original_stop = app.worker_stop
+            with patch.object(link, "model_server_listening", return_value=True):
+                app.tick()
+                self.assertFalse(original_stop.is_set())
+                app.tick()
+                app.tick()
+                self.assertFalse(original_stop.is_set())
+                app.tick()
+                self.assertTrue(original_stop.is_set())
+                self.assertFalse(app.online)
+                self.assertIsNone(app.session_pc)
+                app.bridge.remove_own_forward.assert_called_once()
+
+    def test_managed_lead_restart_does_not_stop_healthy_lane_workers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = app_fixture(directory, FakeAdb(), [100.0])
+            app.args.runtime = SimpleNamespace(resolve_start_failures=Mock())
+            app.bridge = SimpleNamespace(authorized=lambda: True, forward_present=lambda: True,
+                                         remove_own_forward=Mock())
+            app.online = True
+            app._start_worker(None)
+            original_stop = app.worker_stop
+            with patch.object(link, "model_server_listening", return_value=False):
+                app.tick()
+            self.assertTrue(app.online)
+            self.assertFalse(original_stop.is_set())
+            app.bridge.remove_own_forward.assert_not_called()
 
     def test_cold_preflight_is_single_flight_and_cancelled_on_detach(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -2895,6 +2934,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         pc.current = b"\x08" * proto.EPOCH_BYTES
         with self.assertRaises(RuntimeError):
             pc.hello()
+        self.assertIsNone(pc.epoch)  # the next worker step must fetch hello again
         pc.hello()  # the unhandled restart is reported again rather than swallowed
         self.assertEqual(calls, [b"\x08" * proto.EPOCH_BYTES] * 2)
 

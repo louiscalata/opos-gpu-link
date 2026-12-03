@@ -108,7 +108,9 @@ import java.util.UUID;
 import java.text.DateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.io.InputStream;
@@ -146,17 +148,30 @@ public final class MainActivity extends Activity {
     private static final AskLane<SendOutcome> SEND_LANE = new AskLane<>(
             ANSWER_NETWORK, new Handler(Looper.getMainLooper())::post);
     private record LaneAction(String retryPane, String previousId, String automaticQuestion,
-            JSONObject snapshot, String problem, boolean definiteFailure, boolean waitingForId) {}
+            JSONObject snapshot, String problem, boolean definiteFailure, boolean waitingForId,
+            long cableGeneration) {}
     private static final AskLane<LaneAction> ACTION_LANE = new AskLane<>(
             ANSWER_NETWORK, new Handler(Looper.getMainLooper())::post);
     private static volatile boolean resumed;
     /** Kept only across a layout-family recreate, so a fold does not blank the newspaper. */
-    private record RetainedPage(JSONObject snapshot, PostureContinuity continuity) {}
+    private record RetainedPage(JSONObject snapshot, PostureContinuity continuity, RetainedNotes notes,
+                                boolean offline) {}
+    private record RetainedNotes(String notebookId, String noteId, boolean pageOpen,
+                                 String title, String body, int titleStart, int titleEnd,
+                                 int bodyStart, int bodyEnd, boolean titleFocused, boolean bodyFocused,
+                                 RewriteDraft rewrite, NotebookStore.Note pendingDelete, long deleteAt,
+                                 AppliedRewrite appliedRewrite) {}
+    private record AppliedRewrite(String notebookId, String noteId, RewriteUndo undo, long expiresAt) {}
+    private record RewriteDraft(String source, String result, RewriteRequest.Mode mode,
+                                RewriteRequest.Shape shape, boolean preview, PanelRewrite work) {}
     private RetainedPage retainedPage;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final ExecutorService rewriteNetwork = Executors.newSingleThreadExecutor();
     private Future<?> rewriteFuture;
+    private PanelRewrite panelRewrite;
+    private boolean rewritePreviewReady;
+    private final Runnable checkPanelRewrite = this::finishPanelRewrite;
     private final AtomicReference<HttpURLConnection> rewriteConnection = new AtomicReference<>();
     private final AtomicBoolean rewriteCancelled = new AtomicBoolean();
     private final AiClient client = new AiClient();
@@ -166,6 +181,7 @@ public final class MainActivity extends Activity {
     private final AskLane.Listener<SendOutcome> sendListener = this::onSendOutcome;
     private final AskLane.Listener<LaneAction> actionListener = this::onLaneAction;
     private long laneActionGeneration;
+    private static final CableSnapshotState CABLE_SNAPSHOTS = new CableSnapshotState();
     private final Runnable coverResultsCheck = this::ensureCoverResultsArea;
     private final Map<String, Long> answerStarts = new HashMap<>();
     private final Map<TextView, String> pcLabelledViews = new java.util.WeakHashMap<>();
@@ -203,9 +219,10 @@ public final class MainActivity extends Activity {
             Boolean observed = intent.hasExtra(LinkWatcherService.EXTRA_CONNECTED)
                     ? intent.getBooleanExtra(LinkWatcherService.EXTRA_CONNECTED, false)
                     : LinkWatcherService.cableConnected(context);
-            if (observed == null) return;
+            if (!CABLE_SNAPSHOTS.observe(observed)) return;
             awaitingReplugSnapshot = observed;
             cableConnected = observed;
+            laneHealth.observeCable(observed, SystemClock.elapsedRealtime());
             if (!observed) {
                 lastGoodPcAtMs = 0;
                 lastPcLiveAtMs = 0;
@@ -274,6 +291,12 @@ public final class MainActivity extends Activity {
     private Object notesBackCallback;
     private final NoteUndoQueue<NotebookStore.Note> noteUndoQueue = new NoteUndoQueue<>();
     private TextView noteUndoBar;
+    private long noteDeleteAt;
+    private AppliedRewrite appliedRewrite;
+    private final Runnable hideRewriteUndo = () -> {
+        appliedRewrite = null;
+        if (noteUndoBar != null) noteUndoBar.setVisibility(View.GONE);
+    };
     private final Runnable commitNoteDelete = this::commitPendingNoteDelete;
     private FrameLayout rewritePanel;
     private View rewriteReturnFocus;
@@ -419,20 +442,10 @@ public final class MainActivity extends Activity {
     private String activeNoteId = "";
     private final NoteIdGenerator noteIds = new NoteIdGenerator();
     private final Map<String, NotebookStore.Note> noteCache = new HashMap<>();
-    private final ExecutorService notePersistence = Executors.newSingleThreadExecutor();
-    // Tags debounced note saves so a flush can cancel every pending one.
-    private final Object noteSaveToken = new Object();
-    private final NoteSaveQueue<NoteSave> noteSaveQueue = createNoteSaveQueue();
+    private final NoteSaveQueue<NotebookStore.Note> noteSaveQueue = new NoteSaveQueue<>();
+    private final Runnable noteSaveFlush = this::flushPendingNoteSave;
     private final Map<String, TextView[]> noteRowLabels = new HashMap<>();
-    private long noteSaveRevision;
 
-    private NoteSaveQueue<NoteSave> createNoteSaveQueue() {
-        return new NoteSaveQueue<>(350, (save, delay) -> handler.postDelayed(() -> {
-            if (activeNoteId == null || activeNoteId.isEmpty()) return;
-            NotebookStore.Note note = noteCache.get(activeNoteId);
-            if (note != null) persistNote(new NoteSave(note, noteSaveRevision, false));
-        }, noteSaveToken, delay));
-    }
     private boolean legacyMigrationComplete;
     private LinearLayout modelRows;
     private LinearLayout historyRows;
@@ -544,9 +557,11 @@ public final class MainActivity extends Activity {
         final long markerOwner;
         final JSONObject updated, refreshed;
         final Exception failure;
+        final long cableGeneration;
 
         private SendOutcome(PendingAsk ask, long markerOwner, JSONObject updated,
-                            JSONObject refreshed, Exception failure) {
+                            JSONObject refreshed, Exception failure, long cableGeneration) {
+            this.cableGeneration = cableGeneration;
             this.ask = ask;
             this.markerOwner = markerOwner;
             this.updated = updated;
@@ -554,9 +569,9 @@ public final class MainActivity extends Activity {
             this.failure = failure;
         }
 
-        static SendOutcome post(JSONObject body, PendingAsk ask, long markerOwner) {
+        static SendOutcome post(JSONObject body, PendingAsk ask, long markerOwner, long cableGeneration) {
             try {
-                return new SendOutcome(ask, markerOwner, SEND_CLIENT.post(body), null, null);
+                return new SendOutcome(ask, markerOwner, SEND_CLIENT.post(body), null, null, cableGeneration);
             } catch (IOException | JSONException | RuntimeException failure) {
                 JSONObject refreshed = failure instanceof AiClient.NotDispatchedException
                         ? ((AiClient.NotDispatchedException) failure).refreshed : null;
@@ -567,7 +582,7 @@ public final class MainActivity extends Activity {
                         // The POST may still have reached the phone. Later polls can reconcile it.
                     }
                 }
-                return new SendOutcome(ask, markerOwner, null, refreshed, failure);
+                return new SendOutcome(ask, markerOwner, null, refreshed, failure, cableGeneration);
             }
         }
     }
@@ -782,6 +797,7 @@ public final class MainActivity extends Activity {
                     throw new IllegalStateException(invalid);
                 }
             });
+            setOffline(carried.offline());
             showSnapshot(data, continuity);
             reachable = false;
             setMainStatus(getString(R.string.checking_connection));
@@ -790,6 +806,16 @@ public final class MainActivity extends Activity {
             restoreAfterLayout(continuity.scrollAnchor);
         } else {
             showWaiting();
+        }
+        RetainedNotes carriedNotes = carried == null ? null : carried.notes();
+        if (carriedNotes != null) restoreNotes(carriedNotes);
+        else if (state != null && state.containsKey("note_draft_title")) {
+            restoreNotes(new RetainedNotes(state.getString("note_draft_notebook", ""),
+                    state.getString("note_draft_id", ""), true,
+                    state.getString("note_draft_title", ""), state.getString("note_draft_body", ""),
+                    state.getInt("note_draft_title_start", -1), state.getInt("note_draft_title_end", -1),
+                    state.getInt("note_draft_body_start", -1), state.getInt("note_draft_body_end", -1),
+                    false, false, null, null, 0, null));
         }
         foldingWindow.observe(this, feature -> {
             posture = feature.posture();
@@ -1728,6 +1754,7 @@ public final class MainActivity extends Activity {
         notesCard = box();
         notes = new LinedNotesEditText(this);
         notes.setId(R.id.notes_editor);
+        notes.setSaveEnabled(false);
         notes.setTextColor(themeColor(R.color.newspaper_ink));
         notes.setHintTextColor(themeColor(R.color.you_asked_label));
         typography.body(notes, typography.bodySp());
@@ -1852,6 +1879,7 @@ public final class MainActivity extends Activity {
                 themeColor(R.color.newspaper_ok),
                 themeColor(R.color.newspaper_error), row -> ledgerFrame(row.pane,
                         FrameStatePolicy.laneState(row.state), row.state == ScoreboardLedger.State.PAUSED));
+        frontScoreboard.setOffline(offline);
         frontScoreboard.setRetriedLane(this::retriedLane);
         frontScoreboard.setPausePrompt(this::pausePrompt);
         frontScoreboard.setReducedMotion(reduceMotionEnabled);
@@ -2553,11 +2581,13 @@ public final class MainActivity extends Activity {
 
     private void renderNotebookList() {
         if (notebookStore == null || notebookList == null) return;
+        flushPendingNoteSave();
         if (!emptyNoteCleanupComplete) {
             notebookStore.deleteExactEmptyNotes();
             emptyNoteCleanupComplete = true;
         }
         notebookList.removeAllViews();
+        noteRowLabels.clear();
         notebookHeaderRow.removeAllViews();
         List<NotebookStore.Notebook> books = notebookStore.notebooks();
         if (books.isEmpty()) {
@@ -2582,7 +2612,8 @@ public final class MainActivity extends Activity {
             notebookPickerButton.setEllipsize(TextUtils.TruncateAt.END);
             notebookPickerButton.setOnClickListener(view -> chooseNotebook());
             notebookHeaderRow.addView(notebookPickerButton, touchParams());
-            List<NotebookStore.Note> rows = notebookStore.notes(activeNotebookId);
+            List<NotebookStore.Note> rows = NotesListRows.visible(
+                    notebookStore.notes(activeNotebookId), noteUndoQueue.value());
             noteCache.clear();
             for (NotebookStore.Note note : rows) noteCache.put(note.id, note);
             if (activeNoteId.isEmpty() && !rows.isEmpty()) {
@@ -2593,10 +2624,8 @@ public final class MainActivity extends Activity {
                     : timelineLabel(rows);
             notebookTimeline.setText(notebookTimelineFullLabel);
             noteRows.clear();
-            List<NotebookStore.Note> visibleRows = NotesListRows.visible(rows,
-                    noteUndoQueue.value());
-            for (int index = 0; index < visibleRows.size(); index++) {
-                NotebookStore.Note note = visibleRows.get(index);
+            for (int index = 0; index < rows.size(); index++) {
+                NotebookStore.Note note = rows.get(index);
                 LinearLayout row = new LinearLayout(this);
                 row.setId(index == 0 ? R.id.notes_note_first : View.generateViewId());
                 row.setOrientation(LinearLayout.VERTICAL);
@@ -2828,6 +2857,7 @@ public final class MainActivity extends Activity {
 
     private void renderRewritePanel(boolean previewReady) {
         if (notesPageRoot == null) return;
+        rewritePreviewReady = previewReady;
         if (rewritePanel != null) notesPageRoot.removeView(rewritePanel);
         rewritePanel = new FrameLayout(this);
         rewritePanel.setBackground(panelDrawable(palette.stroke()));
@@ -2876,13 +2906,28 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(false);
         scroll.addView(content);
         rewritePanel.addView(scroll, new FrameLayout.LayoutParams(-1, -2));
+        FrameLayout root = notesPageRoot;
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1,
-                Math.min(dp(560), Math.max(dp(240), notesPageRoot.getHeight() * 3 / 4)), Gravity.BOTTOM);
+                Math.min(root.getHeight(), Math.min(dp(560),
+                        Math.max(dp(240), root.getHeight() * 3 / 4))), Gravity.BOTTOM);
         rewritePanel.setBackground(panelDrawable(palette.stroke()));
         rewritePanel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         rewritePanel.setFocusable(true);
         rewritePanel.setAccessibilityPaneTitle(getString(R.string.rewrite_title));
-        notesPageRoot.addView(rewritePanel, params);
+        root.addView(rewritePanel, params);
+        if (root.getWidth() == 0 || root.getHeight() == 0) {
+            View rendered = rewritePanel;
+            root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                        int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    if (right <= left || bottom <= top) return;
+                    root.removeOnLayoutChangeListener(this);
+                    if (rewritePanel != rendered || notesPageRoot != root) return;
+                    renderRewritePanel(rewritePreviewReady);
+                    if (panelRewrite != null) showRunningRewrite();
+                }
+            });
+        }
         rewritePanel.bringToFront();
         View notesCard = this.notesCard;
         if (notesCard != null) notesCard.setImportantForAccessibility(
@@ -2921,51 +2966,83 @@ public final class MainActivity extends Activity {
     }
 
     private void runRewritePreset(RewriteRequest.Mode mode, RewriteRequest.Shape shape) {
-        if (rewriteFuture != null && !rewriteFuture.isDone()) return;
+        if (panelRewrite != null || (rewriteFuture != null && !rewriteFuture.isDone())) return;
         rewriteMode = mode;
         rewriteShape = shape;
+        rewriteResult = "";
         renderRewritePanel(false);
-        runRewritePanel();
+        panelRewrite = new PanelRewrite(rewriteSource, mode, shape);
+        rewriteNetwork.execute(panelRewrite.result);
+        showRunningRewrite();
     }
 
-    private void runRewritePanel() {
-        if (rewriteFuture != null && !rewriteFuture.isDone()) return;
-        rewriteCancelled.set(false);
-        FrameLayout runningPanel = rewritePanel;
+    private void showRunningRewrite() {
         rewriteProgressLine.setText(R.string.rewrite_running_detail);
-        LinearLayout actions = (LinearLayout) ((LinearLayout) ((ScrollView) rewritePanel.getChildAt(0))
-                .getChildAt(0)).getChildAt(((LinearLayout) ((ScrollView) rewritePanel.getChildAt(0))
-                        .getChildAt(0)).getChildCount() - 1);
+        LinearLayout content = (LinearLayout) ((ScrollView) rewritePanel.getChildAt(0)).getChildAt(0);
+        LinearLayout actions = (LinearLayout) content.getChildAt(content.getChildCount() - 1);
         Button cancel = outlineButton(getString(R.string.rewrite_cancel));
         cancel.setId(R.id.notes_rewrite_cancel);
-        cancel.setOnClickListener(view -> { cancelRewrite();
+        cancel.setOnClickListener(view -> {
+            cancelPanelRewrite();
             renderRewritePanel(false);
-            rewriteProgressLine.setText(R.string.rewrite_cancelled); });
+            rewriteProgressLine.setText(R.string.rewrite_cancelled);
+        });
         actions.removeAllViews();
         actions.addView(cancel, weightedTouchParams());
-        rewriteFuture = rewriteNetwork.submit(() -> {
-            long started = SystemClock.elapsedRealtime();
-            try {
-                String result = RewriteModel.rewrite(rewriteSource, rewriteMode, rewriteShape, request -> {
+        finishPanelRewrite();
+    }
+
+    private void finishPanelRewrite() {
+        handler.removeCallbacks(checkPanelRewrite);
+        PanelRewrite work = panelRewrite;
+        if (!visible || work == null || rewritePanel == null) return;
+        if (!work.result.isDone()) {
+            handler.postDelayed(checkPanelRewrite, 100);
+            return;
+        }
+        panelRewrite = null;
+        try {
+            rewriteResult = work.result.get();
+            renderRewritePanel(true);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            renderRewritePanel(false);
+            rewriteProgressLine.setText(R.string.rewrite_unavailable);
+        } catch (ExecutionException failure) {
+            renderRewritePanel(false);
+            rewriteProgressLine.setText(R.string.rewrite_unavailable);
+        }
+    }
+
+    private void cancelPanelRewrite() {
+        handler.removeCallbacks(checkPanelRewrite);
+        if (panelRewrite == null) return;
+        panelRewrite.cancel();
+        panelRewrite = null;
+    }
+
+    private static final class PanelRewrite {
+        final AtomicReference<HttpURLConnection> connection = new AtomicReference<>();
+        final FutureTask<String> result;
+
+        PanelRewrite(String source, RewriteRequest.Mode mode, RewriteRequest.Shape shape) {
+            result = new FutureTask<>(() -> {
+                long started = SystemClock.elapsedRealtime();
+                return RewriteModel.rewrite(source, mode, shape, request -> {
                     if (Thread.currentThread().isInterrupted()
                             || SystemClock.elapsedRealtime() - started > 180_000) {
                         throw new IOException("Rewrite timed out");
                     }
-                    return RewriteModel.parseReply(postRewriteRequest(request));
+                    return RewriteModel.parseReply(postRewriteRequest(request, connection));
                 });
-                runOnUiThread(() -> {
-                    if (isFinishing() || rewritePanel != runningPanel || rewriteCancelled.get()) return;
-                    rewriteResult = result;
-                    renderRewritePanel(true);
-                });
-            } catch (IOException | RuntimeException failure) {
-                runOnUiThread(() -> {
-                    if (isFinishing() || rewritePanel != runningPanel || rewriteCancelled.get()) return;
-                    renderRewritePanel(false);
-                    rewriteProgressLine.setText(R.string.rewrite_unavailable);
-                });
-            }
-        });
+            });
+        }
+
+        void cancel() {
+            result.cancel(true);
+            HttpURLConnection active = connection.getAndSet(null);
+            if (active != null) active.disconnect();
+        }
     }
 
     private void applyRewriteResult() {
@@ -2980,24 +3057,34 @@ public final class MainActivity extends Activity {
         notes.setSelection(notes.length());
         if (!notesPageEditor) saveActiveNote(rewriteResult, true);
         closeRewritePanel();
-        if (noteUndoBar != null) {
-            noteUndoBar.setText(getString(R.string.rewrite_applied_undo));
-            noteUndoBar.setContentDescription(getString(R.string.rewrite_undo_description));
-            noteUndoBar.setVisibility(View.VISIBLE);
-            String rewrittenNoteId = activeNoteId;
-            noteUndoBar.setOnClickListener(view -> {
-                if (!rewrittenNoteId.equals(activeNoteId)) return;
-                notes.setText(undo.restore());
-                notes.setSelection(notes.length());
-                if (!notesPageEditor) saveActiveNote(prior, true);
-                noteUndoBar.setVisibility(View.GONE);
-            });
-            handler.postDelayed(() -> { if (noteUndoBar != null) noteUndoBar.setVisibility(View.GONE); },
-                    NoteUndoQueue.WINDOW_MS);
-        }
+        bindRewriteUndo(new AppliedRewrite(activeNotebookId, activeNoteId, undo,
+                SystemClock.elapsedRealtime() + NoteUndoQueue.WINDOW_MS));
+    }
+
+    private void bindRewriteUndo(AppliedRewrite applied) {
+        if (applied == null || noteUndoBar == null || noteUndoQueue.pending()) return;
+        long remaining = applied.expiresAt() - SystemClock.elapsedRealtime();
+        if (remaining <= 0) return;
+        appliedRewrite = applied;
+        noteUndoBar.setText(getString(R.string.rewrite_applied_undo));
+        noteUndoBar.setContentDescription(getString(R.string.rewrite_undo_description));
+        noteUndoBar.setVisibility(View.VISIBLE);
+        noteUndoBar.setOnClickListener(view -> {
+            if (appliedRewrite != applied || !applied.notebookId().equals(activeNotebookId)
+                    || !applied.noteId().equals(activeNoteId)) return;
+            String prior = applied.undo().restore();
+            notes.setText(prior);
+            notes.setSelection(notes.length());
+            if (!notesPageEditor) saveActiveNote(prior, true);
+            handler.removeCallbacks(hideRewriteUndo);
+            hideRewriteUndo.run();
+        });
+        handler.removeCallbacks(hideRewriteUndo);
+        handler.postDelayed(hideRewriteUndo, remaining);
     }
 
     private void closeRewritePanel() {
+        cancelPanelRewrite();
         if (rewriteFuture != null && !rewriteFuture.isDone()) cancelRewrite();
         if (rewritePanel != null && rewritePanel.getParent() instanceof ViewGroup) {
             ((ViewGroup) rewritePanel.getParent()).removeView(rewritePanel);
@@ -3050,7 +3137,7 @@ public final class MainActivity extends Activity {
                             || SystemClock.elapsedRealtime() - started > 180_000) {
                         throw new IOException("Rewrite timed out");
                     }
-                    String reply = postRewriteRequest(request);
+                    String reply = postRewriteRequest(request, rewriteConnection);
                     return RewriteModel.parseReply(reply);
                 });
                 runOnUiThread(() -> {
@@ -3077,10 +3164,12 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private String postRewriteRequest(String body) throws IOException {
+    private static String postRewriteRequest(String body,
+            AtomicReference<HttpURLConnection> rewriteConnection) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(RewriteModel.ENDPOINT).openConnection();
         rewriteConnection.set(connection);
         try {
+            if (Thread.currentThread().isInterrupted()) throw new IOException("Rewrite cancelled");
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(3000);
             connection.setReadTimeout(60_000);
@@ -3277,15 +3366,8 @@ public final class MainActivity extends Activity {
         EditText title = new EditText(this);
         title.setSingleLine(true);
         title.setText(active.title);
-        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_rename_notebook)
-                .setView(title).setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.notes_save, (dialog, which) -> {
-                    String clean = title.getText().toString().trim();
-                    if (clean.isEmpty()) return;
-                    notebookStore.upsert(new NotebookStore.Notebook(active.id,
-                            active.createdAtMs, clean));
-                    renderNotebookList();
-                }));
+        showNotebookTitleDialog(title, active.id, active.createdAtMs,
+                R.string.notes_rename_notebook, R.string.notes_save, () -> {});
     }
 
     private void confirmDeleteNotebook() {
@@ -3296,6 +3378,8 @@ public final class MainActivity extends Activity {
                 .setMessage(getString(R.string.notes_delete_notebook_confirmation, count))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.notes_delete_action, (dialog, which) -> {
+                    handler.removeCallbacks(noteSaveFlush);
+                    noteSaveQueue.take();
                     notebookStore.deleteNotebook(activeNotebookId);
                     activeNoteId = "";
                     List<NotebookStore.Notebook> remaining = notebookStore.notebooks();
@@ -3320,19 +3404,41 @@ public final class MainActivity extends Activity {
         EditText title = new EditText(this);
         title.setSingleLine(true);
         title.setHint(R.string.notes_notebook_name_hint);
-        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_new_notebook)
-                .setView(title).setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.notes_create, (dialog, which) -> {
-                    String clean = title.getText().toString().trim();
-                    if (clean.isEmpty()) return;
-                    String id = Long.toString(System.currentTimeMillis());
-                    notebookStore.upsert(new NotebookStore.Notebook(id,
-                            System.currentTimeMillis(), clean));
-                    activeNotebookId = id;
+        long createdAt = System.currentTimeMillis();
+        String id = Long.toString(createdAt);
+        while (notebookStore.hasNotebookId(id)) id = Long.toString(++createdAt);
+        String notebookId = id;
+        showNotebookTitleDialog(title, notebookId, createdAt,
+                R.string.notes_new_notebook, R.string.notes_create, () -> {
+                    flushActiveNote();
+                    activeNotebookId = notebookId;
                     activeNoteId = "";
-                    notes.setText("");
-                    renderNotebookList();
-                }));
+                    setNoteTextFromStore("");
+                });
+    }
+
+    private void showNotebookTitleDialog(EditText title, String id, long createdAt,
+                                         int heading, int action, Runnable onSaved) {
+        AlertDialog dialog = showAlert(new AlertDialog.Builder(this).setTitle(heading)
+                .setView(title).setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(action, null));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String clean = title.getText().toString().trim();
+            int message = switch (notebookStore.validateNotebookTitle(id, clean)) {
+                case EMPTY -> R.string.notes_notebook_name_required;
+                case TOO_LONG -> R.string.notes_notebook_name_too_long;
+                case FULL -> R.string.notes_notebook_limit;
+                case VALID -> 0;
+            };
+            if (message != 0) {
+                title.setError(getString(message));
+                return;
+            }
+            notebookStore.upsert(new NotebookStore.Notebook(id, createdAt, clean));
+            onSaved.run();
+            renderNotebookList();
+            dialog.dismiss();
+        });
     }
 
     private void createNote() {
@@ -3472,22 +3578,21 @@ public final class MainActivity extends Activity {
         saveActiveNote(text, true);
     }
 
-    private void saveActiveNote(String text, boolean rebuild) {
+    private void saveActiveNote(String text, boolean immediate) {
         if (notebookStore == null || activeNoteId == null || activeNoteId.isEmpty()) return;
         if (!NotesPageState.persist(text)) return;
         String noteId = activeNoteId;
         String notebookId = activeNotebookId;
         try {
             NotebookStore.Note prior = noteCache.get(noteId);
+            if (!NotesPageState.canRestoreInline(notebookId, prior)) return;
             NotebookStore.Note updated = new NotebookStore.Note(noteId, notebookId,
-                    prior == null ? System.currentTimeMillis() : prior.createdAtMs,
-                    prior == null ? "" : prior.title, text,
-                    prior == null ? java.util.Collections.emptyList() : prior.tags,
-                    prior == null ? java.util.Collections.emptyList() : prior.linkIds);
+                    prior.createdAtMs, prior.title, text, prior.tags, prior.linkIds);
             noteCache.put(updated.id, updated);
-            noteSaveQueue.enqueue(new NoteSave(updated, ++noteSaveRevision, rebuild));
+            noteSaveQueue.enqueue(updated);
             handler.removeCallbacks(noteSaveFlush);
-            handler.postDelayed(noteSaveFlush, 350);
+            if (immediate) flushPendingNoteSave();
+            else handler.postDelayed(noteSaveFlush, 350);
             updateNoteRow(updated);
         } catch (IllegalArgumentException tooLarge) {
             if (error != null) error.setText(R.string.notes_note_too_long);
@@ -3504,46 +3609,21 @@ public final class MainActivity extends Activity {
                 Math.max(1, notebookList.indexOfChild(row) + 1), noteRowLabel(note)));
     }
 
-    private void persistNote(NoteSave save) {
-        if (save.revision != noteSaveRevision) return;
-        // onDestroy flushes the latest note before shutting the executor down; later saves are stale.
-        if (notePersistence.isShutdown()) return;
-        notePersistence.execute(() -> {
-            try {
-                notebookStore.upsert(save.note);
-                handler.post(() -> {
-                    if (save.revision != noteSaveRevision) return;
-                    if (save.rebuild) renderNotebookList();
-                });
-            } catch (IllegalArgumentException failure) {
-                handler.post(() -> { if (error != null) error.setText(R.string.notes_note_too_long); });
-            }
-        });
+    private void flushPendingNoteSave() {
+        handler.removeCallbacks(noteSaveFlush);
+        NotebookStore.Note note = noteSaveQueue.take();
+        if (note == null) return;
+        try {
+            // The preference store applies the index and record together; disk I/O is async.
+            notebookStore.upsert(note);
+        } catch (IllegalArgumentException failure) {
+            if (error != null) error.setText(R.string.notes_note_too_long);
+        }
     }
 
     private void flushActiveNote() {
-        if (notesPageEditor || activeNoteId == null || activeNoteId.isEmpty() || notes == null) return;
-        saveActiveNote(notes.getText().toString(), true);
-        handler.removeCallbacks(noteSaveFlush);
-        handler.removeCallbacksAndMessages(noteSaveToken);
-        persistNote(new NoteSave(noteCache.get(activeNoteId), noteSaveRevision, true));
-    }
-
-    private final Runnable noteSaveFlush = () -> {
-        if (activeNoteId == null || activeNoteId.isEmpty()) return;
-        NotebookStore.Note note = noteCache.get(activeNoteId);
-        if (note != null) persistNote(new NoteSave(note, noteSaveRevision, false));
-    };
-
-    private static final class NoteSave {
-        final NotebookStore.Note note;
-        final long revision;
-        final boolean rebuild;
-        NoteSave(NotebookStore.Note note, long revision, boolean rebuild) {
-            this.note = note;
-            this.revision = revision;
-            this.rebuild = rebuild;
-        }
+        if (!notesPageEditor && notes != null) saveActiveNote(notes.getText().toString(), true);
+        flushPendingNoteSave();
     }
 
     private void putWrapCard(LinearLayout parent, View card, int minimumHeightDp,
@@ -3905,6 +3985,7 @@ public final class MainActivity extends Activity {
                 getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = true;
+        if (panelRewrite != null) finishPanelRewrite();
         IntentFilter filter = new IntentFilter(LinkWatcherService.ACTION_CABLE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(cableReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -3912,6 +3993,7 @@ public final class MainActivity extends Activity {
             registerReceiver(cableReceiver, filter, LinkWatcherService.CABLE_PERMISSION, null);
         }
         cableConnected = LinkWatcherService.cableConnected(this);
+        CABLE_SNAPSHOTS.observe(cableConnected);
         Intent battery = Build.VERSION.SDK_INT >= 33
                 ? registerReceiver(batteryReceiver,
                         new IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
@@ -3984,6 +4066,8 @@ public final class MainActivity extends Activity {
         stopWorkingAnimation();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = false;
+        handler.removeCallbacks(checkPanelRewrite);
+        CABLE_SNAPSHOTS.invalidate();
         revealSubmittedQuestion = false;
         unregisterReceiver(cableReceiver);
         unregisterReceiver(batteryReceiver);
@@ -3998,7 +4082,7 @@ public final class MainActivity extends Activity {
         updateNoSelectionCard();
         stopWaitingForId = false;
         reachable = false;
-        offline = false;
+        setOffline(false);
         awaitingReplugSnapshot = false;
         pausedAfterFreshSnapshot = false;
         lastGoodPcAtMs = 0;
@@ -4027,12 +4111,81 @@ public final class MainActivity extends Activity {
                 ? focusEditor.getText() : prompt.getText();
         return new RetainedPage(data, new PostureContinuity(
                 data == null ? "" : latestQuestion, answerField(data, panes, "state"),
-                answerField(data, panes, "text"), selected, draft.toString(), anchor));
+                answerField(data, panes, "text"), selected, draft.toString(), anchor), null, offline);
     }
 
     @Override
     public Object onRetainNonConfigurationInstance() {
-        return retainedPage == null ? captureRetainedPage() : retainedPage;
+        RetainedPage page = retainedPage == null ? captureRetainedPage() : retainedPage;
+        RetainedNotes notesState = captureNotes();
+        handler.removeCallbacks(checkPanelRewrite);
+        panelRewrite = null;
+        return new RetainedPage(page.snapshot(), page.continuity(), notesState, page.offline());
+    }
+
+    private RetainedNotes captureNotes() {
+        EditText title = notesPageEditor ? noteTitleInput : null;
+        RewriteDraft rewrite = rewritePanel == null ? null : new RewriteDraft(
+                rewritePanelSource, rewriteResult, rewriteMode, rewriteShape,
+                rewritePreviewReady, panelRewrite);
+        return new RetainedNotes(activeNotebookId, activeNoteId, notesPageRoot != null,
+                title == null ? null : title.getText().toString(), notes.getText().toString(),
+                title == null ? -1 : title.getSelectionStart(), title == null ? -1 : title.getSelectionEnd(),
+                notes.getSelectionStart(), notes.getSelectionEnd(),
+                title != null && title.hasFocus(), notes.hasFocus(), rewrite,
+                noteUndoQueue.value(), noteDeleteAt, appliedRewrite);
+    }
+
+    private void restoreNotes(RetainedNotes saved) {
+        activeNotebookId = saved.notebookId();
+        activeNoteId = "";
+        setNoteTextFromStore("");
+        if (saved.pendingDelete() != null) {
+            noteUndoQueue.enqueue(saved.pendingDelete());
+            noteDeleteAt = saved.deleteAt();
+            long remaining = noteDeleteAt - SystemClock.elapsedRealtime();
+            if (remaining > 0) handler.postDelayed(commitNoteDelete, remaining);
+            else commitPendingNoteDelete();
+        }
+        renderNotebookList();
+        boolean sameNotebook = saved.notebookId().equals(activeNotebookId);
+        if (saved.pageOpen()) openNotesPage();
+        if (sameNotebook && saved.title() != null && notesPageRoot != null) {
+            activeNoteId = saved.noteId();
+            showNoteEditor(saved.title(), saved.body(), "");
+            if (saved.titleFocused()) noteTitleInput.requestFocus();
+            restoreNoteSelection(noteTitleInput, saved.titleStart(), saved.titleEnd());
+        } else if (sameNotebook && NotesPageState.canRestoreInline(
+                activeNotebookId, noteCache.get(saved.noteId()))) {
+            activeNoteId = saved.noteId();
+            setNoteTextFromStore(saved.body());
+        }
+        boolean restoredTarget = sameNotebook && activeNoteId.equals(saved.noteId())
+                && (saved.title() == null || notesPageEditor);
+        if (restoredTarget) {
+            if (saved.bodyFocused()) notes.requestFocus();
+            restoreNoteSelection(notes, saved.bodyStart(), saved.bodyEnd());
+        }
+        if (restoredTarget) bindRewriteUndo(saved.appliedRewrite());
+        RewriteDraft rewrite = saved.rewrite();
+        if (rewrite != null && restoredTarget && notesPageRoot != null
+                && rewrite.source().contentEquals(notes.getText())) {
+            showRewriteChoices();
+            rewriteMode = rewrite.mode();
+            rewriteShape = rewrite.shape();
+            rewriteResult = rewrite.result();
+            panelRewrite = rewrite.work();
+            renderRewritePanel(rewrite.preview());
+            if (panelRewrite != null) showRunningRewrite();
+        } else if (rewrite != null && rewrite.work() != null) {
+            rewrite.work().cancel();
+        }
+    }
+
+    private static void restoreNoteSelection(EditText editor, int start, int end) {
+        if (start >= 0 && end >= 0) {
+            editor.setSelection(Math.min(start, editor.length()), Math.min(end, editor.length()));
+        }
     }
 
     @Override
@@ -4047,6 +4200,16 @@ public final class MainActivity extends Activity {
         state.putLong("draft_send_token", draftSendToken);
         state.putBoolean("compose_focus", composeFocus.editing());
         state.putString("not_sent", sendState.notSentDraft());
+        if (notesPageEditor && noteTitleInput != null) {
+            state.putString("note_draft_notebook", activeNotebookId);
+            state.putString("note_draft_id", activeNoteId);
+            state.putString("note_draft_title", noteTitleInput.getText().toString());
+            state.putString("note_draft_body", notes.getText().toString());
+            state.putInt("note_draft_title_start", noteTitleInput.getSelectionStart());
+            state.putInt("note_draft_title_end", noteTitleInput.getSelectionEnd());
+            state.putInt("note_draft_body_start", notes.getSelectionStart());
+            state.putInt("note_draft_body_end", notes.getSelectionEnd());
+        }
         super.onSaveInstanceState(state);
     }
 
@@ -4063,7 +4226,9 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         foldingWindow.close();
         flushActiveNote();
-        notePersistence.shutdown();
+        handler.removeCallbacks(commitNoteDelete);
+        handler.removeCallbacks(hideRewriteUndo);
+        if (!recreating && !isChangingConfigurations() && noteUndoQueue.pending()) commitPendingNoteDelete();
         for (ValueAnimator animator : laneStrokeAnimations.values()) animator.cancel();
         laneStrokeAnimations.clear();
         if (focusMotion != null) focusMotion.cancel();
@@ -4072,7 +4237,8 @@ public final class MainActivity extends Activity {
         if (quitting) network.shutdown();
         else network.shutdownNow();
         cancelRewrite();
-        rewriteNetwork.shutdownNow();
+        cancelPanelRewrite();
+        rewriteNetwork.shutdown();
         if (menuPopup != null) menuPopup.dismiss();
         if (quitProgressDialog != null) quitProgressDialog.dismiss();
         if (modelSelectionDialog != null) modelSelectionDialog.dismiss();
@@ -4103,13 +4269,14 @@ public final class MainActivity extends Activity {
         if (!visible || polling || isBusy() || quitting) return;
         polling = true;
         long generation = laneActionGeneration;
+        long cableGeneration = CABLE_SNAPSHOTS.generation();
         network.execute(() -> {
             try {
                 JSONObject fresh = client.getSnapshot();
                 handler.post(() -> {
                     polling = false;
                     if (!visible || isBusy() || quitting) return;
-                    if (generation != laneActionGeneration) {
+                    if (generation != laneActionGeneration || !CABLE_SNAPSHOTS.accepts(cableGeneration)) {
                         schedule(0);
                         return;
                     }
@@ -4121,7 +4288,7 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     polling = false;
                     if (!visible || isBusy() || quitting) return;
-                    if (generation != laneActionGeneration) {
+                    if (generation != laneActionGeneration || !CABLE_SNAPSHOTS.accepts(cableGeneration)) {
                         schedule(0);
                         return;
                     }
@@ -4291,8 +4458,13 @@ public final class MainActivity extends Activity {
                 SystemClock.elapsedRealtime());
     }
 
+    private void setOffline(boolean value) {
+        offline = value;
+        if (frontScoreboard != null) frontScoreboard.setOffline(value);
+    }
+
     private void showWaiting() {
-        offline = false;
+        setOffline(false);
         setMainStatus(getString(R.string.connecting));
         for (PaneViews pane : paneViews.values()) {
             setLaneState(pane.state, pane.card, getString(R.string.checking));
@@ -4309,7 +4481,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showOffline(Exception failure) {
-        offline = true;
+        setOffline(true);
         updateNoSelectionCard();
         stopWaitingForId = false;
         boolean pcPaused = Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork();
@@ -4354,8 +4526,10 @@ public final class MainActivity extends Activity {
     }
 
     private void showSnapshot(JSONObject data, PostureContinuity continuity) {
-        offline = false;
-        awaitingReplugSnapshot = false;
+        if (continuity == null) {
+            setOffline(false);
+            awaitingReplugSnapshot = false;
+        }
         if (pendingAsk == null && !SEND_LANE.busy()) askRecovery.syncUnknownMarker(
                 getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         if (data.optBoolean("locked")) {
@@ -7140,9 +7314,11 @@ public final class MainActivity extends Activity {
             String pane = entry.getKey();
             PaneViews article = paneViews.get(pane);
             Button button = entry.getValue();
+            JSONObject answer = answerOf(snapshot, pane);
+            boolean stopped = answer != null && "cancelled".equals(answer.optString("state"));
             if (article != null && LedgerRetryPolicy.show(panel, coverMode,
                     article.card.getVisibility() == View.VISIBLE, displayableFoldAnswer(pane),
-                    button.getVisibility() == View.VISIBLE)) {
+                    button.getVisibility() == View.VISIBLE, stopped)) {
                 retries.put(pane, new ScoreboardView.RowRetry(button.getText().toString(),
                         button.isEnabled()));
             }
@@ -7192,20 +7368,36 @@ public final class MainActivity extends Activity {
             throw new AssertionError(impossible);
         }
         stopWaitingForId = false;
+        if (latestRequestedPanes.isEmpty()) {
+            String requestId = answer.optString("request_id", "");
+            double asked = answer.optDouble("asked", latestAskedSeconds);
+            for (String sibling : paneNames(snapshot)) {
+                JSONObject displayed = answerOf(snapshot, sibling);
+                if (displayed == null || (!sibling.equals(pane) && !AskRecoveryPolicy.retrySibling(
+                        requestId, question, asked, displayed.optString("request_id", ""),
+                        displayed.optString("question"), displayed.optDouble("asked", 0)))) continue;
+                String id = displayed.optString("id");
+                if (!id.isEmpty()) {
+                    latestRequestedPanes.add(sibling);
+                    latestRequestIds.put(sibling, id);
+                }
+            }
+        }
         laneRetryRebind.put(pane, question);
         retriedPreviousIds.put(pane, oldId);
         saveLatestRequest();
         String actionFailed = getString(R.string.action_failed);
         String automaticQuestion = automatic ? question : null;
         laneActionGeneration++;
+        long cableGeneration = CABLE_SNAPSHOTS.generation();
         ACTION_LANE.submit(() -> {
             try {
                 return new LaneAction(pane, oldId, automaticQuestion, SEND_CLIENT.post(body),
-                        null, false, false);
+                        null, false, false, cableGeneration);
             } catch (IOException | JSONException failure) {
                 boolean definite = failure instanceof AiClient.ApiException api && api.status < 500;
                 return new LaneAction(pane, oldId, automaticQuestion, null,
-                        definite ? failure.getMessage() : actionFailed, definite, false);
+                        definite ? failure.getMessage() : actionFailed, definite, false, cableGeneration);
             }
         });
         handler.removeCallbacks(poll);
@@ -7221,13 +7413,15 @@ public final class MainActivity extends Activity {
         String actionFailed = getString(R.string.action_failed);
         String stopFailed = getString(R.string.stop_failed);
         laneActionGeneration++;
-        ACTION_LANE.submit(() -> stopOnService(seenIds, seenStates, actionFailed, stopFailed));
+        long cableGeneration = CABLE_SNAPSHOTS.generation();
+        ACTION_LANE.submit(() -> stopOnService(seenIds, seenStates, actionFailed, stopFailed,
+                cableGeneration));
         handler.removeCallbacks(poll);
         updateButtons();
     }
 
     private static LaneAction stopOnService(List<String> ids, Map<String, String> states,
-            String actionFailed, String stopFailed) {
+            String actionFailed, String stopFailed, long cableGeneration) {
         JSONObject updated = null;
         String problem = null;
         if (ids.isEmpty()) {
@@ -7258,7 +7452,7 @@ public final class MainActivity extends Activity {
         }
         boolean noIdYet = problem == null && usableAnswerSnapshot(updated)
                 && StopPolicy.hasOpenWithoutId(openAnswerIdsByPane(updated));
-        return new LaneAction(null, null, null, updated, problem, false, noIdYet);
+        return new LaneAction(null, null, null, updated, problem, false, noIdYet, cableGeneration);
     }
 
     private void onLaneAction(long token, LaneAction outcome, Throwable failure) {
@@ -7281,11 +7475,14 @@ public final class MainActivity extends Activity {
             saveLatestRequest();
         }
         if (quitting) return;
+        boolean fresh = CABLE_SNAPSHOTS.accepts(outcome.cableGeneration());
         stopWaitingForId = outcome.waitingForId();
         if (outcome.snapshot() != null) {
             if (retrying) laneHealth.markRetried(pane);
-            reachable = true;
-            showSnapshot(outcome.snapshot());
+            if (fresh) {
+                reachable = true;
+                showSnapshot(outcome.snapshot());
+            }
         } else if (!retrying) {
             setMainStatus(getString(R.string.checking_connection));
         }
@@ -7295,8 +7492,9 @@ public final class MainActivity extends Activity {
             if (retrying) renderStatus();
         }
         updateButtons();
-        schedule(outcome.problem() != null ? (outcome.automaticQuestion() != null ? 5000 : 2000)
-                : outcome.waitingForId() ? 500 : 0);
+        long delay = outcome.problem() != null ? (outcome.automaticQuestion() != null ? 5000 : 2000)
+                : outcome.waitingForId() ? 500 : 0;
+        schedule(fresh ? delay : 0);
     }
 
     private void confirmQuit() {
@@ -7769,9 +7967,10 @@ public final class MainActivity extends Activity {
         if (sentQuestion != null) setMainStatus(getString(needsReconcile
                 ? R.string.answer_ack_uncertain : R.string.thinking));
         updateButtons();
+        long cableGeneration = CABLE_SNAPSHOTS.generation();
         if (sentQuestion != null && !needsReconcile) {
             long markerOwner = attemptOwner;
-            draftSendToken = SEND_LANE.submit(() -> SendOutcome.post(body, submitted, markerOwner));
+            draftSendToken = SEND_LANE.submit(() -> SendOutcome.post(body, submitted, markerOwner, cableGeneration));
             retainedUncertainAsk = submitted;
             retainedUncertainToken = draftSendToken;
             retainedUncertainOwner = markerOwner;
@@ -7785,8 +7984,10 @@ public final class MainActivity extends Activity {
                     handler.post(() -> {
                         acting = false;
                         if (!visible || quitting) return;
-                        reachable = true;
-                        showSnapshot(checked);
+                        if (CABLE_SNAPSHOTS.accepts(cableGeneration)) {
+                            reachable = true;
+                            showSnapshot(checked);
+                        }
                         if (askRecovery.unresolved()) {
                             error.setText(R.string.answer_ack_uncertain);
                         }
@@ -7812,8 +8013,10 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     acting = false;
                     if (!visible || quitting) return;
-                    reachable = true;
-                    showSnapshot(updated);
+                    if (CABLE_SNAPSHOTS.accepts(cableGeneration)) {
+                        reachable = true;
+                        showSnapshot(updated);
+                    }
                     schedule(0);
                 });
             } catch (IOException | JSONException failure) {
@@ -7894,6 +8097,7 @@ public final class MainActivity extends Activity {
             return;
         }
         PendingAsk submitted = outcome.ask;
+        boolean fresh = CABLE_SNAPSHOTS.accepts(outcome.cableGeneration);
         if (outcome.failure == null && (!usableAnswerSnapshot(outcome.updated)
                 || !confirmsIdentity(outcome.updated, submitted))) {
             pendingAsk = submitted;
@@ -7904,6 +8108,10 @@ public final class MainActivity extends Activity {
             askRecovery.markUncertain(submitted.attempt);
             SEND_LANE.consume(token);
             if (!visible || quitting) return;
+            if (!fresh) {
+                schedule(0);
+                return;
+            }
             if (outcome.updated != null && (outcome.updated.optBoolean("locked")
                     || usableAnswerSnapshot(outcome.updated))) {
                 showSnapshot(outcome.updated);
@@ -7933,8 +8141,10 @@ public final class MainActivity extends Activity {
                     .remove(PREF_ASK_BASELINE).remove(PREF_UNRESOLVED_ASK_AT).apply();
             SEND_LANE.consume(token);
             if (!visible || quitting) return;
-            reachable = true;
-            showSnapshot(outcome.updated);
+            if (fresh) {
+                reachable = true;
+                showSnapshot(outcome.updated);
+            }
             schedule(0);
             return;
         }
@@ -7954,13 +8164,17 @@ public final class MainActivity extends Activity {
                     if (submitted.draftRevision == draftRevision) {
                         sendState.rememberNotSent(prompt.getText().toString());
                     }
-                    reachable = true;
-                    showSnapshot(outcome.refreshed);
+                    if (fresh) {
+                        reachable = true;
+                        showSnapshot(outcome.refreshed);
+                    }
                     schedule(0);
-                } else {
+                } else if (fresh) {
                     reachable = false;
                     showOffline(outcome.failure);
                     schedule(2000);
+                } else {
+                    schedule(0);
                 }
                 return;
             }
@@ -7978,10 +8192,10 @@ public final class MainActivity extends Activity {
         askRecovery.markUncertain(submitted.attempt);
         SEND_LANE.consume(token);
         if (!visible || quitting) return;
-        if (outcome.refreshed != null) {
+        if (fresh && outcome.refreshed != null) {
             reachable = true;
             showSnapshot(outcome.refreshed);
-        } else {
+        } else if (fresh) {
             reachable = false;
             showOffline(outcome.failure);
         }
@@ -8804,7 +9018,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT < 33 || focusBackCallback != null) return;
         android.window.OnBackInvokedCallback callback = () -> {
             if (notesPageRoot != null) {
-                if (notesPageEditor) leaveNoteEditor(); else closeNotesPage();
+                dismissNotesLayer();
             } else closeComposeFocus(false);
         };
         focusBackCallback = callback;
@@ -8824,7 +9038,7 @@ public final class MainActivity extends Activity {
     public void onBackPressed() {
         // API 29-32 path; API 33+ uses the OnBackInvokedCallback registered while focused.
         if (notesPageRoot != null) {
-            if (notesPageEditor) leaveNoteEditor(); else closeNotesPage();
+            dismissNotesLayer();
             return;
         }
         if (composeFocus.editing()) {
@@ -10719,11 +10933,7 @@ public final class MainActivity extends Activity {
             back.setMinHeight(dp(48));
             back.setSingleLine(true);
             back.setEllipsize(TextUtils.TruncateAt.END);
-            back.setOnClickListener(view -> {
-                if (notesPageEditor) {
-                    leaveNoteEditor();
-                } else closeNotesPage();
-            });
+            back.setOnClickListener(view -> dismissNotesLayer());
             back.setFocusable(true);
             notesPageHeader.addView(back, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -10754,12 +10964,8 @@ public final class MainActivity extends Activity {
             noteUndoBar.setContentDescription(getString(R.string.notes_undo_delete_description));
             noteUndoBar.setBackgroundColor(themeColor(R.color.newspaper_paper));
             noteUndoBar.setVisibility(View.GONE);
-            noteUndoBar.setOnClickListener(view -> {
-                handler.removeCallbacks(commitNoteDelete);
-                NotebookStore.Note note = noteUndoQueue.undo();
-                if (note != null) { notebookStore.upsert(note); renderNotebookList(); }
-                noteUndoBar.setVisibility(View.GONE);
-            });
+            configureNoteDeleteUndo();
+            if (noteUndoQueue.pending()) noteUndoBar.setVisibility(View.VISIBLE);
             noteUndoBar.setMinHeight(dp(52));
             FrameLayout.LayoutParams undoParams = new FrameLayout.LayoutParams(
                     -1, FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -10823,14 +11029,26 @@ public final class MainActivity extends Activity {
 
     private void queueNoteDelete(NotebookStore.Note note) {
         if (noteUndoQueue.pending()) commitPendingNoteDelete();
-        configureNoteDeleteUndo();
+        handler.removeCallbacks(hideRewriteUndo);
+        appliedRewrite = null;
+        if (note.id.equals(activeNoteId)) flushActiveNote();
         noteUndoQueue.enqueue(note);
+        if (note.id.equals(activeNoteId)) {
+            noteCache.remove(note.id);
+            if (notesPageEditor) leaveNoteEditor();
+            else {
+                activeNoteId = "";
+                setNoteTextFromStore("");
+            }
+        }
+        configureNoteDeleteUndo();
         renderNotebookList();
         if (noteUndoBar != null) {
             noteUndoBar.setVisibility(View.VISIBLE);
             noteUndoBar.setText(getString(R.string.notes_deleted_undo));
         }
         handler.removeCallbacks(commitNoteDelete);
+        noteDeleteAt = SystemClock.elapsedRealtime() + NoteUndoQueue.WINDOW_MS;
         handler.postDelayed(commitNoteDelete, NoteUndoQueue.WINDOW_MS);
     }
 
@@ -10847,7 +11065,9 @@ public final class MainActivity extends Activity {
 
     private void commitPendingNoteDelete() {
         NotebookStore.Note note = noteUndoQueue.expire();
-        if (note != null && notebookStore != null) notebookStore.deleteNote(note.id);
+        if (note != null && notebookStore != null) {
+            notebookStore.deleteNote(note.id);
+        }
         if (noteUndoBar != null) noteUndoBar.setVisibility(View.GONE);
         renderNotebookList();
     }
@@ -10856,6 +11076,8 @@ public final class MainActivity extends Activity {
         if (notesPageRoot == null) return;
         if (notesPageEditor) leaveNoteEditor();
         closeRewritePanel();
+        handler.removeCallbacks(hideRewriteUndo);
+        appliedRewrite = null;
         saveActiveNote(notes.getText().toString());
         detach(notesCard);
         notesPageRoot.removeAllViews();
@@ -10943,14 +11165,20 @@ public final class MainActivity extends Activity {
         renderNotebookList();
     }
 
+    private void dismissNotesLayer() {
+        if (rewritePanel != null) closeRewritePanel();
+        else if (notesPageEditor) leaveNoteEditor();
+        else closeNotesPage();
+    }
+
     private void registerNotesBack() {
         if (Build.VERSION.SDK_INT < 33 || notesBackCallback != null) return;
         android.window.OnBackInvokedCallback callback = () -> {
-            if (notesPageEditor) leaveNoteEditor(); else closeNotesPage();
+            dismissNotesLayer();
         };
         notesBackCallback = callback;
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback);
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
     }
 
     private void unregisterNotesBack() {

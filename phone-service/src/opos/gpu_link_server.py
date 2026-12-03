@@ -34,7 +34,7 @@ WRITE_SECONDS = 10.0
 LINE_BYTES = 2000
 HEADER_BYTES = 8000
 HEADER_LINES = 40
-MAX_CONNECTIONS = 4
+MAX_CONNECTIONS = 12  # Four lane polls plus room for concurrent status and text requests.
 _HOST = re.compile(r"(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?")
 _FIELD = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 

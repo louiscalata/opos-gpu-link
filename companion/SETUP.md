@@ -3,7 +3,7 @@
 ## Before you connect
 
 - Use Python 3.10 or later and Android SDK Platform-Tools. The headless companion uses the Python standard library. Install Tk only if you want the optional desktop window. On macOS and Linux, the companion uses `lsof` to verify that adb owns the loopback forward. Windows uses PowerShell's TCP connection and process commands for that check.
-- For the direct launchers below, start a local model server first. Choose an available port such as 1235 or 8000 and note the model ID it reports. The [quick start](../README.md#quick-start) starts its own server instead.
+- The companion sends questions to the computer's GPU model through a compatible local model server. For the direct launchers below, start the server first. Choose an available port such as 1235 or 8000 and note the model ID it reports. The [MLX quick start](../README.md#quick-start) starts its own server on Apple silicon.
 - On the phone, enable Developer options and USB debugging. Use a data-capable USB cable, unlock the phone, and approve the computer's USB debugging prompt. Run `adb devices -l` to check for an authorized USB device. When using an explicit adb path, use that same executable for the check and for the companion. On Linux, your account needs permission to access the USB device. If access is denied, consult your distribution's Android USB or udev setup.
 - Start the launcher as your regular user. Pairing defaults to `~/.config/opos-gpu-link` on macOS/Linux and `%LOCALAPPDATA%\OPOS\GPU Link` on Windows. New POSIX pairing directories use mode 0700 and saved key files use mode 0600. If you supply an existing POSIX directory, ensure that it is yours and has mode 0700. On Windows the saved pairing is encrypted with current-user DPAPI. For a custom Windows directory, make a best-effort check in **Properties → Security** that its ACL limits access to your user, subject to system or administrator policies.
 
@@ -21,7 +21,7 @@ The launchers pass `--headless --always-allow`. Linux runs directly in the termi
 
 In `start-windows.ps1`, set `OPOS_GPU_LINK_PYTHON` to a command name or the full path to an executable or `.ps1` script. This launcher checks for Python 3.10 or newer.
 
-Use `--lm-url http://127.0.0.1:8000/v1` to choose a model server, or pass the full chat-completions route with `--server`. If neither is set, the companion uses a model server it finds only when there is exactly one on an allowed port. Otherwise it keeps the existing 1235 default. Continue to pass `--model` or set `OPOS_GPU_LINK_MODEL`.
+Use `--lm-url http://localhost:8000/v1` to choose a model server, or pass the full chat-completions route with `--server`. If neither is set, the companion uses a model server it finds only when there is exactly one on an allowed port. Otherwise it keeps the existing 1235 default. Continue to pass `--model` or set `OPOS_GPU_LINK_MODEL`.
 
 On first pairing, compare the six-digit codes and tap **Allow** on the phone. While no computer is paired, Allow needs no pairing key, so a fresh phone or a phone after Forget can pair. The launcher keeps its running trust grant across replug. Press Ctrl-C to stop the launcher and let it remove its own forward.
 
@@ -46,7 +46,7 @@ From a checkout, run `tools/demo-deploy.sh [REF [SSH_HOST [ADB_SERIAL [ADB_PATH 
 Append `--discover` to any launcher. For example:
 
 ```sh
-./run-linux.sh --discover --probe-url http://127.0.0.1:9001/v1 --json
+./run-linux.sh --discover --probe-url http://localhost:9001/v1 --json
 ```
 
 This search checks each explicit `--probe-url`, a loopback `OPENAI_BASE_URL`, and the built-in loopback ports 1235 and 8000. It sends only `GET /v1/models` with a two-second timeout per address. Each result includes the server address, a best-effort server kind and model IDs. A generic result is common when a server omits identifying details. The same report shows whether `lms`, `llama-server` and `ollama` are on `PATH` and where they were found. The programs are never run.
@@ -113,18 +113,17 @@ cmake --build build-vulkan --config Release --target llama-server
 
 The packer copies these settings from `CMakeCache.txt` into `MANIFEST.json` under `cmake`, but it does not check them. Before you use the pin, open `MANIFEST.json` and confirm each AVX option reads `OFF`.
 
-Then package it:
+Set the four path variables below for your build, SDK, source and output directories. Then package it.
 
 ```sh
 python pack_noavx_vulkan.py \
-  --build ~/src/llama.cpp/build-vulkan/bin \
-  --sdk ~/VulkanSDK/macOS \
-  --llama-src ~/src/llama.cpp \
-  --out ~/gpulink-macpro-zero-setup/artifact \
+  --build "$LLAMA_BUILD_DIR" \
+  --sdk "$VULKAN_SDK_DIR" \
+  --llama-src "$LLAMA_SOURCE_DIR" \
+  --out "$BUNDLE_OUTPUT_DIR" \
   --pins gpu_link_pins.py
 ```
 
-Replace the paths with your own.
 
 The summary it prints leaves out that file list, so do not paste it by hand; if you need to copy the pin, use `pin.json` in the `--out` folder. Then pass the archive to `build_bundle.py --noavx-vulkan`.
 

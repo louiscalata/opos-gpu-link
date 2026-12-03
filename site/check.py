@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Check the static Pages source with Python's standard library."""
+
+import gzip
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urljoin, urlsplit
+
+ROOT = Path(__file__).resolve().parent
+VOID = set("area base br col embed hr img input link meta param source track wbr".split())
+PREFIX = "/opos-gpu-link/"
+VALIDATION_BASE = "https://louiscalata.github.io" + PREFIX
+SHARE_IMAGE = VALIDATION_BASE + "assets/gpu-link-share.png"
+EMBEDDED_RESOURCES = {"embed", "iframe", "object", "source", "video", "audio", "style"}
+errors = []
+
+
+def fail(location, message):
+    errors.append(f"{location}: {message}")
+
+
+class Page(HTMLParser):
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        self.stack = []
+        self.ids = set()
+        self.links = []
+        self.design_nav = set()
+        self.nav = None
+        self.share_image = None
+        self.twitter_card = None
+        self.heading = 0
+        self.h1s = 0
+
+    def start(self, tag, attrs, closed=False):
+        attrs = dict(attrs)
+        line, _ = self.getpos()
+        where = f"{self.path.name}:{line}"
+        if not closed and tag not in VOID:
+            self.stack.append((tag, where))
+        if tag == "html" and not attrs.get("lang"):
+            fail(where, "missing document language")
+        if tag in EMBEDDED_RESOURCES or "srcset" in attrs or "style" in attrs:
+            fail(where, f"unexpected resource-loading markup: <{tag}>")
+        if tag == "img":
+            self.check_alt(attrs, where)
+        if tag == "base":
+            fail(where, "unexpected base URL")
+            return
+        if tag == "script":
+            script = PREFIX + "assets/site.js" if self.path.name == "404.html" else "assets/site.js"
+            if attrs != {"src": script}:
+                fail(where, "only the shared local script is allowed")
+        if tag == "svg" and attrs.get("aria-hidden") != "true" and not (
+            attrs.get("aria-label") or attrs.get("aria-labelledby")
+        ):
+            fail(where, "SVG needs a text alternative or aria-hidden")
+        if element_id := attrs.get("id"):
+            if element_id in self.ids:
+                fail(where, f"duplicate id {element_id!r}")
+            self.ids.add(element_id)
+        self.check_design_nav(tag, attrs, where)
+        self.check_heading(tag, where)
+        self.check_link_and_meta(tag, attrs, where)
+
+    def check_link_and_meta(self, tag, attrs, where):
+        rel = attrs.get("rel")
+        if tag == "link":
+            if rel == "preload":
+                if (attrs.get("as"), attrs.get("type")) != ("font", "font/woff2") or "crossorigin" not in attrs:
+                    fail(where, "expected a cross-origin-enabled WOFF2 font preload")
+            elif rel not in {"icon", "apple-touch-icon", "stylesheet"}:
+                fail(where, f"unexpected link relation: {rel}")
+        for name in ("href", "src"):
+            if name in attrs:
+                resource = name == "src" or tag == "link"
+                self.links.append((where, attrs[name] or "", resource))
+        if tag == "meta" and attrs.get("property") == "og:image":
+            self.share_image = attrs.get("content")
+            self.links.append((where, self.share_image or "", False))
+        if tag == "meta" and attrs.get("name") == "twitter:card":
+            self.twitter_card = attrs.get("content")
+
+    def check_design_nav(self, tag, attrs, where):
+        if tag == "nav":
+            self.nav = attrs.get("aria-label")
+        if tag == "a" and self.nav in {"Primary", "Site directory"}:
+            design_path = PREFIX + "design.html" if self.path.name == "404.html" else "design.html"
+            if attrs.get("href") == design_path:
+                self.design_nav.add(self.nav)
+                current = attrs.get("aria-current") == "page"
+                if current != (self.path.name == "design.html"):
+                    fail(where, "incorrect current-page state for the Design link")
+
+    def check_alt(self, attrs, where):
+        decorative = attrs.get("role") == "presentation" or attrs.get("aria-hidden") == "true"
+        if "alt" not in attrs or (not decorative and not (attrs["alt"] or "").strip()):
+            fail(where, "image needs alt text or an explicit decorative role with empty alt")
+
+    def check_heading(self, tag, where):
+        if re.fullmatch(r"h[1-6]", tag):
+            level = int(tag[1])
+            if level > self.heading + 1:
+                fail(where, f"heading jumps from level {self.heading} to {level}")
+            self.heading = level
+            self.h1s += level == 1
+
+    def handle_starttag(self, tag, attrs):
+        self.start(tag, attrs)
+
+    def handle_startendtag(self, tag, attrs):
+        if tag not in VOID and not any(open_tag == "svg" for open_tag, _ in self.stack):
+            fail(self.path.name, f"unexpected self-closing HTML tag <{tag}>")
+        self.start(tag, attrs, closed=True)
+
+    def handle_endtag(self, tag):
+        where = f"{self.path.name}:{self.getpos()[0]}"
+        if tag == "nav":
+            self.nav = None
+        if not self.stack or self.stack[-1][0] != tag:
+            expected = f"</{self.stack[-1][0]}>" if self.stack else "no closing tag"
+            fail(where, f"found </{tag}>; expected {expected}")
+        else:
+            self.stack.pop()
+
+    def parse(self):
+        content = self.path.read_bytes()
+        self.feed(content.decode("utf-8"))
+        self.close()
+        for tag, where in self.stack:
+            fail(where, f"unclosed <{tag}>")
+        for nav in {"Primary", "Site directory"} - self.design_nav:
+            fail(self.path.name, f"missing Design link in {nav} navigation")
+        if self.share_image != SHARE_IMAGE or self.twitter_card != "summary_large_image":
+            fail(self.path.name, "expected the absolute Pages share image and large Twitter card")
+        if self.h1s != 1:
+            fail(self.path.name, "expected exactly one h1")
+        if "main" not in self.ids:
+            fail(self.path.name, "missing skip-link target")
+        if len(gzip.compress(content)) > 12_288:
+            fail(self.path.name, "exceeds the compressed HTML budget")
+
+
+def check_link(where, origin, target, resource, pages):
+    url = urlsplit(target)
+    if url.scheme or url.netloc:
+        if not resource and url.scheme == "https" and url.netloc != urlsplit(VALIDATION_BASE).netloc:
+            return
+        if resource or (url.scheme, url.netloc) != ("https", urlsplit(VALIDATION_BASE).netloc):
+            fail(where, f"invalid {'resource' if resource else 'link'} URL {target!r}")
+            return
+    resolved = urlsplit(urljoin(VALIDATION_BASE + origin, target))
+    path = unquote(resolved.path)
+    if not path.startswith(PREFIX):
+        fail(where, f"link leaves the Pages prefix: {target!r}")
+        return
+    relative = path.removeprefix(PREFIX)
+    if path.endswith("/"):
+        relative += "index.html"
+    local = (ROOT / relative).resolve()
+    if not local.is_relative_to(ROOT) or not local.is_file():
+        fail(where, f"missing target {target!r}")
+    elif resolved.fragment and (
+        local not in pages or unquote(resolved.fragment) not in pages[local].ids
+    ):
+        fail(where, f"missing fragment {target!r}")
+
+
+def luminance(color):
+    channels = [int(color[index:index + 2], 16) / 255 for index in (0, 2, 4)]
+    red, green, blue = [
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in channels
+    ]
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def check_contrast(css):
+    selectors = {
+        "light": ':root[data-theme="light"]',
+        "dark": ':root[data-theme="dark"]',
+        "system dark": ":root:not([data-theme])",
+        "print": ":root:root",
+    }
+    for theme, selector in selectors.items():
+        palette = re.search(re.escape(selector) + r"\s*\{([^}]+)\}", css)
+        if not palette:
+            fail("site.css", f"{theme}: missing color palette")
+            continue
+        colors = dict(re.findall(r"--([a-z]+):\s*#([0-9a-fA-F]{6})\s*;", palette[1]))
+        # Rules divide surrounding content. The muted border defines controls.
+        threshold = 4.5
+        for fg in ("ink", "muted", "live", "answering", "stopped", "accent"):
+            for bg in ("bg", "surface"):
+                if fg not in colors or bg not in colors:
+                    fail("site.css", f"{theme}: missing --{fg} or --{bg}")
+                    continue
+                low, high = sorted((luminance(colors[fg]), luminance(colors[bg])))
+                ratio = (high + 0.05) / (low + 0.05)
+                if ratio < threshold:
+                    fail("site.css", f"{theme}: --{fg} on --{bg} is {ratio:.2f}:1, needs {threshold}:1")
+
+
+def main():
+    pages = {path: Page(path) for path in sorted(ROOT.glob("*.html"))}
+    if ROOT / "design.html" not in pages:
+        fail("site", "missing design.html")
+    for page in pages.values():
+        page.parse()
+    for path, page in pages.items():
+        for where, target, resource in page.links:
+            check_link(where, path.name, target, resource, pages)
+
+    css = (ROOT / "assets/site.css").read_text()
+    check_contrast(css)
+    if re.search(r"@import\b", css, re.IGNORECASE):
+        fail("site.css", "CSS imports are not allowed")
+    resources = 0
+    for match in re.finditer(r"""url\(\s*["']?([^"'\s)]+)["']?\s*\)""", css):
+        target = match.group(1)
+        check_link("site.css", "assets/site.css", target, True, pages)
+        asset = ROOT / "assets" / target
+        if asset.is_file():
+            resources += asset.stat().st_size
+    shared_assets = ("site.css", "site.js", "favicon.svg", "favicon.ico", "apple-touch-icon.png")
+    resources += sum((ROOT / "assets" / name).stat().st_size for name in shared_assets)
+    if resources > 309_916:
+        fail("assets", f"shared styles, script, fonts and favicon exceed the resource budget ({resources} bytes)")
+
+    total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
+    if total >= 360_000:
+        fail("site", f"site must be under 360 KB ({total:,} bytes)")
+
+    if errors:
+        print("\n".join(errors))
+        return 1
+    print(f"Checked {len(pages)} HTML pages, links, text alternatives, headings and theme and print contrast palettes.")
+    print(f"Shared styles, script, fonts and favicon: {resources:,} bytes.")
+    print(f"Total site: {total:,} bytes.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

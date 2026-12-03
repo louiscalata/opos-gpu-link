@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Design and typography | OPOS GPU Link</title>
+  <meta name="description" content="Explore the layout, typography, colour and motion of OPOS GPU Link.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OPOS GPU Link">
+  <meta property="og:title" content="Design and typography | OPOS GPU Link">
+  <meta property="og:description" content="Explore the layout, typography, colour and motion of OPOS GPU Link.">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="OPOS GPU Link share card with Android, USB-C and Computer labels and framed answer rows.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
+  <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead wrap">
+    <p class="edition">Design edition <span aria-hidden="true">·</span> Source build</p>
+    <a class="brand" href="index.html">OPOS GPU Link</a>
+    <nav class="primary-nav" aria-label="Primary">
+        <a href="index.html">Front Page</a>
+        <a href="design.html" aria-current="page">Design</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="compatibility.html">Compatibility</a>
+        <a href="security.html">Security</a>
+        <a href="faq.html">FAQ</a>
+    </nav>
+  </header>
+  <main class="wrap" id="main" tabindex="-1">
+    <header class="intro">
+      <h1>Design and typography</h1>
+      <p class="lede">How OPOS GPU Link organizes devices, answers and the states in between.</p>
+    </header>
+
+    <section class="edition-grid paired" aria-labelledby="principles">
+      <div>
+        <h2 id="principles">Principles</h2>
+        <p>Front Page is the app’s newspaper-style edition. The masthead names the view, the lead answer gets room to read, and the ledger gives every model a place in the run.</p>
+        <p>Frames carry state. Each model keeps its own row as it queues, answers or finishes. A mark and a word identify the state inside the frame.</p>
+      </div>
+      <div>
+        <h3>Read the connection in order</h3>
+        <ol class="lanes design-band">
+          <li>Computer</li>
+          <li>USB-C</li>
+          <li>Phone</li>
+        </ol>
+        <p>The computer comes first, the cable status sits between the devices, and the phone follows. The band keeps that reading order when it stacks.</p>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="typography">
+      <h2 id="typography">Typography</h2>
+      <div class="edition-grid paired">
+        <div>
+          <h3>Type scale</h3>
+          <p>OPOS Serif, based on Adobe’s Source Serif 4, sets headlines. Inter sets interface text and JetBrains Mono aligns data. The specimens use the site’s self-hosted cuts at web sizes.</p>
+          <dl class="design-specimens">
+            <div><dt>Display · OPOS Serif · 31 px</dt><dd class="design-display">Front Page</dd></div>
+            <div><dt>Headline · OPOS Serif · 21 px</dt><dd class="design-headline">Read the full answer</dd></div>
+            <div><dt>Interface · Inter · 16 px</dt><dd class="design-interface">Save to Notes</dd></div>
+            <div><dt>Data · JetBrains Mono · 13 px</dt><dd class="design-data">0.8 s · 17 words</dd></div>
+          </dl>
+        </div>
+        <div>
+          <h3>Reader mode</h3>
+          <p>In the Android app, open Info → Display and enable Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both bundled fonts work offline and change the type in controls, answers and notes. Code and numeric metrics keep their fixed-width faces.</p>
+          <p>On this site, Reader mode applies Atkinson Hyperlegible to headings and prose, increases body line spacing and shortens the prose measure. Fixed-width data and the reference specimens keep their original faces.</p>
+          <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+          <p class="note"><a href="credits.html">Font credits and licenses</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="colour">
+      <h2 id="colour">Colour</h2>
+      <p>The Android interface uses white type on black and charcoal surfaces, green for live or successful states, and red for errors. The light and dark swatches below show how this website adapts the design.</p>
+      <p>Ratios compare each token with the card surface, except Surface, which is compared with the page. The rule is a decorative divider.</p>
+      <div class="edition-grid paired">
+        <div class="design-palette palette-light">
+          <h3>Light</h3>
+          <dl>
+            <div class="swatch-bg"><dt>Page</dt><dd>#F6F3EC · 1.09:1</dd></div>
+            <div class="swatch-surface"><dt>Surface</dt><dd>#FFFDF8 · 1.09:1</dd></div>
+            <div class="swatch-ink"><dt>Ink</dt><dd>#16150F · 17.99:1</dd></div>
+            <div class="swatch-muted"><dt>Muted ink</dt><dd>#5A574E · 7.10:1</dd></div>
+            <div class="swatch-rule"><dt>Rule</dt><dd>#D8D3C6 · 1.47:1</dd></div>
+            <div class="swatch-live"><dt>Live</dt><dd>#0B6B3A · 6.50:1</dd></div>
+            <div class="swatch-answering"><dt>Answering</dt><dd>#8A5A00 · 5.83:1</dd></div>
+            <div class="swatch-error"><dt>Error</dt><dd>#A3271B · 7.21:1</dd></div>
+            <div class="swatch-accent"><dt>Link and focus</dt><dd>#1B4D7A · 8.65:1</dd></div>
+          </dl>
+        </div>
+        <div class="design-palette palette-dark">
+          <h3>Dark</h3>
+          <dl>
+            <div class="swatch-bg"><dt>Page</dt><dd>#0E0F0D · 1.08:1</dd></div>
+            <div class="swatch-surface"><dt>Surface</dt><dd>#161815 · 1.08:1</dd></div>
+            <div class="swatch-ink"><dt>Ink</dt><dd>#ECE9E0 · 14.71:1</dd></div>
+            <div class="swatch-muted"><dt>Muted ink</dt><dd>#A6A396 · 7.06:1</dd></div>
+            <div class="swatch-rule"><dt>Rule</dt><dd>#626860 · 3.12:1</dd></div>
+            <div class="swatch-live"><dt>Live</dt><dd>#4ADE80 · 10.25:1</dd></div>
+            <div class="swatch-answering"><dt>Answering</dt><dd>#E0B454 · 9.21:1</dd></div>
+            <div class="swatch-error"><dt>Error</dt><dd>#FF8A7A · 7.80:1</dd></div>
+            <div class="swatch-accent"><dt>Link and focus</dt><dd>#7BB4E8 · 8.11:1</dd></div>
+          </dl>
+        </div>
+      </div>
+      <ul class="lanes design-states" aria-label="Example state marks">
+        <li class="state"><span aria-hidden="true">○</span> Queued</li>
+        <li class="state answering"><span aria-hidden="true">◐</span> Answering</li>
+        <li class="state done"><span aria-hidden="true">✓</span> Done</li>
+        <li class="state error"><span aria-hidden="true">✕</span> Error</li>
+        <li class="state"><span aria-hidden="true">‖</span> Paused</li>
+        <li class="state">Stopped</li>
+      </ul>
+      <p>Written labels identify each state in grayscale. The marks shown here illustrate the website’s presentation.</p>
+    </section>
+
+    <section class="block" aria-labelledby="layout">
+      <h2 id="layout">Layout</h2>
+      <div class="edition-grid">
+        <article class="frame">
+          <h3>Front Page</h3>
+          <div class="design-map" aria-hidden="true"><i></i><i></i><i></i></div>
+          <p>On a narrow screen, the lead and ledger stack in one column. On a wide screen, the index and selected answer can sit side by side.</p>
+        </article>
+        <article class="frame">
+          <h3>Mixed</h3>
+          <div class="design-map design-mixed" aria-hidden="true"><i></i><i></i><i></i></div>
+          <p>Computer and phone lanes form separate groups. They share a row when both fit at the active text size, and stack computer first at narrower widths.</p>
+        </article>
+        <article class="frame">
+          <h3>Bus</h3>
+          <div class="design-map design-bus" aria-hidden="true"><i></i><i></i><i></i></div>
+          <p>A shared spine connects the framed lanes into one view of the run.</p>
+        </article>
+      </div>
+      <figure class="board design-ledger">
+        <h3>Inside a lane</h3>
+        <div class="lane design-recovery">
+          <span class="retry">Retry</span>
+          <span class="lane-id">Local model <small>Phone</small></span>
+          <span class="state error"><span aria-hidden="true">✕</span> Error</span>
+        </div>
+        <figcaption>The frame groups model, device and state. Finished lanes can show timing and word count. On eligible compact ledger rows, a separate Retry control at the leading edge resubmits the same question for that model.</figcaption>
+      </figure>
+    </section>
+
+    <section class="block prose" aria-labelledby="notebook">
+      <h2 id="notebook">Notebook</h2>
+      <p>Each note row stacks a heading, a one-line body preview and the creation date in tabular type. When a note has no title, its first line supplies the heading. Date buttons beside the list jump to notes in the timeline.</p>
+      <p>The note editor uses the app’s body type for the title and text fields. In Info → Display, Reader mode applies the selected reading font to the note text, with OpenDyslexic and Atkinson Hyperlegible available offline.</p>
+      <p><a href="how-it-works.html#notebook">Open and edit a note</a></p>
+    </section>
+
+    <div class="block edition-grid paired">
+      <div>
+        <section aria-labelledby="motion">
+          <h2 id="motion">Motion</h2>
+          <p>In the app, the perimeter of an answering lane breathes while its label stays still. The preparation glyph pulses once and the answer pane slides into view. Reduced motion removes those effects and state changes remain immediate.</p>
+          <p>On this site the masthead stays still as the main content cross-fades between pages in supported browsers. Below-fold sections enter with a small rise as you scroll. With reduced motion, content stays still and state changes are immediate.</p>
+        </section>
+      </div>
+      <div>
+        <section aria-labelledby="accessibility">
+          <h2 id="accessibility">Accessibility notes</h2>
+          <p>The app aims for touch targets of at least 48 dp, screen reader labels that identify the model and state, layouts that adapt to larger text, and visible focus distinct from selection.</p>
+          <p>This site offers a keyboard skip link, visible focus, system-aware themes and reflow from a single column to two columns and then a 12-column grid. With JavaScript enabled, Theme and Reader mode controls appear in the footer.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="footer wrap">
+    <nav class="footer-nav" aria-label="Site directory">
+      <div><p class="panel-label">Start here</p>
+        <a href="index.html">Front Page</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+      </div>
+      <div><p class="panel-label">Usage</p>
+        <a href="compatibility.html">Compatibility</a>
+        <a href="use-cases.html">Use cases</a>
+        <a href="faq.html">FAQ</a>
+      </div>
+      <div><p class="panel-label">Reference</p>
+        <a href="security.html">Security</a>
+        <a href="design.html" aria-current="page">Design</a>
+        <a href="accessibility.html">Accessibility</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="credits.html">Credits</a>
+      </div>
+    </nav>
+    <div class="footer-settings">
+      <p class="panel-label">OPOS GPU Link · Source documentation</p>
+      <div class="settings">
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

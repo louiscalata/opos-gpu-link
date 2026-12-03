@@ -1259,18 +1259,23 @@ class MainWindowTests(unittest.TestCase):
         self.assertIn("Phone service unavailable", app.status.get())
         self.assertEqual(root.scheduled, [(100, app.tick), (1000, app.tick)])
 
-    def test_http_error_during_model_advertisement_reschedules_tick(self):
+    def test_unexpected_callback_failure_reschedules_without_replaying_callback(self):
         app, root, _ = self.window_app()
-        app.guard_refresh = threading.Event()
-        app.guard_refresh.set()
-        app.guard_sent_revision = 0
-        app.guard_wanted_revision = 1
-        app.worker_stop = threading.Event()
-        with patch.object(app, "guard_advertise", create=True,
-                          side_effect=http.client.BadStatusLine("bad reply")), \
-                patch.object(app, "_window_liveness", return_value=None):
+        calls = []
+
+        def interrupted():
+            calls.append("started")
+            raise RuntimeError("injected failure")
+
+        app.events.put(interrupted)
+        app.events.put(lambda: calls.append("next"))
+        with patch.object(app, "_window_liveness", return_value=None):
             app.tick()
-        self.assertTrue(app.worker_stop.is_set())
+            self.assertEqual(root.scheduled, [(1000, app.tick)])
+            self.assertEqual(calls, ["started"])
+            self.assertIn("RuntimeError", app.status.get())
+            root.scheduled.pop()[1]()
+        self.assertEqual(calls, ["started", "next"])
         self.assertEqual(root.scheduled, [(100, app.tick)])
 
     def test_finished_model_check_uses_the_background_usb_result(self):

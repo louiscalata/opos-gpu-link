@@ -11,5 +11,9 @@ final class NotesPageState {
         return cover && scoreboardIndex >= 0 ? scoreboardIndex + 1 : -1;
     }
 
+    static boolean canRestoreInline(String notebookId, NotebookStore.Note note) {
+        return note != null && notebookId.equals(note.notebookId);
+    }
+
     static boolean persist(String text) { return text != null && !text.isEmpty(); }
 }
