@@ -58,10 +58,10 @@ def check_diagram_labels(root):
         if len(inline) != len(diagrams):
             yield f"{target}: expected {len(diagrams)} inline diagrams"
             continue
-        for source, name in zip(inline, diagrams, strict=True):
+        for index, name in enumerate(diagrams):
             standalone = f"docs/diagrams/{name}.svg"
             try:
-                if svg_labels(source) != svg_labels((root / standalone).read_text(encoding="utf-8")):
+                if svg_labels(inline[index]) != svg_labels((root / standalone).read_text(encoding="utf-8")):
                     yield f"{target}: SVG text labels differ from {standalone}"
             except (ElementTree.ParseError, OSError) as exc:
                 yield f"{target}: cannot compare SVG labels with {standalone}: {exc}"
