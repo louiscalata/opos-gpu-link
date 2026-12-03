@@ -118,6 +118,10 @@ final class BusSpineLayout extends LinearLayout {
             FrameStateDrawable frame = frames.get(i);
             boolean reader = typography != null && typography.readerEnabled();
             String text = cover ? stop.model : fullText(stop, reader);
+            if (stop.frameState == FrameStatePolicy.State.STALE) {
+                text = stop.model + "\n" + stop.state
+                        + (cover || stop.excerpt.isEmpty() ? "" : "\n" + stop.excerpt);
+            }
             String description = stop.contentDescription();
             boolean lanePaused = !stop.pane.isEmpty() && stop.frameState == FrameStatePolicy.State.PAUSED;
             if (lanePaused) {

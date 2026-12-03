@@ -1979,6 +1979,13 @@ public final class MainActivity extends Activity {
             stops = new ArrayList<>(stops);
             stops.addAll(1, computers.subList(1, computers.size()));
         }
+        if (offline) {
+            List<BusSpineModel.Stop> retained = new ArrayList<>();
+            for (BusSpineModel.Stop stop : stops) {
+                retained.add(stop.lastReceived(getString(R.string.stale_snapshot)));
+            }
+            stops = retained;
+        }
         busSpine.setStops(stops, themeColor(R.color.newspaper_ink), themeColor(R.color.newspaper_paper),
                 themeColor(R.color.newspaper_ok), themeColor(R.color.newspaper_error),
                 fontScale, typography.bodySp(), typography.labelSp());
@@ -1988,6 +1995,7 @@ public final class MainActivity extends Activity {
     private void updateBusFrames(boolean fromCallback) {
         if (fromCallback) busFramePosted = false;
         if (displayLayoutSlot == null || !displayLayoutSlot.showsBus()) return;
+        if (fromCallback && offline) return;
         if (fromCallback && (reduceMotionEnabled || !ValueAnimator.areAnimatorsEnabled())) {
             updateBusFrames(false);
             return;
@@ -4462,8 +4470,14 @@ public final class MainActivity extends Activity {
     }
 
     private void setOffline(boolean value) {
+        if (offline == value) return;
         offline = value;
         if (frontScoreboard != null) frontScoreboard.setOffline(value);
+        if (value && busSpine != null) {
+            busSpine.removeCallbacks(busFrame);
+            busFramePosted = false;
+        }
+        refreshBusSpine();
     }
 
     private void showWaiting() {

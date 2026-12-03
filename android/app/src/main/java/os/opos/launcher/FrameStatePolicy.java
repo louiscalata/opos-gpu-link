@@ -2,7 +2,7 @@ package os.opos.launcher;
 
 /** Maps runtime state to a frame appearance and breathing opacity. */
 final class FrameStatePolicy {
-    enum State { QUEUED, ANSWERING, DONE, ERROR, PAUSED, STOPPED, CONNECTED }
+    enum State { QUEUED, ANSWERING, DONE, ERROR, PAUSED, STOPPED, CONNECTED, STALE }
     enum Style { DIM_GRAY, NEUTRAL, WHITE, ACTIVE, GREEN, RED, DASHED }
 
     static final long BREATH_PERIOD_MS = 2800L;
@@ -37,6 +37,7 @@ final class FrameStatePolicy {
                          long elapsedMs, float ignored) {
         if (state == State.ERROR) return new Frame(Style.RED, 255, false, "✕", "error");
         if (state == State.DONE) return new Frame(Style.GREEN, 255, false, "✓", "done");
+        if (state == State.STALE) return new Frame(Style.NEUTRAL, 255, false, "", "");
         if (state == State.STOPPED) return new Frame(Style.NEUTRAL, 255, false, "", "stopped");
         if (state == State.QUEUED) return new Frame(Style.DIM_GRAY, 255, false, "", "");
         if (state == State.PAUSED || paused) return new Frame(Style.DASHED, 255, false, "‖", "paused");

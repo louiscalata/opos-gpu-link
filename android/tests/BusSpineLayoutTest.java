@@ -6,12 +6,26 @@ import java.util.List;
 public final class BusSpineLayoutTest {
     public static void main(String[] args) {
         reorderedTap();
+        retainedRows();
         orderingAndCableCopy();
         coverFitsAtFontScales();
         contentDescription();
         parallelGroups();
         activePhoneLeadsOnlyOnCover();
         System.out.println("BusSpineLayoutTest: OK");
+    }
+
+    private static void retainedRows() {
+        BusSpineModel.Stop active = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
+                "Bolt", "Answering", "1.2s", 2, "kept text", false,
+                FrameStatePolicy.State.ANSWERING);
+        BusSpineModel.Stop retained = active.lastReceived("Last received");
+        eq("kept text", retained.fullAnswer);
+        eq("Bolt, Last received, 1.2s, 2 words", retained.contentDescription());
+        check(!FrameStatePolicy.resolve(retained.frameState, false, false, 0, 0).animated);
+        BusSpineModel.Stop done = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
+                "Bolt", "Done", "1.2s", 2, "kept text", false, FrameStatePolicy.State.DONE);
+        eq(done, done.lastReceived("Last received"));
     }
 
     private static void reorderedTap() {
