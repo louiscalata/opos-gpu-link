@@ -2276,7 +2276,9 @@ public final class MainActivity extends Activity {
         if (answer == null || !answerShown(pane, answer)) return false;
         String state = answer.optString("state");
         return !"queued".equals(state) && !"waiting".equals(state)
-                && (coverMode || !"loading".equals(state));
+                && (coverMode || !"loading".equals(state)
+                    || AnswerDisplay.retainsLoadingPrefix(pane, state,
+                            AnswerDisplay.text(pane, answer.optString("text"))));
     }
 
     private int answerBodySp() {
@@ -5805,7 +5807,8 @@ public final class MainActivity extends Activity {
         }
         setLaneState(stateView, article.card, stateWords);
         if (extra && ("queued".equals(state) || "waiting".equals(state)
-                || "loading".equals(state)) && !pcPaused) {
+                || "loading".equals(state)) && !pcPaused
+                && !AnswerDisplay.retainsLoadingPrefix(paneName, state, answerText)) {
             setWaitingLayout(article, true);
             plainArticle(article, "");
             return;

@@ -1037,6 +1037,17 @@ class ListenerTests(unittest.TestCase):
             self.assertEqual(self.answers.get(answers[index]["id"])["text"], "text")
             self.assertEqual(self.link.snapshot()["storage"], "error" if index == 1 else None)
 
+    def test_loading_extra_does_not_report_ready_on_a_live_link(self):
+        self.enrolled()
+        model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        self.assertEqual(self.pc.lane_status("g1", "loading").status, 200)
+        pc = self.link.snapshot()["pc"]
+        self.assertTrue(pc["live"])
+        self.assertFalse(pc["models"][0]["live"])
+        self.assertEqual(self.pc.lane_status("g1", "ready").status, 200)
+        self.assertTrue(self.link.snapshot()["pc"]["models"][0]["live"])
+
     def test_extra_lane_work_status_and_advertise_retry_answer_writes(self):
         self.enrolled()
         model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}
@@ -1080,6 +1091,45 @@ class ListenerTests(unittest.TestCase):
             self.assertEqual(self.pc.text(lead, offset, "x").status, 200)
         self.assertEqual(self.pc.text(lead, 4, "x").status, 429)
         self.assertEqual(self.pc.text(extra, 0, "y").status, 200)
+
+    def test_restart_checks_saved_extra_model_identity_before_resuming(self):
+        self.enrolled()
+        model = {"id": "vendor/original", "label": "Same Label", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model, dict(model, id="vendor/second")]).status, 200)
+        first = self.answers.ask("g1", "first question")
+        second = self.answers.ask("g2", "second question")
+        for pane in ("g1", "g2"):
+            lease = self.pc.data(self.pc.lane_work(pane))["lease"]
+            self.assertEqual(self.pc.text(lease, 0, f"{pane} prefix").status, 200)
+
+        self.listener.close()
+        self.link.close()
+        answers = AnswerStore(self.store)
+        restarted = LinkService(answers, self.store, self.model, clock=self.clock, rand=RandomBytes())
+        self.addCleanup(restarted.close)
+        pc = FakePC(restarted)
+        self.assertEqual(pc.hello().status, 200)
+        self.assertEqual(pc.advertise([dict(model, id="vendor/replacement"),
+                                      dict(model, id="vendor/second")]).status, 200)
+        self.assertEqual(pc.lane_work("g1").status, 204)
+        ended = answers.get(first["id"])
+        self.assertEqual((ended["error"], ended["text"]), ("model", "g1 prefix"))
+        resumed = pc.data(pc.lane_work("g2"))
+        self.assertEqual((resumed["model_id"], resumed["partial"]), ("vendor/second", "g2 prefix"))
+        self.assertEqual(answers.get(second["id"])["state"], "loading")
+
+    def test_legacy_extra_partial_without_model_identity_is_kept_for_retry(self):
+        self.enrolled()
+        model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        answer = self.answers.ask("g1", "question")
+        self.answers.begin(answer["id"])
+        self.answers.append(answer["id"], 0, b"legacy prefix")
+        self.answers.pause(answer["id"])
+
+        self.assertEqual(self.pc.lane_work("g1").status, 204)
+        ended = self.answers.get(answer["id"])
+        self.assertEqual((ended["error"], ended["text"]), ("model", "legacy prefix"))
 
     def test_removed_lane_does_not_resume_its_answer_on_a_different_model(self):
         self.enrolled()

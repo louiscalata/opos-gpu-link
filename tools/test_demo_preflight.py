@@ -35,15 +35,16 @@ class DemoPreflightParsingTests(unittest.TestCase):
         self.assertEqual(forward_ports(listing, "fold"), [62961])
         self.assertEqual(forward_ports(listing, "absent"), [])
 
-    def test_build_requires_current_main_and_matching_installed_bytes(self):
+    def test_build_requires_trusted_receipt_and_matching_installed_bytes(self):
         main = "a" * 40
         digest = "b" * 64
-        self.assertEqual(build_check(main, main, digest, digest), "main aaaaaaaa verified")
-        self.assertIn("unavailable", build_check("", main, digest, digest))
-        self.assertIn("required", build_check(main, "", "", digest))
-        self.assertIn("differs from main", build_check(main, "c" * 40, digest, digest))
-        self.assertIn("differs from reference", build_check(main, main, digest, "d" * 64))
-        self.assertIn("unreadable", build_check(main, main, digest, None))
+        self.assertEqual(build_check(main, main, digest, digest)[0], "PASS")
+        self.assertEqual(build_check("", main, digest, digest)[0], "WARN")
+        self.assertEqual(build_check(main, "c" * 40, digest, digest)[0], "WARN")
+        for upstream in ("", "c" * 40, main):
+            self.assertEqual(build_check(upstream, main, digest, "d" * 64)[0], "FAIL")
+            self.assertEqual(build_check(upstream, main, digest, None)[0], "FAIL")
+        self.assertEqual(build_check(main, "", "", digest)[0], "FAIL")
 
     def test_crash_buffer_targets_gpu_link(self):
         self.assertEqual(crash_grade(None)[0], "FAIL")
@@ -75,7 +76,7 @@ class MacPreflightTests(unittest.TestCase):
         self.model = Path(directory) / "configured model.gguf"
         self.model.touch()
 
-    def check_mac(self, command, owner=16, models=None):
+    def check_mac(self, command, owner=16, models=None, second=None, second_owner=17):
         reads = {
             ("/bin/ps", "-axo", "pid=,ppid="): "15 1\n16 15\n",
             ("/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpfn"):
@@ -91,8 +92,16 @@ class MacPreflightTests(unittest.TestCase):
         with patch("demo_preflight.read") as read, patch("demo_preflight.http") as http:
             read.side_effect = lambda *args, **kwargs: (
                 "\tstate = running\n\tpid = 15\n" if args[0] == "/bin/launchctl" else reads.get(args))
+            expected_second = self.model.with_name("bolt.gguf")
+            expected_second.touch()
+            if second:
+                reads[("/bin/ps", "-axo", "pid=,ppid=")] += "17 15\n"
+                reads[("/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpfn")] += (
+                    f"p{second_owner}\nn127.0.0.1:38402\n")
+                reads[("/bin/ps", "-ww", "-p", str(second_owner), "-o", "command=")] = (
+                    f"llama-server -m {second}")
             http.side_effect = lambda port, path, *args: replies[path]
-            mac_checks(row, 3, set(), str(self.model))
+            mac_checks(row, 3, set(), str(self.model), str(expected_second) if second is not None else "")
         return {call.args[0]: call.args[1:] for call in row.call_args_list}, http
 
     def test_protected_model_passes_and_completion_uses_rehearsal(self):
@@ -103,6 +112,19 @@ class MacPreflightTests(unittest.TestCase):
             "On the presentation phone, send a short question. Verify that the MacBook row shows answer text and reaches Done.",
         ))
         self.assertEqual([call.args[1] for call in http.call_args_list], ["/health", "/v1/models"])
+
+    def test_two_lane_check_requires_both_expected_owned_models(self):
+        command = f"llama-server -m {self.model}"
+        bolt = self.model.with_name("bolt.gguf")
+        for second, owner, grade in (("", 17, "FAIL"), (self.model, 17, "FAIL"),
+                                     (bolt, 31, "FAIL"), (bolt, 17, "PASS")):
+            with self.subTest(second=second, owner=owner):
+                rows, http = self.check_mac(command, second=second, second_owner=owner)
+                self.assertEqual(rows["Mac g1"][0], grade)
+                self.assertIn("Mac AC", rows)
+                if grade == "PASS":
+                    self.assertEqual(rows["Mac gpu"][0], "PASS")
+                    http.assert_any_call(38402, "/health")
 
     def test_mismatched_model_path_fails(self):
         rows, http = self.check_mac(f"llama-server --model {self.model}.other")

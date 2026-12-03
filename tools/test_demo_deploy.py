@@ -1,6 +1,7 @@
 import os
 import plistlib
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -63,7 +64,7 @@ class DemoDeployHostScriptTests(unittest.TestCase):
             "ProgramArguments": [
                 "/stub/python3", "--port", "38400", "--serial", "OLD-SERIAL",
                 "--adb", "/old/adb", "--model-path", "/old/model.gguf",
-                "--log-dir", "/old/logs",
+                "--log-dir", "/old/logs", "--no-extras",
             ],
         }
         self.plist.write_bytes(plistlib.dumps(self.old_plist))
@@ -79,7 +80,7 @@ class DemoDeployHostScriptTests(unittest.TestCase):
         signer = self.sdk / "build-tools" / "37.0.0" / "apksigner"
         signer.parent.mkdir(parents=True)
         self._write(signer, '#!/bin/sh\nprintf "apksigner %s\\n" "$*" >> "$TRACE"\n')
-        self.real_python = os.path.realpath(os.environ.get("PYTHON", "/usr/bin/python3"))
+        self.real_python = os.path.realpath(os.environ.get("PYTHON", sys.executable))
         self._write(self.bin / "python3", self._python_stub())
         self._write(self.bin / "adb", '#!/bin/bash\nprintf "adb" >> "$TRACE"; printf " <%s>" "$@" >> "$TRACE"; printf "\\n" >> "$TRACE"\n')
         self._write(self.bin / "launchctl", '#!/bin/bash\nprintf "launchctl" >> "$TRACE"; printf " <%s>" "$@" >> "$TRACE"; printf "\\n" >> "$TRACE"\n')
@@ -113,8 +114,12 @@ class DemoDeployHostScriptTests(unittest.TestCase):
             text = {{'ready': 'Ready for questions on the phone\\n',
                     'model': 'A model or tool is missing\\n',
                     'usb': 'USB tools are missing\\n',
-                    'timeout': ''}}[mode]
-            log.write_text(text)
+                    'timeout': '',
+                    'append-ready': 'Ready for questions on the phone\\n',
+                    'append-timeout': '',
+                    'install-fail': ''}}[mode]
+            with log.open('a' if mode.startswith('append-') else 'w') as handle:
+                handle.write(text)
             PY
                 if [[ $LOG_MODE == install-fail ]]; then exit 1; fi
                 "$BIN/launchctl" bootout gui/501/os.opos.gpulink.companion
@@ -129,29 +134,35 @@ class DemoDeployHostScriptTests(unittest.TestCase):
             #!/bin/bash
             printf 'ssh' >> "$TRACE"; printf ' <%s>' "$@" >> "$TRACE"; printf '\\n' >> "$TRACE"
             command=${!#}
-            if [[ $command == mkdir\\ -p\\ \\"* ]]; then
-                rest=${command#mkdir -p \\"}
-                tree=${rest%%\\"*}
-                mkdir -p "$tree/android/scripts" "$tree/companion"
-                cp "$STAGE_HELPER" "$tree/companion/gpu_link_mlx_stage.py"
-                cat > "$tree/android/scripts/build-debug-apk.sh" <<'BUILD'
+            export HOME="$REMOTE_HOME"
+            if [[ $command == *'tar -xf - -C '* ]]; then
+                tar() {
+                    local tree=${!#}
+                    mkdir -p "$tree/android/scripts" "$tree/companion"
+                    cp "$STAGE_HELPER" "$tree/companion/gpu_link_mlx_stage.py"
+                    cat > "$tree/android/scripts/build-debug-apk.sh" <<'BUILD'
             #!/bin/bash
             mkdir -p android/app/build/outputs/apk/debug
             : > android/app/build/outputs/apk/debug/app-debug.apk
             printf 'build\\n' >> "$TRACE"
             BUILD
-                chmod +x "$tree/android/scripts/build-debug-apk.sh"
-                cat >/dev/null
-                exit 0
+                    chmod +x "$tree/android/scripts/build-debug-apk.sh"
+                    cat >/dev/null
+                }
+                eval "$command"
+                exit $?
             fi
             exec /bin/zsh -c "$command"
         """)
 
     def _run_deploy(self, mode, *options, model="/models/bolt model.gguf"):
         env = os.environ.copy()
+        local_home = self.base / "local home"
+        local_home.mkdir(exist_ok=True)
         env.update({
             "PATH": f"{self.bin}:{os.environ['PATH']}",
-            "HOME": str(self.home),
+            "HOME": str(local_home),
+            "REMOTE_HOME": str(self.home),
             "TRACE": str(self.trace),
             "BIN": str(self.bin),
             "REAL_PYTHON": self.real_python,
@@ -208,6 +219,52 @@ class DemoDeployHostScriptTests(unittest.TestCase):
         self.assertEqual(len(deployed), 1)
         self.assertTrue((deployed[0] / "mlx-venv/bin/python").is_file())
         self.assertEqual((deployed[0] / "mlx-models/Bolt MLX/config.json").read_text(), "{}\n")
+
+    def test_deploy_rejects_multiple_agent_serials_before_apk_install(self):
+        self.old_plist["ProgramArguments"] += ["--serial", "OTHER-USB"]
+        self.plist.write_bytes(plistlib.dumps(self.old_plist))
+        result = self._run_deploy("ready")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("multiple --serial", result.stderr)
+        self.assertNotIn("<install> <-r>", self.trace.read_text())
+        self.assertEqual(plistlib.loads(self.plist.read_bytes()), self.old_plist)
+
+    def test_deploy_rejects_unpinned_llamacpp_extras_before_apk_install(self):
+        self.old_plist["ProgramArguments"].remove("--no-extras")
+        self.plist.write_bytes(plistlib.dumps(self.old_plist))
+        result = self._run_deploy("ready")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--no-extras", result.stderr)
+        self.assertNotIn("<install> <-r>", self.trace.read_text())
+
+    def test_archive_uses_target_home_when_caller_home_differs(self):
+        result = self._run_deploy("ready")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertFalse((self.base / "local home" / "Library").exists())
+        staged = list((self.home / "Library/Application Support/OPOS GPU Link/deployments")
+                      .glob("*/companion/runtime/fixture.dat"))
+        self.assertEqual(len(staged), 1)
+
+    def test_stale_ready_and_answer_do_not_pass_deployment(self):
+        logfile = self.home / "Library/Logs/OPOS GPU Link/companion.out.log"
+        logfile.write_text("Ready for questions on the phone\nAnswer started\n")
+        result = self._run_deploy("append-timeout")
+        self.assertIn("readiness text not found", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_old_error_does_not_roll_back_a_ready_deployment(self):
+        logfile = self.home / "Library/Logs/OPOS GPU Link/companion.out.log"
+        logfile.write_text("USB tools are missing\n")
+        result = self._run_deploy("append-ready")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("deployment complete", result.stdout)
+
+    def test_smoke_requires_answer_after_question(self):
+        logfile = self.home / "Library/Logs/OPOS GPU Link/companion.out.log"
+        logfile.write_text("Answer started\n")
+        result = self._run_deploy("append-ready", "--smoke-question", "test")
+        self.assertIn("Answer started not found", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
 
     def test_readiness_timeout_reinstalls_previous_agent(self):
         result = self._run_deploy("timeout")

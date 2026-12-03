@@ -535,13 +535,18 @@ class AnswerStore:
         with self._lock:
             return any(row["answer"].get("request_id") == request_id for row in self._records.values())
 
-    def begin(self, answer_id: str) -> dict:
-        """Move a waiting or paused answer to loading, keeping its bytes."""
+    def begin(self, answer_id: str, *, extra_model_id: str | None = None) -> dict:
+        """Start an answer or fail an extra partial whose saved model does not match."""
         with self._lock:
             record = self._find(answer_id)
             if self._view(record)["state"] not in ("waiting", "paused"):
                 raise StateError("begin")
-            record["answer"]["state"] = "loading"
+            answer = record["answer"]
+            if extra_model_id is not None:
+                if answer["text"] and record.get("extra_model_id") != extra_model_id:
+                    return self._finish(answer_id, "failed", "model")
+                record["extra_model_id"] = extra_model_id
+            answer["state"] = "loading"
             return self._save(record)
 
     def append(self, answer_id: str, offset: int, data: bytes, done: bool = False, finish: str | None = None) -> dict:

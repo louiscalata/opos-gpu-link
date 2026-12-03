@@ -686,14 +686,14 @@ class AdbBridge:
                 raise
         raise CompanionError("adb chose only reserved local ports")
 
-    def forward_present(self) -> bool:
+    def forward_present(self) -> bool | None:
         port = self.port
         if port is None:
             return False
         try:
             return self._listed(port) and self.owner_checker(port, self.adb)
         except RetryLater:
-            return False
+            return None
 
     def remove_own_forward(self) -> None:
         for name in ("port", "provisional_port"):
@@ -964,6 +964,9 @@ class LazyServerSource:
     def _prepare(self):
         with self.checked_lock:
             ready = self.model in self.checked
+        # A scheduled probe holds the shared generation ticket.
+        probe_options = ({"first_event_timeout": 5, "completion_timeout": 5}
+                         if self.scheduler is not None else {})
         while not ready and not self.stop.is_set():
             ticket = self.scheduler.acquire(self.phone, self.stop) if self.scheduler is not None else None
             if self.scheduler is not None and ticket is None:
@@ -971,13 +974,14 @@ class LazyServerSource:
             try:
                 try:
                     result = model_server_preflight(self.url, self.model, cancelled=self.stop.is_set,
-                                                    retry_on_timeout=True, **self.backend_options)
+                                                    retry_on_timeout=self.scheduler is None,
+                                                    **probe_options, **self.backend_options)
                 finally:
                     if ticket is not None:
                         self.scheduler.release(ticket)
             except (OSError, ValueError, TypeError, ToolError):
                 result = False
-            if result is None:
+            if result is None and self.scheduler is None:
                 self.stop.wait(1)
                 continue  # A slow first load stays in the loading state, never a lane error.
             ready = result
@@ -1044,6 +1048,10 @@ class FailedSource:
         pass
 
 
+class AdvertisementRefused(ToolError):
+    pass
+
+
 def advertise_runtime_models(pc, models, runtime=None):
     """Send one signed model snapshot and return its accepted revision."""
     revision = -1
@@ -1068,6 +1076,8 @@ def advertise_runtime_models(pc, models, runtime=None):
             status, value = 400, {"error": "request"}
     enabled = status == 200 and value.get("accepted") == len(payload_models)
     if not enabled and not (status == 400 and value.get("error") == "request"):
+        if status in (403, 404, 405, 422) or (status == 400 and value.get("error") != "state"):
+            raise AdvertisementRefused("extra model advertisement refused")
         raise ToolError("extra model advertisement refused")
     return enabled, revision
 
@@ -1172,7 +1182,7 @@ class RuntimeSource:
             self.source.close()
 
 
-def runtime_server_ready(runtime, lane_id, url, **options):
+def runtime_server_ready(runtime, lane_id, url, *, allow_terminal=True, **options):
     if runtime is not None:
         runtime.resolve_start_failure(lane_id)
         if lane_id in runtime.pending:
@@ -1182,7 +1192,7 @@ def runtime_server_ready(runtime, lane_id, url, **options):
         if status == "swapping":
             return False
         if status in {"down", "fallback_failed", "server_failed"}:
-            return True
+            return allow_terminal
     return model_server_answers(url, **options)
 
 
@@ -1415,6 +1425,7 @@ class Companion:
         self.link_probe_done: threading.Event | None = None
         self.link_probe_result = None
         self.presence_probe_failed = False
+        self.forward_probe_failed = False
         self.connect_thread: threading.Thread | None = None
         self.connect_result: Future | None = None
         self.next_connect_probe = 0.0
@@ -2102,7 +2113,13 @@ class Companion:
             try:
                 if runtime is not None:
                     runtime.listen(runtime_event)
-                enabled = advertise() if extra_models else False
+                try:
+                    accepted = advertise()
+                except AdvertisementRefused:
+                    accepted = False
+                    if extra_models:
+                        self.events.put((generation, "The phone refused the extra computer models."))
+                enabled = accepted and bool(extra_models)
                 if stop.is_set() or self.generation != generation:
                     return
                 if enabled:
@@ -2129,14 +2146,14 @@ class Companion:
                             lane = runtime.lane(ident) if runtime is not None else None
                             url = (lane["url"] if lane is not None else
                                    getattr(self.args, "model_servers", {}).get(ident, self.args.server))
-                            return runtime_server_ready(runtime, ident, url, **backend_options)
+                            return runtime_server_ready(runtime, ident, url, allow_terminal=False, **backend_options)
 
                         def lane_run(client=lane_pc, source_factory=factory, server_ready=lane_ready):
                             while not stop.is_set():
                                 try:
                                     AnswerWorker(client, source_factory, rate=1, emit=emit,
                                                  show_text=False, give_up_after=30,
-                                                 server_ready=server_ready).run(stop)
+                                                 server_ready=server_ready, gate_idle_work=True).run(stop)
                                 except (OSError, ToolError, ValueError):
                                     self.events.put((generation, "A model stopped. Retrying."))
                                 if not stop.is_set():
@@ -2526,6 +2543,7 @@ class Companion:
             self._start_worker(self.session_pc)
             if self.running:
                 self.online = True
+                self.forward_probe_failed = False
                 self.detached_at = None
                 self._clear_window_errors()  # a session runs: the held causes no longer apply
                 self.retry_delay = 3
@@ -2701,8 +2719,11 @@ class Companion:
                 self._link_lost_while_warming()
             forward_ok = self.online and present and (
                 probe[1] if probe is not None else self.bridge.forward_present())
+            forward_grace = forward_ok is None and not self.forward_probe_failed
+            self.forward_probe_failed = forward_ok is None
+            forward_ok = forward_ok or forward_grace
             # Managed model failures and recovery belong to the lane worker.
-            server_ok = forward_ok and (runtime is not None or (
+            server_ok = forward_ok and (forward_grace or runtime is not None or (
                 probe[2] if probe is not None else model_server_listening(self.args.server)))
             worker_ok = self._workers_alive()
             if self.online and not (present and forward_ok and server_ok and worker_ok):
@@ -3227,6 +3248,7 @@ def arguments(argv=None):
             raise ValueError("extra model duplicates main")
     except (OSError, ValueError, proto.ProtoError):
         parser.error("extra models need up to 3 unique ID:LABEL:MAKER entries or a bounded models JSON file")
+    extra_ids = {model["id"] for model in args.extra_models}
     args.model_servers = {}
     for value in args.model_server:
         ident, sep, url = value.partition("=")
@@ -3238,6 +3260,10 @@ def arguments(argv=None):
                 raise ValueError
         except (ValueError, ToolError):
             parser.error("--model-server needs ID=loopback chat URL on an unprotected port")
+        if ident not in extra_ids:
+            parser.error("--model-server ID must name an advertised extra model")
+        if ident in args.model_servers:
+            parser.error("--model-server may only be specified once per extra model")
         args.model_servers[ident] = url
     if args.key_dir is None:
         base = os.environ.get("LOCALAPPDATA") if os.name == "nt" else None
