@@ -7,6 +7,8 @@
 - On the phone, enable Developer options and USB debugging. Use a data-capable USB cable, unlock the phone, and approve the computer's USB debugging prompt. Run `adb devices -l` to check for an authorized USB device. When using an explicit adb path, use that same executable for the check and for the companion. On Linux, your account needs permission to access the USB device. If access is denied, consult your distribution's Android USB or udev setup.
 - Start the launcher as your regular user. Pairing defaults to `~/.config/opos-gpu-link` on macOS/Linux and `%LOCALAPPDATA%\OPOS\GPU Link` on Windows. New POSIX pairing directories use mode 0700 and saved key files use mode 0600. If you supply an existing POSIX directory, ensure that it is yours and has mode 0700. On Windows the saved pairing is encrypted with current-user DPAPI. For a custom Windows directory, make a best-effort check in **Properties → Security** that its ACL limits access to your user, subject to system or administrator policies.
 
+The rehearsal used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook. The second computer lane was off.
+
 ## Start the companion
 
 Run the commands from `companion/` and replace `MODEL_ID` with the ID your server reports.
