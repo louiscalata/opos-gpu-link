@@ -587,6 +587,37 @@ class AiPageReopenTests(Base):
             spec.loader.exec_module(page)
         return page
 
+    def test_host_phone_worker_finishes_at_a_complete_utf8_boundary(self):
+        page = self.host_page()
+        ident = self.answers.ask("phone", "Long answer")["id"]
+        self.answers.begin(ident)
+        route = type("Route", (), {"name": "phone model", "where": "phone"})()
+
+        class Stream:
+            tokens = 10
+            tps = None
+            finish = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def __iter__(self):
+                return iter(["a" * (ai_answers.MAX_ANSWER_BYTES - 3), "é🌍", "unused"])
+
+        stream = Stream()
+        stream.route = route
+        worker = page.PhoneWorker(self.answers, ident)
+        with mock.patch.object(page.muse, "stream", return_value=stream, create=True), \
+                mock.patch.object(worker, "_work", side_effect=lambda: worker._read(route, "Long answer")):
+            worker._run()
+        answer = self.answers.get(ident)
+        self.assertEqual((answer["state"], answer["finish"]), ("done", "length"))
+        self.assertEqual(answer["bytes"], ai_answers.MAX_ANSWER_BYTES - 1)
+        self.assertTrue(answer["text"].endswith("é"))
+
     def test_host_page_reopen_refuses_noop_and_clears_three_refusals(self):
         page = self.host_page()
         with mock.patch.object(page, "_service", return_value=self.link), \
