@@ -1,4 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="8" fill="#111"/>
-  <path d="M10 13h28v6H10zm0 11h19v5H10zm0 10h24v4H10z" fill="#fff"/>
+  <style>
+    :root { --paper: #111; --ink: #fff; }
+    @media (prefers-color-scheme: dark) {
+      :root { --paper: #fff; --ink: #111; }
+    }
+    @media (forced-colors: active) {
+      :root { --paper: CanvasText; --ink: Canvas; }
+    }
+  </style>
+  <rect width="48" height="48" rx="8" fill="var(--paper)"/>
+  <path d="M10 13h28v6H10zm0 11h19v5H10zm0 10h24v4H10z" fill="var(--ink)"/>
 </svg>

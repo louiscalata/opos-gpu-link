@@ -231,7 +231,7 @@ main:focus { outline: none; }
 details.frame:is(:hover, :focus-within) { border-color: var(--ink); }
 
 .app-captures { display: grid; gap: 8px; margin-bottom: 8px; }
-.app-captures img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+.app-captures img { display: block; width: 100%; height: auto; border: 1px solid var(--muted); }
 .scoreboard .board { background: var(--bg); padding: 8px; }
 .board > .panel-label {
   display: flex;
@@ -480,6 +480,9 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 }
 
 @media (forced-colors: active) {
+  .topology svg { color: CanvasText; }
+  .diagram svg :is(rect, path) { stroke: CanvasText; }
+  .design-palette dt::before { content: none; }
   .action { border-color: ButtonText; }
   :focus-visible { outline-color: Highlight; }
 }

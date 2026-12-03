@@ -105,7 +105,9 @@ The replacement page ends at Licence and credits. Use the tagline for the hero. 
 | `site/assets/flip6-d2efd27-front-page.png` | The app in use, first |
 | `site/assets/flip6-d2efd27-retry.png` | The app in use, second |
 
-Use the alt text from the replacement copy. **CONFIRM** that the studio accepts these SVGs before deciding whether it needs PNG fallbacks.
+Use the alt text from the replacement copy. Embed the original SVG files as images and preserve their embedded styles. Set the studio page's CSS `color-scheme` to its active palette so the diagrams inherit the right scheme. **CONFIRM** that the studio preserves those styles and check the preview in light, dark and forced colors.
+
+Frame the Flip6 captures with a 1px border using the studio's muted text color for the active palette. Keep the original capture pixels and preserve the same framing when real light-theme captures become available.
 
 Review records and source links before restoring any historical speed, quality or pricing figures. Those sections and their figures are omitted from this replacement.
 
