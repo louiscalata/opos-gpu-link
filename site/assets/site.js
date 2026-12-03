@@ -14,14 +14,26 @@ function preference(key, value) {
 let theme = preference("opos-theme");
 if (!themes.includes(theme)) theme = "system";
 let reader = preference("opos-reader") === "true";
+const readerSizes = ["1", "2", "3"];
+let readerSize = readReaderSize();
+
+function readReaderSize() {
+  const saved = readerSizes.indexOf(preference("opos-reader-size"));
+  return saved < 0 ? 0 : saved;
+}
 
 function applyTheme() {
   if (theme === "system") delete root.dataset.theme;
   else root.dataset.theme = theme;
 }
 
+function applyReader() {
+  root.toggleAttribute("data-reader", reader);
+  root.dataset.readerSize = readerSizes[readerSize];
+}
+
 applyTheme();
-root.toggleAttribute("data-reader", reader);
+applyReader();
 function openLinkedDisclosure() {
   if (!location.hash) return;
   let id;
@@ -42,46 +54,51 @@ document.addEventListener("DOMContentLoaded", () => {
   openLinkedDisclosure();
   addEventListener("hashchange", openLinkedDisclosure);
 
-  const themeControl = document.querySelector("[data-theme-control]");
-  const updateThemeLabel = () => {
+  const settings = document.querySelector(".mast-settings");
+  const themeControl = settings.querySelector("[data-theme-control]");
+  const lightCaptures = document.querySelectorAll("[data-light-capture]");
+  function updateTheme() {
+    applyTheme();
     themeControl.textContent = "Theme: " + theme[0].toUpperCase() + theme.slice(1);
-  };
-  updateThemeLabel();
+    for (const source of lightCaptures) {
+      source.media = theme === "system" ? "(prefers-color-scheme: light)" : theme === "light" ? "all" : "not all";
+    }
+  }
+  updateTheme();
   themeControl.hidden = false;
   themeControl.addEventListener("click", () => {
     theme = themes[(themes.indexOf(theme) + 1) % themes.length];
     preference("opos-theme", theme);
-    applyTheme();
-    updateThemeLabel();
+    updateTheme();
   });
 
-  const readerControls = document.querySelectorAll("[data-reader-control]");
-  const applyReader = () => {
-    root.toggleAttribute("data-reader", reader);
-    for (const control of readerControls) control.setAttribute("aria-pressed", String(reader));
-  };
-  applyReader();
-  let loadingReaderFont = false;
-  for (const control of readerControls) {
-    control.hidden = false;
-    control.addEventListener("click", async () => {
-      if (loadingReaderFont) return;
-      const next = !reader;
-      if (next) {
-        loadingReaderFont = true;
-        try {
-          await document.fonts.load('1rem "Atkinson Hyperlegible"');
-        } catch {
-          // Keep the reading layout available with the fallback font.
-        } finally {
-          loadingReaderFont = false;
-        }
-      }
-      const top = control.getBoundingClientRect().top;
-      reader = next;
-      preference("opos-reader", String(reader));
-      applyReader();
-      window.scrollBy(0, control.getBoundingClientRect().top - top);
+  const readerControl = settings.querySelector("[data-reader-control]");
+  const sizeControls = settings.querySelector(".reader-size");
+  const sizeButtons = [...sizeControls.querySelectorAll("button")];
+  const status = settings.querySelector("[data-reader-status]");
+  function updateReader() {
+    applyReader();
+    readerControl.setAttribute("aria-pressed", String(reader));
+    sizeControls.hidden = !reader;
+    sizeButtons[0].setAttribute("aria-disabled", String(readerSize === 0));
+    sizeButtons[1].setAttribute("aria-disabled", String(readerSize === readerSizes.length - 1));
+  }
+  updateReader();
+  readerControl.hidden = false;
+  settings.hidden = false;
+  readerControl.addEventListener("click", () => {
+    reader = !reader;
+    preference("opos-reader", String(reader));
+    updateReader();
+    status.textContent = reader ? "Reader mode on." : "Reader mode off.";
+  });
+  for (const button of sizeButtons) {
+    button.addEventListener("click", () => {
+      if (button.getAttribute("aria-disabled") === "true") return;
+      readerSize += Number(button.dataset.readerSize);
+      preference("opos-reader-size", readerSizes[readerSize]);
+      updateReader();
+      status.textContent = "Reading text size " + readerSizes[readerSize] + " of " + readerSizes.length + ".";
     });
   }
 
@@ -91,9 +108,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const savedReader = preference("opos-reader");
     if (themes.includes(savedTheme)) theme = savedTheme;
     if (savedReader === "true" || savedReader === "false") reader = savedReader === "true";
-    applyTheme();
-    updateThemeLabel();
-    applyReader();
+    readerSize = readReaderSize();
+    updateTheme();
+    updateReader();
   });
 
   setupSignalTrace();

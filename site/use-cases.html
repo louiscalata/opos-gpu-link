@@ -38,6 +38,15 @@
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
     </nav>
+      <div class="settings mast-settings" hidden>
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+        <div class="reader-size" hidden>
+          <button class="action" type="button" data-reader-size="-1" aria-label="Decrease reading text size">A−</button>
+          <button class="action" type="button" data-reader-size="1" aria-label="Increase reading text size">A+</button>
+        </div>
+        <span class="sr-only" role="status" data-reader-status></span>
+      </div>
   </div></header>
   <main class="wrap" id="main" tabindex="-1">
 <header class="intro"><p class="kicker">Prompts to try</p><h1>Use cases</h1><p class="lede">Ask one question with a configured phone model. If a paired computer model is also ready and selected, compare the two answers from the same run.</p></header>
@@ -76,10 +85,6 @@
     </nav>
     <div class="footer-settings">
       <p class="panel-label">OPOS GPU Link · Source documentation</p>
-      <div class="settings">
-        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
-        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
-      </div>
     </div>
   </footer>
 </body>

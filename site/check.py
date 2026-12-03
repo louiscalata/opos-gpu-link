@@ -19,7 +19,7 @@ VOID = set("area base br col embed hr img input link meta param source track wbr
 PREFIX = "/opos-gpu-link/"
 VALIDATION_BASE = "https://louiscalata.github.io" + PREFIX
 SHARE_IMAGE = VALIDATION_BASE + "assets/gpu-link-share.png"
-EMBEDDED_RESOURCES = {"embed", "iframe", "object", "source", "video", "audio", "style"}
+EMBEDDED_RESOURCES = {"embed", "iframe", "object", "video", "audio", "style"}
 errors = []
 
 
@@ -51,7 +51,9 @@ class Page(HTMLParser):
             self.stack.append((tag, where))
         if tag == "html" and not attrs.get("lang"):
             fail(where, "missing document language")
-        if tag in EMBEDDED_RESOURCES or "srcset" in attrs or "style" in attrs:
+        if tag == "source":
+            self.check_picture_source(attrs, where)
+        if tag in EMBEDDED_RESOURCES or ("srcset" in attrs and tag != "source") or "style" in attrs:
             fail(where, f"unexpected resource-loading markup: <{tag}>")
         if tag == "img":
             self.check_alt(attrs, where)
@@ -73,6 +75,17 @@ class Page(HTMLParser):
         self.check_design_nav(tag, attrs, where)
         self.check_heading(tag, where)
         self.check_link_and_meta(tag, attrs, where)
+
+    def check_picture_source(self, attrs, where):
+        target = attrs.get("srcset") or ""
+        if (
+            not self.stack or self.stack[-1][0] != "picture"
+            or attrs.get("media") != "(prefers-color-scheme: light)"
+            or not re.fullmatch(r"assets/[a-z0-9-]+\.png", target)
+        ):
+            fail(where, "expected one local PNG in a light-theme picture source")
+            return
+        self.links.append((where, target, True))
 
     def check_link_and_meta(self, tag, attrs, where):
         rel = attrs.get("rel")
@@ -272,8 +285,8 @@ def main():
         fail("assets", f"shared styles, script, fonts and favicon exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total > 370_000:
-        fail("site", f"site must be at most 370 KB ({total:,} bytes)")
+    if total > 430_000:
+        fail("site", f"site must be at most 430 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))

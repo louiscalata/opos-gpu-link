@@ -82,14 +82,16 @@
 :root[data-reader] main {
   --sans: "Atkinson Hyperlegible", system-ui, sans-serif;
   --serif: var(--sans);
-  --measure: 55ch;
+  --measure: 65ch;
   --leading: 1.75;
   font-family: var(--sans);
+  font-size: var(--reader-size, 1.125rem);
   line-height: var(--leading);
+  width: min(100% - 32px, var(--measure));
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-[hidden] { display: none; }
+[hidden] { display: none !important; }
 html { background: var(--bg); }
 body {
   margin: 0;
@@ -475,13 +477,37 @@ summary h2 { display: inline; font: inherit; margin: 0; }
 .instrument:not([data-stage]) .stage-list p + p { margin-top: 8px; }
 .instrument[data-stage] .stage-list { display: grid; }
 .instrument[data-stage] .stage-list p { grid-area: 1 / 1; }
-.instrument[data-stage] .stage-list p[hidden] { display: block; visibility: hidden; }
+.instrument[data-stage] .stage-list p[hidden] { display: block !important; visibility: hidden; }
 @media (max-width: 620px) {
   .bench { padding-inline: 8px; }
   .wire text { display: none; }
   .device-labels { padding-inline: 0; font-size: .75rem; }
   .stages button { flex-basis: 6rem; }
 }
+
+.mast-inner { flex-wrap: wrap; gap: 8px 16px; padding-block: 6px; }
+.mast-settings { flex-basis: 100%; padding-bottom: 4px; }
+.mast-settings .action { background: var(--bg); border-color: var(--ink); }
+.reader-size { display: flex; gap: 8px; }
+.reader-size .action { min-width: 48px; justify-content: center; }
+.reader-size [aria-disabled="true"] { opacity: .7; cursor: default; }
+
+:root[data-reader-size="2"] { --reader-size: 1.25rem; }
+:root[data-reader-size="3"] { --reader-size: 1.375rem; }
+:root[data-reader] :is(.masthead .brand, .primary-nav, .footer, .bench, .stages, main [aria-hidden="true"]:is(svg, .design-map)) {
+  display: none;
+}
+:root[data-reader] .masthead { --bg: var(--surface); --ink: var(--accent); }
+:root[data-reader] main :is(.split, .edition-grid, .gallery, .paired, .explain-grid, .trust, .closing, .dated li, .facts > div) {
+  display: flex;
+  flex-direction: column;
+}
+:root[data-reader] .explain-grid section { display: block; }
+:root[data-reader] .explain-grid h2 { margin-bottom: 8px; }
+:root[data-reader] .lede { font-size: inherit; }
+:root[data-reader] .instrument .stage-list { display: block; }
+:root[data-reader] .instrument .stage-list p[hidden] { visibility: visible; }
+:root[data-reader] .stage-list p + p { margin-top: 8px; }
 
 @media (forced-colors: active) {
   .topology svg, .wire { color: CanvasText; }
@@ -502,6 +528,8 @@ summary h2 { display: inline; font: inherit; margin: 0; }
   :focus-visible { outline-color: Highlight; }
 }
 
+@page { margin: 14mm; }
+
 @media print {
   :root:root {
     color-scheme: light;
@@ -516,9 +544,11 @@ summary h2 { display: inline; font: inherit; margin: 0; }
     --accent: #1B4D7A;
   }
   *, *::before, *::after { animation: none !important; box-shadow: none !important; }
-  nav, .skip, .settings, [data-reader-control] { display: none !important; }
+  nav, .skip, .settings { display: none !important; }
   .wrap { width: 100%; }
   .masthead { --bg: #FFFFFF; --ink: #000000; }
+  :root[data-reader] .masthead { display: none; }
+  :root[data-reader] main { width: 100%; }
   .stages { display: none; }
   .bench { background: none; }
   .instrument[data-stage] .stage-list { display: block; }
@@ -535,3 +565,6 @@ summary h2 { display: inline; font: inherit; margin: 0; }
   .action, .brand { display: block; min-height: 0; }
   .primary { background: none; color: var(--ink); }
 }
+
+.design-reading { font: 1.125rem/1.75 "Atkinson Hyperlegible", system-ui, sans-serif; }
+.design-data { font-variant-numeric: tabular-nums; }

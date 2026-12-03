@@ -7,7 +7,7 @@
 
 Compare answers from a local phone model and an optional computer model over USB-C. Multiple phone models require the separate OPOS host app and local model files.
 
-[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (build d2efd27, earlier capture)](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
+[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (dark, build 9c2d6dd)](site/assets/flip6-dark-front-page.png) · [Light capture (build d2efd27)](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
 ![The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.](docs/diagrams/system.svg)
 

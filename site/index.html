@@ -38,6 +38,15 @@
         <a href="security.html">Security</a>
         <a href="faq.html">FAQ</a>
     </nav>
+      <div class="settings mast-settings" hidden>
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+        <div class="reader-size" hidden>
+          <button class="action" type="button" data-reader-size="-1" aria-label="Decrease reading text size">A−</button>
+          <button class="action" type="button" data-reader-size="1" aria-label="Increase reading text size">A+</button>
+        </div>
+        <span class="sr-only" role="status" data-reader-status></span>
+      </div>
   </div></header>
   <main class="wrap" id="main" tabindex="-1">
 <section class="hero">
@@ -97,9 +106,15 @@
     <h2>How it works</h2>
     <p><a href="how-it-works.html">Follow a question through GPU Link</a></p>
     <figure class="app-captures">
-      <img src="assets/flip6-d2efd27-front-page.png" width="480" height="245" alt="OPOS GPU Link Front Page with green completion checks on the Gemma computer row and AceInstruct phone row.">
-      <img src="assets/flip6-d2efd27-retry.png" width="480" height="123" alt="Stopped phone model rows with Retry buttons on their leading edge." loading="lazy">
-      <figcaption class="note">Galaxy Z Flip6, build d2efd27, earlier capture.</figcaption>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/flip6-d2efd27-front-page.png" data-light-capture>
+        <img src="assets/flip6-dark-front-page.png" width="480" height="245" alt="Front Page on a Galaxy Z Flip6. The Gemma computer row and AceInstruct phone row both show Done checks.">
+      </picture>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/flip6-d2efd27-retry.png" data-light-capture>
+        <img src="assets/flip6-dark-retry.png" width="480" height="123" alt="Two stopped phone model rows on a Galaxy Z Flip6 with Retry buttons at the leading edge." loading="lazy">
+      </picture>
+      <figcaption class="note">Galaxy Z Flip6 inner display. Dark captures are from build 9c2d6dd. Light captures are from build d2efd27.</figcaption>
     </figure>
   </article>
   <figure class="topology diagram">
@@ -171,10 +186,6 @@
     </nav>
     <div class="footer-settings">
       <p class="panel-label">OPOS GPU Link · Source documentation</p>
-      <div class="settings">
-        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
-        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
-      </div>
     </div>
   </footer>
 </body>

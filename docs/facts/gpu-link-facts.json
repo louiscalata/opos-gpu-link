@@ -401,5 +401,19 @@
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}"
     }
+  },
+  "flip6_front_page_alt": {
+    "value": "Front Page on a Galaxy Z Flip6. The Gemma computer row and AceInstruct phone row both show Done checks.",
+    "source": "site/assets/flip6-dark-front-page.png",
+    "checks": {
+      "site/index.html": "src=\"assets/flip6-dark-front-page\\.png\"[^>]* alt=\"{value}\""
+    }
+  },
+  "flip6_retry_alt": {
+    "value": "Two stopped phone model rows on a Galaxy Z Flip6 with Retry buttons at the leading edge.",
+    "source": "site/assets/flip6-dark-retry.png",
+    "checks": {
+      "site/index.html": "src=\"assets/flip6-dark-retry\\.png\"[^>]* alt=\"{value}\""
+    }
   }
 }
