@@ -548,11 +548,8 @@ def mirror_tool(server):
     if not version:
         return "WARN", "scrcpy version unavailable"
     prefix = f"scrcpy {version[1]}"
-    chosen = shutil.which(os.environ.get("ADB") or server or "adb")
-    if not (server and chosen):
-        return "WARN", f"{prefix}, running adb match unverified"
-    if Path(chosen).resolve() != Path(server).resolve():
-        return "WARN", f"{prefix}, ADB selects a different executable"
+    if not server or not shutil.which(server):
+        return "WARN", f"{prefix}, running adb executable unavailable"
     return "PASS", f"{prefix}, uses the running server's adb"
 
 

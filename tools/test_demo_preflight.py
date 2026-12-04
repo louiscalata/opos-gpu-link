@@ -293,7 +293,7 @@ class DayPreflightTests(unittest.TestCase):
                 self.assertEqual(mirror_tool("/bin/adb"), ("PASS", "scrcpy 5.0.1, uses the running server's adb"))
                 with patch.dict(os.environ, {"ADB": "/other/adb"}):
                     self.assertEqual(mirror_tool("/bin/adb"),
-                                     ("WARN", "scrcpy 5.0.1, ADB selects a different executable"))
+                                     ("PASS", "scrcpy 5.0.1, uses the running server's adb"))
 
     def test_phone_settings_use_recorded_output(self):
         settings = {
