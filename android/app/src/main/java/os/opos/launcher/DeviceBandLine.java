@@ -48,8 +48,7 @@ final class DeviceBandLine extends LinearLayout {
     void update(String phone, String computer, DeviceLayoutPolicy.LinkState state,
             UiPalette palette, float fontScale) {
         int ink = DeviceBandLinePolicy.ruleColor(state, palette);
-        String link = getContext().getString(DeviceBandLinePolicy.statusLabel(state))
-                .replace('\n', ' ');
+        String link = statusText(state);
         int size = TypeConfig.body().size(fontScale >= 1.5f);
         updateLabel(this.computer, computer, size, ink);
         updateLabel(status, link, size, DeviceBandLinePolicy.statusColor(state, palette));
@@ -70,6 +69,10 @@ final class DeviceBandLine extends LinearLayout {
         invalidate();
     }
 
+    private String statusText(DeviceLayoutPolicy.LinkState state) {
+        return getContext().getString(DeviceBandLinePolicy.statusLabel(state)).replace('\n', ' ');
+    }
+
     private static void updateLabel(TextView label, String text, int size, int color) {
         if (!text.contentEquals(label.getText())) label.setText(text);
         label.setTextSize(size);
@@ -80,12 +83,17 @@ final class DeviceBandLine extends LinearLayout {
         computer.measure(0, 0);
         status.measure(0, 0);
         phone.measure(0, 0);
-        int desired = status.getMeasuredWidth() + 2 * (3 * gap
+        int widestStatus = 0;
+        for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
+            widestStatus = Math.max(widestStatus,
+                    (int) Math.ceil(status.getPaint().measureText(statusText(state))));
+        }
+        int desired = widestStatus + 2 * (3 * gap
                 + Math.max(computer.getMeasuredWidth(), phone.getMeasuredWidth()));
         int width = resolveSize(desired, widthSpec);
         fit = DeviceBandLinePolicy.fit(width, computer.getMeasuredWidth(),
                 status.getMeasuredWidth(), phone.getMeasuredWidth(), gap,
-                Math.round(8 * computer.getTextSize()), preferFullNames);
+                Math.round(8 * computer.getTextSize()), preferFullNames, widestStatus);
         measureLabel(computer, fit.computerWidth());
         measureLabel(status, fit.statusWidth());
         measureLabel(phone, fit.phoneWidth());
