@@ -118,6 +118,9 @@ final class AnswerMarkdownParser {
                 previousNestedOrNumbered = false;
                 continue;
             }
+            if (lineIndex == sourceLines.length - 1 && fenceLength(line, '`', 1, true) > 0) {
+                continue;
+            }
             if (isHorizontalRule(line)) {
                 addLine(blockText, lines, "", false, false, false, false,
                         null, 0, 0);

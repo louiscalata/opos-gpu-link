@@ -22,6 +22,13 @@ public final class AnswerMarkdownParserTest {
         }
         inline("First **Vertex*", "First Vertex", "Vertex", AnswerMarkdownParser.BOLD);
         equal("", AnswerMarkdownParser.parse("**").text);
+        for (String fence : new String[] {"`", "``", "```"}) {
+            AnswerMarkdownParser.Result opening = AnswerMarkdownParser.parse("before\n" + fence);
+            equal("before", opening.text);
+            equal(0, opening.marks.size());
+        }
+        equal("before ``", AnswerMarkdownParser.parse("before ``").text);
+        equal("``\nafter", AnswerMarkdownParser.parse("``\nafter").text);
         equal("first_name", AnswerMarkdownParser.parse("first_name").text);
         equal("a **", AnswerMarkdownParser.parse("a \\*\\*").text);
         for (String suffix : new String[] {"", "`", "` more", "` more_", "` more_ end**"}) {
