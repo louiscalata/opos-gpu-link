@@ -11,8 +11,9 @@ import android.text.style.TypefaceSpan;
 final class AnswerMarkdown {
     private AnswerMarkdown() {}
 
-    static CharSequence render(String raw, TextPaint paint, Typography typography, boolean answer) {
-        AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer);
+    static CharSequence render(String raw, TextPaint paint, Typography typography,
+                               boolean answer, boolean provisional) {
+        AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer, provisional);
         SpannableStringBuilder styled = new SpannableStringBuilder(parsed.text);
         int count = parsed.marks.size();
         for (int i = 0; i < count; i++) {

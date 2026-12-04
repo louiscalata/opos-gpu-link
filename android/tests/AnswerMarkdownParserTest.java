@@ -3,6 +3,7 @@ package os.opos.launcher;
 /** Host-side checks for the parser's visible text and style ranges. */
 public final class AnswerMarkdownParserTest {
     public static void main(String[] args) {
+        completedAnswers();
         AnswerMarkdownParser.Result mixed = AnswerMarkdownParser.parse(
                 "First **Vertex Processing** uses *light* and `**literal**`.");
         equal("First Vertex Processing uses light and **literal**.", mixed.text);
@@ -27,7 +28,7 @@ public final class AnswerMarkdownParserTest {
             equal("before", opening.text);
             equal(0, opening.marks.size());
         }
-        equal("before ``", AnswerMarkdownParser.parse("before ``").text);
+        equal("before ", AnswerMarkdownParser.parse("before ``").text);
         equal("``\nafter", AnswerMarkdownParser.parse("``\nafter").text);
         for (String literal : new String[] {"a **", "``", "`tick", "_name_", "a \\_"}) {
             AnswerMarkdownParser.Result note = AnswerMarkdownParser.parse(literal, false);
@@ -50,9 +51,9 @@ public final class AnswerMarkdownParserTest {
             mark(partial, "code", AnswerMarkdownParser.CODE);
             equal(3, partial.marks.size());
         }
-        equal("Call __init__ and __name__", AnswerMarkdownParser.parse(
+        equal("Call __init__ and __name", AnswerMarkdownParser.parse(
                 "Call __init__ and __name__").text);
-        equal("call(_foo_bar)", AnswerMarkdownParser.parse("call(_foo_bar)").text);
+        inline("call(_foo_bar)", "call(foo_bar)", "foo_bar)", AnswerMarkdownParser.ITALIC);
         AnswerMarkdownParser.Result later = AnswerMarkdownParser.parse(
                 "Use ` for code.\n\n**Summary:** done");
         equal("Use ` for code.\n\nSummary: done", later.text);
@@ -322,6 +323,24 @@ public final class AnswerMarkdownParserTest {
         equal(6, child.rest);
         equal(2, AnswerMarkdownLayout.quote(2));
         System.out.println("AnswerMarkdownParserTest: OK");
+    }
+
+    private static void completedAnswers() {
+        for (String literal : new String[] {"_", "*", "2*3", "Use 2*3 for six.", "a * b",
+                "snake_case_name", "_config.yaml", "**bold", "_ital", "`code", "``"}) {
+            AnswerMarkdownParser.Result complete = AnswerMarkdownParser.parse(literal, true);
+            equal(literal, complete.text);
+            equal(0, complete.marks.size());
+            complete = AnswerMarkdownParser.parse("Before\n" + literal, true);
+            equal("Before\n" + literal, complete.text);
+            equal(0, complete.marks.size());
+        }
+        AnswerMarkdownParser.Result complete = AnswerMarkdownParser.parse(
+                "* **bold**\n* _italic_", true);
+        equal("• bold\n• italic", complete.text);
+        equal(2, complete.lists.size());
+        mark(complete, "bold", AnswerMarkdownParser.BOLD);
+        mark(complete, "italic", AnswerMarkdownParser.ITALIC);
     }
 
     private static void inline(String raw, String text, String styled, int kind) {

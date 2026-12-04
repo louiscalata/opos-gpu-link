@@ -4193,7 +4193,8 @@ public final class MainActivity extends Activity {
         expandedWorkingSpans.line = "";
         setIfChanged(expandedWorkingCount, "");
         setIfChanged(expandedState, "");
-        boolean changed = !article.rawAnswer.equals(expandedAnswer.getTag());
+        boolean changed = setMarkdownText(expandedAnswer, article.rawAnswer, true,
+                provisionalAnswer(article.answer));
         boolean done = article.lastRenderedState.equals("done");
         boolean paused = article.lastRenderedState.equals("paused");
         boolean reachedDone = done && !expandedWasDone;
@@ -4201,7 +4202,6 @@ public final class MainActivity extends Activity {
         boolean reachedPaused = paused && !expandedWasPaused;
         expandedWasPaused = paused;
         boolean followTail = expandedFollow != null && expandedFollow.following();
-        if (changed) setMarkdownAnswer(expandedAnswer, article.rawAnswer);
         ScrollView targetScroll = expandedScroll;
         TextView targetAnswer = expandedAnswer;
         if (ScrollPolicy.shouldAlign(changed, reachedDone, reachedPaused, expandedTouching)) targetScroll.post(() -> {
@@ -6185,10 +6185,9 @@ public final class MainActivity extends Activity {
                 && !"done".equals(article.lastRenderedState);
         boolean reachedPaused = pcPaused && !"paused".equals(article.lastRenderedState);
         article.lastRenderedState = pcPaused ? "paused" : state;
-        boolean textChanged = !answerText.equals(article.answer.getTag());
-        if (textChanged) {
-            setMarkdownAnswer(article.answer, answerText);
-        }
+        boolean textChanged = setMarkdownText(article.answer, answerText, true,
+                AnswerRenderState.provisional(pcPaused && open(answer) ? "paused" : state,
+                        answer.optString("finish")));
         alignArticleScroll(article, textChanged, reachedDone, reachedPaused);
         updateExpanded(article);
         updateWorking(article);
@@ -7399,11 +7398,20 @@ public final class MainActivity extends Activity {
     }
 
     private void setMarkdownText(TextView view, String raw, boolean answer) {
-        // Polling often returns the same partial answer. Avoid resetting spans and selection.
-        if (raw.equals(view.getTag())) return;
+        setMarkdownText(view, raw, answer, false);
+    }
+
+    private static boolean provisionalAnswer(TextView view) {
+        Object tag = view.getTag();
+        return tag instanceof AnswerRenderState && ((AnswerRenderState) tag).provisional;
+    }
+
+    private boolean setMarkdownText(TextView view, String raw, boolean answer, boolean provisional) {
+        if (!AnswerRenderState.needsRender(view.getTag(), raw, provisional)) return false;
         if (typography.readerEnabled()) readerTextStyle.apply(view);
-        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography, answer));
-        view.setTag(raw);
+        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography, answer, provisional));
+        view.setTag(new AnswerRenderState(raw, provisional));
+        return true;
     }
 
     private void restoreFailedDraftIfUntouched() {
@@ -10267,10 +10275,10 @@ public final class MainActivity extends Activity {
         applyUi();
         applyComposerRowHeight(compactImeVisible);
         for (PaneViews pane : paneViews.values()) {
-            if (pane.answer.getTag() instanceof String) {
-                String raw = (String) pane.answer.getTag();
+            if (pane.answer.getTag() instanceof AnswerRenderState) {
+                AnswerRenderState rendered = (AnswerRenderState) pane.answer.getTag();
                 pane.answer.setTag(null);
-                setMarkdownAnswer(pane.answer, raw);
+                setMarkdownText(pane.answer, rendered.raw, true, rendered.provisional);
             }
         }
         TextView oldError = dialog.findViewById(R.id.info_forget_error);

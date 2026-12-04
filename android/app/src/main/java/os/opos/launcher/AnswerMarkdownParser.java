@@ -88,10 +88,14 @@ final class AnswerMarkdownParser {
     private AnswerMarkdownParser() {}
 
     static Result parse(String raw) {
-        return parse(raw, true);
+        return parse(raw, true, true);
     }
 
     static Result parse(String raw, boolean answer) {
+        return parse(raw, answer, false);
+    }
+
+    static Result parse(String raw, boolean answer, boolean provisional) {
         String source = LeadingWhitespace.stripAnswerStart(
                 (raw == null ? "" : raw).replace("\r\n", "\n").replace('\r', '\n'));
         StringBuilder blockText = new StringBuilder(source.length());
@@ -122,7 +126,7 @@ final class AnswerMarkdownParser {
                 previousNestedOrNumbered = false;
                 continue;
             }
-            if (answer && lineIndex == sourceLines.length - 1
+            if (provisional && lineIndex == sourceLines.length - 1
                     && fenceLength(line, '`', 1, true) > 0) {
                 continue;
             }
@@ -246,7 +250,7 @@ final class AnswerMarkdownParser {
                     if (text.length() > start) marks.add(new Mark(start, text.length(), CODE));
                 } else {
                     appendInline(joined, segmentStart, segmentEnd, text, marks, 0,
-                            i == lines.size() ? tailStart : joined.length(), answer);
+                            provisional && i == lines.size() ? tailStart : joined.length(), answer);
                 }
                 if (i < lines.size()) {
                     segmentStart = segmentEnd;
@@ -330,6 +334,15 @@ final class AnswerMarkdownParser {
         }
         int i = from;
         int unclosed = 0;
+        int trailingRun = end;
+        if (end > tailStart) {
+            char last = line.charAt(end - 1);
+            if (last == '*' || last == '_' || last == '`') {
+                while (trailingRun > tailStart && line.charAt(trailingRun - 1) == last) {
+                    trailingRun--;
+                }
+            }
+        }
         while (i < end) {
             char ch = line.charAt(i);
             if (ch == '\\' && i + 1 < end && escapable(line.charAt(i + 1), answer)) {
@@ -337,6 +350,7 @@ final class AnswerMarkdownParser {
                 i += 2;
                 continue;
             }
+            if (i >= trailingRun) return;
             int kind;
             String marker;
             if (ch == '`') {
@@ -357,7 +371,6 @@ final class AnswerMarkdownParser {
 
             int content = i + marker.length();
             boolean atTail = answer && i >= tailStart;
-            if (atTail && content == end) return;
             if (kind != CODE && (content >= end
                     || Character.isWhitespace(line.charAt(content)))) {
                 text.append(marker);
@@ -370,8 +383,9 @@ final class AnswerMarkdownParser {
             int flag = 1 << (ch == '_' ? CODE + 1 : kind);
             int close = (unclosed & flag) != 0 ? -1
                     : findClose(line, marker, content, end, tailStart, answer);
-            boolean canExtend = atTail && !Character.isWhitespace(line.charAt(content))
-                    && (ch != '_' || i == from || Character.isWhitespace(line.charAt(i - 1)));
+            boolean canExtend = atTail && content < end
+                    && !Character.isWhitespace(line.charAt(content))
+                    && (kind == CODE || i == from || opensEmphasisAfter(line.codePointBefore(i)));
             if (close < 0 && !canExtend) {
                 unclosed = kind == CODE ? 0 : unclosed | flag;
                 text.append(marker);
@@ -444,6 +458,13 @@ final class AnswerMarkdownParser {
             return i;
         }
         return -1;
+    }
+
+    private static boolean opensEmphasisAfter(int before) {
+        int type = Character.getType(before);
+        return Character.isWhitespace(before) || Character.isSpaceChar(before)
+                || type == Character.START_PUNCTUATION || type == Character.INITIAL_QUOTE_PUNCTUATION
+                || before == '"' || before == '\'';
     }
 
     private static boolean adjacentMarker(String line, int i, int from, int end) {

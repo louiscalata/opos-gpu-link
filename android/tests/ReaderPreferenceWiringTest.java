@@ -28,7 +28,6 @@ final class ReaderPreferenceWiringTest {
         require(controls, "pairingRows.addView(forgetError, pairingRows.indexOfChild(forgetPc) + 1);");
         require(source, "if (typography.readerEnabled()) readerTextStyle.apply(list);");
         require(source, "if (typography.readerEnabled()) readerTextStyle.apply(view);");
-        require(update, "setMarkdownAnswer(pane.answer, raw);");
         String apply = between(source, "private void applyUi(", "private void applySystemBars(");
         require(apply, "typography.useReader(uiSettings);");
         require(apply, "if (typography.readerEnabled()) readerTextStyle.apply(getWindow().getDecorView());");
