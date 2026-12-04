@@ -41,6 +41,15 @@ public final class StopDeviceBandTest {
         lost.expect("same live bit after one idle interval", WAITING, 8110, STOPPED);
         lost.expect("service expires the heartbeat", WAITING, 10110, SILENT);
 
+        Projection stalled = streaming(Map.of("gpu", "answering"));
+        stalled.expect("busy Stop confirmation before a stalled request", CONNECTED, 6100, STOPPED);
+        stalled.expireWithoutRefresh(8100, STOPPED);
+
+        Projection stalledInGrace = new Projection();
+        stalledInGrace.expect("ready before Stop", CONNECTED, 1000, IDLE);
+        stalledInGrace.expect("busy Stop confirmation during grace", CONNECTED, 1100, STOPPED);
+        stalledInGrace.expireWithoutRefresh(4500, STOPPED);
+
         Projection fold = streaming(Map.of("gpu", "answering"));
         fold.expect("Stop before folding", CONNECTED, 6100, STOPPED);
         Projection cover = fold.recreate();
@@ -147,6 +156,14 @@ public final class StopDeviceBandTest {
         private boolean cable = true, accepted = true, paused, error;
         private DeviceLayoutPolicy.LinkState visible;
         private boolean restored;
+        private long expiry = -1;
+
+        void expireWithoutRefresh(long now, Snapshot retained) {
+            if (expiry != now) {
+                throw new AssertionError("expected expiry at " + now + ", got " + expiry);
+            }
+            expect("expiry without a network result", WAITING, now, retained);
+        }
 
         Projection() {
             this(new DeviceLayoutPolicy.BusyHeartbeat());
@@ -172,7 +189,8 @@ public final class StopDeviceBandTest {
             DeviceLayoutPolicy.LinkState base = DeviceLayoutPolicy.snapshotState(
                     cable, ready, paused, error, streaming).band;
             visible = bandHeartbeat.band(base, cable, accepted && snapshot.mainLive,
-                    snapshot.pcState, snapshot.ready || streaming, now, 2000);
+                    snapshot.pcState, snapshot.ready || streaming, now, 2000,
+                    ready ? lastReady + READY_GRACE_MS : 0, delay -> expiry = now + delay);
             String fallback = restored ? "Checking connection" : base == CONNECTED ? "Ready"
                     : snapshot.mainLive ? "Preparing" : "Waiting";
             String status = DeviceLayoutPolicy.retainsIdleStatus(base, visible) ? "Ready" : fallback;

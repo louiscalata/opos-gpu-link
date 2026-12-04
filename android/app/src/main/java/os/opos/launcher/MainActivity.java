@@ -167,6 +167,7 @@ public final class MainActivity extends Activity {
                                 RewriteRequest.Shape shape, boolean preview, PanelRewrite work) {}
     private RetainedPage retainedPage;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable expireDeviceBand = this::expireDeviceBand;
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final ExecutorService rewriteNetwork = Executors.newSingleThreadExecutor();
     private Future<?> rewriteFuture;
@@ -4324,6 +4325,7 @@ public final class MainActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = false;
         handler.removeCallbacks(checkPanelRewrite);
+        handler.removeCallbacks(expireDeviceBand);
         CABLE_SNAPSHOTS.invalidate();
         revealSubmittedQuestion = false;
         unregisterReceiver(cableReceiver);
@@ -6532,6 +6534,15 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void expireDeviceBand() {
+        if (!visible || quitting) return;
+        if (reachable) {
+            renderStatus();
+        } else if (!renderLinkBanner(false, hasVisiblePcWork())) {
+            setMainStatus(getString(R.string.checking_connection));
+        }
+    }
+
     private boolean renderDeviceBand(boolean linkConnected,
             DeviceLayoutPolicy.SnapshotState suppliedProjection) {
         if (deviceBand == null) return false;
@@ -6552,9 +6563,12 @@ public final class MainActivity extends Activity {
                 && pc != null && pc.optBoolean("main_live");
         boolean readyOrStreaming = "Streaming".equals(projection.status)
                 || pc != null && pc.optBoolean("live") && gpu.optBoolean("ready");
+        handler.removeCallbacks(expireDeviceBand);
         deviceLinkState = bandHeartbeat.band(projection.band, cableConnected, mainLive,
                 pc == null ? "" : pc.optString("state"), readyOrStreaming, SystemClock.elapsedRealtime(),
-                IDLE_REFRESH_MS);
+                IDLE_REFRESH_MS, reachable && lastGoodPcAtMs > 0
+                        ? lastGoodPcAtMs + LINK_STATUS_HOLD_MS : 0,
+                delay -> handler.postDelayed(expireDeviceBand, delay));
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         if (!frontPageEnabled) {

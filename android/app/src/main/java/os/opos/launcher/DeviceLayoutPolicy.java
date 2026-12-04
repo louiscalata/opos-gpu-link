@@ -106,7 +106,8 @@ final class DeviceLayoutPolicy {
         }
 
         LinkState band(LinkState band, Boolean cable, boolean mainLive, String pcState,
-                boolean readyOrStreaming, long now, long refreshIntervalMs) {
+                boolean readyOrStreaming, long now, long refreshIntervalMs,
+                long readyUntil, java.util.function.LongConsumer scheduleExpiry) {
             if ((band != LinkState.WAITING && band != LinkState.CONNECTED)
                     || readyOrStreaming || !Boolean.TRUE.equals(cable) || !mainLive
                     || !"busy".equals(pcState)) {
@@ -114,6 +115,10 @@ final class DeviceLayoutPolicy {
             } else if (band == LinkState.CONNECTED || lastBand == LinkState.CONNECTED) {
                 if (busyWithoutWorkAt < 0) busyWithoutWorkAt = now;
                 if (now - busyWithoutWorkAt < refreshIntervalMs) band = LinkState.CONNECTED;
+            }
+            if (band == LinkState.CONNECTED && busyWithoutWorkAt >= 0) {
+                long deadline = Math.max(readyUntil, busyWithoutWorkAt + refreshIntervalMs);
+                if (deadline > now) scheduleExpiry.accept(deadline - now);
             }
             lastBand = band;
             return band;
