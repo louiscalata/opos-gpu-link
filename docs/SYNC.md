@@ -19,6 +19,8 @@ The signed APK tested on Flip6 main came from `67d885552174ac0dcc277a5d828af23b3
 - Apply the studio copy and assets by hand. Check image alt text and SVG support.
 - Apply the release body and GitHub About copy by hand. Keep the historical tag and its assets intact.
 
+Check the rendered site in Google Chrome for overlapping or overflowing text, horizontal scroll, diagram label fit, broken assets, and script errors. The check covers five widths in Light, Dark, standard, and Reader modes, plus text overlap and overflow in print. Run `npm ci --ignore-scripts` in `tools/site-layout`, then run `node tools/site-layout/check.js` from the checkout root.
+
 ## GitHub copy and artwork
 
 **About** — Compare answers from a local phone model and an optional computer model over USB-C.
