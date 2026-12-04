@@ -6,7 +6,17 @@
 //
 // Not covered:
 // - Vertical text clipping inside fixed-height boxes.
-// - Labels wholly detached from their box but still inside the SVG.
+// - SVG box checks can miss labels that cross a box border or sit wholly outside their box.
+//   The checker looks for a box containing the label's midpoint, then its start, middle or end
+//   anchor as set by text-anchor, then its first character's start point, then a box that
+//   overlaps the label horizontally at its midpoint height. If none matches, only the SVG
+//   edges are checked. A caption with its anchor exactly on a box edge can be assigned to that
+//   box and reported for insufficient margins.
+// - Layout findings normally fail only when both measurements report them for the same
+//   element. Element identities use the description, text and position among matching
+//   elements. Text changes, such as a counter or clock, or the appearance or disappearance of
+//   a hidden copy with the same text can turn a real finding into a warning. A font error that
+//   prevents one layout measurement preserves findings from the other.
 // - Physical PDF pagination (print uses emulated media).
 // - Widths and themes outside the test matrix.
 // - The optional --large-text matrix in CI.
