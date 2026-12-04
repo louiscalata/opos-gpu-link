@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Read existing USB, phone service and companion state; request one disposable completion."""
 
+import argparse
 import datetime
 import json
 import os
@@ -12,10 +13,18 @@ import shutil
 import subprocess
 import sys
 import time
+from decimal import Decimal
+from http.client import HTTPException
 from pathlib import Path
+
+import demo_smoke
+from show_preflight import flag, screen_state, thermal_state
 
 PACKAGE = "os.opos.launcher"
 JOB = "os.opos.gpulink.companion"
+OFFLINE = "offline is expected on the day"
+ASK_WARN_SECONDS = 40
+ASK_TIMEOUT = 120
 
 
 def read(*argv, timeout=5, data=None):
@@ -43,12 +52,14 @@ def forward_ports(listing, serial):
         rf"^{re.escape(serial)} tcp:(\d+) tcp:8767\s*$", listing or "", re.MULTILINE)]
 
 
-def build_check(main, commit, expected, installed):
+def build_check(main, commit, expected, installed, day=False):
     if not re.fullmatch("[a-f0-9]{40}", commit) or not re.fullmatch("[a-f0-9]{64}", expected):
         return "FAIL", "trusted build commit and APK digest required"
     if installed != expected:
         detail = "installed APK differs from reference" if installed else "installed APK unreadable"
         return "FAIL", detail
+    if day:
+        return "PASS", f"receipt {commit[:8]} verified"
     if not re.fullmatch("[a-f0-9]{40}", main):
         return "WARN", f"receipt {commit[:8]} verified; current github/main unavailable"
     if main != commit:
@@ -131,7 +142,61 @@ def extra_pane_status(body):
     return "g1 ready" if pane.get("ready") is True else "g1 is unavailable"
 
 
-def probe_phone(read_adb, forwards, serial, name, build, row, check_extra=False):
+def phone_settings(adb, row, name, zen, battery, day, expected_font):
+    def setting(namespace, key):
+        return (adb("shell", "settings", "get", namespace, key) or "").strip()
+
+    def switch(value):
+        return {"0": "off", "1": "on"}.get(value, "unknown")
+
+    row(f"{name} DND", "PASS" if zen in (1, 2, 3) else "FAIL" if day else "WARN",
+        {0: "off", 1: "priority only", 2: "total silence", 3: "alarms only"}.get(zen, "unknown"),
+        "Enable DND and preview notification exceptions.")
+    row(f"{name} airplane mode", "INFO", switch(setting("global", "airplane_mode_on")),
+        "Enable airplane mode for the session.")
+    saver = switch(setting("global", "low_power"))
+    row(f"{name} battery saver", {"off": "PASS", "on": "FAIL", "unknown": "WARN"}[saver], saver,
+        "Turn off Battery Saver and verify its setting.")
+    grade, detail = thermal_state(adb("shell", "dumpsys", "thermalservice"))
+    row(f"{name} thermal", grade, detail, "Let the phone cool and rerun the check.")
+    usb = flag(battery or "", ("USB powered",))
+    row(f"{name} USB powered", "PASS" if usb else "WARN",
+        "yes" if usb else "no" if usb is False else "unknown", "Check USB power and the cable.")
+    grade, screen, locked = screen_state(adb("shell", "dumpsys", "window", "policy"))
+    row(f"{name} keyguard", grade, f"screen {screen}; {locked}", "Wake and unlock the phone.")
+
+    value = setting("system", "font_scale")
+    scale = Decimal("1.0") if value == "null" else font_scale(value)
+    grade = "INFO" if expected_font is None else "PASS" if scale == expected_font else "FAIL"
+    detail = str(scale) if scale is not None else "unknown"
+    if expected_font is not None:
+        detail += f" (expected {expected_font})"
+    row(f"{name} font scale", grade, detail, "Set the expected font size in Display settings.")
+
+    output = adb("shell", "cmd", "device_state", "print-state") or ""
+    override_state = re.search(r"^Override state:[ \t]*(.*)$", output, re.MULTILINE | re.IGNORECASE)
+    override = bool(override_state and override_state[1].strip().lower() not in ("", "(none)", "none", "null"))
+    committed = re.search(r"^Committed state:[ \t]*(.*)$", output, re.MULTILINE)
+    posture = re.search(r"\bname=([A-Za-z0-9_-]+)", committed[1]) if committed else None
+    state_id = re.search(r"\bidentifier=(\d+)", committed[1]) if committed else None
+    detail = posture[1] if posture else f"state {state_id[1]}" if state_id else "unknown"
+    grade = "FAIL" if override else "WARN" if detail == "unknown" else "PASS"
+    if override:
+        detail += "; override active"
+    row(f"{name} fold posture", grade, detail,
+        "Clear device-state overrides and open the presentation screen.")
+
+
+def font_scale(value):
+    if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value):
+        scale = Decimal(value)
+        if scale > 0:
+            return scale
+    return None
+
+
+def probe_phone(read_adb, forwards, serial, name, build, row, check_extra=False,
+                day=False, expected_font=None):
     def adb(*args):
         return read_adb("-s", serial, *args)
 
@@ -170,14 +235,15 @@ def probe_phone(read_adb, forwards, serial, name, build, row, check_extra=False)
         output = adb("shell", "sha256sum " + shlex.quote(apk[0]))
         match = re.match(r"[a-f0-9]{64}\b", output or "")
         sha = match[0] if match else None
-    grade, detail = build_check(*build, sha)
+    grade, detail = build_check(*build, sha, day=day)
     row(f"{name} build", grade, detail, "Check the trusted APK receipt and review upstream drift.")
     installed_at = package_update_time(adb("shell", "dumpsys", "package", PACKAGE))
     grade, detail = crash_grade(adb("logcat", "-b", "crash", "-d", "-v", "threadtime", "-v", "year"),
                                 installed_at)
     row(f"{name} crash", grade, detail, "Review crash time and stack before using this phone.")
 
-    level = number(r"^\s*level:\s*(\d+)\s*$", adb("shell", "dumpsys", "battery"))
+    battery = adb("shell", "dumpsys", "battery")
+    level = number(r"^\s*level:\s*(\d+)\s*$", battery)
     valid_level = level is not None and 0 <= level <= 100
     report("battery", valid_level and level >= 30, f"{level}%" if valid_level else "unknown",
            "Charge to at least 30%.", "WARN")
@@ -192,8 +258,7 @@ def probe_phone(read_adb, forwards, serial, name, build, row, check_extra=False)
     ]
     report("screen", timeout is not None and timeout >= 600000 and bool((stay or 0) & 3),
            f"timeout {timeout} ms, AC/USB mask {stay}", "Use 10 min and Stay awake on AC/USB.", "WARN")
-    report("DND", zen in (1, 2, 3), {0: "off", 1: "priority only", 2: "silence", 3: "alarms only"}.get(zen, "unknown"),
-           "Enable DND and preview notification exceptions.", "WARN")
+    phone_settings(adb, row, name, zen, battery, day, expected_font)
     skew = round(abs(time.time() - epoch)) if epoch is not None else None
     report("clock", skew is not None and skew <= 5 and automatic == 1,
            f"Mac skew {skew} s, automatic {'on' if automatic == 1 else 'off/unknown'}",
@@ -249,7 +314,7 @@ def plist_option(args, name):
 
 def phone_targets(args):
     serials = [args[index + 1] for index, flag in enumerate(args[:-1]) if flag == "--serial"]
-    if (args[-1:] == ["--serial"] or len(serials) != 2 or len(set(serials)) != 2
+    if (args[-1:] == ["--serial"] or len(serials) not in (1, 2) or len(set(serials)) != len(serials)
             or any(not serial or serial.startswith("-") for serial in serials)):
         return []
     return [(f"Phone {index}", serial) for index, serial in enumerate(serials, 1)]
@@ -261,7 +326,30 @@ def listener_uses_model(pid, model_path):
     return paths == [model_path]
 
 
-def mac_checks(row, budget, allowed_ports, model_path, second_model=""):
+def path_check(row, label, path, mounts, directory=False):
+    if not path:
+        row(label, "FAIL", "path unconfigured", "Configure a path on the Mac's internal disk.")
+        return
+    resolved = Path(os.path.realpath(Path(path).expanduser()))
+    matches = [(target, options) for target, options in mounts if resolved.is_relative_to(target)]
+    options = max(matches, key=lambda item: len(item[0].parts))[1] if matches else ()
+    # macOS flags local filesystems explicitly, including the APFS data volume.
+    local = "local" in options and not resolved.is_relative_to("/Volumes")
+    exists = resolved.is_dir() if directory else resolved.is_file()
+    grade = "PASS" if local and exists else "FAIL"
+    row(label, grade, str(resolved), "Check that the path exists on a local disk outside /Volumes.")
+
+
+def portable_paths(row, paths, receipts):
+    output = read("/sbin/mount") or ""
+    mounts = [(Path(match[1]), match[2].split(", ")) for match in
+              re.finditer(r"^.+? on (.+) \(([^\n]*)\)$", output, re.MULTILINE)]
+    for label, path, directory in paths:
+        path_check(row, label, path, mounts, directory)
+    path_check(row, "Mac receipt directory", receipts, mounts, directory=True)
+
+
+def mac_checks(row, budget, allowed_ports, model_path, second_model="", *, day=False):
     def report(check, ok, detail, hint, severity="FAIL"):
         row(f"Mac {check}", "PASS" if ok else severity, detail, hint)
 
@@ -330,9 +418,15 @@ def mac_checks(row, budget, allowed_ports, model_path, second_model=""):
     report("AC", ac, "AC power" if ac else "AC power unverified", "Connect the Mac to AC.")
     report("sleep", disabled, f"SleepDisabled {'1' if disabled else 'off/unknown'}",
            "Check the approved disablesleep setting.")
-    report("lid", bool(closed and (closed[1] == "No" or (ac and disabled))),
-           ("closed, awake" if closed[1] == "Yes" else "open") if closed else "unknown",
-           "Keep the lid open if closed-lid power is unverified.")
+    report("lid", bool(closed and (closed[1] == "No" or (not day and ac and disabled))),
+           ("closed" if day else "closed, awake") if closed and closed[1] == "Yes" else
+           "open" if closed else "unknown",
+           "Keep the lid open for the session." if day else "Keep the lid open if closed-lid power is unverified.")
+    custom = read("/usr/bin/pmset", "-g", "custom") or ""
+    ac_settings = re.search(r"^AC Power:[ \t]*\n((?:[ \t]+[^\n]*\n?)*)", custom, re.MULTILINE)
+    display = number(r"^\s*displaysleep\s+(\d+)\s*$", ac_settings[1] if ac_settings else None)
+    report("display sleep", display == 0, f"AC {display} min" if display is not None else "AC unknown",
+           "Set AC display sleep to Never for the session.", "WARN")
     stat = os.statvfs(Path.home())
     gib = stat.f_bavail * stat.f_frsize / 1024**3
     report("disk", gib >= 20, f"{gib:.1f} GiB free", "Make at least 20 GiB available.", "WARN")
@@ -348,9 +442,11 @@ def mac_checks(row, budget, allowed_ports, model_path, second_model=""):
         "no active assertion found" if assertions == [] else "unknown"),
         "Confirm Do Not Disturb and exceptions in Control Center.", "WARN")
     # Query only. Neither of sntp's clock-setting options is used.
-    bounds = ntp_bounds(read("/usr/bin/sntp", "-t", "2", "time.apple.com", timeout=3))
+    bounds = None if day else ntp_bounds(read("/usr/bin/sntp", "-t", "2", "time.apple.com", timeout=3))
     wall = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
-    if bounds is None:
+    if day:
+        row("Mac clock", "INFO", f"{wall}; {OFFLINE}", "Verify the clock without a time server.")
+    elif bounds is None:
         row("Mac clock", "WARN", f"{wall}, NTP unavailable",
             "Compare wall clock and time zone with an independent clock.")
     else:
@@ -375,64 +471,158 @@ def mac_checks(row, budget, allowed_ports, model_path, second_model=""):
            "Identify the owner and approve only intentional listeners.", "WARN")
 
 
-def main(main_commit, commit, digest, adb, allow, seconds, second_model=""):
-    if not re.fullmatch(r"[1-9]\d?", seconds) or (
-            allow and not re.fullmatch(r"\d{1,5}(,\d{1,5})*", allow)):
-        print("FAIL  configuration  Check the completion budget and allowed ports.\nNOT READY")
-        return 1
+def ask_check(adb, row, second_model, *, check=demo_smoke.check, clock=time.monotonic):
+    panes = ["phone", "gpu", "m1", "g1"] if second_model else ["phone", "gpu"]
+    forward = (adb("forward", "tcp:0", f"tcp:{demo_smoke.PHONE_PORT}") or "").strip()
+    port = int(forward) if re.fullmatch(r"[0-9]{1,5}", forward) else 0
+    hint = "Verify every presentation row reaches Done with fresh text while idle."
+    if not 0 < port < 65536:
+        row("Ask", "FAIL", "could not open the phone smoke forward", hint)
+        return
+    start = clock()
+    try:
+        check(demo_smoke.Phone(port), panes, "What is USB? Reply in one sentence.", ASK_TIMEOUT)
+        elapsed = clock() - start
+        grade = "WARN" if elapsed > ASK_WARN_SECONDS else "PASS"
+        detail = f"all {len(panes)} rows Done in {elapsed:.1f}s ({ASK_WARN_SECONDS}s threshold)"
+    except (OSError, TypeError, KeyError, ValueError, HTTPException):
+        grade, detail = "FAIL", f"all requested rows did not reach Done ({clock() - start:.1f}s)"
+    finally:
+        removed = adb("forward", "--remove", f"tcp:{port}")
+    if removed is None:
+        grade, detail = "FAIL", detail + "; smoke forward cleanup failed"
+    row("Ask", grade, detail, hint)
 
-    rows = []
 
-    def row(check, grade, detail, hint):
-        rows.append((check, grade, detail, "—" if grade == "PASS" else hint))
-
-    if sys.platform != "darwin":
-        row("Host", "FAIL", "macOS required", "Run on the Mac or use --ssh.")
-    else:
-        try:
-            with (Path.home() / "Library/LaunchAgents" / f"{JOB}.plist").open("rb") as f:
-                agent = plistlib.load(f).get("ProgramArguments", [])
-        except (OSError, ValueError, plistlib.InvalidFileException):
-            agent = []
-        adb = adb or plist_option(agent, "--adb") or "adb"
-        # Only use a matching executable behind the existing server. -H/-P explicitly
-        # address that server and do not auto-start a local server if it disappears.
-        binary = shutil.which(adb)
-        server = read("/usr/sbin/lsof", "-nP", "-iTCP:5037", "-sTCP:LISTEN", "-t")
-        pids = set((server or "").split())
-        executable = read("/usr/sbin/lsof", "-a", "-p", pids.pop(), "-d", "txt", "-Fn") if len(pids) == 1 else None
-        paths = [line[1:] for line in (executable or "").splitlines() if line.startswith("n")]
-        compatible = bool(binary and paths and Path(binary).resolve() == Path(paths[0]).resolve())
-        row("ADB server", "PASS" if compatible else "FAIL",
-            "existing server, matching executable" if compatible else "existing server or matching adb unverified",
-            "Use the companion's exact adb binary with its existing server.")
-
-        def read_adb(*args):
-            return read(binary, "-H", "127.0.0.1", "-P", "5037", *args) if compatible else None
-
-        listing = read_adb("devices", "-l")
-        forwards = read_adb("forward", "--list")
-        phones = phone_targets(agent)
-        if not phones:
-            row("Phone inventory", "FAIL", "two distinct USB serials required",
-                "Check the two --serial arguments in the installed companion LaunchAgent.")
-        for name, serial in phones:
-            ready = usb_ready(listing, serial)
-            row(f"{name} USB", "PASS" if ready else "FAIL", "USB ready" if ready else "USB unavailable",
-                "Check the USB data cable and accept the debugging prompt.")
-            if ready:
-                probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row,
-                            check_extra=bool(second_model))
-        mac_checks(row, int(seconds), set(map(int, allow.split(","))) if allow else set(),
-                   plist_option(agent, "--model-path"), second_model)
-
+def print_report(rows, one_phone=False):
     print(f"{'CHECK':<21} {'STATE':<5} {'RESULT':<43} FIX")
     for check, grade, detail, hint in rows:
         print(f"{check:<21} {grade:<5} {detail:<43} {hint}")
     failed = any(grade == "FAIL" for _, grade, _, _ in rows)
-    print("NOT READY" if failed else "READY")
+    warnings = [(check, hint) for check, grade, _, hint in rows if grade == "WARN"]
+    mode = " — ONE PHONE" if one_phone else ""
+    print(f"{'NOT READY' if failed else 'READY'}{mode} ({len(warnings)} WARN)")
+    for check, hint in warnings:
+        print(f"  {check} — {hint}")
     return int(failed)
 
 
+def agent_configuration():
+    try:
+        with (Path.home() / "Library/LaunchAgents" / f"{JOB}.plist").open("rb") as f:
+            config = plistlib.load(f)
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return [], None
+    agent = config.get("ProgramArguments", [])
+    work_dir = config.get("WorkingDirectory")
+    source = next((arg for arg in agent if arg.endswith("/gpu_link_autosetup.py")), None)
+    data_dir = (plist_option(agent, "--data-dir")
+                or config.get("EnvironmentVariables", {}).get("OPOS_GPU_LINK_HOME")
+                or (Path(source).resolve().parent if source else work_dir))
+    receipts = plist_option(agent, "--log-dir") or (Path(data_dir) / "logs" if data_dir else None)
+    if receipts and work_dir and not Path(receipts).is_absolute():
+        receipts = Path(work_dir) / receipts
+    return agent, receipts
+
+
+def main(main_commit, commit, digest, adb, allow, seconds, second_model="", *,
+         day=False, ask=False, serials=(), expected_fonts=None):
+    rows = []
+    one_phone = len(serials) == 1
+
+    def row(check, grade, detail, hint):
+        rows.append((check, grade, detail, "—" if grade == "PASS" else hint))
+
+    if not re.fullmatch(r"[1-9]\d?", seconds) or (
+            allow and not re.fullmatch(r"\d{1,5}(,\d{1,5})*", allow)):
+        row("configuration", "FAIL", "invalid completion budget or allowed ports",
+            "Check the completion budget and allowed ports.")
+        return print_report(rows, one_phone)
+    if day:
+        row("GitHub main", "INFO", OFFLINE, "Use the trusted APK receipt.")
+    if sys.platform != "darwin":
+        row("Host", "FAIL", "macOS required", "Run on the Mac or use --ssh.")
+        return print_report(rows, one_phone)
+    agent, receipts = agent_configuration()
+    adb = adb or plist_option(agent, "--adb") or "adb"
+    # Only use a matching executable behind the existing server. -H/-P explicitly
+    # address that server and do not auto-start a local server if it disappears.
+    binary = shutil.which(adb)
+    server = read("/usr/sbin/lsof", "-nP", "-iTCP:5037", "-sTCP:LISTEN", "-t")
+    pids = set((server or "").split())
+    executable = read("/usr/sbin/lsof", "-a", "-p", pids.pop(), "-d", "txt", "-Fn") if len(pids) == 1 else None
+    paths = [line[1:] for line in (executable or "").splitlines() if line.startswith("n")]
+    compatible = bool(binary and paths and Path(binary).resolve() == Path(paths[0]).resolve())
+    row("ADB server", "PASS" if compatible else "FAIL",
+        "existing server, matching executable" if compatible else "existing server or matching adb unverified",
+        "Use the companion's exact adb binary with its existing server.")
+
+    def read_adb(*args):
+        return read(binary, "-H", "127.0.0.1", "-P", "5037", *args) if compatible else None
+
+    listing = read_adb("devices", "-l")
+    forwards = read_adb("forward", "--list")
+    configured_phones = phone_targets(agent)
+    phones = phone_targets([arg for serial in serials for arg in ("--serial", serial)]) if serials else configured_phones
+    one_phone = one_phone or len(phones) == 1
+    if not phones:
+        row("Phone inventory", "FAIL", "one or two distinct USB serials required",
+            "Pass --serial for each phone or check the companion LaunchAgent.")
+    expectations = expected_fonts or {}
+    if expectations.keys() - {serial for _, serial in phones}:
+        row("Font expectations", "FAIL", "expectation for an unselected phone",
+            "Match each --expect-font serial to a selected phone.")
+
+    model_path = plist_option(agent, "--model-path")
+    extra_path = plist_option(agent, "--extra-model-path")
+    mlx_path = plist_option(agent, "--mlx-model")
+    paths = [
+        ("Mac primary model path", model_path, False),
+        ("Mac MLX model path", mlx_path, True),
+        ("Mac extra model path", extra_path, False),
+        ("Mac second model path", second_model if second_model != extra_path else None, False),
+    ]
+    portable_paths(row, [(label, path, directory) for label, path, directory in paths if path], receipts)
+    second_model = second_model or extra_path
+    presentation_ready = False
+    for index, (name, serial) in enumerate(phones):
+        ready = usb_ready(listing, serial)
+        if index == 0:
+            presentation_ready = ready
+        row(f"{name} USB", "PASS" if ready else "FAIL", "USB ready" if ready else "USB unavailable",
+            "Check the USB data cable and accept the debugging prompt.")
+        if ready:
+            probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row,
+                        check_extra=bool(second_model), day=day, expected_font=expectations.get(serial))
+    mac_checks(row, int(seconds), set(map(int, allow.split(","))) if allow else set(),
+               model_path, second_model, day=day)
+    if ask and presentation_ready:
+        ask_check(lambda *args: read_adb("-s", phones[0][1], *args), row, second_model)
+    elif ask:
+        row("Ask", "FAIL", "presentation phone unavailable", "Connect the first selected phone by USB.")
+    return print_report(rows, one_phone)
+
+
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("main_commit", "commit", "digest", "adb", "allow", "seconds"):
+        parser.add_argument(name)
+    parser.add_argument("second_model", nargs="?", default="")
+    parser.add_argument("--day", action="store_true")
+    parser.add_argument("--ask", action="store_true")
+    parser.add_argument("--serial", action="append", default=[])
+    parser.add_argument("--expect-font", action="append", default=[], metavar="SERIAL=SCALE")
+    args = parser.parse_args(argv)
+    expected = {}
+    for value in args.expect_font:
+        serial, _, scale = value.partition("=")
+        parsed = font_scale(scale)
+        if not serial or parsed is None or serial in expected:
+            parser.error("--expect-font requires a distinct serial and a positive scale")
+        expected[serial] = parsed
+    return main(args.main_commit, args.commit, args.digest, args.adb, args.allow, args.seconds,
+                args.second_model, day=args.day, ask=args.ask, serials=args.serial, expected_fonts=expected)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main(*sys.argv[1:]))
+    raise SystemExit(cli())

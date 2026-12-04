@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
+import io
+import os
+import subprocess
 import unittest
+from contextlib import redirect_stdout
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from demo_preflight import (
+    ask_check,
     build_check,
+    cli,
     completion_works,
     crash_grade,
     forward_ports,
     link_identity,
     listeners,
     mac_checks,
+    main,
     ntp_bounds,
     package_update_time,
+    phone_settings,
     phone_targets,
+    portable_paths,
+    print_report,
     probe_phone,
     process_family,
     usb_ready,
@@ -36,7 +47,8 @@ class DemoPreflightParsingTests(unittest.TestCase):
         args = ["--serial", "replacement1", "--serial", "replacement2"]
         self.assertEqual(phone_targets(args),
                          [("Phone 1", "replacement1"), ("Phone 2", "replacement2")])
-        for invalid in ([], args[:2], args[:2] * 2, args + ["--serial"],
+        self.assertEqual(phone_targets(args[:2]), [("Phone 1", "replacement1")])
+        for invalid in ([], args[:2] * 2, args + ["--serial"],
                         ["--serial", "--port", "--serial", "replacement2"]):
             self.assertEqual(phone_targets(invalid), [])
 
@@ -126,8 +138,15 @@ class MacPreflightTests(unittest.TestCase):
         self.model = Path(directory) / "configured model.gguf"
         self.model.touch()
 
-    def check_mac(self, command, owner=16, models=None, second=None, second_owner=17):
+    def check_mac(self, command, owner=16, models=None, second=None, second_owner=17, *, day=False, display=0):
         reads = {
+            ("/usr/bin/pmset", "-g", "batt"): "Now drawing from 'AC Power'\n",
+            ("/usr/bin/pmset", "-g"): " SleepDisabled 1\n",
+            ("/usr/bin/pmset", "-g", "custom"):
+                f"Battery Power:\n displaysleep 5\nAC Power:\n displaysleep {display}\n",
+            ("/usr/sbin/ioreg", "-r", "-k", "AppleClamshellState", "-d", "1"):
+                '"AppleClamshellState" = Yes\n',
+            ("/usr/bin/sntp", "-t", "2", "time.apple.com"): "+60.000 +/- 0.010 time.apple.com\n",
             ("/bin/ps", "-axo", "pid=,ppid="): "15 1\n16 15\n",
             ("/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpfn"):
                 f"p{owner}\nn127.0.0.1:38400\n",
@@ -151,7 +170,9 @@ class MacPreflightTests(unittest.TestCase):
                 reads[("/bin/ps", "-ww", "-p", str(second_owner), "-o", "command=")] = (
                     f"llama-server -m {second}")
             http.side_effect = lambda port, path, *args: replies[path]
-            mac_checks(row, 3, set(), str(self.model), str(expected_second) if second is not None else "")
+            mac_checks(row, 3, set(), str(self.model),
+                       str(expected_second) if second is not None else "", day=day)
+            self.assertEqual(any(call.args[0] == "/usr/bin/sntp" for call in read.call_args_list), not day)
         return {call.args[0]: call.args[1:] for call in row.call_args_list}, http
 
     def test_protected_model_passes_and_completion_uses_rehearsal(self):
@@ -205,6 +226,175 @@ class MacPreflightTests(unittest.TestCase):
         self.assertEqual(rows["Mac completion"][0], "PASS")
         self.assertEqual(http.call_args.args[1], "/v1/chat/completions")
         self.assertEqual(http.call_args.args[3]["model"], "public")
+
+
+
+    def test_day_requires_open_lid_and_ignores_ntp(self):
+        command = f"llama-server -m {self.model}"
+        regular, _ = self.check_mac(command)
+        day, _ = self.check_mac(command, day=True, display=10)
+        self.assertEqual(regular["Mac lid"][:2], ("PASS", "closed, awake"))
+        self.assertEqual(regular["Mac display sleep"][:2], ("PASS", "AC 0 min"))
+        self.assertEqual(regular["Mac clock"][0], "FAIL")
+        self.assertEqual(day["Mac lid"][0], "FAIL")
+        self.assertEqual(day["Mac display sleep"][:2], ("WARN", "AC 10 min"))
+        self.assertEqual(day["Mac clock"][0], "INFO")
+        self.assertIn("offline is expected on the day", day["Mac clock"][1])
+
+    def test_paths_follow_symlink_and_use_longest_mount_match(self):
+        root = self.model.parent.resolve()
+        network = root / "share"
+        network.mkdir()
+        external = network / "model.gguf"
+        external.touch()
+        alias = root / "alias.gguf"
+        alias.symlink_to(external)
+        output = f"/dev/disk1s1 on / (apfs, local)\nserver:/exports on {network} (nfs, nodev)\n"
+        row = Mock()
+        with patch("demo_preflight.read", return_value=output):
+            portable_paths(row, [("Local", self.model, False), ("Link", alias, False),
+                                 ("Missing", root / "missing", False),
+                                 ("External", "/Volumes/External/model.gguf", False)], network)
+        self.assertEqual([call.args[:3] for call in row.call_args_list], [
+            ("Local", "PASS", str(self.model.resolve())),
+            ("Link", "FAIL", str(external)),
+            ("Missing", "FAIL", str(root / "missing")),
+            ("External", "FAIL", "/Volumes/External/model.gguf"),
+            ("Mac receipt directory", "FAIL", str(network)),
+        ])
+
+
+class DayPreflightTests(unittest.TestCase):
+    def test_phone_settings_use_recorded_output(self):
+        settings = {
+            ("settings", "get", "global", "airplane_mode_on"): "1\n",
+            ("settings", "get", "global", "low_power"): "1\n",
+            ("settings", "get", "system", "font_scale"): "0.8\n",
+            ("dumpsys", "thermalservice"): "Thermal Status: 3\n",
+            ("dumpsys", "window", "policy"):
+                "  KeyguardServiceDelegate:\n    showing=false\n    screenState=SCREEN_STATE_ON\n"
+                "    interactiveState=INTERACTIVE_STATE_AWAKE\n",
+            ("cmd", "device_state", "print-state"):
+                "Committed state: DeviceState{identifier=2, name=OPEN}\n"
+                "Base state: DeviceState{identifier=0, name=CLOSED}\n"
+                "Override state: DeviceState{identifier=2, name=OPEN}\n",
+        }
+        row = Mock()
+
+        def adb(_shell, *args):
+            return settings[args]
+
+        phone_settings(adb, row, "Phone 1", 0, "  USB powered: true\n", True, Decimal("1.0"))
+        self.assertEqual([call.args[:3] for call in row.call_args_list], [
+            ("Phone 1 DND", "FAIL", "off"),
+            ("Phone 1 airplane mode", "INFO", "on"),
+            ("Phone 1 battery saver", "FAIL", "on"),
+            ("Phone 1 thermal", "WARN", "status 3"),
+            ("Phone 1 USB powered", "PASS", "yes"),
+            ("Phone 1 keyguard", "PASS", "screen on; unlocked"),
+            ("Phone 1 font scale", "FAIL", "0.8 (expected 1.0)"),
+            ("Phone 1 fold posture", "FAIL", "OPEN; override active"),
+        ])
+        settings[("cmd", "device_state", "print-state")] = (
+            "Committed state: DeviceState{identifier=2, name=OPEN}\nOverride state: (none)\n")
+        settings[("settings", "get", "global", "low_power")] = "0\n"
+        row.reset_mock()
+        phone_settings(adb, row, "Phone 1", 0, "  USB powered: false\n", False, None)
+        self.assertEqual([call.args[1] for call in row.call_args_list],
+                         ["WARN", "INFO", "PASS", "WARN", "WARN", "PASS", "INFO", "PASS"])
+
+    def test_day_build_check_still_requires_a_matching_receipt(self):
+        trusted = "a" * 40
+        digest = "b" * 64
+        for upstream in ("", "c" * 40, trusted):
+            self.assertEqual(build_check(upstream, trusted, digest, digest, day=True)[0], "PASS")
+            self.assertEqual(build_check(upstream, trusted, digest, "", day=True)[0], "FAIL")
+
+    def test_smoke_times_all_rows_and_removes_its_forward(self):
+        for elapsed, error, expected in ((39, None, "PASS"), (41, None, "WARN"), (120, ValueError(), "FAIL")):
+            with self.subTest(elapsed=elapsed):
+                adb = Mock(side_effect=["51000\n", ""])
+                row = Mock()
+                check = Mock(side_effect=error)
+                ask_check(adb, row, True, check=check, clock=Mock(side_effect=[0, elapsed]))
+                phone, panes, prompt, timeout = check.call_args.args
+                self.assertEqual(phone.forward_port, 51000)
+                self.assertEqual(panes, ["phone", "gpu", "m1", "g1"])
+                self.assertEqual(prompt, "What is USB? Reply in one sentence.")
+                self.assertEqual(timeout, 120)
+                self.assertEqual(row.call_args.args[1], expected)
+                self.assertEqual(adb.call_args.args, ("forward", "--remove", "tcp:51000"))
+
+    def test_verdict_counts_warnings_and_prints_their_hints(self):
+        rows = [("Check", "WARN", "warning", "Do this."), ("GitHub", "INFO", "offline", "Use receipt.")]
+        for failed in (False, True):
+            with self.subTest(failed=failed), redirect_stdout(io.StringIO()) as out:
+                report = rows + ([("Other", "FAIL", "error", "Fix this.")] if failed else [])
+                self.assertEqual(print_report(report, one_phone=True), int(failed))
+                verdict = "NOT READY" if failed else "READY"
+                self.assertEqual(out.getvalue().splitlines()[-2:],
+                                 [f"{verdict} — ONE PHONE (1 WARN)", "  Check — Do this."])
+
+    def test_cli_one_phone_and_font_expectation_default_to_no_ask(self):
+        with patch("demo_preflight.main", return_value=0) as run:
+            self.assertEqual(cli(["", "", "", "", "", "12", "", "--day",
+                                  "--serial", "<serial>", "--expect-font", "<serial>=0.8"]), 0)
+        self.assertEqual(run.call_args.kwargs, {
+            "day": True, "ask": False, "serials": ["<serial>"], "expected_fonts": {"<serial>": Decimal("0.8")},
+        })
+
+    def test_one_phone_can_be_ready_with_the_other_usb_phone_missing(self):
+        first, second = "<serial-1>", "<serial-2>"
+        agent = ["--serial", first, "--serial", second, "--model-path", "/models/primary.gguf",
+                 "--extra-model-path", "/models/extra.gguf"]
+        reads = {
+            ("/usr/sbin/lsof", "-nP", "-iTCP:5037", "-sTCP:LISTEN", "-t"): "42\n",
+            ("/usr/sbin/lsof", "-a", "-p", "42", "-d", "txt", "-Fn"): "n/usr/bin/adb\n",
+            ("/usr/bin/adb", "-H", "127.0.0.1", "-P", "5037", "devices", "-l"):
+                f"{first} device usb:1-1\n",
+        }
+        with (
+            patch("demo_preflight.sys.platform", "darwin"),
+            patch("demo_preflight.agent_configuration", return_value=(agent, "/receipts")),
+            patch("demo_preflight.shutil.which", return_value="/usr/bin/adb"),
+            patch("demo_preflight.read", side_effect=lambda *args: reads.get(args)),
+            patch("demo_preflight.portable_paths") as paths,
+            patch("demo_preflight.mac_checks") as mac,
+            patch("demo_preflight.probe_phone") as phone,
+            patch("demo_preflight.ask_check") as ask,
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(main("", "", "", "", "", "12", day=True, serials=[first]), 0)
+        self.assertEqual(phone.call_args.args[2:4], (first, "Phone 1"))
+        self.assertTrue(phone.call_args.kwargs["check_extra"])
+        paths.assert_called_once()
+        self.assertEqual(mac.call_args.args[-2:], ("/models/primary.gguf", "/models/extra.gguf"))
+        ask.assert_not_called()
+        self.assertIn("READY — ONE PHONE (0 WARN)", out.getvalue())
+        self.assertIn("offline is expected on the day", out.getvalue())
+        self.assertNotIn(first, out.getvalue())
+
+    def test_day_wrapper_streams_helpers_and_flags_without_git(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            git = path / "git"
+            marker = path / "git-called"
+            git.write_text('#!/bin/sh\ntouch "$PREFLIGHT_TEST_GIT_MARKER"\nexit 1\n')
+            ssh = path / "ssh"
+            ssh.write_text('#!/bin/bash\nexec bash -c "${!#}"\n')
+            git.chmod(0o755)
+            ssh.chmod(0o755)
+            wrapper = Path(__file__).with_name("demo_preflight.sh")
+            result = subprocess.run(["bash", str(wrapper), "--ssh", "<host>", "--day",
+                                     "--serial", "<serial>", "--completion-seconds", "0"],
+                                    env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"],
+                                         "PREFLIGHT_TEST_GIT_MARKER": str(marker)},
+                                    capture_output=True, text=True, check=False)
+            self.assertFalse(marker.exists())
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, "")
+        self.assertIn("invalid completion budget", result.stdout)
+        self.assertIn("NOT READY — ONE PHONE (0 WARN)", result.stdout)
 
 
 if __name__ == "__main__":

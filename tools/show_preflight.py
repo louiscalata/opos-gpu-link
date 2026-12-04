@@ -119,6 +119,28 @@ def state_text(state: Optional[bool], legacy: Optional[bool],
     return "unknown"
 
 
+def thermal_state(output):
+    if output is None:
+        return "FAIL", "read unavailable"
+    match = re.search(r"\bThermal Status:\s*(\d+)\b", output, re.IGNORECASE)
+    if not match:
+        return "WARN", "status unknown"
+    status = int(match[1])
+    grade = "PASS" if status <= 2 else "WARN" if status == 3 else "FAIL"
+    return grade, f"status {status}"
+
+
+def screen_state(window):
+    screen, locked = delegate_states(window) if window else (None, None)
+    legacy_screen = flag(window, ("mScreenOnFully", "mScreenOn", "mInteractive")) if window else None
+    legacy_locked = flag(window, ("mKeyguardLocked", "mKeyguardShowing",
+                                  "mShowingLockscreen")) if window else None
+    screen_text = state_text(screen, legacy_screen, "on", "off")
+    lock_text = state_text(locked, legacy_locked, "locked", "unlocked")
+    grade = "PASS" if screen is True and locked is False else "WARN"
+    return grade, screen_text, lock_text
+
+
 def run_preflight(adb: str, serial: Optional[str],
                   runner: Callable[..., subprocess.CompletedProcess],
                   emit: Callable[[str], None]) -> int:
@@ -151,20 +173,9 @@ def run_preflight(adb: str, serial: Optional[str],
     def dump(*parts: str) -> Optional[str]:
         return read_adb([adb, "-s", serial, "shell", "dumpsys", *parts], adb, serial, runner)
 
-    failed = False
-    thermal = dump("thermalservice")
-    if thermal is None:
-        emit("FAIL thermal: read unavailable")
-        failed = True
-    else:
-        match = re.search(r"\bThermal Status:\s*(\d+)\b", thermal, re.IGNORECASE)
-        if not match:
-            emit("WARN thermal: status unknown")
-        else:
-            status = int(match.group(1))
-            grade = "PASS" if status <= 2 else "WARN" if status == 3 else "FAIL"
-            emit(f"{grade} thermal: status {status}")
-            failed |= grade == "FAIL"
+    grade, detail = thermal_state(dump("thermalservice"))
+    emit(f"{grade} thermal: {detail}")
+    thermal_failed = grade == "FAIL"
 
     battery = dump("battery")
     if battery is None:
@@ -202,16 +213,9 @@ def run_preflight(adb: str, serial: Optional[str],
     emit(f"PASS display IDs: {', '.join(ids)} (info only)" if ids else
          "WARN display IDs: none found")
 
-    window = dump("window", "policy")
-    screen, locked = delegate_states(window) if window else (None, None)
-    legacy_screen = flag(window, ("mScreenOnFully", "mScreenOn", "mInteractive")) if window else None
-    legacy_locked = flag(window, ("mKeyguardLocked", "mKeyguardShowing",
-                                  "mShowingLockscreen")) if window else None
-    screen_text = state_text(screen, legacy_screen, "on", "off")
-    lock_text = state_text(locked, legacy_locked, "locked", "unlocked")
-    grade = "PASS" if screen is True and locked is False else "WARN"
+    grade, screen_text, lock_text = screen_state(dump("window", "policy"))
     emit(f"{grade} screen: {screen_text}; screen lock {lock_text}")
-    return int(failed)
+    return int(thermal_failed)
 
 
 def main(argv: Optional[Sequence[str]] = None,
