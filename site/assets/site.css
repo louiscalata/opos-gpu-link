@@ -313,6 +313,7 @@ main:focus { outline: none; }
 .explain-grid { display: grid; gap: var(--space-8); }
 .explain-grid section { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: var(--space-3); }
 .explain-grid :is(h2, p) { margin: 0; }
+.explain-grid p + p { margin-top: var(--space-3); }
 .diagram svg { max-width: 25rem; margin-inline: auto; }
 .diagram svg text { font: 500 .8125rem var(--mono); }
 .diagram svg :is(rect, path, circle) { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
@@ -579,6 +580,9 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
   .instrument[data-stage] .stage-list p[hidden] { visibility: visible; }
   .stage-list p + p { margin-top: var(--space-2); }
   main, .footer { padding-block: var(--space-4); }
+  .explain-grid, .explain-grid > section { display: block; }
+  .explain-grid > section + section { margin-top: var(--space-4); }
+  .explain-grid h2, .explain-grid figure { margin-bottom: var(--space-3); }
   .block { margin-top: var(--space-6); }
   .frame, .lane, .topology, .facts > div, .dated li { break-inside: avoid; }
   .split, .edition-grid, .gallery { display: block; }
