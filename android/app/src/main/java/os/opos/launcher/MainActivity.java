@@ -10507,11 +10507,6 @@ public final class MainActivity extends Activity {
         if (frontDateline != null) pcLabelled(frontDateline, editionLabel());
         updateDeviceKickers();
         updateNotesTab();
-        if (notesPageHeader != null && !notesPageEditor) {
-            View back = notesPageHeader.findViewById(R.id.notes_page_back);
-            if (back instanceof TextView) ((TextView) back).setText(readerCopy(
-                    R.string.notes_back, R.string.reader_notes_back));
-        }
         refreshTimelineLabels();
     }
 
@@ -11384,8 +11379,7 @@ public final class MainActivity extends Activity {
             notesPageHeader = new LinearLayout(this);
             notesPageHeader.setGravity(Gravity.CENTER_VERTICAL);
             notesPageHeader.setMinimumHeight(dp(48));
-            TextView back = outlineButton(getString(readerCopy(
-                    R.string.notes_back, R.string.reader_notes_back)));
+            TextView back = outlineButton(getString(R.string.notes_back));
             back.setId(R.id.notes_page_back);
             back.setContentDescription(getString(R.string.notes_back_description));
             back.setMinHeight(dp(48));
@@ -11590,8 +11584,6 @@ public final class MainActivity extends Activity {
         if (notesPageHeader != null) {
             NotebookStore.Notebook active = activeNotebook();
             TextView back = (TextView) notesPageHeader.getChildAt(0);
-            back.setText(editor && !split ? getString(R.string.notes_back_to_notes)
-                    : getString(readerCopy(R.string.notes_back, R.string.reader_notes_back)));
             back.setContentDescription(editor
                     ? getString(R.string.notes_back_to_list, active == null ? "" : active.title)
                     : getString(R.string.notes_back_description));
