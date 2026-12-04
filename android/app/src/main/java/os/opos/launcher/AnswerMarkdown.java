@@ -15,20 +15,23 @@ final class AnswerMarkdown {
                                boolean answer, boolean provisional) {
         AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer, provisional);
         SpannableStringBuilder styled = new SpannableStringBuilder(parsed.text);
-        Typeface bold = typography.face(TypeConfig.emphasisFace(TypeConfig.body().face));
-        Typeface italic = typography.face(TypeConfig.italicFace(TypeConfig.body().face));
+        String bodyFace = (answer ? typography.choice().body() : TypeConfig.body()).face;
+        Typeface bold = typography.face(TypeConfig.emphasisFace(bodyFace));
+        Typeface italic = typography.face(TypeConfig.italicFace(bodyFace));
+        Typeface combined = !typography.readerEnabled() && TypeConfig.FACE_NOTO_SERIF.equals(bodyFace)
+                ? typography.notoSerifBoldItalic : bold;
         for (int i = parsed.marks.size() - 1; i >= 0; i--) {
             AnswerMarkdownParser.Mark mark = parsed.marks.get(i);
             Object span;
             switch (MarkdownFace.forMark(mark.kind)) {
                 case MarkdownFace.BOLD:
                     span = answer
-                            ? new EmphasisSpan(bold, italic, typography.notoSerifBoldItalic)
+                            ? new EmphasisSpan(bold, italic, combined)
                             : new TypefaceSpan(bold);
                     break;
                 case MarkdownFace.ITALIC:
                     span = answer
-                            ? new EmphasisSpan(italic, bold, typography.notoSerifBoldItalic)
+                            ? new EmphasisSpan(italic, bold, combined)
                             : new TypefaceSpan(italic);
                     break;
                 case MarkdownFace.MONOSPACE:
