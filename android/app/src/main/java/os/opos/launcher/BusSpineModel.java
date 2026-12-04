@@ -3,7 +3,6 @@ package os.opos.launcher;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 /** Ordered content for the Bus spine. */
 final class BusSpineModel {
@@ -71,7 +70,7 @@ final class BusSpineModel {
         String answer = lane.included ? lane.answer : "";
         return new Stop(kind, clean(lane.pane), ModelDisplay.label(lane.label),
                 lane.included ? state.word : lane.state,
-                lane.elapsedMs == null ? "—" : elapsed(lane.elapsedMs),
+                lane.elapsedMs == null ? "—" : NewspaperSummary.seconds(lane.elapsedMs),
                 lane.included ? lane.words : 0, answer, answer, false,
                 FrameStatePolicy.laneState(state));
     }
@@ -155,10 +154,6 @@ final class BusSpineModel {
                 ? FrameStatePolicy.State.CONNECTED : FrameStatePolicy.State.PAUSED;
         return new Stop(Kind.CABLE, label, pairing ? "Pairing" : connected ? "Connected" : "Paused",
                 "—", 0, "", selected, frame);
-    }
-
-    static String elapsed(long millis) {
-        return String.format(Locale.US, "%.1fs", Math.max(0L, millis) / 1000f);
     }
 
     private static String clean(String value) { return value == null ? "" : value.trim(); }

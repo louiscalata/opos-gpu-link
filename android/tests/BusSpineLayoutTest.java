@@ -17,14 +17,14 @@ public final class BusSpineLayoutTest {
 
     private static void retainedRows() {
         BusSpineModel.Stop active = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
-                "Bolt", "Answering", "1.2s", 2, "kept text", false,
+                "Bolt", "Answering", "1.2 s", 2, "kept text", false,
                 FrameStatePolicy.State.ANSWERING);
         BusSpineModel.Stop retained = active.lastReceived("Last received");
         eq("kept text", retained.fullAnswer);
-        eq("Bolt, Last received, 1.2s, 2 words", retained.contentDescription());
+        eq("Bolt, Last received, 1.2 s, 2 words", retained.contentDescription());
         check(!FrameStatePolicy.resolve(retained.frameState, false, false, 0, 0).animated);
         BusSpineModel.Stop done = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
-                "Bolt", "Done", "1.2s", 2, "kept text", false, FrameStatePolicy.State.DONE);
+                "Bolt", "Done", "1.2 s", 2, "kept text", false, FrameStatePolicy.State.DONE);
         eq(done, done.lastReceived("Last received"));
     }
 
@@ -123,15 +123,15 @@ public final class BusSpineLayoutTest {
 
     private static void contentDescription() {
         BusSpineModel.Stop stop = new BusSpineModel.Stop(BusSpineModel.Kind.PHONE_MODEL,
-                "Gemini 3", "Answering", "1.2s", 34, "Full answer body",
+                "Gemini 3", "Answering", "1.2 s", 34, "Full answer body",
                 "Answer excerpt", false,
                 FrameStatePolicy.State.ANSWERING);
-        eq("Gemini 3, Answering, 1.2s, 34 words", stop.contentDescription());
+        eq("Gemini 3, Answering, 1.2 s, 34 words", stop.contentDescription());
         eq("Full answer body", stop.fullAnswer);
-        BusSpineModel.Stop done = new BusSpineModel.Stop(BusSpineModel.Kind.PHONE_MODEL,
-                "Gemini 3", "Complete", "1.2s", 34, "body", "excerpt", false,
-                FrameStatePolicy.State.DONE);
-        eq("Gemini 3, done, 1.2s, 34 words", done.contentDescription());
+        BusSpineModel.Stop done = BusSpineModel.fromLane(BusSpineModel.Kind.PHONE_MODEL,
+                new NewspaperSummary.Lane("Gemini 3", "body", "Done", 1200L, 1200L,
+                        true, 34, false, null, false, "phone"));
+        eq("Gemini 3, done, 1.2 s, 34 words", done.contentDescription());
     }
 
     private static List<String> labels(List<BusSpineModel.Stop> stops) {
