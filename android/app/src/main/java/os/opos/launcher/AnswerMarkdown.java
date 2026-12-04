@@ -14,7 +14,8 @@ final class AnswerMarkdown {
     static CharSequence render(String raw, TextPaint paint, Typography typography) {
         AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw);
         SpannableStringBuilder styled = new SpannableStringBuilder(parsed.text);
-        for (AnswerMarkdownParser.Mark mark : parsed.marks) {
+        for (int i = parsed.marks.size() - 1; i >= 0; i--) {
+            AnswerMarkdownParser.Mark mark = parsed.marks.get(i);
             Object span;
             switch (MarkdownFace.forMark(mark.kind)) {
                 case MarkdownFace.BOLD:
