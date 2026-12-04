@@ -16,10 +16,12 @@ Lines marked **Confirm:** have yet to be rehearsed or checked on the demo build.
 
 1. Plug the Mac into power and keep its lid open. Connect the Flip6 by USB-C and open **Front Page** on the main screen. Do not join the room's Wi-Fi.
 2. **Confirm:** Use the Fold only if the two-phone setup passed rehearsal on the demo build. Otherwise use the Flip6 main screen alone.
-3. Turn on Do Not Disturb on each presentation phone, check its exceptions, and check Mac Focus. **Confirm:** Verify that the presentation screens stay awake. If only the Flip6 passes, use it alone. If the Flip6 check fails or is unfinished, verify Stay awake and the display timeout. If the check still fails or remains unfinished, follow the fallback ladder.
+3. Turn on Do Not Disturb on each presentation phone, check its exceptions, and check Mac Focus. **Confirm:** Verify that the presentation screens stay awake. If only the Flip6 passes, use it alone. If the Flip6 check fails or is unfinished, verify Stay awake and the display timeout. If the check still fails or remains unfinished, follow the fallback ladder. The room sees every notification on a mirrored phone.
 4. If a phone shows “Allow USB debugging?”, tap **Allow**. If it shows a USB-use sheet, dismiss it and return to **Front Page**.
 5. Have the operator verify the installed APK against the trusted receipt for the demo build. If the receipt is missing or the digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise describe the recorded results. Continue to the readiness check only if the installed APK matches the trusted receipt.
 6. **Confirm:** Stage prompt 2 only if pasting it passed rehearsal on the demo build. Just before presenting, copy the full prompt on the Flip6 from the Prompts to ask section of this sheet open in the Flip6 browser, and copy nothing else afterwards. If pasting was not rehearsed or did not pass, skip prompt 2.
+<!-- MIRROR-SLOT -->
+7. **Confirm:** Start the read-only mirror of each presentation phone on the Mac: _steps not designated yet_. The room sees everything on a mirrored screen. Keep tapping on the phones themselves. If the mirror did not pass rehearsal on the demo build or does not start: _fallback not designated yet_.
 
 ## Readiness check
 
@@ -29,23 +31,24 @@ When preflight is run, look for **READY**. Review each **WARN**. Review any Mac 
 
 ## Live flow
 
-Present on the Flip6 main screen and keep USB-C connected. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding on the Fold, or Notes on the Flip6, only if that specific step passed rehearsal on the demo build. Skip each step that was not rehearsed or did not pass.
+Present on the Flip6 main screen and keep USB-C connected. The mirror uses the same cable: if the cable comes out, the mirror window closes too. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding on the Fold, or Notes on the Flip6, only if that specific step passed rehearsal on the demo build. Skip each step that was not rehearsed or did not pass.
 
-**Confirm:** Steps 1 to 4 were rehearsed on build 67d8855. Rehearse them once on the demo build and skip any step that does not pass there.
+**Confirm:** Steps 1 to 5 were rehearsed on build 67d8855, step 5 on the Flip6 only. Rehearse them once on the demo build and skip any step that does not pass there.
 
 1. Send prompt 1. Wait for **Done** on all four rows.
 2. Paste prompt 2 (see Prompts to ask) and check that the full text is in the question box. If it is not, clear the box and go to step 3. Tap **Send** and wait for **Done** on all four rows.
 3. Send prompt 3. Wait for **Done** on all four rows.
-4. Send `What does a GPU do?`. Count to five, then tap the page-level **Stop**, which attempts to cancel every answer still in progress. The two computer rows have usually finished by then. Point at the two phone rows: AceInstruct stops mid-answer and keeps the words already written, and Nemotron Mini stops before its first word. If the app asks you to try Stop again, tap **Stop** again. **Confirm:** Retry after Stop is still being rehearsed. Until it has passed on the demo build, do not tap **↻ Retry** on this question. Once the rows have stopped, you can send a new question.
-5. **Confirm:** Skip this step and stay on the Flip6 main screen unless both the two-phone setup and folding and unfolding the Fold passed rehearsal on the demo build. Send prompt 1 on the Fold, then fold and unfold it. Check whether **Front Page** returns with the same headline. If it changes or Front Page is unavailable, continue on the Flip6.
-6. **Confirm:** Skip this step unless Notes on the Flip6 passed rehearsal on the demo build. Tap **Notes**, then open the scratch note. If the note is missing, skip this step. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or tap **Accept**, tap **Save**, and reopen the saved note.
+4. Send `What does a GPU do?`. Count to five, then tap the page-level **Stop**, which attempts to cancel every answer still in progress. The two computer rows have usually finished by then. Point at the two phone rows: AceInstruct stops mid-answer and keeps the words already written, and Nemotron Mini stops before its first word. If the app asks you to try Stop again, tap **Stop** again.
+5. On the Flip6, tap **↻ Retry** on the stopped Nemotron Mini row. Only that row restarts. The other three rows do not change. It shows **Done** in about 30 seconds: describe the restart while it writes.
+6. **Confirm:** Skip this step and stay on the Flip6 main screen unless both the two-phone setup and folding and unfolding the Fold passed rehearsal on the demo build. Send prompt 1 on the Fold, then fold and unfold it. Check whether **Front Page** returns with the same headline. If it changes or Front Page is unavailable, continue on the Flip6.
+7. **Confirm:** Skip this step unless Notes on the Flip6 passed rehearsal on the demo build. Tap **Notes**, then open the scratch note. If the note is missing, skip this step. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or tap **Accept**, tap **Save**, and reopen the saved note.
 
 If a phone row is still **Working** after one minute, narrate the speed gap or tap **Stop** if available. The page-level **Stop** attempts to cancel every answer still in progress. Move on after that.
 
 ## Recovery moves
 
 - **Question stays in the box.** When “Send wasn’t confirmed. Your question is kept.” appears and the question is still in the box, tap **Send** once more. Leave **Stop** alone.
-- **Cable gets bumped.** Reseat the USB-C cable. **Confirm:** If a computer row was answering and recovery passed rehearsal on the demo build, allow up to 30 seconds for new text and use the row’s retry control if enabled. If recovery was unchecked, failed rehearsal, or the row still does not answer, follow the fallback ladder.
+- **Cable gets bumped.** Reseat the USB-C cable. **Confirm:** If a computer row was answering and recovery passed rehearsal on the demo build, allow up to 30 seconds for new text and use the row’s retry control if enabled. If recovery was unchecked, failed rehearsal, or the row still does not answer, follow the fallback ladder. If the mirror window closed, start the mirror again as in setup step 7.
 - **Model row gets stuck.** Tap **Stop** if available. If the app asks you to try Stop again, tap it again when available. If the affected row shows **Stopped** and **↻ Retry** is enabled, tap it. Otherwise continue with the available rows.
 - **A call arrives on the Fold.** **Confirm:** If volume-down followed by Back passed rehearsal on the demo build, use that sequence. If it was unchecked, failed rehearsal, or leaves the call screen up, set the Fold aside. Continue on the Flip6.
 
@@ -74,4 +77,4 @@ Measured on 4 December 2026 on both phones with build 67d8855: the time until al
 
 On all three, the two computer rows (Nemotron Nano 4B and Bolt, answered by the Mac) show **Done** first, in under 2 seconds. The slowest row is Nemotron Mini 4B on the phone. That gap is the point of the demo: say so while the phone rows are still writing.
 
-For the Stop step only: `What does a GPU do?` Never let this one run to the end: the phone rows need 70 to 125 seconds.
+For the Stop step only: `What does a GPU do?` Never let all four rows run to the end on this one: the phone rows need 70 to 125 seconds.
