@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 import io
 import os
+import plistlib
 import subprocess
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from demo_preflight import (
+    agent_configuration,
     ask_check,
     build_check,
     cli,
+    companion_job,
     completion_works,
     crash_grade,
     forward_ports,
@@ -29,8 +32,76 @@ from demo_preflight import (
     print_report,
     probe_phone,
     process_family,
+    process_matches,
     usb_ready,
 )
+from demo_smoke import AskNotSentError
+
+
+class CompanionReadPrivacyTests(unittest.TestCase):
+    def test_companion_sources_keep_credentials_out_of_boundaries_and_reports(self):
+        markers = [f"fixture-credential-{index}" for index in range(7)]
+        with TemporaryDirectory() as folder:
+            home = Path(folder)
+            agents = home / "Library/LaunchAgents"
+            agents.mkdir(parents=True)
+            plist = agents / "os.opos.gpulink.companion.plist"
+            model = home / "primary model.gguf"
+            model.touch()
+            config = {"ProgramArguments": ["companion", "--Api-Key", markers[0],
+                                           f"--auth-token={markers[1]}", "--model-path", str(model)],
+                      "EnvironmentVariables": {"OPOS_GPU_LINK_HOME": folder, "API_PASSWORD": markers[2]}}
+            job = (f"\tstate = running\n\tpid = 15\n\targuments = {{\n"
+                   f"\t\t--password\n\t\t{markers[3]}\n\t\t--port\n\t\t38402\n\t}}\n"
+                   f"\tenvironment = {{\n\t\tAPI_KEY => {markers[4]}\n\t}}\n")
+            command = f"API_TOKEN={markers[6]} llama-server --api-key={markers[5]} --model {model}"
+            for grade in ("PASS", "WARN", "FAIL", "exception"):
+                with self.subTest(grade=grade):
+                    plist.write_bytes(plistlib.dumps(config))
+                    reads = {
+                        "/bin/launchctl": job,
+                        "/usr/sbin/lsof": "p15\nn127.0.0.1:38402\n",
+                    }
+                    rows = []
+                    out, err = io.StringIO(), io.StringIO()
+
+                    def run(argv, *, grade=grade, reads=reads, **kwargs):
+                        if grade == "exception":
+                            raise subprocess.TimeoutExpired(argv, 5, output=job + command, stderr=markers[4])
+                        stdout = command if argv[-1] == "command=" else reads.get(argv[0], "")
+                        return subprocess.CompletedProcess(argv, 0, stdout, markers[5])
+
+                    def http(port, path, *args, grade=grade):
+                        self.assertEqual(port, 38402)
+                        return {
+                            "/health": '{"status":"ok"}',
+                            "/v1/models": '{"data":[{"id":"public"}]}' if grade == "PASS" else None,
+                            "/v1/chat/completions": '{"choices":[{"message":{"content":"OK"}}]}',
+                        }[path]
+
+                    with (patch("demo_preflight.Path.home", return_value=home),
+                          patch("demo_preflight.subprocess.run", side_effect=run),
+                          patch("demo_preflight.http", side_effect=http),
+                          redirect_stdout(out), redirect_stderr(err)):
+                        if grade == "exception":
+                            with patch("demo_preflight.plistlib.load", side_effect=ValueError(str(config))):
+                                self.assertEqual(agent_configuration(), ([], None))
+                        agent, receipts = agent_configuration()
+                        self.assertEqual(agent, ["companion", "--model-path", str(model)])
+                        self.assertEqual(receipts, home / "logs")
+                        launch = companion_job()
+                        exposed = [process_matches(marker, "-p", "15") for marker in markers]
+                        if grade != "exception":
+                            self.assertEqual(launch, (15, True, 38402))
+                            self.assertFalse(any(exposed))
+                        mac_checks(lambda *row, rows=rows: rows.append(row), 3, set(),
+                                   str(model) if grade != "FAIL" else str(model) + ".missing", day=True)
+                        print_report(rows)
+                    completion = next(row for row in rows if row[0] == "Mac completion")
+                    self.assertEqual(completion[1], "FAIL" if grade == "exception" else grade)
+                    for marker in markers:
+                        for output in (str(rows), out.getvalue(), err.getvalue(), str(launch), str(exposed)):
+                            self.assertNotIn(marker, output)
 
 
 class DemoPreflightParsingTests(unittest.TestCase):
@@ -355,6 +426,16 @@ class DayPreflightTests(unittest.TestCase):
                 self.assertEqual(row.call_args.args[1], expected)
                 self.assertEqual(adb.call_args.args, ("forward", "--remove", "tcp:51000"))
 
+    def test_ask_reports_validation_failure_before_post(self):
+        adb = Mock(side_effect=["51000", ""])
+        row = Mock()
+        ask_check(adb, row, True, check=Mock(side_effect=AskNotSentError("Phone has no valid request epoch")))
+        self.assertEqual(row.call_args.args, (
+            "Ask", "FAIL", "not sent: Phone has no valid request epoch",
+            "Check the phone AI service and confirm that every requested pane is ready.",
+        ))
+        adb.assert_called_with("forward", "--remove", "tcp:51000")
+
     def test_verdict_counts_warnings_and_prints_their_hints(self):
         rows = [("Check", "WARN", "warning", "Do this."), ("GitHub", "INFO", "offline", "Use receipt.")]
         for failed in (False, True):
@@ -436,7 +517,7 @@ class DayPreflightTests(unittest.TestCase):
                 self.assertRegex(out.getvalue(), r"(?m)^Mac primary model path +FAIL +path unconfigured")
                 self.assertEqual(ask.called, grade == "PASS")
                 if grade != "PASS":
-                    self.assertRegex(out.getvalue(), r"(?m)^Ask +FAIL +wake and unlock")
+                    self.assertRegex(out.getvalue(), r"(?m)^Ask +FAIL +not sent: presentation phone is asleep")
 
     def test_day_wrapper_streams_helpers_and_flags_without_git(self):
         with TemporaryDirectory() as directory:

@@ -14,8 +14,8 @@ import subprocess
 import sys
 import time
 from decimal import Decimal
-from http.client import HTTPException
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 import demo_smoke
 from show_preflight import flag, screen_state, thermal_state
@@ -326,10 +326,50 @@ def phone_targets(args):
     return [(f"Phone {index}", serial) for index, serial in enumerate(serials, 1)]
 
 
+CREDENTIAL = re.compile(r"key|token|secret|password", re.IGNORECASE)
+
+
+def safe_arguments(args):
+    kept = []
+    skip = False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg.startswith("-") and CREDENTIAL.search(arg.partition("=")[0]):
+            skip = "=" not in arg
+        else:
+            kept.append(arg)
+    return kept
+
+
+def companion_job():
+    job = read("/bin/launchctl", "print", f"gui/{os.getuid()}/{JOB}")
+    pid = number(r"^\tpid = (\d+)\s*$", job)
+    running = pid is not None and bool(re.search(r"^\tstate = running\s*$", job or "", re.MULTILINE))
+    args = re.search(r"^\targuments = \{\n(.*?)^\t\}", job or "", re.MULTILINE | re.DOTALL)
+    port = plist_option(safe_arguments([line.strip() for line in args[1].splitlines()]), "--port") if args else None
+    return pid, running, int(port) if port and re.fullmatch(r"[0-9]{1,5}", port) else 38400
+
+
+def process_matches(pattern, *args, model_path=None):
+    command = read("/bin/ps", *args, "-o", "command=") or ""
+    # ps flattens argv. Keep spaces in model paths and discard credential values
+    # through the next option, including quoted or unquoted multi-word values.
+    options = r"(?<!\S)-[\w-]+(?==|\s|$)"
+    parts = list(re.finditer(options, command))
+    safe = command[:parts[0].start()] if parts else command
+    for index, option in enumerate(parts):
+        if not CREDENTIAL.search(option[0]):
+            stop = parts[index + 1].start() if index + 1 < len(parts) else len(command)
+            safe += command[option.start():stop]
+    safe = re.sub(r"""(?<!\S)([\w]+)=(?:"[^"]*"|'[^']*'|\S+)""",
+                  lambda match: "" if CREDENTIAL.search(match[1]) else match[0], safe)
+    return bool(re.search(pattern, safe)) if model_path is None else re.findall(pattern, safe) == [model_path]
+
+
 def listener_uses_model(pid, model_path):
-    command = read("/bin/ps", "-ww", "-p", str(pid), "-o", "command=") or ""
-    paths = re.findall(r"(?:^|\s)(?:-m|--model)[= \t]+(.+?)(?=[ \t]+-\S|\s*$)", command)
-    return paths == [model_path]
+    return process_matches(r"(?:^|\s)(?:-m|--model)[= \t]+(.+?)(?=[ \t]+-\S|\s*$)",
+                           "-ww", "-p", str(pid), model_path=model_path)
 
 
 def path_check(row, label, path, mounts, directory=False):
@@ -365,14 +405,9 @@ def mac_checks(row, budget, allowed_ports, model_path, second_model="", *, day=F
     def report(check, ok, detail, hint, severity="FAIL"):
         row(f"Mac {check}", "PASS" if ok else severity, detail, hint)
 
-    job = read("/bin/launchctl", "print", f"gui/{os.getuid()}/{JOB}")
-    pid = number(r"^\tpid = (\d+)\s*$", job)
-    running = pid is not None and bool(re.search(r"^\tstate = running\s*$", job or "", re.MULTILINE))
+    pid, running, port = companion_job()
     report("launchd", running, "companion running" if running else "companion job unavailable",
            "Check the logged-in GUI user and companion logs.")
-    args = re.search(r"^\targuments = \{\n(.*?)^\t\}", job or "", re.MULTILINE | re.DOTALL)
-    port_text = plist_option([line.strip() for line in args[1].splitlines()], "--port") if args else None
-    port = int(port_text) if port_text and port_text.isdecimal() else 38400
     family = process_family(read("/bin/ps", "-axo", "pid=,ppid="), pid)
     ports = set(listeners(read("/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpfn")))
     if second_model:
@@ -473,9 +508,8 @@ def mac_checks(row, budget, allowed_ports, model_path, second_model="", *, day=F
     for owner, local in ports:
         if local < 1024 or local in allowed_ports or owner in family:
             continue
-        command = read("/bin/ps", "-p", str(owner), "-o", "command=") or ""
-        if re.search(r"llama-server|mlx_lm\.server|http\.server|gpu_link_(?:health|e2e|validate)|"
-                     r"vite|uvicorn|/tmp/[^ ]*(?:server|proxy)", command):
+        if process_matches(r"llama-server|mlx_lm\.server|http\.server|gpu_link_(?:health|e2e|validate)|"
+                           r"vite|uvicorn|/tmp/[^ ]*(?:server|proxy)", "-p", str(owner)):
             suspects.add(local)
     report("temp servers", bool(ports) and not suspects,
            "review ports " + ", ".join(map(str, sorted(suspects))) if suspects else (
@@ -489,7 +523,8 @@ def ask_check(adb, row, second_model, *, check=demo_smoke.check, clock=time.mono
     port = int(forward) if re.fullmatch(r"[0-9]{1,5}", forward) else 0
     hint = "Verify every presentation row reaches Done with fresh text while idle."
     if not 0 < port < 65536:
-        row("Ask", "FAIL", "could not open the phone smoke forward", hint)
+        row("Ask", "FAIL", "not sent: could not open the phone smoke forward",
+            "Check the presentation phone USB connection and adb forwarding.")
         return
     start = clock()
     try:
@@ -497,7 +532,13 @@ def ask_check(adb, row, second_model, *, check=demo_smoke.check, clock=time.mono
         elapsed = clock() - start
         grade = "WARN" if elapsed > ASK_WARN_SECONDS else "PASS"
         detail = f"all {len(panes)} rows Done in {elapsed:.1f}s ({ASK_WARN_SECONDS}s threshold)"
-    except (OSError, TypeError, KeyError, ValueError, HTTPException):
+    except demo_smoke.AskNotSentError as exc:
+        grade, detail = "FAIL", f"not sent: {exc}"
+        hint = "Check the phone AI service and confirm that every requested pane is ready."
+    except demo_smoke.AskUnconfirmedError as exc:
+        grade, detail = "FAIL", str(exc)
+        hint = "Check the presentation phone for active answers before rerunning Ask."
+    except demo_smoke.API_ERRORS:
         grade, detail = "FAIL", f"all requested rows did not reach Done ({clock() - start:.1f}s)"
     finally:
         removed = adb("forward", "--remove", f"tcp:{port}")
@@ -523,13 +564,22 @@ def agent_configuration():
     try:
         with (Path.home() / "Library/LaunchAgents" / f"{JOB}.plist").open("rb") as f:
             config = plistlib.load(f)
-    except (OSError, ValueError, plistlib.InvalidFileException):
+    except (OSError, ValueError, TypeError, OverflowError, ExpatError, plistlib.InvalidFileException):
         return [], None
-    agent = config.get("ProgramArguments", [])
+    if not isinstance(config, dict):
+        return [], None
+    args = config.get("ProgramArguments", [])
+    if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+        return [], None
+    agent = safe_arguments(args)
     work_dir = config.get("WorkingDirectory")
+    work_dir = work_dir if isinstance(work_dir, str) else None
+    environment = config.get("EnvironmentVariables")
+    home = environment.get("OPOS_GPU_LINK_HOME") if isinstance(environment, dict) else None
+    home = home if isinstance(home, str) else None
     source = next((arg for arg in agent if arg.endswith("/gpu_link_autosetup.py")), None)
     data_dir = (plist_option(agent, "--data-dir")
-                or config.get("EnvironmentVariables", {}).get("OPOS_GPU_LINK_HOME")
+                or home
                 or (Path(source).resolve().parent if source else work_dir))
     receipts = plist_option(agent, "--log-dir") or (Path(data_dir) / "logs" if data_dir else None)
     if receipts and work_dir and not Path(receipts).is_absolute():
@@ -612,9 +662,11 @@ def main(main_commit, commit, digest, adb, allow, seconds, second_model="", *,
     if ask and presentation_keyguard == "PASS":
         ask_check(lambda *args: read_adb("-s", phones[0][1], *args), row, second_model)
     elif ask and presentation_keyguard is not None:
-        row("Ask", "FAIL", "wake and unlock the presentation phone", "Wake and unlock the first selected phone.")
+        row("Ask", "FAIL", "not sent: presentation phone is asleep, locked or unverified",
+            "Wake and unlock the first selected phone.")
     elif ask:
-        row("Ask", "FAIL", "presentation phone unavailable", "Connect the first selected phone by USB.")
+        row("Ask", "FAIL", "not sent: presentation phone unavailable",
+            "Connect the first selected phone by USB.")
     return print_report(rows, one_phone)
 
 
