@@ -458,7 +458,7 @@
     "checks": {
       "site/index.html": "{value}",
       "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "The\\ Dark\\ Front\\ Page\\ crop\\ was\\ resized\\ and\\ cropped,\\ with\\ the\\ device\\ band\\ blanked\\ and\\ the\\ Bolt\\ row\\ omitted\\."
+      "README.md": "The\\ Dark\\ Front\\ Page\\ image\\ was\\ resized\\ and\\ cropped,\\ with\\ the\\ device\\ band\\ blanked\\ and\\ the\\ Bolt\\ row\\ omitted\\."
     }
   },
   "nvidia_primary": {

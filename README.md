@@ -45,7 +45,7 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 ## What you will see
 
-The two-lane rehearsal used these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. The Light capture is from the earlier build d2efd27. The Dark Front Page crop was resized and cropped, with the device band blanked and the Bolt row omitted.
+The two-lane rehearsal used these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. The Light capture is from the earlier build d2efd27. The Dark Front Page image was resized and cropped, with the device band blanked and the Bolt row omitted.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |

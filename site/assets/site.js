@@ -1,7 +1,7 @@
 const root = document.documentElement;
 const themes = ["system", "light", "dark"];
 const themeColors = [...document.querySelectorAll('meta[name="theme-color"]')].map(
-  meta => [meta, meta.media]
+  meta => [meta, meta.getAttribute("media") || ""]
 );
 
 function preference(key, value) {
@@ -29,7 +29,7 @@ function applyTheme() {
   if (theme === "system") delete root.dataset.theme;
   else root.dataset.theme = theme;
   for (const [meta, systemMedia] of themeColors) {
-    meta.media = theme === "system" ? systemMedia : systemMedia.includes(theme) ? "all" : "not all";
+    meta.setAttribute("media", theme === "system" ? systemMedia : systemMedia.includes(theme) ? "all" : "not all");
   }
 }
 
@@ -188,13 +188,17 @@ function setupMenu() {
   const settings = nav.nextElementSibling;
   const mobile = matchMedia("screen and (width < 1024px)");
   function placeNav() {
+    if (!settings) return;
     const focusedLink = nav.contains(document.activeElement) ? document.activeElement : null;
     if (mobile.matches) settings.after(nav);
     else menu.after(nav);
-    focusedLink?.focus();
+    if (focusedLink) (focusedLink.getClientRects().length ? focusedLink : menu).focus();
   }
   placeNav();
   mobile.addEventListener("change", placeNav);
+  nav.addEventListener("focusout", event => {
+    if (!event.relatedTarget && mobile.matches && !nav.getClientRects().length) menu.focus();
+  });
 
   function setOpen(open) {
     menu.setAttribute("aria-expanded", String(open));
