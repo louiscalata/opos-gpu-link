@@ -53,7 +53,7 @@ The demo needs no external drive. On 4 December 2026 the model files and the dep
 | T−8 | Verify the installed APK against the trusted receipt for the demo build. If the receipt is missing or the digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise describe the recorded results. Follow the Readiness check above. Save the table when preflight is run. |
 | T−6 | Triage each FAIL and WARN using the table below. Check notification exceptions on the actual presentation screens. |
 | T−4 | Repeat the applicable readiness checks after any operator adjustment. On each presentation phone, send a short question in **Front Page** and require fresh text and **Done** on all four lanes. Use only the steps that passed rehearsal on the demo build. |
-| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Cue the opening frame if a designated recording has passed offline playback. Otherwise, use the working Flip6 lanes only if the APK passed the receipt check. If it did not, skip the live app flow and describe the recorded results. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding or Notes on the Fold only if that step passed rehearsal on the demo build. |
+| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. **Confirm:** Copy prompt 2 from the presenter sheet to the Flip6 clipboard before presenting. Rehearse pasting after prompt 1, verify the full text, and clear the question field. Cue the opening frame if a designated recording has passed offline playback. Otherwise, use the working Flip6 lanes only if the APK passed the receipt check. If it did not, skip the live app flow and describe the recorded results. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding or Notes on the Fold only if that step passed rehearsal on the demo build. |
 
 ## If a check flags a problem
 
@@ -93,23 +93,28 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 A Send can be lost. Earlier rehearsal soaks lost about one Send in twelve. On build 67d8855, the 3 December 2026 soak lost one of 15 Sends, and tapping Send again recovered it. The 4 December 2026 soak lost none of 15. When a Send is lost, the question stays next to Send.
 
+If the question is still in the box after Send, tap Send again.
+
 When the notice “Send wasn’t confirmed. Your question is kept.” appears and the previous answers are unchanged, tap **Send** again. Say: “I'll send that question again.” Do not tap Stop first, and do not rewrite the question.
 
 ## Live flow
 
 Present on the Flip6 main screen and keep USB-C connected. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding or Notes on the Fold only if that specific step passed rehearsal on the demo build. Otherwise stay on the Flip6 main screen and skip those steps.
 
-**Confirm:** Use the vetted prompts listed under [Prompts to ask](demo-day-sheet.md#prompts-to-ask) in the presenter sheet. If the list is empty, skip the scripted comparison.
+Use [Prompts to ask](demo-day-sheet.md#prompts-to-ask) in the presenter sheet. On 4 December 2026, on build 67d8855, every model on both phones answered all three prompts correctly (prompts 1 and 2 in two rounds, prompt 3 in one). The two Mac lanes showed **Done** first on all three, in under 2 seconds. Nemotron Mini 4B was the slowest lane. Point out the gap while the phone lanes are still writing. **Confirm:** Check the times on the demo build.
 
-1. Send the first vetted prompt on the Flip6 main screen. Follow the phone and Mac lanes on the scoreboard as they answer.
-2. Send the vetted comparison prompt on the Flip6 main screen. If Bolt is still **Working**, tap the page-level **Stop**. Stop halts all four lanes. On a short prompt Bolt can be **Done** in under 2 seconds: then skip Stop. If the app asks you to try Stop again, do so. When the Bolt lane shows **Stopped** and **↻ Retry** is available, tap it.
-3. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
-4. **Confirm:** Rehearse Notes on the Flip6. Open the **NOTES** tab, then the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
+1. Send prompt 1. Wait for **Done** on all four lanes (Flip6: about 20 seconds. Fold: about 10 seconds).
+2. Send prompt 2 without typing it on stage. **Confirm:** Tap **Ask the models…**, touch and hold the empty question box, and tap **Paste** to insert the staged text. Tap **Send** and wait for **Done** on all four lanes (Flip6: about 35 seconds. Fold: about 20 seconds).
+3. Send prompt 3. Wait for **Done** on all four lanes (Flip6: about 20 seconds. Fold: about 10 seconds).
+4. Send the Stop question from the presenter sheet. Count to five, then tap the page-level **Stop**. **Confirm:** Rehearse the five-second cue and check that Bolt is already **Done**. Lanes still working show **Stopped** and keep any text already written. Do not tap **↻ Retry** on this question. If the app asks you to try Stop again, do so. Once the lanes have stopped, you can send a new question. The phone lanes need 70 to 125 seconds to finish this question, so use it only for Stop.
+5. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
+6. **Confirm:** Rehearse Notes on the Flip6. Open the **NOTES** tab, then the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
 
 If a phone row is still **Working** at 40 seconds, narrate the speed gap or tap **Stop**. Do not wait for it.
 
 ## Recovery and live cautions
 
+- **Cable gets bumped.** Reseat the USB-C cable. **Confirm:** If a Mac lane was answering, check for retained text and allow up to 30 seconds for new words. Use **Retry** if available. If recovery was unrehearsed or the lane still does not answer, follow the recording and receipt conditions above.
 - **A call arrives on the Fold.** **Confirm:** Press volume-down, then Back, and continue on the Flip6.
 - Do not close the Flip6 during the presentation. If it closes, open it flat and continue.
 - Do not tap the OPOS GPU Link title during the presentation: the title is a menu. If the list (Model Selection, History, Settings, Quit) appears, press Back. Never tap Quit.

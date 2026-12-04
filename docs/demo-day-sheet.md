@@ -19,6 +19,7 @@ Lines marked **Confirm:** have yet to be rehearsed or checked on the final build
 3. Before you start, put both phones on Do Not Disturb and check Mac Focus. **Confirm:** Check that the screens stay awake. Use the Flip6 main screen if only it passes.
 4. If a phone shows “Allow USB debugging?”, tap **Allow**. If it shows a USB-use sheet, dismiss it and return to **Front Page**.
 5. Have the operator verify the installed APK against the trusted receipt for the demo build. If the receipt is missing or the digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise describe the recorded results. Then do the readiness check below.
+6. **Confirm:** On the Flip6, copy prompt 2 from this sheet to the clipboard just before presenting. Rehearse pasting it into the question box after prompt 1 and check that the full text matches. Clear the question box after rehearsal.
 
 ## Readiness check
 
@@ -30,17 +31,18 @@ When preflight is run, look for **READY**. Review each **WARN**. A clock or GitH
 
 Present on the Flip6 main screen and keep USB-C connected. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding or Notes on the Fold only if that specific step passed rehearsal on the demo build. Otherwise stay on the Flip6 main screen and skip those steps.
 
-**Confirm:** Use the vetted prompts listed under Prompts to ask. If the list is empty, skip the scripted comparison.
-
-1. Send the first vetted prompt on the Flip6 main screen. Follow the phone and Mac answers on the scoreboard.
-2. Send the vetted comparison prompt on the Flip6 main screen. If Bolt is still **Working**, tap the page-level **Stop**. Stop halts all four rows. On a short prompt Bolt can be **Done** in under 2 seconds: then skip Stop. If the app asks you to try Stop again, do so. When the Bolt row shows **Stopped** and **↻ Retry** is available, tap it.
-3. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
-4. **Confirm:** Rehearse **Notes** on the Flip6. Open the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
+1. Send prompt 1. Wait for **Done** on all four rows.
+2. Send prompt 2 without typing it (see Prompts to ask). Wait for **Done** on all four rows.
+3. Send prompt 3. Wait for **Done** on all four rows.
+4. Send `What does a GPU do?`. Count to five, then tap the page-level **Stop**. **Confirm:** Rehearse the five-second cue and check that Bolt is already **Done**. Rows still working show **Stopped** and keep any text already written. Do not tap **↻ Retry** on this question. If the app asks you to try Stop again, do so. Once the rows have stopped, you can send a new question.
+5. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
+6. **Confirm:** Rehearse **Notes** on the Flip6. Open the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
 
 If a phone row is still **Working** at 40 seconds, narrate the speed gap or tap **Stop**. Do not wait for it.
 
-## Recovery moves
+## Five recovery moves
 
+- **Question still in the box.** If the question is still in the box after Send, tap Send again.
 - **Question stays by Send.** If the answers stay unchanged and you see “Send wasn’t confirmed. Your question is kept.”, tap **Send** again with the retained question. Leave **Stop** alone.
 - **Cable gets bumped.** Reseat the USB-C cable. **Confirm:** If a computer row was answering, check for retained text and allow up to 30 seconds for new words. Use **Retry** if available. If recovery was unrehearsed or the row still does not answer, follow the fallback ladder.
 - **Model row gets stuck.** Tap **Stop**, then **↻ Retry** on that row. If it stays unavailable, continue with the available rows.
@@ -63,4 +65,12 @@ Only the deployment owner restores the saved model configuration, after the sess
 ## Prompts to ask
 
 <!-- DEMO-PROMPTS-SLOT -->
-_The vetted prompt list is added here before the demo._
+Measured on 4 December 2026 on both phones with build 67d8855: the time until all four rows show **Done**. **Confirm:** Check the times again on the demo build.
+
+1. `What is 48 divided by 6? Reply with just the number.` Flip6: about 20 seconds. Fold: about 10 seconds.
+2. `A GPU is designed to do many similar calculations in parallel. A CPU is designed for a wide range of general-purpose tasks. Using those facts, how does a GPU differ from a CPU? Answer in one sentence.` Flip6: about 35 seconds. Fold: about 20 seconds. Do not type this one on stage. **Confirm:** Tap **Ask the models…**, touch and hold the empty question box, and tap **Paste** to insert the staged text.
+3. `In one sentence, name the planet closest to the Sun.` Flip6: about 20 seconds. Fold: about 10 seconds.
+
+On all three, the two Mac rows show **Done** first, in under 2 seconds. The slowest row is Nemotron Mini 4B on the phone. That gap is the point of the demo: say so while the phone rows are still writing.
+
+For the Stop step only: `What does a GPU do?` Never let this one run to the end: the phone rows need 70 to 125 seconds.
