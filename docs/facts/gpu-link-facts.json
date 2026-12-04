@@ -489,8 +489,8 @@
     }
   },
   "flip_airplane": {
-    "value": "In airplane mode, 3/3 asks reached Done on all four rows over USB-C. After airplane mode was turned off, one more ask reached Done on all four rows.",
-    "source": "FLIPFIN-result.md:3",
+    "value": "With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off and the test connection recovered, one more ask reached Done on all four rows.",
+    "source": "FLIPVERIFY-result.md:4–26",
     "checks": {
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -504,7 +504,7 @@
   },
   "flip_talkback_controls": {
     "value": "With TalkBack on, all nine checked controls had labels and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack.",
-    "source": "FLIPFIN-result.md:4",
+    "source": "FLIPVERIFY-result.md:28–45",
     "checks": {
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -517,8 +517,8 @@
     }
   },
   "flip_heat": {
-    "value": "On USB power, 10/10 asks reached Done on all four rows. The battery stayed at 100%, peaked at 34.4 °C, and showed no sampled thermal throttling. Power draw was not measured.",
-    "source": "FLIPFIN-result.md:5",
+    "value": "On USB power, 10/10 asks reached Done on all four rows. The battery stayed at 100% on USB power and its temperature peaked at 34.4 °C. There was no sampled thermal throttling. Power draw was not measured.",
+    "source": "FLIPVERIFY-result.md:47–69",
     "checks": {
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -544,6 +544,13 @@
       "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
       "docs/studio/gpu-link-page-draft.md": "{value}"
+    }
+  },
+  "flip_check_lineup": {
+    "value": "The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B.",
+    "source": "FLIPVERIFY-result.md:11–16, 30–57",
+    "checks": {
+      "site/compatibility.html": "{value}"
     }
   }
 }

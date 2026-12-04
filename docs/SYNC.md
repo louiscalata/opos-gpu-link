@@ -1,6 +1,6 @@
 # Sync GPU Link drafts
 
-Edit the cited value in [gpu-link-facts.json](facts/gpu-link-facts.json). Update its source citation if the evidence changed. Citations to the build receipt and the FINALPASS, FINAL3, FINAL4, FINAL5, RECAP4 and FLIPFIN evidence refer to review inputs kept outside the repository.
+Edit the cited value in [gpu-link-facts.json](facts/gpu-link-facts.json). Update its source citation if the evidence changed. Citations to the build receipt and the FINALPASS, FINAL3, FINAL4, FINAL5, RECAP4, FLIPFIN and FLIPVERIFY evidence refer to review inputs kept outside the repository.
 
 Run `python3 tools/sync_facts.py check` from the checkout. Update the README, docs and Pages copy named in any errors. Each fact has a regular expression for the pages that cover it. `{value}` inserts the literal fact and named placeholders insert related facts. Add a rule when another page repeats the same claim.
 
