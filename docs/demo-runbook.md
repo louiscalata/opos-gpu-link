@@ -17,40 +17,48 @@ tools/demo_preflight.sh --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_
   --second-model "$BOLT_GGUF"
 ```
 
-Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest and reports live upstream drift or unavailability as a warning. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac and verify that the running LaunchAgent names the NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 GGUF in `--model-path`. Preserve the verified LaunchAgent. For a new llama.cpp agent, pass both pinned GGUFs with `--model-path` and `--extra-model-path`, and repeat `--serial` for both phones. The stock deploy script refuses an agent with multiple phone targets or explicit extra model mappings. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
+Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Each presentation phone must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest and reports live upstream drift or unavailability as a warning. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac and verify that the running LaunchAgent names the NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 GGUF in `--model-path`. Preserve the verified LaunchAgent. For a new llama.cpp agent, pass both pinned GGUFs with `--model-path` and `--extra-model-path`, and repeat `--serial` for both phones. The stock deploy script refuses an agent with multiple phone targets or explicit extra model mappings. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
+
+<!-- DEMO-BUILD-SLOT -->
+- Demo build: _not designated yet_
+- APK SHA-256: _not designated yet_
+
+## Readiness check
+
+For two phones, run preflight with both phones idle. For the Flip6 alone, **Confirm:** use a Flip-only check from the venue setup if the operator has a verified procedure. Verify the signed APK of the demo build and require fresh text and **Done** on all four Flip6 rows before presenting.
 
 The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It reads both USB serials from the companion LaunchAgent and uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. OPOS GPU Link traffic uses USB-C. GitHub and the optional Mac clock comparison can use the host's existing network connection.
 
-With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF and each phone reports the extra computer pane ready. On the presentation phone, send one short question in Front Page and verify answer text and Done for Nemotron Nano 4B, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices.
+With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF and each phone reports the extra computer pane ready. On the presentation phone, send one short question in Front Page and verify answer text and Done for Nemotron Nano 4B, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices, and use it only if the two-phone setup passed rehearsal on the demo build.
 
 For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" --serial "$PHONE_SERIAL" --panes phone gpu "$SECOND_PHONE_PANE" g1` for each phone. Pass `--question "$SMOKE_QUESTION"` to submit one Ask and require text in all four Done rows for that request. Use the configured second phone pane ID. The Front Page rehearsal also checks row layout and app controls.
 
 ## Rehearsal recording
 
-If a designated recording has passed offline playback, cue it when a live comparison is unavailable. Otherwise show the working Flip6 rows and skip any comparison you cannot show live. The table’s recording lines apply only when that recording has been cued.
+If a designated recording has passed offline playback, cue it when a live comparison is unavailable. Otherwise, if the installed APK matches the trusted receipt, show the working Flip6 rows and skip any comparison you cannot show live. If the receipt is missing or the digest differs, skip the live app flow and describe the recorded results. The table’s recording lines apply only when that recording has been cued.
 
 <!-- REHEARSAL-RECORDING-SLOT -->
 - File name: _not designated yet_
 - SHA-256: _not designated yet_
-- Build: 67d8855 (the recording must be made on this build)
+- Build: _not designated yet_ (the recording must be made on the demo build)
 
 ## Ten minutes before going live
 
 | Time | Action |
 | --- | --- |
-| T−10 | Connect Mac AC and both USB-C data cables. Confirm the correct display is visible on each phone and the Mac lid is in its planned position. |
-| T−8 | Verify the signed build receipt and run preflight. Save the table. |
+| T−10 | Connect Mac AC and the Flip6 USB-C data cable. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Confirm the correct display is visible on each presentation phone and the Mac lid is in its planned position. |
+| T−8 | Verify the installed APK against the trusted receipt for the demo build. If the receipt is missing or the digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise describe the recorded results. Follow the Readiness check above. Save the table when preflight is run. |
 | T−6 | Triage each FAIL and WARN using the table below. Check notification exceptions on the actual presentation screens. |
-| T−4 | Rerun after any operator adjustment. On each phone, send a short question in Front Page and require answer text and Done on all four rows before using the full flow. |
-| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Cue the opening frame if a designated recording has passed offline playback. Otherwise show the working Flip6 rows and skip unavailable comparisons. Use the full live flow only when both phones and the Mac are ready. |
+| T−4 | Repeat the applicable readiness checks after any operator adjustment. On each presentation phone, send a short question in **Front Page** and require fresh text and **Done** on all four lanes. Use only the steps that passed rehearsal on the demo build. |
+| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Cue the opening frame if a designated recording has passed offline playback. Otherwise, use the working Flip6 lanes only if the APK passed the receipt check. If it did not, skip the live app flow and describe the recorded results. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show cable recovery, folding or Notes on the Fold only if that step passed rehearsal on the demo build. |
 
 ## If a check flags a problem
 
 | Check | Operator action | What to say if live |
 | --- | --- | --- |
 | ADB server, USB | Check the exact companion adb, data cable and USB debugging authorization. If only one phone is verified, switch to the one-phone flow. | “I’ll use the connected phone for this part.” |
-| Build | Check current main and the trusted artifact receipt. If the APK differs or evidence is missing, follow the recording condition above. | If cued: “I’ll show the verified build from rehearsal.” |
-| Crash buffer | Inspect the retained entry and compare it with the install and rehearsal times. If the app is unstable, show the working Flip6 rows. Follow the recording condition above for unavailable comparisons. | “I’ll continue on the other device.” |
+| Build | Verify the installed APK against the trusted receipt for the demo build. If the receipt is missing or the digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise describe the recorded results. | If cued: “I’ll show the verified build from rehearsal.” |
+| Crash buffer | Inspect the retained entry and compare it with the install and rehearsal times. If the rehearsed second phone is unstable, use the verified Flip6 main screen. If the Flip6 is unstable, use the designated recording if it passed offline playback. Otherwise skip the live comparison. | “I’ll skip this live comparison” when no live comparison is available. |
 | Battery, screen | Connect power if low. Verify ten-minute timeout, Stay awake and unlocked presentation panels. | “I’m keeping the screen awake for the comparison.” |
 | Phone DND, Mac Focus | Confirm Do Not Disturb and its exceptions on each visible display. The Mac assertion file is advisory. | “I’ll clear that notification.” |
 | Clock | Confirm date, time and local zone against an independent clock. The phones are compared to the Mac. | |
@@ -82,25 +90,29 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 A Send can be lost. Earlier rehearsal soaks lost about one Send in twelve. On build 67d8855, the 3 December 2026 soak lost one of 15 Sends, and tapping Send again recovered it. The 4 December 2026 soak lost none of 15. When a Send is lost, the question stays next to Send.
 
-If a question still sits unsent next to Send after about 10 seconds, with the previous answers unchanged, tap Send again. The app keeps your question and never resends it on its own. A short notice says "Send wasn't confirmed. Your question is kept." Say: "That one didn't go through, sending it again." Do not tap Stop first, and do not rewrite the question.
+When the notice “Send wasn’t confirmed. Your question is kept.” appears and the previous answers are unchanged, tap **Send** again. Say: “I'll send that question again.” Do not tap Stop first, and do not rewrite the question.
 
 ## Live flow
 
-1. Ask “How does a GPU differ from a CPU?” on the primary phone. Follow the phone and Mac lanes through the answer.
-2. In Front Page, send a longer comparison question. Tap the page-level Stop while Bolt is still active. Stop affects all open lanes. Find Retry on the stopped Bolt row.
-3. Tap Retry on Bolt. Once a few words appear, unplug that phone’s USB-C cable. Wait for Paused and point out the last visible words. Replug and watch for new text after the retained answer.
-4. On the Fold 8, open Front Page and identify the question on the headline. If the Flip6 handled the earlier questions, send a short question on the Fold 8 first. Fold and unfold the Fold 8 and verify its headline still shows that question.
-5. Open Notes and the staged scratch note. Tap ⋯, choose Rewrite, then Tidy prose. Tap Discard to keep the original, or tap Accept and then Save. Reopen the note to show the saved wording.
+Present on the Flip6 main screen. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show cable recovery, folding or Notes on the Fold only if that specific step passed rehearsal on the demo build. Otherwise keep USB-C connected, stay on the Flip6 main screen and skip those steps.
+
+**Confirm:** Use the vetted prompts listed under [Prompts to ask](demo-day-sheet.md#prompts-to-ask) in the presenter sheet. If the list is empty, skip the scripted comparison.
+
+1. Send the first vetted prompt on the Flip6 main screen. Follow the phone and Mac lanes on the scoreboard as they answer.
+2. Send the vetted comparison prompt on the Flip6 main screen. Tap the page-level **Stop** while Bolt is active. Stop applies to all active lanes. If the app asks you to try Stop again, do so. When the Bolt lane shows **Stopped** and **↻ Retry** is available, tap it.
+3. **Confirm:** Skip this step and leave the cable connected if cable recovery has not been rehearsed on the demo build. Start a fresh comparison if Nemotron Nano 4B has stopped or finished. While words are still appearing on that lane, unplug the phone's USB-C cable. Count to five. Check for **Paused** and point out any text still shown. Plug the cable back in and allow up to 30 seconds for new text on that lane. If it does not continue, use **Retry** when available or move on.
+4. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
+5. **Confirm:** Rehearse **Notes** on the Flip6. Open the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
 
 ## Restore the saved model configuration
 
 Have the deployment owner restore the saved LaunchAgent and any separately supervised model it uses. Confirm the loaded model files and check the health of each listener. Use `--second-model` when the restored companion owns both model listeners. Verify fresh answer text and Done in each restored row.
 
-Only the deployment owner restores the saved model configuration, after the session. On 4 December 2026, `nvonly-rollback.sh` and `nvlanes-rollback.sh` passed syntax checks. Their saved configurations were valid and their model files were present. Neither ran. The legacy MLX script `rollback-primary.sh` is not used on demo day because its backup target is unverified. All three scripts are kept outside this repository.
+Only the deployment owner restores the saved model configuration, after the session. On 4 December 2026, `nvonly-rollback.sh` and `nvlanes-rollback.sh` passed syntax checks. Their saved configurations were valid and their model files were present. Neither ran. The legacy MLX script `rollback-primary.sh` has an unverified backup target. Leave it unused during the presentation. All three scripts are kept outside this repository.
 
 ## Rollback
 
 - Stop the request in the UI, return to Ask and clear the question field, then restore the original USB cable routing and fold posture.
 - Delete the scratch copy if you saved it, or tap Discard if the preview is still open. Restore any operator-adjusted display, Focus, or power settings after the session.
-- If an essential lane is unavailable and a designated recording has passed offline playback, cue it. Otherwise show the working Flip6 rows and skip unavailable comparisons. Keep the preflight table for follow-up.
-- If a deployment rollback is needed, hand off the previous signed APK and companion LaunchAgent backup to the deployment owner. Schedule the restore separately from preflight and retain app data and logs.
+- If an essential lane is unavailable and a designated recording has passed offline playback, cue it. Otherwise show the working Flip6 lanes only if the installed APK matches the trusted receipt. If the receipt is missing or the digest differs, skip the live app flow and describe the recorded results. Keep the preflight table for follow-up.
+- If a deployment rollback is needed, hand off the signed APKs and companion LaunchAgent backup to the deployment owner. The deployment owner tries e3c160e first, then 1596fbf after the session. Of those two builds, the [Compatibility page](../site/compatibility.html#results) lists results for 1596fbf. Schedule the restore separately from preflight and retain app data and logs.

@@ -33,7 +33,7 @@ The signed APK tested on Flip6 main came from `67d885552174ac0dcc277a5d828af23b3
 
 > Historical debug-signed prerelease, published 26 November 2026. Both APKs predate the current scoreboard. Use r23k for the later of the two APKs in this release, or [build the current scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html).
 >
-> Ask on Android and compare an answer from the local phone model with an answer from your computer’s GPU over USB-C. When you unplug mid-answer, the phone keeps the text already shown. The computer can continue after you reconnect if the companion and paused turn are still available.
+> Ask on Android and compare an answer from the local phone model with an answer from your computer’s GPU over USB-C. If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available.
 >
 > The companion uses Android SDK Platform-Tools and a local llama.cpp runtime. Compare the six-digit pairing codes and tap Allow on the phone. Check downloads against the release’s SHA256SUMS file. The project source is Apache-2.0 and bundled components have [their own terms](https://github.com/louiscalata/opos-gpu-link/blob/v0.1.0-demo/THIRD_PARTY.md).
 

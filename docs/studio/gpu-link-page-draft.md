@@ -22,7 +22,7 @@ The public phone service supports one local model. Multiple phone models require
 
 ![The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.](../../docs/diagrams/pairing.svg)
 
-![Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.](../../docs/diagrams/question.svg)
+![Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available.](../../docs/diagrams/question.svg)
 
 ## The app in use
 
@@ -49,9 +49,9 @@ Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama
 
 The recorded computer model file is `gemma-4-26B_q4_0-it.gguf`. Its SHA-256 is `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d`.
 
-## Unplug, and it waits
+## Unplug during an answer
 
-Pull the cable mid-answer and the phone keeps the text already shown. The MacBook banner reads “CABLE OUT · MacBook answer paused”. The computer can continue after you reconnect if the companion and paused turn are still available.
+If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available. On the main screen, with the standard layout and a visible MacBook answer in progress, the banner can read “CABLE OUT · MacBook answer paused”.
 
 ## Heat meter
 
@@ -146,14 +146,14 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Phone pool heading | The live phone pool | Models in the rehearsal |
 | Phone pool paragraph | The phone lanes run in the order shown. Nemotron 3.5 Bolt is primary on the computer GPU. | Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone. |
 | Bolt card label | Primary · computer GPU | Label the Bolt card as a second computer lane. |
-| Unplug | When the cable is pulled mid-answer, the computer lanes pause and the phone lanes keep going. The banner reads “CABLE OUT · MacBook paused, nothing lost,” and the status reads “Paused — plug the cable back in.” That pause uses inverted ink, not error red. Plug the cable back in and the computer lanes carry on from the same word. This was tested mid-answer on a Galaxy Z Flip 6 on 26 Nov 2026. | Pull the cable mid-answer and the phone keeps the text already shown. The MacBook banner reads “CABLE OUT · MacBook answer paused”. The computer can continue after you reconnect if the companion and paused turn are still available. |
+| Unplug | When the cable is pulled mid-answer, the computer lanes pause and the phone lanes keep going. The banner reads “CABLE OUT · MacBook paused, nothing lost,” and the status reads “Paused — plug the cable back in.” That pause uses inverted ink, not error red. Plug the cable back in and the computer lanes carry on from the same word. This was tested mid-answer on a Galaxy Z Flip 6 on 26 Nov 2026. | If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available. On the main screen, with the standard layout and a visible MacBook answer in progress, the banner can read “CABLE OUT · MacBook answer paused”. |
 | What stays private | Private: runs on your phone and your own computer, not in the cloud. | The models run on your own devices once the tools and model files are installed. Other apps on the phone can read questions and answers. |
 | What you need, phone | Galaxy Z Flip 6 (the only phone tested) | An Android phone with the GPU Link app, a phone service and a compatible local model. |
 | What you need, companion | A computer running the desktop companion | For computer answers, a USB-C data cable, Android Platform-Tools, the companion and a compatible model server. |
 | What you need, Apple silicon | Mac (Apple silicon) — tested on a MacBook (not verified on a fresh computer) | Move to Models in the rehearsal. The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. |
 | Where it stands, link | Green CONNECTED · MacBook over USB-C line, and CABLE OUT · MacBook paused, nothing lost when the cable comes out mid-answer | The device band shows the phone, computer and USB-C link. |
 | Where it stands, states and heat | Green Working… line on streaming or thinking lanes, and a heat meter that is green while cool and red from warm up | The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
-| Where it stands, unplug | Pause on unplug and resume on replug, including a mid-stream test on a Galaxy Z Flip 6 (26 Nov 2026) | The computer can continue after you reconnect if the companion and paused turn are still available. |
+| Where it stands, unplug | Pause on unplug and resume on replug, including a mid-stream test on a Galaxy Z Flip 6 (26 Nov 2026) | If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available. |
 | Where it stands, startup | Offline-by-default start scripts | The models run on your own devices once the tools and model files are installed. |
 | Where it stands, output check | A word-salad detector is in the latest main build. It stays off until the computer companion is restarted on that build. | Remove |
 | Where it stands, schematic | The cover-screen link schematic is in Design lab and is off by default | Remove |

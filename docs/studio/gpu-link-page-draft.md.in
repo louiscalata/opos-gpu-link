@@ -49,9 +49,9 @@ Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama
 
 The recorded computer model file is `{model_file}`. Its SHA-256 is `{model_sha}`.
 
-## Unplug, and it waits
+## Unplug during an answer
 
-Pull the cable mid-answer and the phone keeps the text already shown. The MacBook banner reads “CABLE OUT · MacBook answer paused”. {unplug}
+{unplug} On the main screen, with the standard layout and a visible MacBook answer in progress, the banner can read “CABLE OUT · MacBook answer paused”.
 
 ## Heat meter
 
@@ -146,7 +146,7 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Phone pool heading | The live phone pool | Models in the rehearsal |
 | Phone pool paragraph | The phone lanes run in the order shown. Nemotron 3.5 Bolt is primary on the computer GPU. | Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone. |
 | Bolt card label | Primary · computer GPU | Label the Bolt card as a second computer lane. |
-| Unplug | When the cable is pulled mid-answer, the computer lanes pause and the phone lanes keep going. The banner reads “CABLE OUT · MacBook paused, nothing lost,” and the status reads “Paused — plug the cable back in.” That pause uses inverted ink, not error red. Plug the cable back in and the computer lanes carry on from the same word. This was tested mid-answer on a Galaxy Z Flip 6 on 26 Nov 2026. | Pull the cable mid-answer and the phone keeps the text already shown. The MacBook banner reads “CABLE OUT · MacBook answer paused”. {unplug} |
+| Unplug | When the cable is pulled mid-answer, the computer lanes pause and the phone lanes keep going. The banner reads “CABLE OUT · MacBook paused, nothing lost,” and the status reads “Paused — plug the cable back in.” That pause uses inverted ink, not error red. Plug the cable back in and the computer lanes carry on from the same word. This was tested mid-answer on a Galaxy Z Flip 6 on 26 Nov 2026. | {unplug} On the main screen, with the standard layout and a visible MacBook answer in progress, the banner can read “CABLE OUT · MacBook answer paused”. |
 | What stays private | Private: runs on your phone and your own computer, not in the cloud. | The models run on your own devices once the tools and model files are installed. Other apps on the phone can read questions and answers. |
 | What you need, phone | Galaxy Z Flip 6 (the only phone tested) | An Android phone with the GPU Link app, a phone service and a compatible local model. |
 | What you need, companion | A computer running the desktop companion | For computer answers, a USB-C data cable, Android Platform-Tools, the companion and a compatible model server. |

@@ -22,8 +22,8 @@ Installing this MLX login agent replaces the existing GPU Link LaunchAgent. Pres
 ## Run the sequence
 
 1. Send a short question from each phone. Check that each receives its own computer answer.
-2. During a computer answer, unplug that phone’s USB-C cable. After the link times out, check for **Paused** and verify that any answer text already received is still visible.
-3. Reconnect while the companion is running and the turn is still available. Check that new text follows the retained answer on the computer row. Check the other phone’s connection.
+2. While words are appearing on a computer row, unplug that phone’s USB-C cable. Check whether the row shows **Paused** and keeps the text already shown.
+3. Plug the cable back in and check whether that computer row continues from the saved text. The companion must reconnect and the paused turn must still be available. The new text can differ from an uninterrupted answer. Check the other phone’s connection.
 4. In the app’s Notes, save a short note. Reopen it and check that the text is still there.
 
 If a phone is missing from the device list or the computer row stays **Paused**, see [connection troubleshooting](../companion/SETUP.md#unplugging-and-troubleshooting). Keep device identifiers out of shared reports.

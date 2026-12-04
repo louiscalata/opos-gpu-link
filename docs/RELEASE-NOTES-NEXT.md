@@ -5,7 +5,7 @@ Draft for the next release. Build these changes from source. The published prere
 ## In the current source
 
 - Send one question to several local models. Phone models run one at a time while the computer’s GPU model can answer over USB-C. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files.
-- Follow framed scoreboard rows as they queue, answer, finish, show an error, or pause when the computer is unplugged. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on a stopped or failed row when available to rerun it.
+- Follow framed scoreboard rows as they queue, answer, finish or show an error. If you unplug during a computer answer, the row can show Paused and keep the text already shown. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on a stopped or failed row when available to rerun it.
 - Open a full answer and tap **Save to Notes**. Preview **Tidy prose** or **Shorten to bullets** before accepting the rewrite.
 - Pair a Galaxy Z Flip6 and Galaxy Z Fold 8 separately with one computer using the code and approval shown for each phone.
 - Run with local model files and bundled fonts. Install the runtime and model files before going offline.

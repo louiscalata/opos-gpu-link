@@ -704,7 +704,9 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
 @media screen and (min-width: 1024px) {
   .mast-inner { flex-wrap: nowrap; }
   .hero-copy { max-inline-size: 52rem; }
-  .changelog section > ul:not(.dated) > li, .setup-steps > li { max-inline-size: var(--measure); }
+  .changelog section > ul:not(.dated) > li,
+  .changelog .dated li > span,
+  .setup-steps > li { max-inline-size: 60ch; }
 }
 @media screen and (1024px <= width < 1120px) {
   :root[data-reader] .mast-inner { flex-wrap: wrap; }
