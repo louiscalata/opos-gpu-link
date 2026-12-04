@@ -85,17 +85,16 @@ class SyncFactsTests(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             self.assertIn("index.html: model expected 'Model v1.2'", errors[0])
 
-    def test_check_rejects_keep_together_wrappers_outside_html_and_empty_in_html(self):
+    def test_check_keeps_fact_matching_strict_and_allows_unrelated_examples(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             studio = root / STUDIO
             studio.parent.mkdir(parents=True)
             studio.write_text("Model v1.2", encoding="utf-8")
-            for target, body, expected in (
-                ("README.md", '<span class="keep-together">Model v1.2</span>',
-                 "keep-together wrappers require HTML"),
-                ("index.html", 'Model <span class="keep-together"></span>v1.2',
-                 "empty keep-together wrapper"),
+            for target, body, drift in (
+                ("README.md", 'Model <span class="keep-together">v1.2</span>', True),
+                ("index.html", 'Model <span class="keep-together"></span>v1.2', True),
+                ("example.md", 'Model v1.2\n\n```html\n<span class="keep-together">example</span>\n```', False),
             ):
                 with self.subTest(target=target):
                     (root / target).write_text(body, encoding="utf-8")
@@ -105,9 +104,8 @@ class SyncFactsTests(unittest.TestCase):
                         "checks": {STUDIO.as_posix(): "{value}", target: "{value}"},
                     }}
                     errors, _ = check(root, facts, root / "release.md", "Model v1.2")
-                    self.assertIn(f"{target}: {expected}", errors)
-                    if target == "index.html":
-                        self.assertIn("index.html: model expected 'Model v1.2' (example.md:1)", errors)
+                    expected = [f"{target}: model expected 'Model v1.2' (example.md:1)"] if drift else []
+                    self.assertEqual(errors, expected)
 
     def test_forbidden_copy_rejects_a_conflicting_cover_result(self):
         with tempfile.TemporaryDirectory() as directory:

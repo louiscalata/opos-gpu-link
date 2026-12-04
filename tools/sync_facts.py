@@ -151,10 +151,6 @@ def check(root, facts, release, studio, *, forbidden=None):
                 name = path.name if target == RELEASE else path.relative_to(root)
                 if path not in texts:
                     texts[path] = path.read_text(encoding="utf-8") if path.is_file() else ""
-                    if path.suffix != ".html" and '<span class="keep-together">' in texts[path]:
-                        errors.append(f"{name}: keep-together wrappers require HTML")
-                    if path.suffix == ".html" and '<span class="keep-together"></span>' in texts[path]:
-                        errors.append(f"{name}: empty keep-together wrapper")
                 fields = {**values, "value": values[key]}
                 pattern = render(rule, {name: re.escape(value) for name, value in fields.items()})
                 surface = texts[path]
