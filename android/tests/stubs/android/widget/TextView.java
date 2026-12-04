@@ -34,7 +34,7 @@ public class TextView extends View {
     public android.text.TextUtils.TruncateAt getEllipsize() { return ellipsize; }
     @Override public int getBaseline() { return Math.round(getTextSize()); }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int width = Math.round(text.length() * getTextSize() * (0.6f + letterSpacing));
+        int width = (int) Math.ceil(paint.measureText(text.toString())) + left + right;
         setMeasuredDimension(resolveSize(width, widthSpec),
                 resolveSize(Math.round(getTextSize() * 1.25f), heightSpec));
     }

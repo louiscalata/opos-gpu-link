@@ -126,6 +126,8 @@ public final class DeviceBandLineTest {
             checkStableBand(palette, "Fold cover", 1194, 2.25f, scale, fold, mac, false);
         }
         checkConfigurationChanges(palette, fold, "MacBook Pro M5");
+        checkBoundary(palette, 0);
+        checkBoundary(palette, 7);
         System.out.println("DeviceBandLineTest: OK");
     }
 
@@ -182,6 +184,32 @@ public final class DeviceBandLineTest {
 
         measure(band, 810);
         equal(3, rows(band));
+    }
+
+    private static void checkBoundary(UiPalette palette, int statusPadding) throws Exception {
+        Context context = new BandContext(2.25f, 0.8f);
+        String name = "Galaxy Z Fold";
+        DeviceBandLine band = new DeviceBandLine(context, name, name,
+                DeviceLayoutPolicy.LinkState.CONNECTED, palette, 0.8f, true);
+        TextView computer = (TextView) band.getChildAt(0);
+        TextView status = (TextView) band.getChildAt(1);
+        TextView phone = (TextView) band.getChildAt(2);
+        computer.setPadding(0, 0, 18, 0);
+        phone.setPadding(18, 0, 0, 0);
+        status.setPadding(statusPadding, 0, 0, 0);
+        computer.measure(0, 0);
+        status.measure(0, 0);
+        equal(257, computer.getMeasuredWidth());
+        equal(276 + statusPadding, status.getMeasuredWidth());
+
+        // The base stacks at 843 px and fits inline one pixel later.
+        for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
+            band.update(name, name, state, palette, 0.8f);
+            measure(band, 843 + statusPadding);
+            equal(3, rows(band));
+            measure(band, 844 + statusPadding);
+            equal(1, rows(band));
+        }
     }
 
     private static int rows(DeviceBandLine band) {
