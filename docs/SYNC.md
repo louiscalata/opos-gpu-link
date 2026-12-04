@@ -1,12 +1,16 @@
 # Sync GPU Link drafts
 
-Edit the cited value in [gpu-link-facts.json](facts/gpu-link-facts.json). Update its source citation if the evidence changed. Citations to the two FINALPASS files refer to review inputs kept outside the repository.
+Edit the cited value in [gpu-link-facts.json](facts/gpu-link-facts.json). Update its source citation if the evidence changed. Citations to the build receipt and the FINALPASS, FINAL3, FINAL4, FINAL5 and RECAP4 evidence refer to review inputs kept outside the repository.
 
 Run `python3 tools/sync_facts.py check` from the checkout. Update the README, docs and Pages copy named in any errors. Each fact has a regular expression for the pages that cover it. `{value}` inserts the literal fact and named placeholders insert related facts. Add a rule when another page repeats the same claim.
 
 Run `python3 tools/sync_facts.py render-studio` to refresh the studio Markdown. Edit the `.md.in` template for copy changes and keep the handoff table aligned with the live page.
 
 The full check reads the sibling `FINALPASS-release-body.md`. Use `--release-body PATH` if it lives elsewhere. CI uses `check --repo-only` because the release proposal lives outside the checkout.
+
+## Build and capture references
+
+The signed APK tested on Flip6 main came from `67d885552174ac0dcc277a5d828af23b350d7d82`. Its receipt records SHA-256 `82df76d2b66566fe348a9abdb71ed0cc46b71e7afc3b62fee4978837946c1dad`. The Dark captures show that build. The earlier Light captures show `d2efd27`.
 
 ## Before publishing
 

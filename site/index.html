@@ -100,35 +100,35 @@
 </div>
 </section>
 </section>
-<p class="note">The public phone service runs one phone model in Termux. Multiple phone models require the separate private OPOS host app and local model files.</p>
+<p class="note">The public phone service runs one phone model in Termux. Multiple phone models require the separate OPOS host app and local model files.</p>
 <section class="block">
   <h2>Answer rows on the phone</h2>
   <div class="paired captures">
     <figure class="app-captures">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/flip6-d2efd27-front-page.png" data-light-capture>
-        <img src="assets/flip6-dark-front-page.png" width="480" height="245" alt="Front Page on a Galaxy Z Flip6. Answer rows show completion checks." loading="lazy">
+        <img src="assets/flip6-dark-front-page.png" width="480" height="245" alt="Galaxy Z Flip6 Front Page crop with completion checks on two answer rows." loading="lazy">
       </picture>
-      <figcaption>Front Page, the Android app’s newspaper-style layout.</figcaption>
+      <figcaption>Front Page with two completed answer rows.</figcaption>
     </figure>
   <figure class="app-captures">
     <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/flip6-d2efd27-retry.png" data-light-capture>
-        <img src="assets/flip6-dark-retry.png" width="480" height="123" alt="Two stopped phone model rows on a Galaxy Z Flip6 with Retry buttons at the leading edge." loading="lazy">
+        <img src="assets/flip6-dark-retry.png" width="480" height="123" alt="Galaxy Z Flip6 crop with Retry buttons on two stopped phone model rows." loading="lazy">
     </picture>
-    <figcaption>Retry a stopped row when the action is available.</figcaption>
+    <figcaption>Two stopped phone model rows with Retry available.</figcaption>
   </figure>
   </div>
-  <p class="note">Galaxy Z Flip6 main screen. Dark captures show build <code>9c2d6dd</code>. Light captures show build <code>d2efd27</code>, with Gemma through llama.cpp. <a href="compatibility.html#results">See verified runs by build</a>.</p>
+  <p class="note">Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27. Both Dark images were resized and cropped. The Front Page crop blanks the device band and omits the Bolt row. The Retry crop uses resizing and cropping only. <a href="compatibility.html#results">See verified runs by build</a>.</p>
 </section>
 <section class="block">
   <h2>Devices</h2>
   <div class="edition-grid devices">
-    <article class="frame"><h3>Galaxy Z Flip6</h3><p class="readout-result"><strong class="done status-mark">10/10</strong><span class="readout-detail">Rehearsal steps · Main</span></p><p>On build 1596fbf, the first main-screen attempt stopped at step 02. The retry passed all ten scripted rehearsal steps. On 469f4b8 it improved from 9/10 to 10/10. The Flip6 cover was not re-verified on 1596fbf.</p></article>
-    <article class="frame"><h3>Galaxy Z Fold 8</h3><p class="readout-result"><strong class="done status-mark">10/10</strong><span class="readout-detail">Rehearsal steps · Inner</span></p><p>The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf.</p></article>
+    <article class="frame"><h3>Galaxy Z Flip6</h3><p class="readout-result"><strong class="done status-mark">10/10</strong><span class="readout-detail">Rehearsal steps · Main</span></p><p>Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate.</p></article>
+    <article class="frame"><h3>Galaxy Z Fold 8</h3><p class="readout-result"><strong class="done status-mark">10/10</strong><span class="readout-detail">Historical rehearsal · Inner</span></p><p>Historical results include 10/10 on the inner screen on 1596fbf and on the outer screen on 469f4b8.</p></article>
     <article class="frame"><h3>Computer with a local model server</h3><p class="readout-result">Gemma 4 · llama.cpp</p><p>The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context).</p></article>
   </div>
-  <p>Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. <a href="compatibility.html#results">See rehearsal and soak results, including interrupted attempts</a>.</p>
+  <p>On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified. <a href="compatibility.html#results">See rehearsal and soak results, including interrupted attempts</a>.</p>
 </section>
 <section class="block trust">
   <div>

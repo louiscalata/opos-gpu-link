@@ -63,12 +63,15 @@
   <div class="guide-body prose">
 <section>
   <h2 id="results">Physical rehearsals and soak results</h2>
-  <p>On build 1596fbf, Galaxy Z Flip6 main and Galaxy Z Fold 8 inner each passed all ten rehearsal steps. Fold 8 outer passed all ten on 469f4b8. The Flip6 cover received a hand check on d2efd27.</p>
+  <p>Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. The table includes historical runs by build.</p>
   <p class="results-hint" id="results-hint">Scroll the table sideways on narrow screens for the build, date and interrupted attempts.</p>
   <div class="results-scroll" role="region" aria-label="Device results" aria-describedby="results-hint" tabindex="0"><table>
     <caption class="sr-only">Physical checks by phone, screen, and build</caption>
     <thead><tr><th scope="col">Device</th><th scope="col">Screen</th><th scope="col">Result</th><th scope="col">Commit</th><th scope="col">Date</th><th scope="col">Interrupted or failed attempts</th></tr></thead>
     <tbody>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 twice</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855"><code>67d8855</code></a></td><td>3 Dec 2026</td><td>Two complete rehearsals.</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td>14/15 raw asks (93.3%)</td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855"><code>67d8855</code></a></td><td>3 Dec 2026</td><td>One initial timeout. One explicit Send retry recovered the ask.</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">READY</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855"><code>67d8855</code></a></td><td>3 Dec 2026</td><td>Flip-only preflight.</td></tr>
       <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>First attempt stopped at step 02 with a prior answer still active.</td></tr>
       <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>—</td></tr>
       <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">15/15 soak asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>First run stopped at 11/15 with ask 12 stuck in the composer.</td></tr>
@@ -85,12 +88,15 @@
   <p>The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. Fold outer was not re-verified on 1596fbf.</p>
   <aside class="verification-note" aria-label="Verification limits">
     <p class="panel-label"><span aria-hidden="true">○</span> Not verified</p>
-    <p>Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified.</p>
+    <p>On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified.</p>
   </aside>
-  <p>On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth. Preflight returned READY.</p>
-  <p><code>1596fbf</code> identifies the final tested APK. <code>469f4b8</code> identifies another rehearsal APK. <code>d2efd27</code> and <code>9c2d6dd</code> identify the light and dark screenshot builds. The <a href="https://github.com/louiscalata/opos-gpu-link/commits/main/">main branch</a> can advance independently of these records.</p>
+  <p>The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally.</p>
+  <p>The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.</p>
+  <p>On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.</p>
+  <p>Historical result. On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth.</p>
+  <p>Build 67d8855 identifies the final tested APK and the Dark captures. The Light captures show the earlier build d2efd27. The <a href="https://github.com/louiscalata/opos-gpu-link/commits/main/">main branch</a> can advance independently of these records.</p>
   <p>Per-commit test logs for these runs are unavailable here. The source checkout contains the test procedures.</p>
-  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/1596fbf/HANDS-ON-RUNSHEET.md">Physical test procedure</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/docs/TWO-PHONE-DEMO.md">Two-phone procedure</a></p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/67d8855/HANDS-ON-RUNSHEET.md">Physical test procedure</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/docs/TWO-PHONE-DEMO.md">Two-phone procedure</a></p>
 </section>
 <section>
   <h2 id="prerelease">Published prerelease checks</h2>
