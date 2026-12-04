@@ -66,7 +66,10 @@ public final class StopDeviceBandTest {
         pulled.expect("old confirmation after replug", WAITING, 6150, STOPPED);
 
         Projection waiting = new Projection();
-        waiting.expect("Stop while Waiting", WAITING, 1000, SILENT);
+        waiting.expect("Waiting before Stop", WAITING, 900, SILENT);
+        waiting.expect("busy Stop confirmation while Waiting", WAITING, 1000, STOPPED);
+        waiting.expect("heartbeat drops while Waiting", WAITING, 1020, SILENT);
+        waiting.expect("busy heartbeat returns while Waiting", WAITING, 1040, STOPPED);
         waiting.paused = true;
         waiting.expect("Stop while Paused", PAUSED, 1100, STOPPED);
         waiting.error = true;

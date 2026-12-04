@@ -96,6 +96,7 @@ final class DeviceLayoutPolicy {
 
     static final class BusyHeartbeat {
         private long busyWithoutWorkAt = -1;
+        private LinkState lastBand = LinkState.WAITING;
 
         LinkState band(LinkState band, Boolean cable, boolean mainLive, String pcState,
                 boolean readyOrStreaming, long now, long refreshIntervalMs) {
@@ -103,11 +104,12 @@ final class DeviceLayoutPolicy {
                     || readyOrStreaming || !Boolean.TRUE.equals(cable) || !mainLive
                     || !"busy".equals(pcState)) {
                 busyWithoutWorkAt = -1;
-                return band;
+            } else if (band == LinkState.CONNECTED || lastBand == LinkState.CONNECTED) {
+                if (busyWithoutWorkAt < 0) busyWithoutWorkAt = now;
+                if (now - busyWithoutWorkAt < refreshIntervalMs) band = LinkState.CONNECTED;
             }
-            if (busyWithoutWorkAt < 0) busyWithoutWorkAt = now;
-            return band == LinkState.WAITING && now - busyWithoutWorkAt < refreshIntervalMs
-                    ? LinkState.CONNECTED : band;
+            lastBand = band;
+            return band;
         }
     }
 
