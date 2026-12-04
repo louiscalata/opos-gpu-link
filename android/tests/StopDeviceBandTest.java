@@ -63,6 +63,11 @@ public final class StopDeviceBandTest {
             unanswered.expect(scenario + " still silent", WAITING, 6500, noProof);
         }
 
+        Projection loading = streaming(Map.of("gpu", "answering"));
+        loading.expect("Stop confirmation before a model load", CONNECTED, 6100, STOPPED);
+        loading.expect("real model load interrupts the hold", WAITING, 6200,
+                new Snapshot("loading", true, false, STOPPED.rows));
+
         Projection pulled = streaming(Map.of("gpu", "answering"));
         pulled.cable = false;
         pulled.paused = true;
@@ -141,6 +146,7 @@ public final class StopDeviceBandTest {
         private long lastLive, lastReady;
         private boolean cable = true, accepted = true, paused, error;
         private DeviceLayoutPolicy.LinkState visible;
+        private boolean restored;
 
         Projection() {
             this(new DeviceLayoutPolicy.BusyHeartbeat());
@@ -151,7 +157,9 @@ public final class StopDeviceBandTest {
         }
 
         Projection recreate() {
-            return new Projection(bandHeartbeat.copy());
+            Projection projection = new Projection(bandHeartbeat.copy());
+            projection.restored = true;
+            return projection;
         }
 
         void expect(String step, DeviceLayoutPolicy.LinkState expected, long now, Snapshot snapshot) {
@@ -165,6 +173,17 @@ public final class StopDeviceBandTest {
                     cable, ready, paused, error, streaming).band;
             visible = bandHeartbeat.band(base, cable, accepted && snapshot.mainLive,
                     snapshot.pcState, snapshot.ready || streaming, now, 2000);
+            String fallback = restored ? "Checking connection" : base == CONNECTED ? "Ready"
+                    : snapshot.mainLive ? "Preparing" : "Waiting";
+            String status = DeviceLayoutPolicy.retainsIdleStatus(base, visible) ? "Ready" : fallback;
+            String expectedStatus = expected == CONNECTED && (!restored || base == WAITING)
+                    ? "Ready" : fallback;
+            if (!status.equals(expectedStatus)) {
+                throw new AssertionError(step + ": expected status " + expectedStatus + ", got " + status);
+            }
+            if (DeviceLayoutPolicy.showConnectionHelp(visible, false) != (expected != CONNECTED)) {
+                throw new AssertionError(step + ": connection help did not follow the band");
+            }
             if (visible != expected) {
                 throw new AssertionError(step + ": expected " + expected + ", got " + visible);
             }

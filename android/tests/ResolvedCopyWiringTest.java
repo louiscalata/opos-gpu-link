@@ -17,7 +17,7 @@ public final class ResolvedCopyWiringTest {
         require(setup, "deviceBand.setContentDescription(getString(DeviceLayoutPolicy.description(deviceLinkState), "
                 + "devicePhoneName.getText().toString(), "
                 + "ComputerWords.title(ComputerWords.current())));");
-        String render = between(source, "private void renderDeviceBand(",
+        String render = between(source, "private boolean renderDeviceBand(",
                 "private void styleDeviceBand(");
         require(source, "return ShownLanes.streaming(shown, answerField(snapshot, shown, \"state\"), displayed);");
         require(render, "setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));");

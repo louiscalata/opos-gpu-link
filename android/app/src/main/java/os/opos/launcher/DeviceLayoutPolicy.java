@@ -120,6 +120,14 @@ final class DeviceLayoutPolicy {
         }
     }
 
+    static boolean retainsIdleStatus(LinkState base, LinkState band) {
+        return base == LinkState.WAITING && band == LinkState.CONNECTED;
+    }
+
+    static boolean showConnectionHelp(LinkState band, boolean pairingPending) {
+        return band != LinkState.CONNECTED && !pairingPending;
+    }
+
     static int linkLabel(LinkState state) {
         switch (state) {
             case CONNECTED: return R.string.device_link_connected;

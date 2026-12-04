@@ -146,7 +146,7 @@ public final class DeviceLayoutPolicyTest {
         String source = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         String bandMode = between(source, "private void applyDeviceBandMode()",
-                "private void renderDeviceBand(");
+                "private boolean renderDeviceBand(");
         eq(false, bandMode.contains("setSingleLine(") || bandMode.contains("setEllipsize("));
 
         Element band = element(layout, "LinearLayout", "device_band");
