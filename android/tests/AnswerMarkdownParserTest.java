@@ -36,6 +36,9 @@ public final class AnswerMarkdownParserTest {
         }
         equal("before\n`", AnswerMarkdownParser.parse("before\n`", true).text);
         equal("before\n``", AnswerMarkdownParser.parse("before\n``", true).text);
+        inline("before\n` a", "before\n a", " a", AnswerMarkdownParser.CODE);
+        inline("before\n` a`", "before\n a", " a", AnswerMarkdownParser.CODE);
+        equal("before\n` a", AnswerMarkdownParser.parse("before\n` a", true).text);
         equal("before ", AnswerMarkdownParser.parse("before ``").text);
         equal("``\nafter", AnswerMarkdownParser.parse("``\nafter").text);
         for (String literal : new String[] {"a **", "``", "`tick", "_name_", "a \\_"}) {

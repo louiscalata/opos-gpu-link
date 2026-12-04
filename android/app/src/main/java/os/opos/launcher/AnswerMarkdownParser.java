@@ -390,9 +390,10 @@ final class AnswerMarkdownParser {
             int flag = 1 << (ch == '_' ? CODE + 1 : kind);
             int close = (unclosed & flag) != 0 ? -1
                     : findClose(line, marker, content, end, tailStart, answer, lastBoldClose);
-            boolean canExtend = atTail && content < end
-                    && !Character.isWhitespace(line.charAt(content))
-                    && (kind == CODE || i == from || opensEmphasisAfter(line.codePointBefore(i)));
+            boolean canExtend = atTail && content < end && (kind == CODE
+                    || (!Character.isWhitespace(line.charAt(content))
+                    && !Character.isSpaceChar(line.charAt(content))
+                    && (i == from || opensEmphasisAfter(line.codePointBefore(i)))));
             if (close < 0 && !canExtend) {
                 unclosed = kind == CODE ? 0 : unclosed | flag;
                 text.append(marker);
