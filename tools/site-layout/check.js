@@ -184,17 +184,25 @@ function measureLayout(print) {
 }
 
 async function enableFontSwap(page) {
-  await page.evaluate(() => {
-    function enableFontSwap(rules) {
+  return page.evaluate(() => {
+    const localOnly = new Map();
+    function prepareRules(rules) {
       for (const rule of rules) {
-        if (rule instanceof CSSFontFaceRule && rule.style.getPropertyValue('font-display') === 'optional') {
-          rule.style.setProperty('font-display', 'swap');
+        if (rule instanceof CSSFontFaceRule) {
+          const family = rule.style.getPropertyValue('font-family').replace(/^["']|["']$/g, '').toLowerCase();
+          const source = rule.style.getPropertyValue('src');
+          const local = /^local\(/i.test(source) && !/url\(/i.test(source);
+          localOnly.set(family, local && localOnly.get(family) !== false);
+          if (rule.style.getPropertyValue('font-display') === 'optional') {
+            rule.style.setProperty('font-display', 'swap');
+          }
         }
-        if (rule.cssRules) enableFontSwap(rule.cssRules);
-        if (rule instanceof CSSImportRule && rule.styleSheet) enableFontSwap(rule.styleSheet.cssRules);
+        if (rule.cssRules) prepareRules(rule.cssRules);
+        if (rule instanceof CSSImportRule && rule.styleSheet) prepareRules(rule.styleSheet.cssRules);
       }
     }
-    for (const sheet of document.styleSheets) enableFontSwap(sheet.cssRules);
+    for (const sheet of document.styleSheets) prepareRules(sheet.cssRules);
+    return [...localOnly].filter(([, local]) => local).map(([family]) => family);
   });
 }
 
@@ -307,15 +315,16 @@ async function checkState(browser, origin, pages, { width, colorScheme, mode }, 
             root.style.setProperty('font-size', `${2 * parseFloat(getComputedStyle(root).fontSize)}px`, 'important');
           });
         }
-        await enableFontSwap(page);
+        const localOnly = await enableFontSwap(page);
         await settleImages(page);
         await page.waitForLoadState('networkidle');
-        fontErrors = await page.evaluate(async () => {
+        fontErrors = await page.evaluate(async (localOnly) => {
           document.documentElement.getBoundingClientRect();
           await document.fonts.ready;
-          return [...document.fonts].filter((face) => face.status === 'error')
+          return [...document.fonts].filter((face) => face.status === 'error' &&
+            !localOnly.includes(face.family.replace(/^["']|["']$/g, '').toLowerCase()))
             .map((face) => `${face.family} ${face.style} ${face.weight}`).sort();
-        });
+        }, localOnly);
         if (!fontErrors.length) break;
       }
       for (const message of consoleErrors) {
@@ -478,6 +487,10 @@ async function selfTest() {
       () => ['external request']],
     'optional font': ['@font-face {font-family: Fixture; src:url("fixture.woff2"); font-display:optional}' +
       'p {font:20px Fixture, monospace; width:90px; white-space:nowrap}', '<p>iiiiiiiiii</p>', () => []],
+    'platform font alias': ['@font-face {font-family: "Platform Alias"; src:local("Layout Fixture Font Absent")}' +
+      '@font-face {font-family: Fixture; src:url("dark-font.woff2")} p {font-family:Fixture,"Platform Alias",sans-serif}',
+      "<p>A bundled font with a system fallback 🫠</p><script>document.fonts.load('16px \"Platform Alias\"').catch(() => {});</script>",
+      () => []],
     'fonts not loaded': ['@font-face {font-family: Broken; src:url("data:font/woff2,broken"); font-display:optional}' +
       'p {font-family:Broken, serif}', '<p>Needs the declared font</p>', () => ['fonts not loaded']],
     'script errors': ['', '<script>throw new Error("Fixture script error");</script>',
@@ -505,6 +518,7 @@ async function selfTest() {
   try {
     await fs.copyFile(path.join(__dirname, '../../site/assets/fonts/inter_regular.woff2'),
       path.join(directory, 'fixture.woff2'));
+    await fs.copyFile(path.join(directory, 'fixture.woff2'), path.join(directory, 'dark-font.woff2'));
     await fs.writeFile(path.join(directory, 'fixture.svg'),
       '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32"/></svg>');
     await fs.copyFile(path.join(directory, 'fixture.svg'), path.join(directory, 'dark.svg'));
