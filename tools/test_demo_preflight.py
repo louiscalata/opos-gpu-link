@@ -22,6 +22,7 @@ from demo_preflight import (
     main,
     ntp_bounds,
     package_update_time,
+    path_check,
     phone_settings,
     phone_targets,
     portable_paths,
@@ -253,15 +254,28 @@ class MacPreflightTests(unittest.TestCase):
         row = Mock()
         with patch("demo_preflight.read", return_value=output):
             portable_paths(row, [("Local", self.model, False), ("Link", alias, False),
-                                 ("Missing", root / "missing", False),
-                                 ("External", "/Volumes/External/model.gguf", False)], network)
+                                 ("Missing", root / "missing", False)], network)
         self.assertEqual([call.args[:3] for call in row.call_args_list], [
             ("Local", "PASS", str(self.model.resolve())),
             ("Link", "FAIL", str(external)),
             ("Missing", "FAIL", str(root / "missing")),
-            ("External", "FAIL", "/Volumes/External/model.gguf"),
             ("Mac receipt directory", "FAIL", str(network)),
         ])
+
+    def test_existing_external_volume_is_rejected_regardless_of_case(self):
+        row = Mock()
+        mounts = [(Path("/"), ["local"]), (Path("/Volumes/External"), ["local"])]
+        with patch("demo_preflight.sys.platform", "darwin"), patch.object(Path, "is_file", return_value=True):
+            for path in ("/Volumes/External/model.gguf", "/volumes/External/model.gguf"):
+                path_check(row, "External", path, mounts)
+                self.assertEqual(row.call_args.args[:2], ("External", "FAIL"))
+
+    def test_mixed_case_network_mount_is_rejected(self):
+        row = Mock()
+        mounts = [(Path("/"), ["local"]), (Path("/Network/Models"), ["nfs"])]
+        with patch("demo_preflight.sys.platform", "darwin"), patch.object(Path, "is_file", return_value=True):
+            path_check(row, "Network", "/network/models/model.gguf", mounts)
+        self.assertEqual(row.call_args.args[:2], ("Network", "FAIL"))
 
 
 class DayPreflightTests(unittest.TestCase):
@@ -274,8 +288,8 @@ class DayPreflightTests(unittest.TestCase):
             ("dumpsys", "window", "policy"):
                 "  KeyguardServiceDelegate:\n    showing=false\n    screenState=SCREEN_STATE_ON\n"
                 "    interactiveState=INTERACTIVE_STATE_AWAKE\n",
-            ("cmd", "device_state", "print-state"):
-                "Committed state: DeviceState{identifier=2, name=OPEN}\n"
+            ("cmd", "device_state", "state"):
+                "Committed state: DeviceState{identifier=2, name='OPENED'}\n"
                 "Base state: DeviceState{identifier=0, name=CLOSED}\n"
                 "Override state: DeviceState{identifier=2, name=OPEN}\n",
         }
@@ -293,15 +307,31 @@ class DayPreflightTests(unittest.TestCase):
             ("Phone 1 USB powered", "PASS", "yes"),
             ("Phone 1 keyguard", "PASS", "screen on; unlocked"),
             ("Phone 1 font scale", "FAIL", "0.8 (expected 1.0)"),
-            ("Phone 1 fold posture", "FAIL", "OPEN; override active"),
+            ("Phone 1 fold posture", "FAIL", "OPENED; override active"),
         ])
-        settings[("cmd", "device_state", "print-state")] = (
+        settings[("cmd", "device_state", "state")] = (
             "Committed state: DeviceState{identifier=2, name=OPEN}\nOverride state: (none)\n")
-        settings[("settings", "get", "global", "low_power")] = "0\n"
+        settings[("settings", "get", "global", "low_power")] = "null\n"
         row.reset_mock()
         phone_settings(adb, row, "Phone 1", 0, "  USB powered: false\n", False, None)
         self.assertEqual([call.args[1] for call in row.call_args_list],
                          ["WARN", "INFO", "PASS", "WARN", "WARN", "PASS", "INFO", "PASS"])
+
+    def test_fold_posture_distinguishes_closed_open_and_unknown(self):
+        for state, grade, detail in (
+            ("name='CLOSED'", "FAIL", "CLOSED"),
+            ("name=HALF_OPENED", "FAIL", "HALF_OPENED"),
+            ("name='TENT'", "FAIL", "TENT"),
+            ("name='OPENED'", "PASS", "OPENED"),
+            ("app_accessible=true", "WARN", "state 2"),
+        ):
+            with self.subTest(state=state):
+                row = Mock()
+                output = f"Committed state: DeviceState{{identifier=2, {state}}}\nOverride state: null\n"
+                outputs = {("shell", "cmd", "device_state", "state"): output}
+                adb = Mock(side_effect=lambda *args, outputs=outputs: outputs.get(args))
+                phone_settings(adb, row, "Phone 1", 1, "", True, None)
+                self.assertEqual(row.call_args.args[:3], ("Phone 1 fold posture", grade, detail))
 
     def test_day_build_check_still_requires_a_matching_receipt(self):
         trusted = "a" * 40
@@ -374,6 +404,40 @@ class DayPreflightTests(unittest.TestCase):
         self.assertIn("offline is expected on the day", out.getvalue())
         self.assertNotIn(first, out.getvalue())
 
+    def test_main_requires_primary_path_and_only_asks_on_verified_awake_unlocked_phone(self):
+        serial = "<serial>"
+        for window, grade in (
+            ("", "WARN"),
+            ("mScreenOnFully=true mKeyguardLocked=false", "WARN"),
+            ("showing=true screenState=SCREEN_STATE_ON interactiveState=INTERACTIVE_STATE_AWAKE", "FAIL"),
+            ("showing=false screenState=SCREEN_STATE_OFF interactiveState=INTERACTIVE_STATE_ASLEEP", "FAIL"),
+            ("showing=false screenState=SCREEN_STATE_ON interactiveState=INTERACTIVE_STATE_AWAKE", "PASS"),
+        ):
+            with self.subTest(window=window):
+                reads = {
+                    ("/usr/sbin/lsof", "-nP", "-iTCP:5037", "-sTCP:LISTEN", "-t"): "42\n",
+                    ("/usr/sbin/lsof", "-a", "-p", "42", "-d", "txt", "-Fn"): "n/bin/adb\n",
+                    ("/bin/adb", "-H", "127.0.0.1", "-P", "5037", "devices", "-l"): f"{serial} device usb:1-1\n",
+                    ("/bin/adb", "-H", "127.0.0.1", "-P", "5037", "-s", serial, "shell",
+                     "dumpsys", "window", "policy"): f"KeyguardServiceDelegate:\n  {window}\n",
+                }
+
+                with (
+                    patch("demo_preflight.sys.platform", "darwin"),
+                    patch("demo_preflight.agent_configuration", return_value=(["--serial", serial], "/receipts")),
+                    patch("demo_preflight.shutil.which", return_value="/bin/adb"),
+                    patch("demo_preflight.read", side_effect=lambda *args, reads=reads: reads.get(args)),
+                    patch("demo_preflight.mac_checks"),
+                    patch("demo_preflight.ask_check") as ask,
+                    redirect_stdout(io.StringIO()) as out,
+                ):
+                    main("", "", "", "", "", "12", day=True, ask=True)
+                self.assertRegex(out.getvalue(), rf"(?m)^Phone 1 keyguard +{grade} ")
+                self.assertRegex(out.getvalue(), r"(?m)^Mac primary model path +FAIL +path unconfigured")
+                self.assertEqual(ask.called, grade == "PASS")
+                if grade != "PASS":
+                    self.assertRegex(out.getvalue(), r"(?m)^Ask +FAIL +wake and unlock")
+
     def test_day_wrapper_streams_helpers_and_flags_without_git(self):
         with TemporaryDirectory() as directory:
             path = Path(directory)
@@ -381,12 +445,13 @@ class DayPreflightTests(unittest.TestCase):
             marker = path / "git-called"
             git.write_text('#!/bin/sh\ntouch "$PREFLIGHT_TEST_GIT_MARKER"\nexit 1\n')
             ssh = path / "ssh"
-            ssh.write_text('#!/bin/bash\nexec bash -c "${!#}"\n')
+            ssh.write_text('#!/bin/bash\nexec sh -c "${!#}"\n')
             git.chmod(0o755)
             ssh.chmod(0o755)
             wrapper = Path(__file__).with_name("demo_preflight.sh")
             result = subprocess.run(["bash", str(wrapper), "--ssh", "<host>", "--day",
-                                     "--serial", "<serial>", "--completion-seconds", "0"],
+                                     "--serial", "<serial>", "--completion-seconds", "0",
+                                     "--second-model", "/models/owner's model.gguf"],
                                     env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"],
                                          "PREFLIGHT_TEST_GIT_MARKER": str(marker)},
                                     capture_output=True, text=True, check=False)

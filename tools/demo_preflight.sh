@@ -72,8 +72,10 @@ ssh_args=(-o BatchMode=yes -o ConnectTimeout=8)
 [[ -z $config ]] || ssh_args+=(-F "$config")
 remote='python3 -B -'
 # POSIX quoting for arguments interpreted by the remote login shell.
+quote="'"
+escaped_quote="'\\''"
 for arg in "${args[@]}"; do
-    remote+=" '${arg//\'/\'\\\'\'}'"
+    remote+=" '${arg//$quote/$escaped_quote}'"
 done
 # Send the checker and its helper modules together without requiring a remote checkout.
 bundle=$(python3 - "$directory" <<'PYTHON'

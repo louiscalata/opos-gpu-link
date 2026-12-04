@@ -130,7 +130,7 @@ def thermal_state(output):
     return grade, f"status {status}"
 
 
-def screen_state(window):
+def screen_state(window, *, require_ready=False):
     screen, locked = delegate_states(window) if window else (None, None)
     legacy_screen = flag(window, ("mScreenOnFully", "mScreenOn", "mInteractive")) if window else None
     legacy_locked = flag(window, ("mKeyguardLocked", "mKeyguardShowing",
@@ -138,6 +138,8 @@ def screen_state(window):
     screen_text = state_text(screen, legacy_screen, "on", "off")
     lock_text = state_text(locked, legacy_locked, "locked", "unlocked")
     grade = "PASS" if screen is True and locked is False else "WARN"
+    if require_ready and (screen is False or locked is True):
+        grade = "FAIL"
     return grade, screen_text, lock_text
 
 

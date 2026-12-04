@@ -154,7 +154,8 @@ def phone_settings(adb, row, name, zen, battery, day, expected_font):
         "Enable DND and preview notification exceptions.")
     row(f"{name} airplane mode", "INFO", switch(setting("global", "airplane_mode_on")),
         "Enable airplane mode for the session.")
-    saver = switch(setting("global", "low_power"))
+    low_power = setting("global", "low_power")
+    saver = "off" if low_power == "null" else switch(low_power)
     row(f"{name} battery saver", {"off": "PASS", "on": "FAIL", "unknown": "WARN"}[saver], saver,
         "Turn off Battery Saver and verify its setting.")
     grade, detail = thermal_state(adb("shell", "dumpsys", "thermalservice"))
@@ -162,8 +163,9 @@ def phone_settings(adb, row, name, zen, battery, day, expected_font):
     usb = flag(battery or "", ("USB powered",))
     row(f"{name} USB powered", "PASS" if usb else "WARN",
         "yes" if usb else "no" if usb is False else "unknown", "Check USB power and the cable.")
-    grade, screen, locked = screen_state(adb("shell", "dumpsys", "window", "policy"))
-    row(f"{name} keyguard", grade, f"screen {screen}; {locked}", "Wake and unlock the phone.")
+    keyguard_grade, screen, locked = screen_state(adb("shell", "dumpsys", "window", "policy"),
+                                                 require_ready=True)
+    row(f"{name} keyguard", keyguard_grade, f"screen {screen}; {locked}", "Wake and unlock the phone.")
 
     value = setting("system", "font_scale")
     scale = Decimal("1.0") if value == "null" else font_scale(value)
@@ -173,18 +175,21 @@ def phone_settings(adb, row, name, zen, battery, day, expected_font):
         detail += f" (expected {expected_font})"
     row(f"{name} font scale", grade, detail, "Set the expected font size in Display settings.")
 
-    output = adb("shell", "cmd", "device_state", "print-state") or ""
+    output = adb("shell", "cmd", "device_state", "state") or ""
     override_state = re.search(r"^Override state:[ \t]*(.*)$", output, re.MULTILINE | re.IGNORECASE)
     override = bool(override_state and override_state[1].strip().lower() not in ("", "(none)", "none", "null"))
     committed = re.search(r"^Committed state:[ \t]*(.*)$", output, re.MULTILINE)
-    posture = re.search(r"\bname=([A-Za-z0-9_-]+)", committed[1]) if committed else None
+    posture = re.search(r"\bname=(?:'([^']+)'|([A-Za-z0-9_-]+))", committed[1]) if committed else None
     state_id = re.search(r"\bidentifier=(\d+)", committed[1]) if committed else None
-    detail = posture[1] if posture else f"state {state_id[1]}" if state_id else "unknown"
-    grade = "FAIL" if override else "WARN" if detail == "unknown" else "PASS"
+    detail = (posture[1] or posture[2]) if posture else f"state {state_id[1]}" if state_id else "unknown"
+    grade = {"OPEN": "PASS", "OPENED": "PASS", "CLOSED": "FAIL",
+             "HALF_OPENED": "FAIL", "TENT": "FAIL"}.get(detail.upper(), "WARN")
     if override:
+        grade = "FAIL"
         detail += "; override active"
     row(f"{name} fold posture", grade, detail,
         "Clear device-state overrides and open the presentation screen.")
+    return keyguard_grade
 
 
 def font_scale(value):
@@ -258,7 +263,7 @@ def probe_phone(read_adb, forwards, serial, name, build, row, check_extra=False,
     ]
     report("screen", timeout is not None and timeout >= 600000 and bool((stay or 0) & 3),
            f"timeout {timeout} ms, AC/USB mask {stay}", "Use 10 min and Stay awake on AC/USB.", "WARN")
-    phone_settings(adb, row, name, zen, battery, day, expected_font)
+    keyguard_grade = phone_settings(adb, row, name, zen, battery, day, expected_font)
     skew = round(abs(time.time() - epoch)) if epoch is not None else None
     report("clock", skew is not None and skew <= 5 and automatic == 1,
            f"Mac skew {skew} s, automatic {'on' if automatic == 1 else 'off/unknown'}",
@@ -286,6 +291,7 @@ def probe_phone(read_adb, forwards, serial, name, build, row, check_extra=False,
     answering = bool(ports and identity) and all(link_identity(http(port, "/v1/hello")) == identity for port in ports)
     report("USB forward", answering, f"{len(ports)} forward(s) to 8767",
            "Check the companion USB connection and forward ownership.")
+    return keyguard_grade
 
 
 def listeners(output):
@@ -331,10 +337,16 @@ def path_check(row, label, path, mounts, directory=False):
         row(label, "FAIL", "path unconfigured", "Configure a path on the Mac's internal disk.")
         return
     resolved = Path(os.path.realpath(Path(path).expanduser()))
-    matches = [(target, options) for target, options in mounts if resolved.is_relative_to(target)]
+
+    def comparable(value):
+        return Path(str(value).casefold()) if sys.platform == "darwin" else Path(value)
+
+    location = comparable(resolved)
+    matches = [(target, options) for target, options in mounts
+               if location.is_relative_to(comparable(target))]
     options = max(matches, key=lambda item: len(item[0].parts))[1] if matches else ()
     # macOS flags local filesystems explicitly, including the APFS data volume.
-    local = "local" in options and not resolved.is_relative_to("/Volumes")
+    local = "local" in options and not location.is_relative_to(comparable("/Volumes"))
     exists = resolved.is_dir() if directory else resolved.is_file()
     grade = "PASS" if local and exists else "FAIL"
     row(label, grade, str(resolved), "Check that the path exists on a local disk outside /Volumes.")
@@ -577,27 +589,30 @@ def main(main_commit, commit, digest, adb, allow, seconds, second_model="", *,
     extra_path = plist_option(agent, "--extra-model-path")
     mlx_path = plist_option(agent, "--mlx-model")
     paths = [
-        ("Mac primary model path", model_path, False),
         ("Mac MLX model path", mlx_path, True),
         ("Mac extra model path", extra_path, False),
         ("Mac second model path", second_model if second_model != extra_path else None, False),
     ]
-    portable_paths(row, [(label, path, directory) for label, path, directory in paths if path], receipts)
+    portable_paths(row, [("Mac primary model path", model_path, False),
+                         *(entry for entry in paths if entry[1])], receipts)
     second_model = second_model or extra_path
-    presentation_ready = False
+    presentation_keyguard = None
     for index, (name, serial) in enumerate(phones):
         ready = usb_ready(listing, serial)
-        if index == 0:
-            presentation_ready = ready
         row(f"{name} USB", "PASS" if ready else "FAIL", "USB ready" if ready else "USB unavailable",
             "Check the USB data cable and accept the debugging prompt.")
         if ready:
-            probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row,
-                        check_extra=bool(second_model), day=day, expected_font=expectations.get(serial))
+            keyguard_grade = probe_phone(read_adb, forwards, serial, name, (main_commit, commit, digest), row,
+                                         check_extra=bool(second_model), day=day,
+                                         expected_font=expectations.get(serial))
+            if index == 0:
+                presentation_keyguard = keyguard_grade
     mac_checks(row, int(seconds), set(map(int, allow.split(","))) if allow else set(),
                model_path, second_model, day=day)
-    if ask and presentation_ready:
+    if ask and presentation_keyguard == "PASS":
         ask_check(lambda *args: read_adb("-s", phones[0][1], *args), row, second_model)
+    elif ask and presentation_keyguard is not None:
+        row("Ask", "FAIL", "wake and unlock the presentation phone", "Wake and unlock the first selected phone.")
     elif ask:
         row("Ask", "FAIL", "presentation phone unavailable", "Connect the first selected phone by USB.")
     return print_report(rows, one_phone)
