@@ -28,7 +28,7 @@ The public phone service supports one local model. Multiple phone models require
 
 ![Galaxy Z Flip6 Front Page crop with completion checks on two answer rows.](../../site/assets/flip6-dark-front-page.png)
 
-Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show d2efd27.
+Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27.
 
 ![Galaxy Z Flip6 crop with Retry buttons on two stopped phone model rows.](../../site/assets/flip6-dark-retry.png)
 
@@ -134,8 +134,8 @@ Old text below comes from the live page. Use the replacement page above for copy
 | The feature | When the cable is in and the link is up, a green line reads “CONNECTED · MacBook over USB-C.” Lanes that are streaming or thinking show a green Working… line. A heat meter in the header stays green while the phone is cool and turns red from warm up. | The device band shows the phone, computer and USB-C link. The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
 | The feature | The Flip’s cover screen can show a small link schematic; that Design lab view is off by default. | Remove. |
 | How it works, image alt and text alternative | Wireless support is planned. | Use the three How it works SVGs with their listed alt text. Place the fourth under What stays private. |
-| The app in use | These captures show the live phone pool. | Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show d2efd27. |
-| Gallery caption | The full phone view, with the cable link and model summary. | Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show d2efd27. |
+| The app in use | These captures show the live phone pool. | Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27. |
+| Gallery caption | The full phone view, with the cable link and model summary. | Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27. |
 | Gallery caption | Phone · USB-C connection · MacBook. | Remove with the earlier gallery. |
 | Gallery caption | The connected computer GPU answer. | Remove with the earlier gallery. |
 | Gallery caption | m1 · Nemotron Mini 4B | Remove with the earlier gallery. |

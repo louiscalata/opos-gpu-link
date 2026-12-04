@@ -543,7 +543,7 @@
     }
   },
   "capture_builds": {
-    "value": "Dark captures show build 67d8855. Light captures show d2efd27.",
+    "value": "Dark captures show build 67d8855. Light captures show the earlier build d2efd27.",
     "source": "docs/SYNC.md:13; RECAP4-evidence/notes.md",
     "checks": {
       "site/index.html": "{value}",

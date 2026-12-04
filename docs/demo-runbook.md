@@ -56,7 +56,7 @@ The steps and table rows that fall back to the rehearsal recording need one desi
 | Clock | Confirm date, time and local zone against an independent clock. The phones are compared to the Mac. | |
 | 8765, 8767, llama-server | Check Termux and the app API, Link listener and model process. Use only lanes confirmed healthy. | “I’ll show the available lane and use the rehearsal recording for the comparison.” |
 | Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll leave the phone service running.” |
-| USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. Skip the USB recovery step if the route remains unverified. | “I’ll skip cable recovery if the connection hasn’t been verified.” |
+| USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. Skip the USB recovery step if the route remains unverified. | “I’ll skip the cable step this time.” |
 | Launchd, health | Check the GUI login and companion log for the running job and its model endpoint. | “I’ll demonstrate the phone lane and show the Mac lane from rehearsal.” |
 | Mac gpu, Mac g1 | Check each configured GGUF path and its companion-owned listener. Retry preflight when both listeners are healthy. | “I’ll show the completed comparison from rehearsal.” |
 | Model, completion | With two models, the completion warning calls for a four-row Ask on each phone. With one model, wait for it to load and rerun preflight while idle. Use the recording if completion fails. | “Here’s the completed comparison from rehearsal.” |
@@ -80,7 +80,9 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 ## If a question stays next to Send
 
-If a question still sits unsent next to Send after about 10 seconds, with the previous answers unchanged, tap Send again. The app keeps your question and waits for you to tap Send. A short notice says "Send wasn't confirmed. Your question is kept." Say: "Send wasn't confirmed. My question is still here, so I’ll tap Send again." Do not tap Stop first, and do not rewrite the question.
+A Send can be lost. In the 3 December 2026 soak on build 67d8855, one of 15 asks was accepted by the app but never reached the Mac, and the question stayed next to Send. Tapping Send again recovered it.
+
+If a question still sits unsent next to Send after about 10 seconds, with the previous answers unchanged, tap Send again. The app keeps your question and never resends it on its own. A short notice says "Send wasn't confirmed. Your question is kept." Say: "That one didn't go through, sending it again." Do not tap Stop first, and do not rewrite the question.
 
 ## Live flow
 

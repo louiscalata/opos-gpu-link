@@ -93,15 +93,15 @@
   <p>The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. Fold outer was not re-verified on 1596fbf.</p>
   <aside class="verification-note" aria-label="Verification limits">
     <p class="panel-label"><span aria-hidden="true">○</span> Not verified</p>
-    <p>On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified.</p>
+    <p>On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified. Power draw was not measured.</p>
   </aside>
   <p>On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth.</p>
   <p>The 30-minute Flip6 main soak on build 67d8855 passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the unsent-Send notice with the composer closed. Tapping Send again recovered the ask. The initial timeout remains in the raw tally.</p>
   <p>The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In an earlier recorded Flip6 main trial, TalkBack spoke the unsent-Send notice once while the composer was closed.</p>
   <p>On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.</p>
   <p>Historical result. On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth.</p>
-  <p>Dark captures show build 67d8855. Light captures show d2efd27.</p>
-  <p>The source checkout contains the test procedures.</p>
+  <p>Dark captures show build 67d8855. Light captures show the earlier build d2efd27. The <a href="https://github.com/louiscalata/opos-gpu-link/commits/main/">main branch</a> can be newer than these builds.</p>
+  <p>Test logs for these runs are not published here. The source checkout contains the test procedures.</p>
   <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/67d8855/HANDS-ON-RUNSHEET.md">Physical test procedure</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/docs/TWO-PHONE-DEMO.md">Two-phone procedure</a></p>
 </section>
 <section>
