@@ -2134,7 +2134,7 @@ public final class MainActivity extends Activity {
         if (frontDeviceBand == null) {
             frontDeviceBand = new DeviceBandLine(this, devicePhoneName.getText().toString(),
                     computer, deviceLinkState, palette,
-                    getResources().getConfiguration().fontScale);
+                    getResources().getConfiguration().fontScale, foldSplit());
             frontDeviceBand.setId(R.id.device_band);
             parent.addView(frontDeviceBand, Math.max(0, Math.min(index, parent.getChildCount())));
             deviceBand = frontDeviceBand;
@@ -2166,16 +2166,20 @@ public final class MainActivity extends Activity {
         if (foldSplit()) {
             LinearLayout split = new LinearLayout(this) {
                 @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    int width = MeasureSpec.getSize(widthMeasureSpec);
-                    int gutter = Math.min(width, dp(formFactor.foldGutterDp));
-                    int ledger = FormFactorLayoutPolicy.foldLedgerPaneWidth(width, gutter);
-                    foldLedgerScroll.getLayoutParams().width = ledger;
-                    foldGutter.getLayoutParams().width = gutter;
-                    int endPadding = Math.max(0, ledger - dp(formFactor.ledgerWidthDp));
-                    if (foldLedgerScroll.getPaddingRight() != endPadding) {
-                        foldLedgerScroll.setPadding(0, 0, endPadding, 0);
+                    FormFactorLayoutPolicy.FoldWidths widths = FormFactorLayoutPolicy.foldWidths(
+                            MeasureSpec.getSize(widthMeasureSpec),
+                            MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED,
+                            getPaddingLeft() + getPaddingRight(), dp(formFactor.foldGutterDp),
+                            dp(formFactor.ledgerWidthDp));
+                    foldLedgerScroll.getLayoutParams().width = widths.ledger();
+                    foldGutter.getLayoutParams().width = widths.gutter();
+                    ViewGroup.LayoutParams spineParams = foldSpine.getLayoutParams();
+                    if (spineParams.width != widths.ledgerContent()) {
+                        spineParams.width = widths.ledgerContent();
+                        foldLedgerScroll.forceLayout();
                     }
-                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                    super.onMeasure(MeasureSpec.makeMeasureSpec(widths.split(), MeasureSpec.EXACTLY),
+                            heightMeasureSpec);
                 }
             };
             split.setOrientation(LinearLayout.HORIZONTAL);
@@ -2195,7 +2199,9 @@ public final class MainActivity extends Activity {
             foldSpine.addView(frontScoreboard);
             reading.addView(question);
             reading.addView(answers);
-            foldLedgerScroll.addView(foldSpine);
+            foldLedgerScroll.addView(foldSpine, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START));
             foldReadingScroll.addView(reading);
             split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.MATCH_PARENT));

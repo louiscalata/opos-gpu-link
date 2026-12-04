@@ -14,12 +14,15 @@ final class DeviceBandLine extends LinearLayout {
     private final TextView computer, status, phone;
     private final Paint rule = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int gap;
+    private final boolean preferFullNames;
     private DeviceBandLinePolicy.Fit fit;
     private int baseline, rowHeight;
 
     DeviceBandLine(Context context, String phone, String computer,
-            DeviceLayoutPolicy.LinkState state, UiPalette palette, float fontScale) {
+            DeviceLayoutPolicy.LinkState state, UiPalette palette, float fontScale,
+            boolean preferFullNames) {
         super(context);
+        this.preferFullNames = preferFullNames;
         float density = getResources().getDisplayMetrics().density;
         gap = Math.round(Space.XS * density);
         rule.setStrokeWidth(density);
@@ -82,7 +85,7 @@ final class DeviceBandLine extends LinearLayout {
         int width = resolveSize(desired, widthSpec);
         fit = DeviceBandLinePolicy.fit(width, computer.getMeasuredWidth(),
                 status.getMeasuredWidth(), phone.getMeasuredWidth(), gap,
-                Math.round(8 * computer.getTextSize()));
+                Math.round(8 * computer.getTextSize()), preferFullNames);
         measureLabel(computer, fit.computerWidth());
         measureLabel(status, fit.statusWidth());
         measureLabel(phone, fit.phoneWidth());

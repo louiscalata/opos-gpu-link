@@ -35,14 +35,14 @@ final class DeviceBandLinePolicy {
             int phoneWidth) {}
 
     static Fit fit(int width, int computer, int status, int phone, int gap,
-            int readableNameWidth) {
+            int readableNameWidth, boolean preferFullNames) {
         // Round the center column out by at most one pixel for equal side widths.
         int center = Math.min(width, status);
         center += (width - center) % 2;
         int side = (width - center) / 2;
         int nameSpace = side - 3 * gap;
         int longest = Math.max(computer, phone);
-        int needed = longest <= width ? longest : Math.min(longest, readableNameWidth);
+        int needed = preferFullNames ? longest : Math.min(longest, readableNameWidth);
         boolean stacked = nameSpace < needed;
         int nameLimit = stacked ? width : nameSpace;
         return new Fit(stacked, Math.min(computer, nameLimit), side, center,

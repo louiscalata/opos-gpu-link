@@ -35,14 +35,22 @@ public final class FormFactorLayoutPolicyTest {
     }
 
     private static void foldSplitTracksMeasuredWidth() {
-        // The full inner measure excludes the two 27px content edges.
-        int gutter = 72;
-        int innerWidth = 2448 - 54;
-        eq(1260, 27 + FormFactorLayoutPolicy.foldLedgerPaneWidth(innerWidth, gutter) + gutter);
-        eq(1223, 27 + FormFactorLayoutPolicy.foldLedgerPaneWidth(2374 - 54, gutter) + gutter);
-        eq(623, 27 + FormFactorLayoutPolicy.foldLedgerPaneWidth(1174 - 54, gutter) + gutter);
-        eq(1260, 27 + FormFactorLayoutPolicy.foldLedgerPaneWidth(innerWidth, gutter) + gutter);
-        eq(0, FormFactorLayoutPolicy.foldLedgerPaneWidth(0, 0));
+        eq(new FormFactorLayoutPolicy.FoldWidths(2394, 1161, 72, 810),
+                FormFactorLayoutPolicy.foldWidths(2394, true, 0, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(2320, 1124, 72, 810),
+                FormFactorLayoutPolicy.foldWidths(2320, true, 0, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(1120, 524, 72, 524),
+                FormFactorLayoutPolicy.foldWidths(1120, true, 0, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(2394, 1161, 72, 675),
+                FormFactorLayoutPolicy.foldWidths(2394, true, 0, 72, 675));
+        eq(new FormFactorLayoutPolicy.FoldWidths(1702, 810, 72, 810),
+                FormFactorLayoutPolicy.foldWidths(0, false, 10, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(40, 0, 40, 0),
+                FormFactorLayoutPolicy.foldWidths(40, true, 0, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(40, 0, 0, 0),
+                FormFactorLayoutPolicy.foldWidths(40, true, 60, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(101, 14, 71, 14),
+                FormFactorLayoutPolicy.foldWidths(101, true, 2, 71, 810));
     }
 
     private static void flipProfiles() {

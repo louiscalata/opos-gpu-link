@@ -24,7 +24,7 @@ public final class DeviceBandLineTest {
         String mac = "M5 Pro MacBook Pro";
         String fold = "Louis' Z Fold8";
         DeviceBandLine band = new DeviceBandLine(context, fold, mac,
-                DeviceLayoutPolicy.LinkState.CONNECTED, palette, 1);
+                DeviceLayoutPolicy.LinkState.CONNECTED, palette, 1, false);
         TextView computer = (TextView) band.getChildAt(0);
         TextView status = (TextView) band.getChildAt(1);
         TextView phone = (TextView) band.getChildAt(2);
@@ -116,6 +116,17 @@ public final class DeviceBandLineTest {
         equal(0f, status.getLetterSpacing());
         equal(standardWidth, status.getWidth());
         equal(640, status.getLeft() + status.getRight());
+        DeviceBandLine inner = new DeviceBandLine(context, fold, mac,
+                DeviceLayoutPolicy.LinkState.CONNECTED, palette, 1, true);
+        measure(inner, 450);
+        TextView innerComputer = (TextView) inner.getChildAt(0);
+        TextView innerPhone = (TextView) inner.getChildAt(2);
+        check(innerComputer.getTop() < innerPhone.getTop());
+        int stackedHeight = inner.getHeight();
+        inner.update(fold, longName, DeviceLayoutPolicy.LinkState.CONNECTED, palette, 1);
+        measure(inner, 450);
+        equal(stackedHeight, inner.getHeight());
+        equal(450, innerComputer.getWidth());
         System.out.println("DeviceBandLineTest: OK");
     }
 
