@@ -156,7 +156,7 @@ public final class MainActivity extends Activity {
     private static volatile boolean resumed;
     /** Kept only across a layout-family recreate, so a fold does not blank the newspaper. */
     private record RetainedPage(JSONObject snapshot, PostureContinuity continuity, RetainedNotes notes,
-                                boolean offline) {}
+                                boolean offline, DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat) {}
     private record RetainedNotes(String notebookId, String noteId, boolean pageOpen,
                                  String title, String body, int titleStart, int titleEnd,
                                  int bodyStart, int bodyEnd, boolean titleFocused, boolean bodyFocused,
@@ -278,7 +278,7 @@ public final class MainActivity extends Activity {
     private DeviceBandLine frontDeviceBand;
     private TextView devicePhoneKicker, devicePhoneName, deviceComputerKicker,
             deviceComputerName, deviceLink;
-    private final DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat = new DeviceLayoutPolicy.BusyHeartbeat();
+    private DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat = new DeviceLayoutPolicy.BusyHeartbeat();
     private DeviceLayoutPolicy.LinkState deviceLinkState = DeviceLayoutPolicy.LinkState.WAITING;
     private PowerManager.OnThermalStatusChangedListener heatListener;
     private boolean heatRegistered;
@@ -806,6 +806,7 @@ public final class MainActivity extends Activity {
         }
         if (carried != null && carried.snapshot() != null) {
             foldRestored = true;
+            bandHeartbeat = carried.bandHeartbeat();
             cableConnected = LinkWatcherService.cableConnected(this);
             reachable = true;
             JSONObject data = carried.snapshot();
@@ -4248,8 +4249,8 @@ public final class MainActivity extends Activity {
         awaitingReplugSnapshot = false;
         LinkWatcherService.start(this);
         if (foldRestored) {
-            foldRestored = false;
             renderLinkBanner(false, hasVisiblePcWork());
+            foldRestored = false;
             setMainStatus(getString(R.string.checking_connection));
             updateButtons();
         } else {
@@ -4367,7 +4368,8 @@ public final class MainActivity extends Activity {
                 ? focusEditor.getText() : prompt.getText();
         return new RetainedPage(data, new PostureContinuity(
                 data == null ? "" : latestQuestion, answerField(data, panes, "state"),
-                answerField(data, panes, "text"), selected, draft.toString(), anchor), null, offline);
+                answerField(data, panes, "text"), selected, draft.toString(), anchor), null, offline,
+                bandHeartbeat.copy());
     }
 
     @Override
@@ -4376,7 +4378,8 @@ public final class MainActivity extends Activity {
         RetainedNotes notesState = captureNotes();
         handler.removeCallbacks(checkPanelRewrite);
         panelRewrite = null;
-        return new RetainedPage(page.snapshot(), page.continuity(), notesState, page.offline());
+        return new RetainedPage(page.snapshot(), page.continuity(), notesState, page.offline(),
+                page.bandHeartbeat());
     }
 
     private RetainedNotes captureNotes() {
@@ -6548,7 +6551,7 @@ public final class MainActivity extends Activity {
                 cableConnected, linkConnected, pausedAfterFreshSnapshot
                         || Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork(), errorState,
                 hasVisibleStreamingPcAnswer()) : suppliedProjection;
-        boolean mainLive = reachable && !awaitingReplugSnapshot && pending == null
+        boolean mainLive = (reachable || foldRestored) && !awaitingReplugSnapshot && pending == null
                 && pc != null && pc.optBoolean("main_live");
         boolean readyOrStreaming = "Streaming".equals(projection.status)
                 || pc != null && pc.optBoolean("live") && gpu.optBoolean("ready");

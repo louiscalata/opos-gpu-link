@@ -41,6 +41,14 @@ public final class StopDeviceBandTest {
         lost.expect("same live bit after one idle interval", WAITING, 8110, STOPPED);
         lost.expect("service expires the heartbeat", WAITING, 10110, SILENT);
 
+        Projection fold = streaming(Map.of("gpu", "answering"));
+        fold.expect("Stop before folding", CONNECTED, 6100, STOPPED);
+        Projection cover = fold.recreate();
+        cover.expect("fold during the same busy window", CONNECTED, 7000, STOPPED);
+        Projection inner = cover.recreate();
+        inner.expect("unfold at the original deadline", WAITING, 8100, STOPPED);
+        inner.recreate().expect("another fold leaves the expired band Waiting", WAITING, 8200, STOPPED);
+
         Projection expired = streaming(Map.of("gpu", "answering"));
         expired.expect("Stop confirmation before link loss", CONNECTED, 6100, STOPPED);
         expired.expect("heartbeat expires within the interval", WAITING, 6600, SILENT);
@@ -127,11 +135,22 @@ public final class StopDeviceBandTest {
     }
 
     private static final class Projection {
-        private final DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat =
-                new DeviceLayoutPolicy.BusyHeartbeat();
+        private final DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat;
         private long lastLive, lastReady;
         private boolean cable = true, accepted = true, paused, error;
         private DeviceLayoutPolicy.LinkState visible;
+
+        Projection() {
+            this(new DeviceLayoutPolicy.BusyHeartbeat());
+        }
+
+        private Projection(DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat) {
+            this.bandHeartbeat = bandHeartbeat;
+        }
+
+        Projection recreate() {
+            return new Projection(bandHeartbeat.copy());
+        }
 
         void expect(String step, DeviceLayoutPolicy.LinkState expected, long now, Snapshot snapshot) {
             long[] heartbeat = PcHeartbeat.afterSnapshot(true, snapshot.mainLive, snapshot.ready,

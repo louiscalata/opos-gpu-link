@@ -98,6 +98,13 @@ final class DeviceLayoutPolicy {
         private long busyWithoutWorkAt = -1;
         private LinkState lastBand = LinkState.WAITING;
 
+        BusyHeartbeat copy() {
+            BusyHeartbeat copy = new BusyHeartbeat();
+            copy.busyWithoutWorkAt = busyWithoutWorkAt;
+            copy.lastBand = lastBand;
+            return copy;
+        }
+
         LinkState band(LinkState band, Boolean cable, boolean mainLive, String pcState,
                 boolean readyOrStreaming, long now, long refreshIntervalMs) {
             if ((band != LinkState.WAITING && band != LinkState.CONNECTED)
