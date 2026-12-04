@@ -63,8 +63,16 @@ public final class BusSpineLayoutTest {
                 stop(BusSpineModel.Kind.PHONE_MODEL, "Gemini 3"),
                 stop(BusSpineModel.Kind.PHONE_MODEL, "Claude Sonnet"));
         String template = TestStrings.string("bus_phone_label");
-        String phoneLabel = String.format(template, "Louis' Z Flip6");
-        eq("Phone · Galaxy Z Fold8", String.format(template, "Galaxy Z Fold8"));
+        String fallback = TestStrings.string("device_phone_name");
+        String phoneLabel = BusSpineModel.phoneLabel("Louis' Z Flip6", template, fallback);
+        eq("Phone · Galaxy Z Fold8", BusSpineModel.phoneLabel("Galaxy Z Fold8", template, fallback));
+        String blankModel = DeviceLayoutPolicy.phoneName("", "\u00a0", fallback);
+        for (String name : new String[] {"", " \t", blankModel}) {
+            List<BusSpineModel.Stop> blank = BusSpineModel.full(mac,
+                    BusSpineModel.phoneLabel(name, template, fallback), phones, true, "", false, false);
+            eq("Phone", blank.get(2).model);
+            check(blank.get(2).contentDescription().startsWith("Phone, "));
+        }
         List<BusSpineModel.Stop> full = BusSpineModel.full(mac, phoneLabel, phones,
                 false, "482 913", false, false);
         eq(Arrays.asList("Nemotron Bolt", "Paused", "Phone · Louis' Z Flip6", "Gemini 3", "Claude Sonnet"),

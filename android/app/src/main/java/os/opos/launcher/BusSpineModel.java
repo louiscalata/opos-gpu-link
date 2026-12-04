@@ -64,6 +64,11 @@ final class BusSpineModel {
 
     private BusSpineModel() {}
 
+    static String phoneLabel(CharSequence name, String format, String fallback) {
+        return name.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))
+                ? fallback : String.format(format, name);
+    }
+
     static Stop fromLane(Kind kind, NewspaperSummary.Lane lane) {
         ScoreboardLedger.State state = lane.included ? ScoreboardLedger.state(lane)
                 : ScoreboardLedger.State.QUEUED;
