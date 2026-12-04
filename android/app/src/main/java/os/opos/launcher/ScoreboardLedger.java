@@ -40,8 +40,7 @@ final class ScoreboardLedger {
         }
 
         String elapsedText() {
-            return elapsedMs == null ? "—" : String.format(Locale.US, "%.1fs",
-                    Math.max(0, elapsedMs) / 1000.0);
+            return elapsedMs == null ? "—" : NewspaperSummary.seconds(elapsedMs);
         }
     }
 

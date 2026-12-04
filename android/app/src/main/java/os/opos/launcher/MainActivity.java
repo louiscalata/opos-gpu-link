@@ -324,7 +324,6 @@ public final class MainActivity extends Activity {
     private String readingLane = "";
     private final FoldingWindow foldingWindow = new FoldingWindow();
     private DeviceProfile.Posture posture = DeviceProfile.Posture.UNKNOWN;
-    private Rect crease;
     private DeviceProfile.Kind panel;
     private FormFactorLayoutPolicy.Result formFactor;
     private TextView frontDateline;
@@ -842,15 +841,14 @@ public final class MainActivity extends Activity {
                     state.getString("note_draft_title", ""), body,
                     state.getInt("note_draft_title_start", -1), state.getInt("note_draft_title_end", -1),
                     state.getInt("note_draft_body_start", -1), state.getInt("note_draft_body_end", -1),
-                    false, false, preview, null, 0, null));
+                    state.getBoolean("note_draft_title_focused"), false, preview, null, 0, null));
         }
         if (carriedNotes == null && state != null && state.getBoolean("note_draft_too_large")) {
             showAlert(new AlertDialog.Builder(this).setMessage(R.string.notes_draft_too_large)
                     .setPositiveButton(android.R.string.ok, null));
         }
-        foldingWindow.observe(this, feature -> {
-            posture = feature.posture();
-            crease = feature.bounds();
+        foldingWindow.observe(this, observedPosture -> {
+            posture = observedPosture;
             updateWindowLayout(getResources().getConfiguration());
         });
         boolean hasAnswerHistory = !latestRequestIds.isEmpty() || !latestRequestedPanes.isEmpty()
@@ -1053,7 +1051,6 @@ public final class MainActivity extends Activity {
         }
         if ((changes & (ActivityInfo.CONFIG_SCREEN_SIZE | ActivityInfo.CONFIG_ORIENTATION)) != 0) {
             posture = DeviceProfile.Posture.UNKNOWN;
-            crease = null;
         }
         updateWindowLayout(newConfig);
     }
@@ -2015,7 +2012,9 @@ public final class MainActivity extends Activity {
         busSpine.setMixed(mixed, !coverMode && BusSpineModel.parallelGroups(widthDp, fontScale));
         List<BusSpineModel.Stop> stops = mixed ? BusSpineModel.mixed(mac, phones)
                 : BusSpineModel.full(mac,
-                devicePhoneName.getText().toString(), phones, connected, code, pending != null, false);
+                BusSpineModel.phoneLabel(devicePhoneName.getText(),
+                        getString(R.string.bus_phone_label), getString(R.string.device_phone_name)),
+                phones, connected, code, pending != null, false);
         if (computers.size() > 1) {
             stops = new ArrayList<>(stops);
             stops.addAll(1, computers.subList(1, computers.size()));
@@ -2100,8 +2099,12 @@ public final class MainActivity extends Activity {
                 foldStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 header.addView(foldStatus, 1);
             }
-            setIfChanged(foldStatus, temperature.isEmpty() ? status.getText().toString()
-                    : getString(R.string.fold_status_temperature, status.getText(), temperature));
+            String state = status.getText().toString().trim();
+            String heat = temperature.isEmpty() ? "" : getString(R.string.phone_temperature, temperature);
+            setIfChanged(foldStatus, state.isEmpty() ? heat : heat.isEmpty() ? state
+                    : getString(R.string.fold_status_temperature, state, heat));
+            foldStatus.setContentDescription(state.isEmpty() || heat.isEmpty() ? null
+                    : getString(R.string.fold_status_temperature_spoken, state, heat));
             applyTone(foldStatus);
             return;
         }
@@ -2137,7 +2140,7 @@ public final class MainActivity extends Activity {
         if (frontDeviceBand == null) {
             frontDeviceBand = new DeviceBandLine(this, devicePhoneName.getText().toString(),
                     computer, deviceLinkState, palette,
-                    getResources().getConfiguration().fontScale);
+                    getResources().getConfiguration().fontScale, foldSplit());
             frontDeviceBand.setId(R.id.device_band);
             parent.addView(frontDeviceBand, Math.max(0, Math.min(index, parent.getChildCount())));
             deviceBand = frontDeviceBand;
@@ -2167,7 +2170,24 @@ public final class MainActivity extends Activity {
 
     private void setupFoldLedger() {
         if (foldSplit()) {
-            LinearLayout split = new LinearLayout(this);
+            LinearLayout split = new LinearLayout(this) {
+                @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    FormFactorLayoutPolicy.FoldWidths widths = FormFactorLayoutPolicy.foldWidths(
+                            MeasureSpec.getSize(widthMeasureSpec),
+                            MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED,
+                            getPaddingLeft() + getPaddingRight(), dp(formFactor.foldGutterDp),
+                            dp(formFactor.ledgerWidthDp));
+                    foldLedgerScroll.getLayoutParams().width = widths.ledger();
+                    foldGutter.getLayoutParams().width = widths.gutter();
+                    ViewGroup.LayoutParams spineParams = foldSpine.getLayoutParams();
+                    if (spineParams.width != widths.ledgerContent()) {
+                        spineParams.width = widths.ledgerContent();
+                        foldLedgerScroll.forceLayout();
+                    }
+                    super.onMeasure(MeasureSpec.makeMeasureSpec(widths.split(), MeasureSpec.EXACTLY),
+                            heightMeasureSpec);
+                }
+            };
             split.setOrientation(LinearLayout.HORIZONTAL);
             foldReadingSplit = split;
             foldLedgerScroll = new ScrollView(this);
@@ -2185,16 +2205,13 @@ public final class MainActivity extends Activity {
             foldSpine.addView(frontScoreboard);
             reading.addView(question);
             reading.addView(answers);
-            int gutter = dp(formFactor.foldGutterDp);
-            int half = dp(getResources().getConfiguration().screenWidthDp) / 2 - dp(12);
-            int spineWidth = Math.max(0, half - gutter / 2);
-            foldLedgerScroll.addView(foldSpine);
+            foldLedgerScroll.addView(foldSpine, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START));
             foldReadingScroll.addView(reading);
-            split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(spineWidth,
+            split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.MATCH_PARENT));
-            setFoldWidth(foldLedgerScroll, spineWidth,
-                    Math.max(0, spineWidth - dp(formFactor.ledgerWidthDp)));
-            split.addView(foldGutter, new LinearLayout.LayoutParams(gutter, 1));
+            split.addView(foldGutter, new LinearLayout.LayoutParams(0, 1));
             split.addView(foldReadingScroll,
                     new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
             resultsContent.addView(split, 0, new LinearLayout.LayoutParams(
@@ -2206,7 +2223,7 @@ public final class MainActivity extends Activity {
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) {
+            if (bottom - top != oldBottom - oldTop) {
                 view.post(this::refreshFoldLayout);
             }
         });
@@ -2220,8 +2237,11 @@ public final class MainActivity extends Activity {
         int available = height > 0 ? Math.round(height / profile.density) : config.screenHeightDp;
         FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, available);
         if (result.layout != formFactor.layout) return;
+        boolean widthBudgetChanged = result.ledgerWidthDp != formFactor.ledgerWidthDp
+                || result.foldGutterDp != formFactor.foldGutterDp;
         formFactor = result;
         if (foldSplit()) {
+            if (widthBudgetChanged) foldReadingSplit.requestLayout();
             ViewGroup.LayoutParams splitParams = foldReadingSplit.getLayoutParams();
             int paneHeight = height - resultsContent.getPaddingTop() - resultsContent.getPaddingBottom()
                     - resultsScroll.getPaddingTop() - resultsScroll.getPaddingBottom();
@@ -2229,33 +2249,7 @@ public final class MainActivity extends Activity {
                 splitParams.height = paneHeight;
                 foldReadingSplit.setLayoutParams(splitParams);
             }
-            int[] location = new int[2];
-            resultsContent.getLocationInWindow(location);
-            int start = location[0] + resultsContent.getPaddingLeft();
-            int width = resultsContent.getWidth() - resultsContent.getPaddingLeft()
-                    - resultsContent.getPaddingRight();
-            if (width > 0) {
-                int center = start + width / 2;
-                int gutter = dp(result.foldGutterDp);
-                if (crease != null && crease.height() > crease.width()
-                        && crease.centerX() > start && crease.centerX() < start + width) {
-                    center = crease.centerX();
-                    gutter = Math.max(gutter, crease.width());
-                }
-                int left = Math.max(0, center - start - gutter / 2);
-                setFoldWidth(foldLedgerScroll, left, Math.max(0, left - dp(result.ledgerWidthDp)));
-                setFoldWidth(foldGutter, gutter, 0);
-            }
         }
-    }
-
-    private void setFoldWidth(View view, int width, int endPadding) {
-        ViewGroup.LayoutParams params = view.getLayoutParams();
-        if (params.width != width) {
-            params.width = width;
-            view.setLayoutParams(params);
-        }
-        if (view.getPaddingRight() != endPadding) view.setPadding(0, 0, endPadding, 0);
     }
 
     private void updateFrontPageScoreboard(List<NewspaperSummary.Lane> lanes) {
@@ -2716,7 +2710,7 @@ public final class MainActivity extends Activity {
                 row.addView(title);
                 TextView preview = bodyText(notePreview(note));
                 if (latestOnly) {
-                    setMarkdownAnswer(preview, note.text);
+                    setMarkdownText(preview, note.text, false);
                     preview.setMaxLines(5);
                 } else {
                     preview.setSingleLine(true);
@@ -2893,7 +2887,7 @@ public final class MainActivity extends Activity {
     private void showNoteReadPreview() {
         TextView body = bodyText("");
         body.setPadding(dp(16), dp(8), dp(16), dp(8));
-        setMarkdownAnswer(body, notes.getText().toString());
+        setMarkdownText(body, notes.getText().toString(), false);
         body.setTextIsSelectable(true);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(body);
@@ -3049,7 +3043,7 @@ public final class MainActivity extends Activity {
         card.setBackground(panelDrawable(palette.stroke()));
         card.addView(labelText(getString(label)));
         TextView body = bodyText("");
-        setMarkdownAnswer(body, text);
+        setMarkdownText(body, text, false);
         if (result) {
             body.setId(R.id.notes_rewrite_preview);
             body.setTextIsSelectable(true);
@@ -3499,7 +3493,8 @@ public final class MainActivity extends Activity {
         if (active == null) return;
         int count = notebookStore.notes(activeNotebookId).size();
         showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_delete_notebook)
-                .setMessage(getString(R.string.notes_delete_notebook_confirmation, count))
+                .setMessage(getResources().getQuantityString(
+                        R.plurals.notes_delete_notebook_confirmation, count, count))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.notes_delete_action, (dialog, which) -> {
                     handler.removeCallbacks(noteSaveFlush);
@@ -3603,6 +3598,15 @@ public final class MainActivity extends Activity {
         noteTitleInput.setSingleLine(true);
         noteTitleInput.setSaveEnabled(false);
         noteTitleInput.setText(title);
+        noteTitleInput.setSelection(0);
+        noteTitleInput.setOnFocusChangeListener((view, focused) -> {
+            if (!focused) {
+                EditText input = (EditText) view;
+                input.setSelection(0);
+                input.bringPointIntoView(0);
+            }
+            if (coverMode) updateCoverEditorChrome();
+        });
         noteTitleInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -3699,7 +3703,6 @@ public final class MainActivity extends Activity {
         noteEditorForm.addView(actions, touchParams());
         if (coverMode) {
             coverEditorActions = actions;
-            noteTitleInput.setOnFocusChangeListener((view, focused) -> updateCoverEditorChrome());
             updateCoverEditorChrome();
         } else {
             noteEditorForm.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
@@ -4192,7 +4195,8 @@ public final class MainActivity extends Activity {
         expandedWorkingSpans.line = "";
         setIfChanged(expandedWorkingCount, "");
         setIfChanged(expandedState, "");
-        boolean changed = !article.rawAnswer.equals(expandedAnswer.getTag());
+        boolean changed = setMarkdownText(expandedAnswer, article.rawAnswer, true,
+                provisionalAnswer(article.answer));
         boolean done = article.lastRenderedState.equals("done");
         boolean paused = article.lastRenderedState.equals("paused");
         boolean reachedDone = done && !expandedWasDone;
@@ -4200,7 +4204,6 @@ public final class MainActivity extends Activity {
         boolean reachedPaused = paused && !expandedWasPaused;
         expandedWasPaused = paused;
         boolean followTail = expandedFollow != null && expandedFollow.following();
-        if (changed) setMarkdownAnswer(expandedAnswer, article.rawAnswer);
         ScrollView targetScroll = expandedScroll;
         TextView targetAnswer = expandedAnswer;
         if (ScrollPolicy.shouldAlign(changed, reachedDone, reachedPaused, expandedTouching)) targetScroll.post(() -> {
@@ -4404,8 +4407,9 @@ public final class MainActivity extends Activity {
         if (sameNotebook && saved.title() != null && notesPageRoot != null) {
             activeNoteId = saved.noteId();
             showNoteEditor(saved.title(), saved.body(), "");
-            if (saved.titleFocused()) noteTitleInput.requestFocus();
-            restoreNoteSelection(noteTitleInput, saved.titleStart(), saved.titleEnd());
+            if (saved.titleFocused() && noteTitleInput.requestFocus()) {
+                restoreNoteSelection(noteTitleInput, saved.titleStart(), saved.titleEnd());
+            }
         } else if (sameNotebook && NotesPageState.canRestoreInline(
                 activeNotebookId, noteCache.get(saved.noteId()))) {
             activeNoteId = saved.noteId();
@@ -4491,6 +4495,7 @@ public final class MainActivity extends Activity {
         state.putString("note_draft_id", activeNoteId);
         state.putString("note_draft_title", noteTitleInput.getText().toString());
         state.putString("note_draft_body", notes.getText().toString());
+        state.putBoolean("note_draft_title_focused", noteTitleInput.hasFocus());
         state.putInt("note_draft_title_start", noteTitleInput.getSelectionStart());
         state.putInt("note_draft_title_end", noteTitleInput.getSelectionEnd());
         state.putInt("note_draft_body_start", notes.getSelectionStart());
@@ -6182,10 +6187,8 @@ public final class MainActivity extends Activity {
                 && !"done".equals(article.lastRenderedState);
         boolean reachedPaused = pcPaused && !"paused".equals(article.lastRenderedState);
         article.lastRenderedState = pcPaused ? "paused" : state;
-        boolean textChanged = !answerText.equals(article.answer.getTag());
-        if (textChanged) {
-            setMarkdownAnswer(article.answer, answerText);
-        }
+        boolean textChanged = setMarkdownText(article.answer, answerText, true,
+                AnswerRenderState.provisional(state, answer.optString("finish")));
         alignArticleScroll(article, textChanged, reachedDone, reachedPaused);
         updateExpanded(article);
         updateWorking(article);
@@ -7392,11 +7395,24 @@ public final class MainActivity extends Activity {
     }
 
     private void setMarkdownAnswer(TextView view, String raw) {
-        // Polling often returns the same partial answer. Avoid resetting spans and selection.
-        if (raw.equals(view.getTag())) return;
+        setMarkdownText(view, raw, true);
+    }
+
+    private void setMarkdownText(TextView view, String raw, boolean answer) {
+        setMarkdownText(view, raw, answer, false);
+    }
+
+    private static boolean provisionalAnswer(TextView view) {
+        Object tag = view.getTag();
+        return tag instanceof AnswerRenderState && ((AnswerRenderState) tag).provisional;
+    }
+
+    private boolean setMarkdownText(TextView view, String raw, boolean answer, boolean provisional) {
+        if (!AnswerRenderState.needsRender(view.getTag(), raw, provisional)) return false;
         if (typography.readerEnabled()) readerTextStyle.apply(view);
-        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography));
-        view.setTag(raw);
+        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography, answer, provisional));
+        view.setTag(new AnswerRenderState(raw, provisional));
+        return true;
     }
 
     private void restoreFailedDraftIfUntouched() {
@@ -10260,10 +10276,10 @@ public final class MainActivity extends Activity {
         applyUi();
         applyComposerRowHeight(compactImeVisible);
         for (PaneViews pane : paneViews.values()) {
-            if (pane.answer.getTag() instanceof String) {
-                String raw = (String) pane.answer.getTag();
+            if (pane.answer.getTag() instanceof AnswerRenderState) {
+                AnswerRenderState rendered = (AnswerRenderState) pane.answer.getTag();
                 pane.answer.setTag(null);
-                setMarkdownAnswer(pane.answer, raw);
+                setMarkdownText(pane.answer, rendered.raw, true, rendered.provisional);
             }
         }
         TextView oldError = dialog.findViewById(R.id.info_forget_error);
@@ -10509,11 +10525,6 @@ public final class MainActivity extends Activity {
         if (frontDateline != null) pcLabelled(frontDateline, editionLabel());
         updateDeviceKickers();
         updateNotesTab();
-        if (notesPageHeader != null && !notesPageEditor) {
-            View back = notesPageHeader.findViewById(R.id.notes_page_back);
-            if (back instanceof TextView) ((TextView) back).setText(readerCopy(
-                    R.string.notes_back, R.string.reader_notes_back));
-        }
         refreshTimelineLabels();
     }
 
@@ -11386,8 +11397,7 @@ public final class MainActivity extends Activity {
             notesPageHeader = new LinearLayout(this);
             notesPageHeader.setGravity(Gravity.CENTER_VERTICAL);
             notesPageHeader.setMinimumHeight(dp(48));
-            TextView back = outlineButton(getString(readerCopy(
-                    R.string.notes_back, R.string.reader_notes_back)));
+            TextView back = outlineButton(getString(R.string.notes_back));
             back.setId(R.id.notes_page_back);
             back.setContentDescription(getString(R.string.notes_back_description));
             back.setMinHeight(dp(48));
@@ -11592,8 +11602,6 @@ public final class MainActivity extends Activity {
         if (notesPageHeader != null) {
             NotebookStore.Notebook active = activeNotebook();
             TextView back = (TextView) notesPageHeader.getChildAt(0);
-            back.setText(editor && !split ? getString(R.string.notes_back_to_notes)
-                    : getString(readerCopy(R.string.notes_back, R.string.reader_notes_back)));
             back.setContentDescription(editor
                     ? getString(R.string.notes_back_to_list, active == null ? "" : active.title)
                     : getString(R.string.notes_back_description));

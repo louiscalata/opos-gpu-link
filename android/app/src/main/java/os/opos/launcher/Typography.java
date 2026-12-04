@@ -32,6 +32,7 @@ final class Typography {
     private final Typeface notoSerif;
     private final Typeface notoSerifBold;
     private final Typeface notoSerifItalic;
+    final Typeface notoSerifBoldItalic;
     final Typeface metrics;
     private final Resources resources;
     private Typeface readerRegular;
@@ -45,6 +46,7 @@ final class Typography {
         notoSerif = resources.getFont(R.font.noto_serif_regular);
         notoSerifBold = resources.getFont(R.font.noto_serif_bold);
         notoSerifItalic = resources.getFont(R.font.noto_serif_italic);
+        notoSerifBoldItalic = resources.getFont(R.font.noto_serif_bold_italic);
         metrics = resources.getFont(R.font.liberation_mono_regular);
         displayBlack = resources.getFont(R.font.source_serif_display_black);
         subheadBold = resources.getFont(R.font.source_serif_subhead_bold);

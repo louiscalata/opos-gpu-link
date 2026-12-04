@@ -3,7 +3,6 @@ package os.opos.launcher;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 /** Ordered content for the Bus spine. */
 final class BusSpineModel {
@@ -65,13 +64,18 @@ final class BusSpineModel {
 
     private BusSpineModel() {}
 
+    static String phoneLabel(CharSequence name, String format, String fallback) {
+        return name.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))
+                ? fallback : String.format(format, name);
+    }
+
     static Stop fromLane(Kind kind, NewspaperSummary.Lane lane) {
         ScoreboardLedger.State state = lane.included ? ScoreboardLedger.state(lane)
                 : ScoreboardLedger.State.QUEUED;
         String answer = lane.included ? lane.answer : "";
         return new Stop(kind, clean(lane.pane), ModelDisplay.label(lane.label),
                 lane.included ? state.word : lane.state,
-                lane.elapsedMs == null ? "—" : elapsed(lane.elapsedMs),
+                lane.elapsedMs == null ? "—" : NewspaperSummary.seconds(lane.elapsedMs),
                 lane.included ? lane.words : 0, answer, answer, false,
                 FrameStatePolicy.laneState(state));
     }
@@ -91,13 +95,13 @@ final class BusSpineModel {
         return phones;
     }
 
-    static List<Stop> full(Stop mac, String phoneName, List<Stop> phones,
+    static List<Stop> full(Stop mac, String phoneLabel, List<Stop> phones,
                            boolean connected, String pairingCode, boolean pairing,
                            boolean selectedCable) {
         List<Stop> result = new ArrayList<>();
         result.add(mac);
         result.add(cable(connected, pairingCode, pairing, selectedCable));
-        result.add(new Stop(Kind.PHONE_LABEL, "Phone " + clean(phoneName), "Ready", "—",
+        result.add(new Stop(Kind.PHONE_LABEL, phoneLabel, "Ready", "—",
                 0, "", false, FrameStatePolicy.State.QUEUED));
         if (phones != null) for (Stop phone : phones) if (phone != null) result.add(phone);
         return Collections.unmodifiableList(result);
@@ -155,10 +159,6 @@ final class BusSpineModel {
                 ? FrameStatePolicy.State.CONNECTED : FrameStatePolicy.State.PAUSED;
         return new Stop(Kind.CABLE, label, pairing ? "Pairing" : connected ? "Connected" : "Paused",
                 "—", 0, "", selected, frame);
-    }
-
-    static String elapsed(long millis) {
-        return String.format(Locale.US, "%.1fs", Math.max(0L, millis) / 1000f);
     }
 
     private static String clean(String value) { return value == null ? "" : value.trim(); }

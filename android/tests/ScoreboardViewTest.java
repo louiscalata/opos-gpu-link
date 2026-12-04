@@ -8,14 +8,21 @@ import java.util.List;
 import java.util.Map;
 
 public final class ScoreboardViewTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        String fastestBlock = TestStrings.string("ledger_fastest_block").replace("\\n", "\n");
+        String mostWordsBlock = TestStrings.string("ledger_longest_block").replace("\\n", "\n");
+        String readerMostWords = TestStrings.string("reader_ledger_longest_block");
+        if (!"Most words\\nVerbose · 3 words".equals(
+                String.format(readerMostWords, "Verbose", "3 words"))) {
+            throw new AssertionError("Wrong reader tile wording");
+        }
         Context context = new Context() {
             @Override public String getString(int id) {
                 return id == R.string.stale_snapshot ? "Last received" : super.getString(id);
             }
             @Override public String getString(int id, Object... args) {
-                if (id == R.string.ledger_fastest_block) return "Fastest: " + args[0];
-                if (id == R.string.ledger_longest_block) return "Longest: " + args[0];
+                if (id == R.string.ledger_fastest_block) return String.format(fastestBlock, args);
+                if (id == R.string.ledger_longest_block) return String.format(mostWordsBlock, args);
                 return super.getString(id, args);
             }
         };
@@ -96,8 +103,8 @@ public final class ScoreboardViewTest {
         ledger.onLayout(true, 0, 0, 360, 300);
         View fastest = ledger.getChildAt(4);
         View longest = ledger.getChildAt(5);
-        if (!"Fastest: Quick".contentEquals(fastest.getContentDescription())
-                || !"Longest: Verbose".contentEquals(longest.getContentDescription())
+        if (!"FASTEST\nQuick · 1.0 s".contentEquals(fastest.getContentDescription())
+                || !"MOST WORDS\nVerbose · 3 words".contentEquals(longest.getContentDescription())
                 || fastest.getHeight() <= 0 || longest.getHeight() <= 0) {
             throw new AssertionError("Missing comparison summary targets");
         }

@@ -1,7 +1,6 @@
 package os.opos.launcher;
 
 import android.app.Activity;
-import android.graphics.Rect;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -14,7 +13,7 @@ final class FoldingWindow implements AutoCloseable {
     private Method remove;
     private Consumer<Object> listener;
 
-    void observe(Activity activity, Consumer<Feature> onChange) {
+    void observe(Activity activity, Consumer<DeviceProfile.Posture> onChange) {
         try {
             Class<?> provider = Class.forName(EXTENSIONS + "WindowExtensionsProvider");
             Class<?> extensions = Class.forName(EXTENSIONS + "WindowExtensions");
@@ -25,23 +24,21 @@ final class FoldingWindow implements AutoCloseable {
             component = extensions.getMethod("getWindowLayoutComponent").invoke(extension);
             if (component == null) return;
             Method features = info.getMethod("getDisplayFeatures");
-            Method bounds = fold.getMethod("getBounds");
             Method state = fold.getMethod("getState");
             int flat = fold.getField("STATE_FLAT").getInt(null);
             listener = value -> {
-                Feature feature = new Feature(DeviceProfile.Posture.UNKNOWN, null);
+                DeviceProfile.Posture posture = DeviceProfile.Posture.UNKNOWN;
                 try {
                     for (Object item : (List<?>) features.invoke(value)) {
                         if (!fold.isInstance(item)) continue;
-                        feature = new Feature((int) state.invoke(item) == flat
-                                ? DeviceProfile.Posture.OPENED : DeviceProfile.Posture.OTHER,
-                                (Rect) bounds.invoke(item));
+                        posture = (int) state.invoke(item) == flat
+                                ? DeviceProfile.Posture.OPENED : DeviceProfile.Posture.OTHER;
                         break;
                     }
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
                     // Some OEM implementations expose only part of the extension.
                 }
-                Feature current = feature;
+                DeviceProfile.Posture current = posture;
                 activity.runOnUiThread(() -> {
                     if (listener != null) onChange.accept(current);
                 });
@@ -64,6 +61,4 @@ final class FoldingWindow implements AutoCloseable {
             // An unavailable extension leaves geometry as the fallback.
         }
     }
-
-    record Feature(DeviceProfile.Posture posture, Rect bounds) {}
 }

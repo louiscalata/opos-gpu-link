@@ -33,7 +33,7 @@ public final class ScoreboardLedgerTest {
 
         ScoreboardLedger.DisplayRows cover = ScoreboardLedger.display(rows, true);
         equal(rows, cover.rows);
-        equal("0.6s", cover.rows.get(0).elapsedText());
+        equal("0.6 s", cover.rows.get(0).elapsedText());
         equal("—", cover.rows.get(5).elapsedText());
         check(cover.fastest == null && cover.longest == null);
         ScoreboardLedger.DisplayRows inner = ScoreboardLedger.display(rows, false);
