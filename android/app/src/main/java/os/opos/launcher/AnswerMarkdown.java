@@ -1,7 +1,6 @@
 package os.opos.launcher;
 
-import android.text.Spannable;
-import android.text.SpannableStringBuilder;
+import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.style.LeadingMarginSpan;
@@ -14,10 +13,10 @@ final class AnswerMarkdown {
     static CharSequence render(String raw, TextPaint paint, Typography typography,
                                boolean answer, boolean provisional) {
         AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer, provisional);
-        SpannableStringBuilder styled = new SpannableStringBuilder(parsed.text);
+        SpannableString styled = new SpannableString(parsed.text);
         int count = parsed.marks.size();
-        for (int i = 0; i < count; i++) {
-            AnswerMarkdownParser.Mark mark = parsed.marks.get(answer ? count - 1 - i : i);
+        for (int i = count - 1; i >= 0; i--) {
+            AnswerMarkdownParser.Mark mark = parsed.marks.get(i);
             Object span;
             switch (MarkdownFace.forMark(mark.kind)) {
                 case MarkdownFace.BOLD:
@@ -34,7 +33,7 @@ final class AnswerMarkdown {
                 default:
                     continue;
             }
-            styled.setSpan(span, mark.start, mark.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            styled.setSpan(span, mark.start, mark.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         for (AnswerMarkdownParser.ListItem item : parsed.lists) {
             // Preserve a child's hierarchy when its text wraps on a narrow screen.
