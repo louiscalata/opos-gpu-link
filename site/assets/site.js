@@ -1,5 +1,8 @@
 const root = document.documentElement;
 const themes = ["system", "light", "dark"];
+const themeColors = [...document.querySelectorAll('meta[name="theme-color"]')].map(
+  meta => [meta, meta.media]
+);
 
 function preference(key, value) {
   try {
@@ -25,6 +28,9 @@ function readReaderSize() {
 function applyTheme() {
   if (theme === "system") delete root.dataset.theme;
   else root.dataset.theme = theme;
+  for (const [meta, systemMedia] of themeColors) {
+    meta.media = theme === "system" ? systemMedia : systemMedia.includes(theme) ? "all" : "not all";
+  }
 }
 
 function applyReader() {

@@ -168,10 +168,9 @@ li + li { margin-top: var(--space-2); }
 figure { margin: 0; min-width: 0; }
 figcaption, .note { color: var(--muted); margin-top: var(--space-4); }
 code, time { font: 500 .875em var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-kbd, .retry, .skip { border-radius: var(--radius); }
+.retry, .skip { border-radius: var(--radius); }
 pre { margin-block: var(--space-4); overflow-wrap: anywhere; tab-size: 2; font: 500 .875rem/1.5 var(--mono); padding: var(--space-4); border: 1px solid var(--hairline); background: var(--bg); white-space: pre-wrap; }
 pre code { font: inherit; }
-kbd { font: 500 .875em var(--mono); border: 1px solid var(--ink); padding: 0 var(--space-1); }
 
 .wrap { width: min(100% - 2 * var(--gutter), 1120px); margin-inline: auto; }
 .skip, .sr-only { position: absolute; }
@@ -633,7 +632,6 @@ figcaption { font-size: .875rem; line-height: 1.5; }
 .block > h2::before { margin-bottom: var(--space-3); }
 .intro > p + p { margin-top: var(--space-3); }
 .intro > .kicker { margin-top: 0; }
-.hero .note { margin-top: var(--space-3); }
 .actions .action { justify-content: center; }
 .devices + p { margin-top: var(--space-4); }
 .readout-result { font-variant-numeric: tabular-nums slashed-zero; }
