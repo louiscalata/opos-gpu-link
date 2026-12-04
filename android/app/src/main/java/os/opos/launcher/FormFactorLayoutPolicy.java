@@ -76,6 +76,10 @@ final class FormFactorLayoutPolicy {
         };
     }
 
+    static int foldLedgerPaneWidth(int splitWidth, int gutter) {
+        return splitWidth / 2 - gutter / 2;
+    }
+
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
     }

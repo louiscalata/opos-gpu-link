@@ -29,8 +29,20 @@ public final class FormFactorLayoutPolicyTest {
         check(insetOuter.rowBudget >= 1 && insetOuter.rowBudget < 7);
         eq(13, FormFactorLayoutPolicy.resolve(outer, 555, 876, 0.8f).rowBudget);
         eq(7, FormFactorLayoutPolicy.resolve(outer, 555, 876, 1.5f).rowBudget);
+        foldSplitTracksMeasuredWidth();
         flipProfiles();
         System.out.println("FormFactorLayoutPolicyTest: OK");
+    }
+
+    private static void foldSplitTracksMeasuredWidth() {
+        // The full inner measure excludes the two 27px content edges.
+        int gutter = 72;
+        int innerWidth = 2448 - 54;
+        eq(1260, 27 + FormFactorLayoutPolicy.foldLedgerPaneWidth(innerWidth, gutter) + gutter);
+        eq(1223, 27 + FormFactorLayoutPolicy.foldLedgerPaneWidth(2374 - 54, gutter) + gutter);
+        eq(623, 27 + FormFactorLayoutPolicy.foldLedgerPaneWidth(1174 - 54, gutter) + gutter);
+        eq(1260, 27 + FormFactorLayoutPolicy.foldLedgerPaneWidth(innerWidth, gutter) + gutter);
+        eq(0, FormFactorLayoutPolicy.foldLedgerPaneWidth(0, 0));
     }
 
     private static void flipProfiles() {

@@ -324,7 +324,6 @@ public final class MainActivity extends Activity {
     private String readingLane = "";
     private final FoldingWindow foldingWindow = new FoldingWindow();
     private DeviceProfile.Posture posture = DeviceProfile.Posture.UNKNOWN;
-    private Rect crease;
     private DeviceProfile.Kind panel;
     private FormFactorLayoutPolicy.Result formFactor;
     private TextView frontDateline;
@@ -848,9 +847,8 @@ public final class MainActivity extends Activity {
             showAlert(new AlertDialog.Builder(this).setMessage(R.string.notes_draft_too_large)
                     .setPositiveButton(android.R.string.ok, null));
         }
-        foldingWindow.observe(this, feature -> {
-            posture = feature.posture();
-            crease = feature.bounds();
+        foldingWindow.observe(this, observedPosture -> {
+            posture = observedPosture;
             updateWindowLayout(getResources().getConfiguration());
         });
         boolean hasAnswerHistory = !latestRequestIds.isEmpty() || !latestRequestedPanes.isEmpty()
@@ -1053,7 +1051,6 @@ public final class MainActivity extends Activity {
         }
         if ((changes & (ActivityInfo.CONFIG_SCREEN_SIZE | ActivityInfo.CONFIG_ORIENTATION)) != 0) {
             posture = DeviceProfile.Posture.UNKNOWN;
-            crease = null;
         }
         updateWindowLayout(newConfig);
     }
@@ -2167,7 +2164,20 @@ public final class MainActivity extends Activity {
 
     private void setupFoldLedger() {
         if (foldSplit()) {
-            LinearLayout split = new LinearLayout(this);
+            LinearLayout split = new LinearLayout(this) {
+                @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    int width = MeasureSpec.getSize(widthMeasureSpec);
+                    int gutter = Math.min(width, dp(formFactor.foldGutterDp));
+                    int ledger = FormFactorLayoutPolicy.foldLedgerPaneWidth(width, gutter);
+                    foldLedgerScroll.getLayoutParams().width = ledger;
+                    foldGutter.getLayoutParams().width = gutter;
+                    int endPadding = Math.max(0, ledger - dp(formFactor.ledgerWidthDp));
+                    if (foldLedgerScroll.getPaddingRight() != endPadding) {
+                        foldLedgerScroll.setPadding(0, 0, endPadding, 0);
+                    }
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                }
+            };
             split.setOrientation(LinearLayout.HORIZONTAL);
             foldReadingSplit = split;
             foldLedgerScroll = new ScrollView(this);
@@ -2185,16 +2195,11 @@ public final class MainActivity extends Activity {
             foldSpine.addView(frontScoreboard);
             reading.addView(question);
             reading.addView(answers);
-            int gutter = dp(formFactor.foldGutterDp);
-            int half = dp(getResources().getConfiguration().screenWidthDp) / 2 - dp(12);
-            int spineWidth = Math.max(0, half - gutter / 2);
             foldLedgerScroll.addView(foldSpine);
             foldReadingScroll.addView(reading);
-            split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(spineWidth,
+            split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.MATCH_PARENT));
-            setFoldWidth(foldLedgerScroll, spineWidth,
-                    Math.max(0, spineWidth - dp(formFactor.ledgerWidthDp)));
-            split.addView(foldGutter, new LinearLayout.LayoutParams(gutter, 1));
+            split.addView(foldGutter, new LinearLayout.LayoutParams(0, 1));
             split.addView(foldReadingScroll,
                     new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
             resultsContent.addView(split, 0, new LinearLayout.LayoutParams(
@@ -2206,7 +2211,7 @@ public final class MainActivity extends Activity {
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) {
+            if (bottom - top != oldBottom - oldTop) {
                 view.post(this::refreshFoldLayout);
             }
         });
@@ -2220,8 +2225,11 @@ public final class MainActivity extends Activity {
         int available = height > 0 ? Math.round(height / profile.density) : config.screenHeightDp;
         FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, available);
         if (result.layout != formFactor.layout) return;
+        boolean widthBudgetChanged = result.ledgerWidthDp != formFactor.ledgerWidthDp
+                || result.foldGutterDp != formFactor.foldGutterDp;
         formFactor = result;
         if (foldSplit()) {
+            if (widthBudgetChanged) foldReadingSplit.requestLayout();
             ViewGroup.LayoutParams splitParams = foldReadingSplit.getLayoutParams();
             int paneHeight = height - resultsContent.getPaddingTop() - resultsContent.getPaddingBottom()
                     - resultsScroll.getPaddingTop() - resultsScroll.getPaddingBottom();
@@ -2229,33 +2237,7 @@ public final class MainActivity extends Activity {
                 splitParams.height = paneHeight;
                 foldReadingSplit.setLayoutParams(splitParams);
             }
-            int[] location = new int[2];
-            resultsContent.getLocationInWindow(location);
-            int start = location[0] + resultsContent.getPaddingLeft();
-            int width = resultsContent.getWidth() - resultsContent.getPaddingLeft()
-                    - resultsContent.getPaddingRight();
-            if (width > 0) {
-                int center = start + width / 2;
-                int gutter = dp(result.foldGutterDp);
-                if (crease != null && crease.height() > crease.width()
-                        && crease.centerX() > start && crease.centerX() < start + width) {
-                    center = crease.centerX();
-                    gutter = Math.max(gutter, crease.width());
-                }
-                int left = Math.max(0, center - start - gutter / 2);
-                setFoldWidth(foldLedgerScroll, left, Math.max(0, left - dp(result.ledgerWidthDp)));
-                setFoldWidth(foldGutter, gutter, 0);
-            }
         }
-    }
-
-    private void setFoldWidth(View view, int width, int endPadding) {
-        ViewGroup.LayoutParams params = view.getLayoutParams();
-        if (params.width != width) {
-            params.width = width;
-            view.setLayoutParams(params);
-        }
-        if (view.getPaddingRight() != endPadding) view.setPadding(0, 0, endPadding, 0);
     }
 
     private void updateFrontPageScoreboard(List<NewspaperSummary.Lane> lanes) {
