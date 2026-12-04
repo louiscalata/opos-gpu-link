@@ -2,7 +2,7 @@ package os.opos.launcher;
 
 final class AnswerRenderStateTest {
     public static void main(String[] args) {
-        for (String state : new String[] {"answering", "paused", "cancelled", "failed", "done"}) {
+        for (String state : new String[] {"queued", "waiting", "loading", "answering", "paused", "cancelled", "failed", "done"}) {
             String finish = state.equals("done") ? "length" : "";
             boolean provisional = AnswerRenderState.provisional(state, finish);
             check(provisional, state);

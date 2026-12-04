@@ -6187,8 +6187,7 @@ public final class MainActivity extends Activity {
         boolean reachedPaused = pcPaused && !"paused".equals(article.lastRenderedState);
         article.lastRenderedState = pcPaused ? "paused" : state;
         boolean textChanged = setMarkdownText(article.answer, answerText, true,
-                AnswerRenderState.provisional(pcPaused && open(answer) ? "paused" : state,
-                        answer.optString("finish")));
+                AnswerRenderState.provisional(state, answer.optString("finish")));
         alignArticleScroll(article, textChanged, reachedDone, reachedPaused);
         updateExpanded(article);
         updateWorking(article);

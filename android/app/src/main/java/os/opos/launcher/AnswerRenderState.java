@@ -10,17 +10,8 @@ final class AnswerRenderState {
     }
 
     static boolean provisional(String state, String finish) {
-        switch (state) {
-            case "answering":
-            case "paused":
-            case "cancelled":
-            case "failed":
-                return true;
-            case "done":
-                return "length".equals(finish);
-            default:
-                return false;
-        }
+        return PcPausePolicy.openState(state) || "cancelled".equals(state) || "failed".equals(state)
+                || ("done".equals(state) && "length".equals(finish));
     }
 
     static boolean needsRender(Object previous, String raw, boolean provisional) {
