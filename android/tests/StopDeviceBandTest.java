@@ -30,8 +30,13 @@ public final class StopDeviceBandTest {
 
         Projection lost = streaming(Map.of("gpu", "answering"));
         lost.expect("Stop confirmation", CONNECTED, 6100, STOPPED);
-        lost.expect("silent ordinary refresh", WAITING, 8100, SILENT);
-        lost.expect("still silent", WAITING, 10100, SILENT);
+        lost.expect("first ordinary refresh still reports busy", CONNECTED, 6110, STOPPED);
+        lost.expect("same live bit after one idle interval", WAITING, 8110, STOPPED);
+        lost.expect("service expires the heartbeat", WAITING, 10110, SILENT);
+
+        Projection expired = streaming(Map.of("gpu", "answering"));
+        expired.expect("Stop confirmation before link loss", CONNECTED, 6100, STOPPED);
+        expired.expect("heartbeat expires within the interval", WAITING, 6600, SILENT);
 
         for (Snapshot noProof : List.of(new Snapshot("loading", true, false, STOPPED.rows),
                 SILENT)) {
@@ -112,6 +117,8 @@ public final class StopDeviceBandTest {
     }
 
     private static final class Projection {
+        private final DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat =
+                new DeviceLayoutPolicy.BusyHeartbeat();
         private long lastLive, lastReady;
         private boolean cable = true, accepted = true, paused, error;
         private DeviceLayoutPolicy.LinkState visible;
@@ -125,8 +132,8 @@ public final class StopDeviceBandTest {
             boolean streaming = ShownLanes.streaming(List.copyOf(snapshot.rows.keySet()), snapshot.rows);
             DeviceLayoutPolicy.LinkState base = DeviceLayoutPolicy.snapshotState(
                     cable, ready, paused, error, streaming).band;
-            visible = DeviceLayoutPolicy.bandWithHeartbeat(base, cable,
-                    accepted && snapshot.mainLive, snapshot.pcState);
+            visible = bandHeartbeat.band(base, cable, accepted && snapshot.mainLive,
+                    snapshot.pcState, now, 2000);
             if (visible != expected) {
                 throw new AssertionError(step + ": expected " + expected + ", got " + visible);
             }

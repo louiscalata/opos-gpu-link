@@ -123,6 +123,7 @@ import os.opos.launcher.SettingsPcState.Connection;
 /** Native models screen. The phone-local OPOS service owns answers, trust and link state. */
 public final class MainActivity extends Activity {
     private static final long LINK_STATUS_HOLD_MS = 3500;
+    private static final long IDLE_REFRESH_MS = 2000;
     private static final int BACK_ISSUE_TIMING_MIN_DP = 140;
     private static final int BACK_ISSUE_ARCHIVE_MIN_DP = 200;
     private static final int BACK_ISSUE_SUMMARY_MIN_DP = 100;
@@ -277,6 +278,7 @@ public final class MainActivity extends Activity {
     private DeviceBandLine frontDeviceBand;
     private TextView devicePhoneKicker, devicePhoneName, deviceComputerKicker,
             deviceComputerName, deviceLink;
+    private final DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat = new DeviceLayoutPolicy.BusyHeartbeat();
     private DeviceLayoutPolicy.LinkState deviceLinkState = DeviceLayoutPolicy.LinkState.WAITING;
     private PowerManager.OnThermalStatusChangedListener heatListener;
     private boolean heatRegistered;
@@ -4607,7 +4609,7 @@ public final class MainActivity extends Activity {
             if (progressing(answerOf(data, pane))) return 500;
         }
         if (link != null && link.optJSONObject("pending") != null) return 1000;
-        return 2000;
+        return IDLE_REFRESH_MS;
     }
 
     private static List<String> paneNames(JSONObject data) {
@@ -6548,8 +6550,9 @@ public final class MainActivity extends Activity {
                 hasVisibleStreamingPcAnswer()) : suppliedProjection;
         boolean mainLive = reachable && !awaitingReplugSnapshot && pending == null
                 && pc != null && pc.optBoolean("main_live");
-        deviceLinkState = DeviceLayoutPolicy.bandWithHeartbeat(projection.band, cableConnected,
-                mainLive, pc == null ? "" : pc.optString("state"));
+        deviceLinkState = bandHeartbeat.band(projection.band, cableConnected, mainLive,
+                pc == null ? "" : pc.optString("state"), SystemClock.elapsedRealtime(),
+                IDLE_REFRESH_MS);
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         if (!frontPageEnabled) {
