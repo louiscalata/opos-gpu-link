@@ -4,10 +4,23 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** Decides whether a Stop that hit an error still needs the "could not be stopped" line. */
 final class StopPolicy {
     private StopPolicy() {}
+
+    record Confirmation<T>(T snapshot, boolean cancelFailed) {}
+
+    static <T> Confirmation<T> confirm(BooleanSupplier cancel, Supplier<T> refresh,
+            Predicate<T> stopped) {
+        boolean cancelled = cancel.getAsBoolean();
+        T fresh = refresh.get();
+        return new Confirmation<>(fresh,
+                !cancelled && (fresh == null || !stopped.test(fresh)));
+    }
 
     /**
      * A cancel can be refused because the answer finished between the snapshot Stop read and

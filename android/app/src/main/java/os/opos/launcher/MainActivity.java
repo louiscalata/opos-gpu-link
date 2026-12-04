@@ -6558,7 +6558,7 @@ public final class MainActivity extends Activity {
                 ? DeviceLayoutPolicy.snapshotState(
                 cableConnected, linkConnected, pausedAfterFreshSnapshot
                         || Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork(), errorState,
-                hasVisibleStreamingPcAnswer()) : suppliedProjection;
+                (reachable || foldRestored) && hasVisibleStreamingPcAnswer()) : suppliedProjection;
         boolean mainLive = (reachable || foldRestored) && !awaitingReplugSnapshot && pending == null
                 && pc != null && pc.optBoolean("main_live");
         boolean readyOrStreaming = "Streaming".equals(projection.status)
@@ -7864,21 +7864,25 @@ public final class MainActivity extends Activity {
             }
         }
         if (!ids.isEmpty()) {
-            try {
-                updated = cancelOpenAnswers(SEND_CLIENT, ids, states);
-            } catch (IOException | JSONException failure) {
-                problem = stopFailed;
-            }
-            try {
-                updated = SEND_CLIENT.getSnapshot();
-                // A cancel refused because the answer just finished is not a failed Stop.
-                if (problem != null && !updated.optBoolean("locked")
-                        && !StopPolicy.stillRunning(ids, openAnswerIds(updated))) {
-                    problem = null;
+            List<String> targets = ids;
+            Map<String, String> targetStates = states;
+            StopPolicy.Confirmation<JSONObject> confirmation = StopPolicy.confirm(() -> {
+                try {
+                    cancelOpenAnswers(SEND_CLIENT, targets, targetStates);
+                    return true;
+                } catch (IOException | JSONException failure) {
+                    return false;
                 }
-            } catch (IOException | JSONException failure) {
-                if (updated == null && problem == null) problem = actionFailed;
-            }
+            }, () -> {
+                try {
+                    return SEND_CLIENT.getSnapshot();
+                } catch (IOException | JSONException failure) {
+                    return null;
+                }
+            }, fresh -> !fresh.optBoolean("locked")
+                    && !StopPolicy.stillRunning(targets, openAnswerIds(fresh)));
+            updated = confirmation.snapshot();
+            problem = confirmation.cancelFailed() ? stopFailed : updated == null ? actionFailed : null;
         }
         boolean noIdYet = problem == null && usableAnswerSnapshot(updated)
                 && StopPolicy.hasOpenWithoutId(openAnswerIdsByPane(updated));
@@ -7914,7 +7918,9 @@ public final class MainActivity extends Activity {
                 reachable = true;
                 showSnapshot(outcome.snapshot());
             }
-        } else if (!retrying) {
+        } else if (!retrying && fresh) {
+            reachable = false;
+            renderLinkBanner(false, hasVisiblePcWork());
             setMainStatus(getString(R.string.checking_connection));
         }
         if (outcome.problem() != null) {

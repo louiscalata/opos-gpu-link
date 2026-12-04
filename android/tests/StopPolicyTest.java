@@ -8,6 +8,17 @@ import java.util.Map;
 
 public final class StopPolicyTest {
     public static void main(String[] args) {
+        String busy = "live busy cancel response";
+        String ready = "fresh ready response";
+        StopPolicy.Confirmation<String> timeout = StopPolicy.confirm(
+                () -> true, () -> null, ready::equals);
+        if (timeout.snapshot() != null || timeout.cancelFailed()) {
+            throw new AssertionError("failed confirmation replayed the cancel heartbeat");
+        }
+        check(StopPolicy.confirm(() -> true, () -> ready, ready::equals).snapshot() == ready);
+        check(!StopPolicy.confirm(() -> false, () -> ready, ready::equals).cancelFailed());
+        check(StopPolicy.confirm(() -> false, () -> busy, ready::equals).cancelFailed());
+        check(StopPolicy.confirm(() -> false, () -> null, ready::equals).cancelFailed());
         // Stop pressed as the PC answer reached Done: the refused cancel is not a failure.
         check(!StopPolicy.stillRunning(Arrays.asList("pc1"), Collections.emptyList()));
         // Another lane's answer is still open but it was not one of the targets.
