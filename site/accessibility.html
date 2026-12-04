@@ -6,6 +6,8 @@
   <meta name="color-scheme" content="dark light">
   <title>Accessibility | OPOS GPU Link</title>
   <meta name="description" content="Keyboard navigation, Reader mode and display support for the site and Android app.">
+  <meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101110" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/accessibility.html">
   <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/accessibility.html">
   <meta property="og:type" content="website">
@@ -51,7 +53,7 @@
 <section>
   <h2>Keyboard and display support</h2>
   <p>The skip link moves focus to the main content. Links have visible keyboard focus. Columns stack as the available width narrows, including when you zoom. On long guides, use On this page to jump to a section.</p>
-  <p>The site follows your light or dark preference. With JavaScript enabled, use Theme in the header to change the theme. The cable trace follows your reduced-motion preference.</p>
+  <p>The site follows your light or dark preference. With JavaScript enabled, use Theme in the header to change the theme. The Signal path follows your reduced-motion preference.</p>
 </section>
 <section>
   <h2>Reader mode on this site</h2>
@@ -61,11 +63,13 @@
 <section>
   <h2 id="app-controls">Android app controls</h2>
   <p>In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.</p>
-  <p>The app aims for touch targets of at least 48 dp, screen reader labels that identify the model and state, layouts that adapt to larger text, and visible focus distinct from selection. The accessibility tree was checked. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial. The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send.</p>
+  <p>The app aims for touch targets of at least 48 dp, screen reader labels that identify the model and state, layouts that adapt to larger text, and visible focus distinct from selection. On <span class="keep-together">4 December 2026</span>, the Galaxy Z Flip6 main screen was tested on build 67d8855. On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. In a recorded Flip6 main trial before <span class="keep-together">4 December 2026</span>, TalkBack spoke the unsent-Send notice once while the composer was closed. The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. <a href="compatibility.html#results">See interrupted attempts and retries</a>.</p>
   <p><a href="design.html#typography">See the type specimens</a></p>
 </section>
-<p><a href="https://github.com/louiscalata/opos-gpu-link/issues/new">Report an accessibility problem</a>.</p>
-<p class="next"><a href="credits.html">Read font credits and licenses</a></p>
+<div class="accessibility-links">
+  <p><a href="https://github.com/louiscalata/opos-gpu-link/issues/new">Report an accessibility problem</a> (GitHub sign-in required).</p>
+  <p class="next"><a href="credits.html">Read font credits and licenses</a></p>
+</div>
 </div>
   </main>
   <footer class="footer wrap">

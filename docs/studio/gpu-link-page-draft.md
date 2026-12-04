@@ -22,7 +22,7 @@ The public phone service supports one local model. Multiple phone models require
 
 ![The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.](../../docs/diagrams/pairing.svg)
 
-![Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.](../../docs/diagrams/question.svg)
+![Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available.](../../docs/diagrams/question.svg)
 
 ## The app in use
 
@@ -49,9 +49,9 @@ Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama
 
 The recorded computer model file is `gemma-4-26B_q4_0-it.gguf`. Its SHA-256 is `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d`.
 
-## Unplug, and it waits
+## Unplug during an answer
 
-Pull the cable mid-answer and the phone keeps the text already shown. The MacBook banner reads “CABLE OUT · MacBook answer paused”. The computer can continue after you reconnect if the companion and paused turn are still available.
+If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available. On the main screen, with the standard layout and a visible MacBook answer in progress, the banner can read “CABLE OUT · MacBook answer paused”.
 
 ## Heat meter
 
@@ -77,11 +77,13 @@ GitHub private vulnerability reporting is disabled. Open a minimal public issue 
 
 Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
 
-On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or ANR lines and 0.00 MiB swap growth. The build remained installed after the run.
+On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth. The build remained installed after the run.
 
-On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.
 
-The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified.
+On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows. On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured.
+
+The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified.
 
 ## Running costs
 
@@ -124,11 +126,11 @@ Old text below comes from the live page. Use the replacement page above for copy
 | --- | --- | --- |
 | Hero tagline | Put your phone to good use: private AI, right in your pocket. | Put your phone to good use. Local AI, right in your pocket. |
 | Hero subline | Local, offline, and private. No cloud. | Compare answers from a local phone model and an optional computer model over USB-C. |
-| Update line | updated 26 Nov 2026 | updated 3 Dec 2026 |
+| Update line | updated 26 Nov 2026 | updated 4 Dec 2026 |
 | Hero status | Preview · tested on one Galaxy Z Flip 6 | Final build tested on Galaxy Z Flip6 main · Status verified 4 December 2026 |
 | Hero download and links | Download v0.1.0-demo on GitHub (preview, sideload only) | [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link) · [Download the historical debug prerelease](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo) |
 | The feature | A Galaxy Z Flip 6 plugged into a MacBook with a USB-C cable. NVIDIA Nemotron 3.5 Bolt E4B runs on the computer’s GPU, not in a data center. | The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. |
-| The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified. |
+| The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified. |
 | The feature | When the cable is in and the link is up, a green line reads “CONNECTED · MacBook over USB-C.” Lanes that are streaming or thinking show a green Working… line. A heat meter in the header stays green while the phone is cool and turns red from warm up. | The device band shows the phone, computer and USB-C link. The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
 | The feature | The Flip’s cover screen can show a small link schematic; that Design lab view is off by default. | Remove. |
 | How it works, image alt and text alternative | Wireless support is planned. | Use the three How it works SVGs with their listed alt text. Place the fourth under What stays private. |
@@ -144,20 +146,20 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Phone pool heading | The live phone pool | Models in the rehearsal |
 | Phone pool paragraph | The phone lanes run in the order shown. Nemotron 3.5 Bolt is primary on the computer GPU. | Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone. |
 | Bolt card label | Primary · computer GPU | Label the Bolt card as a second computer lane. |
-| Unplug | When the cable is pulled mid-answer, the computer lanes pause and the phone lanes keep going. The banner reads “CABLE OUT · MacBook paused, nothing lost,” and the status reads “Paused — plug the cable back in.” That pause uses inverted ink, not error red. Plug the cable back in and the computer lanes carry on from the same word. This was tested mid-answer on a Galaxy Z Flip 6 on 26 Nov 2026. | Pull the cable mid-answer and the phone keeps the text already shown. The MacBook banner reads “CABLE OUT · MacBook answer paused”. The computer can continue after you reconnect if the companion and paused turn are still available. |
+| Unplug | When the cable is pulled mid-answer, the computer lanes pause and the phone lanes keep going. The banner reads “CABLE OUT · MacBook paused, nothing lost,” and the status reads “Paused — plug the cable back in.” That pause uses inverted ink, not error red. Plug the cable back in and the computer lanes carry on from the same word. This was tested mid-answer on a Galaxy Z Flip 6 on 26 Nov 2026. | If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available. On the main screen, with the standard layout and a visible MacBook answer in progress, the banner can read “CABLE OUT · MacBook answer paused”. |
 | What stays private | Private: runs on your phone and your own computer, not in the cloud. | The models run on your own devices once the tools and model files are installed. Other apps on the phone can read questions and answers. |
 | What you need, phone | Galaxy Z Flip 6 (the only phone tested) | An Android phone with the GPU Link app, a phone service and a compatible local model. |
 | What you need, companion | A computer running the desktop companion | For computer answers, a USB-C data cable, Android Platform-Tools, the companion and a compatible model server. |
 | What you need, Apple silicon | Mac (Apple silicon) — tested on a MacBook (not verified on a fresh computer) | Move to Models in the rehearsal. The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. |
 | Where it stands, link | Green CONNECTED · MacBook over USB-C line, and CABLE OUT · MacBook paused, nothing lost when the cable comes out mid-answer | The device band shows the phone, computer and USB-C link. |
 | Where it stands, states and heat | Green Working… line on streaming or thinking lanes, and a heat meter that is green while cool and red from warm up | The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
-| Where it stands, unplug | Pause on unplug and resume on replug, including a mid-stream test on a Galaxy Z Flip 6 (26 Nov 2026) | The computer can continue after you reconnect if the companion and paused turn are still available. |
+| Where it stands, unplug | Pause on unplug and resume on replug, including a mid-stream test on a Galaxy Z Flip 6 (26 Nov 2026) | If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available. |
 | Where it stands, startup | Offline-by-default start scripts | The models run on your own devices once the tools and model files are installed. |
 | Where it stands, output check | A word-salad detector is in the latest main build. It stays off until the computer companion is restarted on that build. | Remove |
 | Where it stands, schematic | The cover-screen link schematic is in Design lab and is off by default | Remove |
-| Where it stands, verification | Not verified yet: airplane mode on the real phone | Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. |
+| Where it stands, verification | Not verified yet: airplane mode on the real phone | Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows. |
 | Where it stands, fresh computer | Not verified yet: a fresh computer | Other computer configurations have not been verified for this build. |
-| Where it stands, unverified coverage | Not verified yet: other phones | The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified. |
+| Where it stands, unverified coverage | Not verified yet: other phones | The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified. |
 | Quality and price lead | Running locally has no API fee and no subscription — $0 per use, on hardware you already own. | The local models have no API fee or subscription. The phone and computer use your hardware. |
 | Quality snapshot | These rows belong to the earlier tests and are separate from the live phone pool above. | Remove with historical quality and pricing tables |
 | Quality header | Where it runs | Remove with historical quality and pricing tables |
