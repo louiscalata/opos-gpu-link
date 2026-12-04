@@ -93,6 +93,8 @@ public final class StopDeviceBandTest {
                 return switch (id) {
                     case R.string.device_link_connected -> "USB-C Connected";
                     case R.string.device_link_waiting -> "USB-C Waiting";
+                    case R.string.device_link_paused -> "USB-C Paused";
+                    case R.string.device_link_error -> "USB-C Error";
                     default -> throw new AssertionError(id);
                 };
             }

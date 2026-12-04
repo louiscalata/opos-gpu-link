@@ -21,7 +21,7 @@ public class TextView extends View {
     public CharSequence getText() { return text; }
     public void setText(CharSequence text) { this.text = text; }
     private final android.graphics.Paint paint = new android.graphics.Paint(0);
-    public void setTextSize(float size) { paint.setTextSize(size); }
+    public void setTextSize(float size) { paint.setTextSize(size * getResources().getDisplayMetrics().scaledDensity); }
     public android.graphics.Paint getPaint() { return paint; }
     public int getBreakStrategy() { return 0; }
     public int getHyphenationFrequency() { return 0; }
@@ -39,7 +39,7 @@ public class TextView extends View {
                 resolveSize(Math.round(getTextSize() * 1.25f), heightSpec));
     }
     public Typeface getTypeface() { return typeface; }
-    public void setLetterSpacing(float value) { letterSpacing = value; }
+    public void setLetterSpacing(float value) { letterSpacing = value; paint.setLetterSpacing(value); }
     public float getLetterSpacing() { return letterSpacing; }
     private boolean allCaps;
     private int gravity, justification;
