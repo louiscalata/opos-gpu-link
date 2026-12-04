@@ -16,7 +16,7 @@
     "source": "README.md:3",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
-      "site/index.html": "<p class=\"lede\">{value}</p>",
+      "site/index.html": "<meta name=\"description\" content=\"{value}\">",
       "README.md": "{value}"
     }
   },
@@ -44,66 +44,63 @@
     }
   },
   "build": {
-    "value": "1596fbf",
-    "source": "FINALPASS-brief.md:5",
+    "value": "67d8855",
+    "source": "build-receipt.txt:1",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
       "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
       "FINALPASS-release-body.md": "{value}"
     }
   },
   "flip_main": {
-    "value": "passed 10/10 on 1596fbf and improved from 9/10 to 10/10 on 469f4b8",
-    "source": "FINALPASS-brief.md:6",
-    "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "(?i:{value})"
-    }
-  },
-  "flip_cover": {
-    "value": "The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer.",
-    "source": "FINALPASS-brief.md:6",
+    "value": "Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855.",
+    "source": "FINAL5-result.md:29",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/compatibility.html": "{value}"
-    }
-  },
-  "fold_screens": {
-    "value": "The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf.",
-    "source": "FINALPASS-brief.md:6",
-    "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "{value}",
-      "site/index.html": "{value}"
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}",
+      "site/changelog.html": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "FINALPASS-release-body.md": "{value}"
     }
   },
   "unverified": {
-    "value": "Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified.",
-    "source": "FINALPASS-brief.md:9",
+    "value": "On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified.",
+    "source": "FINAL5-result.md:65; FINALPASS-brief.md:9",
     "checks": {
+      "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
+      "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
-      "site/index.html": "{value}"
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "FINALPASS-release-body.md": "{value}"
     }
   },
   "talkback": {
-    "value": "TalkBack spoken output has not been verified.",
-    "source": "FINALPASS-brief.md:9",
+    "value": "TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.",
+    "source": "FINAL5-result.md:36",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
+      "README.md": "{value}",
       "site/accessibility.html": "{value}",
-      "README.md": "{value}"
+      "site/compatibility.html": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "FINALPASS-release-body.md": "{value}"
     }
   },
   "two_phones": {
     "value": "Two physical phones at once have not been verified.",
     "source": "FINALPASS-brief.md:9",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
       "site/faq.html": "{value}",
       "site/compatibility.html": "{value}",
       "docs/how-it-works.md": "{value}",
@@ -381,37 +378,88 @@
     }
   },
   "soak": {
-    "value": "On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth.",
-    "source": "FINALPASS-brief.md:8",
+    "value": "The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate.",
+    "source": "FINAL5-result.md:31; FINAL4-result.md:39",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
+      "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
-      "site/changelog.html": "{value}"
+      "site/changelog.html": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "FINALPASS-release-body.md": "{value}"
     }
   },
   "preflight": {
-    "value": "Preflight returned READY.",
-    "source": "FINALPASS-brief.md:8",
+    "value": "Flip-only preflight returned READY.",
+    "source": "FINAL5-result.md:37",
+    "checks": {
+      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}",
+      "site/changelog.html": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "FINALPASS-release-body.md": "{value}"
+    }
+  },
+  "flip_front_page_alt": {
+    "value": "Galaxy Z Flip6 Front Page crop with completion checks on two answer rows.",
+    "source": "RECAP4-evidence/notes.md:3",
+    "checks": {
+      "site/index.html": "src=\"assets/flip6-dark-front-page\\.png\"[^>]* alt=\"{value}\"",
+      "docs/studio/gpu-link-page-draft.md": "{value}"
+    }
+  },
+  "flip_retry_alt": {
+    "value": "Galaxy Z Flip6 crop with Retry buttons on two stopped phone model rows.",
+    "source": "RECAP4-evidence/notes.md:4",
+    "checks": {
+      "site/index.html": "src=\"assets/flip6-dark-retry\\.png\"[^>]* alt=\"{value}\"",
+      "docs/studio/gpu-link-page-draft.md": "{value}"
+    }
+  },
+  "apk_sha256": {
+    "value": "82df76d2b66566fe348a9abdb71ed0cc46b71e7afc3b62fee4978837946c1dad",
+    "source": "build-receipt.txt:2",
+    "checks": {
+      "docs/SYNC.md": "{value}"
+    }
+  },
+  "send_recovery": {
+    "value": "One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally.",
+    "source": "FINAL5-result.md:44",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
       "site/compatibility.html": "{value}",
-      "site/changelog.html": "{value}"
+      "site/changelog.html": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "FINALPASS-release-body.md": "{value}"
     }
   },
-  "flip6_front_page_alt": {
-    "value": "Front Page on a Galaxy Z Flip6. Answer rows show completion checks.",
-    "source": "site/assets/flip6-dark-front-page.png",
+  "candidate": {
+    "value": "On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.",
+    "source": "FINAL3-part1-result.md:15; FINAL3-part2-result.md:13",
     "checks": {
-      "site/index.html": "src=\"assets/flip6-dark-front-page\\.png\"[^>]* alt=\"{value}\""
+      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "README.md": "{value}",
+      "site/compatibility.html": "{value}",
+      "site/changelog.html": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "FINALPASS-release-body.md": "{value}"
     }
   },
-  "flip6_retry_alt": {
-    "value": "Two stopped phone model rows on a Galaxy Z Flip6 with Retry buttons at the leading edge.",
-    "source": "site/assets/flip6-dark-retry.png",
+  "dark_capture_edits": {
+    "value": "Both Dark images were resized and cropped. The Front Page crop blanks the device band and omits the Bolt row. The Retry crop uses resizing and cropping only.",
+    "source": "RECAP4-evidence/notes.md:5",
     "checks": {
-      "site/index.html": "src=\"assets/flip6-dark-retry\\.png\"[^>]* alt=\"{value}\""
+      "site/index.html": "{value}",
+      "docs/studio/gpu-link-page-draft.md": "{value}"
     }
   }
 }

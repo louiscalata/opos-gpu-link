@@ -1,5 +1,7 @@
 # GPU Link documentation
 
+The [project site](https://louiscalata.github.io/opos-gpu-link/) includes the [setup guide](https://louiscalata.github.io/opos-gpu-link/getting-started.html) and [device verification results](https://louiscalata.github.io/opos-gpu-link/compatibility.html#results).
+
 - [How GPU Link works](how-it-works.md) covers the system, pairing, answer flow and data boundaries.
 - [Companion setup](../companion/SETUP.md) covers setup and reconnect behavior.
 - [Phone service setup](../phone-service/README.md) covers the public on-device runtime.

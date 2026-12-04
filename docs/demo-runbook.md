@@ -53,6 +53,18 @@ For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" -
 | Disk, memory, temp servers | Check free space, available memory and owners of flagged server ports. The scan covers recognizable listeners visible to the login user. Mark a verified unrelated listener with `--allow-port`. If resources stay constrained, use the rehearsal recording. | “I’ll show the rehearsal recording so you can see the full run.” |
 | Wi-Fi / Bluetooth | No radio setup is needed for the USB link. Diagnose GitHub or time reachability separately if flagged. | “The phone-to-Mac link runs over USB.” |
 
+## Recorded Flip6 main verification
+
+Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
+
+The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally. The build remained installed after the run.
+
+The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.
+
+On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+
+On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified.
+
 ## If a question stays next to Send
 
 Rehearsal soaks lost about one Send in twelve: the launcher accepted the question, the Mac never showed new answers, and the question returned to the composer next to Send. If a question still sits unsent next to Send after about 10 seconds, with the previous answers unchanged, tap Send again. Your question is kept; the launcher never resubmits it on its own. A short notice says "Send wasn't confirmed. Your question is kept." Say: "That one didn't go through, sending it again." Do not tap Stop first, and do not rewrite the question.

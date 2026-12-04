@@ -7,11 +7,11 @@
 
 Compare answers from a local phone model and an optional computer model over USB-C. Multiple phone models require the separate OPOS host app and local model files.
 
-[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (dark, build 9c2d6dd)](site/assets/flip6-dark-front-page.png) · [Light capture (build d2efd27)](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
+[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (dark, build 67d8855)](site/assets/flip6-dark-front-page.png) · [Light capture (build d2efd27)](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
 ![The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.](docs/diagrams/system.svg)
 
-The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.
+The Android app shows each answer in its own row.
 
 ## Status
 
@@ -29,26 +29,19 @@ The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal o
 
 ## Verification
 
-Both phones ran the M5-signed APK from main commit `1596fbfb57b9c8326e1afe1eac52ecaa40b32c25`.
+Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
 
-| Device and screen | On 1596fbf | Run history |
-| --- | --- | --- |
-| Galaxy Z Flip6 main | Verified | Passed 10/10 on 1596fbf and improved from 9/10 to 10/10 on 469f4b8 |
-| Galaxy Z Flip6 cover | Unverified | The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. |
-| Galaxy Z Fold 8 inner and outer | Inner verified · Outer unverified | The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf. |
+The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally. The build remained installed after the run.
 
-On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth. Preflight returned READY.
+The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.
 
-| Other checks | Result |
-| --- | --- |
-| Accessibility tree | Checked |
-| Two physical phones at once, phone airplane mode, TalkBack speech, power use, wireless | Unverified |
+On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
 
-Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. See the [device test procedure](HANDS-ON-RUNSHEET.md).
+On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [results by build](https://louiscalata.github.io/opos-gpu-link/compatibility.html#results).
 
 ## What you will see
 
-The two-lane rehearsal used these rows. The public phone service supports one local model. Some captures predate this lineup.
+The two-lane rehearsal used these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. The light capture is from the earlier build d2efd27.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |
@@ -62,7 +55,7 @@ The two-lane rehearsal used these rows. The public phone service supports one lo
 - Galaxy Z Flip6 or Galaxy Z Fold 8 for the setup described here. The APK requires Android 10 or later.
 - For the optional computer link, use a USB-C data cable, Android SDK Platform-Tools (`adb`) and Python 3.10 or later. The [companion launchers](companion/SETUP.md#start-the-companion) connect to a compatible local model server on macOS, Windows and Linux.
 - The MLX setup below requires Apple silicon, a native arm64 Python environment with MLX LM, and a local Nemotron 3.5 Bolt MLX model directory. See [MLX setup](companion/SETUP.md#mlx-on-apple-silicon).
-- A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) uses Termux with Python 3.11 or later and can serve one local phone model when connected to a local model server. The full phone lineup requires the full OPOS phone setup and its model files.
+- A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) uses Termux with Python 3.11 or later and can serve one local phone model when connected to a local model server. The full phone lineup requires the separate OPOS host app and local model files.
 - JDK 17, Android SDK platform and build tools, and a debug keystore to [build the APK](CONTRIBUTING.md#build-the-apk).
 
 ## Quick start
@@ -102,7 +95,7 @@ See [companion setup](companion/SETUP.md#start-the-companion) to use a running l
 
 ## Accessibility
 
-Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. TalkBack spoken output has not been verified. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
+Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
 
 ## USB debugging and privacy
 

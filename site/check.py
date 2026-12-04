@@ -221,9 +221,9 @@ def check_contrast(css):
             fail("site.css", f"{theme}: missing color palette")
             continue
         colors = dict(re.findall(r"--([a-z]+):\s*#([0-9a-fA-F]{6})\s*;", palette[1]))
-        # Rules divide surrounding content. The muted border defines controls.
-        threshold = 4.5
-        for fg in ("ink", "muted", "live", "answering", "error", "accent"):
+        # Hairlines are decorative. Control edges must be distinguishable.
+        for fg in ("ink", "muted", "live", "working", "error", "edge"):
+            threshold = 3 if fg == "edge" else 4.5
             for bg in ("bg", "surface"):
                 if fg not in colors or bg not in colors:
                     fail("site.css", f"{theme}: missing --{fg} or --{bg}")

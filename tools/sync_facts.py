@@ -130,7 +130,7 @@ def check_visuals(root):
     css = root / "site/assets/site.css"
     if css.is_file():
         declarations = re.sub(
-            r"--(?:bg|surface|ink|muted|rule|live|answering|error|accent):\s*#[0-9a-fA-F]{6};",
+            r"--(?:bg|surface|ink|muted|hairline|edge|live|working|error):\s*#[0-9a-fA-F]{6};",
             "",
             css.read_text(encoding="utf-8"),
         )

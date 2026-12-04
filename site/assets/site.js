@@ -113,6 +113,7 @@ document.addEventListener("DOMContentLoaded", () => {
     updateReader();
   });
 
+  setupContents();
   setupMenu();
   setupSignalTrace();
 });
@@ -155,6 +156,17 @@ function setupSignalTrace() {
   }
 }
 
+function setupContents() {
+  const contents = document.querySelector(".contents");
+  if (!contents) return;
+
+  const wide = matchMedia("screen and (min-width: 1024px)");
+  function setLayout() {
+    contents.open = wide.matches;
+  }
+  setLayout();
+  wide.addEventListener("change", setLayout);
+}
 
 function setupMenu() {
   const nav = document.getElementById("site-nav");

@@ -4,7 +4,7 @@ Put your phone to good use. Local AI, right in your pocket.
 
 Compare answers from a local phone model and an optional computer model over USB-C.
 
-Tested on Galaxy Z Flip6 and Galaxy Z Fold 8 · Status verified 3 December 2026
+Final build tested on Galaxy Z Flip6 main · Status verified 3 December 2026
 
 [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link)
 
@@ -26,13 +26,13 @@ The public phone service supports one local model. Multiple phone models require
 
 ## The app in use
 
-![OPOS GPU Link Front Page with green completion checks on the Gemma computer row and AceInstruct phone row.](../../site/assets/flip6-d2efd27-front-page.png)
+![Galaxy Z Flip6 Front Page crop with completion checks on two answer rows.](../../site/assets/flip6-dark-front-page.png)
 
-Galaxy Z Flip6, build d2efd27, earlier capture.
+Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27.
 
-![Stopped phone model rows with Retry buttons on their leading edge.](../../site/assets/flip6-d2efd27-retry.png)
+![Galaxy Z Flip6 crop with Retry buttons on two stopped phone model rows.](../../site/assets/flip6-dark-retry.png)
 
-Retry a stopped model from its own row (build d2efd27, earlier capture).
+Both Dark images were resized and cropped. The Front Page crop blanks the device band and omits the Bolt row. The Retry crop uses resizing and cropping only.
 
 ## Models in the rehearsal
 
@@ -75,11 +75,13 @@ GitHub private vulnerability reporting is disabled. Open a minimal public issue 
 
 ## Where it stands
 
-Both phones ran the M5-signed APK from main (1596fbf). The Galaxy Z Flip6 main screen passed 10/10 on 1596fbf and improved from 9/10 to 10/10 on 469f4b8. The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf.
+Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
 
-On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth. Preflight returned READY.
+The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally. The build remained installed after the run.
 
-The accessibility tree was checked. Two physical phones at once have not been verified. TalkBack spoken output has not been verified. Airplane-mode operation on a phone, power use, and wireless operation have not been verified. Other phone models and computer configurations have not been verified for this build.
+On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+
+The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified.
 
 ## Running costs
 
@@ -103,12 +105,14 @@ The replacement page ends at Licence and credits. Use the tagline for the hero. 
 | `docs/diagrams/pairing.svg` | How it works, second |
 | `docs/diagrams/question.svg` | How it works, third |
 | `docs/diagrams/privacy.svg` | What stays private |
-| `site/assets/flip6-d2efd27-front-page.png` | The app in use, first |
-| `site/assets/flip6-d2efd27-retry.png` | The app in use, second |
+| `site/assets/flip6-dark-front-page.png` | The app in use, first, default Dark |
+| `site/assets/flip6-d2efd27-front-page.png` | First capture, earlier Light variant |
+| `site/assets/flip6-dark-retry.png` | The app in use, second, default Dark |
+| `site/assets/flip6-d2efd27-retry.png` | Second capture, earlier Light variant |
 
 Use the alt text from the replacement copy. Embed the original SVG files as images and preserve their embedded styles. Set the studio page's CSS `color-scheme` to its active palette so the diagrams inherit the right scheme. **CONFIRM** that the studio preserves those styles and check the preview in light, dark and forced colors.
 
-Frame the Flip6 captures with a 1px border using the studio's muted text color for the active palette. Keep the original capture pixels and preserve the same framing when real light-theme captures become available.
+Frame the Flip6 captures with a 1px border using the studio's muted text color for the active palette. Keep the original capture pixels and use the same framing for the earlier Light captures.
 
 Review records and source links before restoring any historical speed, quality or pricing figures. Those sections and their figures are omitted from this replacement.
 
@@ -121,15 +125,15 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Hero tagline | Put your phone to good use: private AI, right in your pocket. | Put your phone to good use. Local AI, right in your pocket. |
 | Hero subline | Local, offline, and private. No cloud. | Compare answers from a local phone model and an optional computer model over USB-C. |
 | Update line | updated 26 Nov 2026 | updated 3 Dec 2026 |
-| Hero status | Preview · tested on one Galaxy Z Flip 6 | Tested on Galaxy Z Flip6 and Galaxy Z Fold 8 · Status verified 3 December 2026 |
+| Hero status | Preview · tested on one Galaxy Z Flip 6 | Final build tested on Galaxy Z Flip6 main · Status verified 3 December 2026 |
 | Hero download and links | Download v0.1.0-demo on GitHub (preview, sideload only) | [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link) · [Download the historical debug prerelease](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo) |
 | The feature | A Galaxy Z Flip 6 plugged into a MacBook with a USB-C cable. NVIDIA Nemotron 3.5 Bolt E4B runs on the computer’s GPU, not in a data center. | The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. |
-| The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. Two physical phones at once, airplane-mode operation on a phone, TalkBack spoken output, power use, and wireless operation have not been verified. |
+| The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified. |
 | The feature | When the cable is in and the link is up, a green line reads “CONNECTED · MacBook over USB-C.” Lanes that are streaming or thinking show a green Working… line. A heat meter in the header stays green while the phone is cool and turns red from warm up. | The device band shows the phone, computer and USB-C link. The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
 | The feature | The Flip’s cover screen can show a small link schematic; that Design lab view is off by default. | Remove. |
 | How it works, image alt and text alternative | Wireless support is planned. | Use the three How it works SVGs with their listed alt text. Place the fourth under What stays private. |
-| The app in use | These captures show the live phone pool. | Galaxy Z Flip6, build d2efd27, earlier capture. |
-| Gallery caption | The full phone view, with the cable link and model summary. | Galaxy Z Flip6, build d2efd27, earlier capture. |
+| The app in use | These captures show the live phone pool. | Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27. |
+| Gallery caption | The full phone view, with the cable link and model summary. | Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27. |
 | Gallery caption | Phone · USB-C connection · MacBook. | Remove with the earlier gallery. |
 | Gallery caption | The connected computer GPU answer. | Remove with the earlier gallery. |
 | Gallery caption | m1 · Nemotron Mini 4B | Remove with the earlier gallery. |
@@ -151,9 +155,9 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Where it stands, startup | Offline-by-default start scripts | The models run on your own devices once the tools and model files are installed. |
 | Where it stands, output check | A word-salad detector is in the latest main build. It stays off until the computer companion is restarted on that build. | Remove |
 | Where it stands, schematic | The cover-screen link schematic is in Design lab and is off by default | Remove |
-| Where it stands, verification | Not verified yet: airplane mode on the real phone | Both phones ran the M5-signed APK from main (1596fbf). The Galaxy Z Flip6 main screen passed 10/10 on 1596fbf and improved from 9/10 to 10/10 on 469f4b8. The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB-C Connected, a completed Gemma row, and zero crashes in the crash buffer. The Fold 8 inner screen passed 10/10 on 1596fbf and twice on 469f4b8. The outer screen passed 10/10 on 469f4b8. Fold outer was not re-verified on 1596fbf. |
+| Where it stands, verification | Not verified yet: airplane mode on the real phone | Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. |
 | Where it stands, fresh computer | Not verified yet: a fresh computer | Other computer configurations have not been verified for this build. |
-| Where it stands, unverified coverage | Not verified yet: other phones | The accessibility tree was checked. Two physical phones at once have not been verified. TalkBack spoken output has not been verified. Airplane-mode operation on a phone, power use, and wireless operation have not been verified. Other phone models and computer configurations have not been verified for this build. |
+| Where it stands, unverified coverage | Not verified yet: other phones | The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified. |
 | Quality and price lead | Running locally has no API fee and no subscription — $0 per use, on hardware you already own. | The local models have no API fee or subscription. The phone and computer use your hardware. |
 | Quality snapshot | These rows belong to the earlier tests and are separate from the live phone pool above. | Remove with historical quality and pricing tables |
 | Quality header | Where it runs | Remove with historical quality and pricing tables |

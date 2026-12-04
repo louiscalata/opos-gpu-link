@@ -18,7 +18,6 @@
   <meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
   <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -33,10 +32,8 @@
         <a href="index.html">Home</a>
         <a href="how-it-works.html" aria-current="page">How it works</a>
         <a href="getting-started.html">Getting started</a>
-        <a href="design.html">Design</a>
         <a href="compatibility.html">Compatibility</a>
-        <a href="security.html">Security</a>
-        <a href="faq.html">FAQ</a>
+        <a href="design.html">Design</a>
     </nav>
       <div class="settings mast-settings" hidden>
         <button class="action" type="button" data-theme-control hidden>Theme: System</button>
@@ -111,6 +108,7 @@
 </svg>
 <figcaption>Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.</figcaption>
 </figure>
+<p>Multiple phone rows require the separate OPOS host app. The sample answers are fictional.</p>
   <p>The computer can continue after you reconnect if the companion and paused turn are still available. <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#unplugging-and-troubleshooting">Reconnect details</a>.</p>
 </section>
 <section>
@@ -150,7 +148,7 @@
   <div class="gallery">
 <figure>
   <div class="board">
-    <p class="panel-label">Front Page</p>
+    <p class="panel-label">Front Page layout</p>
     <p class="board-title">Why does a GPU suit image processing?</p>
     <div class="answer"><p><strong>Gemma 4 26B-A4B · Computer GPU model</strong></p><p>Many image filters perform the same calculation for each output pixel. A GPU can work on many of those pixels at once, so a blur or color adjustment can be split across many workers.</p></div>
     <ul class="lanes">
@@ -178,9 +176,7 @@
   <div class="board">
     <p class="panel-label">Mixed</p>
     <p class="panel-label">Computer</p>
-    <ul class="lanes">
-      <li class="lane"><strong>Gemma 4 26B-A4B</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
-    </ul>
+    <div class="lane"><strong>Gemma 4 26B-A4B</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></div>
     <p class="panel-label">Phone</p>
     <ul class="lanes">
       <li class="lane"><strong>Phone model A</strong><span class="state done"><span aria-hidden="true">✓</span> Done</span></li>
@@ -200,8 +196,8 @@
   <p><a href="faq.html#notebook">Where notes and Rewrite requests go</a></p>
 </section>
 <section class="block prose">
-  <h2>Pair two phones</h2>
-  <p>Phones pair separately and share a model server. Tests use simulated phones. Two physical phones at once have not been verified. <a href="compatibility.html">Verification coverage</a>.</p>
+  <h2>Two-phone simulation</h2>
+  <p>Two simulated phones paired separately and shared one computer in tests. Two physical phones at once have not been verified. <a href="compatibility.html">Verification coverage</a>.</p>
 </section>
 <p class="next"><a href="getting-started.html">Build from source</a></p>
   </main>
@@ -226,9 +222,6 @@
         <a href="credits.html">Credits</a>
       </div>
     </nav>
-    <div class="footer-settings">
-      <p class="panel-label">OPOS GPU Link · Source documentation</p>
-    </div>
   </footer>
 </body>
 </html>

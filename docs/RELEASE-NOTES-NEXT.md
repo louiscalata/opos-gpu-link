@@ -4,7 +4,7 @@ Draft for the next release. The current checkout is available to build from sour
 
 ## In the current source
 
-- Send one question to several local models. Small phone models run one at a time while the computer's GPU model can answer over USB-C.
+- Send one question to several local models. Phone models run one at a time while the computer’s GPU model can answer over USB-C. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files.
 - Follow framed scoreboard rows as they queue, answer, finish, show an error, or pause when the computer is unplugged. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on an eligible row to rerun that model's answer.
 - Read a full answer, save it to Notes, and preview a Tidy or Shorten rewrite before accepting it.
 - Pair a Galaxy Z Flip6 and Galaxy Z Fold 8 separately with one computer using the code and approval shown for each phone.
@@ -12,7 +12,19 @@ Draft for the next release. The current checkout is available to build from sour
 
 ## Documentation site
 
-- The documentation site and README use the Two-Part Check wordmark. The two separate bars represent the phone and computer.
+- The documentation site and README use the Two-Part Check wordmark. The two separate bars represent the phone and computer. The website includes an interactive signal trace, Reader mode, and a design guide. Long setup, compatibility and security pages include a section index.
+
+## Verification on 67d8855
+
+Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
+
+The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally. The build remained installed after the run.
+
+The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.
+
+On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+
+On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified.
 
 ## Credits and accessibility
 

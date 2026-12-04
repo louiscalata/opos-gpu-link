@@ -18,7 +18,6 @@
   <meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/inter_regular.woff2">
   <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -33,10 +32,8 @@
         <a href="index.html">Home</a>
         <a href="how-it-works.html">How it works</a>
         <a href="getting-started.html">Getting started</a>
-        <a href="design.html" aria-current="page">Design</a>
         <a href="compatibility.html">Compatibility</a>
-        <a href="security.html">Security</a>
-        <a href="faq.html">FAQ</a>
+        <a href="design.html" aria-current="page">Design</a>
     </nav>
       <div class="settings mast-settings" hidden>
         <button class="action" type="button" data-theme-control hidden>Theme: System</button>
@@ -50,28 +47,36 @@
   </div></header>
   <main class="wrap" id="main" tabindex="-1">
     <header class="intro">
+      <p class="kicker">Instrument Panel</p>
       <h1>Design</h1>
       <p class="lede">How OPOS GPU Link organizes devices, answers and the states in between.</p>
     </header>
 
-    <section class="edition-grid paired" aria-labelledby="principles">
-      <div>
-        <h2 id="principles">The Instrument Panel</h2>
-        <p>The cable is the hero because it is the part of the system you can act on. The trace follows pairing, signed requests, model selection, streaming and replugging. A static product image would give the connection less room to explain itself.</p>
-        <p>The site starts from a dark palette and follows the browser’s scheme in System mode. One-pixel frames group related values with little visual weight. Small LED-like marks signal state beside written labels, with green reserved for live or successful states and red for errors.</p>
-        <p>Each answer has a stable row. Keeping the rows in place makes simultaneous activity easier to follow than a single feed sorted by the latest update. The trace moves only where motion can show direction.</p>
-        <p>Front Page is the app’s newspaper-style edition. The masthead names the view, the lead answer gets room to read, and the ledger gives every model a place in the run.</p>
-        <p>Frames carry state. Each model keeps its own row as it queues, answers or finishes. A mark and a word identify the state inside the frame.</p>
-      </div>
-      <div>
-        <h3>Read the connection in order</h3>
-        <ol class="lanes design-band">
-          <li>Computer</li>
-          <li>USB-C</li>
-          <li>Phone</li>
-        </ol>
-        <p>The computer comes first, the cable status sits between the devices, and the phone follows. The band keeps that reading order when it stacks.</p>
-      </div>
+    <div class="guide">
+      <details class="contents">
+        <summary>On this page</summary>
+        <ul>
+          <li><a href="#principles">The Instrument Panel</a></li>
+          <li><a href="#typography">Typography</a></li>
+          <li><a href="#colour">Color</a></li>
+          <li><a href="#layout">Android layouts</a></li>
+          <li><a href="#notebook">Notebook</a></li>
+          <li><a href="#motion">Motion</a></li>
+          <li><a href="#accessibility">Accessibility</a></li>
+        </ul>
+      </details>
+      <div class="guide-body">
+    <section aria-labelledby="principles">
+      <h2 id="principles">The Instrument Panel</h2>
+      <p>Follow the <a href="index.html#trace-title">cable trace</a> to see how the devices pair, where the question goes, and what happens when you unplug.</p>
+      <p>Frames group instruments and results. Small dots and written labels identify state. The trace moves when motion can show direction.</p>
+      <h3>Read the connection in order</h3>
+      <p id="wordmark">The Two-Part Check wordmark uses two separate bars for the phone and computer.</p>
+      <ol class="lanes design-band">
+        <li>Phone</li>
+        <li>USB-C</li>
+        <li>Computer</li>
+      </ol>
     </section>
 
     <section class="block" aria-labelledby="typography">
@@ -79,12 +84,12 @@
       <div class="edition-grid paired">
         <div>
           <h3>Type scale</h3>
-          <p>Inter sets body text at a base of 1rem, rising to 1.0625rem in the main column from 1024px. Prose uses a 1.6 line height and a measure of up to 66ch. The navigation and action buttons use JetBrains Mono.</p>
-          <p>OPOS Serif is the site’s local semibold cut derived from Source Serif 4. Intro titles scale from 2.5rem to 5rem, section headings use 1.5rem and subheadings use 1.1875rem. Headings use a 1.15 line height, with 1.05 for page titles.</p>
-          <p>JetBrains Mono sets code, status labels and readouts. Status labels use .8125rem type, a 1.4 line height and tabular numerals so digits align. Newsreader is part of the Android app’s font bundle.</p>
+          <p>Inter scales body text from 1rem to 1.0625rem. Prose uses a 1.6 line height and a measure of up to 66ch. Navigation and action buttons use Inter.</p>
+          <p>OPOS Serif is the site’s local semibold cut derived from Source Serif 4. Page titles scale from 2.5rem to 4rem, section headings from 1.5rem to 2rem, and subheadings from 1.1875rem to 1.4rem. Headings use a 1.15 line height, with 1.1 for page titles.</p>
+          <p>JetBrains Mono sets code, status labels and readouts. Status labels use .8125rem type, a 1.4 line height and tabular, slashed-zero numerals so digits align. Newsreader is part of the Android app’s font bundle.</p>
           <dl class="design-specimens">
-            <div><dt>OPOS Serif · Display specimen · 1.9375rem</dt><dd class="design-display">Front Page</dd></div>
-            <div><dt>OPOS Serif · Headline specimen · 1.3125rem</dt><dd class="design-headline">Read the full answer</dd></div>
+            <div><dt>OPOS Serif · Page title</dt><dd class="design-display">Front Page</dd></div>
+            <div><dt>OPOS Serif · Section heading</dt><dd class="design-headline">Read the full answer</dd></div>
             <div><dt>Inter · 1rem / 1.4</dt><dd class="design-interface">Save to Notes</dd></div>
             <div><dt>JetBrains Mono · .8125rem / 1.4</dt><dd class="design-data">0.8s · 17 words<br>1.2s · 24 words</dd></div>
             <div><dt>Atkinson Hyperlegible · 1.125rem / 1.75</dt><dd class="design-reading">Each answer has its own row.</dd></div>
@@ -94,16 +99,16 @@
         <div>
           <h3>Reader mode</h3>
           <p>In the Android app, open Info → Display and enable Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both bundled fonts work offline and change the type in controls, answers and notes. Code and numeric metrics keep their fixed-width faces.</p>
-          <p>Select Reader mode in the site header. It uses Atkinson Hyperlegible for headings and prose and limits the single column to 65ch with a 1.75 line height. The A− and A+ buttons step through 1.125rem, 1.25rem and 1.375rem. Fixed-width data and the specimens keep their own faces.</p>
-          <p>Reader mode follows the selected theme and remembers the layout and text size in your browser. It hides the site navigation and diagram artwork while preserving written descriptions and captions. Print keeps the full text and uses a light palette. The standard layout remains readable with JavaScript off.</p>
+          <p>Select Reader mode in the site header. It uses Atkinson Hyperlegible for headings and prose and limits the single column to 65ch with a 1.75 line height. The A− and A+ buttons step through 1.125rem, 1.25rem and 1.375rem. Headings use Atkinson’s regular weight. Fixed-width data and the specimens keep their own faces.</p>
+          <p>Reader mode follows the selected theme and remembers the layout and text size in your browser. It keeps site navigation, written descriptions and captions available while hiding diagram artwork. Print keeps the full text and uses a light palette. The standard layout remains readable with JavaScript off.</p>
         </div>
       </div>
     </section>
 
     <section class="block" aria-labelledby="colour">
       <h2 id="colour">Color</h2>
-      <p>The Android interface uses white type on black and charcoal surfaces, green for live or successful states, and red for errors. The light and dark swatches below show how this website adapts the design.</p>
-      <p>Ratios use WCAG relative luminance and compare each token with the card surface. Surface is measured against the page. The rule is a decorative divider.</p>
+      <p>The Android interface uses white type on black and charcoal surfaces, green for live or successful states, and red for errors. Cool and warm use plain ink in the heat meter. Hot and higher use paper text on an ink chip. The light and dark swatches below show how this website adapts the design.</p>
+      <p>Ratios use WCAG relative luminance and compare each token with the card surface. Surface is measured against the page. Hairlines are decorative. Control edges have at least 3:1 contrast.</p>
       <div class="edition-grid paired">
         <div class="design-palette palette-dark">
           <h3>Dark</h3>
@@ -112,11 +117,11 @@
             <div class="swatch-surface"><dt>Surface</dt><dd>#171917 · 1.07:1</dd></div>
             <div class="swatch-ink"><dt>Ink</dt><dd>#F2F1EC · 15.63:1</dd></div>
             <div class="swatch-muted"><dt>Muted ink</dt><dd>#BCBFB8 · 9.50:1</dd></div>
-            <div class="swatch-rule"><dt>Rule</dt><dd>#737871 · 3.92:1</dd></div>
+            <div class="swatch-rule"><dt>Hairline</dt><dd>#434743 · 1.87:1</dd></div>
+            <div class="swatch-edge"><dt>Control edge</dt><dd>#737871 · 3.92:1</dd></div>
             <div class="swatch-live"><dt>Live</dt><dd>#8FF0AE · 12.83:1</dd></div>
-            <div class="swatch-answering"><dt>Working</dt><dd>#BCBFB8 · 9.50:1</dd></div>
+            <div class="swatch-answering"><dt>Working</dt><dd>#E2C36A · 10.31:1</dd></div>
             <div class="swatch-error"><dt>Error</dt><dd>#FF827A · 7.35:1</dd></div>
-            <div class="swatch-accent"><dt>Link and focus</dt><dd>#F2F1EC · 15.63:1</dd></div>
           </dl>
         </div>
         <div class="design-palette palette-light">
@@ -126,26 +131,26 @@
             <div class="swatch-surface"><dt>Surface</dt><dd>#FBFAF6 · 1.08:1</dd></div>
             <div class="swatch-ink"><dt>Ink</dt><dd>#161916 · 16.97:1</dd></div>
             <div class="swatch-muted"><dt>Muted ink</dt><dd>#4D554F · 7.37:1</dd></div>
-            <div class="swatch-rule"><dt>Rule</dt><dd>#777B74 · 4.13:1</dd></div>
+            <div class="swatch-rule"><dt>Hairline</dt><dd>#C4C2BA · 1.71:1</dd></div>
+            <div class="swatch-edge"><dt>Control edge</dt><dd>#777B74 · 4.13:1</dd></div>
             <div class="swatch-live"><dt>Live</dt><dd>#146539 · 6.82:1</dd></div>
-            <div class="swatch-answering"><dt>Working</dt><dd>#4D554F · 7.37:1</dd></div>
+            <div class="swatch-answering"><dt>Working</dt><dd>#7A5B00 · 6.05:1</dd></div>
             <div class="swatch-error"><dt>Error</dt><dd>#A53028 · 6.59:1</dd></div>
-            <div class="swatch-accent"><dt>Link and focus</dt><dd>#161916 · 16.97:1</dd></div>
           </dl>
         </div>
       </div>
       <h3>Print</h3>
-      <p>The print page (#F6F3EC) and surface (#FFFDF8) differ by 1.09:1. On the surface, ink (#16150F) is 17.99:1, muted ink (#5A574E) is 7.10:1, links (#1B4D7A) are 8.65:1, live (#0B6B3A) is 6.50:1, working (#8A5A00) is 5.83:1 and errors (#A3271B) are 7.21:1. The decorative rule (#D8D3C6) is 1.47:1. Browsers can omit background colors when printing.</p>
+      <p>The print page (#F6F3EC) and surface (#FFFDF8) differ by 1.09:1. On the surface, ink (#16150F) is 17.99:1, muted ink (#5A574E) is 7.10:1, live (#0B6B3A) is 6.50:1, working (#8A5A00) is 5.83:1 and errors (#A3271B) are 7.21:1. The decorative rule (#D8D3C6) is 1.47:1. Browsers can omit background colors when printing.</p>
       <h3>Forced colors</h3>
       <p>The browser supplies Canvas and CanvasText for the page, ButtonFace and ButtonText for controls, and Highlight and HighlightText for selection. Focus uses Highlight. In Chrome’s forced-colors emulation, CanvasText and Canvas were black and white in light mode and reversed in dark mode, giving 21:1 in both. Actual ratios depend on the active system palette. Text labels and outlines still identify state and selection.</p>
       <ul class="lanes design-states" aria-label="Example state marks">
-        <li class="state"><span aria-hidden="true">○</span> Queued</li>
-        <li class="state">Preparing model</li>
-        <li class="state answering"><span aria-hidden="true">◐</span> Working</li>
-        <li class="state done"><span aria-hidden="true">✓</span> Done</li>
-        <li class="state error"><span aria-hidden="true">✕</span> Failed</li>
-        <li class="state"><span aria-hidden="true">‖</span> Paused</li>
-        <li class="state"><span aria-hidden="true">■</span> Stopped</li>
+        <li class="state status-mark">Queued</li>
+        <li class="state status-mark">Preparing model</li>
+        <li class="state status-mark answering">Working</li>
+        <li class="state status-mark done">Done</li>
+        <li class="state status-mark error">Failed</li>
+        <li class="state status-mark">Paused</li>
+        <li class="state status-mark">Stopped</li>
       </ul>
       <p>Written labels identify each state in grayscale. The marks shown here illustrate the website’s presentation.</p>
     </section>
@@ -174,7 +179,7 @@
         <div class="lane design-recovery">
           <span class="retry">Retry</span>
           <span class="lane-id">Local model <small>Phone</small></span>
-          <span class="state"><span aria-hidden="true">■</span> Stopped</span>
+          <span class="state status-mark">Stopped</span>
           <p>Many pixels can be processed in parallel.</p>
         </div>
         <figcaption>The frame groups model, device and state. Finished lanes can show timing and word count. Use Retry on a stopped or failed row when the action is available.</figcaption>
@@ -204,6 +209,8 @@
         </section>
       </div>
     </div>
+      </div>
+    </div>
   </main>
   <footer class="footer wrap">
     <nav class="footer-nav" aria-label="Site directory">
@@ -226,9 +233,6 @@
         <a href="credits.html">Credits</a>
       </div>
     </nav>
-    <div class="footer-settings">
-      <p class="panel-label">OPOS GPU Link · Source documentation</p>
-    </div>
   </footer>
 </body>
 </html>
