@@ -84,7 +84,7 @@
     }
   },
   "talkback": {
-    "value": "In an earlier recorded Flip6 main trial, TalkBack spoke the unsent-Send notice once while the composer was closed.",
+    "value": "In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed.",
     "source": "FINAL5-result.md:36",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -555,7 +555,12 @@
     "value": "The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B.",
     "source": "FLIPVERIFY-result.md:11–16, 30–57",
     "checks": {
-      "site/compatibility.html": "{value}"
+      "site/compatibility.html": "{value}",
+      "README.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}",
+      "docs/RELEASE-NOTES-NEXT.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}",
+      "docs/demo-runbook.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}",
+      "docs/studio/gpu-link-page-draft.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}",
+      "FINALPASS-release-body.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}"
     }
   }
 }

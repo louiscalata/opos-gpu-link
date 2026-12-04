@@ -81,7 +81,7 @@ The models run on your own devices once the tools and model files are installed.
 
 {candidate}
 
-On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {flip_airplane} {flip_talkback_controls} {flip_heat}
+On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {flip_check_lineup} {flip_airplane} {flip_talkback_controls} {flip_heat}
 
 The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. {talkback} {unverified}
 
