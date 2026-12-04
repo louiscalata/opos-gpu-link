@@ -841,7 +841,7 @@ public final class MainActivity extends Activity {
                     state.getString("note_draft_title", ""), body,
                     state.getInt("note_draft_title_start", -1), state.getInt("note_draft_title_end", -1),
                     state.getInt("note_draft_body_start", -1), state.getInt("note_draft_body_end", -1),
-                    false, false, preview, null, 0, null));
+                    state.getBoolean("note_draft_title_focused"), false, preview, null, 0, null));
         }
         if (carriedNotes == null && state != null && state.getBoolean("note_draft_too_large")) {
             showAlert(new AlertDialog.Builder(this).setMessage(R.string.notes_draft_too_large)
@@ -3591,6 +3591,15 @@ public final class MainActivity extends Activity {
         noteTitleInput.setSingleLine(true);
         noteTitleInput.setSaveEnabled(false);
         noteTitleInput.setText(title);
+        noteTitleInput.setSelection(0);
+        noteTitleInput.setOnFocusChangeListener((view, focused) -> {
+            if (!focused) {
+                EditText input = (EditText) view;
+                input.setSelection(0);
+                input.bringPointIntoView(0);
+            }
+            if (coverMode) updateCoverEditorChrome();
+        });
         noteTitleInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -3687,7 +3696,6 @@ public final class MainActivity extends Activity {
         noteEditorForm.addView(actions, touchParams());
         if (coverMode) {
             coverEditorActions = actions;
-            noteTitleInput.setOnFocusChangeListener((view, focused) -> updateCoverEditorChrome());
             updateCoverEditorChrome();
         } else {
             noteEditorForm.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
@@ -4392,8 +4400,9 @@ public final class MainActivity extends Activity {
         if (sameNotebook && saved.title() != null && notesPageRoot != null) {
             activeNoteId = saved.noteId();
             showNoteEditor(saved.title(), saved.body(), "");
-            if (saved.titleFocused()) noteTitleInput.requestFocus();
-            restoreNoteSelection(noteTitleInput, saved.titleStart(), saved.titleEnd());
+            if (saved.titleFocused() && noteTitleInput.requestFocus()) {
+                restoreNoteSelection(noteTitleInput, saved.titleStart(), saved.titleEnd());
+            }
         } else if (sameNotebook && NotesPageState.canRestoreInline(
                 activeNotebookId, noteCache.get(saved.noteId()))) {
             activeNoteId = saved.noteId();
@@ -4479,6 +4488,7 @@ public final class MainActivity extends Activity {
         state.putString("note_draft_id", activeNoteId);
         state.putString("note_draft_title", noteTitleInput.getText().toString());
         state.putString("note_draft_body", notes.getText().toString());
+        state.putBoolean("note_draft_title_focused", noteTitleInput.hasFocus());
         state.putInt("note_draft_title_start", noteTitleInput.getSelectionStart());
         state.putInt("note_draft_title_end", noteTitleInput.getSelectionEnd());
         state.putInt("note_draft_body_start", notes.getSelectionStart());
