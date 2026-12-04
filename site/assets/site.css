@@ -267,7 +267,7 @@ main:focus { outline: none; }
 .captures { align-items: start; }
 .captures figure { max-width: 480px; }
 .captures + .note { margin-top: var(--space-3); }
-.lanes, .trust ul, .dated { list-style: none; margin: 0; padding: 0; }
+.lanes, .dated { list-style: none; margin: 0; padding: 0; }
 .lane {
   display: flex;
   flex-wrap: wrap;
@@ -302,10 +302,8 @@ main:focus { outline: none; }
   vertical-align: .18em;
 }
 .report h2 { color: var(--error); }
-.trust, .closing { display: grid; gap: var(--space-4); }
-.trust li { border-top: 1px solid var(--divider); padding-top: var(--space-2); }
+.trust, .closing { display: grid; gap: var(--space-4); justify-items: start; }
 .readout-detail { display: block; font: var(--text-size)/1.4 var(--sans); }
-.closing { justify-items: start; align-items: center; }
 .closing h2 { margin: 0; }
 
 .topology { max-width: 42rem; align-self: start; }
@@ -421,9 +419,8 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
 
 @media screen and (min-width: 600px) {
   .explain-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .split, .edition-grid, .gallery, .trust, .paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .split, .edition-grid, .gallery, .paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .facts > div, .dated li { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr; gap: var(--space-4); }
-  .closing { grid-template-columns: 1fr auto; }
   .footer-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media screen and (600px <= width < 1024px) {
@@ -512,7 +509,7 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
 }
 :root[data-reader] main :is(h1, h2, h3, summary, strong, .facts dt) { font-weight: 400; }
 :root[data-reader] main { font-synthesis: none; }
-:root[data-reader] main :is(.split, .edition-grid, .gallery, .paired, .explain-grid, .trust, .closing, .dated li, .facts > div) {
+:root[data-reader] main :is(.split, .edition-grid, .gallery, .paired, .explain-grid, .dated li, .facts > div) {
   display: flex;
   flex-direction: column;
 }
