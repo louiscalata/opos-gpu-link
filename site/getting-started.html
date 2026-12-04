@@ -100,14 +100,14 @@ cd opos-gpu-link</code></pre>
   </ol>
 </section>
 <section>
-  <h2 id="computer">Add Gemma with llama.cpp</h2>
-  <p>Start with one computer model. The managed companion defaults to llama.cpp. The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context).</p>
+  <h2 id="computer">Add a computer model with llama.cpp</h2>
+  <p>Start with one computer model. The managed companion defaults to llama.cpp. The NVIDIA presentation setup uses NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) through llama.cpp Metal on an M5 Pro MacBook.</p>
   <ol class="setup-steps">
-    <li><strong>Prepare the model.</strong> Download <a href="https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf"><code>gemma-4-26B_q4_0-it.gguf</code></a> (14.44 GB) and set <code>GEMMA_GGUF</code> to its full path. The recorded SHA-256 is <code>3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d</code>. See the <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">Companion setup</a> for platform launchers and runtime setup. The file size is the disk requirement for the weights alone. Available memory depends on the server, context size and offload settings.</li>
+    <li><strong>Prepare the model.</strong> Download <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB"><code>Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf</code></a> (6.18 GB) and set <code>BOLT_GGUF</code> to its full path. The recorded SHA-256 is <code>c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612</code>. See the <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">Companion setup</a> for platform launchers and runtime setup. The file size is the disk requirement for the weights alone. Available memory depends on the server, context size and offload settings.</li>
     <li><strong>Authorize USB debugging.</strong> Connect an unlocked phone with a USB-C data cable. Enable USB debugging in Developer options and <a href="security.html">approve only computers you control</a>. Confirm it appears in <code>adb devices</code>.</li>
     <li><strong>Start the companion and pair.</strong> Run from the checkout root with the phone service running and the llama.cpp runtime installed.
 <pre><code>python3 companion/gpu_link_autosetup.py \
-  --model-path "$GEMMA_GGUF" --offline --own-server --no-extras</code></pre>
+  --model-path "$BOLT_GGUF" --offline --own-server --no-extras</code></pre>
     <p><code>--offline</code> uses runtimes and weights already on disk. <code>--own-server</code> starts a local model server. <code>--no-extras</code> skips extra computer lanes.</p>
 
     <p>Compare the six-digit code in your terminal with the phone’s “Pair with …?” prompt. The headless launcher prints “Compare code NNN NNN on the phone. Tap Allow there.” In the windowed companion, look for the Pairing code dialog. If the codes match, tap <strong>Allow</strong> on the phone. Send a question and check that the computer row completes.</p>
@@ -129,7 +129,7 @@ cd opos-gpu-link</code></pre>
 </section>
 <section>
   <h2 id="troubleshooting">Troubleshooting</h2>
-  <p>If no code appears, unlock the phone, confirm USB debugging is authorized in <code>adb devices</code>, and check that the phone service is running. If the computer row is missing after pairing, check the companion output and confirm that the local model server loaded Gemma.</p>
+  <p>If no code appears, unlock the phone, confirm USB debugging is authorized in <code>adb devices</code>, and check that the phone service is running. If the computer row is missing after pairing, check the companion output and confirm that the local model server loaded the selected GGUF.</p>
 </section>
 <section>
   <h2 id="mlx">Earlier Nemotron setup with MLX</h2>

@@ -27,6 +27,8 @@ Local model inference and bundled fonts make the setup offline-capable by design
 
 The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
 
+The NVIDIA presentation lineup replaces the primary computer lane with NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0. Bolt remains the second computer model. The phone lead is NVIDIA AceInstruct 1.5B and the phone pool contains NVIDIA Nemotron Mini 4B. See the [deployment runbook](docs/demo-runbook.md).
+
 ## Verification
 
 Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
@@ -127,6 +129,14 @@ This inventory covers previously recorded GGUF files. The MLX quick start uses a
 | Phone lead | [NVIDIA AceInstruct 1.5B, Q4_K_M](https://huggingface.co/bartowski/nvidia_AceInstruct-1.5B-GGUF) (community quant) | `nvidia_AceInstruct-1.5B-Q4_K_M.gguf` | 1.12 GB (1,117,318,944 bytes) | `103b7fa617d2b3c2d6e168a878b9b5e3710d19d178bf4b890acf0fac2abafadb` | CC-BY-NC-4.0 |
 | Phone `m1` | [NVIDIA Nemotron Mini 4B Instruct, Q4_K_M](https://huggingface.co/bartowski/Nemotron-Mini-4B-Instruct-GGUF) (community quant) | `Nemotron-Mini-4B-Instruct-Q4_K_M.gguf` | 2.70 GB (2,697,387,072 bytes) | `2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48` | NVIDIA Community Model License |
 | Earlier phone baseline | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
+
+### NVIDIA primary computer model
+
+The GGUF is a community quantization of NVIDIA’s weights.
+
+| Model | File | Size | SHA-256 |
+| --- | --- | --- | --- |
+| [NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0](https://huggingface.co/bartowski/nvidia_Llama-3.1-Nemotron-Nano-4B-v1.1-GGUF) | `nvidia_Llama-3.1-Nemotron-Nano-4B-v1.1-Q4_0.gguf` | 2.66 GB (2,655,602,208 bytes) | `a7c947a996f6a09d8918b27d5276c799d97a5fdc68c7f9da8d43d0523169d0e6` |
 
 ### Demo computer model
 
