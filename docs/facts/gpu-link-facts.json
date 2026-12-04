@@ -430,14 +430,15 @@
     }
   },
   "send_recovery": {
-    "value": "One lost acknowledgement left the draft in place and displayed the unsent-Send notice with the composer closed. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally.",
+    "value": "One lost acknowledgement left the draft in place and displayed the unsent-Send notice with the composer closed. Tapping Send again recovered the ask. The initial timeout remains in the raw tally.",
     "source": "FINAL5-result.md:44",
     "checks": {
-      "site/changelog.html": "{value}"
+      "site/changelog.html": "{value}",
+      "site/compatibility.html": "{value}"
     }
   },
   "candidate": {
-    "value": "On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.",
+    "value": "On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.",
     "source": "FINAL3-part1-result.md:15; FINAL3-part2-result.md:13",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -454,7 +455,8 @@
     "source": "RECAP4-evidence/notes.md:5",
     "checks": {
       "site/index.html": "{value}",
-      "docs/studio/gpu-link-page-draft.md": "{value}"
+      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "README.md": "The\\ Dark\\ Front\\ Page\\ crop\\ was\\ resized\\ and\\ cropped,\\ with\\ the\\ device\\ band\\ blanked\\ and\\ the\\ Bolt\\ row\\ omitted\\."
     }
   },
   "nvidia_primary": {
@@ -485,7 +487,8 @@
     "value": "The 30-minute Flip6 main soak on build 67d8855 passed 14/15 raw asks (93.3%), below the 95% planning gate.",
     "source": "FINAL5-result.md:44; FINAL5-result.md:31; FINAL4-result.md:39",
     "checks": {
-      "site/changelog.html": "{value} {send_recovery}"
+      "site/changelog.html": "{value} {send_recovery}",
+      "site/compatibility.html": "{value} {send_recovery}"
     }
   },
   "flip_airplane": {

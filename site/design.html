@@ -51,7 +51,7 @@
     <header class="intro">
       <p class="kicker">Instrument Panel</p>
       <h1>Design</h1>
-      <p class="lede">How OPOS GPU Link organizes devices, answers and the states in between.</p>
+      <p class="lede">The layout, typography, color and motion of the app and this site.</p>
     </header>
 
     <div class="guide">
@@ -88,7 +88,7 @@
           <h3>Type scale</h3>
           <p>Inter scales body text from 1rem to 1.0625rem. Prose uses a 1.6 line height and a measure of up to 66ch. Navigation and action buttons use Inter.</p>
           <p>OPOS Serif is the site’s local semibold cut derived from Source Serif 4. Page titles scale from 2.5rem to 4rem, section headings from 1.5rem to 2rem, and subheadings from 1.1875rem to 1.4rem. Headings use a 1.15 line height, with 1.1 for page titles.</p>
-          <p>JetBrains Mono sets code, status labels and readouts. Status labels use .8125rem type, a 1.4 line height and tabular, slashed-zero numerals so digits align. Newsreader is part of the Android app’s font bundle.</p>
+          <p>JetBrains Mono sets code, status labels and readouts. Status labels use .8125rem type, a 1.4 line height, and tabular slashed-zero numerals so digits align.</p>
           <dl class="design-specimens">
             <div><dt>OPOS Serif · Page title</dt><dd class="design-display">Front Page</dd></div>
             <div><dt>OPOS Serif · Section heading</dt><dd class="design-headline">Read the full answer</dd></div>
@@ -109,7 +109,7 @@
 
     <section class="block" aria-labelledby="colour">
       <h2 id="colour">Color</h2>
-      <p>The Android interface uses white type on black and charcoal surfaces, green for live or successful states, and red for errors. Cool and warm use plain ink in the heat meter. Hot and higher use paper text on an ink chip. The light and dark swatches below show how this website adapts the design.</p>
+      <p>The Android interface uses white type on black and charcoal surfaces, green for live or successful states, and red for errors. In the heat meter, Cool and Warm are plain text. Hot and above are light text on a dark chip. The light and dark swatches below show how this website adapts the design.</p>
       <p>Ratios use Web Content Accessibility Guidelines (WCAG) relative luminance and compare each token with the card surface. Surface is measured against the page. Hairlines are decorative. Control edges have at least 3:1 contrast.</p>
       <div class="edition-grid paired">
         <div class="design-palette palette-dark">
@@ -158,12 +158,12 @@
     </section>
 
     <section class="block" aria-labelledby="layout">
-      <h2 id="layout">Layout</h2>
+      <h2 id="layout">Android layouts</h2>
       <div class="edition-grid">
         <article class="frame">
           <h3>Front Page</h3>
           <div class="design-map" aria-hidden="true"><i></i><i></i><i></i></div>
-          <p>On a narrow screen, the lead and ledger stack in one column. On a wide screen, the index and selected answer can sit side by side.</p>
+          <p>On narrow screens, the lead answer and row list stack. On wide screens, the row list and full answer sit side by side.</p>
         </article>
         <article class="frame">
           <h3>Mixed</h3>
@@ -177,14 +177,14 @@
         </article>
       </div>
       <figure class="board design-ledger">
-        <h3>Inside a lane</h3>
+        <h3>Inside a row</h3>
         <div class="lane design-recovery">
           <span class="retry">Retry</span>
           <span class="lane-id">Local model <small>Phone</small></span>
           <span class="state status-mark">Stopped</span>
           <p>Many pixels can be processed in parallel.</p>
         </div>
-        <figcaption>The frame groups model, device and state. Finished lanes can show timing and word count. Use Retry on a stopped or failed row when the action is available.</figcaption>
+        <figcaption>The frame groups model, device and state. Finished rows can show timing and word count. Use Retry on a stopped or failed row when the action is available.</figcaption>
       </figure>
     </section>
 
@@ -199,15 +199,15 @@
       <div>
         <section aria-labelledby="motion">
           <h2 id="motion">Motion</h2>
-          <p>In the app, the perimeter of an answering lane breathes while its label stays still. The preparation glyph pulses once and the answer pane slides into view. Reduced motion removes those effects and state changes remain immediate.</p>
-          <p>On this site, selecting Stream sends a pulse along the cable trace. With reduced motion, the trace stays still and stage changes are immediate.</p>
+          <p>While a model answers, the row border pulses and its label stays still. The preparation glyph pulses once and the answer pane slides into view. Reduced motion removes those effects and state changes remain immediate.</p>
+          <p>On the home page, selecting Stream sends a pulse along the Signal path. With reduced motion, stage changes are immediate.</p>
         </section>
       </div>
       <div>
         <section aria-labelledby="accessibility">
           <h2 id="accessibility">Accessibility notes</h2>
           <p><a href="accessibility.html#app-controls">Read about app controls and accessibility</a>.</p>
-          <p>This site offers a keyboard skip link, visible focus, system-aware themes and reflow from a single column to two columns and then a 12-column grid. With JavaScript enabled, the header offers Theme and Reader mode controls. Toggling Reader mode keeps focus on the button and announces the change. The cable illustrations have written captions that remain available in Reader mode.</p>
+          <p>This site offers a keyboard skip link, visible focus, system-aware themes and reflow from a single column to two columns and then a 12-column grid. With JavaScript enabled, the header offers Theme and Reader mode controls. Toggling Reader mode keeps focus on the button and provides a status message for screen readers. The cable illustrations have written captions that remain available in Reader mode.</p>
         </section>
       </div>
     </div>

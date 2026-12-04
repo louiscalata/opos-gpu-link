@@ -1,14 +1,14 @@
 # Next release notes
 
-Draft for the next release. The current checkout is available to build from source. The published pre-release is an older debug build.
+Draft for the next release. Build these changes from source. The published prerelease is an older debug build.
 
 ## In the current source
 
 - Send one question to several local models. Phone models run one at a time while the computer’s GPU model can answer over USB-C. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files.
-- Follow framed scoreboard rows as they queue, answer, finish, show an error, or pause when the computer is unplugged. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on an eligible row to rerun that model's answer.
-- Read a full answer, save it to Notes, and preview a Tidy or Shorten rewrite before accepting it.
+- Follow framed scoreboard rows as they queue, answer, finish, show an error, or pause when the computer is unplugged. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on a stopped or failed row when available to rerun it.
+- Open a full answer and tap **Save to Notes**. Preview **Tidy prose** or **Shorten to bullets** before accepting the rewrite.
 - Pair a Galaxy Z Flip6 and Galaxy Z Fold 8 separately with one computer using the code and approval shown for each phone.
-- Run with local model files and bundled fonts. Provision the runtime and weights before using the setup offline.
+- Run with local model files and bundled fonts. Install the runtime and model files before going offline.
 
 ## Documentation site
 
@@ -22,7 +22,7 @@ On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 
 
 The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In an earlier recorded Flip6 main trial, TalkBack spoke the unsent-Send notice once while the composer was closed.
 
-On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.
 
 On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off and the test connection recovered, one more ask reached Done on all four rows. With TalkBack on, all nine checked controls had labels and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On USB power, 10/10 asks reached Done on all four rows. The battery stayed at 100% on USB power and its temperature peaked at 34.4 °C. There was no sampled thermal throttling. Power draw was not measured.
 

@@ -79,7 +79,7 @@ Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only
 
 On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth. The build remained installed after the run.
 
-On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.
 
 On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off and the test connection recovered, one more ask reached Done on all four rows. With TalkBack on, all nine checked controls had labels and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On USB power, 10/10 asks reached Done on all four rows. The battery stayed at 100% on USB power and its temperature peaked at 34.4 °C. There was no sampled thermal throttling. Power draw was not measured.
 

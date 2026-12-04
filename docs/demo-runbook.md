@@ -17,11 +17,11 @@ tools/demo_preflight.sh --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_
 
 Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Both phones must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest and reports live upstream drift or unavailability as a warning. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac and verify that the running LaunchAgent names the NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 GGUF in `--model-path`. Preserve the verified LaunchAgent. For a new llama.cpp agent, pass both pinned GGUFs with `--model-path` and `--extra-model-path`, and repeat `--serial` for both phones. The stock deploy script refuses an agent with multiple phone targets or explicit extra model mappings. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion's adb is missing from its LaunchAgent arguments.
 
-The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It reads both USB serials from the companion LaunchAgent and uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. Phone Link traffic uses USB. GitHub and the optional Mac clock comparison can use the host's existing network connection.
+The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It reads both USB serials from the companion LaunchAgent and uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. OPOS GPU Link traffic uses USB-C. GitHub and the optional Mac clock comparison can use the host's existing network connection.
 
 With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF and each phone reports the extra computer pane ready. On the presentation phone, send one short question in Front Page and verify answer text and Done for Nemotron Nano 4B, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices.
 
-For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" --serial "$PHONE_SERIAL" --panes phone gpu "$SECOND_PHONE_PANE" g1` for each phone. Pass `--question "$SMOKE_QUESTION"` to submit one Ask and require text in all four Done rows for that request. Use the configured second phone pane ID. The Front Page rehearsal also checks row presentation and launcher controls.
+For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" --serial "$PHONE_SERIAL" --panes phone gpu "$SECOND_PHONE_PANE" g1` for each phone. Pass `--question "$SMOKE_QUESTION"` to submit one Ask and require text in all four Done rows for that request. Use the configured second phone pane ID. The Front Page rehearsal also checks row layout and app controls.
 
 ## Ten minutes before going live
 
@@ -44,8 +44,8 @@ For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" -
 | Phone DND, Mac Focus | Confirm Do Not Disturb and its exceptions on each visible display. The Mac assertion file is advisory. | “I’ll clear that notification.” |
 | Clock | Confirm date, time and local zone against an independent clock. The phones are compared to the Mac. | |
 | 8765, 8767, llama-server | Check Termux and the app API, Link listener and model process. Use only lanes confirmed healthy. | “I’ll show the available lane and use the rehearsal recording for the comparison.” |
-| Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll keep this session running through the session.” |
-| USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. Skip the USB recovery step if the route remains unverified. | “Here’s the cable recovery from rehearsal.” |
+| Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll leave the phone service running.” |
+| USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. Skip the USB recovery step if the route remains unverified. | “I’ll skip cable recovery if the connection hasn’t been verified.” |
 | Launchd, health | Check the GUI login and companion log for the running job and its model endpoint. | “I’ll demonstrate the phone lane and show the Mac lane from rehearsal.” |
 | Mac gpu, Mac g1 | Check each configured GGUF path and its companion-owned listener. Retry preflight when both listeners are healthy. | “I’ll show the completed comparison from rehearsal.” |
 | Model, completion | With two models, the completion warning calls for a four-row Ask on each phone. With one model, wait for it to load and rerun preflight while idle. Use the recording if completion fails. | “Here’s the completed comparison from rehearsal.” |
@@ -61,7 +61,7 @@ On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 
 
 The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In an earlier recorded Flip6 main trial, TalkBack spoke the unsent-Send notice once while the composer was closed.
 
-On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.
 
 On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off and the test connection recovered, one more ask reached Done on all four rows. With TalkBack on, all nine checked controls had labels and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On USB power, 10/10 asks reached Done on all four rows. The battery stayed at 100% on USB power and its temperature peaked at 34.4 °C. There was no sampled thermal throttling. Power draw was not measured.
 
@@ -69,7 +69,7 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 ## If a question stays next to Send
 
-If a question still sits unsent next to Send after about 10 seconds, with the previous answers unchanged, tap Send again. Your question is kept; the launcher never resubmits it on its own. A short notice says "Send wasn't confirmed. Your question is kept." Say: "That one didn't go through, sending it again." Do not tap Stop first, and do not rewrite the question.
+If a question still sits unsent next to Send after about 10 seconds, with the previous answers unchanged, tap Send again. The app keeps your question and waits for you to tap Send. A short notice says "Send wasn't confirmed. Your question is kept." Say: "Send wasn't confirmed. My question is still here, so I’ll tap Send again." Do not tap Stop first, and do not rewrite the question.
 
 ## Live flow
 

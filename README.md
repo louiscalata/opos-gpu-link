@@ -37,7 +37,7 @@ On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 
 
 The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In an earlier recorded Flip6 main trial, TalkBack spoke the unsent-Send notice once while the composer was closed.
 
-On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.
 
 On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off and the test connection recovered, one more ask reached Done on all four rows. With TalkBack on, all nine checked controls had labels and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On USB power, 10/10 asks reached Done on all four rows. The battery stayed at 100% on USB power and its temperature peaked at 34.4 °C. There was no sampled thermal throttling. Power draw was not measured.
 
@@ -45,7 +45,7 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 ## What you will see
 
-The two-lane rehearsal used these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. The light capture is from the earlier build d2efd27.
+The two-lane rehearsal used these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. The Light capture is from build d2efd27. The Dark Front Page crop was resized and cropped, with the device band blanked and the Bolt row omitted.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |
@@ -73,7 +73,7 @@ For optional startup after reboot, see [the Termux:Boot instructions](phone-serv
 
 ### Add the computer’s GPU model (optional)
 
-The managed companion defaults to llama.cpp, which the two-lane setup uses on Metal. See [companion setup](companion/SETUP.md#start-the-companion) for connecting to a local model server. The steps below cover the earlier Nemotron setup.
+The managed companion defaults to llama.cpp (used on Metal for the two-lane setup). See [companion setup](companion/SETUP.md#start-the-companion) for other local servers. The steps below cover the earlier MLX setup.
 
 1. Launch the companion. For MLX on Apple silicon, start from the checkout root with `MLX_PYTHON` set to the Python executable in your MLX environment and `MLX_MODEL` set to the local model directory.
 
@@ -94,7 +94,7 @@ See [companion setup](companion/SETUP.md#start-the-companion) to use a running l
 ## What you can do
 
 - Compare how models explain the same topic, then open the full answer you want to read.
-- Save a copy in the app’s Notes and open **Rewrite** and choose **Tidy prose** or **Shorten to bullets** with a local on-device model. Ask uses your configured phone model endpoint. Rewrite requires the phone model server to be available at `http://127.0.0.1:8080/v1/chat/completions`. Review the rewrite before accepting it.
+- Save an answer to Notes, open **Rewrite**, and choose **Tidy prose** or **Shorten to bullets** using the phone’s local model. Ask uses your configured phone model endpoint. Rewrite requires the phone model server to be available at `http://127.0.0.1:8080/v1/chat/completions`. Review the rewrite before accepting it.
 - Choose Front Page, Bus, or Mixed to change how you scan the scoreboard.
 
 ## Accessibility
@@ -103,7 +103,7 @@ Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) inc
 
 ## USB debugging and privacy
 
-Approving USB debugging grants the trusted computer Android Debug Bridge access, which can include installing apps and running shell commands. GPU Link uses ADB to forward a connection over USB-C. Comparing pairing codes and choosing **Allow** is a separate step. The paired computer receives the questions sent to it and the answers it generates locally.
+Approving USB debugging grants the trusted computer Android Debug Bridge access, which can include installing apps and running shell commands. GPU Link uses ADB to forward a connection over USB-C. Comparing pairing codes and choosing **Allow** is a separate step. The paired computer receives the questions sent to it and returns its locally generated answers over USB-C.
 
 Approve debugging on a computer you trust. Android's developer options let you revoke debugging authorizations. Other apps on the phone can read questions and answers and can submit, stop or retry questions. During default first pairing, another app can approve its own computer. See the [security policy](SECURITY.md#known-limits) for recovery steps.
 
@@ -132,11 +132,11 @@ This inventory covers previously recorded GGUF files. The MLX quick start uses a
 | Phone `m1` | [NVIDIA Nemotron Mini 4B Instruct, Q4_K_M](https://huggingface.co/bartowski/Nemotron-Mini-4B-Instruct-GGUF) (community quant) | `Nemotron-Mini-4B-Instruct-Q4_K_M.gguf` | 2.70 GB (2,697,387,072 bytes) | `2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48` | NVIDIA Community Model License |
 | Earlier phone baseline | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
 
-### Demo computer model
+### Rehearsal computer model
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
-| Computer (demo) | [Gemma 4 26B-A4B QAT Q4_0 (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` | Apache-2.0 |
+| Computer (rehearsal) | [Gemma 4 26B-A4B QAT Q4_0 (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` | Apache-2.0 |
 
 ## NVIDIA primary computer model
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>Security and privacy | OPOS GPU Link</title>
-  <meta name="description" content="Understand local processing, Android USB debugging, GPU Link consent and recovery.">
+  <meta name="description" content="Understand local processing, Android USB debugging, pairing approvals and recovery.">
   <meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101110" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/security.html">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="Security and privacy | OPOS GPU Link">
-  <meta property="og:description" content="Understand local processing, Android USB debugging, GPU Link consent and recovery.">
+  <meta property="og:description" content="Understand local processing, Android USB debugging, pairing approvals and recovery.">
   <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
@@ -58,7 +58,7 @@
       <li><a href="#rewrite">Notes and Rewrite</a></li>
       <li><a href="#approvals">Two approvals</a></li>
       <li><a href="#limits">Known limits</a></li>
-      <li><a href="#recovery">Pairing recovery</a></li>
+      <li><a href="#recovery">Forget, revoke or recover</a></li>
       <li><a href="#report">Report a vulnerability</a></li>
       </ul>
     </nav>
@@ -80,10 +80,10 @@
   </svg>
   <figcaption>The app talks to the local phone service, which other apps on the phone can reach. The paired companion uses USB-C and Android Debug Bridge (ADB) to reach the phone service and passes the question to the computer model server.</figcaption>
 </figure>
-<section><h2 id="question">Where the question goes</h2><p>The phone service receives the prompt from the app. An on-device runtime handles the phone lane. For the computer lane, the companion receives the question over the USB forward, passes it to the local model server, and returns the response to the phone.</p></section>
+<section><h2 id="question">Where the question goes</h2><p>The app sends your question to the phone service. The phone model answers locally. If you pair a computer, its companion receives the question over USB-C, sends it to the computer’s model server and returns the answer to the phone.</p></section>
 <section><h2 id="rewrite">Notes and Rewrite</h2><p>The Android app stores saved notes on the phone in its own preferences.</p><p>Open Rewrite, then choose Tidy prose or Shorten to bullets. The app sends the open note’s full body, including unsaved edits, and the rewrite instructions to the model server on the phone. For long notes, it may send the body in chunks and send intermediate drafts for another pass.</p><p>Other apps may be able to reach that endpoint depending on how the model server is configured. Accepting the preview puts the replacement text in the note editor. Tap Save to keep it.</p></section>
-<section><h2 id="approvals">Two approvals</h2><p>Android’s USB debugging prompt authorizes ADB access to the phone, including actions outside GPU Link. GPU Link then asks you to compare codes and approve the pairing. The companion signs subsequent GPU Link requests. <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/phone-service/src/opos/gpu_link_proto.py">See the signing protocol source</a>.</p></section>
-<section><h2 id="limits">Known limits</h2><p>Use a phone and computer you control. Other apps on the phone can read questions and answers and can submit, stop or retry questions. During default first pairing, another app can approve its own computer. That computer can receive questions sent to the computer lane and their answers.</p></section>
+<section><h2 id="approvals">Two approvals</h2><p>Android’s USB debugging prompt authorizes ADB access to the phone, including actions outside GPU Link. GPU Link then asks you to compare codes and approve the pairing. The companion signs work requests and the phone service signs its replies. <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/phone-service/src/opos/gpu_link_proto.py">See the signing protocol source</a>.</p></section>
+<section><h2 id="limits">Known limits</h2><p>Use a phone and computer you control. Other apps on the phone can read questions and answers and can submit, stop or retry questions. During default first pairing, another app can approve its own computer. That computer can receive questions sent to its model and the answers.</p></section>
 <section><h2 id="recovery">Forget, revoke or recover</h2><dl class="facts">
 <div><dt>Forget</dt><dd>With the default controls, choose Forget in Info if the app received the paired computer’s key. If the app never received that key, follow Recover pairing below.</dd></div>
 <div><dt>Revoke USB debugging</dt><dd>Use Android’s developer options to revoke debugging authorizations if you want Android to prompt again.</dd></div>

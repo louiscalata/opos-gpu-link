@@ -17,7 +17,7 @@ Installing this MLX login agent replaces the existing GPU Link LaunchAgent. Pres
      --serial "$PHONE_B_SERIAL" --phone-name "${PHONE_B_SERIAL}=Fold 8"
    ```
 
-4. Compare the six-digit code on each phone’s pairing sheet with the code on the Mac. Tap **Allow** on the phone when the codes match, then open **Info** to verify the connection.
+4. Compare the six-digit code in each phone’s pairing prompt with the code on the Mac. Tap **Allow** when they match, then open **Info** to confirm the connection.
 
 ## Run the sequence
 

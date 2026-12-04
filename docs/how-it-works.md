@@ -22,7 +22,7 @@ Android's USB debugging approval is separate. Each phone approves its own pairin
 
 The question goes to the configured models, and each answer streams into its own row. Phone models run one at a time. If the cable disconnects, the computer row pauses after the link times out and keeps the text already shown. Phone answers can continue. The computer can continue after you reconnect if the companion and paused turn are still available.
 
-The Front Page device band shows the computer, link status, and phone. Use **Retry** on an eligible row to rerun that model's answer. In the compact ledger, **Fastest** compares timed completed answers and **Longest** compares completed answer word counts. The Front Page summary can include partial text in **Longest answer**.
+The Front Page device band shows the computer, link status, and phone. Use **Retry** on a stopped or failed row when available to rerun it. In the compact ledger, **Fastest** compares timed completed answers and **Longest** compares completed answer word counts. The Front Page summary can include partial text in **Longest answer**.
 
 ## What stays where
 

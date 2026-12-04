@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>How it works | OPOS GPU Link</title>
-  <meta name="description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notebook.">
+  <meta name="description" content="See how models answer a question, compare their rows and save an answer to Notes.">
   <meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101110" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/how-it-works.html">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="How it works | OPOS GPU Link">
-  <meta property="og:description" content="Follow a question through the phone queue, computer lane, answer scoreboard and Notebook.">
+  <meta property="og:description" content="See how models answer a question, compare their rows and save an answer to Notes.">
   <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
@@ -111,7 +111,7 @@
 <figcaption>Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.</figcaption>
 </figure>
 <div>
-    <p>Multiple phone rows require the separate OPOS host app. The sample answers are fictional.</p>
+    <p>The sample answers are fictional.</p>
     <p>The computer can continue after you reconnect if the companion and paused turn are still available. <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#unplugging-and-troubleshooting">Reconnect details</a>.</p>
   </div>
 </section>
@@ -140,7 +140,7 @@
   <h2 id="scoreboard">Read the scoreboard</h2>
   <div>
     <h3>Read a row</h3>
-    <p>The Front Page device band shows the computer, link status, and phone. Compact ledger states are Queued, Preparing model, Working, Done, Paused, Stopped, or Failed.</p>
+    <p>The Front Page device band shows the computer, link status, and phone. Each row shows its state, such as Queued, Preparing model, Working, Done, Paused, Stopped, or Failed.</p>
     <h3>Stop and retry</h3>
     <p>A stopped answer keeps the text it already received. If the app cannot confirm that every answer stopped, it asks you to try Stop again. Use Retry on a stopped or failed row when the action is available.</p>
     <h3>Compare answers</h3>
@@ -150,7 +150,7 @@
 </section>
 <section class="block">
   <h2>Choose a layout</h2>
-  <p>These simplified design mocks use fictional text and illustrative states.</p>
+  <p>These examples show fictional answers and model states.</p>
   <div class="gallery">
 <figure>
   <div class="board">
@@ -176,7 +176,7 @@
       <li class="lane"><strong>Phone model B</strong><span class="state answering"><span aria-hidden="true">◐</span> Working</span></li>
     </ul>
   </div>
-  <figcaption>Compact rows for checking model status at a glance.</figcaption>
+  <figcaption>Compact rows for checking model status.</figcaption>
 </figure>
 <figure>
   <div class="board">
