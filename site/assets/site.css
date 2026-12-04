@@ -279,6 +279,10 @@ main:focus { outline: none; }
   .scoreboard-detail { margin-block-start: var(--space-8); }
   .scoreboard-detail p { margin-block-end: var(--space-4); }
   .compatibility-intro + .guide .prose > .next { margin-block-start: 0; }
+  .use-cases > section + p:not(.next) {
+    border-block-start: 1px solid var(--divider);
+    padding-block-start: var(--space-2);
+  }
 }
 .prose > section, .explain-grid > section, details.frame, .trust, .closing { border-top: 1px solid var(--divider); padding-top: var(--space-4); }
 
@@ -680,9 +684,11 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
   }
   .compatibility-intro + .guide .prose > .next { margin-block-start: -1lh; }
   .compatibility-intro + .guide .prose p { margin-block-end: var(--space-2); }
-  .scoreboard-detail { display: contents; }
-  .scoreboard-detail h3 { margin-block-start: var(--space-3); }
+  .scoreboard-detail { display: block; break-inside: avoid; }
+  .scoreboard-detail h3 { margin-block-start: 0; }
+  .scoreboard-detail + .scoreboard-detail { margin-block-start: var(--space-2); }
   .credits { line-height: 1.45; }
+  .credits > section:last-of-type { display: inline-block; width: 100%; break-inside: avoid; }
   .credits .facts > div { padding-block: var(--space-1); }
   details::details-content { content-visibility: visible; display: block; }
   .print-setup::after { content: " (" attr(data-print-url) ")"; font: 500 .8em var(--mono); overflow-wrap: anywhere; }
@@ -748,7 +754,7 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
 @media screen {
   .trust > a, .results-scroll td a { display: inline-flex; align-items: center; }
   .trust > a { min-block-size: 44px; }
-  .results-scroll td a { min-block-size: 24px; }
+  .results-scroll td a { min-block-size: 24px; scroll-margin-inline: 4px; }
   .guide-body .source:has(> a + a) > a { display: inline-block; }
 }
 
@@ -835,6 +841,7 @@ figcaption { font-size: .875rem; line-height: 1.5; }
   .contents, .results-hint, .scroll-hint { display: none; }
   p:has(> .checksum-label) { font-size: .875em; line-height: normal; margin-block-end: var(--space-2); }
   #checksum-label ~ code.code-scroll { display: inline; font-size: 1em; }
+  pre.code-scroll[aria-label="Clone the source"] { break-inside: avoid; }
   h1, h2, h3 { break-after: avoid; break-inside: avoid; }
   p { orphans: 3; widows: 3; }
   .results-scroll { overflow: visible; }
@@ -854,4 +861,9 @@ figcaption { font-size: .875rem; line-height: 1.5; }
   .results-scroll th:nth-child(5) { width: 13%; }
   .results-scroll table a::after { content: none !important; }
   .results-scroll tr { break-inside: avoid; }
+}
+
+@media print and (min-width: 8.4in) {
+  :root[data-reader] .closing { display: block; break-inside: avoid; }
+  :root[data-reader] .closing > * + * { margin-block-start: var(--space-2); }
 }
