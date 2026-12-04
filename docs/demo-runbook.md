@@ -25,9 +25,9 @@ Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `
 
 ## Readiness check
 
-For two phones, run preflight with both phones idle. For the Flip6 alone, **Confirm:** use a Flip-only check from the venue setup if the operator has a verified procedure. Verify the signed APK of the demo build and require fresh text and **Done** on all four Flip6 rows before presenting.
+For two phones, run preflight with both phones idle. For the Flip6 alone, verify the signed APK of the demo build and require fresh text and **Done** on all four Flip6 rows before presenting.
 
-The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It reads both USB serials from the companion LaunchAgent and uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each WARN before going live. An absent phone blocks its dependent checks. OPOS GPU Link traffic uses USB-C. GitHub and the optional Mac clock comparison can use the host's existing network connection.
+The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It reads both USB serials from the companion LaunchAgent and uses the existing adb server and forwards. Run it while both phones are idle. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. Review each **WARN**. A clock or GitHub warning is expected when the Mac is offline. An absent phone blocks its dependent checks. OPOS GPU Link traffic uses USB-C. GitHub and the optional Mac clock comparison can use the host's existing network connection.
 
 With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF and each phone reports the extra computer pane ready. On the presentation phone, send one short question in Front Page and verify answer text and Done for Nemotron Nano 4B, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices, and use it only if the two-phone setup passed rehearsal on the demo build.
 
@@ -41,12 +41,15 @@ If a designated recording has passed offline playback, cue it when a live compar
 - File name: _not designated yet_
 - SHA-256: _not designated yet_
 - Build: _not designated yet_ (the recording must be made on the demo build)
+- Location on the presentation Mac: _not designated yet_
+
+The demo needs no external drive. On 4 December 2026 the model files and the deployment receipt were on the Mac's internal disk.
 
 ## Ten minutes before going live
 
 | Time | Action |
 | --- | --- |
-| T−10 | Connect Mac AC and the Flip6 USB-C data cable. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Confirm the correct display is visible on each presentation phone and the Mac lid is in its planned position. |
+| T−10 | Plug the Mac into power and keep its lid open. Connect the Flip6 by USB-C and open **Front Page** on the main screen. Do not join the room's Wi-Fi. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Before you start, put both phones on Do Not Disturb and check Mac Focus. **Confirm:** Check that the screens stay awake. Use the Flip6 main screen if only it passes. If a phone shows “Allow USB debugging?”, tap **Allow**. If it shows a USB-use sheet, dismiss it and return to **Front Page**. |
 | T−8 | Verify the installed APK against the trusted receipt for the demo build. If the receipt is missing or the digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise describe the recorded results. Follow the Readiness check above. Save the table when preflight is run. |
 | T−6 | Triage each FAIL and WARN using the table below. Check notification exceptions on the actual presentation screens. |
 | T−4 | Repeat the applicable readiness checks after any operator adjustment. On each presentation phone, send a short question in **Front Page** and require fresh text and **Done** on all four lanes. Use only the steps that passed rehearsal on the demo build. |
@@ -68,7 +71,7 @@ If a designated recording has passed offline playback, cue it when a live compar
 | Launchd, health | Check the GUI login and companion log for the running job and its model endpoint. Follow the recording condition above if the Mac lane is unavailable. | If cued: “I’ll demonstrate the phone lane and show the Mac lane from rehearsal.” |
 | Mac gpu, Mac g1 | Check each configured GGUF path and its companion-owned listener. Retry preflight when both listeners are healthy. Follow the recording condition above if the comparison is unavailable. | If cued: “I’ll show the completed comparison from rehearsal.” |
 | Model, completion | With two models, the completion warning calls for a four-row Ask on each phone. With one model, wait for it to load and rerun preflight while idle. If completion fails, follow the recording condition above. | If cued: “Here’s the completed comparison from rehearsal.” |
-| AC, sleep, lid | Confirm AC and the approved `disablesleep` setting. Keep the lid open if closed-lid operation is uncertain. | “I’ll keep the Mac open for this run.” |
+| AC, sleep, lid | Confirm AC and the approved `disablesleep` setting. Keep the lid open. | “I’ll keep the Mac open for this run.” |
 | Disk, memory, temp servers | Check free space, available memory and owners of flagged server ports. The scan covers recognizable listeners visible to the login user. Mark a verified unrelated listener with `--allow-port`. If resources stay constrained, follow the recording condition above. | If cued: “I’ll show the rehearsal recording so you can see the full run.” |
 | Wi-Fi / Bluetooth | No radio setup is needed for the USB link. Diagnose GitHub or time reachability separately if flagged. | “The phone-to-Mac link runs over USB.” |
 
@@ -78,7 +81,7 @@ Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only
 
 On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth. The build remained installed after the run.
 
-The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed.
+The unsent-Send notice was visible with the composer closed in **Dark (default)** and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed.
 
 On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.
 
@@ -99,10 +102,18 @@ Present on the Flip6 main screen. Add the Fold only if the two-phone setup passe
 **Confirm:** Use the vetted prompts listed under [Prompts to ask](demo-day-sheet.md#prompts-to-ask) in the presenter sheet. If the list is empty, skip the scripted comparison.
 
 1. Send the first vetted prompt on the Flip6 main screen. Follow the phone and Mac lanes on the scoreboard as they answer.
-2. Send the vetted comparison prompt on the Flip6 main screen. Tap the page-level **Stop** while Bolt is active. Stop applies to all active lanes. If the app asks you to try Stop again, do so. When the Bolt lane shows **Stopped** and **↻ Retry** is available, tap it.
+2. Send the vetted comparison prompt on the Flip6 main screen. If Bolt is still **Working**, tap the page-level **Stop**. Stop halts all four lanes. On a short prompt Bolt can be **Done** in under 2 seconds: then skip Stop. If the app asks you to try Stop again, do so. When the Bolt lane shows **Stopped** and **↻ Retry** is available, tap it.
 3. **Confirm:** Skip this step and leave the cable connected if cable recovery has not been rehearsed on the demo build. Start a fresh comparison if Nemotron Nano 4B has stopped or finished. While words are still appearing on that lane, unplug the phone's USB-C cable. Count to five. Check for **Paused** and point out any text still shown. Plug the cable back in and allow up to 30 seconds for new text on that lane. If it does not continue, use **Retry** when available or move on.
 4. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
-5. **Confirm:** Rehearse **Notes** on the Flip6. Open the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
+5. **Confirm:** Rehearse Notes on the Flip6. Open the **NOTES** tab, then the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
+
+If a phone row is still **Working** at 40 seconds, narrate the speed gap or tap **Stop**. Do not wait for it.
+
+## Recovery and live cautions
+
+- **A call arrives on the Fold.** **Confirm:** Press volume-down, then Back, and continue on the Flip6.
+- Do not close the Flip6 during the presentation. If it closes, open it flat and continue.
+- Do not tap the OPOS GPU Link title during the presentation: the title is a menu. If the list (Model Selection, History, Settings, Quit) appears, press Back. Never tap Quit.
 
 ## Restore the saved model configuration
 
