@@ -29,6 +29,14 @@ public final class AnswerMarkdownParserTest {
         }
         equal("before ``", AnswerMarkdownParser.parse("before ``").text);
         equal("``\nafter", AnswerMarkdownParser.parse("``\nafter").text);
+        for (String literal : new String[] {"a **", "``", "`tick", "_name_", "a \\_"}) {
+            AnswerMarkdownParser.Result note = AnswerMarkdownParser.parse(literal, false);
+            equal(literal, note.text);
+            equal(0, note.marks.size());
+        }
+        AnswerMarkdownParser.Result note = AnswerMarkdownParser.parse("**bold**", false);
+        equal("bold", note.text);
+        mark(note, "bold", AnswerMarkdownParser.BOLD);
         equal("first_name", AnswerMarkdownParser.parse("first_name").text);
         equal("a **", AnswerMarkdownParser.parse("a \\*\\*").text);
         for (String suffix : new String[] {"", "`", "` more", "` more_", "` more_ end**"}) {

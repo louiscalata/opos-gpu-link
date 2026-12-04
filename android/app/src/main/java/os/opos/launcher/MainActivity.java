@@ -2708,7 +2708,7 @@ public final class MainActivity extends Activity {
                 row.addView(title);
                 TextView preview = bodyText(notePreview(note));
                 if (latestOnly) {
-                    setMarkdownAnswer(preview, note.text);
+                    setMarkdownText(preview, note.text, false);
                     preview.setMaxLines(5);
                 } else {
                     preview.setSingleLine(true);
@@ -2885,7 +2885,7 @@ public final class MainActivity extends Activity {
     private void showNoteReadPreview() {
         TextView body = bodyText("");
         body.setPadding(dp(16), dp(8), dp(16), dp(8));
-        setMarkdownAnswer(body, notes.getText().toString());
+        setMarkdownText(body, notes.getText().toString(), false);
         body.setTextIsSelectable(true);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(body);
@@ -3041,7 +3041,7 @@ public final class MainActivity extends Activity {
         card.setBackground(panelDrawable(palette.stroke()));
         card.addView(labelText(getString(label)));
         TextView body = bodyText("");
-        setMarkdownAnswer(body, text);
+        setMarkdownText(body, text, false);
         if (result) {
             body.setId(R.id.notes_rewrite_preview);
             body.setTextIsSelectable(true);
@@ -7394,10 +7394,14 @@ public final class MainActivity extends Activity {
     }
 
     private void setMarkdownAnswer(TextView view, String raw) {
+        setMarkdownText(view, raw, true);
+    }
+
+    private void setMarkdownText(TextView view, String raw, boolean answer) {
         // Polling often returns the same partial answer. Avoid resetting spans and selection.
         if (raw.equals(view.getTag())) return;
         if (typography.readerEnabled()) readerTextStyle.apply(view);
-        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography));
+        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography, answer));
         view.setTag(raw);
     }
 

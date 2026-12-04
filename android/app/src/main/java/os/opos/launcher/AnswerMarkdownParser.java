@@ -88,6 +88,10 @@ final class AnswerMarkdownParser {
     private AnswerMarkdownParser() {}
 
     static Result parse(String raw) {
+        return parse(raw, true);
+    }
+
+    static Result parse(String raw, boolean answer) {
         String source = LeadingWhitespace.stripAnswerStart(
                 (raw == null ? "" : raw).replace("\r\n", "\n").replace('\r', '\n'));
         StringBuilder blockText = new StringBuilder(source.length());
@@ -118,7 +122,8 @@ final class AnswerMarkdownParser {
                 previousNestedOrNumbered = false;
                 continue;
             }
-            if (lineIndex == sourceLines.length - 1 && fenceLength(line, '`', 1, true) > 0) {
+            if (answer && lineIndex == sourceLines.length - 1
+                    && fenceLength(line, '`', 1, true) > 0) {
                 continue;
             }
             if (isHorizontalRule(line)) {
@@ -241,7 +246,7 @@ final class AnswerMarkdownParser {
                     if (text.length() > start) marks.add(new Mark(start, text.length(), CODE));
                 } else {
                     appendInline(joined, segmentStart, segmentEnd, text, marks, 0,
-                            i == lines.size() ? tailStart : joined.length());
+                            i == lines.size() ? tailStart : joined.length(), answer);
                 }
                 if (i < lines.size()) {
                     segmentStart = segmentEnd;
@@ -318,7 +323,7 @@ final class AnswerMarkdownParser {
     }
 
     private static void appendInline(String line, int from, int end, StringBuilder text,
-                                     List<Mark> marks, int depth, int tailStart) {
+                                     List<Mark> marks, int depth, int tailStart, boolean answer) {
         if (depth >= MAX_NESTING) {
             text.append(line, from, end);
             return;
@@ -327,7 +332,7 @@ final class AnswerMarkdownParser {
         int unclosed = 0;
         while (i < end) {
             char ch = line.charAt(i);
-            if (ch == '\\' && i + 1 < end && escapable(line.charAt(i + 1))) {
+            if (ch == '\\' && i + 1 < end && escapable(line.charAt(i + 1), answer)) {
                 text.append(line.charAt(i + 1));
                 i += 2;
                 continue;
@@ -340,7 +345,7 @@ final class AnswerMarkdownParser {
             } else if (ch == '*' && i + 1 < end && line.charAt(i + 1) == '*') {
                 kind = BOLD;
                 marker = "**";
-            } else if (ch == '*' || (ch == '_' && !adjacentMarker(line, i, from, end)
+            } else if (ch == '*' || (answer && ch == '_' && !adjacentMarker(line, i, from, end)
                     && (i == from || !Character.isLetterOrDigit(line.charAt(i - 1))))) {
                 kind = ITALIC;
                 marker = String.valueOf(ch);
@@ -351,7 +356,7 @@ final class AnswerMarkdownParser {
             }
 
             int content = i + marker.length();
-            boolean atTail = i >= tailStart;
+            boolean atTail = answer && i >= tailStart;
             if (atTail && content == end) return;
             if (kind != CODE && (content >= end
                     || Character.isWhitespace(line.charAt(content)))) {
@@ -364,7 +369,7 @@ final class AnswerMarkdownParser {
             // failed searches no longer hold after one.
             int flag = 1 << (ch == '_' ? CODE + 1 : kind);
             int close = (unclosed & flag) != 0 ? -1
-                    : findClose(line, marker, content, end, tailStart);
+                    : findClose(line, marker, content, end, tailStart, answer);
             boolean canExtend = atTail && !Character.isWhitespace(line.charAt(content))
                     && (ch != '_' || i == from || Character.isWhitespace(line.charAt(i - 1)));
             if (close < 0 && !canExtend) {
@@ -384,14 +389,15 @@ final class AnswerMarkdownParser {
                 text.append(line, content, spanEnd);
             } else {
                 appendInline(line, content, spanEnd, text, marks, depth + 1,
-                        close < 0 ? tailStart : end);
+                        close < 0 ? tailStart : end, answer);
             }
             if (text.length() > start) marks.add(new Mark(start, text.length(), kind));
             i = close < 0 ? end : close + marker.length();
         }
     }
 
-    private static int findClose(String line, String marker, int from, int end, int tailStart) {
+    private static int findClose(String line, String marker, int from, int end, int tailStart,
+                                 boolean answer) {
         boolean inCode = false;
         boolean innerItalic = false;
         boolean noBoldClose = false;
@@ -405,7 +411,7 @@ final class AnswerMarkdownParser {
                 continue;
             }
             if (inCode) continue;
-            if (marker.equals("**") && line.charAt(i) == '*') {
+            if (answer && marker.equals("**") && line.charAt(i) == '*') {
                 if (innerItalic && line.startsWith("**", i)) {
                     if (i + 2 < end && line.charAt(i + 2) == '*') return i + 1;
                     if (i >= tailStart && i + 2 == end) return -1;
@@ -418,9 +424,9 @@ final class AnswerMarkdownParser {
                     }
                 }
             }
-            if (marker.equals("*") && line.startsWith("**", i) && i + 2 < end
+            if (answer && marker.equals("*") && line.startsWith("**", i) && i + 2 < end
                     && !Character.isWhitespace(line.charAt(i + 2))) {
-                int boldEnd = noBoldClose ? -1 : findClose(line, "**", i + 2, end, end);
+                int boldEnd = noBoldClose ? -1 : findClose(line, "**", i + 2, end, end, true);
                 if (boldEnd >= 0) {
                     i = boldEnd + 1;
                     continue;
@@ -446,8 +452,8 @@ final class AnswerMarkdownParser {
                 || (i + 1 < end && line.charAt(i + 1) == marker);
     }
 
-    private static boolean escapable(char ch) {
-        return ch == '*' || ch == '_' || ch == '`' || ch == '\\';
+    private static boolean escapable(char ch, boolean answer) {
+        return ch == '*' || (answer && ch == '_') || ch == '`' || ch == '\\';
     }
 
     private static boolean isListSpace(char ch) {

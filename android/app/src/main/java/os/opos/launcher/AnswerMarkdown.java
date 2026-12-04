@@ -11,11 +11,12 @@ import android.text.style.TypefaceSpan;
 final class AnswerMarkdown {
     private AnswerMarkdown() {}
 
-    static CharSequence render(String raw, TextPaint paint, Typography typography) {
-        AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw);
+    static CharSequence render(String raw, TextPaint paint, Typography typography, boolean answer) {
+        AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer);
         SpannableStringBuilder styled = new SpannableStringBuilder(parsed.text);
-        for (int i = parsed.marks.size() - 1; i >= 0; i--) {
-            AnswerMarkdownParser.Mark mark = parsed.marks.get(i);
+        int count = parsed.marks.size();
+        for (int i = 0; i < count; i++) {
+            AnswerMarkdownParser.Mark mark = parsed.marks.get(answer ? count - 1 - i : i);
             Object span;
             switch (MarkdownFace.forMark(mark.kind)) {
                 case MarkdownFace.BOLD:
