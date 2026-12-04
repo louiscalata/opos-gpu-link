@@ -23,11 +23,19 @@ public final class AnswerMarkdownParserTest {
         }
         inline("First **Vertex*", "First Vertex", "Vertex", AnswerMarkdownParser.BOLD);
         equal("", AnswerMarkdownParser.parse("**").text);
-        for (String fence : new String[] {"`", "``", "```"}) {
+        for (String fence : new String[] {"`", "``", "```", "```py", "~", "~~", "~~~"}) {
             AnswerMarkdownParser.Result opening = AnswerMarkdownParser.parse("before\n" + fence);
-            equal("before", opening.text);
+            equal("before\n", opening.text);
             equal(0, opening.marks.size());
         }
+        for (String fence : new String[] {"`", "``", "```"}) {
+            AnswerMarkdownParser.Result closing =
+                    AnswerMarkdownParser.parse("before\n```py\nx=1\n" + fence);
+            equal("before\nx=1\n", closing.text);
+            mark(closing, "x=1\n", AnswerMarkdownParser.CODE);
+        }
+        equal("before\n`", AnswerMarkdownParser.parse("before\n`", true).text);
+        equal("before\n``", AnswerMarkdownParser.parse("before\n``", true).text);
         equal("before ", AnswerMarkdownParser.parse("before ``").text);
         equal("``\nafter", AnswerMarkdownParser.parse("``\nafter").text);
         for (String literal : new String[] {"a **", "``", "`tick", "_name_", "a \\_"}) {
@@ -270,16 +278,16 @@ public final class AnswerMarkdownParserTest {
         mark(fenced, "**literal** `raw`\nline *two*\n", AnswerMarkdownParser.CODE);
         equal(1, fenced.marks.size());
         AnswerMarkdownParser.Result tildeFence = AnswerMarkdownParser.parse(
-                "~~~ python\n# **literal**\n~~~");
+                "~~~ python\n# **literal**\n~~~", true);
         equal("# **literal**", tildeFence.text);
         mark(tildeFence, "# **literal**", AnswerMarkdownParser.CODE);
         equal(1, tildeFence.marks.size());
         AnswerMarkdownParser.Result indentedFence = AnswerMarkdownParser.parse(
-                "   ```\n**literal**\n   ```");
+                "   ```\n**literal**\n   ```", true);
         equal("**literal**", indentedFence.text);
         mark(indentedFence, "**literal**", AnswerMarkdownParser.CODE);
         AnswerMarkdownParser.Result firstFence = AnswerMarkdownParser.parse(
-                "\n   ```\n    if ready:\n   ```");
+                "\n   ```\n    if ready:\n   ```", true);
         equal("    if ready:", firstFence.text);
         mark(firstFence, "    if ready:", AnswerMarkdownParser.CODE);
         AnswerMarkdownParser.Result openFence = AnswerMarkdownParser.parse(

@@ -107,8 +107,11 @@ final class AnswerMarkdownParser {
         int tableColumns = 0;
         for (int lineIndex = 0; lineIndex < sourceLines.length; lineIndex++) {
             String line = sourceLines[lineIndex];
+            boolean provisionalLine = provisional && lineIndex == sourceLines.length - 1;
             if (fence != 0) {
-                if (fenceLength(line, fence, fenceWidth, true) > 0) {
+                if (provisionalLine && fenceLength(line, fence, 1, true) > 0) {
+                    addLine(blockText, lines, "", false, false, true, false, null, 0, 0);
+                } else if (fenceLength(line, fence, fenceWidth, true) > 0) {
                     fence = 0;
                     fenceWidth = 0;
                 } else {
@@ -124,10 +127,13 @@ final class AnswerMarkdownParser {
                 fenceWidth = openingWidth;
                 tableColumns = 0;
                 previousNestedOrNumbered = false;
+                if (provisionalLine) {
+                    addLine(blockText, lines, "", false, false, false, false, null, 0, 0);
+                }
                 continue;
             }
-            if (provisional && lineIndex == sourceLines.length - 1
-                    && fenceLength(line, '`', 1, true) > 0) {
+            if (provisionalLine && fenceLength(line, (char) 0, 1, true) > 0) {
+                addLine(blockText, lines, "", false, false, false, false, null, 0, 0);
                 continue;
             }
             if (isHorizontalRule(line)) {
