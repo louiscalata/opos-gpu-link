@@ -2097,8 +2097,12 @@ public final class MainActivity extends Activity {
                 foldStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 header.addView(foldStatus, 1);
             }
-            setIfChanged(foldStatus, temperature.isEmpty() ? status.getText().toString()
-                    : getString(R.string.fold_status_temperature, status.getText(), temperature));
+            String state = status.getText().toString().trim();
+            String heat = temperature.isEmpty() ? "" : getString(R.string.phone_temperature, temperature);
+            setIfChanged(foldStatus, state.isEmpty() ? heat : heat.isEmpty() ? state
+                    : getString(R.string.fold_status_temperature, state, heat));
+            foldStatus.setContentDescription(state.isEmpty() || heat.isEmpty() ? null
+                    : getString(R.string.fold_status_temperature_spoken, state, heat));
             applyTone(foldStatus);
             return;
         }
