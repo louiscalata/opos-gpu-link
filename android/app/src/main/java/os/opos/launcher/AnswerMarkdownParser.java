@@ -341,6 +341,7 @@ final class AnswerMarkdownParser {
         int i = from;
         int unclosed = 0;
         int lastBoldClose = answer ? lastPossibleBoldClose(line, from, end) : -1;
+        boolean[] noBoldClose = {false};
         int trailingRun = end;
         if (end > tailStart) {
             char last = line.charAt(end - 1);
@@ -389,13 +390,18 @@ final class AnswerMarkdownParser {
             // failed searches no longer hold after one.
             int flag = 1 << (ch == '_' ? CODE + 1 : kind);
             int close = (unclosed & flag) != 0 ? -1
-                    : findClose(line, marker, content, end, tailStart, answer, lastBoldClose);
+                    : findClose(line, marker, content, end, tailStart, answer, lastBoldClose, noBoldClose);
             boolean canExtend = atTail && content < end && (kind == CODE
                     || (!Character.isWhitespace(line.charAt(content))
                     && !Character.isSpaceChar(line.charAt(content))
                     && (i == from || opensEmphasisAfter(line.codePointBefore(i)))));
             if (close < 0 && !canExtend) {
-                unclosed = kind == CODE ? 0 : unclosed | flag;
+                if (kind == CODE) {
+                    unclosed = 0;
+                    noBoldClose[0] = false;
+                } else {
+                    unclosed |= flag;
+                }
                 text.append(marker);
                 i += marker.length();
                 continue;
@@ -427,10 +433,9 @@ final class AnswerMarkdownParser {
     }
 
     private static int findClose(String line, String marker, int from, int end, int tailStart,
-                                 boolean answer, int lastBoldClose) {
+                                 boolean answer, int lastBoldClose, boolean[] noBoldClose) {
         boolean inCode = false;
         boolean innerItalic = false;
-        boolean noBoldClose = false;
         for (int i = from; i + marker.length() <= end; i++) {
             if (line.charAt(i) == '\\' && i + 1 < end) {
                 i++;
@@ -456,13 +461,13 @@ final class AnswerMarkdownParser {
             }
             if (answer && marker.equals("*") && line.startsWith("**", i) && i + 2 < end
                     && !Character.isWhitespace(line.charAt(i + 2))) {
-                int boldEnd = noBoldClose || i + 2 > lastBoldClose ? -1
-                        : findClose(line, "**", i + 2, end, end, true, lastBoldClose);
+                int boldEnd = noBoldClose[0] || i + 2 > lastBoldClose ? -1
+                        : findClose(line, "**", i + 2, end, end, true, lastBoldClose, noBoldClose);
                 if (boldEnd >= 0) {
                     i = boldEnd + 1;
                     continue;
                 }
-                noBoldClose = true;
+                noBoldClose[0] = true;
                 if (i >= tailStart && line.charAt(end - 1) == '*') return -1;
             }
             if (!line.startsWith(marker, i)) continue;

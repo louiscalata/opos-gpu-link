@@ -96,6 +96,18 @@ public final class AnswerMarkdownParserTest {
         equal("a **b ".repeat(repetitions), repeated.text);
         equal(repetitions, repeated.marks.size());
 
+        String fragments = "*a **b* ".repeat(40_000);
+        for (boolean provisional : new boolean[] {false, true}) {
+            long start = System.nanoTime();
+            AnswerMarkdownParser.Result hiddenClose = AnswerMarkdownParser.parse(
+                    fragments + "`x**`.", true, provisional);
+            equal("a **b ".repeat(40_000) + "x**.", hiddenClose.text);
+            equal(40_001, hiddenClose.marks.size());
+            if (System.nanoTime() - start > java.util.concurrent.TimeUnit.SECONDS.toNanos(5)) {
+                throw new AssertionError("Repeated italic spans rescanned the remaining answer");
+            }
+        }
+
         AnswerMarkdownParser.Result blocks = AnswerMarkdownParser.parse(
                 "# Stages\n\n- **first** item that wraps\n12. next item\n<b>raw</b> [link](x)");
         equal("Stages\n\n• first item that wraps\n12. next item\n<b>raw</b> [link](x)",
