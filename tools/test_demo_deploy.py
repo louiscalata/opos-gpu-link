@@ -11,9 +11,30 @@ SCRIPT = Path(__file__).with_name("demo-deploy.sh")
 
 
 class DemoDeployDryRunTests(unittest.TestCase):
+    def test_requires_ref_and_ssh_host_before_running_commands(self):
+        with tempfile.TemporaryDirectory() as directory:
+            trace = Path(directory) / "trace"
+            for command in ("git", "ssh"):
+                stub = Path(directory) / command
+                stub.write_text('#!/bin/sh\nprintf "%s\\n" "$0" >> "$TRACE"\nexit 1\n')
+                stub.chmod(0o755)
+            env = {**os.environ, "PATH": f"{directory}:{os.environ['PATH']}", "TRACE": str(trace)}
+            for options in ([], ["--dry-run"]):
+                for positional in ([], ["main"]):
+                    with self.subTest(options=options, positional=positional):
+                        result = subprocess.run(
+                            ["bash", str(SCRIPT), *options, *positional],
+                            env=env, capture_output=True, text=True, timeout=10,
+                        )
+                        self.assertEqual(result.returncode, 2)
+                        self.assertIn("Usage: tools/demo-deploy.sh", result.stderr)
+                        self.assertIn("REF SSH_HOST [ADB_SERIAL [ADB_PATH [MODEL_PATH]]]", result.stderr)
+                        self.assertEqual(result.stdout, "")
+                        self.assertFalse(trace.exists())
+
     def test_dry_run_orders_steps_and_never_erases_app_data(self):
         result = subprocess.run(
-            ["bash", str(SCRIPT), "--dry-run", "main", "m5-tb", "SERIAL", "/sdk/adb", "/models/bolt.gguf"],
+            ["bash", str(SCRIPT), "--dry-run", "main", "demo-mac", "SERIAL", "/sdk/adb", "/models/bolt.gguf"],
             check=True,
             capture_output=True,
             text=True,
@@ -36,7 +57,7 @@ class DemoDeployDryRunTests(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertNotRegex(output, r"(?i)\buninstall\b|\bclear\s+data\b")
         self.assertIn("DRY RUN", output)
-        self.assertIn("git archive --format=tar main | ssh m5-tb", output)
+        self.assertIn("git archive --format=tar main | ssh demo-mac", output)
         self.assertIn('mkdir -p \\"$tree\\" && tar -xf - -C \\"$tree\\"', output)
         self.assertIn("--python \"$python\" --port \"$port\" --serial \"$agent_serial\" --adb \"$agent_adb\" --model-path \"$agent_model\" --log-dir \"$agent_log_dir\" install", output)
 
@@ -179,7 +200,7 @@ class DemoDeployHostScriptTests(unittest.TestCase):
         })
         return subprocess.run(
             ["bash", str(SCRIPT), "--java-home", str(self.jdk), "--android-sdk", str(self.sdk),
-             "--python", str(self.bin / "python3"), *options, "main", "m5-tb", "SERIAL-NEW",
+             "--python", str(self.bin / "python3"), *options, "main", "demo-mac", "SERIAL-NEW",
              str(self.bin / "adb"), model],
             env=env, capture_output=True, text=True, timeout=30,
         )
@@ -189,7 +210,7 @@ class DemoDeployHostScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         trace = self.trace.read_text()
         self.assertEqual(trace.count("ssh <-F>"), 2)
-        self.assertIn("<-F> <" + str(self.base / "fleet ssh config") + "> <m5-tb>", trace)
+        self.assertIn("<-F> <" + str(self.base / "fleet ssh config") + "> <demo-mac>", trace)
         self.assertIn("<SERIAL-NEW>", trace)
         self.assertIn("<" + str(self.bin / "adb") + ">", trace)
         self.assertIn("</models/bolt model.gguf>", trace)
