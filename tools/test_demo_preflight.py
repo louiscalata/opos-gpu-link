@@ -20,6 +20,7 @@ from demo_preflight import (
     listeners,
     mac_checks,
     main,
+    mirror_tool,
     ntp_bounds,
     package_update_time,
     path_check,
@@ -279,6 +280,21 @@ class MacPreflightTests(unittest.TestCase):
 
 
 class DayPreflightTests(unittest.TestCase):
+    def test_mirror_tool_warns_if_missing_and_reports_matching_adb(self):
+        with (
+            patch.dict(os.environ, {"ADB": ""}),
+            patch("demo_preflight.os.access", return_value=False),
+            patch("demo_preflight.shutil.which", side_effect=lambda name: name if name.startswith("/") else None),
+            patch("demo_preflight.read", return_value="scrcpy 5.0.1"),
+        ):
+            self.assertEqual(mirror_tool("/bin/adb"), ("WARN", "scrcpy not found"))
+            with patch("demo_preflight.shutil.which",
+                       side_effect=lambda name: "/bin/scrcpy" if name == "scrcpy" else name):
+                self.assertEqual(mirror_tool("/bin/adb"), ("PASS", "scrcpy 5.0.1, uses the running server's adb"))
+                with patch.dict(os.environ, {"ADB": "/other/adb"}):
+                    self.assertEqual(mirror_tool("/bin/adb"),
+                                     ("WARN", "scrcpy 5.0.1, ADB selects a different executable"))
+
     def test_phone_settings_use_recorded_output(self):
         settings = {
             ("settings", "get", "global", "airplane_mode_on"): "1\n",
@@ -382,11 +398,14 @@ class DayPreflightTests(unittest.TestCase):
             ("/usr/sbin/lsof", "-a", "-p", "42", "-d", "txt", "-Fn"): "n/usr/bin/adb\n",
             ("/usr/bin/adb", "-H", "127.0.0.1", "-P", "5037", "devices", "-l"):
                 f"{first} device usb:1-1\n",
+            ("/usr/bin/scrcpy", "--version"): "scrcpy 5.0.1\n",
         }
         with (
             patch("demo_preflight.sys.platform", "darwin"),
             patch("demo_preflight.agent_configuration", return_value=(agent, "/receipts")),
-            patch("demo_preflight.shutil.which", return_value="/usr/bin/adb"),
+            patch.dict(os.environ, {"ADB": ""}),
+            patch("demo_preflight.shutil.which",
+                  side_effect=lambda name: "/usr/bin/scrcpy" if name == "scrcpy" else "/usr/bin/adb"),
             patch("demo_preflight.read", side_effect=lambda *args: reads.get(args)),
             patch("demo_preflight.portable_paths") as paths,
             patch("demo_preflight.mac_checks") as mac,
@@ -400,6 +419,7 @@ class DayPreflightTests(unittest.TestCase):
         paths.assert_called_once()
         self.assertEqual(mac.call_args.args[-2:], ("/models/primary.gguf", "/models/extra.gguf"))
         ask.assert_not_called()
+        self.assertRegex(out.getvalue(), r"(?m)^Mirror tool +PASS +scrcpy 5\.0\.1")
         self.assertIn("READY — ONE PHONE (0 WARN)", out.getvalue())
         self.assertIn("offline is expected on the day", out.getvalue())
         self.assertNotIn(first, out.getvalue())
