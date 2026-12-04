@@ -486,7 +486,7 @@
     }
   },
   "earlier_soak": {
-    "value": "The 30-minute Flip6 main soak on build 67d8855 passed 14/15 raw asks (93.3%), below the 95% planning gate.",
+    "value": "The 3 December 2026 30-minute Flip6 main soak on build 67d8855 passed 14/15 raw asks (93.3%), below the 95% planning gate.",
     "source": "FINAL5-result.md:44; FINAL5-result.md:31; FINAL4-result.md:39",
     "checks": {
       "site/changelog.html": "{value} {send_recovery}",
@@ -502,13 +502,13 @@
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "FINALPASS-release-body.md": "{value}",
-      "site/faq.html": "{value}",
+      "site/faq.html": "With airplane mode on, 3/3 asks reached Done on all four rows \\(two phone models and two computer models\\) over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off and the test connection recovered, one more ask reached Done on all four rows.",
       "site/changelog.html": "{value}",
       "site/compatibility.html": "<strong>Airplane mode\\.</strong> {value}</td>[^\\n]*<code>{build}</code>[^\\n]*<td>4 Dec 2026</td>"
     }
   },
   "flip_talkback_controls": {
-    "value": "With TalkBack on, all nine checked controls had labels and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack.",
+    "value": "On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack.",
     "source": "FLIPVERIFY-result.md:28–45",
     "checks": {
       "README.md": "{value}",
@@ -522,7 +522,7 @@
     }
   },
   "flip_heat": {
-    "value": "On USB power, 10/10 asks reached Done on all four rows. The battery stayed at 100% on USB power and its temperature peaked at 34.4 °C. There was no sampled thermal throttling. Power draw was not measured.",
+    "value": "On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured.",
     "source": "FLIPVERIFY-result.md:47–69",
     "checks": {
       "README.md": "{value}",
