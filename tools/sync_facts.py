@@ -148,16 +148,22 @@ def check(root, facts, release, studio, *, forbidden=None):
             if not paths:
                 errors.append(f"{target}: missing surface for {key}")
             for path in paths:
+                name = path.name if target == RELEASE else path.relative_to(root)
                 if path not in texts:
                     texts[path] = path.read_text(encoding="utf-8") if path.is_file() else ""
+                    if path.suffix != ".html" and '<span class="keep-together">' in texts[path]:
+                        errors.append(f"{name}: keep-together wrappers require HTML")
+                    if path.suffix == ".html" and '<span class="keep-together"></span>' in texts[path]:
+                        errors.append(f"{name}: empty keep-together wrapper")
                 fields = {**values, "value": values[key]}
                 pattern = render(rule, {name: re.escape(value) for name, value in fields.items()})
                 surface = texts[path]
                 if target == STUDIO.as_posix():
                     surface = surface.partition("\n---\n")[0]
-                surface = re.sub(r'<span class="keep-together">([^<]*)</span>', r"\1", surface)
+                if path.suffix == ".html":
+                    surface = re.sub(r'<span class="keep-together">([^<]+)</span>', r"\1", surface)
                 if not re.search(pattern, surface):
-                    errors.append(f"{path.name if target == RELEASE else path.relative_to(root)}: "
+                    errors.append(f"{name}: "
                                   f"{key} expected {render(rule, fields)!r} ({fact['source']})")
 
     if texts.get(root / STUDIO) != studio:

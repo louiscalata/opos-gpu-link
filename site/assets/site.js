@@ -201,6 +201,10 @@ function setupScrollRegions() {
   }
   update();
   document.fonts.ready.then(update);
+  document.fonts.addEventListener("loadingdone", update);
+  new MutationObserver(update).observe(root, {
+    attributeFilter: ["data-reader", "data-reader-size"],
+  });
 }
 
 function setupMenu() {

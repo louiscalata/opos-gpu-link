@@ -85,6 +85,30 @@ class SyncFactsTests(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             self.assertIn("index.html: model expected 'Model v1.2'", errors[0])
 
+    def test_check_rejects_keep_together_wrappers_outside_html_and_empty_in_html(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            studio = root / STUDIO
+            studio.parent.mkdir(parents=True)
+            studio.write_text("Model v1.2", encoding="utf-8")
+            for target, body, expected in (
+                ("README.md", '<span class="keep-together">Model v1.2</span>',
+                 "keep-together wrappers require HTML"),
+                ("index.html", 'Model <span class="keep-together"></span>v1.2',
+                 "empty keep-together wrapper"),
+            ):
+                with self.subTest(target=target):
+                    (root / target).write_text(body, encoding="utf-8")
+                    facts = {"model": {
+                        "value": "Model v1.2",
+                        "source": "example.md:1",
+                        "checks": {STUDIO.as_posix(): "{value}", target: "{value}"},
+                    }}
+                    errors, _ = check(root, facts, root / "release.md", "Model v1.2")
+                    self.assertIn(f"{target}: {expected}", errors)
+                    if target == "index.html":
+                        self.assertIn("index.html: model expected 'Model v1.2' (example.md:1)", errors)
+
     def test_forbidden_copy_rejects_a_conflicting_cover_result(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
