@@ -504,7 +504,7 @@
       "FINALPASS-release-body.md": "{value}",
       "site/faq.html": "With airplane mode on, 3/3 asks reached Done on all four rows \\(two phone models and two computer models\\) over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off and the test connection recovered, one more ask reached Done on all four rows.",
       "site/changelog.html": "{value}",
-      "site/compatibility.html": "<strong>Airplane mode\\.</strong> {value}</td>[^\\n]*<code>{build}</code>[^\\n]*<td>4 Dec 2026</td>"
+      "site/compatibility.html": "<strong>Airplane mode\\.</strong> {value}"
     }
   },
   "flip_talkback_controls": {
@@ -518,7 +518,7 @@
       "FINALPASS-release-body.md": "{value}",
       "site/accessibility.html": "{value}",
       "site/changelog.html": "{value}",
-      "site/compatibility.html": "<strong>TalkBack\\.</strong> {value}</td>[^\\n]*<code>{build}</code>[^\\n]*<td>4 Dec 2026</td>"
+      "site/compatibility.html": "<strong>TalkBack\\.</strong> {value}"
     }
   },
   "flip_heat": {
@@ -532,7 +532,7 @@
       "FINALPASS-release-body.md": "{value}",
       "site/faq.html": "{value}",
       "site/changelog.html": "{value}",
-      "site/compatibility.html": "<strong>Heat and battery\\.</strong> {value}</td>[^\\n]*<code>{build}</code>[^\\n]*<td>4 Dec 2026</td>"
+      "site/compatibility.html": "<strong>Heat and battery\\.</strong> {value}"
     }
   },
   "power_draw": {

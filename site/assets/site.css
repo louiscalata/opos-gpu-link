@@ -597,6 +597,9 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
 
 .results-scroll { overflow-x: auto; margin-block: var(--space-4); border: 1px solid var(--edge); }
 .results-scroll table { min-width: max(100%, 38rem); border-collapse: collapse; font-variant-numeric: tabular-nums slashed-zero; }
+.results-scroll tbody th[scope="row"],
+.results-scroll tbody td:nth-child(4),
+.results-scroll tbody td:nth-child(5) { white-space: nowrap; }
 .results-scroll :is(th, td) { padding: var(--space-2); border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; }
 .masthead .mast-menu { display: none; }
 @media screen and (width < 1024px) {
