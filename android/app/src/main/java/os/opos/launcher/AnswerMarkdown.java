@@ -1,7 +1,7 @@
 package os.opos.launcher;
 
 import android.graphics.Typeface;
-import android.text.SpannableString;
+import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.style.LeadingMarginSpan;
@@ -14,7 +14,7 @@ final class AnswerMarkdown {
     static CharSequence render(String raw, TextPaint paint, Typography typography,
                                boolean answer, boolean provisional) {
         AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer, provisional);
-        SpannableString styled = new SpannableString(parsed.text);
+        SpannableStringBuilder styled = new SpannableStringBuilder(parsed.text);
         Typeface bold = typography.face(TypeConfig.emphasisFace(TypeConfig.body().face));
         Typeface italic = typography.face(TypeConfig.italicFace(TypeConfig.body().face));
         for (int i = parsed.marks.size() - 1; i >= 0; i--) {
