@@ -1,5 +1,16 @@
 'use strict';
 
+// Check rendered text overlap, horizontal scroll and overflow, SVG label margins,
+// images, fonts, assets, script errors, theme, and Reader mode. Emulated print
+// checks overlap and overflow. Navigation and load-state waits fail after 90 seconds.
+//
+// Not covered:
+// - Vertical text clipping inside fixed-height boxes.
+// - Labels wholly detached from their box but still inside the SVG.
+// - Physical PDF pagination (print uses emulated media).
+// - Widths and themes outside the test matrix.
+// - The optional --large-text matrix in CI.
+
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const os = require('node:os');
@@ -10,6 +21,7 @@ const { chromium } = require('playwright-core');
 
 const prefix = '/opos-gpu-link/';
 const widths = [320, 375, 768, 1024, 1440];
+const loadTimeout = 90_000;
 const mimeTypes = {
   '.avif': 'image/avif',
   '.css': 'text/css',
@@ -28,7 +40,7 @@ const mimeTypes = {
 
 async function serveSite(directory, slowAssets) {
   const root = await fs.realpath(directory);
-  const visits = new Set();
+  const visits = new Map();
   const server = http.createServer(async (request, response) => {
     try {
       const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -36,8 +48,9 @@ async function serveSite(directory, slowAssets) {
         const relative = pathname.slice(prefix.length);
         if (slowAssets && relative === 'first-load.txt') {
           const key = request.url;
-          response.end(visits.has(key) ? 'repeat' : 'first');
-          visits.add(key);
+          const count = visits.get(key) ?? 0;
+          response.end(count < (key.includes('?first-twice-') ? 2 : 1) ? 'first' : 'repeat');
+          visits.set(key, count + 1);
           return;
         }
         const file = await fs.realpath(path.resolve(root, relative || 'index.html'));
@@ -127,12 +140,47 @@ function measureLayout(print) {
 
   const textSelector = 'p, li, h1, h2, h3, h4, h5, h6, figcaption, pre, dt, dd, summary, th, td, button, ' +
     'header a, footer a, main a.action, .device-labels span, .lane > span, svg text';
-  const textBlocks = [...document.querySelectorAll(textSelector)].flatMap((element, id) => {
+  const identities = new Map();
+  const occurrences = new Map();
+  const elements = [...document.body.querySelectorAll('*')];
+  for (const element of elements) {
+    const ownText = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent).join('').trim().replace(/\s+/g, ' ');
+    const description = JSON.stringify([element.closest('[id]')?.id, element.localName, [...element.classList],
+      ownText]);
+    const occurrence = occurrences.get(description) ?? 0;
+    occurrences.set(description, occurrence + 1);
+    identities.set(element, JSON.stringify([description, occurrence]));
+  }
+  const textBlocks = [...document.body.querySelectorAll(textSelector)].flatMap((element) => {
     const raw = element.getBoundingClientRect();
     if (!shorten(element.textContent) || !visible(element, raw)) return [];
     const box = clippedRect(element, raw);
-    return box ? [{ element, box, id }] : [];
+    return box ? [{ element, box, id: identities.get(element) }] : [];
   });
+
+  const textRects = new Map();
+  function paintedText({ element, box }) {
+    if (element instanceof SVGElement) return [box];
+    if (!textRects.has(element)) {
+      const rects = [];
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim()) continue;
+        const parent = node.parentElement;
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) {
+          if (visible(parent, line)) {
+            const clipped = clippedRect(parent, line);
+            if (clipped) rects.push(clipped);
+          }
+        }
+      }
+      textRects.set(element, rects);
+    }
+    return textRects.get(element);
+  }
 
   for (const [index, a] of textBlocks.entries()) {
     for (let j = index + 1; j < textBlocks.length; j++) {
@@ -141,16 +189,17 @@ function measureLayout(print) {
       const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
       const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
       if (x <= 3 || y <= 3) continue;
+      if (!paintedText(a).some((first) => paintedText(b).some((second) =>
+        Math.min(first.right, second.right) - Math.max(first.left, second.left) > 3 &&
+        Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top) > 3))) continue;
       report('overlap', `${describe(a.element)} and ${describe(b.element)} intersect ${px(x)} x ${px(y)} px`,
         { left: Math.min(a.box.left, b.box.left), top: Math.min(a.box.top, b.box.top),
           right: Math.max(a.box.right, b.box.right), bottom: Math.max(a.box.bottom, b.box.bottom) },
-        JSON.stringify([a.id, describe(a.element), b.id, describe(b.element)]));
+        JSON.stringify([a.id, b.id].sort()));
     }
   }
 
   const root = document.documentElement;
-  const elements = [...document.body.querySelectorAll('*')];
-  const elementIds = new Map(elements.map((element, index) => [element, index]));
   for (const element of elements) {
     if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
     const { clientWidth, scrollWidth } = element;
@@ -158,8 +207,10 @@ function measureLayout(print) {
     const style = getComputedStyle(element);
     if (style.display === 'inline' || style.overflowX !== 'visible') continue;
     const box = element.getBoundingClientRect();
+    if (!clippedRect(element, box)) continue;
     const paintedBox = style.backgroundColor !== 'rgba(0, 0, 0, 0)' || style.backgroundImage !== 'none' ||
-      parseFloat(style.borderLeftWidth) > 0 || parseFloat(style.borderRightWidth) > 0;
+      parseFloat(style.borderLeftWidth) > 0 || parseFloat(style.borderRightWidth) > 0 ||
+      style.boxShadow !== 'none' || (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0);
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -167,13 +218,16 @@ function measureLayout(print) {
       range.selectNodeContents(node);
       const overflowing = [...range.getClientRects()].find((line) => {
         if (line.width <= 0 || line.right <= box.right + 2) return false;
+        if (!clippedRect(node.parentElement, {
+          left: box.left, top: line.top, right: box.right, bottom: line.bottom,
+        })) return false;
         const clipped = clippedRect(node.parentElement, line);
         return !clipped || clipped.right < line.right - 2 || paintedBox;
       });
       if (overflowing) {
         report('overflow', `${describe(element)} scrollWidth=${scrollWidth} clientWidth=${clientWidth}`,
           { left: box.left, top: overflowing.top, right: overflowing.right, bottom: overflowing.bottom },
-          `box:${elementIds.get(element)}:${describe(element)}`);
+          `box:${identities.get(element)}`);
         break;
       }
     }
@@ -182,7 +236,7 @@ function measureLayout(print) {
   for (const { element, box, id } of textBlocks) {
     if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
         (box.left < -0.5 || box.right > root.clientWidth + 0.5)) {
-      report('overflow', `${describe(element)} left=${px(box.left)} right=${px(box.right)} viewport=${root.clientWidth}`, box, `viewport:${id}:${describe(element)}`);
+      report('overflow', `${describe(element)} left=${px(box.left)} right=${px(box.right)} viewport=${root.clientWidth}`, box, `viewport:${id}`);
     }
   }
   if (print) return findings;
@@ -214,8 +268,10 @@ function measureLayout(print) {
       if (!visible(label, box) || !label.getNumberOfChars()) continue;
       const x = (box.left + box.right) / 2;
       const y = (box.top + box.bottom) / 2;
+      const start = label.getStartPositionOfChar(0).matrixTransform(label.getScreenCTM());
       const rect = rects.find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) ??
-        rects.find((r) => box.right > r.left && box.left < r.right && box.bottom > r.top && box.top < r.bottom);
+        rects.find((r) => start.x >= r.left && start.x <= r.right && start.y >= r.top && start.y <= r.bottom) ??
+        rects.find((r) => box.right > r.left && box.left < r.right && y >= r.top && y <= r.bottom);
       for (const [edge, bounds, minimumX, minimumY] of [
         ['SVG', svgBox, -0.1, -0.1], ['box', rect, 4, 2],
       ]) {
@@ -225,7 +281,7 @@ function measureLayout(print) {
         const top = (box.top - bounds.top) / scaleY;
         const bottom = (bounds.bottom - box.bottom) / scaleY;
         if (left < minimumX || right < minimumX || top < minimumY || bottom < minimumY) {
-          report('diagram labels', `${describe(label)} ${edge} margins left=${px(left)} right=${px(right)} top=${px(top)} bottom=${px(bottom)} SVG units`, svgBox, `${elementIds.get(label)}:${edge}:${describe(label)}`);
+          report('diagram labels', `${describe(label)} ${edge} margins left=${px(left)} right=${px(right)} top=${px(top)} bottom=${px(bottom)} SVG units`, svgBox, `${identities.get(label)}:${edge}`);
         }
       }
     }
@@ -291,7 +347,7 @@ async function settleImages(page) {
   });
 }
 
-async function captureFindings(page, findings, directory, state) {
+async function captureFindings(page, findings, directory, state, offset = 0) {
   if (!directory || !findings.length) return;
   const size = await page.evaluate(() => ({
     width: Math.max(1, document.documentElement.scrollWidth),
@@ -302,10 +358,14 @@ async function captureFindings(page, findings, directory, state) {
     const bottom = Math.min(size.height, Math.max(top + 24, Math.ceil((crop?.bottom ?? 180) + 24)));
     const left = Math.min(Math.max(0, size.width - 24), Math.max(0, Math.floor((crop?.left ?? 0) - 24)));
     const right = Math.min(size.width, Math.max(left + 24, Math.ceil((crop?.right ?? size.width) + 24)));
-    await page.screenshot({ path: path.join(directory, `${state}-${index + 1}.png`),
+    await page.screenshot({ path: path.join(directory, `${state}-${offset + index + 1}.png`),
       fullPage: true, clip: { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) },
     });
   }
+}
+
+function popupLoad(popup) {
+  return popup.waitForLoadState('load', { timeout: loadTimeout }).catch((error) => popup.isClosed() ? null : error);
 }
 
 async function measureState(browser, origin, { name, width, colorScheme, mode }, onMeasured, ignoreFontRetry) {
@@ -350,11 +410,7 @@ async function measureState(browser, origin, { name, width, colorScheme, mode },
 
     const page = await context.newPage();
     const popups = [];
-    context.on('page', (popup) => {
-      popups.push(popup.waitForLoadState('load').catch((error) => {
-        if (!popup.isClosed()) throw error;
-      }));
-    });
+    context.on('page', (popup) => popups.push(popupLoad(popup)));
     if (print) await page.emulateMedia({ media: 'print' });
     const consoleErrors = [];
     const failed = new Set();
@@ -382,7 +438,7 @@ async function measureState(browser, origin, { name, width, colorScheme, mode },
       }
     });
 
-    await page.goto(origin + prefix + encodeURIComponent(name), { waitUntil: 'load' });
+    await page.goto(origin + prefix + encodeURIComponent(name), { waitUntil: 'load', timeout: loadTimeout });
     if (print) await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
     await page.addStyleTag({ content: '*, *::before, *::after {animation:none !important; transition:none !important}' });
     if (mode === 'large-text') {
@@ -393,8 +449,11 @@ async function measureState(browser, origin, { name, width, colorScheme, mode },
     }
     const localOnly = await enableFontSwap(page);
     await settleImages(page);
-    await page.waitForLoadState('networkidle');
-    for (const popup of popups) await popup;
+    await page.waitForLoadState('networkidle', { timeout: loadTimeout });
+    for (const popup of popups) {
+      const error = await popup;
+      if (error) throw error;
+    }
     const fontErrors = await page.evaluate(async (localOnly) => {
       document.documentElement.getBoundingClientRect();
       await document.fonts.ready;
@@ -433,14 +492,31 @@ async function measureState(browser, origin, { name, width, colorScheme, mode },
         }
         for (const picture of document.querySelectorAll('picture')) {
           const sources = [...picture.querySelectorAll(':scope > source')];
-          const light = sources.find((source) => source.hasAttribute('data-light-capture') ||
+          const light = sources.filter((source) => source.hasAttribute('data-light-capture') ||
             /prefers-color-scheme\s*:\s*light\b/.test(source.media));
           const img = picture.querySelector('img');
-          if (!light || !img || !img.checkVisibility()) continue;
-          const selected = colorScheme === 'light' ? light : sources.find((source) =>
-            source !== light && (!source.media || matchMedia(source.media).matches));
-          const candidates = candidateUrls(selected?.srcset || img.srcset);
-          if (!candidates.length && img.getAttribute('src')) candidates.push(img.getAttribute('src'));
+          if (!light.length || !img || !img.checkVisibility()) continue;
+          const expected = colorScheme === 'light' ? light : sources.filter((source) => !light.includes(source));
+          const matching = expected.filter((source) => !source.media || matchMedia(source.media).matches);
+          const candidates = [];
+          let hasUntypedSource = false;
+          for (const source of matching) {
+            const urls = candidateUrls(source.srcset);
+            if (!urls.length) continue;
+            candidates.push(...urls);
+            if (!source.type) {
+              hasUntypedSource = true;
+              break;
+            }
+          }
+          if (!hasUntypedSource) {
+            if (colorScheme === 'light' && !matching.length) {
+              candidates.push(...light.flatMap((source) => candidateUrls(source.srcset)));
+            } else {
+              candidates.push(...candidateUrls(img.srcset));
+              if (img.getAttribute('src')) candidates.push(img.getAttribute('src'));
+            }
+          }
           if (candidates.length && !candidates.some((candidate) =>
             img.currentSrc === new URL(candidate, document.baseURI).href)) {
             result.push(['color scheme', `expected capture ${candidates.join(', ')}, selected ${img.currentSrc || '(empty)'}`]);
@@ -453,12 +529,13 @@ async function measureState(browser, origin, { name, width, colorScheme, mode },
     if (!fontErrors.length) {
       for (const finding of await page.evaluate(measureLayout, print)) {
         if (finding.check === 'broken images' && badImageResponses.has(finding.url)) continue;
-        findings.push({ ...finding, detail: sanitize(finding.detail) });
+        findings.push({ ...finding, layout: true, detail: sanitize(finding.detail) });
       }
     }
     findings.sort((a, b) => a.check.localeCompare(b.check) || a.detail.localeCompare(b.detail));
-    if (onMeasured) await onMeasured(page, findings);
-    return findings;
+    const measurement = { findings, measuredLayout: !fontErrors.length };
+    if (onMeasured) await onMeasured(page, measurement);
+    return measurement;
   } finally {
     await context.close();
   }
@@ -468,29 +545,47 @@ async function checkState(browser, origin, state, evidence) {
   const run = async (onMeasured) =>
     await measureState(browser, origin, state, onMeasured) ??
     await measureState(browser, origin, state, onMeasured, true);
-  const initial = await run();
-  if (!initial.length) return { ...state, findings: [], warnings: [] };
-
   const key = (finding) => JSON.stringify([finding.check, finding.key ?? finding.detail]);
-  const pending = new Map();
-  for (const finding of initial) {
-    const id = key(finding);
-    if (!pending.has(id)) pending.set(id, []);
-    pending.get(id).push(finding);
-  }
-  const findings = [];
-  await run(async (page, repeated) => {
-    for (const finding of repeated) {
-      const matches = pending.get(key(finding));
-      if (matches?.length) {
-        matches.shift();
-        findings.push(finding);
+  const result = { ...state, findings: [], warnings: [] };
+  const { name, width, colorScheme, mode } = state;
+  const label = `${name}-${width}-${colorScheme}-${mode}`;
+  const confirm = async (initial, initialPage) => {
+    if (!initial.findings.length) return;
+    const pending = new Map();
+    for (const finding of initial.findings) {
+      const id = key(finding);
+      if (!pending.has(id)) pending.set(id, []);
+      pending.get(id).push(finding);
+    }
+    const repeated = await run(async (page, repeated) => {
+      for (const finding of repeated.findings) {
+        const matches = pending.get(key(finding));
+        if (matches?.length) {
+          matches.shift();
+          result.findings.push(finding);
+        } else if (finding.check === 'fonts not loaded' || (finding.layout && !initial.measuredLayout)) {
+          result.findings.push(finding);
+        }
+      }
+      await captureFindings(page, result.findings, evidence, label);
+    });
+    const retained = [];
+    for (const finding of [...pending.values()].flat()) {
+      if (finding.check === 'fonts not loaded' || (finding.layout && !repeated.measuredLayout)) {
+        retained.push(finding);
+      } else {
+        result.warnings.push(finding);
       }
     }
-    const { name, width, colorScheme, mode } = state;
-    await captureFindings(page, findings, evidence, `${name}-${width}-${colorScheme}-${mode}`);
-  });
-  return { ...state, findings, warnings: [...pending.values()].flat() };
+    await captureFindings(initialPage, retained, evidence, label, result.findings.length);
+    result.findings.push(...retained);
+  };
+  if (evidence) {
+    await run((page, initial) => confirm(initial, page));
+  } else {
+    await confirm(await run());
+  }
+  return result;
 }
 
 async function checkSite(directory, { largeText, evidence, screenWidths = widths, slowAssets } = {}) {
@@ -567,8 +662,27 @@ function printResults(results) {
 }
 
 async function selfTest() {
+  const loadError = new Error('Fixture popup wait failed');
+  const failedPopup = popupLoad({
+    waitForLoadState: async () => { throw loadError; },
+    isClosed: () => false,
+  });
+  await delay(0);
+  if (await failedPopup !== loadError) throw new Error('self-test failed: popup load error was lost');
+
   const overlap = 'p {position:absolute; top:0; margin:0}';
   const paragraphs = '<p>First block</p><p>Second block</p>';
+  const onVisit = (key, action) => `<script>
+    fetch('first-load.txt?${key}-' + [innerWidth, matchMedia('(prefers-color-scheme:dark)').matches,
+      localStorage.getItem('opos-reader')].join('-')).then((response) => response.text()).then((visit) => {
+      ${action}
+    });
+    </script>`;
+  const failFontOn = (visit) => `if (visit === '${visit}') {
+    const font = new FontFace('Broken', 'url("data:font/woff2,broken")');
+    document.fonts.add(font);
+    font.load().catch(() => {});
+  }`;
   const fixtures = {
     clean: ['.clip {position:relative; overflow:auto; width:75px} .clip p {margin:0; width:200px}' +
       '.neighbor {position:absolute; left:95px; top:8px; margin:0}' +
@@ -579,6 +693,14 @@ async function selfTest() {
     'unpainted overflow': ['section {background:#fff; padding:24px; width:140px; overflow:auto}' +
       'p {width:90px; white-space:nowrap; font:16px Fixture} @font-face {font-family:Fixture; src:url(dark-font.woff2)}',
       '<section><p>Troubleshooting</p></section>', () => []],
+    'offscreen overflow': ['section {overflow:auto; width:200px; height:24px}' +
+      'p {width:40px; white-space:nowrap; margin:0} .spacer {height:100px}',
+      '<section><div class="spacer"></div><p>Scrollable text offscreen</p></section>' +
+      '<section><p>Short<br><br>Scrollable text offscreen</p></section>', () => []],
+    'outlined overflow': ['p {width:40px; white-space:nowrap; outline:1px solid}',
+      '<p>Text outside the outline</p>', () => ['overflow']],
+    'shadowed overflow': ['p {width:40px; white-space:nowrap; box-shadow:0 0 0 1px black}',
+      '<p>Text outside the shadow</p>', () => ['overflow']],
     'inline ancestor': ['span {overflow:hidden} button {position:relative; margin-right:-75px}',
       '<span><button>First label</button><button>Second label</button></span>', () => ['overlap']],
     'fixed escapes clip': ['section {overflow:hidden; width:20px; height:20px; margin-top:100px}' + overlap.replace('absolute', 'fixed'),
@@ -591,6 +713,8 @@ async function selfTest() {
     'hidden ancestor': [overlap + 'div {position:absolute; clip-path:inset(50%); width:150px; height:80px}',
       `<div>${paragraphs}</div>`, () => []],
     overlap: [overlap, paragraphs, () => ['overlap']],
+    'disjoint text': [overlap + 'p {width:260px; font:16px sans-serif} p + p {text-align:right}',
+      paragraphs, () => []],
     'scroll overlap': [overlap + 'section {position:relative; height:80px; overflow:auto}',
       `<section>${paragraphs}</section>`, () => ['overlap']],
     'separate scrollers': ['section {position:absolute; top:0; height:80px; width:160px; overflow:auto}',
@@ -619,6 +743,9 @@ async function selfTest() {
     'escaped diagram center': ['text {font:16px monospace}',
       '<svg width="280" height="80"><rect x="5" y="10" width="45" height="55"/>' +
       '<text x="10" y="45">Extends outside</text></svg>', (mode) => mode === 'print' ? [] : ['diagram labels']],
+    'diagram caption': ['text {font:24px monospace}',
+      '<svg width="280" height="100"><rect x="85" y="10" width="55" height="38"/>' +
+      '<text x="112" y="60" text-anchor="middle">Caption</text></svg>', () => []],
     'diagram edge': ['', '<svg width="140" height="60"><text x="120" y="25">Edge label</text></svg>',
       (mode) => mode === 'print' ? [] : ['diagram labels']],
     'scaled diagram': ['text {font:20px monospace}', '<svg width="50" height="30" viewBox="0 0 100 60">' +
@@ -651,6 +778,10 @@ async function selfTest() {
       () => []],
     'fonts not loaded': ['@font-face {font-family: Broken; src:url("data:font/woff2,broken"); font-display:optional}' +
       'p {font-family:Broken, serif}', '<p>Needs the declared font</p>', () => ['fonts not loaded']],
+    'font error on first measurement': [overlap, paragraphs + onVisit('first-twice-font', failFontOn('first')),
+      () => ['fonts not loaded', 'overlap']],
+    'font error on confirmation': [overlap, paragraphs + onVisit('repeat-font', failFontOn('repeat')),
+      () => ['fonts not loaded', 'overlap']],
     'script errors': ['', '<script>throw new Error("Fixture script error");</script>',
       (mode) => mode === 'print' ? [] : ['script errors']],
     'first load only': [overlap, `<p>Permanent text</p><script>
@@ -659,6 +790,27 @@ async function selfTest() {
         if (value === 'first') document.querySelector('main').insertAdjacentHTML('beforeend', '<p>Transient text</p>');
       });
       </script>`, () => []],
+    'stable layout identity': [overlap +
+      'p {font:16px sans-serif} p.viewport {top:30px; left:-10px}' +
+      'section {margin-top:60px; width:40px; outline:1px solid; white-space:nowrap}' +
+      'text {font:16px monospace}', paragraphs + '<p class="viewport">Outside viewport</p>' +
+      '<section>Text outside the outline</section><svg width="280" height="80">' +
+      '<rect x="5" y="10" width="45" height="55"/><text x="10" y="45">Extends outside</text></svg>' +
+      onVisit('identity', `if (visit === 'repeat') {
+        document.querySelector('main').insertAdjacentHTML('afterbegin', '<p hidden>Hidden</p>');
+      }`), (mode) => ['overlap', 'overflow', 'overflow', ...(mode === 'print' ? [] : ['diagram labels'])]],
+    'duplicate overlap identity': ['section {position:relative; height:60px}' + overlap +
+      'p {font:16px sans-serif} .separate p + p {top:30px}',
+      `<section id="permanent">${paragraphs}</section><section id="first">${paragraphs}</section>
+      <section id="repeat">${paragraphs}</section>` +
+      onVisit('duplicates', `document.getElementById(visit === 'first' ? 'repeat' : 'first').className = 'separate';`),
+      () => ['overlap']],
+    'duplicate overflow identity': ['section {white-space:nowrap; outline:1px solid}',
+      '<section>Text outside the outline</section>'.repeat(3) +
+      onVisit('duplicate-boxes', `const boxes = document.querySelectorAll('section');
+        boxes[0].style.width = '40px';
+        boxes[visit === 'first' ? 1 : 2].style.width = '40px';`),
+      () => ['overflow']],
     'console error': ['', '<script>console.error("Fixture console error");</script>',
       (mode) => mode === 'print' ? [] : ['script errors']],
     'reader mode': ['', '<script>delete document.documentElement.dataset.reader;</script>',
@@ -670,6 +822,10 @@ async function selfTest() {
       mode !== 'print' && theme === 'light' ? ['color scheme'] : []],
     'responsive capture': ['', '<picture><source media="(prefers-color-scheme: light)" ' +
       'srcset="fixture.svg 1x, dark.svg 2x"><img src="dark.svg"></picture>', () => []],
+    'responsive light sources': ['', '<picture>' +
+      '<source media="(prefers-color-scheme: light) and (min-width: 768px)" srcset="wide.svg">' +
+      '<source media="(prefers-color-scheme: light)" type="image/x-layout-unsupported" srcset="wide.svg">' +
+      '<source media="(prefers-color-scheme: light)" srcset="fixture.svg"><img src="dark.svg"></picture>', () => []],
     'unmarked capture regression': ['', '<picture><source media="(prefers-color-scheme: light) and (min-width: 4096px)" ' +
       'srcset="fixture.svg 1x"><img src="dark.svg"></picture>', (mode, theme) =>
       mode !== 'print' && theme === 'light' ? ['color scheme'] : []],
@@ -694,6 +850,7 @@ async function selfTest() {
     await fs.writeFile(path.join(directory, 'fixture.svg'),
       '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32"/></svg>');
     await fs.copyFile(path.join(directory, 'fixture.svg'), path.join(directory, 'dark.svg'));
+    await fs.copyFile(path.join(directory, 'fixture.svg'), path.join(directory, 'wide.svg'));
     for (const [name, [css, body]] of Object.entries(fixtures)) {
       await fs.writeFile(path.join(directory, name + '.html'), `<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
