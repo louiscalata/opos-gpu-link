@@ -179,6 +179,16 @@ function setupMenu() {
   menu.setAttribute("aria-controls", nav.id);
   menu.setAttribute("aria-expanded", "false");
   nav.before(menu);
+  const settings = nav.nextElementSibling;
+  const mobile = matchMedia("screen and (width < 1024px)");
+  function placeNav() {
+    const focusedLink = nav.contains(document.activeElement) ? document.activeElement : null;
+    if (mobile.matches) settings.after(nav);
+    else menu.after(nav);
+    focusedLink?.focus();
+  }
+  placeNav();
+  mobile.addEventListener("change", placeNav);
 
   function setOpen(open) {
     menu.setAttribute("aria-expanded", String(open));

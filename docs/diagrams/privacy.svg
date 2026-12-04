@@ -23,6 +23,6 @@ text { fill: var(--ink); font: 12.5px ui-monospace, monospace; }
 <text x="18" y="56">Phone inference</text>
 <text x="18" y="78">Notes and Rewrite</text>
 <text x="177" y="32">Paired computer</text>
-<text x="177" y="67">Local model server</text>
+<text x="177" y="67">Model server</text>
 <text x="30" y="153">Question and answer over USB-C</text>
 </svg>

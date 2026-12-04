@@ -469,7 +469,7 @@
     }
   },
   "soak_metrics": {
-    "value": "Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or ANR lines and 0.00 MiB swap growth.",
+    "value": "Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth.",
     "source": "NVONLY-soak.log:51; NVONLY-soak.log:52",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",

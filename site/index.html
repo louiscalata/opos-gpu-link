@@ -83,7 +83,7 @@
 <path vector-effect="non-scaling-stroke" d="M210 71h620" stroke="var(--edge)" stroke-dasharray="2 5"/>
 <path vector-effect="non-scaling-stroke" d="M210 66v10m620-10v10" stroke="currentColor"/>
 </g>
-</svg><div class="device-labels"><span>Android phone</span><span>USB-C / ADB forward</span><span>Computer</span></div></div>
+</svg><div class="device-labels"><span>Android phone</span><span>USB-C / Android Debug Bridge (ADB) forwarding</span><span>Computer</span></div></div>
 <div class="stages" role="group" aria-label="Signal stages">
   <button type="button" value="pairing" aria-controls="pairing" aria-pressed="true">Pairing</button>
   <button type="button" value="signed" aria-controls="signed" aria-pressed="false">Signed request</button>
@@ -93,7 +93,7 @@
 </div>
 <div class="stage-list">
   <p id="pairing"><strong>Pairing.</strong> Compare the phone’s code with the code in your terminal or the windowed companion’s Pairing code dialog. If the codes match, tap Allow on the phone.</p>
-  <p id="signed"><strong>Signed request.</strong> The paired computer and phone service use their shared key to sign requests and replies across the USB-C adb forward.</p>
+  <p id="signed"><strong>Signed request.</strong> The paired computer and phone service use their shared key to sign requests and replies across the USB-C ADB forward.</p>
   <p id="model"><strong>Model.</strong> The companion passes the question to its local model server. The phone can run its own model alongside the computer.</p>
   <p id="stream"><strong>Stream.</strong> Answers stream into separate rows on the phone. The computer sends text back over the cable while the phone model answers locally.</p>
   <p id="pause"><strong>Pause / replug.</strong> If you unplug, the phone keeps the text already shown. The computer can continue after you reconnect if the companion and paused turn are still available.</p>

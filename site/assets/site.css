@@ -466,7 +466,7 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
   [data-stage="stream"] .trace-stream { animation: transmit 1.8s linear 2; }
   @keyframes transmit { from { stroke-dashoffset: 52; } to { stroke-dashoffset: -64; } }
 }
-.stages { display: flex; flex-wrap: wrap; gap: 1px; padding: 1px 0; background: var(--hairline); }
+.stages { display: flex; flex-wrap: wrap; gap: 1px; padding: 1px 0; background: var(--edge); }
 .stages button {
   flex: 1 0 9rem;
   min-width: 48px;
@@ -540,11 +540,8 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
   ::selection { background: Highlight; color: HighlightText; }
   .trace { stroke: Highlight; }
   .stages button[aria-pressed="true"] { color: HighlightText; background: Highlight; }
-  .primary-nav a[aria-current="page"] {
-    outline: 2px solid Highlight;
-    outline-offset: -3px;
-  }
   .masthead :focus-visible, .stages button:focus-visible { outline-color: Highlight; }
+  .stages button[aria-pressed="true"]:focus-visible { outline-color: HighlightText; }
   .diagram svg :is(rect, path, circle) { stroke: CanvasText; }
   .design-palette dt::before { content: none; }
   .action { border-color: ButtonText; }
@@ -593,13 +590,13 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
 .design-reading { font: 1.125rem/1.75 "Atkinson Hyperlegible", "Atkinson Fallback", system-ui, sans-serif; }
 .design-data { font-variant-numeric: tabular-nums slashed-zero; }
 
-.results-scroll { overflow-x: auto; margin-block: var(--space-4); border: 1px solid var(--hairline); }
+.results-scroll { overflow-x: auto; margin-block: var(--space-4); border: 1px solid var(--edge); }
 .results-scroll table { min-width: max(100%, 38rem); border-collapse: collapse; font-variant-numeric: tabular-nums slashed-zero; }
 .results-scroll :is(th, td) { padding: var(--space-2); border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; }
 .masthead .mast-menu { display: none; }
 @media screen and (width < 1024px) {
   .masthead .mast-menu { display: inline-flex; margin-inline-start: auto; }
-  .mast-menu[aria-expanded="false"] + .primary-nav { display: none; }
+  .mast-menu[aria-expanded="false"] ~ .primary-nav { display: none; }
   .primary-nav { flex-basis: 100%; order: 1; }
   main:has(.hero) { padding-top: var(--space-6); }
   .hero .actions { margin-top: var(--space-4); }
