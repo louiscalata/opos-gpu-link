@@ -130,16 +130,16 @@ This inventory covers previously recorded GGUF files. The MLX quick start uses a
 | Phone `m1` | [NVIDIA Nemotron Mini 4B Instruct, Q4_K_M](https://huggingface.co/bartowski/Nemotron-Mini-4B-Instruct-GGUF) (community quant) | `Nemotron-Mini-4B-Instruct-Q4_K_M.gguf` | 2.70 GB (2,697,387,072 bytes) | `2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48` | NVIDIA Community Model License |
 | Earlier phone baseline | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
 
-### NVIDIA primary computer model
+### Demo computer model
+
+| Where | Model | File | Size | SHA-256 | License |
+| --- | --- | --- | --- | --- | --- |
+| Computer (demo) | [Gemma 4 26B-A4B QAT Q4_0 (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` | Apache-2.0 |
+
+## NVIDIA primary computer model
 
 The GGUF is a community quantization of NVIDIA’s weights.
 
 | Model | File | Size | SHA-256 |
 | --- | --- | --- | --- |
 | [NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0](https://huggingface.co/bartowski/nvidia_Llama-3.1-Nemotron-Nano-4B-v1.1-GGUF) | `nvidia_Llama-3.1-Nemotron-Nano-4B-v1.1-Q4_0.gguf` | 2.66 GB (2,655,602,208 bytes) | `a7c947a996f6a09d8918b27d5276c799d97a5fdc68c7f9da8d43d0523169d0e6` |
-
-### Demo computer model
-
-| Where | Model | File | Size | SHA-256 | License |
-| --- | --- | --- | --- | --- | --- |
-| Computer (demo) | [Gemma 4 26B-A4B QAT Q4_0 (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` | Apache-2.0 |
