@@ -1,5 +1,6 @@
 package os.opos.launcher;
 
+import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -14,18 +15,21 @@ final class AnswerMarkdown {
                                boolean answer, boolean provisional) {
         AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer, provisional);
         SpannableString styled = new SpannableString(parsed.text);
-        int count = parsed.marks.size();
-        for (int i = count - 1; i >= 0; i--) {
+        Typeface bold = typography.face(TypeConfig.emphasisFace(TypeConfig.body().face));
+        Typeface italic = typography.face(TypeConfig.italicFace(TypeConfig.body().face));
+        for (int i = parsed.marks.size() - 1; i >= 0; i--) {
             AnswerMarkdownParser.Mark mark = parsed.marks.get(i);
             Object span;
             switch (MarkdownFace.forMark(mark.kind)) {
                 case MarkdownFace.BOLD:
-                    span = new TypefaceSpan(typography.face(
-                            TypeConfig.emphasisFace(TypeConfig.body().face)));
+                    span = answer
+                            ? new EmphasisSpan(bold, italic, typography.notoSerifBoldItalic)
+                            : new TypefaceSpan(bold);
                     break;
                 case MarkdownFace.ITALIC:
-                    span = new TypefaceSpan(typography.face(
-                            TypeConfig.italicFace(TypeConfig.body().face)));
+                    span = answer
+                            ? new EmphasisSpan(italic, bold, typography.notoSerifBoldItalic)
+                            : new TypefaceSpan(italic);
                     break;
                 case MarkdownFace.MONOSPACE:
                     span = new TypefaceSpan(typography.face(TypeConfig.FACE_JETBRAINS_MONO_MEDIUM));
@@ -50,5 +54,31 @@ final class AnswerMarkdown {
                     quote.start, quote.end, Spanned.SPAN_PARAGRAPH);
         }
         return styled;
+    }
+
+    private static final class EmphasisSpan extends TypefaceSpan {
+        private final Typeface other;
+        private final Typeface combined;
+
+        EmphasisSpan(Typeface face, Typeface other, Typeface combined) {
+            super(face);
+            this.other = other;
+            this.combined = combined;
+        }
+
+        @Override
+        public void updateDrawState(TextPaint paint) {
+            updateMeasureState(paint);
+        }
+
+        @Override
+        public void updateMeasureState(TextPaint paint) {
+            Typeface current = paint.getTypeface();
+            if (current == other || current == combined) {
+                paint.setTypeface(combined);
+            } else {
+                super.updateMeasureState(paint);
+            }
+        }
     }
 }
