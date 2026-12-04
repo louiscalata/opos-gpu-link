@@ -51,6 +51,7 @@
       "site/changelog.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
       "docs/demo-runbook.md": "{value}",
+      "docs/demo-day-sheet.md": "{value}",
       "FINALPASS-release-body.md": "{value}"
     }
   },
@@ -78,6 +79,7 @@
       "site/compatibility.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
       "docs/demo-runbook.md": "{value}",
+      "docs/demo-day-sheet.md": "{value}",
       "FINALPASS-release-body.md": "{value}"
     }
   },

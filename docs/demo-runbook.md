@@ -2,6 +2,8 @@
 
 Galaxy Z Flip6 and Z Fold 8 on USB-C data cables to the M5 Pro MacBook. Run as the Mac user who owns the companion GUI LaunchAgent.
 
+The presenter's one-page version is the [Demo-day sheet](demo-day-sheet.md).
+
 For the separate MLX setup, see [Two-phone setup and checks](TWO-PHONE-DEMO.md).
 
 ```sh
@@ -22,6 +24,15 @@ The checker reads the live setup. The single-server check can send one short loo
 With `--second-model`, preflight checks that the companion owns one healthy listener for each configured GGUF and each phone reports the extra computer pane ready. On the presentation phone, send one short question in Front Page and verify answer text and Done for Nemotron Nano 4B, Bolt, AceInstruct and Nemotron Mini. Check the four rows on the second phone before switching devices.
 
 For a phone-local service check, run `python3 tools/demo_smoke.py --adb "$ADB" --serial "$PHONE_SERIAL" --panes phone gpu "$SECOND_PHONE_PANE" g1` for each phone. Pass `--question "$SMOKE_QUESTION"` to submit one Ask and require text in all four Done rows for that request. Use the configured second phone pane ID. The Front Page rehearsal also checks row layout and app controls.
+
+## Rehearsal recording
+
+The steps and table rows that fall back to the rehearsal recording need one designated file on the presentation computer that plays offline. No recording has been designated yet, so use the one-phone flow wherever the runbook calls for the recording until it is recorded on build 67d8855 and its file name and SHA-256 are entered here.
+
+<!-- REHEARSAL-RECORDING-SLOT -->
+- File name: _not designated yet_
+- SHA-256: _not designated yet_
+- Build: 67d8855
 
 ## Ten minutes before going live
 
@@ -82,6 +93,8 @@ If a question still sits unsent next to Send after about 10 seconds, with the pr
 ## Restore the saved model configuration
 
 Have the deployment owner restore the saved LaunchAgent and any separately supervised model it uses. Confirm the loaded model files and check the health of each listener. Use `--second-model` when the restored companion owns both model listeners. Verify fresh answer text and Done in each restored row.
+
+After the session, only the deployment owner uses the kit’s `nvonly-rollback.sh` and `nvlanes-rollback.sh`, whose syntax, saved configurations and model files were checked on 4 December 2026 without running either script. The kit keeps all three scripts outside this repository, and the legacy MLX script `rollback-primary.sh` stays out of the demo-day restore because its backup target is unverified.
 
 ## Rollback
 
