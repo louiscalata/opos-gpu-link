@@ -155,6 +155,7 @@ def check(root, facts, release, studio, *, forbidden=None):
                 surface = texts[path]
                 if target == STUDIO.as_posix():
                     surface = surface.partition("\n---\n")[0]
+                surface = re.sub(r'<span class="keep-together">([^<]*)</span>', r"\1", surface)
                 if not re.search(pattern, surface):
                     errors.append(f"{path.name if target == RELEASE else path.relative_to(root)}: "
                                   f"{key} expected {render(rule, fields)!r} ({fact['source']})")

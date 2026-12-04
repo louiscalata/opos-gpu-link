@@ -364,7 +364,7 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "Status verified {value}",
       "site/changelog.html": "<time datetime=\"2026-12-04\">{value}</time>",
-      "site/compatibility.html": "On <span class=\"keep-together\">{value}</span>, the Galaxy Z Flip6 main screen was tested on build {build}"
+      "site/compatibility.html": "On {value}, the Galaxy Z Flip6 main screen was tested on build {build}"
     }
   },
   "bolt": {
@@ -478,7 +478,7 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/compatibility.html": "Both computer rows reached Done in <span class=\"keep-together\">4\\.39–13\\.40</span> s on raw passes \\(median 7\\.78 s\\)\\. The run recorded zero new crash or app not responding \\(ANR\\) lines and 0\\.00 MiB swap growth\\.",
+      "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -518,7 +518,7 @@
       "FINALPASS-release-body.md": "{value}",
       "site/accessibility.html": "{value}",
       "site/changelog.html": "{value}",
-      "site/compatibility.html": "<strong>TalkBack: 9/9 labels, 4/4 Done\\.</strong> {value}"
+      "site/compatibility.html": "<strong>TalkBack\\.</strong> {value}"
     }
   },
   "flip_heat": {

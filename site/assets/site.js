@@ -120,6 +120,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   setupContents();
+  setupScrollRegions();
   setupMenu();
   setupSignalTrace();
 });
@@ -166,12 +167,40 @@ function setupContents() {
   const contents = document.querySelector(".contents");
   if (!contents) return;
 
+  const summary = contents.querySelector("summary");
   const wide = matchMedia("screen and (min-width: 1024px)");
   function setLayout() {
+    if (!wide.matches && contents.contains(document.activeElement) &&
+        document.activeElement !== summary) {
+      summary.focus();
+    }
     contents.open = wide.matches;
   }
   setLayout();
   wide.addEventListener("change", setLayout);
+}
+
+function setupScrollRegions() {
+  const regions = document.querySelectorAll(".code-scroll[tabindex], .results-scroll[tabindex]");
+  if (!regions.length) return;
+
+  const overflows = region => region.scrollWidth > region.clientWidth;
+  const update = () => {
+    for (const region of regions) region.tabIndex = overflows(region) ? 0 : -1;
+  };
+  const observer = new ResizeObserver(update);
+  for (const region of regions) observer.observe(region);
+  const results = document.querySelector(".results-scroll");
+  if (results) {
+    observer.observe(results.querySelector("table"));
+    results.addEventListener("focusin", event => {
+      if (event.target.matches("td a") && overflows(results)) {
+        event.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    });
+  }
+  update();
+  document.fonts.ready.then(update);
 }
 
 function setupMenu() {

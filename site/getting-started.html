@@ -84,18 +84,19 @@
 <section>
   <h2 id="source">Get the source</h2>
   <p>Clone the public repository on your build computer and enter the checkout.</p>
-<pre class="code-scroll" role="region" aria-label="Clone the source" tabindex="0"><code>git clone https://github.com/louiscalata/opos-gpu-link.git
+<p class="scroll-hint" id="command-hint">Scroll a command sideways on narrow screens to see the rest of it.</p>
+<pre class="code-scroll" role="region" aria-label="Clone the source" aria-describedby="command-hint" tabindex="0"><code>git clone https://github.com/louiscalata/opos-gpu-link.git
 cd opos-gpu-link</code></pre>
 </section>
 <section>
   <h2 id="phone">Set up the phone</h2>
   <ol class="setup-steps">
     <li><strong>Build and install the Android app.</strong> On your build computer, set <code>JAVA_HOME</code> and <code>ANDROID_SDK_ROOT</code>, then run this from the checkout root.
-<pre class="code-scroll" role="region" aria-label="Build the Android app" tabindex="0"><code>android/scripts/build-debug-apk.sh</code></pre>
-    <p>Check that the script produces <code>app-debug.apk</code>. Find it under <code class="path-code">android/<wbr>app/<wbr>build/<wbr>outputs/<wbr>apk/<wbr>debug/<wbr></code>. Transfer it to the phone and open the APK to install it. If Android prompts you, allow installation from the app you used to open the file. Open GPU Link from your app list after installation.</p></li>
+<pre class="code-scroll" role="region" aria-label="Build the Android app" aria-describedby="command-hint" tabindex="0"><code>android/scripts/build-debug-apk.sh</code></pre>
+    <p>Check that the script produces <code>app-debug.apk</code>. Find it under <code class="path-code">android/<wbr>app/<wbr>build/<wbr>outputs/<wbr>apk/<wbr>debug/</code>. Transfer it to the phone and open the APK to install it. If Android prompts you, allow installation from the app you used to open the file. Open GPU Link from your app list after installation.</p></li>
     <li><strong>Start the phone model server.</strong> Load one local model in an OpenAI-compatible server on the phone. Check that the server is running and has loaded the configured model.</li>
     <li><strong>Start the phone service.</strong> Copy the <code>phone-service</code> directory to the phone. In Termux, change into the copied directory. Set <code>PHONE_MODEL_URL</code> to your phone model server’s OpenAI-compatible base URL ending in <code>/v1</code>. For example, use <code>http://127.0.0.1:8080/v1</code>. Set <code>PHONE_MODEL_NAME</code> to the configured model name. Then run the service:
-<pre class="code-scroll" role="region" aria-label="Start the phone service" tabindex="0"><code>python3 -B run_link.py \
+<pre class="code-scroll" role="region" aria-label="Start the phone service" aria-describedby="command-hint" tabindex="0"><code>python3 -B run_link.py \
   --phone-url "$PHONE_MODEL_URL" \
   --phone-model "$PHONE_MODEL_NAME"</code></pre>
     <p>Open Ask, send a question, and check that you can open the completed phone answer. You can then <a href="#computer">add the computer’s GPU model</a>.</p></li>
@@ -105,10 +106,10 @@ cd opos-gpu-link</code></pre>
   <h2 id="computer">Add a computer model with llama.cpp</h2>
   <p>Start with one computer model. The managed companion defaults to llama.cpp. The NVIDIA presentation setup uses NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) through llama.cpp Metal on an M5 Pro MacBook.</p>
   <ol class="setup-steps">
-    <li><p><strong>Prepare the model.</strong> Download <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB"><code>Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf</code></a> (6.18 GB) and set <code>BOLT_GGUF</code> to its full path.</p><p>Recorded SHA-256 <code class="code-scroll" role="region" aria-label="Recorded SHA-256" tabindex="0">c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612</code></p><p>See the <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">Companion setup</a> for platform launchers and runtime setup. The file size is the disk requirement for the weights alone. Memory use depends on the server, context size and offload settings.</p></li>
+    <li><p><strong>Prepare the model.</strong> Download <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB"><code>Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf</code></a> (6.18 GB) and compare the downloaded file's SHA-256 with the recorded value below. If they match, set <code>BOLT_GGUF</code> to its full path. If they differ, download the file again.</p><p><span class="scroll-hint" id="checksum-hint">Recorded SHA-256 (64 characters; scroll sideways on narrow screens)</span> <code class="code-scroll" role="region" aria-label="Recorded SHA-256" aria-describedby="checksum-hint" tabindex="0">c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612</code></p><p>See the <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">Companion setup</a> for platform launchers and runtime setup. The file size is the disk requirement for the weights alone. Memory use depends on the server, context size and offload settings.</p></li>
     <li><strong>Authorize USB debugging.</strong> Connect an unlocked phone with a USB-C data cable. Enable USB debugging in Developer options and <a href="security.html">approve only computers you control</a>. Confirm the phone appears in <code>adb devices</code>.</li>
     <li><strong>Start the companion and pair.</strong> Run from the checkout root with the phone service running and the llama.cpp runtime installed.
-<pre class="code-scroll" role="region" aria-label="Start the llama.cpp companion" tabindex="0"><code>python3 companion/gpu_link_autosetup.py \
+<pre class="code-scroll" role="region" aria-label="Start the llama.cpp companion" aria-describedby="command-hint" tabindex="0"><code>python3 companion/gpu_link_autosetup.py \
   --model-path "$BOLT_GGUF" --offline --own-server --no-extras</code></pre>
     <p><code>--offline</code> uses runtimes and weights already on disk. <code>--own-server</code> starts a local model server. <code>--no-extras</code> skips extra computer lanes.</p>
 
@@ -136,13 +137,13 @@ cd opos-gpu-link</code></pre>
 <section>
   <h2 id="mlx">Earlier Nemotron setup with MLX</h2>
   <p>On Apple silicon, set <code>MLX_PYTHON</code> to a native Python executable with <code>mlx-lm</code> installed and <code>MLX_MODEL</code> to the local Bolt MLX model directory. Follow the same USB and pairing steps with this launcher command.</p>
-<pre class="code-scroll" role="region" aria-label="Start the MLX companion" tabindex="0"><code>python3 companion/gpu_link_autosetup.py \
+<pre class="code-scroll" role="region" aria-label="Start the MLX companion" aria-describedby="command-hint" tabindex="0"><code>python3 companion/gpu_link_autosetup.py \
   --backend mlx --mlx-python "$MLX_PYTHON" \
   --mlx-model "$MLX_MODEL" --offline --own-server --no-extras</code></pre>
 </section>
 <section>
   <h2 id="notes">Save an answer to Notes (optional)</h2>
-  <p>From the open answer, choose <strong>Save to Notes</strong>, select a notebook, and tap <strong>Save</strong>. Open Notes to find the copy. To try Rewrite, make the on-phone model server available at <code class="path-code">http:/<wbr>/<wbr>127.0.0.1:8080/<wbr>v1/<wbr>chat/<wbr>completions</code>. <a href="how-it-works.html#notebook">See the Notebook flow</a>.</p>
+  <p>From the open answer, choose <strong>Save to Notes</strong>, select a notebook, and tap <strong>Save</strong>. Open Notes to find the copy. To try Rewrite, make the on-phone model server available at <code class="path-code">http://<wbr>127.0.0.1:8080/<wbr>v1/<wbr>chat/<wbr>completions</code>. <a href="how-it-works.html#notebook">See the Notebook flow</a>.</p>
 </section>
 <section>
   <h2 id="reboot">Start the service after reboot (optional)</h2>
