@@ -355,8 +355,8 @@
     }
   },
   "verification_date": {
-    "value": "3 December 2026",
-    "source": "FINALPASS-brief.md:4",
+    "value": "4 December 2026",
+    "source": "NVONLY-soak.log:53",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "Status verified {value}"
     }
@@ -375,8 +375,8 @@
     }
   },
   "soak": {
-    "value": "The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate.",
-    "source": "FINAL5-result.md:31; FINAL4-result.md:39",
+    "value": "On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements.",
+    "source": "NVONLY-result.md:49; NVONLY-result.md:54; NVONLY-soak.log:51",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
@@ -429,13 +429,7 @@
     "value": "One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally.",
     "source": "FINAL5-result.md:44",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "{value}",
-      "site/compatibility.html": "{value}",
-      "site/changelog.html": "{value}",
-      "docs/RELEASE-NOTES-NEXT.md": "{value}",
-      "docs/demo-runbook.md": "{value}",
-      "FINALPASS-release-body.md": "{value}"
+      "site/changelog.html": "{value}"
     }
   },
   "candidate": {
@@ -468,6 +462,26 @@
       "site/getting-started.html": "{value}",
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}"
+    }
+  },
+  "soak_metrics": {
+    "value": "Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or ANR lines and 0.00 MiB swap growth.",
+    "source": "NVONLY-soak.log:51; NVONLY-soak.log:52",
+    "checks": {
+      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "README.md": "{value}",
+      "site/compatibility.html": "{value}",
+      "site/changelog.html": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "FINALPASS-release-body.md": "{value}"
+    }
+  },
+  "earlier_soak": {
+    "value": "The 30-minute Flip6 main soak on build 67d8855 passed 14/15 raw asks (93.3%), below the 95% planning gate.",
+    "source": "FINAL5-result.md:44; FINAL5-result.md:31; FINAL4-result.md:39",
+    "checks": {
+      "site/changelog.html": "{value} {send_recovery}"
     }
   }
 }
