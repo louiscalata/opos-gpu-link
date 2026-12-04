@@ -67,7 +67,7 @@ document.addEventListener("DOMContentLoaded", () => {
     applyTheme();
     themeControl.textContent = "Theme: " + theme[0].toUpperCase() + theme.slice(1);
     for (const source of lightCaptures) {
-      source.media = theme === "system" ? "(prefers-color-scheme: light)" : theme === "light" ? "all" : "not all";
+      source.media = theme === "system" ? "print, (prefers-color-scheme: light)" : theme === "light" ? "all" : "print";
     }
   }
   updateTheme();

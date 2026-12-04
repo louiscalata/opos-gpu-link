@@ -312,6 +312,7 @@ main:focus { outline: none; }
 .explain-grid { display: grid; gap: var(--space-8); }
 .explain-grid section { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: var(--space-3); }
 .explain-grid :is(h2, p) { margin: 0; }
+.explain-grid p + p { margin-top: var(--space-3); }
 .diagram svg { max-width: 25rem; margin-inline: auto; }
 .diagram svg text { font: 500 .8125rem var(--mono); }
 .diagram svg :is(rect, path, circle) { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
@@ -552,8 +553,8 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
 @media print {
   :root:root {
     color-scheme: light;
-    --bg: #F6F3EC;
-    --surface: #FFFDF8;
+    --bg: #FFFFFF;
+    --surface: #FFFFFF;
     --ink: #16150F;
     --muted: #5A574E;
     --edge: #777B74;
@@ -574,7 +575,12 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
   .instrument[data-stage] .stage-list { display: block; }
   .instrument[data-stage] .stage-list p[hidden] { visibility: visible; }
   .stage-list p + p { margin-top: var(--space-2); }
-  main, .footer { padding-block: var(--space-4); }
+  .footer { display: none; }
+  main { padding-block: var(--space-4) 0; }
+  .explain-grid, .explain-grid > section { display: block; }
+  .explain-grid > section + section { margin-top: var(--space-4); }
+  .explain-grid h2, .explain-grid figure { margin-bottom: var(--space-3); }
+  .gallery > figure, .setup-steps pre, .design-specimens > div, .paired > .design-palette { break-inside: avoid; }
   .block { margin-top: var(--space-6); }
   .frame, .lane, .topology, .facts > div, .dated li { break-inside: avoid; }
   .split, .edition-grid, .gallery { display: block; }
@@ -608,10 +614,33 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
   .masthead button.action { padding-inline: var(--space-1); font-size: var(--label-size); }
   .mast-menu { min-inline-size: 48px; justify-content: center; }
   .settings .action { white-space: nowrap; }
+  .footer-nav > div:last-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+  }
+  .footer-nav > div:last-child .panel-label { grid-column: 1 / -1; }
+}
+@media screen and (width <= 340px) {
+  :root:not([data-reader]) .hero h1 { font-size: 2.25rem; }
+  .credits-intro h1 { font-size: 2.0625rem; }
 }
 @media screen and (min-width: 1024px) {
   .mast-inner { flex-wrap: nowrap; }
   .hero-copy { max-inline-size: 52rem; }
+  .changelog section > ul > li, .setup-steps > li { max-inline-size: var(--measure); }
+}
+@media screen and (1024px <= width < 1120px) {
+  :root[data-reader] .mast-inner { flex-wrap: wrap; }
+  :root[data-reader] .primary-nav { flex-wrap: nowrap; }
+  :root[data-reader] .mast-settings { flex-basis: 100%; }
+}
+@media screen {
+  .trust > a, .results-scroll td a { display: inline-flex; align-items: center; }
+  .trust > a { min-block-size: 44px; }
+  .results-scroll td a { min-block-size: 24px; }
+  .guide-body .source:has(> a + a) > a { display: inline-block; }
 }
 
 .gallery .board {
