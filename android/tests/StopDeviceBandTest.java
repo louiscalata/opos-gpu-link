@@ -19,6 +19,13 @@ public final class StopDeviceBandTest {
     private static final Snapshot SILENT = new Snapshot("busy", false, false, STOPPED.rows);
 
     public static void main(String[] args) {
+        Projection grace = new Projection();
+        grace.expect("last ready before a short answer", CONNECTED, 1000, IDLE);
+        grace.expect("short answer streaming", CONNECTED, 3500,
+                working(Map.of("gpu", "answering")));
+        grace.expect("Stop confirmation within ready grace", CONNECTED, 3600, STOPPED);
+        grace.expect("busy heartbeat cannot stack after ready grace", WAITING, 5600, STOPPED);
+
         checkHealthyStop("mixed rows", Map.of("gpu", "answering", "phone", "answering"));
         checkHealthyStop("computer rows", Map.of("gpu", "answering"));
         checkHealthyStop("phone rows", Map.of("phone", "answering"));
@@ -133,7 +140,7 @@ public final class StopDeviceBandTest {
             DeviceLayoutPolicy.LinkState base = DeviceLayoutPolicy.snapshotState(
                     cable, ready, paused, error, streaming).band;
             visible = bandHeartbeat.band(base, cable, accepted && snapshot.mainLive,
-                    snapshot.pcState, now, 2000);
+                    snapshot.pcState, snapshot.ready || streaming, now, 2000);
             if (visible != expected) {
                 throw new AssertionError(step + ": expected " + expected + ", got " + visible);
             }

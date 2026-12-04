@@ -6550,8 +6550,10 @@ public final class MainActivity extends Activity {
                 hasVisibleStreamingPcAnswer()) : suppliedProjection;
         boolean mainLive = reachable && !awaitingReplugSnapshot && pending == null
                 && pc != null && pc.optBoolean("main_live");
+        boolean readyOrStreaming = "Streaming".equals(projection.status)
+                || pc != null && pc.optBoolean("live") && gpu.optBoolean("ready");
         deviceLinkState = bandHeartbeat.band(projection.band, cableConnected, mainLive,
-                pc == null ? "" : pc.optString("state"), SystemClock.elapsedRealtime(),
+                pc == null ? "" : pc.optString("state"), readyOrStreaming, SystemClock.elapsedRealtime(),
                 IDLE_REFRESH_MS);
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
