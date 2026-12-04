@@ -18,7 +18,7 @@ Draft for the next release. The current checkout is available to build from sour
 
 Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
 
-The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally. The build remained installed after the run.
+On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or ANR lines and 0.00 MiB swap growth. The build remained installed after the run.
 
 The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.
 

@@ -77,7 +77,7 @@ The models run on your own devices once the tools and model files are installed.
 
 {flip_main} {preflight}
 
-{soak} {send_recovery} The build remained installed after the run.
+{soak} {soak_metrics} The build remained installed after the run.
 
 {candidate}
 

@@ -4,7 +4,7 @@ Put your phone to good use. Local AI, right in your pocket.
 
 Compare answers from a local phone model and an optional computer model over USB-C.
 
-Final build tested on Galaxy Z Flip6 main · Status verified 3 December 2026
+Final build tested on Galaxy Z Flip6 main · Status verified 4 December 2026
 
 [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link)
 
@@ -77,7 +77,7 @@ GitHub private vulnerability reporting is disabled. Open a minimal public issue 
 
 Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
 
-The 30-minute Flip6 main soak passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally. The build remained installed after the run.
+On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or ANR lines and 0.00 MiB swap growth. The build remained installed after the run.
 
 On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
 
@@ -125,7 +125,7 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Hero tagline | Put your phone to good use: private AI, right in your pocket. | Put your phone to good use. Local AI, right in your pocket. |
 | Hero subline | Local, offline, and private. No cloud. | Compare answers from a local phone model and an optional computer model over USB-C. |
 | Update line | updated 26 Nov 2026 | updated 3 Dec 2026 |
-| Hero status | Preview · tested on one Galaxy Z Flip 6 | Final build tested on Galaxy Z Flip6 main · Status verified 3 December 2026 |
+| Hero status | Preview · tested on one Galaxy Z Flip 6 | Final build tested on Galaxy Z Flip6 main · Status verified 4 December 2026 |
 | Hero download and links | Download v0.1.0-demo on GitHub (preview, sideload only) | [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link) · [Download the historical debug prerelease](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo) |
 | The feature | A Galaxy Z Flip 6 plugged into a MacBook with a USB-C cable. NVIDIA Nemotron 3.5 Bolt E4B runs on the computer’s GPU, not in a data center. | The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. |
 | The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified. |
