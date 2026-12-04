@@ -1,11 +1,12 @@
 package os.opos.launcher;
 
 /**
- * Admits a Send only once its unresolved-ask marker is saved, and remembers the draft a failed
- * save refused so its notice lasts until that draft is edited or sent.
+ * Admits a Send only once its unresolved-ask marker is saved, and keeps the outcome attached
+ * to the draft until that draft is edited or sent.
  */
 final class SendState {
     enum Decision { ADMITTED, ALREADY_UNRESOLVED, SAVE_FAILED }
+    enum Notice { NOT_SENT, UNCONFIRMED }
 
     static final class MarkerOwner {
         private long version;
@@ -23,10 +24,12 @@ final class SendState {
         void clearUnresolved();
     }
 
-    private String notSentDraft;
+    private String noticeDraft;
+    private Notice notice;
+    private boolean unconfirmedAnnounced;
 
     Decision admit(Marker marker, String draft) {
-        notSentDraft = null;
+        restore(null, null);
         if (marker.unresolved()) return Decision.ALREADY_UNRESOLVED;
         if (marker.commitUnresolved()) return Decision.ADMITTED;
         marker.clearUnresolved();
@@ -34,21 +37,41 @@ final class SendState {
         return Decision.SAVE_FAILED;
     }
 
-    void rememberNotSent(String draft) { notSentDraft = draft; }
+    void rememberNotSent(String draft) { restore(draft, Notice.NOT_SENT); }
 
-    boolean notSent() { return notSentDraft != null; }
-
-    /** The draft whose Send was refused; null once it is edited or sent. */
-    String notSentDraft() { return notSentDraft; }
-
-    /** True when this edit ends the notice. */
-    boolean draftChanged(String draft) {
-        if (notSentDraft == null || notSentDraft.equals(draft)) return false;
-        notSentDraft = null;
+    boolean rememberUnconfirmed(long ownerToken, long resultToken,
+                                long revision, long submittedRevision, String draft, String current) {
+        if (!mayClearDraft(ownerToken, resultToken, revision, submittedRevision, draft, current)) {
+            return false;
+        }
+        restore(draft, Notice.UNCONFIRMED);
         return true;
     }
 
-    void restore(String saved) { notSentDraft = saved; }
+    Notice notice() { return notice; }
+
+    boolean unconfirmedAnnounced() { return unconfirmedAnnounced; }
+
+    boolean takeUnconfirmedAnnouncement() {
+        if (notice != Notice.UNCONFIRMED || unconfirmedAnnounced) return false;
+        unconfirmedAnnounced = true;
+        return true;
+    }
+
+    String noticeDraft() { return noticeDraft; }
+
+    /** True when this edit ends the notice. */
+    boolean draftChanged(String draft) {
+        if (noticeDraft == null || noticeDraft.equals(draft)) return false;
+        restore(null, null);
+        return true;
+    }
+
+    void restore(String saved, Notice savedNotice) {
+        unconfirmedAnnounced = false;
+        noticeDraft = saved;
+        notice = saved == null ? null : savedNotice;
+    }
 
     static boolean confirmedNotStarted(int status, int version, boolean notStarted,
                                        String returnedId, String expectedId,

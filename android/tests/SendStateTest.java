@@ -8,40 +8,40 @@ public final class SendStateTest {
         equal(false, failed.value);
         equal(1, failed.commits);
         equal(1, failed.clears);
-        equal(true, outgoing.notSent());
+        equal(SendState.Notice.NOT_SENT, outgoing.notice());
 
         // The notice follows the refused draft across a rebuilt activity.
         SendState replacement = new SendState();
-        replacement.restore(outgoing.notSentDraft());
-        equal(true, replacement.notSent());
+        replacement.restore(outgoing.noticeDraft(), outgoing.notice());
+        equal(SendState.Notice.NOT_SENT, replacement.notice());
         equal(false, replacement.draftChanged("Why is it hot?"));
-        equal(true, replacement.notSent());
+        equal(SendState.Notice.NOT_SENT, replacement.notice());
 
         // Editing or emptying the draft ends the notice, once.
         equal(true, replacement.draftChanged("Why is it hot today?"));
-        equal(false, replacement.notSent());
+        equal(null, replacement.notice());
         equal(false, replacement.draftChanged("Why is it hot?"));
-        equal(false, replacement.notSent());
+        equal(null, replacement.notice());
         SendState emptied = new SendState();
         emptied.admit(new FakeMarker(false, false), "Why is it hot?");
         equal(true, emptied.draftChanged(""));
-        equal(false, emptied.notSent());
+        equal(null, emptied.notice());
 
         // A refused Try again keeps its notice across refreshes until the composer is edited.
         SendState retry = new SendState();
         equal(SendState.Decision.SAVE_FAILED, retry.admit(new FakeMarker(false, false), ""));
-        equal(true, retry.notSent());
+        equal(SendState.Notice.NOT_SENT, retry.notice());
         equal(false, retry.draftChanged(""));
-        equal(true, retry.notSent());
+        equal(SendState.Notice.NOT_SENT, retry.notice());
         equal(true, retry.draftChanged("And now?"));
-        equal(false, retry.notSent());
+        equal(null, retry.notice());
 
         SendState resent = new SendState();
         resent.admit(new FakeMarker(false, false), "Why is it hot?");
         FakeMarker saved = new FakeMarker(false, true);
         equal(SendState.Decision.ADMITTED, resent.admit(saved, "Why is it hot?"));
         equal(true, saved.value);
-        equal(false, resent.notSent());
+        equal(null, resent.notice());
 
         FakeMarker previous = new FakeMarker(true, false);
         resent.admit(new FakeMarker(false, false), "Why is it hot?");
@@ -49,17 +49,50 @@ public final class SendStateTest {
         equal(true, previous.value);
         equal(0, previous.commits);
         equal(0, previous.clears);
-        equal(false, resent.notSent());
+        equal(null, resent.notice());
 
         SendState refreshed = new SendState();
         FakeMarker beforeRefresh = new FakeMarker(false, true);
         refreshed.admit(beforeRefresh, "Draft awaiting refresh");
         beforeRefresh.clearUnresolved();
         refreshed.rememberNotSent("Draft awaiting refresh");
-        equal("Draft awaiting refresh", refreshed.notSentDraft());
+        equal(SendState.Notice.NOT_SENT, refreshed.notice());
+        equal("Draft awaiting refresh", refreshed.noticeDraft());
         equal(false, refreshed.draftChanged("Draft awaiting refresh"));
         equal(SendState.Decision.ADMITTED, refreshed.admit(beforeRefresh, "Draft awaiting refresh"));
-        equal(false, refreshed.notSent());
+        equal(null, refreshed.notice());
+
+        SendState uncertain = new SendState();
+        uncertain.rememberUnconfirmed(8, 7, 3, 3, "draft", "draft");
+        uncertain.rememberUnconfirmed(8, 8, 4, 3, "draft", "draft");
+        uncertain.rememberUnconfirmed(8, 8, 3, 3, "draft", "edited");
+        equal(null, uncertain.notice());
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
+        uncertain.rememberUnconfirmed(8, 8, 3, 3, "draft", "draft");
+        equal(true, uncertain.takeUnconfirmedAnnouncement());
+        equal(true, uncertain.unconfirmedAnnounced());
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
+        equal(SendState.Notice.UNCONFIRMED, uncertain.notice());
+        equal("draft", uncertain.noticeDraft());
+        equal(false, uncertain.draftChanged("draft"));
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
+
+        SendState restoredUncertain = new SendState();
+        restoredUncertain.restore(uncertain.noticeDraft(), uncertain.notice());
+        equal(SendState.Notice.UNCONFIRMED, restoredUncertain.notice());
+        equal(false, restoredUncertain.draftChanged("draft"));
+        equal(true, restoredUncertain.draftChanged("next question"));
+        equal(null, restoredUncertain.notice());
+        equal(false, restoredUncertain.takeUnconfirmedAnnouncement());
+
+        FakeMarker nextSend = new FakeMarker(false, true);
+        equal(SendState.Decision.ADMITTED, uncertain.admit(nextSend, "draft"));
+        equal(null, uncertain.notice());
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
+        equal(true, uncertain.rememberUnconfirmed(9, 9, 3, 3, "draft", "draft"));
+        equal(true, uncertain.takeUnconfirmedAnnouncement());
+        equal(true, uncertain.draftChanged(""));
+        equal(false, uncertain.takeUnconfirmedAnnouncement());
 
         SendState.MarkerOwner owner = new SendState.MarkerOwner();
         long oldAttempt = owner.admitted();
@@ -114,6 +147,6 @@ public final class SendStateTest {
     }
 
     private static void equal(Object expected, Object actual) {
-        if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
+        if (!java.util.Objects.equals(expected, actual)) throw new AssertionError(expected + " != " + actual);
     }
 }
