@@ -86,10 +86,17 @@ function measureLayout(print) {
     return element.localName + classes + ' ' + JSON.stringify(shorten(element.textContent));
   };
   const px = (value) => value.toFixed(2);
-  const visible = (element, box) => box.width > 0 && box.height > 0 &&
-    element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-    (print || !element.closest('details:not([open]) > :not(summary)')) &&
-    !hiddenByClipPath(element);
+  function visible(element, box) {
+    if (box.width <= 0 || box.height <= 0 ||
+        (!print && element.closest('details:not([open]) > :not(summary)')) ||
+        hiddenByClipPath(element)) return false;
+    if (element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return true;
+    const style = getComputedStyle(element);
+    if (style.display !== 'contents' || style.visibility !== 'visible') return false;
+    let ancestor = element.parentElement;
+    while (ancestor && getComputedStyle(ancestor).display === 'contents') ancestor = ancestor.parentElement;
+    return ancestor?.checkVisibility({ opacityProperty: true });
+  }
   const hiddenClips = new Map();
   function hiddenByClipPath(element) {
     if (!element) return false;
@@ -101,16 +108,16 @@ function measureLayout(print) {
   }
   const clipping = new Map();
   const clips = /^(auto|scroll|hidden|clip)$/;
-  function clippedRect(element, box) {
+  function clippedRect(element, box, includeSelf = false) {
     let { left, top, right, bottom } = box;
-    let position = getComputedStyle(element).position;
-    for (let parent = element.parentElement; parent && parent !== document.documentElement;
+    let position = includeSelf ? 'static' : getComputedStyle(element).position;
+    for (let parent = includeSelf ? element : element.parentElement; parent && parent !== document.documentElement;
       parent = parent.parentElement) {
       if (!clipping.has(parent)) {
         const style = getComputedStyle(parent);
         const svg = parent instanceof SVGElement;
         const box = parent.getBoundingClientRect();
-        const layoutClip = style.display !== 'inline' || svg;
+        const layoutClip = (style.display !== 'inline' && style.display !== 'contents') || svg;
         const establishesFixed = style.transform !== 'none' || style.perspective !== 'none' ||
           style.filter !== 'none' || style.backdropFilter !== 'none' ||
           /layout|paint|strict|content/.test(style.contain) || style.containerType !== 'normal' ||
@@ -145,9 +152,11 @@ function measureLayout(print) {
   const elements = [...document.body.querySelectorAll('*')];
   for (const element of elements) {
     const ownText = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE)
-      .map((node) => node.textContent).join('').trim().replace(/\s+/g, ' ');
+      .map((node) => node.textContent).join('').trim();
+    const text = (ownText || (element.innerText ?? element.textContent)).trim().replace(/\s+/g, ' ');
+    if (!text && !element.checkVisibility()) continue;
     const description = JSON.stringify([element.closest('[id]')?.id, element.localName, [...element.classList],
-      ownText]);
+      text]);
     const occurrence = occurrences.get(description) ?? 0;
     occurrences.set(description, occurrence + 1);
     identities.set(element, JSON.stringify([description, occurrence]));
@@ -172,7 +181,7 @@ function measureLayout(print) {
         range.selectNodeContents(node);
         for (const line of range.getClientRects()) {
           if (visible(parent, line)) {
-            const clipped = clippedRect(parent, line);
+            const clipped = clippedRect(parent, line, true);
             if (clipped) rects.push(clipped);
           }
         }
@@ -265,11 +274,21 @@ function measureLayout(print) {
     for (const label of svg.querySelectorAll('text')) {
       if (label.ownerSVGElement !== svg) continue;
       const box = label.getBoundingClientRect();
-      if (!visible(label, box) || !label.getNumberOfChars()) continue;
+      if (!visible(label, box)) continue;
+      const length = label.getNumberOfChars();
+      if (!length) continue;
       const x = (box.left + box.right) / 2;
       const y = (box.top + box.bottom) / 2;
-      const start = label.getStartPositionOfChar(0).matrixTransform(label.getScreenCTM());
+      const labelMatrix = label.getScreenCTM();
+      const start = label.getStartPositionOfChar(0).matrixTransform(labelMatrix);
+      const alignment = getComputedStyle(label).textAnchor;
+      let anchorX = start.x;
+      if (alignment !== 'start') {
+        const end = label.getEndPositionOfChar(length - 1).matrixTransform(labelMatrix);
+        anchorX = alignment === 'middle' ? (start.x + end.x) / 2 : end.x;
+      }
       const rect = rects.find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) ??
+        rects.find((r) => anchorX >= r.left && anchorX <= r.right && start.y >= r.top && start.y <= r.bottom) ??
         rects.find((r) => start.x >= r.left && start.x <= r.right && start.y >= r.top && start.y <= r.bottom) ??
         rects.find((r) => box.right > r.left && box.left < r.right && y >= r.top && y <= r.bottom);
       for (const [edge, bounds, minimumX, minimumY] of [
@@ -509,13 +528,12 @@ async function measureState(browser, origin, { name, width, colorScheme, mode },
               break;
             }
           }
-          if (!hasUntypedSource) {
-            if (colorScheme === 'light' && !matching.length) {
-              candidates.push(...light.flatMap((source) => candidateUrls(source.srcset)));
-            } else {
-              candidates.push(...candidateUrls(img.srcset));
-              if (img.getAttribute('src')) candidates.push(img.getAttribute('src'));
-            }
+          if (colorScheme === 'light' && !candidates.length) {
+            candidates.push(...light.flatMap((source) => candidateUrls(source.srcset)));
+          }
+          if (colorScheme === 'dark' && !hasUntypedSource) {
+            candidates.push(...candidateUrls(img.srcset));
+            if (img.getAttribute('src')) candidates.push(img.getAttribute('src'));
           }
           if (candidates.length && !candidates.some((candidate) =>
             img.currentSrc === new URL(candidate, document.baseURI).href)) {
@@ -715,6 +733,14 @@ async function selfTest() {
     overlap: [overlap, paragraphs, () => ['overlap']],
     'disjoint text': [overlap + 'p {width:260px; font:16px sans-serif} p + p {text-align:right}',
       paragraphs, () => []],
+    'clipped text range': [overlap + 'p {width:260px; font:16px sans-serif}' +
+      'p:first-child {width:110px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}' +
+      'p + p {text-align:right}',
+      '<p>This text extends beyond the clipped heading</p><p>Right label</p>', () => []],
+    'boxless text wrapper': [overlap + 'span {display:contents}',
+      '<p><span><span>First block</span></span></p><p>Second block</p>', () => ['overlap']],
+    'hidden boxless text wrapper': [overlap + 'span {display:contents; visibility:hidden}',
+      '<p><span>First block</span></p><p>Second block</p>', () => []],
     'scroll overlap': [overlap + 'section {position:relative; height:80px; overflow:auto}',
       `<section>${paragraphs}</section>`, () => ['overlap']],
     'separate scrollers': ['section {position:absolute; top:0; height:80px; width:160px; overflow:auto}',
@@ -746,6 +772,12 @@ async function selfTest() {
     'diagram caption': ['text {font:24px monospace}',
       '<svg width="280" height="100"><rect x="85" y="10" width="55" height="38"/>' +
       '<text x="112" y="60" text-anchor="middle">Caption</text></svg>', () => []],
+    'anchored diagram label': ['svg {display:block} text {font:16px monospace}',
+      '<svg width="280" height="100"><rect x="100" y="30" width="80" height="55"/>' +
+      '<text x="140" y="31" text-anchor="middle">Escaping label</text></svg>' +
+      '<svg width="280" height="100"><rect x="100" y="30" width="80" height="55"/>' +
+      '<text x="170" y="31" text-anchor="end">Escaping label</text></svg>',
+      (mode) => mode === 'print' ? [] : ['diagram labels', 'diagram labels']],
     'diagram edge': ['', '<svg width="140" height="60"><text x="120" y="25">Edge label</text></svg>',
       (mode) => mode === 'print' ? [] : ['diagram labels']],
     'scaled diagram': ['text {font:20px monospace}', '<svg width="50" height="30" viewBox="0 0 100 60">' +
@@ -793,11 +825,14 @@ async function selfTest() {
     'stable layout identity': [overlap +
       'p {font:16px sans-serif} p.viewport {top:30px; left:-10px}' +
       'section {margin-top:60px; width:40px; outline:1px solid; white-space:nowrap}' +
-      'text {font:16px monospace}', paragraphs + '<p class="viewport">Outside viewport</p>' +
-      '<section>Text outside the outline</section><svg width="280" height="80">' +
-      '<rect x="5" y="10" width="45" height="55"/><text x="10" y="45">Extends outside</text></svg>' +
+      'text {font:16px monospace}', '<p><span>First block</span></p><p><span>Second block</span></p>' +
+      '<p class="viewport"><span>Outside viewport</span></p>' +
+      '<section><span>Text outside the outline</span></section><svg width="280" height="80">' +
+      '<rect x="5" y="10" width="45" height="55"/><text x="10" y="45"><tspan>Extends outside</tspan></text></svg>' +
       onVisit('identity', `if (visit === 'repeat') {
-        document.querySelector('main').insertAdjacentHTML('afterbegin', '<p hidden>Hidden</p>');
+        document.querySelector('main').insertAdjacentHTML('afterbegin',
+          '<p hidden></p><p class="viewport" hidden></p><section hidden></section>');
+        document.querySelector('svg').insertAdjacentHTML('afterbegin', '<text display="none"></text>');
       }`), (mode) => ['overlap', 'overflow', 'overflow', ...(mode === 'print' ? [] : ['diagram labels'])]],
     'duplicate overlap identity': ['section {position:relative; height:60px}' + overlap +
       'p {font:16px sans-serif} .separate p + p {top:30px}',
@@ -826,6 +861,11 @@ async function selfTest() {
       '<source media="(prefers-color-scheme: light) and (min-width: 768px)" srcset="wide.svg">' +
       '<source media="(prefers-color-scheme: light)" type="image/x-layout-unsupported" srcset="wide.svg">' +
       '<source media="(prefers-color-scheme: light)" srcset="fixture.svg"><img src="dark.svg"></picture>', () => []],
+    'typed light source': ['', '<picture><source media="(prefers-color-scheme: light)" ' +
+      'type="image/svg+xml" srcset="fixture.svg"><img src="dark.svg"></picture>', () => []],
+    'unsupported light source': ['', '<picture><source media="(prefers-color-scheme: light)" ' +
+      'type="image/x-layout-unsupported" srcset="fixture.svg"><img src="dark.svg"></picture>', (mode, theme) =>
+      mode !== 'print' && theme === 'light' ? ['color scheme'] : []],
     'unmarked capture regression': ['', '<picture><source media="(prefers-color-scheme: light) and (min-width: 4096px)" ' +
       'srcset="fixture.svg 1x"><img src="dark.svg"></picture>', (mode, theme) =>
       mode !== 'print' && theme === 'light' ? ['color scheme'] : []],
