@@ -53,7 +53,7 @@ The demo needs no external drive. On 4 December 2026 the model files and the dep
 | T−8 | Verify the installed APK against the trusted receipt for the demo build. If the receipt is missing or the digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise describe the recorded results. Follow the Readiness check above. Save the table when preflight is run. |
 | T−6 | Triage each FAIL and WARN using the table below. Check notification exceptions on the actual presentation screens. |
 | T−4 | Repeat the applicable readiness checks after any operator adjustment. On each presentation phone, send a short question in **Front Page** and require fresh text and **Done** on all four lanes. Use only the steps that passed rehearsal on the demo build. |
-| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Cue the opening frame if a designated recording has passed offline playback. Otherwise, use the working Flip6 lanes only if the APK passed the receipt check. If it did not, skip the live app flow and describe the recorded results. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show cable recovery, folding or Notes on the Fold only if that step passed rehearsal on the demo build. |
+| T−2 | Let inference finish. Open Ask and clear the question field. The last practice answer can remain on the scoreboard. Cue the opening frame if a designated recording has passed offline playback. Otherwise, use the working Flip6 lanes only if the APK passed the receipt check. If it did not, skip the live app flow and describe the recorded results. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding or Notes on the Fold only if that step passed rehearsal on the demo build. |
 
 ## If a check flags a problem
 
@@ -67,7 +67,7 @@ The demo needs no external drive. On 4 December 2026 the model files and the dep
 | Clock | Confirm date, time and local zone against an independent clock. The phones are compared to the Mac. | |
 | 8765, 8767, llama-server | Check Termux and the app API, Link listener and model process. Use only lanes confirmed healthy. Follow the recording condition above for unavailable comparisons. | If cued: “I’ll show the available lane and use the rehearsal recording for the comparison.” |
 | Termux:Boot | Confirm the add-on and executable `50-opos-gpu-link` hook in Termux if the checker cannot read it. | “I’ll leave the phone service running.” |
-| USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. Skip the USB recovery step if the route remains unverified. | “I’ll skip the cable step this time.” |
+| USB forward | Check phone-specific forward ownership and the corresponding lane in the UI. | |
 | Launchd, health | Check the GUI login and companion log for the running job and its model endpoint. Follow the recording condition above if the Mac lane is unavailable. | If cued: “I’ll demonstrate the phone lane and show the Mac lane from rehearsal.” |
 | Mac gpu, Mac g1 | Check each configured GGUF path and its companion-owned listener. Retry preflight when both listeners are healthy. Follow the recording condition above if the comparison is unavailable. | If cued: “I’ll show the completed comparison from rehearsal.” |
 | Model, completion | With two models, the completion warning calls for a four-row Ask on each phone. With one model, wait for it to load and rerun preflight while idle. If completion fails, follow the recording condition above. | If cued: “Here’s the completed comparison from rehearsal.” |
@@ -97,15 +97,14 @@ When the notice “Send wasn’t confirmed. Your question is kept.” appears an
 
 ## Live flow
 
-Present on the Flip6 main screen. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show cable recovery, folding or Notes on the Fold only if that specific step passed rehearsal on the demo build. Otherwise keep USB-C connected, stay on the Flip6 main screen and skip those steps.
+Present on the Flip6 main screen and keep USB-C connected. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding or Notes on the Fold only if that specific step passed rehearsal on the demo build. Otherwise stay on the Flip6 main screen and skip those steps.
 
 **Confirm:** Use the vetted prompts listed under [Prompts to ask](demo-day-sheet.md#prompts-to-ask) in the presenter sheet. If the list is empty, skip the scripted comparison.
 
 1. Send the first vetted prompt on the Flip6 main screen. Follow the phone and Mac lanes on the scoreboard as they answer.
 2. Send the vetted comparison prompt on the Flip6 main screen. If Bolt is still **Working**, tap the page-level **Stop**. Stop halts all four lanes. On a short prompt Bolt can be **Done** in under 2 seconds: then skip Stop. If the app asks you to try Stop again, do so. When the Bolt lane shows **Stopped** and **↻ Retry** is available, tap it.
-3. **Confirm:** Skip this step and leave the cable connected if cable recovery has not been rehearsed on the demo build. Start a fresh comparison if Nemotron Nano 4B has stopped or finished. While words are still appearing on that lane, unplug the phone's USB-C cable. Count to five. Check for **Paused** and point out any text still shown. Plug the cable back in and allow up to 30 seconds for new text on that lane. If it does not continue, use **Retry** when available or move on.
-4. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
-5. **Confirm:** Rehearse Notes on the Flip6. Open the **NOTES** tab, then the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
+3. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
+4. **Confirm:** Rehearse Notes on the Flip6. Open the **NOTES** tab, then the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
 
 If a phone row is still **Working** at 40 seconds, narrate the speed gap or tap **Stop**. Do not wait for it.
 

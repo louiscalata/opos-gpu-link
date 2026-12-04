@@ -28,15 +28,14 @@ When preflight is run, look for **READY**. Review each **WARN**. A clock or GitH
 
 ## Live flow
 
-Present on the Flip6 main screen. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show cable recovery, folding or Notes on the Fold only if that specific step passed rehearsal on the demo build. Otherwise keep USB-C connected, stay on the Flip6 main screen and skip those steps.
+Present on the Flip6 main screen and keep USB-C connected. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding or Notes on the Fold only if that specific step passed rehearsal on the demo build. Otherwise stay on the Flip6 main screen and skip those steps.
 
 **Confirm:** Use the vetted prompts listed under Prompts to ask. If the list is empty, skip the scripted comparison.
 
 1. Send the first vetted prompt on the Flip6 main screen. Follow the phone and Mac answers on the scoreboard.
 2. Send the vetted comparison prompt on the Flip6 main screen. If Bolt is still **Working**, tap the page-level **Stop**. Stop halts all four rows. On a short prompt Bolt can be **Done** in under 2 seconds: then skip Stop. If the app asks you to try Stop again, do so. When the Bolt row shows **Stopped** and **↻ Retry** is available, tap it.
-3. **Confirm:** Skip this step and leave the cable connected if cable recovery has not been rehearsed on the demo build. Start a fresh comparison if Nemotron Nano 4B has stopped or finished. While words are still appearing on that row, unplug the phone's USB-C cable. Count to five. Check for **Paused** and point out any text still shown. Plug the cable back in and allow up to 30 seconds for new text on that row. If it does not continue, use **Retry** when available or move on.
-4. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
-5. **Confirm:** Rehearse **Notes** on the Flip6. Open the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
+3. **Confirm:** Only if the two-phone setup passed rehearsal on the demo build: send a short question on the Fold, then fold and unfold it and check that **Front Page** keeps the same headline. Otherwise stay on the Flip6 main screen.
+4. **Confirm:** Rehearse **Notes** on the Flip6. Open the scratch note. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or **Accept** and **Save**. Reopen the saved note. If unrehearsed, skip Notes. Notes on the Fold is unverified.
 
 If a phone row is still **Working** at 40 seconds, narrate the speed gap or tap **Stop**. Do not wait for it.
 
