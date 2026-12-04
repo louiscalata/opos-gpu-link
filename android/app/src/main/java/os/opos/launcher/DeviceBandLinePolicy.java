@@ -41,7 +41,8 @@ final class DeviceBandLinePolicy {
         center += (width - center) % 2;
         int side = (width - center) / 2;
         int nameSpace = side - 3 * gap;
-        int needed = Math.min(Math.max(computer, phone), readableNameWidth);
+        int longest = Math.max(computer, phone);
+        int needed = longest <= width ? longest : Math.min(longest, readableNameWidth);
         boolean stacked = nameSpace < needed;
         int nameLimit = stacked ? width : nameSpace;
         return new Fit(stacked, Math.min(computer, nameLimit), side, center,

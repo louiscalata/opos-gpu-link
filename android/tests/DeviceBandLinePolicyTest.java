@@ -32,6 +32,10 @@ public final class DeviceBandLinePolicyTest {
 
         equal(new DeviceBandLinePolicy.Fit(false, 120, 150, 100, 80),
                 DeviceBandLinePolicy.fit(400, 120, 100, 80, 4, 90));
+        equal(new DeviceBandLinePolicy.Fit(true, 120, 120, 101, 80),
+                DeviceBandLinePolicy.fit(341, 120, 100, 80, 4, 90));
+        equal(new DeviceBandLinePolicy.Fit(true, 80, 120, 101, 341),
+                DeviceBandLinePolicy.fit(341, 80, 100, 341, 4, 90));
         equal(new DeviceBandLinePolicy.Fit(false, 108, 120, 101, 80),
                 DeviceBandLinePolicy.fit(341, 800, 100, 80, 4, 90));
         equal(new DeviceBandLinePolicy.Fit(false, 90, 102, 100, 80),

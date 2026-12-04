@@ -80,7 +80,6 @@ final class DeviceBandLine extends LinearLayout {
         int desired = status.getMeasuredWidth() + 2 * (3 * gap
                 + Math.max(computer.getMeasuredWidth(), phone.getMeasuredWidth()));
         int width = resolveSize(desired, widthSpec);
-        // Keep up to eight ems of each name readable before switching to three rows.
         fit = DeviceBandLinePolicy.fit(width, computer.getMeasuredWidth(),
                 status.getMeasuredWidth(), phone.getMeasuredWidth(), gap,
                 Math.round(8 * computer.getTextSize()));
