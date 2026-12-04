@@ -28,7 +28,7 @@ Ask on the phone. Each model streams its answer into its own row, so you can rea
 
 ![{flip_front_page_alt}](../../site/assets/flip6-dark-front-page.png)
 
-Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27.
+Galaxy Z Flip6 main screen. {capture_builds}
 
 ![{flip_retry_alt}](../../site/assets/flip6-dark-retry.png)
 
@@ -81,7 +81,9 @@ The models run on your own devices once the tools and model files are installed.
 
 {candidate}
 
-The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. {talkback} {unverified}
+On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {flip_airplane} {flip_talkback_controls} {flip_heat}
+
+The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. {talkback} {unverified}
 
 ## Running costs
 
@@ -124,16 +126,16 @@ Old text below comes from the live page. Use the replacement page above for copy
 | --- | --- | --- |
 | Hero tagline | Put your phone to good use: private AI, right in your pocket. | Put your phone to good use. Local AI, right in your pocket. |
 | Hero subline | Local, offline, and private. No cloud. | {pitch} |
-| Update line | updated 26 Nov 2026 | updated 3 Dec 2026 |
+| Update line | updated 26 Nov 2026 | updated 4 Dec 2026 |
 | Hero status | Preview · tested on one Galaxy Z Flip 6 | Final build tested on Galaxy Z Flip6 main · Status verified {verification_date} |
 | Hero download and links | Download v0.1.0-demo on GitHub (preview, sideload only) | [Build the scoreboard from source]({build_guide}) · [Visit the project site]({pages}) · [Browse the source]({repo}) · [Download the historical debug prerelease]({release_url}) |
 | The feature | A Galaxy Z Flip 6 plugged into a MacBook with a USB-C cable. NVIDIA Nemotron 3.5 Bolt E4B runs on the computer’s GPU, not in a data center. | The two computer lanes used {configuration} and {bolt}. Both were supervised by launchd. |
-| The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. {unverified} |
+| The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. {flip_airplane} |
 | The feature | When the cable is in and the link is up, a green line reads “CONNECTED · MacBook over USB-C.” Lanes that are streaming or thinking show a green Working… line. A heat meter in the header stays green while the phone is cool and turns red from warm up. | The device band shows the phone, computer and USB-C link. The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
 | The feature | The Flip’s cover screen can show a small link schematic; that Design lab view is off by default. | Remove. |
 | How it works, image alt and text alternative | Wireless support is planned. | Use the three How it works SVGs with their listed alt text. Place the fourth under What stays private. |
-| The app in use | These captures show the live phone pool. | Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27. |
-| Gallery caption | The full phone view, with the cable link and model summary. | Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27. |
+| The app in use | These captures show the live phone pool. | Galaxy Z Flip6 main screen. {capture_builds} |
+| Gallery caption | The full phone view, with the cable link and model summary. | Galaxy Z Flip6 main screen. {capture_builds} |
 | Gallery caption | Phone · USB-C connection · MacBook. | Remove with the earlier gallery. |
 | Gallery caption | The connected computer GPU answer. | Remove with the earlier gallery. |
 | Gallery caption | m1 · Nemotron Mini 4B | Remove with the earlier gallery. |
@@ -155,9 +157,9 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Where it stands, startup | Offline-by-default start scripts | The models run on your own devices once the tools and model files are installed. |
 | Where it stands, output check | A word-salad detector is in the latest main build. It stays off until the computer companion is restarted on that build. | Remove |
 | Where it stands, schematic | The cover-screen link schematic is in Design lab and is off by default | Remove |
-| Where it stands, verification | Not verified yet: airplane mode on the real phone | {flip_main} {preflight} |
+| Where it stands, verification | Not verified yet: airplane mode on the real phone | {flip_main} {preflight} {flip_airplane} |
 | Where it stands, fresh computer | Not verified yet: a fresh computer | Other computer configurations have not been verified for this build. |
-| Where it stands, unverified coverage | Not verified yet: other phones | The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. {talkback} {unverified} |
+| Where it stands, unverified coverage | Not verified yet: other phones | The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. {talkback} {unverified} |
 | Quality and price lead | Running locally has no API fee and no subscription — $0 per use, on hardware you already own. | The local models have no API fee or subscription. The phone and computer use your hardware. |
 | Quality snapshot | These rows belong to the earlier tests and are separate from the live phone pool above. | Remove with historical quality and pricing tables |
 | Quality header | Where it runs | Remove with historical quality and pricing tables |

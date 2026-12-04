@@ -35,11 +35,13 @@ Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only
 
 On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or ANR lines and 0.00 MiB swap growth. The build remained installed after the run.
 
-The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.
+The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In an earlier recorded Flip6 main trial, TalkBack spoke the unsent-Send notice once while the composer was closed.
 
 On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
 
-On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [results by build](https://louiscalata.github.io/opos-gpu-link/compatibility.html#results).
+On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. In airplane mode, 3/3 asks reached Done on all four rows over USB-C. After airplane mode was turned off, one more ask reached Done on all four rows. With TalkBack on, all nine checked controls had labels and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On USB power, 10/10 asks reached Done on all four rows. The battery stayed at 100%, peaked at 34.4 °C, and showed no sampled thermal throttling. Power draw was not measured.
+
+On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [results by build](https://louiscalata.github.io/opos-gpu-link/compatibility.html#results).
 
 ## What you will see
 
@@ -97,7 +99,7 @@ See [companion setup](companion/SETUP.md#start-the-companion) to use a running l
 
 ## Accessibility
 
-Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
+Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. In an earlier recorded Flip6 main trial, TalkBack spoke the unsent-Send notice once while the composer was closed. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
 
 ## USB debugging and privacy
 

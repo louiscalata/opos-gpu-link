@@ -6,7 +6,7 @@ Installing this MLX login agent replaces the existing GPU Link LaunchAgent. Pres
 
 ## Connect and pair
 
-1. On each phone, enable Developer options and USB debugging. Unlock each phone, connect its data cable and approve Android’s debugging prompt only for a computer you control.
+1. On each phone, enable Developer options and USB debugging. Unlock each phone, connect its USB-C data cable and approve Android’s debugging prompt only for a computer you control.
 2. On the computer, run `adb devices` to confirm that both phones are connected and authorized. In the command below, `PHONE_A_SERIAL` and `PHONE_B_SERIAL` are shell variables. Set each locally to the corresponding identifier from the device list.
 3. From the checkout root on the computer, set `MLX_PYTHON` to the Python executable in your MLX environment and `MLX_MODEL` to the local MLX model directory. Install one login companion for both phones:
 
@@ -23,9 +23,9 @@ Installing this MLX login agent replaces the existing GPU Link LaunchAgent. Pres
 
 1. Send a short question from each phone. Check that each receives its own computer answer.
 2. During a computer answer, unplug that phone’s USB-C cable. After the link times out, check for **Paused** and verify that any answer text already received is still visible.
-3. Reconnect while the companion is running and the turn is still available. Check that new text follows the retained answer on the MacBook row. Check the other phone’s connection.
+3. Reconnect while the companion is running and the turn is still available. Check that new text follows the retained answer on the computer row. Check the other phone’s connection.
 4. In the app’s Notes, save a short note. Reopen it and check that the text is still there.
 
-If a phone is missing from the device list or the MacBook row stays **Paused**, see [connection troubleshooting](../companion/SETUP.md#unplugging-and-troubleshooting). Keep device identifiers out of shared reports.
+If a phone is missing from the device list or the computer row stays **Paused**, see [connection troubleshooting](../companion/SETUP.md#unplugging-and-troubleshooting). Keep device identifiers out of shared reports.
 
 To remove the login companion, run `python3 -B companion/gpu_link_login_agent.py uninstall` on the computer.

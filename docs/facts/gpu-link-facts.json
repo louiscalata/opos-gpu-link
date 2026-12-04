@@ -69,8 +69,8 @@
     }
   },
   "unverified": {
-    "value": "On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified.",
-    "source": "FINAL5-result.md:65; FINALPASS-brief.md:9",
+    "value": "On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified.",
+    "source": "FINAL5-result.md:65; FINALPASS-brief.md:9; FLIPFIN-result.md:3",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
@@ -82,7 +82,7 @@
     }
   },
   "talkback": {
-    "value": "TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.",
+    "value": "In an earlier recorded Flip6 main trial, TalkBack spoke the unsent-Send notice once while the composer was closed.",
     "source": "FINAL5-result.md:36",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -106,23 +106,25 @@
   },
   "ace": {
     "value": "NVIDIA AceInstruct 1.5B",
-    "source": "README.md:44",
+    "source": "README.md:54",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "{value}"
+      "README.md": "{value}",
+      "site/compatibility.html": "{value}"
     }
   },
   "mini": {
     "value": "Nemotron Mini 4B",
-    "source": "README.md:45",
+    "source": "README.md:55",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "{value}"
+      "README.md": "{value}",
+      "site/compatibility.html": "{value}"
     }
   },
   "model_file": {
     "value": "gemma-4-26B_q4_0-it.gguf",
-    "source": "README.md:132",
+    "source": "README.md:139",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}"
@@ -130,7 +132,7 @@
   },
   "model_sha": {
     "value": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d",
-    "source": "README.md:132",
+    "source": "README.md:139",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{model_file}[^\\n]*{value}"
@@ -250,7 +252,7 @@
   },
   "license": {
     "value": "Apache-2.0",
-    "source": "README.md:113",
+    "source": "README.md:120",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "Project source is \\[{value}\\]\\(LICENSE\\)",
@@ -358,7 +360,9 @@
     "value": "4 December 2026",
     "source": "NVONLY-soak.log:53",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "Status verified {value}"
+      "docs/studio/gpu-link-page-draft.md": "Status verified {value}",
+      "site/changelog.html": "<time datetime=\"2026-12-04\">{value}</time>",
+      "site/compatibility.html": "On {value}, the Galaxy Z Flip6 main screen was tested on build {build}"
     }
   },
   "bolt": {
@@ -426,7 +430,7 @@
     }
   },
   "send_recovery": {
-    "value": "One lost acknowledgement left the draft in place and displayed the closed-composer notice. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally.",
+    "value": "One lost acknowledgement left the draft in place and displayed the unsent-Send notice with the composer closed. One explicit Send retry recovered the ask. The initial timeout remains in the raw tally.",
     "source": "FINAL5-result.md:44",
     "checks": {
       "site/changelog.html": "{value}"
@@ -455,7 +459,7 @@
   },
   "nvidia_primary": {
     "value": "NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0",
-    "source": "README.md",
+    "source": "README.md:147",
     "checks": {
       "site/index.html": "{value}",
       "site/faq.html": "{value}",
@@ -482,6 +486,64 @@
     "source": "FINAL5-result.md:44; FINAL5-result.md:31; FINAL4-result.md:39",
     "checks": {
       "site/changelog.html": "{value} {send_recovery}"
+    }
+  },
+  "flip_airplane": {
+    "value": "In airplane mode, 3/3 asks reached Done on all four rows over USB-C. After airplane mode was turned off, one more ask reached Done on all four rows.",
+    "source": "FLIPFIN-result.md:3",
+    "checks": {
+      "README.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "FINALPASS-release-body.md": "{value}",
+      "site/faq.html": "{value}",
+      "site/changelog.html": "{value}",
+      "site/compatibility.html": "<strong>Airplane mode\\.</strong> {value}</td>[^\\n]*<code>{build}</code>[^\\n]*<td>4 Dec 2026</td>"
+    }
+  },
+  "flip_talkback_controls": {
+    "value": "With TalkBack on, all nine checked controls had labels and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack.",
+    "source": "FLIPFIN-result.md:4",
+    "checks": {
+      "README.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "FINALPASS-release-body.md": "{value}",
+      "site/accessibility.html": "{value}",
+      "site/changelog.html": "{value}",
+      "site/compatibility.html": "<strong>TalkBack\\.</strong> {value}</td>[^\\n]*<code>{build}</code>[^\\n]*<td>4 Dec 2026</td>"
+    }
+  },
+  "flip_heat": {
+    "value": "On USB power, 10/10 asks reached Done on all four rows. The battery stayed at 100%, peaked at 34.4 °C, and showed no sampled thermal throttling. Power draw was not measured.",
+    "source": "FLIPFIN-result.md:5",
+    "checks": {
+      "README.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "FINALPASS-release-body.md": "{value}",
+      "site/faq.html": "{value}",
+      "site/changelog.html": "{value}",
+      "site/compatibility.html": "<strong>Heat and battery\\.</strong> {value}</td>[^\\n]*<code>{build}</code>[^\\n]*<td>4 Dec 2026</td>"
+    }
+  },
+  "power_draw": {
+    "value": "Power draw was not measured.",
+    "source": "FLIPFIN-result.md:5; FLIPFIN-evidence/summary.log:16",
+    "checks": {
+      "site/index.html": "{value}"
+    }
+  },
+  "capture_builds": {
+    "value": "Dark captures show build 67d8855. Light captures show d2efd27.",
+    "source": "docs/SYNC.md:13; RECAP4-evidence/notes.md",
+    "checks": {
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}",
+      "docs/studio/gpu-link-page-draft.md": "{value}"
     }
   }
 }

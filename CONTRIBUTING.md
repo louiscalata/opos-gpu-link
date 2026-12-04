@@ -48,7 +48,7 @@ Build the APK on your computer. From the checkout root, run:
 android/scripts/build-debug-apk.sh
 ```
 
-Before installing it, connect the phone with a USB data cable, enable USB debugging, and approve the computer on the phone.
+Before installing it, connect the phone with a USB-C data cable, enable USB debugging, and approve the computer on the phone.
 
 ```sh
 adb install android/app/build/outputs/apk/debug/app-debug.apk
