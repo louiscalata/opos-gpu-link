@@ -404,7 +404,6 @@
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
-      "docs/demo-runbook.md": "{value}",
       "FINALPASS-release-body.md": "{value}"
     }
   },

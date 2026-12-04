@@ -1,56 +1,61 @@
 # Demo-day sheet (10 December 2026)
 
-Lines marked **Confirm:** have yet to be rehearsed or checked on the demo build. Resolve each applicable check before presenting or follow its fallback.
+**Confirm:** Check on the demo build before presenting or follow the stated fallback.
 
 <!-- DEMO-BUILD-SLOT -->
 **Confirm:** Demo build: _not designated yet_. APK SHA-256: _not designated yet_.
 
 ## Before leaving
 
-- Charge and pack the M5 Pro MacBook and Galaxy Z Flip6. Pack the power adapter and a USB-C data cable. For two phones, add the charged Z Fold 8 and a second data cable.
-- **Confirm:** Designate a recording and verify offline playback. Without one, show the working Flip6 rows only if the installed APK matches the trusted receipt. If the receipt is missing or the digest differs, describe the recorded results.
-- **Confirm:** Stage a scratch note on the Flip6 if you will show Notes. Skip the Notes step if the note is missing.
-- The demo needs no external drive. On 4 December 2026 the model files and the deployment receipt were on the Mac's internal disk.
+- Pack the charged M5 Pro MacBook and Flip6, power adapter and USB-C data cable. For two phones, add the charged Fold and second data cable.
+- **Confirm:** Designate a recording and verify that it plays offline. If there is none, the fallback ladder starts at its second step.
+- **Confirm:** Stage a Flip6 scratch note for Notes. Skip step 7 if it’s missing.
+- No external drive needed. The 4 December 2026 rehearsal models and receipt were on the Mac’s internal disk.
 
 ## Setup at the venue
 
-1. Plug the Mac into power and keep its lid open. Connect the Flip6 by USB-C and open **Front Page** on the main screen. Do not join the room's Wi-Fi.
-2. **Confirm:** Use the Fold only if the two-phone setup passed rehearsal on the demo build. Otherwise use the Flip6 main screen alone.
-3. Turn on Do Not Disturb on each presentation phone, check its exceptions, and check Mac Focus. **Confirm:** Verify that the presentation screens stay awake. If only the Flip6 passes, use it alone. If the Flip6 check fails or is unfinished, verify Stay awake and the display timeout. If the check still fails or remains unfinished, follow the fallback ladder. The room sees every notification on a mirrored phone.
-4. If a phone shows “Allow USB debugging?”, tap **Allow**. If it shows a USB-use sheet, dismiss it and return to **Front Page**.
-5. Have the operator verify the installed APK against the trusted receipt for the demo build. If the receipt is missing or the digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise describe the recorded results. Continue to the readiness check only if the installed APK matches the trusted receipt.
-6. **Confirm:** Stage prompt 2 only if pasting it passed rehearsal on the demo build. Just before presenting, copy the full prompt on the Flip6 from the Prompts to ask section of this sheet open in the Flip6 browser, and copy nothing else afterwards. If pasting was not rehearsed or did not pass, skip prompt 2.
+1. Plug in the Mac, lid open. Connect the Flip6 by USB-C and open **Front Page** on its main screen. Avoid the room’s Wi-Fi.
+2. **Confirm:** Connect the Fold with the second USB-C data cable and open **Front Page** on it only if the two-phone setup passed rehearsal on the demo build. Otherwise use the Flip6 main screen alone.
+3. Turn on Do Not Disturb on each presentation phone and check its exceptions: the room sees every notification on a mirrored phone. Check Mac Focus. **Confirm:** Verify that each presentation screen stays awake. If a screen fails or was not checked, verify Stay awake and a display timeout of at least 10 minutes, then check again. If the Fold still fails, use the Flip6 alone. If the Flip6 still fails, follow the fallback ladder.
+4. If asked “Allow USB debugging?”, tap **Allow**. Dismiss any USB-use sheet and return to **Front Page**.
+5. Have the operator verify the installed APK against the trusted receipt for the demo build. If the receipt is missing or the digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise say the fallback line (fallback ladder, step 3). Continue to the readiness check only if the installed APK matches the trusted receipt.
 <!-- MIRROR-SLOT -->
-7. **Confirm:** Start the read-only mirror of each presentation phone on the Mac: _steps not designated yet_. The room sees everything on a mirrored screen. Keep tapping on the phones themselves. If the mirror did not pass rehearsal on the demo build or does not start: _fallback not designated yet_.
+6. **Confirm:** Read-only Mac mirror for each presentation phone: _steps not designated yet_. The room sees the whole screen. Tap on the phones. If startup fails or demo-build rehearsal did not pass: _fallback not designated yet_.
 
 ## Readiness check
 
-**Confirm:** Run preflight with both phones idle only if the two-phone setup passed rehearsal on the demo build. Otherwise use the Flip6 alone. Verify its installed APK against the trusted receipt and require fresh text and **Done** on all four Flip6 rows before presenting.
+**Confirm:** Run preflight with both phones idle only if the two-phone setup passed rehearsal on the demo build. Otherwise use the Flip6 alone: verify its installed APK against the trusted receipt and go on to prompt 1 below.
 
-When preflight is run, look for **READY**. Review each **WARN**. Review any Mac clock warning. The clock check runs on the presentation Mac and can warn when network time is unavailable. The computer running preflight checks GitHub. If the installed APK matches the trusted digest, an unavailable or different GitHub revision produces a warning. If preflight says **NOT READY**, review the failed checks and repeat any affected checks after an adjustment. If two-phone preflight still fails, switch to the verified Flip6-only flow. If that flow is unavailable, follow the fallback ladder. Once the applicable checks pass, send prompt 1 on each phone you plan to present. Require fresh text and **Done** on all four rows. Return to **Ask** and clear any text still in the question field.
+Look for **READY** and review each **WARN**. The presentation Mac checks its clock and may warn if network time is unavailable. The preflight computer checks GitHub and warns of revision drift or unavailability if the installed APK matches the trusted digest. For **NOT READY**, review failures, adjust and recheck. If two-phone preflight still fails, use only the Flip6.
+
+Then send prompt 1 on each phone you plan to present and require fresh text and **Done** on all four rows. Drop a phone that fails. If the Flip6 fails, follow the fallback ladder. On **Front Page**, tap **Ask the models…** and clear the question box.
+
+<!-- PROMPT2-SLOT -->
+**Confirm:** Last, stage prompt 2 only if pasting it passed rehearsal on the demo build: on the Flip6, copy the full prompt from _source not designated yet_ and copy nothing else afterwards. If pasting was not rehearsed or did not pass, skip live step 2.
 
 ## Live flow
 
-Present on the Flip6 main screen and keep USB-C connected. The mirror uses the same cable: if the cable comes out, the mirror window closes too. Add the Fold only if the two-phone setup passed rehearsal on the demo build. Show folding on the Fold, or Notes on the Flip6, only if that specific step passed rehearsal on the demo build. Skip each step that was not rehearsed or did not pass.
+Present on the Flip6 main screen and keep USB-C connected. The mirror uses the same cable: if the cable comes out, the mirror window closes too. Use the Fold only in step 6. Tap **Ask the models…**, type the prompt and tap **Send**. Skip any step that did not pass rehearsal on the demo build.
 
-**Confirm:** Steps 1 to 5 were rehearsed on build 67d8855, step 5 on the Flip6 only. Rehearse them once on the demo build and skip any step that does not pass there.
+**Confirm:** Steps 1 to 5 were rehearsed on build 67d8855, step 5 on the Flip6 only. Rehearse them once on the demo build.
+
+**One-minute rule:** in steps 1 to 3, if a row is still **Working** one minute after **Send**, say that the phone is the slower side, tap **Stop** if it is enabled, and go to the next step.
 
 1. Send prompt 1. Wait for **Done** on all four rows.
-2. Paste prompt 2 (see Prompts to ask) and check that the full text is in the question box. If it is not, clear the box and go to step 3. Tap **Send** and wait for **Done** on all four rows.
+2. If prompt 2 was not staged, go to step 3. Tap **Ask the models…**, touch and hold the empty question box and tap **Paste**. If **Paste** does not appear or the box does not hold all of prompt 2 ([Prompts to ask](#prompts-to-ask)), clear the box and go to step 3. Otherwise tap **Send** and wait for **Done** on all four rows.
 3. Send prompt 3. Wait for **Done** on all four rows.
-4. Send `What does a GPU do?`. Count to five, then tap the page-level **Stop**, which attempts to cancel every answer still in progress. The two computer rows have usually finished by then. Point at the two phone rows: AceInstruct stops mid-answer and keeps the words already written, and Nemotron Mini stops before its first word. If the app asks you to try Stop again, tap **Stop** again.
-5. On the Flip6, tap **↻ Retry** on the stopped Nemotron Mini row. Only that row restarts. The other three rows do not change. It shows **Done** in about 30 seconds: describe the restart while it writes.
-6. **Confirm:** Skip this step and stay on the Flip6 main screen unless both the two-phone setup and folding and unfolding the Fold passed rehearsal on the demo build. Send prompt 1 on the Fold, then fold and unfold it. Check whether **Front Page** returns with the same headline. If it changes or Front Page is unavailable, continue on the Flip6.
-7. **Confirm:** Skip this step unless Notes on the Flip6 passed rehearsal on the demo build. Tap **Notes**, then open the scratch note. If the note is missing, skip this step. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or tap **Accept**, tap **Save**, and reopen the saved note.
-
-If a phone row is still **Working** after one minute, narrate the speed gap or tap **Stop** if available. The page-level **Stop** attempts to cancel every answer still in progress. Move on after that.
+4. Send the Stop question, `What does a GPU do?`. Count to five, then tap the page-level **Stop** to try to cancel running answers. In all six rehearsals Bolt had finished. Nemotron Nano 4B had finished in three. Point at both phone rows and describe what you see. In rehearsal AceInstruct kept its partial answer and Nemotron Mini stopped before its first word. If the app says “Could not stop every answer. Try Stop again.”, tap **Stop** once more when it is enabled. If answers keep running after that, let them finish and skip step 5.
+5. On the Flip6, tap **↻ Retry** on the stopped Nemotron Mini row. If **↻ Retry** is not enabled there, skip this step. Only that row restarts. The other three rows do not change. It shows **Done** in about 30 seconds: describe the restart while it writes.
+6. **Confirm:** Skip unless the Fold passed readiness and both two-phone setup and folding passed rehearsal on the demo build. Send prompt 1 on the Fold, then fold and unfold at the rehearsed moment. Say if **Front Page** returns with the same headline. Otherwise set the Fold aside and continue on the Flip6.
+7. **Confirm:** Skip this step unless Notes on the Flip6 passed rehearsal on the demo build. Open the scratch note in **Notes**, or skip if it’s missing. Tap **Rewrite** at the bottom of the note. In **Rewrite note**, choose **Tidy prose**. Tap **Discard** to keep the original, or tap **Accept**, tap **Save**, and reopen the saved note. If a control or preview is missing, press Back and end the live flow.
 
 ## Recovery moves
 
-- **Question stays in the box.** When “Send wasn’t confirmed. Your question is kept.” appears and the question is still in the box, tap **Send** once more. Leave **Stop** alone.
-- **Cable gets bumped.** Reseat the USB-C cable. **Confirm:** If a computer row was answering and recovery passed rehearsal on the demo build, allow up to 30 seconds for new text and use the row’s retry control if enabled. If recovery was unchecked, failed rehearsal, or the row still does not answer, follow the fallback ladder. If the mirror window closed, start the mirror again as in setup step 7.
-- **Model row gets stuck.** Tap **Stop** if available. If the app asks you to try Stop again, tap it again when available. If the affected row shows **Stopped** and **↻ Retry** is enabled, tap it. Otherwise continue with the available rows.
-- **A call arrives on the Fold.** **Confirm:** If volume-down followed by Back passed rehearsal on the demo build, use that sequence. If it was unchecked, failed rehearsal, or leaves the call screen up, set the Fold aside. Continue on the Flip6.
+- **Question stays in the box.** When “Send wasn’t confirmed. Your question is kept.” appears and the question is still in the box, tap **Send** once more. If the notice appears again, follow the fallback ladder. Leave **Stop** alone.
+- **Cable gets bumped.** Reseat the USB-C cable. **Confirm:** If a computer row was answering and recovery passed rehearsal on the demo build, allow up to 30 seconds for new text, then use the row’s retry control once if it is enabled. If nothing was answering, send the next prompt. If recovery was unchecked, failed rehearsal, or a computer row still does not answer, follow the fallback ladder.
+- **A phone’s mirror window closes.** **Confirm:** Plug that phone’s cable back in and start its mirror again as in setup step 6. The window does not come back by itself.
+- **Model row gets stuck.** Follow the one-minute rule. If the app says “Could not stop every answer. Try Stop again.”, tap **Stop** once more when it is enabled. If the stuck row is a phone row on the Flip6 and shows **Stopped** with **↻ Retry** enabled, you can tap it: that was rehearsed on build 67d8855 on the Flip6 only. Otherwise continue with the rows that answered.
+- **A call arrives on the Fold.** **Confirm:** If volume-down followed by Back passed rehearsal on the demo build, use that sequence once. Set the Fold aside if unchecked, failed in rehearsal, or the call stays visible. Continue on the Flip6 with the next step.
 
 ## What to avoid live
 
@@ -62,19 +67,23 @@ Do not tap the OPOS GPU Link title during the presentation: the title is a menu.
 
 ## Fallback ladder
 
-If a designated recording has passed offline playback, cue it for any essential comparison you cannot show live. Otherwise, show working Flip6 rows only if the installed APK matches the trusted receipt and those rows passed readiness. Skip the unavailable comparison. If no rows qualify, describe the recorded results. If the signed build needs to be rolled back after the session, the deployment owner tries **e3c160e** first, then **1596fbf**. Of those two builds, the Compatibility page lists results for 1596fbf.
+1. If a designated recording has passed offline playback, cue it for any essential comparison you cannot show live.
+2. Otherwise show working Flip6 rows only if the installed APK matches the trusted receipt and those rows passed readiness. Skip the unavailable comparison.
+3. If no rows qualify, say the fallback line: “In rehearsal on 4 December, all four rows on the Flip6 answered the first question within about 20 seconds. The two computer rows finished first, in under 2 seconds.”
 
-Only the deployment owner restores the saved model configuration, after the session. On 4 December 2026, both saved NVIDIA rollback scripts passed syntax checks. Their saved configurations were valid and their model files were present. Neither ran. The legacy MLX script `rollback-primary.sh` has an unverified backup target. Leave it unused until the deployment owner verifies the target. All three scripts are kept outside this repository.
+If the signed build needs to be rolled back after the session, the deployment owner tries **e3c160e** first, then **1596fbf**. Of those two builds, the [Compatibility page](../site/compatibility.html#results) lists results for 1596fbf.
+
+After the session, only the deployment owner restores models. Leave the legacy MLX script unused until its backup target is verified. See the [runbook](demo-runbook.md#restore-the-saved-model-configuration) for the script checks.
 
 ## Prompts to ask
 
 <!-- DEMO-PROMPTS-SLOT -->
-Measured on 4 December 2026 on both phones with build 67d8855: the time until all four rows show **Done**. **Confirm:** Check the times again on the demo build.
+Measured on 4 December 2026 on both phones with build 67d8855: the time until all four rows show **Done**. **Confirm:** Check the times again on the demo build. Until then, treat them as estimates.
 
 1. `What is 48 divided by 6? Reply with just the number.` Flip6: about 20 seconds. Fold: about 10 seconds.
-2. `A GPU is designed to do many similar calculations in parallel. A CPU is designed for a wide range of general-purpose tasks. Using those facts, how does a GPU differ from a CPU? Answer in one sentence.` Flip6: about 35 seconds. Fold: about 20 seconds. Do not type this one on stage. **Confirm:** Tap **Ask the models…**, touch and hold the empty question box, and tap **Paste** to insert the staged text.
+2. `A GPU is designed to do many similar calculations in parallel. A CPU is designed for a wide range of general-purpose tasks. Using those facts, how does a GPU differ from a CPU? Answer in one sentence.` Flip6: about 35 seconds. Fold: about 20 seconds. Do not type this one on stage: paste it in live step 2.
 3. `In one sentence, name the planet closest to the Sun.` Flip6: about 20 seconds. Fold: about 10 seconds.
 
-On all three, the two computer rows (Nemotron Nano 4B and Bolt, answered by the Mac) show **Done** first, in under 2 seconds. The slowest row is Nemotron Mini 4B on the phone. That gap is the point of the demo: say so while the phone rows are still writing.
+In those measurements the two computer rows (Nemotron Nano 4B and Bolt, answered by the Mac) showed **Done** first, in under 2 seconds, and the slowest row was Nemotron Mini 4B on the phone. That gap is the point of the demo: say so while the phone rows are still writing.
 
-For the Stop step only: `What does a GPU do?` Never let all four rows run to the end on this one: the phone rows need 70 to 125 seconds.
+For the Stop step only: `What does a GPU do?` Phone rows take 70 to 125 seconds.
