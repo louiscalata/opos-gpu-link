@@ -80,7 +80,7 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 ## If a question stays next to Send
 
-A Send can be lost. In the 3 December 2026 soak on build 67d8855, one of 15 asks was accepted by the app but never reached the Mac, and the question stayed next to Send. Tapping Send again recovered it.
+A Send can be lost. In the 3 December 2026 soak on build 67d8855, one of 15 Sends was not confirmed, and the question stayed next to Send. The recorded logs do not show where the Send was lost. Tapping Send again recovered it.
 
 If a question still sits unsent next to Send after about 10 seconds, with the previous answers unchanged, tap Send again. The app keeps your question and never resends it on its own. A short notice says "Send wasn't confirmed. Your question is kept." Say: "That one didn't go through, sending it again." Do not tap Stop first, and do not rewrite the question.
 
