@@ -11,23 +11,35 @@ const { chromium } = require('playwright-core');
 const prefix = '/opos-gpu-link/';
 const widths = [320, 375, 768, 1024, 1440];
 const mimeTypes = {
+  '.avif': 'image/avif',
   '.css': 'text/css',
   '.html': 'text/html; charset=utf-8',
+  '.jpeg': 'image/jpeg',
+  '.jpg': 'image/jpeg',
   '.js': 'text/javascript',
+  '.json': 'application/json',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.txt': 'text/plain',
+  '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.xml': 'application/xml',
 };
 
 async function serveSite(directory, slowAssets) {
   const root = await fs.realpath(directory);
+  const visits = new Set();
   const server = http.createServer(async (request, response) => {
     try {
       const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
       if (pathname.startsWith(prefix)) {
         const relative = pathname.slice(prefix.length);
+        if (slowAssets && relative === 'first-load.txt') {
+          const key = request.url;
+          response.end(visits.has(key) ? 'repeat' : 'first');
+          visits.add(key);
+          return;
+        }
         const file = await fs.realpath(path.resolve(root, relative || 'index.html'));
         if (file.startsWith(root + path.sep)) {
           const content = await fs.readFile(file);
@@ -51,8 +63,8 @@ async function serveSite(directory, slowAssets) {
 
 function measureLayout(print) {
   const findings = [];
-  const report = (check, detail, box) => findings.push({
-    check, detail, crop: box && { left: box.left + scrollX, top: box.top + scrollY,
+  const report = (check, detail, box, key = detail) => findings.push({
+    check, detail, key, crop: box && { left: box.left + scrollX, top: box.top + scrollY,
       right: box.right + scrollX, bottom: box.bottom + scrollY },
   });
   const shorten = (value) => value.trim().replace(/\s+/g, ' ').slice(0, 50);
@@ -64,39 +76,62 @@ function measureLayout(print) {
   const visible = (element, box) => box.width > 0 && box.height > 0 &&
     element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
     (print || !element.closest('details:not([open]) > :not(summary)')) &&
-    getComputedStyle(element).clipPath !== 'inset(50%)';
+    !hiddenByClipPath(element);
+  const hiddenClips = new Map();
+  function hiddenByClipPath(element) {
+    if (!element) return false;
+    if (!hiddenClips.has(element)) {
+      hiddenClips.set(element, getComputedStyle(element).clipPath === 'inset(50%)' ||
+        hiddenByClipPath(element.parentElement));
+    }
+    return hiddenClips.get(element);
+  }
   const clipping = new Map();
   const clips = /^(auto|scroll|hidden|clip)$/;
   function clippedRect(element, box) {
     let { left, top, right, bottom } = box;
+    let position = getComputedStyle(element).position;
     for (let parent = element.parentElement; parent && parent !== document.documentElement;
       parent = parent.parentElement) {
       if (!clipping.has(parent)) {
-        const { overflowX, overflowY } = getComputedStyle(parent);
-        const x = clips.test(overflowX);
-        const y = clips.test(overflowY);
-        clipping.set(parent, (x || y) ? { x, y, box: parent.getBoundingClientRect() } : null);
+        const style = getComputedStyle(parent);
+        const svg = parent instanceof SVGElement;
+        const box = parent.getBoundingClientRect();
+        const layoutClip = style.display !== 'inline' || svg;
+        const establishesFixed = style.transform !== 'none' || style.perspective !== 'none' ||
+          style.filter !== 'none' || style.backdropFilter !== 'none' ||
+          /layout|paint|strict|content/.test(style.contain) || style.containerType !== 'normal' ||
+          /transform|perspective|filter|contain/.test(style.willChange);
+        clipping.set(parent, {
+          x: layoutClip && clips.test(style.overflowX), y: layoutClip && clips.test(style.overflowY),
+          left: box.left + parent.clientLeft, top: box.top + parent.clientTop,
+          width: svg ? box.width : parent.clientWidth, height: svg ? box.height : parent.clientHeight,
+          establishesFixed, position: style.position,
+        });
       }
       const clip = clipping.get(parent);
-      if (clip?.x) {
-        left = Math.max(left, clip.box.left + parent.clientLeft);
-        right = Math.min(right, clip.box.left + parent.clientLeft + parent.clientWidth);
+      if (position === 'fixed' && !clip.establishesFixed ||
+          position === 'absolute' && !clip.establishesFixed && clip.position === 'static') continue;
+      if (clip.x) {
+        left = Math.max(left, clip.left);
+        right = Math.min(right, clip.left + clip.width);
       }
-      if (clip?.y) {
-        top = Math.max(top, clip.box.top + parent.clientTop);
-        bottom = Math.min(bottom, clip.box.top + parent.clientTop + parent.clientHeight);
+      if (clip.y) {
+        top = Math.max(top, clip.top);
+        bottom = Math.min(bottom, clip.top + clip.height);
       }
+      position = clip.position;
     }
     return right > left && bottom > top ? { left, top, right, bottom } : null;
   }
 
   const textSelector = 'p, li, h1, h2, h3, h4, h5, h6, figcaption, pre, dt, dd, summary, th, td, button, ' +
     'header a, footer a, main a.action, .device-labels span, .lane > span, svg text';
-  const textBlocks = [...document.querySelectorAll(textSelector)].flatMap((element) => {
+  const textBlocks = [...document.querySelectorAll(textSelector)].flatMap((element, id) => {
     const raw = element.getBoundingClientRect();
     if (!shorten(element.textContent) || !visible(element, raw)) return [];
     const box = clippedRect(element, raw);
-    return box ? [{ element, box }] : [];
+    return box ? [{ element, box, id }] : [];
   });
 
   for (const [index, a] of textBlocks.entries()) {
@@ -108,26 +143,46 @@ function measureLayout(print) {
       if (x <= 3 || y <= 3) continue;
       report('overlap', `${describe(a.element)} and ${describe(b.element)} intersect ${px(x)} x ${px(y)} px`,
         { left: Math.min(a.box.left, b.box.left), top: Math.min(a.box.top, b.box.top),
-          right: Math.max(a.box.right, b.box.right), bottom: Math.max(a.box.bottom, b.box.bottom) });
+          right: Math.max(a.box.right, b.box.right), bottom: Math.max(a.box.bottom, b.box.bottom) },
+        JSON.stringify([a.id, describe(a.element), b.id, describe(b.element)]));
     }
   }
 
   const root = document.documentElement;
-  for (const element of document.body.querySelectorAll('*')) {
+  const elements = [...document.body.querySelectorAll('*')];
+  const elementIds = new Map(elements.map((element, index) => [element, index]));
+  for (const element of elements) {
     if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
     const { clientWidth, scrollWidth } = element;
     if (scrollWidth - clientWidth <= 2 || !visible(element, element.getBoundingClientRect())) continue;
     const style = getComputedStyle(element);
-    if (style.display !== 'inline' && style.overflowX === 'visible' &&
-        clippedRect(element, element.getBoundingClientRect())) {
-      report('overflow', `${describe(element)} scrollWidth=${scrollWidth} clientWidth=${clientWidth}`, element.getBoundingClientRect());
+    if (style.display === 'inline' || style.overflowX !== 'visible') continue;
+    const box = element.getBoundingClientRect();
+    const paintedBox = style.backgroundColor !== 'rgba(0, 0, 0, 0)' || style.backgroundImage !== 'none' ||
+      parseFloat(style.borderLeftWidth) > 0 || parseFloat(style.borderRightWidth) > 0;
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim() || hiddenByClipPath(node.parentElement)) continue;
+      range.selectNodeContents(node);
+      const overflowing = [...range.getClientRects()].find((line) => {
+        if (line.width <= 0 || line.right <= box.right + 2) return false;
+        const clipped = clippedRect(node.parentElement, line);
+        return !clipped || clipped.right < line.right - 2 || paintedBox;
+      });
+      if (overflowing) {
+        report('overflow', `${describe(element)} scrollWidth=${scrollWidth} clientWidth=${clientWidth}`,
+          { left: box.left, top: overflowing.top, right: overflowing.right, bottom: overflowing.bottom },
+          `box:${elementIds.get(element)}:${describe(element)}`);
+        break;
+      }
     }
   }
 
-  for (const { element, box } of textBlocks) {
+  for (const { element, box, id } of textBlocks) {
     if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
         (box.left < -0.5 || box.right > root.clientWidth + 0.5)) {
-      report('overflow', `${describe(element)} left=${px(box.left)} right=${px(box.right)} viewport=${root.clientWidth}`, box);
+      report('overflow', `${describe(element)} left=${px(box.left)} right=${px(box.right)} viewport=${root.clientWidth}`, box, `viewport:${id}:${describe(element)}`);
     }
   }
   if (print) return findings;
@@ -138,7 +193,7 @@ function measureLayout(print) {
       return box.right >= root.scrollWidth - 0.5 && clippedRect(element, box)?.right >= root.scrollWidth - 0.5;
     });
     report('horizontal scroll', `html scrollWidth=${root.scrollWidth} clientWidth=${root.clientWidth}` +
-      (culprit ? ` at ${describe(culprit)}` : ''), culprit?.getBoundingClientRect());
+      (culprit ? ` at ${describe(culprit)}` : ''), culprit?.getBoundingClientRect(), 'root');
   }
 
   for (const svg of document.querySelectorAll('svg')) {
@@ -159,7 +214,8 @@ function measureLayout(print) {
       if (!visible(label, box) || !label.getNumberOfChars()) continue;
       const x = (box.left + box.right) / 2;
       const y = (box.top + box.bottom) / 2;
-      const rect = rects.find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+      const rect = rects.find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) ??
+        rects.find((r) => box.right > r.left && box.left < r.right && box.bottom > r.top && box.top < r.bottom);
       for (const [edge, bounds, minimumX, minimumY] of [
         ['SVG', svgBox, -0.1, -0.1], ['box', rect, 4, 2],
       ]) {
@@ -169,7 +225,7 @@ function measureLayout(print) {
         const top = (box.top - bounds.top) / scaleY;
         const bottom = (bounds.bottom - box.bottom) / scaleY;
         if (left < minimumX || right < minimumX || top < minimumY || bottom < minimumY) {
-          report('diagram labels', `${describe(label)} ${edge} margins left=${px(left)} right=${px(right)} top=${px(top)} bottom=${px(bottom)} SVG units`, svgBox);
+          report('diagram labels', `${describe(label)} ${edge} margins left=${px(left)} right=${px(right)} top=${px(top)} bottom=${px(bottom)} SVG units`, svgBox, `${elementIds.get(label)}:${edge}:${describe(label)}`);
         }
       }
     }
@@ -178,6 +234,7 @@ function measureLayout(print) {
   for (const img of document.images) {
     if (img.checkVisibility() && (!img.complete || img.naturalWidth === 0)) {
       report('broken images', `${describe(img)} src=${JSON.stringify(img.currentSrc || img.getAttribute('src'))} complete=${img.complete} naturalWidth=${img.naturalWidth}`, img.getBoundingClientRect());
+      findings.at(-1).url = img.currentSrc || img.src;
     }
   }
   return findings;
@@ -186,7 +243,14 @@ function measureLayout(print) {
 async function enableFontSwap(page) {
   return page.evaluate(() => {
     const localOnly = new Map();
-    function prepareRules(rules) {
+    function prepareRules(sheet) {
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch (error) {
+        if (error.name !== 'SecurityError') throw error;
+        return;
+      }
       for (const rule of rules) {
         if (rule instanceof CSSFontFaceRule) {
           const family = rule.style.getPropertyValue('font-family').replace(/^["']|["']$/g, '').toLowerCase();
@@ -197,11 +261,11 @@ async function enableFontSwap(page) {
             rule.style.setProperty('font-display', 'swap');
           }
         }
-        if (rule.cssRules) prepareRules(rule.cssRules);
-        if (rule instanceof CSSImportRule && rule.styleSheet) prepareRules(rule.styleSheet.cssRules);
+        if (rule.cssRules) prepareRules(rule);
+        if (rule instanceof CSSImportRule && rule.styleSheet) prepareRules(rule.styleSheet);
       }
     }
-    for (const sheet of document.styleSheets) prepareRules(sheet.cssRules);
+    for (const sheet of document.styleSheets) prepareRules(sheet);
     return [...localOnly].filter(([, local]) => local).map(([family]) => family);
   });
 }
@@ -209,9 +273,20 @@ async function enableFontSwap(page) {
 async function settleImages(page) {
   await page.evaluate(async () => {
     const images = [...document.images].filter((img) => img.checkVisibility());
-    await Promise.all(images.map((img) => {
-      if (img.loading === 'lazy') img.loading = 'eager';
-      return img.decode().catch(() => {});
+    await Promise.all(images.map(async (img) => {
+      if (!img.complete) {
+        await new Promise((resolve) => {
+          const done = () => {
+            img.removeEventListener('load', done);
+            img.removeEventListener('error', done);
+            resolve();
+          };
+          img.addEventListener('load', done);
+          img.addEventListener('error', done);
+          if (img.loading === 'lazy') img.loading = 'eager';
+        });
+      }
+      await img.decode().catch(() => {});
     }));
   });
 }
@@ -219,20 +294,21 @@ async function settleImages(page) {
 async function captureFindings(page, findings, directory, state) {
   if (!directory || !findings.length) return;
   const size = await page.evaluate(() => ({
-    width: document.documentElement.clientWidth, height: document.documentElement.scrollHeight,
+    width: Math.max(1, document.documentElement.scrollWidth),
+    height: Math.max(1, document.documentElement.scrollHeight),
   }));
   for (const [index, { crop }] of findings.entries()) {
-    const top = Math.min(size.height - 1, Math.max(0, Math.floor((crop?.top ?? 0) - 24)));
-    const bottom = Math.min(size.height, Math.ceil((crop?.bottom ?? 180) + 24));
-    const left = Math.min(size.width - 1, Math.max(0, Math.floor((crop?.left ?? 0) - 24)));
-    const right = Math.min(size.width, Math.ceil((crop?.right ?? size.width) + 24));
+    const top = Math.min(Math.max(0, size.height - 24), Math.max(0, Math.floor((crop?.top ?? 0) - 24)));
+    const bottom = Math.min(size.height, Math.max(top + 24, Math.ceil((crop?.bottom ?? 180) + 24)));
+    const left = Math.min(Math.max(0, size.width - 24), Math.max(0, Math.floor((crop?.left ?? 0) - 24)));
+    const right = Math.min(size.width, Math.max(left + 24, Math.ceil((crop?.right ?? size.width) + 24)));
     await page.screenshot({ path: path.join(directory, `${state}-${index + 1}.png`),
       fullPage: true, clip: { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) },
     });
   }
 }
 
-async function checkState(browser, origin, pages, { width, colorScheme, mode }, evidence) {
+async function measureState(browser, origin, { name, width, colorScheme, mode }, onMeasured, ignoreFontRetry) {
   const print = mode === 'print';
   const context = await browser.newContext({
     viewport: { width, height: 900 },
@@ -245,7 +321,7 @@ async function checkState(browser, origin, pages, { width, colorScheme, mode }, 
       if (location.origin === origin) localStorage.setItem('opos-reader', String(reader));
     }, { origin, reader: mode === 'reader' });
 
-    let findings;
+    const findings = [];
     const report = (check, detail) => findings.push({ check, detail });
     const sanitize = (value) => value.split(origin).join('').replace(/\s+/g, ' ').trim();
     const local = (url) => new URL(url).origin === origin;
@@ -272,103 +348,149 @@ async function checkState(browser, origin, pages, { width, colorScheme, mode }, 
       }
     });
 
-    const results = [];
-    for (const name of pages) {
-      findings = [];
-      const page = await context.newPage();
-      if (print) await page.emulateMedia({ media: 'print' });
-      const consoleErrors = [];
-      const failed = new Set();
-      const badResponses = new Set();
-      page.on('pageerror', (error) => {
-        if (!print) report('script errors', 'pageerror: ' + sanitize(error.message));
-      });
-      page.on('console', (message) => {
-        if (!print && message.type() === 'error') consoleErrors.push(message);
-      });
-      page.on('requestfailed', (request) => {
-        failed.add(request.url());
-        if (!print && local(request.url()) && !badResponses.has(request)) {
-          report('broken images', `${sanitize(request.url())} ${request.failure()?.errorText ?? 'failed'}`);
-        }
-      });
-      page.on('response', (response) => {
-        if (!print && local(response.url()) && response.status() >= 400) {
-          failed.add(response.url());
-          badResponses.add(response.request());
-          report('broken images', `${sanitize(response.url())} HTTP ${response.status()}`);
-        }
-      });
+    const page = await context.newPage();
+    const popups = [];
+    context.on('page', (popup) => {
+      popups.push(popup.waitForLoadState('load').catch((error) => {
+        if (!popup.isClosed()) throw error;
+      }));
+    });
+    if (print) await page.emulateMedia({ media: 'print' });
+    const consoleErrors = [];
+    const failed = new Set();
+    const badResponses = new Set();
+    const badImageResponses = new Set();
+    page.on('pageerror', (error) => {
+      if (!print) report('script errors', 'pageerror: ' + sanitize(error.message));
+    });
+    page.on('console', (message) => {
+      if (!print && message.type() === 'error') consoleErrors.push(message);
+    });
+    context.on('requestfailed', (request) => {
+      failed.add(request.url());
+      const reason = request.failure()?.errorText ?? 'failed';
+      if (!print && local(request.url()) && !badResponses.has(request) && reason !== 'net::ERR_ABORTED') {
+        report('broken images', `${sanitize(request.url())} ${reason}`);
+      }
+    });
+    context.on('response', (response) => {
+      if (!print && local(response.url()) && response.status() >= 400) {
+        failed.add(response.url());
+        badResponses.add(response.request());
+        badImageResponses.add(response.url());
+        report('broken images', `${sanitize(response.url())} HTTP ${response.status()}`);
+      }
+    });
 
-      let fontErrors;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        findings.length = 0;
-        consoleErrors.length = 0;
-        failed.clear();
-        badResponses.clear();
-        await page.goto(origin + prefix + encodeURIComponent(name), { waitUntil: 'load' });
-        if (print) await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
-        await page.addStyleTag({ content: '*, *::before, *::after {animation:none !important; transition:none !important}' });
-        if (mode === 'large-text') {
-          await page.evaluate(() => {
-            const root = document.documentElement;
-            root.style.setProperty('font-size', `${2 * parseFloat(getComputedStyle(root).fontSize)}px`, 'important');
-          });
-        }
-        const localOnly = await enableFontSwap(page);
-        await settleImages(page);
-        await page.waitForLoadState('networkidle');
-        fontErrors = await page.evaluate(async (localOnly) => {
-          document.documentElement.getBoundingClientRect();
-          await document.fonts.ready;
-          return [...document.fonts].filter((face) => face.status === 'error' &&
-            !localOnly.includes(face.family.replace(/^["']|["']$/g, '').toLowerCase()))
-            .map((face) => `${face.family} ${face.style} ${face.weight}`).sort();
-        }, localOnly);
-        if (!fontErrors.length) break;
-      }
-      for (const message of consoleErrors) {
-        if (message.text().startsWith('Failed to load resource:') && failed.has(message.location().url)) continue;
-        report('script errors', 'console: ' + sanitize(message.text()));
-      }
-      if (fontErrors.length) report('fonts not loaded', fontErrors.join(', '));
-      if (!print) {
-        const stateFindings = await page.evaluate(({ colorScheme, reader }) => {
-          const root = document.documentElement;
-          const result = [];
-          if (root.hasAttribute('data-reader') !== reader) {
-            result.push(['reader mode', reader ? 'html is missing data-reader' : 'html unexpectedly has data-reader']);
-          }
-          const actual = getComputedStyle(root).colorScheme;
-          if (!matchMedia('(prefers-color-scheme: ' + colorScheme + ')').matches || actual !== colorScheme) {
-            result.push(['color scheme', `expected ${colorScheme}, html color-scheme=${actual}`]);
-          }
-          for (const source of document.querySelectorAll('picture > source[data-light-capture]')) {
-            const img = source.parentElement.querySelector('img');
-            if (!img || !img.checkVisibility()) continue;
-            const expected = colorScheme === 'light' ? source.getAttribute('srcset') : img.getAttribute('src');
-            if (expected && img.currentSrc && img.currentSrc !== new URL(expected, document.baseURI).href) {
-              result.push(['color scheme', `expected capture ${expected}, selected ${img.currentSrc}`]);
-            }
-          }
-          return result;
-        }, { colorScheme, reader: mode === 'reader' });
-        for (const [check, detail] of stateFindings) report(check, sanitize(detail));
-      }
-      if (!fontErrors.length) {
-        for (const finding of await page.evaluate(measureLayout, print)) {
-          findings.push({ ...finding, detail: sanitize(finding.detail) });
-        }
-      }
-      const measured = [...findings];
-      await captureFindings(page, measured, evidence, `${name}-${width}-${colorScheme}-${mode}`);
-      results.push({ name, width, colorScheme, mode, findings: measured });
-      await Promise.all(context.pages().map((openPage) => openPage.close()));
+    await page.goto(origin + prefix + encodeURIComponent(name), { waitUntil: 'load' });
+    if (print) await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+    await page.addStyleTag({ content: '*, *::before, *::after {animation:none !important; transition:none !important}' });
+    if (mode === 'large-text') {
+      await page.evaluate(() => {
+        const root = document.documentElement;
+        root.style.setProperty('font-size', `${2 * parseFloat(getComputedStyle(root).fontSize)}px`, 'important');
+      });
     }
-    return results;
+    const localOnly = await enableFontSwap(page);
+    await settleImages(page);
+    await page.waitForLoadState('networkidle');
+    for (const popup of popups) await popup;
+    const fontErrors = await page.evaluate(async (localOnly) => {
+      document.documentElement.getBoundingClientRect();
+      await document.fonts.ready;
+      return [...document.fonts].filter((face) => face.status === 'error' &&
+        !localOnly.includes(face.family.replace(/^["']|["']$/g, '').toLowerCase()))
+        .map((face) => `${face.family} ${face.style} ${face.weight}`).sort();
+    }, localOnly);
+    if (fontErrors.length && !ignoreFontRetry) return null;
+    for (const message of consoleErrors) {
+      if (message.text().startsWith('Failed to load resource:') && failed.has(message.location().url)) continue;
+      report('script errors', 'console: ' + sanitize(message.text()));
+    }
+    if (fontErrors.length) report('fonts not loaded', fontErrors.join(', '));
+    if (!print) {
+      const stateFindings = await page.evaluate(({ colorScheme, reader }) => {
+        const root = document.documentElement;
+        const result = [];
+        if (root.hasAttribute('data-reader') !== reader) {
+          result.push(['reader mode', reader ? 'html is missing data-reader' : 'html unexpectedly has data-reader']);
+        }
+        const actual = getComputedStyle(root).colorScheme;
+        if (!matchMedia('(prefers-color-scheme: ' + colorScheme + ')').matches || actual !== colorScheme) {
+          result.push(['color scheme', `expected ${colorScheme}, html color-scheme=${actual}`]);
+        }
+        function candidateUrls(srcset) {
+          const urls = [];
+          let remaining = srcset.trim();
+          while (remaining) {
+            const [url] = remaining.match(/^\S+/);
+            urls.push(url.replace(/,+$/, ''));
+            remaining = remaining.slice(url.length);
+            if (!url.endsWith(',')) remaining = remaining.replace(/^[^,]*(?:,|$)/, '');
+            remaining = remaining.replace(/^[\s,]+/, '');
+          }
+          return urls.filter(Boolean);
+        }
+        for (const picture of document.querySelectorAll('picture')) {
+          const sources = [...picture.querySelectorAll(':scope > source')];
+          const light = sources.find((source) => source.hasAttribute('data-light-capture') ||
+            /prefers-color-scheme\s*:\s*light\b/.test(source.media));
+          const img = picture.querySelector('img');
+          if (!light || !img || !img.checkVisibility()) continue;
+          const selected = colorScheme === 'light' ? light : sources.find((source) =>
+            source !== light && (!source.media || matchMedia(source.media).matches));
+          const candidates = candidateUrls(selected?.srcset || img.srcset);
+          if (!candidates.length && img.getAttribute('src')) candidates.push(img.getAttribute('src'));
+          if (candidates.length && !candidates.some((candidate) =>
+            img.currentSrc === new URL(candidate, document.baseURI).href)) {
+            result.push(['color scheme', `expected capture ${candidates.join(', ')}, selected ${img.currentSrc || '(empty)'}`]);
+          }
+        }
+        return result;
+      }, { colorScheme, reader: mode === 'reader' });
+      for (const [check, detail] of stateFindings) report(check, sanitize(detail));
+    }
+    if (!fontErrors.length) {
+      for (const finding of await page.evaluate(measureLayout, print)) {
+        if (finding.check === 'broken images' && badImageResponses.has(finding.url)) continue;
+        findings.push({ ...finding, detail: sanitize(finding.detail) });
+      }
+    }
+    findings.sort((a, b) => a.check.localeCompare(b.check) || a.detail.localeCompare(b.detail));
+    if (onMeasured) await onMeasured(page, findings);
+    return findings;
   } finally {
     await context.close();
   }
+}
+
+async function checkState(browser, origin, state, evidence) {
+  const run = async (onMeasured) =>
+    await measureState(browser, origin, state, onMeasured) ??
+    await measureState(browser, origin, state, onMeasured, true);
+  const initial = await run();
+  if (!initial.length) return { ...state, findings: [], warnings: [] };
+
+  const key = (finding) => JSON.stringify([finding.check, finding.key ?? finding.detail]);
+  const pending = new Map();
+  for (const finding of initial) {
+    const id = key(finding);
+    if (!pending.has(id)) pending.set(id, []);
+    pending.get(id).push(finding);
+  }
+  const findings = [];
+  await run(async (page, repeated) => {
+    for (const finding of repeated) {
+      const matches = pending.get(key(finding));
+      if (matches?.length) {
+        matches.shift();
+        findings.push(finding);
+      }
+    }
+    const { name, width, colorScheme, mode } = state;
+    await captureFindings(page, findings, evidence, `${name}-${width}-${colorScheme}-${mode}`);
+  });
+  return { ...state, findings, warnings: [...pending.values()].flat() };
 }
 
 async function checkSite(directory, { largeText, evidence, screenWidths = widths, slowAssets } = {}) {
@@ -394,14 +516,19 @@ async function checkSite(directory, { largeText, evidence, screenWidths = widths
     if (largeText) {
       for (const width of [375, 1280]) states.push({ width, colorScheme: 'light', mode: 'large-text' });
     }
+    const queue = states.flatMap((state) => pages.map((name) => ({ ...state, name })));
     const results = [];
-    const workers = await Promise.allSettled(Array.from({ length: 4 }, async () => {
-      while (states.length) {
-        results.push(...await checkState(browser, origin, pages, states.shift(), evidence));
+    let failure;
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      try {
+        while (!failure && queue.length) {
+          results.push(await checkState(browser, origin, queue.shift(), evidence));
+        }
+      } catch (error) {
+        failure ??= error;
       }
     }));
-    const failure = workers.find((worker) => worker.status === 'rejected');
-    if (failure) throw failure.reason;
+    if (failure) throw failure;
     if (evidence) {
       const rows = results.flatMap((state) => state.findings.map((finding, index) => {
         const { name, width, colorScheme, mode } = state;
@@ -430,6 +557,10 @@ function formatFinding({ name, width, colorScheme, mode }, { check, detail }) {
 
 function printResults(results) {
   const lines = results.flatMap((state) => state.findings.map((finding) => formatFinding(state, finding)));
+  for (const warning of results.flatMap((state) =>
+    state.warnings.map((finding) => formatFinding(state, finding))).sort()) {
+    console.error('warning (not reproduced): ' + warning);
+  }
   for (const line of lines.sort()) console.log(line);
   console.log(`site layout: ${results.length} page states checked, ${lines.length} findings`);
   return lines.length;
@@ -445,6 +576,20 @@ async function selfTest() {
       '<div class="clip"><p><a class="action">Long scrollable text</a></p></div>' +
       '<p class="neighbor">Outside the scroller</p><details><summary>Closed</summary>' +
       paragraphs + '</details><button class="sr-only">Hidden</button>', () => []],
+    'unpainted overflow': ['section {background:#fff; padding:24px; width:140px; overflow:auto}' +
+      'p {width:90px; white-space:nowrap; font:16px Fixture} @font-face {font-family:Fixture; src:url(dark-font.woff2)}',
+      '<section><p>Troubleshooting</p></section>', () => []],
+    'inline ancestor': ['span {overflow:hidden} button {position:relative; margin-right:-75px}',
+      '<span><button>First label</button><button>Second label</button></span>', () => ['overlap']],
+    'fixed escapes clip': ['section {overflow:hidden; width:20px; height:20px; margin-top:100px}' + overlap.replace('absolute', 'fixed'),
+      `<section>${paragraphs}</section>`, () => ['overlap']],
+    'absolute escapes clip': ['section {overflow:hidden; width:20px; height:20px; margin-top:100px}' + overlap,
+      `<section>${paragraphs}</section>`, () => ['overlap']],
+    'nested SVG overlap': ['', '<svg width="260" height="80"><svg width="260" height="80">' +
+      '<text x="10" y="40">First label</text><text x="10" y="40">Second label</text></svg></svg>', () => ['overlap']],
+    'opaque stylesheet': ['', '<link rel="stylesheet" href="data:text/css,p%7Bcolor%3Ablack%7D"><p>Visible text</p>', () => []],
+    'hidden ancestor': [overlap + 'div {position:absolute; clip-path:inset(50%); width:150px; height:80px}',
+      `<div>${paragraphs}</div>`, () => []],
     overlap: [overlap, paragraphs, () => ['overlap']],
     'scroll overlap': [overlap + 'section {position:relative; height:80px; overflow:auto}',
       `<section>${paragraphs}</section>`, () => ['overlap']],
@@ -462,31 +607,44 @@ async function selfTest() {
       '<div></div>', (mode) => mode === 'print' ? [] : ['horizontal scroll']],
     'one-pixel scroll': ['html,body {margin:0} div {position:absolute; left:100%; width:1px; height:24px; background:black}',
       '<div></div>', (mode) => mode === 'print' ? [] : ['horizontal scroll']],
-    overflow: ['section {overflow:hidden} p {width:40px; white-space:nowrap}',
+    overflow: ['section {overflow:hidden; width:45px} p {width:40px; white-space:nowrap}',
       '<section><p>A line wider than its box</p></section>', () => ['overflow']],
-    'left edge': ['p {position:relative; left:-20px; width:100px}', '<p>Outside</p>', () => ['overflow']],
-    'diagram labels': ['', '<svg width="280" height="80"><rect x="100" y="10" width="80" height="55"/>' +
+    'left edge': ['p {position:relative; left:-20px; width:200px}', '<p>Outside</p>', () => ['overflow']],
+    'diagram labels': ['text {font-size:16px}', '<svg width="280" height="80"><rect x="100" y="10" width="80" height="55"/>' +
       '<text x="140" y="45" text-anchor="middle">A label past its box</text></svg>',
       (mode) => mode === 'print' ? [] : ['diagram labels']],
+    'scaled-up cramped diagram': ['text {font:16px monospace}',
+      '<svg width="160" height="100" viewBox="0 0 80 50"><rect width="28" height="45"/>' +
+      '<text x="6" y="29">AB</text></svg>', (mode) => mode === 'print' ? [] : ['diagram labels']],
+    'escaped diagram center': ['text {font:16px monospace}',
+      '<svg width="280" height="80"><rect x="5" y="10" width="45" height="55"/>' +
+      '<text x="10" y="45">Extends outside</text></svg>', (mode) => mode === 'print' ? [] : ['diagram labels']],
     'diagram edge': ['', '<svg width="140" height="60"><text x="120" y="25">Edge label</text></svg>',
       (mode) => mode === 'print' ? [] : ['diagram labels']],
     'scaled diagram': ['text {font:20px monospace}', '<svg width="50" height="30" viewBox="0 0 100 60">' +
-      '<rect width="34" height="45"/><text x="5" y="29">AB</text></svg>', () => []],
+      '<rect width="38" height="45"/><text x="5" y="29">AB</text></svg>', () => []],
     'broken images': ['', '<img src="data:image/png,broken" alt="Broken">',
       (mode) => mode === 'print' ? [] : ['broken images']],
     'lazy image': ['img {margin-top:4000px}', '<img loading="lazy" width="32" height="32" src="fixture.svg">',
       () => []],
     'broken lazy image': ['img {margin-top:4000px}',
-      '<img loading="lazy" width="32" height="32" src="data:image/png,broken">',
+      '<img loading="lazy" width="32" height="32" src="missing-lazy.svg">',
       (mode) => mode === 'print' ? [] : ['broken images']],
+    'aborted asset': ['', `<script>
+      const controller = new AbortController();
+      fetch('fixture.svg', { signal: controller.signal }).catch(() => {});
+      setTimeout(() => controller.abort(), 100);
+      </script>`, () => []],
     'missing asset': ['', '<link rel="stylesheet" href="missing.css">',
       (mode) => mode === 'print' ? [] : ['broken images']],
     'external request': ['', '<img hidden src="https://layout-fixture.invalid/image.svg">',
       () => ['external request']],
     'external popup': ['', '<script>window.open("https://layout-fixture.invalid/popup");</script>',
       () => ['external request']],
+    'external socket': ['', '<script>new WebSocket("wss://layout-fixture.invalid/socket");</script>',
+      () => ['external request']],
     'optional font': ['@font-face {font-family: Fixture; src:url("fixture.woff2"); font-display:optional}' +
-      'p {font:20px Fixture, monospace; width:90px; white-space:nowrap}', '<p>iiiiiiiiii</p>', () => []],
+      'p {font:20px Fixture, monospace; width:90px; white-space:nowrap; border:1px solid}', '<p>iiiiiiiiii</p>', () => []],
     'platform font alias': ['@font-face {font-family: "Platform Alias"; src:local("Layout Fixture Font Absent")}' +
       '@font-face {font-family: Fixture; src:url("dark-font.woff2")} p {font-family:Fixture,"Platform Alias",sans-serif}',
       "<p>A bundled font with a system fallback 🫠</p><script>document.fonts.load('16px \"Platform Alias\"').catch(() => {});</script>",
@@ -495,6 +653,12 @@ async function selfTest() {
       'p {font-family:Broken, serif}', '<p>Needs the declared font</p>', () => ['fonts not loaded']],
     'script errors': ['', '<script>throw new Error("Fixture script error");</script>',
       (mode) => mode === 'print' ? [] : ['script errors']],
+    'first load only': [overlap, `<p>Permanent text</p><script>
+      fetch('first-load.txt?' + [innerWidth, matchMedia('(prefers-color-scheme:dark)').matches,
+        localStorage.getItem('opos-reader')].join('-')).then((response) => response.text()).then((value) => {
+        if (value === 'first') document.querySelector('main').insertAdjacentHTML('beforeend', '<p>Transient text</p>');
+      });
+      </script>`, () => []],
     'console error': ['', '<script>console.error("Fixture console error");</script>',
       (mode) => mode === 'print' ? [] : ['script errors']],
     'reader mode': ['', '<script>delete document.documentElement.dataset.reader;</script>',
@@ -504,6 +668,14 @@ async function selfTest() {
     'color scheme capture': ['', '<picture><source data-light-capture media="not all" srcset="fixture.svg">' +
       '<img src="dark.svg"></picture>', (mode, theme) =>
       mode !== 'print' && theme === 'light' ? ['color scheme'] : []],
+    'responsive capture': ['', '<picture><source media="(prefers-color-scheme: light)" ' +
+      'srcset="fixture.svg 1x, dark.svg 2x"><img src="dark.svg"></picture>', () => []],
+    'unmarked capture regression': ['', '<picture><source media="(prefers-color-scheme: light) and (min-width: 4096px)" ' +
+      'srcset="fixture.svg 1x"><img src="dark.svg"></picture>', (mode, theme) =>
+      mode !== 'print' && theme === 'light' ? ['color scheme'] : []],
+    'dark capture regression': ['', '<picture><source data-light-capture media="all" ' +
+      'srcset="fixture.svg 1x"><img src="dark.svg"></picture>', (mode, theme) =>
+      mode !== 'print' && theme === 'dark' ? ['color scheme'] : []],
     'action overlap': ['a {position:absolute; top:0}', '<a class="action">First action</a><a class="action">Second action</a>',
       () => ['overlap']],
     animation: ['@keyframes shift {from,to {transform:translateY(-40px)}}' +
@@ -530,7 +702,7 @@ async function selfTest() {
 <main>${body}</main>`);
     }
     const results = await checkSite(directory, {
-      screenWidths: [320], largeText: true, slowAssets: new Set(['fixture.svg', 'fixture.woff2']),
+      screenWidths: [320], largeText: true, evidence: path.join(directory, 'evidence'), slowAssets: new Set(['fixture.svg', 'fixture.woff2']),
     });
     if (!results) return;
     printResults(results);
@@ -544,13 +716,24 @@ async function selfTest() {
       console.error('self-test failed: fixture page states differ from the expected matrix');
       process.exitCode = 1;
     }
-    for (const { name, width, colorScheme, mode, findings } of results) {
-      const expected = fixtures[path.basename(name, '.html')][2](mode, colorScheme);
+    for (const { name, width, colorScheme, mode, findings, warnings } of results) {
+      const expected = fixtures[path.basename(name, '.html')][2](mode, colorScheme).sort();
+      if (name === 'first load only.html' && (warnings.length !== 1 || warnings[0].check !== 'overlap')) {
+        console.error(`self-test failed: expected one transient overlap at ${width}px in ${colorScheme} ${mode}`);
+        process.exitCode = 1;
+      }
       const actual = findings.map(({ check }) => check).sort();
       if (JSON.stringify(actual) !== JSON.stringify(expected)) {
         console.error(`self-test failed: ${name} at ${width}px in ${colorScheme} ${mode}, expected [${expected}], got [${actual}]`);
         process.exitCode = 1;
       }
+    }
+    const evidenceDir = path.join(directory, 'evidence');
+    const evidenceRows = (await fs.readFile(path.join(evidenceDir, 'findings.tsv'), 'utf8')).trim().split('\n');
+    const expectedEvidence = results.reduce((count, state) => count + state.findings.length, 0);
+    if (evidenceRows.length !== expectedEvidence || (await fs.readdir(evidenceDir)).length !== expectedEvidence + 1) {
+      console.error('self-test failed: the evidence index and crops do not cover the confirmed findings');
+      process.exitCode = 1;
     }
     if (!process.exitCode) console.log('site layout self-test passed');
   } finally {
