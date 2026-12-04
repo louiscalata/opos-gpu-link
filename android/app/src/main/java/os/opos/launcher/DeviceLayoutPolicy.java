@@ -94,6 +94,12 @@ final class DeviceLayoutPolicy {
                 band == LinkState.CONNECTED ? "Connected" : "Waiting");
     }
 
+    static LinkState bandWithHeartbeat(LinkState band, Boolean cable, boolean mainLive,
+            String pcState) {
+        return band == LinkState.WAITING && Boolean.TRUE.equals(cable) && mainLive
+                && "busy".equals(pcState) ? LinkState.CONNECTED : band;
+    }
+
     static int linkLabel(LinkState state) {
         switch (state) {
             case CONNECTED: return R.string.device_link_connected;

@@ -6546,7 +6546,10 @@ public final class MainActivity extends Activity {
                 cableConnected, linkConnected, pausedAfterFreshSnapshot
                         || Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork(), errorState,
                 hasVisibleStreamingPcAnswer()) : suppliedProjection;
-        deviceLinkState = projection.band;
+        boolean mainLive = reachable && !awaitingReplugSnapshot && pending == null
+                && pc != null && pc.optBoolean("main_live");
+        deviceLinkState = DeviceLayoutPolicy.bandWithHeartbeat(projection.band, cableConnected,
+                mainLive, pc == null ? "" : pc.optString("state"));
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         if (!frontPageEnabled) {

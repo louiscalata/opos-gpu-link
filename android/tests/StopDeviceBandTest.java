@@ -1,0 +1,135 @@
+package os.opos.launcher;
+
+import android.content.Context;
+import java.util.List;
+import java.util.Map;
+
+import static os.opos.launcher.DeviceLayoutPolicy.LinkState.*;
+
+public final class StopDeviceBandTest {
+    private static final long READY_GRACE_MS = 3500;
+    private static final long STREAMING_AT = 6000;
+
+    private record Snapshot(String pcState, boolean mainLive, boolean ready,
+                            Map<String, String> rows) {}
+
+    private static final Snapshot IDLE = new Snapshot("ready", true, true, Map.of());
+    private static final Snapshot STOPPED = new Snapshot("busy", true, false,
+            Map.of("gpu", "cancelled", "phone", "cancelled"));
+    private static final Snapshot SILENT = new Snapshot("busy", false, false, STOPPED.rows);
+
+    public static void main(String[] args) {
+        checkHealthyStop("mixed rows", Map.of("gpu", "answering", "phone", "answering"));
+        checkHealthyStop("computer rows", Map.of("gpu", "answering"));
+        checkHealthyStop("phone rows", Map.of("phone", "answering"));
+
+        Projection done = streaming(Map.of("gpu", "answering"));
+        done.expect("last row ends", CONNECTED, 6100,
+                new Snapshot("busy", true, false, Map.of("gpu", "done")));
+        done.expect("refresh after Done", CONNECTED, 8100, IDLE);
+
+        Projection lost = streaming(Map.of("gpu", "answering"));
+        lost.expect("Stop confirmation", CONNECTED, 6100, STOPPED);
+        lost.expect("silent ordinary refresh", WAITING, 8100, SILENT);
+        lost.expect("still silent", WAITING, 10100, SILENT);
+
+        for (Snapshot noProof : List.of(new Snapshot("loading", true, false, STOPPED.rows),
+                SILENT)) {
+            String scenario = noProof.mainLive ? "failed Stop" : "missing confirmation";
+            Projection unanswered = new Projection();
+            unanswered.expect("last ready", CONNECTED, 1000, IDLE);
+            unanswered.expect(scenario + " within ready grace", CONNECTED, 4499, noProof);
+            unanswered.expect(scenario + " at ready grace expiry", WAITING, 4500, noProof);
+            unanswered.expect(scenario + " still silent", WAITING, 6500, noProof);
+        }
+
+        Projection pulled = streaming(Map.of("gpu", "answering"));
+        pulled.cable = false;
+        pulled.paused = true;
+        pulled.expect("pull during Stop", PAUSED, 6050, STOPPED);
+        pulled.paused = false;
+        pulled.expect("pull after confirmation", CABLE_OUT, 6100, STOPPED);
+        pulled.cable = true;
+        pulled.accepted = false;
+        pulled.expect("old confirmation after replug", WAITING, 6150, STOPPED);
+
+        Projection waiting = new Projection();
+        waiting.expect("Stop while Waiting", WAITING, 1000, SILENT);
+        waiting.paused = true;
+        waiting.expect("Stop while Paused", PAUSED, 1100, STOPPED);
+        waiting.error = true;
+        waiting.expect("Stop while Error", ERROR, 1200, STOPPED);
+        System.out.println("StopDeviceBandTest: OK");
+    }
+
+    private static void checkHealthyStop(String scenario, Map<String, String> rows) {
+        boolean leadWorking = rows.containsKey("gpu");
+        Snapshot confirmation = leadWorking ? STOPPED : IDLE;
+        Context context = new Context() {
+            @Override public String getString(int id) {
+                return switch (id) {
+                    case R.string.device_link_connected -> "USB-C Connected";
+                    case R.string.device_link_waiting -> "USB-C Waiting";
+                    default -> throw new AssertionError(id);
+                };
+            }
+        };
+        UiPalette palette = new UiPalette(UiPalette.Theme.LIGHT);
+        for (boolean inner : new boolean[]{false, true}) {
+            Projection projection = streaming(rows);
+            DeviceBandLine band = new DeviceBandLine(context, "Phone", "Computer",
+                    projection.visible, palette, 1.5f, inner);
+            CharSequence description = band.getContentDescription();
+            projection.expect(scenario + " Stop submitted", CONNECTED, 6050,
+                    working(rows));
+            projection.expect(scenario + " Stop confirmation", CONNECTED, 6060, confirmation);
+            band.update("Phone", "Computer", projection.visible, palette, 1.5f);
+            if (description != band.getContentDescription()) {
+                throw new AssertionError("Healthy Stop rewrote the accessibility description");
+            }
+            projection.expect(scenario + " repeated Stop", CONNECTED, 6070, confirmation);
+            projection.expect(scenario + " ordinary refresh", CONNECTED, 8060, IDLE);
+
+            Projection retry = streaming(rows);
+            retry.expect(scenario + " Stop before Retry", CONNECTED, 6060, confirmation);
+            retry.expect(scenario + " Retry queued", CONNECTED, 6100,
+                    new Snapshot(confirmation.pcState, true, confirmation.ready,
+                            Map.of("gpu", "queued")));
+            retry.expect(scenario + " Retry answering", CONNECTED, 6200, working(rows));
+        }
+    }
+
+    private static Snapshot working(Map<String, String> rows) {
+        return rows.containsKey("gpu") ? new Snapshot("busy", true, false, rows)
+                : new Snapshot("ready", true, true, rows);
+    }
+
+    private static Projection streaming(Map<String, String> rows) {
+        Projection projection = new Projection();
+        projection.expect("initial idle", CONNECTED, 1000, IDLE);
+        projection.expect("streaming", CONNECTED, STREAMING_AT, working(rows));
+        return projection;
+    }
+
+    private static final class Projection {
+        private long lastLive, lastReady;
+        private boolean cable = true, accepted = true, paused, error;
+        private DeviceLayoutPolicy.LinkState visible;
+
+        void expect(String step, DeviceLayoutPolicy.LinkState expected, long now, Snapshot snapshot) {
+            long[] heartbeat = PcHeartbeat.afterSnapshot(true, snapshot.mainLive, snapshot.ready,
+                    now, lastLive, lastReady);
+            lastLive = heartbeat[0];
+            lastReady = heartbeat[1];
+            boolean ready = snapshot.ready || PcHeartbeat.readyGrace(true, lastReady, now, READY_GRACE_MS);
+            boolean streaming = ShownLanes.streaming(List.copyOf(snapshot.rows.keySet()), snapshot.rows);
+            DeviceLayoutPolicy.LinkState base = DeviceLayoutPolicy.snapshotState(
+                    cable, ready, paused, error, streaming).band;
+            visible = DeviceLayoutPolicy.bandWithHeartbeat(base, cable,
+                    accepted && snapshot.mainLive, snapshot.pcState);
+            if (visible != expected) {
+                throw new AssertionError(step + ": expected " + expected + ", got " + visible);
+            }
+        }
+    }
+}
