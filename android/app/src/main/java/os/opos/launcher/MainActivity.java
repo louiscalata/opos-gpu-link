@@ -3492,7 +3492,8 @@ public final class MainActivity extends Activity {
         if (active == null) return;
         int count = notebookStore.notes(activeNotebookId).size();
         showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_delete_notebook)
-                .setMessage(getString(R.string.notes_delete_notebook_confirmation, count))
+                .setMessage(getResources().getQuantityString(
+                        R.plurals.notes_delete_notebook_confirmation, count, count))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.notes_delete_action, (dialog, which) -> {
                     handler.removeCallbacks(noteSaveFlush);
