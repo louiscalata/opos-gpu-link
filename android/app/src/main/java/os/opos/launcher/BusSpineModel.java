@@ -90,13 +90,13 @@ final class BusSpineModel {
         return phones;
     }
 
-    static List<Stop> full(Stop mac, String phoneName, List<Stop> phones,
+    static List<Stop> full(Stop mac, String phoneLabel, List<Stop> phones,
                            boolean connected, String pairingCode, boolean pairing,
                            boolean selectedCable) {
         List<Stop> result = new ArrayList<>();
         result.add(mac);
         result.add(cable(connected, pairingCode, pairing, selectedCable));
-        result.add(new Stop(Kind.PHONE_LABEL, "Phone " + clean(phoneName), "Ready", "—",
+        result.add(new Stop(Kind.PHONE_LABEL, phoneLabel, "Ready", "—",
                 0, "", false, FrameStatePolicy.State.QUEUED));
         if (phones != null) for (Stop phone : phones) if (phone != null) result.add(phone);
         return Collections.unmodifiableList(result);

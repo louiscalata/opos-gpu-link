@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 public final class BusSpineLayoutTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         reorderedTap();
         retainedRows();
         orderingAndCableCopy();
@@ -57,23 +57,26 @@ public final class BusSpineLayoutTest {
         check(BusSpineModel.parallelGroups(600, 1.5f));
     }
 
-    private static void orderingAndCableCopy() {
+    private static void orderingAndCableCopy() throws Exception {
         BusSpineModel.Stop mac = stop(BusSpineModel.Kind.MAC_MODEL, "Nemotron Bolt");
         List<BusSpineModel.Stop> phones = Arrays.asList(
                 stop(BusSpineModel.Kind.PHONE_MODEL, "Gemini 3"),
                 stop(BusSpineModel.Kind.PHONE_MODEL, "Claude Sonnet"));
-        List<BusSpineModel.Stop> full = BusSpineModel.full(mac, "Z Flip6", phones,
+        String template = TestStrings.string("bus_phone_label");
+        String phoneLabel = String.format(template, "Louis' Z Flip6");
+        eq("Phone · Galaxy Z Fold8", String.format(template, "Galaxy Z Fold8"));
+        List<BusSpineModel.Stop> full = BusSpineModel.full(mac, phoneLabel, phones,
                 false, "482 913", false, false);
-        eq(Arrays.asList("Nemotron Bolt", "Paused", "Phone Z Flip6", "Gemini 3", "Claude Sonnet"),
+        eq(Arrays.asList("Nemotron Bolt", "Paused", "Phone · Louis' Z Flip6", "Gemini 3", "Claude Sonnet"),
                 labels(full));
         eq(FrameStatePolicy.State.PAUSED, full.get(1).frameState);
-        List<BusSpineModel.Stop> pairing = BusSpineModel.full(mac, "Z Flip6", phones,
+        List<BusSpineModel.Stop> pairing = BusSpineModel.full(mac, phoneLabel, phones,
                 false, "482 913", true, false);
         eq("Pairing… 482 913", pairing.get(1).model);
         eq("Pairing", pairing.get(1).state);
-        eq("Pairing", BusSpineModel.full(mac, "Z Flip6", phones,
+        eq("Pairing", BusSpineModel.full(mac, phoneLabel, phones,
                 true, "482 913", true, false).get(1).state);
-        eq(FrameStatePolicy.State.CONNECTED, BusSpineModel.full(mac, "Z Flip6", phones,
+        eq(FrameStatePolicy.State.CONNECTED, BusSpineModel.full(mac, phoneLabel, phones,
                 true, "", false, false).get(1).frameState);
     }
 

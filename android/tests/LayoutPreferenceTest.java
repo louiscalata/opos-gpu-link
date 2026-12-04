@@ -83,7 +83,7 @@ public final class LayoutPreferenceTest {
                 Collections.singletonList(phoneLane), cover);
         List<BusSpineModel.Stop> stops = cover
                 ? BusSpineModel.cover(mac, phones, false, "", false, 144, 1.5f)
-                : BusSpineModel.full(mac, "Fold", phones, false, "", false, false);
+                : BusSpineModel.full(mac, "Phone · Fold", phones, false, "", false, false);
         bus.setStops(stops, 0xffffffff, 0xff000000, 0xff008000, 0xffaa0000, 1.5f, 16, 12);
         TextView macRow = (TextView) bus.getChildAt(0);
         TextView phoneRow = (TextView) bus.getChildAt(stops.size() - 1);

@@ -2012,7 +2012,8 @@ public final class MainActivity extends Activity {
         busSpine.setMixed(mixed, !coverMode && BusSpineModel.parallelGroups(widthDp, fontScale));
         List<BusSpineModel.Stop> stops = mixed ? BusSpineModel.mixed(mac, phones)
                 : BusSpineModel.full(mac,
-                devicePhoneName.getText().toString(), phones, connected, code, pending != null, false);
+                getString(R.string.bus_phone_label, devicePhoneName.getText()),
+                phones, connected, code, pending != null, false);
         if (computers.size() > 1) {
             stops = new ArrayList<>(stops);
             stops.addAll(1, computers.subList(1, computers.size()));
