@@ -27,6 +27,8 @@ Local model inference and bundled fonts make the setup offline-capable by design
 
 The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
 
+The NVIDIA presentation lineup replaces the primary computer lane with NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0. Bolt remains the second computer model. The phone lead is NVIDIA AceInstruct 1.5B and the phone pool contains NVIDIA Nemotron Mini 4B. See the [deployment runbook](docs/demo-runbook.md).
+
 ## Verification
 
 Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
@@ -133,3 +135,11 @@ This inventory covers previously recorded GGUF files. The MLX quick start uses a
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
 | Computer (demo) | [Gemma 4 26B-A4B QAT Q4_0 (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` | Apache-2.0 |
+
+## NVIDIA primary computer model
+
+The GGUF is a community quantization of NVIDIA’s weights.
+
+| Model | File | Size | SHA-256 |
+| --- | --- | --- | --- |
+| [NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0](https://huggingface.co/bartowski/nvidia_Llama-3.1-Nemotron-Nano-4B-v1.1-GGUF) | `nvidia_Llama-3.1-Nemotron-Nano-4B-v1.1-Q4_0.gguf` | 2.66 GB (2,655,602,208 bytes) | `a7c947a996f6a09d8918b27d5276c799d97a5fdc68c7f9da8d43d0523169d0e6` |

@@ -25,12 +25,9 @@
     "source": "FINALPASS-brief.md:7",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
-      "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
       "README.md": "{value}",
-      "companion/SETUP.md": "{value}",
-      "site/faq.html": "{value}",
-      "site/getting-started.html": "{value}"
+      "companion/SETUP.md": "{value}"
     }
   },
   "phone_service": {
@@ -460,6 +457,17 @@
     "checks": {
       "site/index.html": "{value}",
       "docs/studio/gpu-link-page-draft.md": "{value}"
+    }
+  },
+  "nvidia_primary": {
+    "value": "NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0",
+    "source": "README.md",
+    "checks": {
+      "site/index.html": "{value}",
+      "site/faq.html": "{value}",
+      "site/getting-started.html": "{value}",
+      "README.md": "{value}",
+      "docs/demo-runbook.md": "{value}"
     }
   }
 }
