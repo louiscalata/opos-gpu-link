@@ -12,7 +12,7 @@ rect, path, circle { stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: ro
 rect { fill: var(--surface); }
 path { fill: none; }
 circle { fill: var(--surface); }
-text { fill: var(--ink); font: 12.5px ui-monospace, monospace; }
+text { fill: var(--ink); font-family: ui-monospace, monospace; font-weight: 500; }
 </style>
 <rect x="12" y="8" width="296" height="38"/>
 <rect x="12" y="68" width="296" height="38"/>
@@ -20,7 +20,7 @@ text { fill: var(--ink); font: 12.5px ui-monospace, monospace; }
 <path d="M160 46v22m-4-6 4 5 4-5m-4 44v22m-4-6 4 5 4-5"/>
 <circle cx="160" cy="54" r="3"/>
 <circle cx="160" cy="114" r="3"/>
-<text x="25" y="32">Compare the six-digit code</text>
-<text x="25" y="92">Allow to save the shared key</text>
-<text x="25" y="152">Signed requests and replies</text>
+<text font-size="13" x="25" y="32">Compare the six-digit code</text>
+<text font-size="13" x="25" y="92">Allow to save the shared key</text>
+<text font-size="13" x="25" y="152">Signed requests and replies</text>
 </svg>

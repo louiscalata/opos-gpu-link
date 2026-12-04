@@ -39,7 +39,7 @@ The unsent-Send notice was visible with the composer closed in Dark and Light at
 
 On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.
 
-On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off and the test connection recovered, one more ask reached Done on all four rows. On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured.
+On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows. On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured.
 
 On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [results by build](https://louiscalata.github.io/opos-gpu-link/compatibility.html#results).
 
@@ -73,7 +73,7 @@ For optional startup after reboot, see [the Termux:Boot instructions](phone-serv
 
 ### Add the computer’s GPU model (optional)
 
-The managed companion defaults to llama.cpp (used on Metal for the two-lane setup). See [companion setup](companion/SETUP.md#start-the-companion) for other local servers. The steps below cover the earlier MLX setup.
+The managed companion defaults to llama.cpp (used on Metal for the two-lane setup). See [companion setup](companion/SETUP.md#start-the-companion) for other local servers. The steps below cover the earlier Nemotron setup with MLX.
 
 1. Launch the companion. For MLX on Apple silicon, start from the checkout root with `MLX_PYTHON` set to the Python executable in your MLX environment and `MLX_MODEL` set to the local model directory.
 

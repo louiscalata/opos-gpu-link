@@ -188,18 +188,19 @@ function setupMenu() {
   const settings = nav.nextElementSibling;
   const mobile = matchMedia("screen and (width < 1024px)");
   function placeNav() {
-    if (!settings) return;
-    const focusedLink = nav.contains(document.activeElement) ? document.activeElement : null;
-    if (mobile.matches) settings.after(nav);
-    else menu.after(nav);
-    if (focusedLink) (focusedLink.getClientRects().length ? focusedLink : menu).focus();
+    const focused = document.activeElement;
+    const focusedLink = nav.contains(focused);
+    if (settings && mobile.matches) settings.after(nav);
+    else if (settings) menu.after(nav);
+    if (focusedLink) {
+      const collapsed = mobile.matches && menu.getAttribute("aria-expanded") === "false";
+      (collapsed ? menu : focused).focus();
+    } else if (focused === menu && !mobile.matches) {
+      (nav.querySelector('[aria-current="page"]') || nav.querySelector("a"))?.focus();
+    }
   }
   placeNav();
   mobile.addEventListener("change", placeNav);
-  nav.addEventListener("focusout", event => {
-    if (!event.relatedTarget && mobile.matches && !nav.getClientRects().length) menu.focus();
-  });
-
   function setOpen(open) {
     menu.setAttribute("aria-expanded", String(open));
   }

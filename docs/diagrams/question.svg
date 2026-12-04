@@ -12,22 +12,22 @@ rect, path, circle { stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: ro
 rect { fill: var(--surface); }
 path { fill: none; }
 circle { fill: var(--surface); }
-text { fill: var(--ink); font: 12.5px ui-monospace, monospace; }
+text { fill: var(--ink); font-family: ui-monospace, monospace; font-weight: 500; }
 </style>
 <rect x="77" y="8" width="166" height="34"/>
-<rect x="10" y="72" width="142" height="44"/>
-<rect x="168" y="72" width="142" height="44"/>
+<rect x="10" y="68" width="142" height="52"/>
+<rect x="168" y="68" width="142" height="52"/>
 <rect x="44" y="152" width="232" height="34"/>
-<path d="M160 42v14H80v16m-4-6 4 5 4-5m76-10h80v16m-4-6 4 5 4-5M80 116v36m-4-6 4 5 4-5m156-30v36m-4-6 4 5 4-5"/>
+<path d="M160 42v14H80v12m-4-6 4 5 4-5m76-6h80v12m-4-6 4 5 4-5M80 120v32m-4-6 4 5 4-5m156-26v32m-4-6 4 5 4-5"/>
 <circle cx="160" cy="56" r="3"/>
 <circle cx="80" cy="132" r="3"/>
 <circle cx="240" cy="132" r="3"/>
-<text x="90" y="30">Ask one question</text>
-<text x="21" y="90">Phone models</text>
-<text x="21" y="107">One at a time</text>
-<text x="178" y="90">Computer models</text>
-<text x="178" y="107">If connected</text>
-<text x="55" y="174">Stream to scoreboard rows</text>
-<text x="24" y="207">Unplug → computer rows pause</text>
-<text x="24" y="225">Replug → may continue</text>
+<text font-size="13" x="90" y="30">Ask one question</text>
+<text font-size="13" x="21" y="90">Phone models</text>
+<text font-size="13" x="21" y="107">One at a time</text>
+<text font-size="13" x="178" y="90">Computer models</text>
+<text font-size="13" x="178" y="107">If connected</text>
+<text font-size="13" x="55" y="174">Stream to scoreboard rows</text>
+<text font-size="13" x="24" y="207">Unplug → computer rows pause</text>
+<text font-size="13" x="24" y="225">Replug → may continue</text>
 </svg>
