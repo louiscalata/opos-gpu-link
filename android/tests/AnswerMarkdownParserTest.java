@@ -62,8 +62,12 @@ public final class AnswerMarkdownParserTest {
             mark(partial, "code", AnswerMarkdownParser.CODE);
             equal(3, partial.marks.size());
         }
-        equal("Call __init__ and __name", AnswerMarkdownParser.parse(
-                "Call __init__ and __name__").text);
+        for (String literal : new String[] {
+                "Call __init__ and __name__", "The type is char*", "word**", "word**b",
+                "word_", "word __"
+        }) {
+            equal(literal, AnswerMarkdownParser.parse(literal).text);
+        }
         inline("call(_foo_bar)", "call(foo_bar)", "foo_bar)", AnswerMarkdownParser.ITALIC);
         AnswerMarkdownParser.Result later = AnswerMarkdownParser.parse(
                 "Use ` for code.\n\n**Summary:** done");

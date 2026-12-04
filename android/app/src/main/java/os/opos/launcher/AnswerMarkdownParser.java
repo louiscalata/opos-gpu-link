@@ -349,6 +349,11 @@ final class AnswerMarkdownParser {
                 while (trailingRun > tailStart && line.charAt(trailingRun - 1) == last) {
                     trailingRun--;
                 }
+                if (depth == 0 && last != '`' && ((last == '_' && end - trailingRun > 1)
+                        || (trailingRun > from && !opensEmphasisAfter(
+                                line.codePointBefore(trailingRun))))) {
+                    trailingRun = end;
+                }
             }
         }
         while (i < end) {
