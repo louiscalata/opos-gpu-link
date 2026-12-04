@@ -394,6 +394,7 @@ final class AnswerMarkdownParser {
     private static int findClose(String line, String marker, int from, int end, int tailStart) {
         boolean inCode = false;
         boolean innerItalic = false;
+        boolean noBoldClose = false;
         for (int i = from; i + marker.length() <= end; i++) {
             if (line.charAt(i) == '\\' && i + 1 < end) {
                 i++;
@@ -419,11 +420,12 @@ final class AnswerMarkdownParser {
             }
             if (marker.equals("*") && line.startsWith("**", i) && i + 2 < end
                     && !Character.isWhitespace(line.charAt(i + 2))) {
-                int boldEnd = findClose(line, "**", i + 2, end, end);
+                int boldEnd = noBoldClose ? -1 : findClose(line, "**", i + 2, end, end);
                 if (boldEnd >= 0) {
                     i = boldEnd + 1;
                     continue;
                 }
+                noBoldClose = true;
                 if (i >= tailStart && line.charAt(end - 1) == '*') return -1;
             }
             if (!line.startsWith(marker, i)) continue;

@@ -67,6 +67,9 @@ public final class AnswerMarkdownParserTest {
             mark(stars, "outer inner", AnswerMarkdownParser.BOLD);
             mark(stars, "inner", AnswerMarkdownParser.ITALIC);
         }
+        String unmatchedBold = "outer " + "**word ".repeat(12_000) + "tail";
+        inline("*" + unmatchedBold + "*\nend", unmatchedBold + "\nend", unmatchedBold,
+                AnswerMarkdownParser.ITALIC);
 
         AnswerMarkdownParser.Result blocks = AnswerMarkdownParser.parse(
                 "# Stages\n\n- **first** item that wraps\n12. next item\n<b>raw</b> [link](x)");
