@@ -580,9 +580,9 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
   .explain-grid, .explain-grid > section { display: block; }
   .explain-grid > section + section { margin-top: var(--space-4); }
   .explain-grid h2, .explain-grid figure { margin-bottom: var(--space-3); }
-  .gallery > figure, .setup-steps pre, .design-specimens > div, .paired > .design-palette { break-inside: avoid; }
+  .gallery > figure, .setup-steps pre, .design-specimens > div, .paired > .design-palette, .design-ledger { break-inside: avoid; }
   .block { margin-top: var(--space-6); }
-  .frame, .lane, .topology, .facts > div, .dated li { break-inside: avoid; }
+  .frame, .lane, .topology, .facts > div, .dated li, .verification-note { break-inside: avoid; }
   .split, .edition-grid, .gallery { display: block; }
   .split > *, .edition-grid > *, .gallery > * { margin-bottom: var(--space-2); }
   details::details-content { content-visibility: visible; display: block; }
@@ -626,13 +626,13 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
   .footer-nav > div:last-child .panel-label { grid-column: 1 / -1; }
 }
 @media screen and (width <= 340px) {
-  :root:not([data-reader]) .hero h1 { font-size: 2.25rem; }
+  .hero h1 { font-size: 2.25rem; }
   .credits-intro h1 { font-size: 2.0625rem; }
 }
 @media screen and (min-width: 1024px) {
   .mast-inner { flex-wrap: nowrap; }
   .hero-copy { max-inline-size: 52rem; }
-  .changelog section > ul > li, .setup-steps > li { max-inline-size: var(--measure); }
+  .changelog section > ul:not(.dated) > li, .setup-steps > li { max-inline-size: var(--measure); }
 }
 @media screen and (1024px <= width < 1120px) {
   :root[data-reader] .mast-inner { flex-wrap: wrap; }
@@ -721,7 +721,7 @@ figcaption { font-size: .875rem; line-height: 1.5; }
 
 @media print {
   .contents, .results-hint { display: none; }
-  h1, h2, h3 { break-after: avoid; }
+  h1, h2, h3 { break-after: avoid; break-inside: avoid; }
   p { orphans: 3; widows: 3; }
   .results-scroll { overflow: visible; }
   .results-scroll table {
