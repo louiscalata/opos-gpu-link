@@ -334,6 +334,7 @@ final class AnswerMarkdownParser {
         }
         int i = from;
         int unclosed = 0;
+        int lastBoldClose = answer ? lastPossibleBoldClose(line, from, end) : -1;
         int trailingRun = end;
         if (end > tailStart) {
             char last = line.charAt(end - 1);
@@ -382,7 +383,7 @@ final class AnswerMarkdownParser {
             // failed searches no longer hold after one.
             int flag = 1 << (ch == '_' ? CODE + 1 : kind);
             int close = (unclosed & flag) != 0 ? -1
-                    : findClose(line, marker, content, end, tailStart, answer);
+                    : findClose(line, marker, content, end, tailStart, answer, lastBoldClose);
             boolean canExtend = atTail && content < end
                     && !Character.isWhitespace(line.charAt(content))
                     && (kind == CODE || i == from || opensEmphasisAfter(line.codePointBefore(i)));
@@ -410,8 +411,16 @@ final class AnswerMarkdownParser {
         }
     }
 
+    private static int lastPossibleBoldClose(String line, int from, int end) {
+        for (int i = end - 2; i > from; i--) {
+            if (line.startsWith("**", i) && (!Character.isWhitespace(line.charAt(i - 1))
+                    || (i + 2 < end && line.charAt(i + 2) == '*'))) return i;
+        }
+        return -1;
+    }
+
     private static int findClose(String line, String marker, int from, int end, int tailStart,
-                                 boolean answer) {
+                                 boolean answer, int lastBoldClose) {
         boolean inCode = false;
         boolean innerItalic = false;
         boolean noBoldClose = false;
@@ -440,7 +449,8 @@ final class AnswerMarkdownParser {
             }
             if (answer && marker.equals("*") && line.startsWith("**", i) && i + 2 < end
                     && !Character.isWhitespace(line.charAt(i + 2))) {
-                int boldEnd = noBoldClose ? -1 : findClose(line, "**", i + 2, end, end, true);
+                int boldEnd = noBoldClose || i + 2 > lastBoldClose ? -1
+                        : findClose(line, "**", i + 2, end, end, true, lastBoldClose);
                 if (boldEnd >= 0) {
                     i = boldEnd + 1;
                     continue;

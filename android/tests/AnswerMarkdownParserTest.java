@@ -80,6 +80,11 @@ public final class AnswerMarkdownParserTest {
         inline("*" + unmatchedBold + "*\nend", unmatchedBold + "\nend", unmatchedBold,
                 AnswerMarkdownParser.ITALIC);
 
+        int repetitions = 12_000;
+        AnswerMarkdownParser.Result repeated = AnswerMarkdownParser.parse("*a **b* ".repeat(repetitions));
+        equal("a **b ".repeat(repetitions), repeated.text);
+        equal(repetitions, repeated.marks.size());
+
         AnswerMarkdownParser.Result blocks = AnswerMarkdownParser.parse(
                 "# Stages\n\n- **first** item that wraps\n12. next item\n<b>raw</b> [link](x)");
         equal("Stages\n\n• first item that wraps\n12. next item\n<b>raw</b> [link](x)",
