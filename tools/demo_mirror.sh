@@ -26,7 +26,8 @@ save one MKV per phone. --dry-run lists phones and prints masked commands.
 Start positions are fixed by slot. scrcpy may resize windows on fold or rotation.
 Logs and state live in ~/Library/Logs/PhoneMirror; each launch replaces the
 previous logs. --status and --stop use that state without consulting adb.
-ADB selection is --adb, $ADB, the local server executable, then PATH.
+ADB selection is --adb, $ADB, then the running local server executable.
+The launcher needs an existing adb server for inventory, including --dry-run.
 USAGE
 }
 
@@ -58,12 +59,12 @@ while (($#)); do
         --lock-aspect) lock_aspect=1; shift ;;
         --dry-run) dry=1; shift ;;
         --adb|--scrcpy|--serial|--screen|--split|--render-fit|--max-fps|--video-bit-rate|--max-size|--record)
-            (($# >= 2)) && [[ -n $2 ]] || fail 'An option needs a value.'
+            (($# >= 2)) && [[ -n $2 ]] || fail 'Supply a value for each option that takes one. See --help.'
             case "$1" in
                 --adb) adb=$2 ;;
                 --scrcpy) scrcpy=$2 ;;
                 --serial)
-                    valid_serial "$2" || fail 'Invalid phone serial.'
+                    valid_serial "$2" || fail 'Use only letters, digits, dots, underscores, colons, or hyphens in a phone serial.'
                     requested+=("$2") ;;
                 --screen) screen=$2 ;;
                 --split) split=$2 ;;
@@ -80,8 +81,8 @@ done
 ((${#requested[@]} <= 2)) || fail 'Select at most two phones.'
 if ! positive "$split" || ((split >= 100)); then fail 'Use a split between 1 and 99.'; fi
 positive "$fps" && positive "$size" && [[ $bitrate =~ ^[1-9][0-9]{0,8}[KM]?$ ]] ||
-    fail 'Use positive capture limits.'
-case "$fit" in letterbox|stretched|unscaled) ;; *) fail 'Invalid render fit.' ;; esac
+    fail 'Use positive capture limits. See --help for bitrate suffixes.'
+case "$fit" in letterbox|stretched|unscaled) ;; *) fail 'Use letterbox, stretched, or unscaled for --render-fit.' ;; esac
 
 running() {
     local pid files
@@ -94,67 +95,106 @@ running() {
     mirror_pid=$pid
 }
 
-command -v lsof >/dev/null || fail 'lsof is required to identify mirrors and the adb server.'
+launching=
+cleanup() {
+    local pid retries active
+    trap '' INT TERM
+    if [[ -n $launching ]]; then
+        for pid in $(jobs -pr; jobs -ps); do
+            kill -TERM "$pid" 2>/dev/null || true
+        done
+        for ((retries=0; retries<10; retries++)); do
+            active=$(jobs -pr; jobs -ps)
+            [[ -n $active ]] || break
+            sleep 0.1
+        done
+        for pid in $(jobs -pr; jobs -ps); do
+            kill -KILL "$pid" 2>/dev/null || true
+        done
+    fi
+    rmdir -- "$state/lock"
+}
+
+command -v lsof >/dev/null || fail 'Make lsof available on PATH to identify mirrors and the adb server.'
 if [[ -z $dry ]]; then
-    mkdir -p -- "$state" 2>/dev/null || fail 'Could not create mirror state.'
+    mkdir -p -- "$state" 2>/dev/null || fail 'Check that the PhoneMirror log directory is writable.'
     state=$(cd -P -- "$state" && pwd)
-    mkdir -- "$state/lock" 2>/dev/null || fail 'Mirror state is locked by another invocation.'
-    trap 'rmdir -- "$state/lock"' EXIT
+    mkdir -- "$state/lock" 2>/dev/null ||
+        fail 'Mirror state is locked. Wait for the other invocation to finish. If none is running, remove the empty PhoneMirror lock directory.'
+    trap cleanup EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
 fi
-found=
+found='' stop_failed=''
 for slot in 1 2; do
     if running "$state/phone-$slot"; then
         case "$mode" in
             start) [[ -n $dry ]] || fail 'Mirrors are already running. Use --stop first.' ;;
             status) printf 'Phone %s: running\n' "$slot" ;;
             stop)
-                kill -TERM "$mirror_pid" 2>/dev/null || fail 'Could not stop a mirror.'
-                printf 'Phone %s: stop requested\n' "$slot" ;;
+                pid=$mirror_pid
+                kill -TERM "$pid" 2>/dev/null || true
+                for ((attempt=0; attempt<10; attempt++)); do
+                    running "$state/phone-$slot" && [[ $mirror_pid == "$pid" ]] || break
+                    sleep 0.1
+                done
+                if running "$state/phone-$slot" && [[ $mirror_pid == "$pid" ]]; then
+                    printf 'Phone %s is still running. Close its mirror window or retry --stop.\n' "$slot" >&2
+                    stop_failed=1
+                else
+                    printf 'Phone %s: stopped\n' "$slot"
+                fi ;;
         esac
         found=1
     fi
 done
 if [[ $mode != start ]]; then
     [[ -n $found ]] || printf 'No mirrors running.\n'
+    if [[ -n $stop_failed ]]; then exit 1; fi
     exit 0
 fi
 
 # Query only the ADB listener and executable mappings, without process arguments.
 unset ADB_SERVER_SOCKET ANDROID_ADB_SERVER_ADDRESS ANDROID_ADB_SERVER_PORT SCRCPY_SERVER_PATH
-pids=$(lsof -nP -iTCP:5037 -sTCP:LISTEN -t 2>/dev/null) || pids=
-server=
-if [[ -n $pids ]]; then
-    [[ $pids =~ ^[1-9][0-9]*$ ]] || fail 'Could not identify a single adb server.'
-    server=$(lsof -a -p "$pids" -d txt -Fn 2>/dev/null |
-        awk '/^n/ && !found {print substr($0, 2); found=1}') || server=
-    [[ -x $server ]] || fail 'Could not identify the running adb executable.'
-fi
-adb=$(executable "${adb:-${server:-adb}}") || fail 'adb was not found.'
-scrcpy=$(executable "$scrcpy") || fail 'scrcpy was not found.'
+pids=$(lsof -nP -iTCP:5037 -sTCP:LISTEN -t 2>/dev/null) ||
+    fail 'An existing adb server could not be verified. Check the companion connection before retrying.'
+[[ $pids =~ ^[1-9][0-9]*$ ]] || fail 'Check that exactly one adb server listens on port 5037.'
+server=$(lsof -a -p "$pids" -d txt -Fn 2>/dev/null |
+    awk '/^n/ && !found {print substr($0, 2); found=1}') || server=
+[[ -x $server ]] || fail 'Check that the running adb executable can be inspected by this user.'
+adb=$(executable "${adb:-$server}") || fail 'Point --adb or ADB to an executable adb.'
+scrcpy=$(executable "$scrcpy") || fail 'Put scrcpy on PATH or pass its executable with --scrcpy.'
 protocol() {
     "$1" version 2>/dev/null | awk '/^Android Debug Bridge version [0-9.]+$/ {print $NF}'
 }
-if [[ -n $server && ! $server -ef $adb ]]; then
+if [[ ! $server -ef $adb ]]; then
     current=$(protocol "$server") || current=
     chosen=$(protocol "$adb") || chosen=
     [[ -n $current && $current == "$chosen" ]] ||
-        fail 'The chosen adb protocol could not be matched to the running server, so mirroring could drop the phone link.'
+        fail 'Mirroring could drop the phone link. Unset ADB and omit --adb to use the running server executable.'
 fi
 export ADB="$adb"
-listing=$("$adb" devices -l 2>/dev/null) || fail 'Could not list phones with adb.'
+listing=$("$adb" devices -l 2>/dev/null) || fail 'Could not list phones with adb. Check the companion connection before retrying.'
 
 serials=() models=() all_serials=() unavailable=
-while read -r serial status fields; do
-    case "$status" in device|unauthorized|offline) ;; *) continue ;; esac
-    valid_serial "$serial" || fail 'adb listed an invalid phone serial.'
+while read -r line; do
+    [[ -z $line || $line == 'List of devices attached' ]] && continue
+    read -r serial status fields <<< "$line"
+    [[ -n $serial ]] || continue
+    valid_serial "$serial" || fail 'adb listed an invalid phone serial. Check the USB connections before retrying.'
     all_serials+=("$serial")
-    if [[ $status != device ]]; then
-        printf 'Phone %s is %s.\n' "${#all_serials[@]}" "$status" >&2
-        unavailable=1
-        continue
-    fi
+    case "$status" in
+        device) ;;
+        unauthorized)
+            printf 'Phone %s is unauthorized. Unlock it and accept the USB debugging prompt.\n' "${#all_serials[@]}" >&2
+            unavailable=1
+            continue ;;
+        offline)
+            printf 'Phone %s is offline. Check its USB cable and reconnect it.\n' "${#all_serials[@]}" >&2
+            unavailable=1
+            continue ;;
+        *) continue ;;
+    esac
     model=
     if [[ $fields =~ (^|[[:space:]])model:([A-Za-z0-9._:-]+) ]]; then
         model=${BASH_REMATCH[2]}
@@ -163,7 +203,7 @@ while read -r serial status fields; do
     models+=("$model")
 done <<< "$listing"
 [[ -z $unavailable ]] || exit 1
-((${#serials[@]})) || fail 'No connected phones.'
+((${#serials[@]})) || fail 'No connected phones. Connect a phone with a USB data cable and unlock it.'
 order=()
 if ((${#requested[@]})); then
     if ((${#requested[@]} == 2)) && [[ ${requested[0]} == "${requested[1]}" ]]; then
@@ -174,7 +214,7 @@ if ((${#requested[@]})); then
         for ((i=0; i<${#serials[@]}; i++)); do
             if [[ ${serials[i]} == "$wanted" ]]; then match=$i; break; fi
         done
-        [[ -n $match ]] || fail 'A selected phone is not connected.'
+        [[ -n $match ]] || fail 'A selected phone is not connected. Check its USB cable or change the selection.'
         order+=("$match")
     done
 else
@@ -189,6 +229,8 @@ export MIRROR_REDACT="${all_serials[*]}"
 redact() {
     awk '
         BEGIN {count = split(ENVIRON["MIRROR_REDACT"], serials, " ")}
+        # The scrcpy inventory can include phones connected after launch.
+        /^[A-Z]+:[[:space:]]+(-->[[:space:]]+)?[(](usb|tcpip)[)][[:space:]]+/ {next}
         {
             rest = $0
             while (length(rest)) {
@@ -220,24 +262,32 @@ width=${BASH_REMATCH[1]} height=${BASH_REMATCH[2]}
 h=$((height - 112))
 left=$((width * split / 100))
 if ((${#order[@]} == 1)); then left=$((width * 2 / 3)); fi
-((h >= 100 && left >= 100 && width - left >= 100)) || fail 'The screen or split is too small.'
+((h >= 100 && left >= 100 && width - left >= 100)) || fail 'Use a larger screen or adjust --split so that each slot is at least 100 points wide and high.'
 
 if [[ -n $record ]]; then
     [[ $record == /* ]] || record=$PWD/$record
     [[ $record == "$(printf '%s' "$record" | redact)" ]] ||
-        fail 'The recording directory contains a phone serial.'
+        fail 'Choose a recording directory without a phone serial in its path.'
     for slot in "${!order[@]}"; do
         output=$record/phone-$((slot + 1)).mkv
         [[ ! -e $output && ! -L $output ]] || fail 'A recording already exists. Use a fresh directory.'
     done
-    [[ -n $dry ]] || mkdir -p -- "$record" 2>/dev/null || fail 'Could not create the recording directory.'
+    [[ -n $dry ]] || mkdir -p -- "$record" 2>/dev/null || fail 'Choose a writable recording directory.'
 fi
 
 if [[ -z $dry ]]; then
     for slot in 1 2; do
         base=$state/phone-$slot
-        rm -f -- "$base.pipe" "$base.pid" "$base.log"
+        rm -f -- "$base.pipe" "$base.pid" "$base.log" 2>/dev/null ||
+            fail 'Check that the PhoneMirror log directory is writable.'
     done
+    for slot in "${!order[@]}"; do
+        base=$state/phone-$((slot + 1))
+        if ! { mkfifo -- "$base.pipe" && : > "$base.log"; } 2>/dev/null; then
+            fail 'Check that the PhoneMirror log directory can store logs and pipes.'
+        fi
+    done
+    launching=1
 fi
 x=0
 if ((${#order[@]} == 1)); then x=$(((width - left) / 2)); fi
@@ -258,10 +308,9 @@ for slot in "${!order[@]}"; do
     if [[ -n $dry ]]; then
         (printf 'ADB=%q' "$adb"; printf ' %q' "$scrcpy" "--serial=<serial>" "${args[@]}"; printf '\n') | redact
     else
-        mkfifo -- "$base.pipe"
-        nohup "$scrcpy" "--serial=${serials[i]}" "${args[@]}" < /dev/null > "$base.pipe" 2>&1 &
-        printf '%s\n' "$!" > "$base.pid"
-        nohup /bin/bash -c "$(declare -f redact); redact" < "$base.pipe" > "$base.log" 2>/dev/null &
+        nohup /bin/bash -c "$(declare -f redact); redact" 2>/dev/null > "$base.log" < "$base.pipe" &
+        nohup "$scrcpy" "--serial=${serials[i]}" "${args[@]}" >/dev/null 2>&1 < /dev/null > "$base.pipe" 2>&1 &
+        printf '%s\n' "$!" > "$base.pid" || fail 'Check that the PhoneMirror log directory can store process state.'
     fi
     x=$left w=$((width - left))
 done
@@ -272,12 +321,16 @@ result=0
 for slot in "${!order[@]}"; do
     label="Phone $((slot + 1))"
     base=$state/phone-$((slot + 1))
-    if running "$base"; then
-        printf '%s: running\n' "$label"
-    else
+    if ! running "$base"; then
         error=$(awk 'toupper($0) ~ /ERROR/ {print; exit}' "$base.log")
         printf '%s: %s\n' "$label" "${error:-mirror exited during startup}" >&2
+        printf 'Check phone-%s.log in the PhoneMirror log directory before retrying.\n' "$((slot + 1))" >&2
         result=1
     fi
 done
-exit "$result"
+((result == 0)) || exit "$result"
+
+launching=
+for slot in "${!order[@]}"; do
+    printf 'Phone %s: running\n' "$((slot + 1))"
+done
