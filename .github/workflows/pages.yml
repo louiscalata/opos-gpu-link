@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - 'site/**'
+      - 'tools/site-layout/**'
       - .github/workflows/pages.yml
   push:
     branches: [main]
     paths:
       - 'site/**'
+      - 'tools/site-layout/**'
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -38,9 +40,30 @@ jobs:
         with:
           path: public
 
+  layout:
+    name: Site layout check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install layout checker dependency
+        working-directory: tools/site-layout
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Print Node and Chrome versions
+        run: |
+          node --version
+          google-chrome --version
+      - name: Test the layout checker
+        run: node tools/site-layout/check.js --self-test
+      - name: Check the rendered site
+        run: node tools/site-layout/check.js
+
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, layout]
     runs-on: ubuntu-latest
     concurrency:
       group: github-pages

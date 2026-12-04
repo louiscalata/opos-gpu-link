@@ -14,3 +14,5 @@ models/
 bundles/
 build-work/
 build-cache/
+
+tools/site-layout/node_modules/
