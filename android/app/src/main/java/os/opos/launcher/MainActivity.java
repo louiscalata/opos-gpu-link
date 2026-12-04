@@ -123,6 +123,7 @@ import os.opos.launcher.SettingsPcState.Connection;
 /** Native models screen. The phone-local OPOS service owns answers, trust and link state. */
 public final class MainActivity extends Activity {
     private static final long LINK_STATUS_HOLD_MS = 3500;
+    private static final long IDLE_REFRESH_MS = 2000;
     private static final int BACK_ISSUE_TIMING_MIN_DP = 140;
     private static final int BACK_ISSUE_ARCHIVE_MIN_DP = 200;
     private static final int BACK_ISSUE_SUMMARY_MIN_DP = 100;
@@ -155,7 +156,7 @@ public final class MainActivity extends Activity {
     private static volatile boolean resumed;
     /** Kept only across a layout-family recreate, so a fold does not blank the newspaper. */
     private record RetainedPage(JSONObject snapshot, PostureContinuity continuity, RetainedNotes notes,
-                                boolean offline) {}
+                                boolean offline, DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat) {}
     private record RetainedNotes(String notebookId, String noteId, boolean pageOpen,
                                  String title, String body, int titleStart, int titleEnd,
                                  int bodyStart, int bodyEnd, boolean titleFocused, boolean bodyFocused,
@@ -166,6 +167,7 @@ public final class MainActivity extends Activity {
                                 RewriteRequest.Shape shape, boolean preview, PanelRewrite work) {}
     private RetainedPage retainedPage;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable expireDeviceBand = this::expireDeviceBand;
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final ExecutorService rewriteNetwork = Executors.newSingleThreadExecutor();
     private Future<?> rewriteFuture;
@@ -277,6 +279,7 @@ public final class MainActivity extends Activity {
     private DeviceBandLine frontDeviceBand;
     private TextView devicePhoneKicker, devicePhoneName, deviceComputerKicker,
             deviceComputerName, deviceLink;
+    private DeviceLayoutPolicy.BusyHeartbeat bandHeartbeat = new DeviceLayoutPolicy.BusyHeartbeat();
     private DeviceLayoutPolicy.LinkState deviceLinkState = DeviceLayoutPolicy.LinkState.WAITING;
     private PowerManager.OnThermalStatusChangedListener heatListener;
     private boolean heatRegistered;
@@ -804,6 +807,7 @@ public final class MainActivity extends Activity {
         }
         if (carried != null && carried.snapshot() != null) {
             foldRestored = true;
+            bandHeartbeat = carried.bandHeartbeat();
             cableConnected = LinkWatcherService.cableConnected(this);
             reachable = true;
             JSONObject data = carried.snapshot();
@@ -820,8 +824,8 @@ public final class MainActivity extends Activity {
             setOffline(carried.offline());
             showSnapshot(data, continuity);
             reachable = false;
-            setMainStatus(getString(R.string.checking_connection));
-            renderLinkBanner(false, hasVisiblePcWork());
+            boolean held = renderLinkBanner(false, hasVisiblePcWork());
+            setMainStatus(getString(held ? R.string.ready_to_ask : R.string.checking_connection));
             updateButtons();
             restoreAfterLayout(continuity.scrollAnchor);
         } else {
@@ -4246,9 +4250,9 @@ public final class MainActivity extends Activity {
         awaitingReplugSnapshot = false;
         LinkWatcherService.start(this);
         if (foldRestored) {
+            boolean held = renderLinkBanner(false, hasVisiblePcWork());
             foldRestored = false;
-            renderLinkBanner(false, hasVisiblePcWork());
-            setMainStatus(getString(R.string.checking_connection));
+            setMainStatus(getString(held ? R.string.ready_to_ask : R.string.checking_connection));
             updateButtons();
         } else {
             showWaiting();
@@ -4321,6 +4325,7 @@ public final class MainActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = false;
         handler.removeCallbacks(checkPanelRewrite);
+        handler.removeCallbacks(expireDeviceBand);
         CABLE_SNAPSHOTS.invalidate();
         revealSubmittedQuestion = false;
         unregisterReceiver(cableReceiver);
@@ -4365,7 +4370,8 @@ public final class MainActivity extends Activity {
                 ? focusEditor.getText() : prompt.getText();
         return new RetainedPage(data, new PostureContinuity(
                 data == null ? "" : latestQuestion, answerField(data, panes, "state"),
-                answerField(data, panes, "text"), selected, draft.toString(), anchor), null, offline);
+                answerField(data, panes, "text"), selected, draft.toString(), anchor), null, offline,
+                bandHeartbeat.copy());
     }
 
     @Override
@@ -4374,7 +4380,8 @@ public final class MainActivity extends Activity {
         RetainedNotes notesState = captureNotes();
         handler.removeCallbacks(checkPanelRewrite);
         panelRewrite = null;
-        return new RetainedPage(page.snapshot(), page.continuity(), notesState, page.offline());
+        return new RetainedPage(page.snapshot(), page.continuity(), notesState, page.offline(),
+                page.bandHeartbeat());
     }
 
     private RetainedNotes captureNotes() {
@@ -4607,7 +4614,7 @@ public final class MainActivity extends Activity {
             if (progressing(answerOf(data, pane))) return 500;
         }
         if (link != null && link.optJSONObject("pending") != null) return 1000;
-        return 2000;
+        return IDLE_REFRESH_MS;
     }
 
     private static List<String> paneNames(JSONObject data) {
@@ -6427,6 +6434,8 @@ public final class MainActivity extends Activity {
                 composerStop(), openAnswerIdsByPane(snapshot))) {
             stopWaitingForId = false;
         }
+        boolean held = renderLinkBanner(connection == Connection.CONNECTED,
+                pcOpen || hasVisiblePcWork(), linkState);
         String line;
         if (Boolean.FALSE.equals(cableConnected)) {
             line = pcOpen || hasVisiblePcWork() ? getString(R.string.paused_plug_cable)
@@ -6460,7 +6469,7 @@ public final class MainActivity extends Activity {
         } else if (connection == Connection.CONNECTED) {
             line = getString(R.string.ready_to_ask);
         } else if (connection == Connection.PREPARING) {
-            line = pcWords(R.string.pc_getting_ready);
+            line = held ? getString(R.string.ready_to_ask) : pcWords(R.string.pc_getting_ready);
         } else if (pc != null) {
             line = pcWords(R.string.waiting_for_pc);
         } else if (link != null && "closed".equals(link.optString("enrol"))) {
@@ -6471,7 +6480,6 @@ public final class MainActivity extends Activity {
             line = pcWords(R.string.gpu_unavailable);
         }
         setMainStatus(line);
-        renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisiblePcWork(), linkState);
         if (infoDialog != null && infoDialog.isShowing()) {
             updateInfoPcRows(infoDialog, gpu, connection);
         }
@@ -6526,13 +6534,18 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void renderDeviceBand(boolean linkConnected) {
-        renderDeviceBand(linkConnected, null);
+    private void expireDeviceBand() {
+        if (!visible || quitting) return;
+        if (reachable) {
+            renderStatus();
+        } else if (!renderLinkBanner(false, hasVisiblePcWork())) {
+            setMainStatus(getString(R.string.checking_connection));
+        }
     }
 
-    private void renderDeviceBand(boolean linkConnected,
+    private boolean renderDeviceBand(boolean linkConnected,
             DeviceLayoutPolicy.SnapshotState suppliedProjection) {
-        if (deviceBand == null) return;
+        if (deviceBand == null) return false;
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
@@ -6545,8 +6558,17 @@ public final class MainActivity extends Activity {
                 ? DeviceLayoutPolicy.snapshotState(
                 cableConnected, linkConnected, pausedAfterFreshSnapshot
                         || Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork(), errorState,
-                hasVisibleStreamingPcAnswer()) : suppliedProjection;
-        deviceLinkState = projection.band;
+                (reachable || foldRestored) && hasVisibleStreamingPcAnswer()) : suppliedProjection;
+        boolean mainLive = (reachable || foldRestored) && !awaitingReplugSnapshot && pending == null
+                && pc != null && pc.optBoolean("main_live");
+        boolean readyOrStreaming = "Streaming".equals(projection.status)
+                || pc != null && pc.optBoolean("live") && gpu.optBoolean("ready");
+        handler.removeCallbacks(expireDeviceBand);
+        deviceLinkState = bandHeartbeat.band(projection.band, cableConnected, mainLive,
+                pc == null ? "" : pc.optString("state"), readyOrStreaming, SystemClock.elapsedRealtime(),
+                IDLE_REFRESH_MS, reachable && lastGoodPcAtMs > 0
+                        ? lastGoodPcAtMs + LINK_STATUS_HOLD_MS : 0,
+                delay -> handler.postDelayed(expireDeviceBand, delay));
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         if (!frontPageEnabled) {
@@ -6558,14 +6580,15 @@ public final class MainActivity extends Activity {
         }
         styleDeviceBand();
         if (connectionHelp != null) {
-            connectionHelp.setVisibility(deviceLinkState == DeviceLayoutPolicy.LinkState.CONNECTED
-                    || pending != null ? View.GONE : View.VISIBLE);
+            connectionHelp.setVisibility(DeviceLayoutPolicy.showConnectionHelp(deviceLinkState,
+                    pending != null) ? View.VISIBLE : View.GONE);
             styleChromeOutline(connectionHelp);
         }
         if (frontPageEnabled && deviceBand.getParent() instanceof ViewGroup) {
             ViewGroup parent = (ViewGroup) deviceBand.getParent();
             refreshFrontPageDeviceBand(name, parent, parent.indexOfChild(deviceBand));
         }
+        return DeviceLayoutPolicy.retainsIdleStatus(projection.band, deviceLinkState);
     }
 
     private void styleDeviceBand() {
@@ -6697,15 +6720,15 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
-    private void renderLinkBanner(boolean linkConnected, boolean computerWorkVisible) {
-        renderDeviceBand(linkConnected);
-        renderCableBanner(computerWorkVisible);
+    private boolean renderLinkBanner(boolean linkConnected, boolean computerWorkVisible) {
+        return renderLinkBanner(linkConnected, computerWorkVisible, null);
     }
 
-    private void renderLinkBanner(boolean linkConnected, boolean computerWorkVisible,
+    private boolean renderLinkBanner(boolean linkConnected, boolean computerWorkVisible,
             DeviceLayoutPolicy.SnapshotState projection) {
-        renderDeviceBand(linkConnected, projection);
+        boolean held = renderDeviceBand(linkConnected, projection);
         renderCableBanner(computerWorkVisible);
+        return held;
     }
 
     private void renderCableBanner(boolean computerWorkVisible) {
@@ -7841,21 +7864,25 @@ public final class MainActivity extends Activity {
             }
         }
         if (!ids.isEmpty()) {
-            try {
-                updated = cancelOpenAnswers(SEND_CLIENT, ids, states);
-            } catch (IOException | JSONException failure) {
-                problem = stopFailed;
-            }
-            try {
-                updated = SEND_CLIENT.getSnapshot();
-                // A cancel refused because the answer just finished is not a failed Stop.
-                if (problem != null && !updated.optBoolean("locked")
-                        && !StopPolicy.stillRunning(ids, openAnswerIds(updated))) {
-                    problem = null;
+            List<String> targets = ids;
+            Map<String, String> targetStates = states;
+            StopPolicy.Confirmation<JSONObject> confirmation = StopPolicy.confirm(() -> {
+                try {
+                    cancelOpenAnswers(SEND_CLIENT, targets, targetStates);
+                    return true;
+                } catch (IOException | JSONException failure) {
+                    return false;
                 }
-            } catch (IOException | JSONException failure) {
-                if (updated == null && problem == null) problem = actionFailed;
-            }
+            }, () -> {
+                try {
+                    return SEND_CLIENT.getSnapshot();
+                } catch (IOException | JSONException failure) {
+                    return null;
+                }
+            }, fresh -> !fresh.optBoolean("locked")
+                    && !StopPolicy.stillRunning(targets, openAnswerIds(fresh)));
+            updated = confirmation.snapshot();
+            problem = confirmation.cancelFailed() ? stopFailed : updated == null ? actionFailed : null;
         }
         boolean noIdYet = problem == null && usableAnswerSnapshot(updated)
                 && StopPolicy.hasOpenWithoutId(openAnswerIdsByPane(updated));
@@ -7891,7 +7918,9 @@ public final class MainActivity extends Activity {
                 reachable = true;
                 showSnapshot(outcome.snapshot());
             }
-        } else if (!retrying) {
+        } else if (!retrying && fresh) {
+            reachable = false;
+            renderLinkBanner(false, hasVisiblePcWork());
             setMainStatus(getString(R.string.checking_connection));
         }
         if (outcome.problem() != null) {

@@ -10,19 +10,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class DeviceBandLineTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         UiPalette palette = new UiPalette(UiPalette.Theme.LIGHT);
-        Context context = new Context() {
-            @Override public String getString(int id) {
-                return switch (id) {
-                    case R.string.device_link_connected -> "USB-C\nConnected";
-                    case R.string.device_link_paused -> "USB-C\nPaused";
-                    default -> throw new AssertionError(id);
-                };
-            }
-        };
+        Context context = bandContext(1, 1);
         String mac = "M5 Pro MacBook Pro";
-        String fold = "Louis' Z Fold8";
+        String fold = "Galaxy Z Fold8";
         DeviceBandLine band = new DeviceBandLine(context, fold, mac,
                 DeviceLayoutPolicy.LinkState.CONNECTED, palette, 1, false);
         TextView computer = (TextView) band.getChildAt(0);
@@ -51,7 +43,7 @@ public final class DeviceBandLineTest {
         equal((float) (phone.getLeft() - Space.XS), solid.lastLineEndX);
 
         String longName = mac.repeat(10);
-        band.update("Louis' Z Flip6", longName, DeviceLayoutPolicy.LinkState.PAUSED, palette, 1);
+        band.update("Galaxy Z Flip 6", longName, DeviceLayoutPolicy.LinkState.PAUSED, palette, 1);
         measure(band, 640);
         equal(inlineHeight, band.getHeight());
         check(computer.getWidth() < longName.length() * computer.getTextSize() * 0.6f);
@@ -127,7 +119,62 @@ public final class DeviceBandLineTest {
         measure(inner, 450);
         equal(stackedHeight, inner.getHeight());
         equal(450, innerComputer.getWidth());
+        checkStableBand(palette, "Fold threshold", 975, 2.25f, 0.8f, fold, mac, true);
+        for (float scale : new float[]{0.8f, 1f, 1.3f, 1.5f}) {
+            checkStableBand(palette, "Flip main", 1016, 2.625f, scale, "Galaxy Z Flip 6", mac, false);
+            checkStableBand(palette, "Flip cover", 700, 2f, scale, "Galaxy Z Flip 6", mac, false);
+            checkStableBand(palette, "Fold inner", 810, 2.25f, scale, fold, mac, true);
+            checkStableBand(palette, "Fold cover", 1194, 2.25f, scale, fold, mac, false);
+        }
         System.out.println("DeviceBandLineTest: OK");
+    }
+
+    private static Context bandContext(float density, float scale) throws Exception {
+        Map<Integer, String> labels = Map.of(
+                R.string.device_link_connected, TestStrings.string("device_link_connected"),
+                R.string.device_link_waiting, TestStrings.string("device_link_waiting"),
+                R.string.device_link_paused, TestStrings.string("device_link_paused"),
+                R.string.device_link_error, TestStrings.string("device_link_error"));
+        return new Context() {
+            private final android.content.res.Resources resources = new android.content.res.Resources() {
+                @Override public android.util.DisplayMetrics getDisplayMetrics() {
+                    android.util.DisplayMetrics metrics = super.getDisplayMetrics();
+                    metrics.density = density;
+                    metrics.scaledDensity = density * scale;
+                    return metrics;
+                }
+            };
+
+            @Override public android.content.res.Resources getResources() { return resources; }
+            @Override public String getString(int id) { return labels.get(id).replace("\\n", "\n"); }
+        };
+    }
+
+    private static void checkStableBand(UiPalette palette, String screen, int width,
+            float density, float scale, String phoneName, String computerName, boolean fullNames)
+            throws Exception {
+        Context context = bandContext(density, scale);
+        DeviceBandLine band = new DeviceBandLine(context, phoneName, computerName,
+                DeviceLayoutPolicy.LinkState.CONNECTED, palette, scale, fullNames);
+        TextView computer = (TextView) band.getChildAt(0);
+        TextView status = (TextView) band.getChildAt(1);
+        measure(band, width);
+        int height = band.getHeight();
+        boolean stacked = status.getTop() > computer.getTop();
+        for (DeviceLayoutPolicy.LinkState state : new DeviceLayoutPolicy.LinkState[]{
+                DeviceLayoutPolicy.LinkState.WAITING, DeviceLayoutPolicy.LinkState.PAUSED,
+                DeviceLayoutPolicy.LinkState.CABLE_OUT, DeviceLayoutPolicy.LinkState.ERROR,
+                DeviceLayoutPolicy.LinkState.CONNECTED}) {
+            band.update(phoneName, computerName, state, palette, scale);
+            measure(band, width);
+            if (height != band.getHeight() || stacked != (status.getTop() > computer.getTop())) {
+                throw new AssertionError(screen + " at " + scale + ": " + state + " changed band height "
+                        + height + " to " + band.getHeight());
+            }
+            String label = context.getString(DeviceBandLinePolicy.statusLabel(state)).replace('\n', ' ');
+            equal(computerName + ", " + label + ", " + phoneName, band.getContentDescription());
+        }
+        System.out.printf("%s %.1f: %d rows, %d px%n", screen, scale, stacked ? 3 : 1, height);
     }
 
     private static void measure(DeviceBandLine band, int width) {

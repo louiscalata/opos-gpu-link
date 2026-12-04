@@ -94,6 +94,45 @@ final class DeviceLayoutPolicy {
                 band == LinkState.CONNECTED ? "Connected" : "Waiting");
     }
 
+    static final class BusyHeartbeat {
+        private long busyWithoutWorkAt = -1;
+        private LinkState lastBand = LinkState.WAITING;
+
+        BusyHeartbeat copy() {
+            BusyHeartbeat copy = new BusyHeartbeat();
+            copy.busyWithoutWorkAt = busyWithoutWorkAt;
+            copy.lastBand = lastBand;
+            return copy;
+        }
+
+        LinkState band(LinkState band, Boolean cable, boolean mainLive, String pcState,
+                boolean readyOrStreaming, long now, long refreshIntervalMs,
+                long readyUntil, java.util.function.LongConsumer scheduleExpiry) {
+            if ((band != LinkState.WAITING && band != LinkState.CONNECTED)
+                    || readyOrStreaming || !Boolean.TRUE.equals(cable) || !mainLive
+                    || !"busy".equals(pcState)) {
+                busyWithoutWorkAt = -1;
+            } else if (band == LinkState.CONNECTED || lastBand == LinkState.CONNECTED) {
+                if (busyWithoutWorkAt < 0) busyWithoutWorkAt = now;
+                if (now - busyWithoutWorkAt < refreshIntervalMs) band = LinkState.CONNECTED;
+            }
+            if (band == LinkState.CONNECTED && busyWithoutWorkAt >= 0) {
+                long deadline = Math.max(readyUntil, busyWithoutWorkAt + refreshIntervalMs);
+                if (deadline > now) scheduleExpiry.accept(deadline - now);
+            }
+            lastBand = band;
+            return band;
+        }
+    }
+
+    static boolean retainsIdleStatus(LinkState base, LinkState band) {
+        return base == LinkState.WAITING && band == LinkState.CONNECTED;
+    }
+
+    static boolean showConnectionHelp(LinkState band, boolean pairingPending) {
+        return band != LinkState.CONNECTED && !pairingPending;
+    }
+
     static int linkLabel(LinkState state) {
         switch (state) {
             case CONNECTED: return R.string.device_link_connected;
