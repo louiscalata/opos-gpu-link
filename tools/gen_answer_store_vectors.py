@@ -3,13 +3,17 @@
 
 Each scenario runs against a fresh store in a temporary directory, with a fixed clock
 (1,800,000,000 s plus 1.25 s per step) and answer IDs 000000000001, 000000000002, and so on.
-Strings are UTF-16BE hex; appended data is raw bytes hex. ``fail_write`` makes the next
-store write raise OSError.
+Strings are UTF-16BE hex; appended data is raw bytes hex; floats are their IEEE 754 bits in hex,
+so Java and Python never have to agree on decimal formatting. ``fail_write`` makes the next
+store write raise OSError. After the result, each row lists every record the store wrote
+during the operation, in order, so the Java Sink can be checked field by field.
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
+import struct
 import sys
 import tempfile
 import types
@@ -40,7 +44,7 @@ def scalar(value) -> str:
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
-        return "f" + repr(value)
+        return "f" + struct.pack(">d", value).hex()
     if isinstance(value, str):
         return "s" + u16(value)
     raise TypeError(type(value))
@@ -59,6 +63,19 @@ def answer(value: dict) -> str:
         if key in value:
             parts.append(f"{key}={scalar(value[key])}")
     return "{" + ",".join(parts) + "}"
+
+
+RECORD_KEYS = {"answer", "final_offset", "seq", "extra_model_id"}
+
+
+def written(record: dict) -> str:
+    keys = set(record) - RECORD_KEYS
+    if keys:
+        raise KeyError(keys)
+    out = f"{answer(record['answer'])};final_offset={scalar(record['final_offset'])};seq={scalar(record['seq'])}"
+    if "extra_model_id" in record:
+        out += f";extra_model_id={scalar(record['extra_model_id'])}"
+    return out
 
 
 def result(value) -> str:
@@ -80,8 +97,6 @@ def error(err: Exception) -> str:
 def arg(value) -> str:
     if isinstance(value, bytes):
         return "b" + value.hex()
-    if isinstance(value, float):
-        return "f" + repr(value)
     return scalar(value)
 
 
@@ -136,6 +151,7 @@ SCENARIOS = {
     "note_and_metadata": [
         ask("g3"), note(ID1, model="Qwen 2.5", where="Studio", tokens=12, tps=3.5), ("rev",),
         note(ID1, model="Qwen 2.5"), ("rev",), note(ID1, tokens=-1), note(ID1, tps=100_001), note(ID1, tps=12),
+        ("rev",), note(ID1, tps=12.0), ("rev",), note(ID1, tps=0.0001),
         note(ID1, tps=float("inf")), note(ID1, where="w" * 65), ("get", ID1),
         ("cancel", ID1), note(ID1, where="after"), ("fail", ID1, "x"), ("get", ID1),
     ],
@@ -173,12 +189,14 @@ def run(name: str, ops: list) -> list[str]:
         store = a.AnswerStore(Store(Path(directory)))
         real_write = store._store.write_json
         failing = {"next": False}
+        writes: list[str] = []
 
-        def write_json(*args, **kwargs):
+        def write_json(name, record, *args, **kwargs):
             if failing["next"]:
                 failing["next"] = False
                 raise OSError("simulated write failure")
-            return real_write(*args, **kwargs)
+            writes.append(written(copy.deepcopy(record)))
+            return real_write(name, record, *args, **kwargs)
 
         store._store.write_json = write_json
         for op in ops:
@@ -187,8 +205,9 @@ def run(name: str, ops: list) -> list[str]:
             line = f"{kind}\t{step}\t" + "\t".join(arg(value) for value in args)
             if kind == "fail_write":
                 failing["next"] = True
-                out.append(line + "\t->\tok")
+                out.append(line + "\t->\tok\t=>\t")
                 continue
+            writes.clear()
             try:
                 if kind == "ask":
                     pane, question, model, request_id = args
@@ -213,12 +232,12 @@ def run(name: str, ops: list) -> list[str]:
                 shown = result(value)
             except (a.AnswerError, ValueError, OSError) as err:
                 shown = error(err)
-            out.append(line + "\t->\t" + shown)
+            out.append(line + "\t->\t" + shown + "\t=>\t" + "|".join(writes))
     return out
 
 
 def rows() -> list[str]:
-    out = ["# scenario lines start a fresh store; op\\tstep\\targs...\\t->\\tresult"]
+    out = ["# scenario lines start a fresh store; op\\tstep\\targs...\\t->\\tresult\\t=>\\twritten records"]
     for name, ops in SCENARIOS.items():
         out += run(name, ops)
     return out

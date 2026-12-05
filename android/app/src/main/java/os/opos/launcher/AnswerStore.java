@@ -25,7 +25,6 @@ import java.util.regex.Pattern;
  * store revision when it last changed. Methods are synchronized; returned answers are copies.
  */
 final class AnswerStore {
-    static final List<String> PC_PANES = Collections.unmodifiableList(Arrays.asList("gpu", "g1", "g2", "g3"));
     static final List<String> PANES = Collections.unmodifiableList(
             Arrays.asList("phone", "gpu", "g1", "g2", "g3", "m1", "m2", "m3", "m4"));
     static final List<String> FINAL = Collections.unmodifiableList(Arrays.asList("done", "failed", "cancelled"));
@@ -337,6 +336,10 @@ final class AnswerStore {
         return new Snapshot(rev, answers);
     }
 
+    /**
+     * Whether a retained answer carries this request id. A null id is never a match; Python would count
+     * every answer without an id, which no caller wants.
+     */
     synchronized boolean hasRequestId(String requestId) {
         for (Record row : records.values()) {
             if (requestId != null && requestId.equals(row.answer.requestId)) return true;

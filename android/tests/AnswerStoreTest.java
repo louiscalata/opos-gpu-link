@@ -18,6 +18,7 @@ final class AnswerStoreTest {
         boolean failNext;
         int writes;
         AnswerStore.Record lastWrite;
+        final List<String> written = new ArrayList<>();
         final AnswerStore store = new AnswerStore(record -> {
             if (failNext) {
                 failNext = false;
@@ -25,6 +26,7 @@ final class AnswerStoreTest {
             }
             writes++;
             lastWrite = record;
+            written.add(record(record));
         }, () -> 1_800_000_000_000L + step * 1250L, () -> String.format("%012x", ++ids));
     }
 
@@ -44,22 +46,30 @@ final class AnswerStoreTest {
             }
             int arrow = indexOf(f, "->");
             String expected = f[arrow + 1];
+            if (f.length != arrow + 4 || !f[arrow + 2].equals("=>")) throw new AssertionError("no => in row: " + line);
+            String expectedWrites = f[arrow + 3];
             List<String> a = new ArrayList<>();
             for (int i = 2; i < arrow; i++) a.add(f[i]);
             harness.step = Long.parseLong(f[1]);
             long revBefore = harness.store.rev();
             int writesBefore = harness.writes;
+            harness.written.clear();
             String actual = run(harness, f[0], a);
             if (!actual.equals(expected)) {
                 throw new AssertionError("line mismatch: " + line + "\n  got " + actual);
             }
             checkWrites(harness, line, revBefore, writesBefore);
+            String actualWrites = String.join("|", harness.written);
+            if (!actualWrites.equals(expectedWrites)) {
+                throw new AssertionError("written records mismatch: " + line + "\n  got " + actualWrites);
+            }
             ops++;
         }
         if (scenarios < 9 || ops < 180) throw new AssertionError("fixture too small: " + scenarios + "/" + ops);
         failedWriteLeavesMemoryUnchanged();
         failedAppendAndNoteLeaveMemoryUnchanged();
         mutableSpeedIsRefused();
+        if (new Harness().store.hasRequestId(null)) throw new AssertionError("a null request id matched");
         System.out.println("AnswerStoreTest OK (" + scenarios + " scenarios, " + ops + " operations)");
     }
 
@@ -157,7 +167,7 @@ final class AnswerStoreTest {
 
     private static Number number(String v) {
         if (v.equals("null")) return null;
-        if (v.startsWith("f")) return Double.parseDouble(v.substring(1).replace("inf", "Infinity"));
+        if (v.startsWith("f")) return Double.longBitsToDouble(Long.parseUnsignedLong(v.substring(1), 16));
         return Long.parseLong(v);
     }
 
@@ -228,9 +238,15 @@ final class AnswerStoreTest {
         return out.append('}').toString();
     }
 
+    /** A Sink record in the generator's format: answer fields, then the record's own fields. */
+    private static String record(AnswerStore.Record r) {
+        String out = answer(r.answer) + ";final_offset=" + scalar(r.finalOffset) + ";seq=" + scalar(r.seq);
+        return r.extraModelId == null ? out : out + ";extra_model_id=" + scalar(r.extraModelId);
+    }
+
     private static String scalar(Object v) {
         if (v == null) return "null";
-        if (v instanceof Double) return "f" + v;
+        if (v instanceof Double) return String.format("f%016x", Double.doubleToRawLongBits((Double) v));
         if (v instanceof Number) return v.toString();
         String text = (String) v;
         byte[] raw = new byte[text.length() * 2];
