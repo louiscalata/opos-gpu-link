@@ -442,10 +442,13 @@ final class ScoreboardView extends ViewGroup {
         int fastestHeight = fastestLayout == null ? 0 : fastestLayout.getHeight();
         int longestHeight = longestLayout == null ? 0 : longestLayout.getHeight();
         int textHeight = Math.max(fastestHeight, longestHeight);
+        boolean actionableSummary = textHeight > 0 && DesignTokens.active != null;
+        int targetMinimum = actionableSummary
+                ? (int) Math.ceil(48f * getResources().getDisplayMetrics().density
+                        + (compactSummary ? 0 : gap)) : 0;
         summaryBoxHeight = textHeight == 0 ? 0 : compactSummary
-                ? Math.max((int) Math.ceil(48f * getResources().getDisplayMetrics().density),
-                        (int) Math.ceil(textHeight + 2 * gap))
-                : (int) Math.ceil(textHeight + 3 * gap);
+                ? Math.max(targetMinimum, (int) Math.ceil(textHeight + 2 * gap))
+                : Math.max(targetMinimum, (int) Math.ceil(textHeight + 3 * gap));
         summaryHeight = stackSummary ? 2 * summaryBoxHeight : summaryBoxHeight;
         CharSequence fastestDescription = fastestLayout == null ? null : compactSummary
                 ? summaryText(R.string.ledger_fastest_inline,

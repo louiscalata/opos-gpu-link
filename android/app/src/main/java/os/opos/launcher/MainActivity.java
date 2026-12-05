@@ -9386,7 +9386,14 @@ public final class MainActivity extends Activity {
         if (focusStopMode == null || focusStopMode != stopMode) {
             focusStopMode = stopMode;
             focusSend.setText(stopMode ? R.string.stop : R.string.send);
-            styleComposerAction(focusSend, !stopMode);
+            FocusActionStyle.apply(DesignTokens.active != null, stopMode, focusSend,
+                    new FocusActionStyle.Styles() {
+                        @Override public void primary(Button button) { stylePrimaryButton(button); }
+                        @Override public void outline(Button button) { styleChromeOutline(button); }
+                        @Override public void composer(Button button, boolean primary) {
+                            styleComposerAction(button, primary);
+                        }
+                    });
         }
         focusSend.setEnabled(stopMode ? stop.isEnabled() : send.isEnabled());
     }
