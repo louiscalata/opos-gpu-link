@@ -38,6 +38,8 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.SpannableString;
@@ -91,6 +93,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -380,7 +383,7 @@ public final class MainActivity extends Activity {
     private final WorkingSpans expandedWorkingSpans = new WorkingSpans();
     private boolean expandedWorkingAnimated;
     private ScrollView expandedScroll;
-    private Button expandedSaveToNotes;
+    private Button expandedSaveToNotes, expandedReport, expandedShowReported;
     private NewspaperLayoutDecision.FollowTail expandedFollow;
     private boolean expandedTouching;
     private boolean expandedWasPaused;
@@ -435,6 +438,7 @@ public final class MainActivity extends Activity {
     private PopupWindow menuPopup;
     private LaneSelection laneSelection;
     private HistoryStore historyStore;
+    private AnswerReports answerReports;
     private NotebookStore notebookStore;
     private String activeNotebookId = NotebookMigration.DEFAULT_NOTEBOOK_ID;
     private LinearLayout notebookControls, notebookList, notebookHeaderRow, notebookToolbarRow;
@@ -610,6 +614,11 @@ public final class MainActivity extends Activity {
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         ComputerWords.restore(getPreferences(MODE_PRIVATE).getString("computer_noun", ComputerWords.COMPUTER));
         setContentView(R.layout.models);
+        try {
+            answerReports = new AnswerReports(new File(getFilesDir(), AnswerReports.FILE_NAME));
+        } catch (IOException unavailable) {
+            answerReports = null;
+        }
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         layoutPreference = new LayoutPreference(preferences);
         pcLabelStatic(findViewById(android.R.id.content), new int[][]{
@@ -1494,6 +1503,7 @@ public final class MainActivity extends Activity {
         final String pane;
         final LinearLayout card;
         final TextView kicker, heading, byline, state, speed, answer;
+        Button report, showReported;
         final ScrollView bodyScroll;
         final NewspaperLayoutDecision.FollowTail follow =
                 new NewspaperLayoutDecision.FollowTail();
@@ -1505,6 +1515,7 @@ public final class MainActivity extends Activity {
         boolean touching;
         float lastTouchY;
         boolean userScrolled, programmaticScroll;
+        boolean reportedRevealed, waitingLayout;
         String lastRenderedState = "";
         /** Live line replacing the plain state while the lane streams or thinks. */
         TextView recoveryPrompt;
@@ -2536,6 +2547,18 @@ public final class MainActivity extends Activity {
         paneView.recoveryPrompt.setVisibility(View.GONE);
         card.addView(paneView.recoveryPrompt, card.indexOfChild(paneView.workingRow) + 1);
         addLaneRetryButton(pane, card, paneView.recoveryPrompt);
+        paneView.report = outlineButton(getString(R.string.report_answer));
+        paneView.report.setVisibility(View.GONE);
+        paneView.report.setOnClickListener(view -> showReportDialog(paneView));
+        card.addView(paneView.report, card.indexOfChild(laneRetryButtons.get(pane)) + 1,
+                touchParams());
+        paneView.showReported = outlineButton(getString(R.string.reported_answer_show));
+        paneView.showReported.setVisibility(View.GONE);
+        paneView.showReported.setOnClickListener(view -> {
+            paneView.reportedRevealed = true;
+            updateReportViews(paneView);
+        });
+        card.addView(paneView.showReported, card.indexOfChild(answerView), touchParams());
         wireNotesDrag(paneView);
         return paneView;
     }
@@ -4111,6 +4134,15 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
         body.topMargin = dp(Space.L);
         page.addView(expandedScroll, body);
+        expandedShowReported = outlineButton(getString(R.string.reported_answer_show));
+        expandedShowReported.setOnClickListener(view -> {
+            article.reportedRevealed = true;
+            updateReportViews(article);
+        });
+        page.addView(expandedShowReported, touchParams());
+        expandedReport = outlineButton(getString(R.string.report_answer));
+        expandedReport.setOnClickListener(view -> showReportDialog(article));
+        page.addView(expandedReport, touchParams());
         expandedSaveToNotes = outlineButton(getString(R.string.save_to_notes));
         expandedSaveToNotes.setOnClickListener(view -> saveCardToNotes(pane));
         page.addView(expandedSaveToNotes, touchParams());
@@ -4132,6 +4164,8 @@ public final class MainActivity extends Activity {
                 expandedTitle = null;
                 expandedByline = null;
                 expandedScroll = null;
+                expandedReport = null;
+                expandedShowReported = null;
                 expandedSaveToNotes = null;
                 busInspectorRetry = null;
                 expandedFollow = null;
@@ -4201,6 +4235,7 @@ public final class MainActivity extends Activity {
         expandedWasPaused = paused;
         boolean followTail = expandedFollow != null && expandedFollow.following();
         if (changed) setMarkdownAnswer(expandedAnswer, article.rawAnswer);
+        updateExpandedReportViews(article);
         ScrollView targetScroll = expandedScroll;
         TextView targetAnswer = expandedAnswer;
         if (ScrollPolicy.shouldAlign(changed, reachedDone, reachedPaused, expandedTouching)) targetScroll.post(() -> {
@@ -4216,6 +4251,133 @@ public final class MainActivity extends Activity {
             expandedProgrammaticScroll = false;
         });
         syncWorkingAnimation();
+    }
+
+    private void updateExpandedReportViews(PaneViews article) {
+        if (!article.pane.equals(expandedPane) || expandedReport == null) return;
+        boolean reportable = reportableAnswer(article);
+        boolean reported = reportable && answerReports != null
+                && answerReports.contains(article.pane, article.renderedAnswerId);
+        boolean hidden = reported && !article.reportedRevealed;
+        expandedReport.setVisibility(reportable && !reported ? View.VISIBLE : View.GONE);
+        expandedReport.setContentDescription(getString(R.string.report_answer_description,
+                article.heading.getText()));
+        expandedShowReported.setVisibility(hidden ? View.VISIBLE : View.GONE);
+        expandedShowReported.setContentDescription(getString(
+                R.string.reported_answer_show_description, article.heading.getText()));
+        expandedScroll.setVisibility(hidden ? View.GONE : View.VISIBLE);
+    }
+
+    private void updateReportViews(PaneViews article) {
+        if (article.report == null) return;
+        boolean reportable = reportableAnswer(article);
+        boolean reported = reportable && answerReports != null
+                && answerReports.contains(article.pane, article.renderedAnswerId);
+        boolean hidden = reported && !article.reportedRevealed;
+        article.report.setVisibility(reportable && !reported ? View.VISIBLE : View.GONE);
+        article.report.setContentDescription(getString(R.string.report_answer_description,
+                article.heading.getText()));
+        article.showReported.setVisibility(hidden ? View.VISIBLE : View.GONE);
+        article.showReported.setContentDescription(getString(
+                R.string.reported_answer_show_description, article.heading.getText()));
+        setVisibilityIfNeeded(article.answer,
+                article.waitingLayout || hidden ? View.GONE : View.VISIBLE);
+        updateExpandedReportViews(article);
+    }
+
+    private static boolean reportableAnswer(PaneViews article) {
+        return !article.renderedAnswerId.isEmpty()
+                && (!article.rawAnswer.isEmpty() || "done".equals(article.lastRenderedState));
+    }
+
+    private void showReportDialog(PaneViews article) {
+        String answerId = article.renderedAnswerId;
+        String answer = article.rawAnswer;
+        String model = article.heading.getText().toString();
+        if (!reportableAnswer(article)) return;
+        if (answerReports == null) {
+            try {
+                answerReports = new AnswerReports(new File(getFilesDir(), AnswerReports.FILE_NAME));
+            } catch (IOException unavailable) {
+                showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                        .setMessage(R.string.report_save_failed)
+                        .setPositiveButton(R.string.close, null));
+                return;
+            }
+        }
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(8));
+        TextView explanation = bodyText(getString(ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL)
+                ? R.string.report_answer_explanation : R.string.report_answer_explanation_email_not_set));
+        explanation.setPadding(0, 0, 0, dp(8));
+        form.addView(explanation);
+        TextView prompt = bodyText(getString(R.string.report_reason_prompt));
+        prompt.setAccessibilityHeading(true);
+        form.addView(prompt);
+        RadioGroup choices = new RadioGroup(this);
+        String[] reasons = getResources().getStringArray(R.array.report_reasons);
+        int[] ids = new int[reasons.length];
+        for (int i = 0; i < reasons.length; i++) {
+            RadioButton choice = new RadioButton(this);
+            ids[i] = View.generateViewId();
+            choice.setId(ids[i]);
+            choice.setText(reasons[i]);
+            choice.setTextColor(themeColor(R.color.newspaper_ink));
+            choice.setButtonTintList(ColorStateList.valueOf(themeColor(R.color.newspaper_ink)));
+            choice.setMinHeight(dp(48));
+            typography.body(choice, typography.bodySp());
+            choices.addView(choice);
+        }
+        form.addView(choices);
+        TextView noteLabel = bodyText(getString(R.string.report_note_label));
+        form.addView(noteLabel);
+        EditText note = new EditText(this);
+        note.setId(View.generateViewId());
+        noteLabel.setLabelFor(note.getId());
+        note.setHint(R.string.report_note_hint);
+        note.setTextColor(themeColor(R.color.newspaper_ink));
+        note.setHintTextColor(themeColor(R.color.you_asked_label));
+        note.setBackgroundResource(R.drawable.newspaper_outline);
+        note.setPadding(dp(12), dp(8), dp(12), dp(8));
+        note.setMinHeight(dp(48));
+        note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        note.setMaxLines(4);
+        note.setFilters(new InputFilter[]{new InputFilter.LengthFilter(AnswerReports.MAX_NOTE_CHARS)});
+        typography.body(note, typography.bodySp());
+        form.addView(note);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(form);
+        AlertDialog dialog = showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.report_answer_title)
+                .setView(scroll)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.report_answer, (confirmed, which) -> {
+                    int selected = choices.getCheckedRadioButtonId();
+                    for (int i = 0; i < ids.length; i++) {
+                        if (selected != ids[i]) continue;
+                        try {
+                            answerReports.append(new AnswerReports.Report(System.currentTimeMillis(),
+                                    article.pane, answerId, model,
+                                    reasons[i], note.getText().toString(), answer));
+                            if (answerId.equals(article.renderedAnswerId)) {
+                                article.reportedRevealed = false;
+                                updateReportViews(article);
+                            }
+                            if (infoDialog != null && infoDialog.isShowing()) {
+                                updateReportInfo(infoDialog);
+                            }
+                        } catch (IOException | IllegalArgumentException failed) {
+                            showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                                    .setMessage(R.string.report_save_failed)
+                                    .setPositiveButton(R.string.close, null));
+                        }
+                        break;
+                    }
+                }));
+        Button submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        submit.setEnabled(false);
+        choices.setOnCheckedChangeListener((group, checkedId) -> submit.setEnabled(checkedId != -1));
     }
 
     @Override
@@ -5975,11 +6137,13 @@ public final class MainActivity extends Activity {
     private void plainArticle(PaneViews article, String text) {
         article.renderedAnswerId = "";
         article.rawAnswer = "";
+        article.reportedRevealed = false;
         article.words = 0;
         article.follow.reset();
         article.lastRenderedState = "";
         article.userScrolled = false;
         setPlainAnswer(article.answer, text);
+        updateReportViews(article);
         setLiveSpeed(article, "");
         if (article.bodyScroll != null) {
             article.programmaticScroll = true;
@@ -5990,6 +6154,7 @@ public final class MainActivity extends Activity {
     }
 
     private void setWaitingLayout(PaneViews article, boolean waiting) {
+        article.waitingLayout = waiting;
         if (!PaneKeys.extra(article.pane)) return;
         setVisibilityIfNeeded(article.kicker, LaneCardLayout.waitingVisible(
                 waiting, LaneCardLayout.Part.KICKER) ? View.VISIBLE : View.GONE);
@@ -6012,9 +6177,11 @@ public final class MainActivity extends Activity {
         for (PaneViews article : paneViews.values()) {
             article.renderedAnswerId = "";
             article.rawAnswer = "";
+            article.reportedRevealed = false;
             article.words = 0;
             article.follow.reset();
             setPlainAnswer(article.answer, "");
+            updateReportViews(article);
             setLiveSpeed(article, "");
             updateExpanded(article);
         }
@@ -6127,6 +6294,7 @@ public final class MainActivity extends Activity {
         if (!sameRenderedAnswer) {
             article.renderedAnswerId = id;
             article.rawAnswer = "";
+            article.reportedRevealed = false;
             article.words = 0;
             article.follow.reset();
             article.userScrolled = false;
@@ -6186,6 +6354,7 @@ public final class MainActivity extends Activity {
         if (textChanged) {
             setMarkdownAnswer(article.answer, answerText);
         }
+        updateReportViews(article);
         alignArticleScroll(article, textChanged, reachedDone, reachedPaused);
         updateExpanded(article);
         updateWorking(article);
@@ -10131,6 +10300,87 @@ public final class MainActivity extends Activity {
         if (displaySection) scrollInfoToDisplay(dialog);
     }
 
+    private void updateReportInfo(Dialog dialog) {
+        TextView count = dialog.findViewById(R.id.info_report_count);
+        TextView destination = dialog.findViewById(R.id.info_report_email);
+        Button sendReports = dialog.findViewById(R.id.info_send_reports);
+        Button deleteReports = dialog.findViewById(R.id.info_delete_reports);
+        if (count == null || destination == null || sendReports == null || deleteReports == null) {
+            return;
+        }
+        int saved = answerReports == null ? 0 : answerReports.list().size();
+        count.setText(answerReports == null ? getString(R.string.info_unavailable)
+                : getResources().getQuantityString(R.plurals.reported_answers_count, saved, saved));
+        boolean emailSet = ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL);
+        destination.setText(emailSet
+                ? getString(R.string.report_email_to, ReportEmail.DEVELOPER_EMAIL)
+                : getString(R.string.report_email_not_set));
+        sendReports.setEnabled(saved > 0 && emailSet);
+        deleteReports.setEnabled(saved > 0);
+    }
+
+    private void confirmSendReports() {
+        if (answerReports == null || answerReports.list().isEmpty()
+                || !ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL)) {
+            return;
+        }
+        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.send_reports)
+                .setMessage(getString(R.string.send_reports_message, ReportEmail.DEVELOPER_EMAIL))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.send_reports_confirm, (confirmed, which) -> sendReports()));
+    }
+
+    private void sendReports() {
+        if (answerReports == null || !ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL)) return;
+        List<AnswerReports.Report> reports = answerReports.list();
+        if (reports.isEmpty()) return;
+        StringBuilder summary = new StringBuilder(getString(R.string.report_share_header,
+                reports.size()));
+        for (AnswerReports.Report report : reports) {
+            String time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                    .format(new Date(report.time));
+            String note = report.note.isEmpty() ? ""
+                    : getString(R.string.report_share_note, report.note);
+            summary.append("\n\n").append(getString(R.string.report_share_entry,
+                    time, report.model, report.reason, note, report.answer));
+        }
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_EMAIL, new String[]{ReportEmail.DEVELOPER_EMAIL});
+        send.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.report_email_subject, reports.size()));
+        send.putExtra(Intent.EXTRA_TEXT, summary.toString());
+        // The mailto selector limits the share sheet to email apps.
+        send.setSelector(new Intent(Intent.ACTION_SENDTO,
+                android.net.Uri.parse(ReportEmail.mailto(ReportEmail.DEVELOPER_EMAIL))));
+        try {
+            startActivity(Intent.createChooser(send, getString(R.string.send_reports)));
+        } catch (android.content.ActivityNotFoundException unavailable) {
+            showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                    .setMessage(R.string.report_share_unavailable)
+                    .setPositiveButton(R.string.close, null));
+        }
+    }
+
+    private void confirmDeleteReports(Dialog info) {
+        if (answerReports == null || answerReports.list().isEmpty()) return;
+        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.delete_reports_title)
+                .setMessage(R.string.delete_reports_message)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.delete_reports, (confirmed, which) -> {
+                    try {
+                        answerReports.clear();
+                        for (PaneViews article : paneViews.values()) updateReportViews(article);
+                        updateReportInfo(info);
+                    } catch (IOException failed) {
+                        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                                .setMessage(R.string.report_delete_failed)
+                                .setPositiveButton(R.string.close, null));
+                    }
+                }));
+    }
+
     private void populateInfo(Dialog dialog) {
         typography.headline(dialog.findViewById(R.id.info_page_title), typography.headingSp());
         JSONObject phone = snapshot == null ? null : snapshot.optJSONObject("phone");
@@ -10197,6 +10447,28 @@ public final class MainActivity extends Activity {
                         showFontLicenses();
                     }
                 });
+        View creditsCard = content.findViewById(R.id.info_credits_card);
+        int creditsPosition = content.indexOfChild(creditsCard);
+        int reportIndex = creditsPosition > 0 ? creditsPosition - 1 : content.getChildCount();
+        TextView reportsHeading = headingText(getString(R.string.reported_answers));
+        reportsHeading.setAccessibilityHeading(true);
+        reportsHeading.setPadding(0, dp(20), 0, dp(8));
+        content.addView(reportsHeading, reportIndex++);
+        TextView reportCount = bodyText("");
+        reportCount.setId(R.id.info_report_count);
+        content.addView(reportCount, reportIndex++);
+        TextView reportEmail = bodyText("");
+        reportEmail.setId(R.id.info_report_email);
+        content.addView(reportEmail, reportIndex++);
+        Button sendReports = outlineButton(getString(R.string.send_reports));
+        sendReports.setId(R.id.info_send_reports);
+        sendReports.setOnClickListener(view -> confirmSendReports());
+        content.addView(sendReports, reportIndex++, touchParams());
+        Button deleteReports = outlineButton(getString(R.string.delete_reports));
+        deleteReports.setId(R.id.info_delete_reports);
+        deleteReports.setOnClickListener(view -> confirmDeleteReports(dialog));
+        content.addView(deleteReports, reportIndex, touchParams());
+        updateReportInfo(dialog);
         TextView forgetError = new TextView(this);
         forgetError.setId(R.id.info_forget_error);
         forgetError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
