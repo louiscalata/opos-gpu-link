@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 final class LinkLanesTest {
     public static void main(String[] args) throws Exception {
         oneLeasePerLane();
+        aSlowLeaseIdDoesNotHoldUpStop();
         stopWaitsForACallInFlight();
         aBusyLaneNeverStops();
         aReplacedResumeSkipsLanesThatNeverStopped();
@@ -45,6 +46,41 @@ final class LinkLanesTest {
         }
     }
 
+    private static void aSlowLeaseIdDoesNotHoldUpStop() throws Exception {
+        CountDownLatch inSupplier = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        int[] ids = {0};
+        LinkLanes lanes = new LinkLanes(() -> {
+            if (++ids[0] == 1) {
+                inSupplier.countDown();
+                try {
+                    await(release);
+                } catch (IOException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+            return String.format(java.util.Locale.ROOT, "%032x", ids[0]);
+        }, 5000);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        AtomicReference<LinkLanes.Lease> offered = new AtomicReference<>();
+        Thread offer = worker(failure, () -> offered.set(lanes.offer("gpu", "0000000000a1")));
+        try {
+            if (!inSupplier.await(5, TimeUnit.SECONDS)) throw new AssertionError("the id source did not start");
+            long start = System.nanoTime();
+            lanes.stop();
+            if (TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) >= 2000) {
+                throw new AssertionError("stop waited for the id source");
+            }
+            lanes.resume(false);
+        } finally {
+            release.countDown();
+        }
+        finish(failure, offer);
+        if (offered.get() == null || lanes.lease("gpu") != offered.get() || ids[0] != 1) {
+            throw new AssertionError("the late offer makes exactly one lease");
+        }
+    }
+
     private static void stopWaitsForACallInFlight() throws Exception {
         LinkLanes lanes = lanes(5000);
         CountDownLatch inCall = new CountDownLatch(1);
@@ -55,20 +91,24 @@ final class LinkLanesTest {
             await(release);
             return null;
         }));
-        if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
         List<String> stopped = Collections.synchronizedList(new ArrayList<>());
-        Thread stopper = worker(failure, () -> {
-            try {
-                lanes.stop();
-                stopped.add("stopped");
-            } catch (IOException e) {
-                stopped.add("failed");
-            }
-        });
-        waitUntilStopped(lanes, "gpu");
-        if (!stopper.isAlive() || !stopped.isEmpty()) throw new AssertionError("stop should wait for the call");
-        refused(lanes, "gpu");
-        release.countDown();
+        Thread stopper;
+        try {
+            if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
+            stopper = worker(failure, () -> {
+                try {
+                    lanes.stop();
+                    stopped.add("stopped");
+                } catch (IOException e) {
+                    stopped.add("failed");
+                }
+            });
+            waitUntilStopped(lanes, "gpu");
+            if (!stopper.isAlive() || !stopped.isEmpty()) throw new AssertionError("stop should wait for the call");
+            refused(lanes, "gpu");
+        } finally {
+            release.countDown();
+        }
         finish(failure, stopper, call);
         if (!stopped.equals(Collections.singletonList("stopped"))) throw new AssertionError("stop: " + stopped);
         refused(lanes, "g1");
@@ -93,23 +133,26 @@ final class LinkLanesTest {
             await(release);
             return lanes.lease("g2").id;
         }));
-        if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
         try {
-            lanes.stop();
-            throw new AssertionError("stop must fail while a lane is busy");
-        } catch (IOException expected) {
+            if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
+            try {
+                lanes.stop();
+                throw new AssertionError("stop must fail while a lane is busy");
+            } catch (IOException expected) {
+            }
+            refused(lanes, "gpu");
+            if (!"more".equals(lanes.run("g2", () -> "more")) || lanes.offer("g2", "0000000000b3") != busyLease) {
+                throw new AssertionError("the busy lane keeps running with its one lease");
+            }
+            lanes.resume(false);
+            lanes.resume(false);
+            if (lanes.lease("g2") != busyLease || lanes.lease("gpu") != lead
+                    || lanes.offer("gpu", "0000000000b4") != lead || lanes.offer("g2", "0000000000b4") != busyLease) {
+                throw new AssertionError("resume after a failed stop keeps every lease and adds none");
+            }
+        } finally {
+            release.countDown();
         }
-        refused(lanes, "gpu");
-        if (!"more".equals(lanes.run("g2", () -> "more")) || lanes.offer("g2", "0000000000b3") != busyLease) {
-            throw new AssertionError("the busy lane keeps running with its one lease");
-        }
-        lanes.resume(false);
-        lanes.resume(false);
-        if (lanes.lease("g2") != busyLease || lanes.lease("gpu") != lead
-                || lanes.offer("gpu", "0000000000b4") != lead || lanes.offer("g2", "0000000000b4") != busyLease) {
-            throw new AssertionError("resume after a failed stop keeps every lease and adds none");
-        }
-        release.countDown();
         finish(failure, call);
         if (!busyLease.id.equals(result[0])) {
             throw new AssertionError("the busy call should finish with its own lease: " + result[0]);
@@ -129,17 +172,20 @@ final class LinkLanesTest {
             await(release);
             return null;
         }));
-        if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
         try {
-            lanes.stop();
-            throw new AssertionError("stop must fail while a lane is busy");
-        } catch (IOException expected) {
+            if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
+            try {
+                lanes.stop();
+                throw new AssertionError("stop must fail while a lane is busy");
+            } catch (IOException expected) {
+            }
+            lanes.resume(true);
+            if (lanes.lease("g3") != busyLease || lanes.lease("gpu") != null) {
+                throw new AssertionError("only lanes that stopped lose their leases");
+            }
+        } finally {
+            release.countDown();
         }
-        lanes.resume(true);
-        if (lanes.lease("g3") != busyLease || lanes.lease("gpu") != null) {
-            throw new AssertionError("only lanes that stopped lose their leases");
-        }
-        release.countDown();
         finish(failure, call);
     }
 
@@ -156,28 +202,32 @@ final class LinkLanesTest {
             await(release);
             return null;
         }));
-        if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
         List<String> stopped = Collections.synchronizedList(new ArrayList<>());
-        Thread stopper = worker(failure, () -> {
-            try {
-                lanes.stop();
-                stopped.add("stopped");
-            } catch (IOException e) {
-                stopped.add(Thread.currentThread().isInterrupted() ? "failed, interrupted" : "failed");
+        Thread stopper;
+        try {
+            if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
+            stopper = worker(failure, () -> {
+                try {
+                    lanes.stop();
+                    stopped.add("stopped");
+                } catch (IOException e) {
+                    stopped.add(Thread.currentThread().isInterrupted() ? "failed, interrupted" : "failed");
+                }
+            });
+            waitUntilStopped(lanes, "gpu");
+            stopper.interrupt();
+            stopper.join(5000);
+            if (stopper.isAlive() || !stopped.equals(Collections.singletonList("failed, interrupted"))) {
+                throw new AssertionError("an interrupted stop fails and keeps the interrupt: " + stopped);
             }
-        });
-        waitUntilStopped(lanes, "gpu");
-        stopper.interrupt();
-        stopper.join(5000);
-        if (stopper.isAlive() || !stopped.equals(Collections.singletonList("failed, interrupted"))) {
-            throw new AssertionError("an interrupted stop fails and keeps the interrupt: " + stopped);
+            if (!"more".equals(lanes.run("g1", () -> "more")) || lanes.offer("g1", "0000000000f3") != busyLease) {
+                throw new AssertionError("the busy lane keeps running with its lease");
+            }
+            lanes.resume(false);
+            if (lanes.offer("gpu", "0000000000f4") != lead) throw new AssertionError("resume keeps the lead lease");
+        } finally {
+            release.countDown();
         }
-        if (!"more".equals(lanes.run("g1", () -> "more")) || lanes.offer("g1", "0000000000f3") != busyLease) {
-            throw new AssertionError("the busy lane keeps running with its lease");
-        }
-        lanes.resume(false);
-        if (lanes.offer("gpu", "0000000000f4") != lead) throw new AssertionError("resume keeps the lead lease");
-        release.countDown();
         finish(failure, call);
     }
 
@@ -214,12 +264,15 @@ final class LinkLanesTest {
             await(release);
             return null;
         }));
-        if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
-        AnswerStore blocked = host.store();
-        if (host.checkAgain() || host.store() != blocked || opens[0] != 1 || lanes.lease("gpu") != lease) {
-            throw new AssertionError("a busy lane must stop the check without a scan, keeping the lease");
+        try {
+            if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
+            AnswerStore blocked = host.store();
+            if (host.checkAgain() || host.store() != blocked || opens[0] != 1 || lanes.lease("gpu") != lease) {
+                throw new AssertionError("a busy lane must stop the check without a scan, keeping the lease");
+            }
+        } finally {
+            release.countDown();
         }
-        release.countDown();
         finish(failure, call);
         if (!host.checkAgain() || opens[0] != 2 || lanes.lease("gpu") != null) {
             throw new AssertionError("a clean check replaces the store and ends the old lease");
