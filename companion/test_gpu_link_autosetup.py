@@ -18,8 +18,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gpu_link_autosetup as a
-from gpu_link_worker import proto
+import gpu_link_autosetup as a  # noqa: E402
+from gpu_link_worker import proto  # noqa: E402
 
 
 def runner_for(table):
