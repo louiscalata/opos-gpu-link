@@ -1,5 +1,8 @@
 const root = document.documentElement;
 const themes = ["system", "light", "dark"];
+const themeColors = [...document.querySelectorAll('meta[name="theme-color"]')].map(
+  meta => [meta, meta.getAttribute("media") || ""]
+);
 
 function preference(key, value) {
   try {
@@ -25,6 +28,9 @@ function readReaderSize() {
 function applyTheme() {
   if (theme === "system") delete root.dataset.theme;
   else root.dataset.theme = theme;
+  for (const [meta, systemMedia] of themeColors) {
+    meta.setAttribute("media", theme === "system" ? systemMedia : systemMedia.includes(theme) ? "all" : "not all");
+  }
 }
 
 function applyReader() {
@@ -61,7 +67,7 @@ document.addEventListener("DOMContentLoaded", () => {
     applyTheme();
     themeControl.textContent = "Theme: " + theme[0].toUpperCase() + theme.slice(1);
     for (const source of lightCaptures) {
-      source.media = theme === "system" ? "(prefers-color-scheme: light)" : theme === "light" ? "all" : "not all";
+      source.media = theme === "system" ? "print, (prefers-color-scheme: light)" : theme === "light" ? "all" : "print";
     }
   }
   updateTheme();
@@ -114,6 +120,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   setupContents();
+  setupScrollRegions();
   setupMenu();
   setupSignalTrace();
 });
@@ -160,12 +167,44 @@ function setupContents() {
   const contents = document.querySelector(".contents");
   if (!contents) return;
 
+  const summary = contents.querySelector("summary");
   const wide = matchMedia("screen and (min-width: 1024px)");
   function setLayout() {
+    if (!wide.matches && contents.contains(document.activeElement) &&
+        document.activeElement !== summary) {
+      summary.focus();
+    }
     contents.open = wide.matches;
   }
   setLayout();
   wide.addEventListener("change", setLayout);
+}
+
+function setupScrollRegions() {
+  const regions = document.querySelectorAll(".code-scroll[tabindex], .results-scroll[tabindex]");
+  if (!regions.length) return;
+
+  const overflows = region => region.scrollWidth > region.clientWidth;
+  const update = () => {
+    for (const region of regions) region.tabIndex = overflows(region) ? 0 : -1;
+  };
+  const observer = new ResizeObserver(update);
+  for (const region of regions) observer.observe(region);
+  const results = document.querySelector(".results-scroll");
+  if (results) {
+    observer.observe(results.querySelector("table"));
+    results.addEventListener("focusin", event => {
+      if (event.target.matches("td a") && overflows(results)) {
+        event.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    });
+  }
+  update();
+  document.fonts.ready.then(update);
+  document.fonts.addEventListener("loadingdone", update);
+  new MutationObserver(update).observe(root, {
+    attributeFilter: ["data-reader", "data-reader-size"],
+  });
 }
 
 function setupMenu() {
@@ -179,7 +218,22 @@ function setupMenu() {
   menu.setAttribute("aria-controls", nav.id);
   menu.setAttribute("aria-expanded", "false");
   nav.before(menu);
-
+  const settings = nav.nextElementSibling;
+  const mobile = matchMedia("screen and (width < 1024px)");
+  function placeNav() {
+    const focused = document.activeElement;
+    const focusedLink = nav.contains(focused);
+    if (settings && mobile.matches) settings.after(nav);
+    else if (settings) menu.after(nav);
+    if (focusedLink) {
+      const collapsed = mobile.matches && menu.getAttribute("aria-expanded") === "false";
+      (collapsed ? menu : focused).focus();
+    } else if (focused === menu && !mobile.matches) {
+      (nav.querySelector('[aria-current="page"]') || nav.querySelector("a"))?.focus();
+    }
+  }
+  placeNav();
+  mobile.addEventListener("change", placeNav);
   function setOpen(open) {
     menu.setAttribute("aria-expanded", String(open));
   }
