@@ -102,7 +102,7 @@ public final class LinkWatcherService extends Service {
                 .setSmallIcon(R.drawable.ic_status).setContentTitle(getText(R.string.ready))
                 .setContentIntent(home).setOngoing(true).setShowWhen(false).build();
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(WATCH_ID, ready, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            startForeground(WATCH_ID, ready, ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST);
         } else {
             startForeground(WATCH_ID, ready);
         }
