@@ -85,7 +85,8 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
         try {
             AnswerStore store = host.store();
             for (AnswerStore.Answer answer : store.snapshot().answers) {
-                if (answer.computerId != null && !AnswerStore.FINAL.contains(answer.state)
+                if (answer.computerId != null && !"interrupted".equals(answer.error)
+                        && !AnswerStore.FINAL.contains(answer.state)
                         && !known(answer.computerId)) core.forget(answer.computerId);
             }
         } finally { host.endUse(); }

@@ -681,6 +681,7 @@ final class AnswerStore {
             Record record = saved.copy();
             Answer answer = record.answer;
             answer.state = "paused";
+            answer.error = "interrupted";
             save(record);
         }
     }

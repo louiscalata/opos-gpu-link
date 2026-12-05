@@ -34,7 +34,8 @@ final class PlayLinkRuntimeTest {
 
         Phone(PairingFiles files) throws IOException {
             store = new AnswerStore(record -> {
-                if (failRelease && "paused".equals(record.answer.state))
+                if (failRelease && "paused".equals(record.answer.state)
+                        && "interrupted".equals(record.answer.error))
                     throw new IOException("write fault");
                 saved.put(record.answer.id, AnswerRecordCodec.encode(record));
             }, () -> 1000, () -> String.format("%012x", ++next));

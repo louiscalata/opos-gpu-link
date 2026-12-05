@@ -342,18 +342,28 @@ final class PlayLinkServiceCoreTest {
 
     private static void forgetDuringFirstLookup() {
         PlayLinkServiceCore[] holder = new PlayLinkServiceCore[1];
+        boolean[] armed = {false};
         boolean[] revoked = {false};
         holder[0] = new PlayLinkServiceCore(id -> {
-            if (!revoked[0]) {
+            if (armed[0] && !revoked[0]) {
                 revoked[0] = true;
                 holder[0].forget(id);
                 return KEY; // The lookup started before the saved record was removed.
             }
-            return null;
-        }, () -> 0, length -> new byte[length], "OPOS phone");
+            return KEY;
+        }, () -> 0, length -> {
+            byte[] bytes = new byte[length];
+            java.util.Arrays.fill(bytes, (byte) 7);
+            return bytes;
+        }, "OPOS phone");
         byte[] epoch = holder[0].epoch(LinkProto.pc_id(KEY));
         Map<String, String> request = headers(KEY, epoch, 1, "GET", MODEL, EMPTY, null);
+        PlayLinkServiceCore.Reply before = holder[0].handle("GET", MODEL, request, EMPTY);
+        check(before.status != 401 && before.mac != null);
+        request = headers(KEY, epoch, 2, "GET", MODEL, EMPTY, null);
+        armed[0] = true;
         check(unauthorized(holder[0].handle("GET", MODEL, request, EMPTY)));
+        check(revoked[0]);
     }
 
     private static void helloAndFraming() {
