@@ -23,12 +23,33 @@ public final class InterfacePollStateTest {
         check(changed.withdraw() && changed.register());
         var usb = new PeerAdmission.Interface("rndis0", PeerAdmission.Kind.USB, true, List.of(wifi));
         var usbOverlap = state.poll(List.of(usb, b));
-        check(usbOverlap.bindings().isEmpty());
+        check(usbOverlap.bindings().isEmpty() && usbOverlap.withdraw() && !usbOverlap.wifiOverlap());
+        check(state.poll(List.of(usb)).register());
+        var down = new PeerAdmission.Interface("bt0", PeerAdmission.Kind.OTHER, false, List.of(other));
+        check(!state.poll(List.of(usb, down)).withdraw());
+        var loopback = new PeerAdmission.Interface("lo", PeerAdmission.Kind.OTHER, true,
+                List.of(new PeerAdmission.Prefix(InetAddress.getByName("127.0.0.1"), 8, 0)));
+        check(!state.poll(List.of(usb, loopback)).withdraw());
         var publicWifi = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true,
                 List.of(new PeerAdmission.Prefix(InetAddress.getByName("8.8.8.8"), 24, 0)));
         check(state.poll(List.of(publicWifi)).bindings().isEmpty());
-        check(!state.poll(List.of(publicWifi, b)).wifiOverlap());
+        var publicOther = new PeerAdmission.Interface("bt0", PeerAdmission.Kind.OTHER, true,
+                List.of(new PeerAdmission.Prefix(InetAddress.getByName("8.8.8.9"), 24, 0)));
+        check(!state.poll(List.of(publicWifi, publicOther)).wifiOverlap());
         check(state.poll(List.of(w, w)).bindings().isEmpty());
+        var wifi2 = new PeerAdmission.Prefix(InetAddress.getByName("192.168.2.2"), 24, 0);
+        var w2 = new PeerAdmission.Interface("wlan1", PeerAdmission.Kind.WIFI, true, List.of(wifi2));
+        state.stop();
+        check(state.poll(List.of(w, w2)).register());
+        check(!state.poll(List.of(w2, w)).withdraw());
+        var multi = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true, List.of(wifi, wifi2));
+        state.stop();
+        check(state.poll(List.of(multi)).register());
+        var reversed = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true, List.of(wifi2, wifi));
+        check(!state.poll(List.of(reversed)).withdraw());
+        var unrelated = new PeerAdmission.Interface("bt0", PeerAdmission.Kind.OTHER, true,
+                List.of(new PeerAdmission.Prefix(InetAddress.getByName("10.0.0.2"), 24, 0)));
+        check(!state.poll(List.of(reversed, unrelated)).withdraw());
         state.stop();
         check(state.poll(List.of(w)).register());
         System.out.println("InterfacePollStateTest: OK");

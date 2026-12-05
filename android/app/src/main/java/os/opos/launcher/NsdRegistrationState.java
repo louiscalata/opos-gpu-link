@@ -23,7 +23,10 @@ final class NsdRegistrationState {
     NsdRegistrationState(Port port) { this.port = port; }
 
     void apply(InterfacePollState.Decision decision) {
-        if (decision.withdraw()) withdraw();
+        if (decision.withdraw()) {
+            wanted = false;
+            withdraw();
+        }
         if (decision.register()) {
             wanted = true;
             attempt();

@@ -3,7 +3,7 @@ package os.opos.launcher;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
+import java.util.HashSet;
 
 /** Pure decisions for successive interface polls. */
 final class InterfacePollState {
@@ -35,7 +35,7 @@ final class InterfacePollState {
             }
         }
         next = Collections.unmodifiableList(new ArrayList<>(next));
-        boolean changed = !Objects.equals(previous, next);
+        boolean changed = !new HashSet<>(previous).equals(new HashSet<>(next));
         boolean withdraw = started && changed;
         boolean register = !next.isEmpty() && (!started || changed);
         previous = next;

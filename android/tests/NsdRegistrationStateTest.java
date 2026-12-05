@@ -47,6 +47,20 @@ public final class NsdRegistrationStateTest {
         state.retry();
         fake.withdrawals.get(4).success();
         check(!state.active() && !state.failed());
+        Fake emptyFake = new Fake();
+        NsdRegistrationState emptyState = new NsdRegistrationState(emptyFake);
+        var empty = new InterfacePollState.Decision(List.of(), true, false, false);
+        emptyState.apply(start);
+        emptyFake.registrations.get(0).success();
+        emptyState.apply(empty);
+        emptyFake.withdrawals.get(0).success();
+        check(emptyFake.registrations.size() == 1 && !emptyState.active());
+        emptyState.apply(start);
+        emptyFake.registrations.get(1).success();
+        emptyState.apply(replace);
+        emptyState.apply(empty);
+        emptyFake.withdrawals.get(1).success();
+        check(emptyFake.registrations.size() == 2 && !emptyState.active());
         System.out.println("NsdRegistrationStateTest: OK");
     }
     private static void check(boolean value) { if (!value) throw new AssertionError(); }

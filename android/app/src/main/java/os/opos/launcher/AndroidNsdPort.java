@@ -48,23 +48,28 @@ final class AndroidNsdPort implements NsdRegistrationState.Port {
         public void onServiceRegistered(NsdServiceInfo service) { owner.post(registration::success); }
         public void onRegistrationFailed(NsdServiceInfo service, int error) {
             owner.post(() -> {
-                if (listener == this && withdrawal == null) listener = null;
+                if (listener == this) listener = null;
+                if (withdrawal != null) {
+                    NsdRegistrationState.Callback callback = withdrawal;
+                    withdrawal = null;
+                    callback.success();
+                }
                 registration.failure();
             });
         }
         public void onServiceUnregistered(NsdServiceInfo service) {
-            NsdRegistrationState.Callback callback = withdrawal;
             owner.post(() -> {
-                if (callback == null || withdrawal != callback) return;
+                NsdRegistrationState.Callback callback = withdrawal;
+                if (callback == null) return;
                 withdrawal = null;
                 if (listener == this) listener = null;
                 callback.success();
             });
         }
         public void onUnregistrationFailed(NsdServiceInfo service, int error) {
-            NsdRegistrationState.Callback callback = withdrawal;
             owner.post(() -> {
-                if (callback == null || withdrawal != callback) return;
+                NsdRegistrationState.Callback callback = withdrawal;
+                if (callback == null) return;
                 withdrawal = null;
                 callback.failure();
             });
