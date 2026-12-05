@@ -3122,9 +3122,9 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         self.stop_everything(app)
 
     def test_real_pc_hello_retries_a_failed_restart_callback(self):
-        from gpu_link_worker import PC as RealPC
+        import gpu_link_worker
 
-        class Greeting(RealPC):
+        class Greeting(gpu_link_worker.PC):
             def __init__(self):
                 self.host, self.port, self.key, self.label = "127.0.0.1", 18767, b"K" * 32, "Test PC"
                 self.epoch, self.request_limit = None, 1
@@ -3150,9 +3150,9 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         self.assertEqual(calls, [b"\x08" * proto.EPOCH_BYTES] * 2)
 
     def test_real_pc_hello_reports_epoch_changes_only(self):
-        from gpu_link_worker import PC as RealPC
+        import gpu_link_worker
 
-        class Greeting(RealPC):
+        class Greeting(gpu_link_worker.PC):
             def __init__(self):
                 self.host, self.port, self.key, self.label = "127.0.0.1", 18767, b"K" * 32, "Test PC"
                 self.epoch, self.request_limit = None, 1

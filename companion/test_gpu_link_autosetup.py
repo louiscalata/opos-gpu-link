@@ -1912,7 +1912,7 @@ class OfflineTests(unittest.TestCase):
             result = subprocess.run(
                 ["bash", str(script), *extra_args],
                 cwd=script.parent, env=env, stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                capture_output=True, text=True,
             )
             recorded = log.read_text() if log.exists() else ""
             return result, recorded.split("\0") if recorded else []
