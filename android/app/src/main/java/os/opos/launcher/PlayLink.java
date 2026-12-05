@@ -286,15 +286,20 @@ final class PlayLink {
 
     /** Apply one action and return a fresh snapshot or a refusal, as {@code LinkApi.post} does. */
     Reply post(Object data) {
-        // Check again stops the lanes, which may call into this link while they stop, so it runs
-        // outside the link's lock.
+        // Check again stops the lanes, which may read this link while they stop, so it runs outside the
+        // link's lock. Actions hold the host's use gate, so none writes to the old store during the scan.
         if (data instanceof Map && CHECK_ANSWERS.equals(((Map<?, ?>) data).get("action")) && !host.checkAgain()) {
             // The panel would look unchanged, so say the result; the app shows its own string.
             Reply still = error(409, "Saved answers are still blocked.");
             still.body.put("code", STILL_BLOCKED);
             return still;
         }
-        return apply(data);
+        host.beginUse();
+        try {
+            return apply(data);
+        } finally {
+            host.endUse();
+        }
     }
 
     private synchronized Reply apply(Object data) {
