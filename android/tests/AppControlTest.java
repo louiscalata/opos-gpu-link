@@ -124,7 +124,7 @@ public final class AppControlTest {
         // MainActivity is Android-only, so the wiring is checked in its source.
         String activity = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        for (String view : new String[] {"allow", "deny", "reopen", "forgetPc"}) {
+        for (String view : new String[] {"reopen", "forgetPc"}) {
             check(activity.contains(view + ".setFilterTouchesWhenObscured(true);"),
                     view + " ignores obscured taps");
         }

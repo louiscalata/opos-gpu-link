@@ -34,9 +34,10 @@ public final class PairingSheetInstallTest {
     }
 
     private static LinearLayout build(Context context, String code) {
-        PairingSheetModel model = PairingSheetModel.create("Computer", code, 400, 800, 1f);
+        PairingSheetModel model = PairingSheetModel.create(code, "Pair with Computer?",
+                "Check that the same code is on the computer", "Allow", "Not now");
         return PairingSheetBuilder.build(context, model, new Typography(context),
-                false, 0xffffffff, 0xff000000, null, null);
+                false, 0xffffffff, 0xff000000);
     }
 
     private static void checkOnlyParent(LinearLayout parent, View child) {

@@ -612,8 +612,6 @@ public final class MainActivity extends Activity {
         setContentView(R.layout.models);
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         layoutPreference = new LayoutPreference(preferences);
-        pcLabelStatic(findViewById(android.R.id.content), new int[][]{
-                {R.id.pairing_disclosure, R.string.pairing_disclosure}});
         uiSettings = new UiSettings(new UiSettings.Store() {
             @Override public String get(String key, String fallback) {
                 return preferences.getString(key, fallback);
@@ -696,12 +694,8 @@ public final class MainActivity extends Activity {
         resetAskCopy = findViewById(R.id.reset_ask_copy);
         info = findViewById(R.id.info);
         settings = findViewById(R.id.settings);
-        allow = findViewById(R.id.allow_pc);
-        deny = findViewById(R.id.deny_pc);
         reopen = findViewById(R.id.reopen_pc);
         // Pairing actions carry an app-control proof; ignore taps through another app's overlay.
-        allow.setFilterTouchesWhenObscured(true);
-        deny.setFilterTouchesWhenObscured(true);
         reopen.setFilterTouchesWhenObscured(true);
         pairing = findViewById(R.id.pairing);
         pairingClosed = findViewById(R.id.pairing_closed);
@@ -711,7 +705,6 @@ public final class MainActivity extends Activity {
         keepColor(composerNotice);
         question = findViewById(R.id.question);
         pairingText = findViewById(R.id.pairing_text);
-        pairingCode = findViewById(R.id.pairing_code);
         pairingCountdown = findViewById(R.id.pairing_countdown);
         if (pairingCountdown != null) pairingCountdown.setTag(R.id.reader_metric, Boolean.TRUE);
         phoneState = findViewById(R.id.phone_state);
@@ -786,8 +779,6 @@ public final class MainActivity extends Activity {
         resetAsk.setOnClickListener(view -> resetAskTracking());
         info.setOnClickListener(view -> showInfo());
         settings.setOnClickListener(view -> showSettings());
-        allow.setOnClickListener(view -> pairingAction("allow"));
-        deny.setOnClickListener(view -> pairingAction("deny"));
         reopen.setOnClickListener(view -> sendAction(action("reopen"), null, 0, false));
         prompt.setOnEditorActionListener((view, actionId, event) -> {
             boolean sendAction = actionId == EditorInfo.IME_ACTION_SEND;
@@ -891,6 +882,7 @@ public final class MainActivity extends Activity {
                 insetRight = bars.right;
                 int previousInsetBottom = insetBottom;
                 insetBottom = NotesSheet.dockInset(bars.bottom, gestures.bottom, keyboard.bottom);
+                pairing.setPadding(bars.left, bars.top, bars.right, insetBottom);
                 boolean imeVisible = windowInsets.isVisible(WindowInsets.Type.ime());
                 pageImeVisible = imeVisible;
                 applyDockVisibility();
@@ -5696,7 +5688,6 @@ public final class MainActivity extends Activity {
         }
         if (becamePending) {
             hideKeyboard();
-            applyPairingTypography();
             TextView pairingHeader = findViewById(R.id.pairing_header);
             if (pairingHeader != null) {
                 pairingHeader.post(() -> pairingHeader.performAccessibilityAction(
@@ -5711,26 +5702,27 @@ public final class MainActivity extends Activity {
     }
 
     private void installPairingSheet(String computer, String code) {
-        int width = getResources().getConfiguration().screenWidthDp;
-        int height = getResources().getConfiguration().screenHeightDp;
-        PairingSheetModel model = PairingSheetModel.create(computer, code, width, height,
-                getResources().getConfiguration().fontScale,
+        PairingSheetModel model = PairingSheetModel.create(code,
                 getString(R.string.pairing_sheet_title, computer),
                 getString(R.string.pairing_sheet_instruction),
                 getString(R.string.pairing_sheet_allow),
                 getString(R.string.pairing_sheet_not_now));
-        LinearLayout sheet = PairingSheetBuilder.build(this, model, typography, coverMode,
-                themeColor(R.color.newspaper_paper), themeColor(R.color.newspaper_ink),
+        int paper = themeColor(R.color.newspaper_paper);
+        int ink = themeColor(R.color.newspaper_ink);
+        LinearLayout sheet = PairingSheetBuilder.build(this, model, typography, coverMode, paper, ink);
+        LinearLayout body = pairing.findViewById(R.id.pairing_body);
+        LinearLayout actions = pairing.findViewById(R.id.pairing_actions);
+        PairingSheetBuilder.installActions(actions, model, paper, ink,
                 () -> pairingAction("allow"), () -> pairingAction("deny"));
-        LinearLayout body = findViewById(R.id.pairing_body);
-        View oldActions = findViewById(R.id.pairing_actions);
-        if (oldActions != null) oldActions.setVisibility(View.GONE);
         pairingText.setContentDescription(null);
         PairingSheetBuilder.install(body, sheet, pairingText, pairingCountdown);
         pairingCode = sheet.findViewById(R.id.pairing_code);
-        allow = sheet.findViewById(R.id.allow_pc);
-        deny = sheet.findViewById(R.id.deny_pc);
+        allow = actions.findViewById(R.id.allow_pc);
+        deny = actions.findViewById(R.id.deny_pc);
         sheet.setFilterTouchesWhenObscured(true);
+        ScrollView scroll = pairing.findViewById(R.id.pairing_scroll);
+        scroll.scrollTo(0, 0);
+        applyPairingTypography();
     }
 
     private void applyPairingTypography() {
@@ -5741,8 +5733,6 @@ public final class MainActivity extends Activity {
             header.setFocusable(true);
         }
         if (pairingText != null) typography.body(pairingText, typography.bodySp());
-        TextView codeLabel = findViewById(R.id.pairing_code_label);
-        if (codeLabel != null) typography.kicker(codeLabel);
         int codeSp = PairingPrompt.codeSizeSp(coverMode);
         if (pairingCode != null) {
             typography.display(pairingCode, codeSp);
@@ -5751,21 +5741,19 @@ public final class MainActivity extends Activity {
         }
         if (pairingCountdown != null) typography.state(pairingCountdown);
         TextView disclosure = findViewById(R.id.pairing_disclosure);
-        if (disclosure != null) typography.body(disclosure, typography.bodySp());
-        if (allow != null) typography.headline(allow, typography.headingSp());
-        if (deny != null) typography.retry(deny);
-        if (allow != null) {
-            setMinHeightPx(allow, dp(PairingPrompt.allowMinHeightDp(coverMode)));
+        if (disclosure != null) {
+            typography.body(disclosure, typography.bodySp());
+            setTopMargin(disclosure, dp(PairingPrompt.gapDp(coverMode)));
         }
-        if (deny != null) {
-            setMinHeightPx(deny, dp(PairingPrompt.denyMinHeightDp(coverMode)));
+        if (allow != null && deny != null) {
+            typography.headline(allow, typography.headingSp());
+            typography.retry(deny);
+            PairingSheetBuilder.applyActionMetrics(
+                    pairing.findViewById(R.id.pairing_actions), allow, deny, coverMode);
         }
         int pad = dp(PairingPrompt.paddingDp(coverMode));
         View body = findViewById(R.id.pairing_body);
         if (body != null) body.setPadding(pad, pad, pad, pad);
-        View actions = findViewById(R.id.pairing_actions);
-        if (actions != null) actions.setPadding(pad, dp(coverMode ? Space.XS : Space.S), pad, pad);
-        layoutPairingForScreen(codeLabel, disclosure, actions);
         if (pairingClosed != null) {
             TextView closedHeader = findViewById(R.id.pairing_closed_header);
             TextView closedText = findViewById(R.id.pairing_closed_text);
@@ -5773,28 +5761,6 @@ public final class MainActivity extends Activity {
             if (closedText != null) typography.body(closedText, typography.bodySp());
             if (reopen != null) typography.retry(reopen);
         }
-    }
-
-    /** Cover: tighter gaps and Allow / Not now in one row so nothing runs under the buttons. */
-    private void layoutPairingForScreen(TextView codeLabel, TextView disclosure, View actions) {
-        int gap = dp(PairingPrompt.gapDp(coverMode));
-        setTopMargin(codeLabel, coverMode ? gap : dp(24));
-        setTopMargin(disclosure, gap);
-        if (!(actions instanceof LinearLayout) || allow == null || deny == null) return;
-        boolean row = PairingPrompt.actionsSideBySide(coverMode);
-        ((LinearLayout) actions).setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams allowParams = row
-                ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        LinearLayout.LayoutParams denyParams = row
-                ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        if (row) denyParams.leftMargin = dp(8);
-        else denyParams.topMargin = dp(8);
-        allow.setLayoutParams(allowParams);
-        deny.setLayoutParams(denyParams);
     }
 
     private static void setTopMargin(View view, int px) {
@@ -5811,20 +5777,6 @@ public final class MainActivity extends Activity {
                 ? R.color.newspaper_error
                 : R.color.newspaper_ink);
         pairingCountdown.setTextColor(color);
-    }
-
-    private static void setMinHeightPx(View view, int px) {
-        if (view instanceof TextView) {
-            ((TextView) view).setMinHeight(px);
-            ((TextView) view).setMinimumHeight(px);
-        } else {
-            view.setMinimumHeight(px);
-        }
-        ViewGroup.LayoutParams lp = view.getLayoutParams();
-        if (lp != null) {
-            lp.height = px;
-            view.setLayoutParams(lp);
-        }
     }
 
     private void renderAnswers(boolean preservePosition) {
@@ -6964,15 +6916,6 @@ public final class MainActivity extends Activity {
         view.setText(ComputerWords.apply(original));
     }
 
-    /** Static XML labels that name the computer; dynamic views are re-set on every render. */
-    private void pcLabelStatic(View root, int[][] idsAndStrings) {
-        if (root == null) return;
-        for (int[] pair : idsAndStrings) {
-            View view = root.findViewById(pair[0]);
-            if (view instanceof TextView) pcLabelled((TextView) view, getString(pair[1]));
-        }
-    }
-
     /**
      * Follow the paired computer. A snapshot that confirms no PC is paired (and none pending)
      * resets the noun to the neutral "computer"; a transient connection loss keeps it.
@@ -7448,8 +7391,11 @@ public final class MainActivity extends Activity {
         boolean validPairing = pairingPending && !pairingTimedOut
                 && rejectedPairingCode.isEmpty() && pairingCode != null
                 && PairingPrompt.validCode(pairingCode.getText().toString());
-        allow.setEnabled(reachable && !isBusy() && !quitting && validPairing);
-        deny.setEnabled(reachable && !isBusy() && !quitting && validPairing);
+        if (allow != null && deny != null) {
+            boolean canDecide = reachable && !isBusy() && !quitting && validPairing;
+            allow.setEnabled(canDecide);
+            deny.setEnabled(canDecide);
+        }
         reopen.setEnabled(reachable && !isBusy() && !quitting);
         boolean retryable = false;
         boolean retryReady = false;
