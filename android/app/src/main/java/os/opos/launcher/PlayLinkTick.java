@@ -17,7 +17,8 @@ final class PlayLinkTick {
 
     interface Source {
         List<Computer> computers();
-        // Atomically recheck the lane against expected before pausing; a renewed lease must survive.
+        // Atomically compare lane identity with expected before pausing; replacement after
+        // lease.sent, lastStatus, or answerId changes must survive.
         void pause(String computerId, String pane, String answerId, Lane expected) throws IOException;
     }
 
@@ -151,8 +152,10 @@ final class PlayLinkTick {
     private void pause(String id, String pane, String answerId, Lane expected) {
         try {
             source.pause(id, pane, answerId, expected);
-        } catch (IOException | IllegalStateException ignored) {
+        } catch (IOException ignored) {
             // gpu_link.py tick retains failed work and continues with other lanes.
+        } catch (AnswerStore.AnswerException error) {
+            if (!"StateError".equals(error.kind)) throw error;
         }
     }
 
@@ -195,6 +198,7 @@ final class PlayLinkTick {
         return Collections.unmodifiableMap(result);
     }
 
+    // Source status values must be maps, lists, or immutable values.
     private static Object copyValue(Object value) {
         if (value instanceof Map<?, ?>) {
             Map<Object, Object> result = new LinkedHashMap<>();

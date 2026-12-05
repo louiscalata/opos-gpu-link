@@ -10,17 +10,39 @@ final class PlayLinkTickTest {
     private static final class Fake implements PlayLinkTick.Source {
         final List<PlayLinkTick.Computer> computers = new ArrayList<>();
         final List<String> paused = new ArrayList<>();
+        final List<String> skipped = new ArrayList<>();
+        final Map<String, PlayLinkTick.Lane> observed = new LinkedHashMap<>();
+        final Map<String, PlayLinkTick.Lane> current = new LinkedHashMap<>();
         String fail;
         String stateFail;
-        String renewed;
+        String renew;
 
-        @Override public List<PlayLinkTick.Computer> computers() { return computers; }
+        @Override public List<PlayLinkTick.Computer> computers() {
+            current.clear();
+            for (PlayLinkTick.Computer computer : computers)
+                for (PlayLinkTick.Lane lane : computer.lanes.values())
+                    current.put(computer.id + ":" + lane.pane, lane);
+            observed.clear();
+            observed.putAll(current);
+            if (renew != null) {
+                PlayLinkTick.Lane old = current.get(renew);
+                current.put(renew, lane(old.pane, old.modelId, old.state, 10.0,
+                        new PlayLinkTick.Lease(old.lease.answerId, old.lease.modelId, 10.0, false),
+                        old.currentAnswerId, old.currentState));
+            }
+            return computers;
+        }
         @Override public void pause(String id, String pane, String answer, PlayLinkTick.Lane expected) throws IOException {
             String call = id + ":" + pane + ":" + answer;
-            if (call.equals(renewed)) return;
+            if (expected != observed.get(id + ":" + pane))
+                throw new AssertionError("wrong expected lane: " + call);
+            if (expected != current.get(id + ":" + pane)) {
+                skipped.add(call);
+                return;
+            }
             paused.add(call);
             if (call.equals(fail)) throw new IOException("write");
-            if (call.equals(stateFail)) throw new IllegalStateException("ended");
+            if (call.equals(stateFail)) throw new AnswerStore.AnswerException("StateError", "pause");
         }
     }
 
@@ -75,10 +97,11 @@ final class PlayLinkTickTest {
         rules.computers.add(computer("b", lane("gpu", "m", "ready", 9.0,
                 new PlayLinkTick.Lease("renewed", "old", 9.0, false), null, null),
                 lane("g1", "m", "ready", 9.0, null, "after", "loading")));
-        rules.renewed = "b:gpu:renewed";
+        rules.renew = "b:gpu";
         rules.stateFail = "a:g2:pause";
         ruleTick.tick();
         equal(List.of("a:g2:pause", "b:g1:after"), rules.paused);
+        equal(List.of("b:gpu:renewed"), rules.skipped);
         Map<String, Object> gpu = new LinkedHashMap<>();
         List<Object> devices = new ArrayList<>(List.of("GPU"));
         gpu.put("devices", devices);
