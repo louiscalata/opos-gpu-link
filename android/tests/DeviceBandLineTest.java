@@ -222,7 +222,7 @@ public final class DeviceBandLineTest {
         equal(257, computer.getMeasuredWidth());
         equal(276 + statusPadding, status.getMeasuredWidth());
 
-        // The base stacks at 843 px and fits inline one pixel later.
+        // Reference names stack at 843 px and fit inline at 844 px, each plus the status padding.
         for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
             band.update(name, name, state, palette, 0.8f);
             measure(band, 843 + statusPadding);
@@ -246,7 +246,7 @@ public final class DeviceBandLineTest {
         status.measure(0, 0);
         int baselineWidth = status.getMeasuredWidth();
         equal(Math.max(minWidth, 153 + horizontalPadding), baselineWidth);
-        // The base fits ordinary names at eight readable ems plus three gaps per side.
+        // Ordinary names fit inline at eight readable ems plus three gaps per side.
         int inlineWidth = baselineWidth + 2 * (8 * 14 + 3 * Space.XS);
         for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
             band.update(name, name, state, palette, 1);
@@ -285,7 +285,7 @@ public final class DeviceBandLineTest {
         computer.measure(0, 0);
         status.measure(0, 0);
         phone.measure(0, 0);
-        // The base fits the band using only the visible Connected label.
+        // Expected rows when only the visible Connected label is measured.
         int sideSpace = (width - Math.min(width, status.getMeasuredWidth())) / 2;
         int nameSpace = sideSpace - 3 * Math.round(Space.XS * density);
         int longest = Math.max(computer.getMeasuredWidth(), phone.getMeasuredWidth());
@@ -306,7 +306,6 @@ public final class DeviceBandLineTest {
             String label = context.getString(DeviceBandLinePolicy.statusLabel(state)).replace('\n', ' ');
             equal(computerName + ", " + label + ", " + phoneName, band.getContentDescription());
         }
-        System.out.printf("%s %.1f: %d rows, %d px%n", screen, scale, rows, height);
     }
 
     private static void measure(DeviceBandLine band, int width) {
