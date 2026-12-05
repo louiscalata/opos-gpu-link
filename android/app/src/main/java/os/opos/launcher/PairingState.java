@@ -5,24 +5,30 @@ import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.LongSupplier;
 
 /**
- * The phone side of owner-opened pairing in the Play app, as the event table in docs/PLAY-FLAVOR.md
- * ("Owner-opened pairing") sets it out. This is state only: connections are opaque tokens from the listener,
- * commitments, codes and tags are checked by the caller, and the saved computer goes through a {@link Saver}.
- * Pending state is never saved, so after a restart the window is closed and the slot is free.
+ * The phone side of owner-opened pairing in the Play app, as the event table under "Owner-opened pairing"
+ * in the Play flavor design (docs/PLAY-FLAVOR.md, revision 9) sets it out. Connections are opaque tokens
+ * from the listener. The state freezes each attempt's transcript and walks its steps: Commit, Reveal, the
+ * owner's Allow, {@code companion-confirm}, then {@code companion-saved}, when the computer is saved. Hashes
+ * and tags are checked through {@link Checks}; the record is written through {@link Saver}. A message out
+ * of order on the holding connection ends the attempt, and a connection whose attempt ended is refused from
+ * then on, in later windows too; the listener closes it, and at most three are kept per window, so tokens
+ * should be small objects rather than sockets. Pending state is never saved, so after a restart the window is closed and the slot is free.
  */
 final class PairingState {
     static final int MAX_CHALLENGES_PER_WINDOW = 3;
     /** Absolute, from the moment the challenge is issued; a valid Reveal ends it. */
     static final long REVEAL_MILLIS = 5000;
     static final int REQUEST_ID_BYTES = 16;
-    static final int NONCE_BYTES = 32;
-    static final int KEY_BYTES = 32;
+    static final int SECRET_BYTES = 32;
     /** As phone-service {@code gpu_link_proto.PC_ID_BYTES}. */
     private static final int ID_BYTES = 8;
 
@@ -38,18 +44,80 @@ final class PairingState {
         /** Every unit in this window is charged; the window stays open until the current attempt ends. */
         NO_UNITS,
         /** Wrong lengths or a refused label. */
-        MALFORMED
+        MALFORMED,
+        /** This connection's attempt already ended. */
+        ENDED
     }
 
-    enum Slot { FREE, AWAITING_REVEAL, SHOWING_CODE, APPROVED }
+    /** What happened to a later message on a connection. */
+    enum Step {
+        /** Accepted; the attempt goes on (or, after {@code companion-saved}, the computer is saved). */
+        OK,
+        /** The attempt on this connection ended now or earlier; close the connection. */
+        ENDED,
+        /** The connection holds no attempt and never did; close it. */
+        UNKNOWN
+    }
+
+    enum Open { OPENED, ALREADY_OPEN, COMPUTER_SAVED }
+
+    enum Slot { FREE, AWAITING_REVEAL, SHOWING_CODE, APPROVED, CONFIRMED }
 
     /** Why no window is open. */
-    enum Closed { NEVER_OPENED, EXPIRED, DECLINED, CANCELLED, OUT_OF_CHALLENGES, PAIRED }
+    enum Closed { NEVER_OPENED, EXPIRED, DECLINED, CANCELLED, OUT_OF_CHALLENGES, PAIRED, STOPPED }
 
     interface Saver {
         void save(Computer computer) throws IOException;
 
         void clear() throws IOException;
+    }
+
+    /** The play-pair-v1 checks over a frozen attempt, done with the phone's own certificate fingerprint. */
+    interface Checks {
+        /** The six-digit code if {@code key} and {@code nc} open the attempt's commitment, else null. */
+        String code(Attempt attempt, byte[] key, byte[] nc);
+
+        /** Whether {@code tag} is the computer's tag for {@code step} over the revealed attempt. */
+        boolean tag(Attempt attempt, String step, byte[] tag);
+    }
+
+    /** One attempt's frozen transcript. Values are copied out. */
+    static final class Attempt {
+        private final byte[] requestId;
+        private final byte[] np;
+        private final byte[] commitment;
+        final String label;
+        private byte[] key;
+        private byte[] nc;
+
+        private Attempt(byte[] requestId, byte[] np, byte[] commitment, String label) {
+            this.requestId = requestId;
+            this.np = np;
+            this.commitment = commitment;
+            this.label = label;
+        }
+
+        byte[] requestId() {
+            return requestId.clone();
+        }
+
+        byte[] np() {
+            return np.clone();
+        }
+
+        byte[] commitment() {
+            return commitment.clone();
+        }
+
+        /** Null before Reveal. */
+        byte[] key() {
+            return key == null ? null : key.clone();
+        }
+
+        /** Null before Reveal. */
+        byte[] nc() {
+            return nc == null ? null : nc.clone();
+        }
     }
 
     /** The saved computer: the label it reported and the shared key. */
@@ -59,7 +127,7 @@ final class PairingState {
 
         Computer(String label, byte[] key) {
             if (label == null || label.isEmpty()) throw new IllegalArgumentException("label");
-            if (key == null || key.length != KEY_BYTES) throw new IllegalArgumentException("key");
+            if (key == null || key.length != SECRET_BYTES) throw new IllegalArgumentException("key");
             this.label = label;
             this.key = key.clone();
         }
@@ -82,25 +150,14 @@ final class PairingState {
         }
     }
 
-    /** Sent to the computer after an accepted Commit. */
-    static final class Challenge {
-        final byte[] requestId;
-        final byte[] np;
-
-        Challenge(byte[] requestId, byte[] np) {
-            this.requestId = requestId;
-            this.np = np;
-        }
-    }
-
     static final class CommitResult {
         final Commit outcome;
-        /** Only for {@link Commit#ACCEPTED}. */
-        final Challenge challenge;
+        /** The request ID and Np to send; only for {@link Commit#ACCEPTED}. */
+        final Attempt attempt;
 
-        CommitResult(Commit outcome, Challenge challenge) {
+        CommitResult(Commit outcome, Attempt attempt) {
             this.outcome = outcome;
-            this.challenge = challenge;
+            this.attempt = attempt;
         }
     }
 
@@ -111,18 +168,21 @@ final class PairingState {
         final Closed closed;
         final int unitsCharged;
         final Slot slot;
-        /** The six digits while the code is shown, else null. */
+        /** The six digits and the label the computer reports, while the code is shown; else null. */
         final String code;
+        final String reportedLabel;
         /** Null when no computer is saved. */
         final String computerLabel;
         final String computerId;
 
-        View(boolean windowOpen, Closed closed, int unitsCharged, Slot slot, String code, Computer computer) {
+        View(boolean windowOpen, Closed closed, int unitsCharged, Slot slot, String code, String reportedLabel,
+             Computer computer) {
             this.windowOpen = windowOpen;
             this.closed = closed;
             this.unitsCharged = unitsCharged;
             this.slot = slot;
             this.code = code;
+            this.reportedLabel = reportedLabel;
             this.computerLabel = computer == null ? null : computer.label;
             this.computerId = computer == null ? null : computer.id();
         }
@@ -131,6 +191,7 @@ final class PairingState {
     private final long windowMillis;
     private final LongSupplier clockMillis;
     private final IntFunction<byte[]> random;
+    private final Checks checks;
     private final Saver saver;
 
     private Computer computer;
@@ -139,42 +200,52 @@ final class PairingState {
     private int units;
     private Slot slot = Slot.FREE;
     private Object holder;
-    private byte[] requestId;
+    private Attempt attempt;
     private long revealEnd;
     private String code;
+    private final Set<Object> ended = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Object> timedOut = new ArrayList<>();
 
     /**
      * @param windowMillis how long Pair a computer keeps the window open; the design leaves
      *     {@code PAIR_WINDOW_DURATION} to be set before release, so the caller chooses it
+     * @param clockMillis a monotonic clock ({@code SystemClock.elapsedRealtime} in the app), so a change
+     *     to the wall clock cannot stretch or cut a deadline
      * @param random fresh random bytes of the given length, from {@code SecureRandom} in the app
      */
     PairingState(Computer saved, long windowMillis, LongSupplier clockMillis, IntFunction<byte[]> random,
-                 Saver saver) {
+                 Checks checks, Saver saver) {
         if (windowMillis <= 0) throw new IllegalArgumentException("windowMillis");
         this.computer = saved;
         this.windowMillis = windowMillis;
         this.clockMillis = clockMillis;
         this.random = random;
+        this.checks = checks;
         this.saver = saver;
     }
 
     /**
      * Pair a computer, or Allow pairing again: open a fresh window with no units charged. Refused while a
-     * window is open, so units are never reset mid-window, and while a computer is saved, as the phone
-     * service refuses enrolment once enrolled; Forget comes first.
+     * window is open, so units are never reset mid-window, and while a computer is saved: the app keeps
+     * one computer, as the phone service refuses enrolment once enrolled, so Forget comes first.
      */
-    synchronized boolean openWindow() {
+    synchronized Open openWindow() {
         expire();
-        if (closed == null || computer != null) return false;
+        if (computer != null) return Open.COMPUTER_SAVED;
+        if (closed == null) return Open.ALREADY_OPEN;
         closed = null;
         windowEnd = clockMillis.getAsLong() + windowMillis;
         units = 0;
-        return true;
+        return Open.OPENED;
     }
 
-    synchronized CommitResult commit(Object connection, boolean wellFormed) {
+    /**
+     * A Commit. {@code label} is the label the caller has already checked (null if it was refused) and
+     * {@code commitment} is {@code C}. An accepted Commit charges a unit before the challenge exists.
+     */
+    synchronized CommitResult commit(Object connection, String label, byte[] commitment) {
         expire();
+        if (ended.contains(connection)) return refused(Commit.ENDED);
         if (closed != null) return refused(Commit.WINDOW_CLOSED);
         if (slot != Slot.FREE && holder == connection) {
             endAttempt();
@@ -182,44 +253,34 @@ final class PairingState {
         }
         if (units >= MAX_CHALLENGES_PER_WINDOW) return refused(Commit.NO_UNITS);
         if (slot != Slot.FREE) return refused(Commit.SLOT_HELD);
-        if (!wellFormed) return refused(Commit.MALFORMED);
+        if (label == null || label.isEmpty() || commitment == null || commitment.length != SECRET_BYTES) {
+            return refused(Commit.MALFORMED);
+        }
+        byte[] requestId = bytes(REQUEST_ID_BYTES);
+        byte[] np = bytes(SECRET_BYTES);
         units++;
         slot = Slot.AWAITING_REVEAL;
         holder = connection;
-        requestId = bytes(REQUEST_ID_BYTES);
-        byte[] np = bytes(NONCE_BYTES);
+        attempt = new Attempt(requestId, np, commitment.clone(), label);
         revealEnd = clockMillis.getAsLong() + REVEAL_MILLIS;
-        return new CommitResult(Commit.ACCEPTED, new Challenge(requestId.clone(), np));
+        return new CommitResult(Commit.ACCEPTED, attempt);
     }
 
-    /**
-     * A valid Reveal on the holding connection: show {@code code}. The caller has already checked the
-     * commitment; an invalid Reveal is {@link #end}. A Reveal at any other point on the holding connection
-     * is out of order and ends the attempt. Returns whether the code is now shown.
-     */
-    synchronized boolean reveal(Object connection, String code) {
-        expire();
-        if (slot == Slot.FREE || holder != connection) return false;
-        if (slot != Slot.AWAITING_REVEAL || !sixDigits(code)) {
-            endAttempt();
-            return false;
-        }
+    /** A Reveal: if {@code key} and {@code nc} open the commitment, the code shows. Otherwise the attempt ends. */
+    synchronized Step reveal(Object connection, byte[] key, byte[] nc) {
+        Step held = held(connection, Slot.AWAITING_REVEAL);
+        if (held != Step.OK) return held;
+        String shown = key != null && key.length == SECRET_BYTES && nc != null && nc.length == SECRET_BYTES
+                ? checks.code(attempt, key.clone(), nc.clone()) : null;
+        if (!sixDigits(shown)) return endHeld();
+        attempt.key = key.clone();
+        attempt.nc = nc.clone();
         slot = Slot.SHOWING_CODE;
-        this.code = code;
-        return true;
+        code = shown;
+        return Step.OK;
     }
 
-    /**
-     * The attempt on this connection failed: an invalid Reveal, an abort or disconnect, a bad tag or
-     * transcript, Codes do not match on the computer, or any repeated or out-of-order message. The unit
-     * stays charged; the window closes if none are left. Other connections are ignored.
-     */
-    synchronized void end(Object connection) {
-        expire();
-        if (slot != Slot.FREE && holder == connection) endAttempt();
-    }
-
-    /** Allow this computer, for the request whose code is shown. */
+    /** Allow this computer, for the request whose code is shown. The caller then sends {@code phone-approved}. */
     synchronized boolean approve(byte[] request) {
         expire();
         if (slot != Slot.SHOWING_CODE || !sameRequest(request)) return false;
@@ -227,42 +288,71 @@ final class PairingState {
         return true;
     }
 
-    /** Decline pairing on a shown code: ends the attempt and closes the window. Returns the connection to close. */
-    synchronized Object decline(byte[] request) {
-        expire();
-        if ((slot != Slot.SHOWING_CODE && slot != Slot.APPROVED) || !sameRequest(request)) return null;
-        return closeWith(Closed.DECLINED);
+    /** A {@code companion-confirm}, valid only after Allow. The caller then sends {@code phone-confirm}. */
+    synchronized Step companionConfirm(Object connection, byte[] tag) {
+        Step held = held(connection, Slot.APPROVED);
+        if (held != Step.OK) return held;
+        if (!checks.tag(attempt, "companion-confirm", tag)) return endHeld();
+        slot = Slot.CONFIRMED;
+        return Step.OK;
     }
 
     /**
-     * Cancel pairing request, available before a code shows: evicts whoever holds the slot and closes the
-     * window. Returns the connection to close, or null if the slot was free.
+     * A {@code companion-saved}, valid only after {@code companion-confirm}, while the window is open: save
+     * the frozen label and key, free the slot and close the window. The caller then sends
+     * {@code phone-ready}. The write runs under the lock; it is one small record. A failed save keeps no
+     * computer, ends the attempt, and is thrown.
      */
-    synchronized Object cancel() {
-        expire();
-        if (slot == Slot.FREE) return null;
-        return closeWith(Closed.CANCELLED);
-    }
-
-    /**
-     * Both sides confirmed and the computer saved its record: save this computer, free the slot and close
-     * the window. Only for the approved request on its own connection while the window is open. A failed
-     * save ends the attempt, keeps no computer, and is thrown.
-     */
-    synchronized boolean save(Object connection, byte[] request, String label, byte[] key) throws IOException {
-        expire();
-        if (slot != Slot.APPROVED || holder != connection || !sameRequest(request)) return false;
-        Computer paired;
+    synchronized Step companionSaved(Object connection, byte[] tag) throws IOException {
+        Step held = held(connection, Slot.CONFIRMED);
+        if (held != Step.OK) return held;
+        if (!checks.tag(attempt, "companion-saved", tag)) return endHeld();
+        Computer paired = new Computer(attempt.label, attempt.key);
         try {
-            paired = new Computer(label, key);
             saver.save(paired);
         } catch (IOException | RuntimeException e) {
-            endAttempt();
+            endHeld();
             throw e;
         }
         computer = paired;
         closeWith(Closed.PAIRED);
-        return true;
+        return Step.OK;
+    }
+
+    /**
+     * The attempt on this connection failed: an abort or disconnect, Codes do not match on the computer,
+     * or any message this class does not take. The unit stays charged; the window closes if none are left.
+     */
+    synchronized void end(Object connection) {
+        expire();
+        if (slot != Slot.FREE && holder == connection) endHeld();
+    }
+
+    /**
+     * Decline pairing on a shown code: ends the attempt and closes the window. Returns the connection to
+     * send {@code phone-declined} on and close, or null if that request is not shown.
+     */
+    synchronized Object decline(byte[] request) {
+        expire();
+        if (slot == Slot.FREE || slot == Slot.AWAITING_REVEAL || !sameRequest(request)) return null;
+        return closeWith(Closed.DECLINED);
+    }
+
+    /**
+     * Cancel pairing request, at any point before the computer is saved, code or no code: closes the window
+     * and evicts whoever holds the slot. Returns that connection, or null if the slot was free.
+     */
+    synchronized Object cancel() {
+        expire();
+        if (closed != null) return null;
+        return closeWith(Closed.CANCELLED);
+    }
+
+    /** The listener stopped: pending state goes, and the window closes. Returns the holder to close, or null. */
+    synchronized Object stop() {
+        expire();
+        if (closed != null) return null;
+        return closeWith(Closed.STOPPED);
     }
 
     /** Forget this computer, if it is still the one the owner saw. The record is cleared before memory. */
@@ -274,36 +364,51 @@ final class PairingState {
     }
 
     /**
-     * Apply the deadlines now. Returns the connections whose attempts a deadline ended since the last
-     * tick, whichever call noticed it, so the listener can close them.
+     * Apply the deadlines now. Returns the connections whose attempts a deadline ended since the last tick,
+     * whichever call noticed it, so the listener can close them.
      */
     synchronized List<Object> tick() {
         expire();
-        List<Object> ended = new ArrayList<>(timedOut);
+        List<Object> out = new ArrayList<>(timedOut);
         timedOut.clear();
-        return ended;
+        return out;
     }
 
     synchronized View view() {
         expire();
-        boolean shown = slot == Slot.SHOWING_CODE || slot == Slot.APPROVED;
-        return new View(closed == null, closed, units, slot, shown ? code : null, computer);
+        boolean shown = slot != Slot.FREE && slot != Slot.AWAITING_REVEAL;
+        return new View(closed == null, closed, units, slot, shown ? code : null, shown ? attempt.label : null,
+                computer);
     }
 
     synchronized Computer computer() {
         return computer;
     }
 
+    /** OK if this connection holds the slot in {@code expected}; otherwise ends a held attempt. */
+    private Step held(Object connection, Slot expected) {
+        expire();
+        if (ended.contains(connection)) return Step.ENDED;
+        if (slot == Slot.FREE || holder != connection) return Step.UNKNOWN;
+        if (slot != expected) return endHeld();
+        return Step.OK;
+    }
+
+    private Step endHeld() {
+        endAttempt();
+        return Step.ENDED;
+    }
+
     private void expire() {
         long now = clockMillis.getAsLong();
-        Object ended = null;
+        Object late = null;
         if (closed == null && now >= windowEnd) {
-            ended = closeWith(Closed.EXPIRED);
+            late = closeWith(Closed.EXPIRED);
         } else if (slot == Slot.AWAITING_REVEAL && now >= revealEnd) {
-            ended = holder;
+            late = holder;
             endAttempt();
         }
-        if (ended != null) timedOut.add(ended);
+        if (late != null) timedOut.add(late);
     }
 
     private void endAttempt() {
@@ -312,16 +417,17 @@ final class PairingState {
     }
 
     private Object closeWith(Closed reason) {
-        Object ended = holder;
+        Object was = holder;
         freeSlot();
         closed = reason;
-        return ended;
+        return was;
     }
 
     private void freeSlot() {
+        if (holder != null) ended.add(holder);
         slot = Slot.FREE;
         holder = null;
-        requestId = null;
+        attempt = null;
         code = null;
     }
 
@@ -330,7 +436,7 @@ final class PairingState {
     }
 
     private boolean sameRequest(byte[] request) {
-        return requestId != null && request != null && MessageDigest.isEqual(requestId, request);
+        return attempt != null && request != null && MessageDigest.isEqual(attempt.requestId, request);
     }
 
     private byte[] bytes(int length) {

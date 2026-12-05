@@ -6,10 +6,16 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/** Owner-opened pairing, one test per row of the event table in docs/PLAY-FLAVOR.md, plus Forget. */
+/** Owner-opened pairing: each row of the design's event table, the confirmation steps, deadlines and Forget. */
 final class PairingStateTest {
     private static final long WINDOW = 120_000;
-    private static final byte[] KEY = new byte[32];
+    private static final String LABEL = "Office computer";
+    /** The fake checks open a commitment when the key's first byte matches the commitment's. */
+    private static final byte[] C = new byte[32];
+    private static final byte[] KEY = counting();
+    private static final String KEY_ID = "630dcd2966c43366";
+    private static final byte[] NC = new byte[32];
+    private static final String CODE = "004213";
 
     public static void main(String[] args) throws Exception {
         commitOutsideAWindow();
@@ -18,11 +24,13 @@ final class PairingStateTest {
         commitAfterThreeUnits();
         malformedCommit();
         acceptedCommit();
-        failedAttemptsKeepTheirUnit();
+        failedRevealsAndAborts();
         revealDeadline();
-        codesShownOnlyAfterAValidReveal();
+        endedConnectionsStayEnded();
+        outOfOrderStepsEndTheAttempt();
         displayedDecline();
         cancelPairingRequest();
+        listenerStop();
         bothRecordsSaved();
         failedSave();
         windowDeadline();
@@ -37,6 +45,7 @@ final class PairingStateTest {
         long now = 1_000;
         int counter;
         final List<String> saves = new ArrayList<>();
+        final List<String> tagsChecked = new ArrayList<>();
         boolean failSave;
         boolean failClear;
         final PairingState state;
@@ -46,6 +55,17 @@ final class PairingStateTest {
                 byte[] out = new byte[length];
                 Arrays.fill(out, (byte) ++counter);
                 return out;
+            }, new PairingState.Checks() {
+                @Override
+                public String code(PairingState.Attempt attempt, byte[] key, byte[] nc) {
+                    return key[0] == attempt.commitment()[0] ? CODE : null;
+                }
+
+                @Override
+                public boolean tag(PairingState.Attempt attempt, String step, byte[] tag) {
+                    tagsChecked.add(step);
+                    return Arrays.equals(tag, tagFor(step)) && Arrays.equals(attempt.key(), KEY);
+                }
             }, new PairingState.Saver() {
                 @Override
                 public void save(PairingState.Computer computer) throws IOException {
@@ -66,24 +86,42 @@ final class PairingStateTest {
         }
 
         Fixture opened() {
-            check(state.openWindow(), "the window opens");
+            check(state.openWindow() == PairingState.Open.OPENED, "the window opens");
             return this;
         }
 
-        PairingState.Challenge accept(Object connection) {
-            PairingState.CommitResult result = state.commit(connection, true);
+        PairingState.Attempt accept(Object connection) {
+            PairingState.CommitResult result = state.commit(connection, LABEL, C);
             check(result.outcome == PairingState.Commit.ACCEPTED, "commit accepted: " + result.outcome);
-            return result.challenge;
+            return result.attempt;
+        }
+
+        PairingState.Attempt shown(Object connection) {
+            PairingState.Attempt attempt = accept(connection);
+            step(state.reveal(connection, KEY, NC), PairingState.Step.OK, "a valid Reveal");
+            return attempt;
+        }
+
+        PairingState.Attempt confirmed(Object connection) {
+            PairingState.Attempt attempt = shown(connection);
+            check(state.approve(attempt.requestId()), "the owner allows");
+            step(state.companionConfirm(connection, tagFor("companion-confirm")), PairingState.Step.OK,
+                    "companion-confirm");
+            return attempt;
         }
 
         PairingState.View view() {
             return state.view();
         }
+
+        void slot(PairingState.Slot expected, String message) {
+            check(view().slot == expected, message + ": slot " + view().slot);
+        }
     }
 
     private static void commitOutsideAWindow() {
         Fixture f = new Fixture();
-        expect(f.state.commit("a", true), PairingState.Commit.WINDOW_CLOSED);
+        expect(f.state.commit("a", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.NEVER_OPENED && v.unitsCharged == 0,
                 "no unit is charged and the window stays closed");
@@ -91,30 +129,29 @@ final class PairingStateTest {
 
     private static void commitOnANewConnectionWhileTheSlotIsHeld() {
         Fixture f = new Fixture().opened();
-        PairingState.Challenge held = f.accept("a");
-        expect(f.state.commit("b", true), PairingState.Commit.SLOT_HELD);
-        expect(f.state.commit("b", false), PairingState.Commit.SLOT_HELD);
+        PairingState.Attempt held = f.accept("a");
+        expect(f.state.commit("b", LABEL, C), PairingState.Commit.SLOT_HELD);
+        expect(f.state.commit("b", null, C), PairingState.Commit.SLOT_HELD);
         PairingState.View v = f.view();
         check(v.windowOpen && v.unitsCharged == 1 && v.slot == PairingState.Slot.AWAITING_REVEAL,
                 "the new connection is refused without a charge and the slot is unchanged");
-        check(f.state.reveal("a", "012345"), "the holder keeps its attempt");
-        check(f.state.approve(held.requestId), "the holder's request is still the one shown");
+        step(f.state.reveal("a", KEY, NC), PairingState.Step.OK, "the holder keeps its attempt");
+        check(f.state.approve(held.requestId()), "the holder's request is still the one shown");
     }
 
     private static void secondCommitOnTheHoldingConnection() {
         Fixture f = new Fixture().opened();
         f.accept("a");
-        expect(f.state.commit("a", true), PairingState.Commit.ABORTED);
+        expect(f.state.commit("a", LABEL, C), PairingState.Commit.ABORTED);
         PairingState.View v = f.view();
         check(v.windowOpen && v.unitsCharged == 1 && v.slot == PairingState.Slot.FREE,
                 "an identical second Commit frees the slot and keeps its unit");
-        f.accept("a");
-        f.state.reveal("a", "000001");
-        expect(f.state.commit("a", false), PairingState.Commit.ABORTED);
+        f.shown("b");
+        expect(f.state.commit("b", "Other", new byte[32]), PairingState.Commit.ABORTED);
         check(f.view().slot == PairingState.Slot.FREE && f.view().code == null,
                 "a different second Commit after Reveal aborts too and hides the code");
-        f.accept("b");
-        expect(f.state.commit("b", true), PairingState.Commit.ABORTED);
+        f.accept("c");
+        expect(f.state.commit("c", LABEL, C), PairingState.Commit.ABORTED);
         check(!f.view().windowOpen && f.view().closed == PairingState.Closed.OUT_OF_CHALLENGES,
                 "the window closes when the third charged attempt ends");
     }
@@ -123,231 +160,306 @@ final class PairingStateTest {
         Fixture f = new Fixture().opened();
         f.accept("a");
         f.state.end("a");
-        f.accept("a");
-        f.state.end("a");
-        f.accept("a");
-        expect(f.state.commit("b", true), PairingState.Commit.NO_UNITS);
+        f.accept("b");
+        f.state.end("b");
+        f.accept("c");
+        expect(f.state.commit("d", LABEL, C), PairingState.Commit.NO_UNITS);
         check(f.view().windowOpen && f.view().unitsCharged == 3, "the window stays open for the current attempt");
-        f.state.end("a");
+        f.state.end("c");
         check(!f.view().windowOpen && f.view().closed == PairingState.Closed.OUT_OF_CHALLENGES,
                 "and closes when it ends");
-        expect(f.state.commit("b", true), PairingState.Commit.WINDOW_CLOSED);
+        expect(f.state.commit("d", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
     }
 
     private static void malformedCommit() {
         Fixture f = new Fixture().opened();
-        expect(f.state.commit("a", false), PairingState.Commit.MALFORMED);
+        expect(f.state.commit("a", null, C), PairingState.Commit.MALFORMED);
+        expect(f.state.commit("a", "", C), PairingState.Commit.MALFORMED);
+        expect(f.state.commit("a", LABEL, new byte[31]), PairingState.Commit.MALFORMED);
+        expect(f.state.commit("a", LABEL, null), PairingState.Commit.MALFORMED);
         PairingState.View v = f.view();
         check(v.windowOpen && v.unitsCharged == 0 && v.slot == PairingState.Slot.FREE,
                 "a malformed Commit is refused without a charge");
+        f.accept("a");
     }
 
     private static void acceptedCommit() {
         Fixture f = new Fixture().opened();
-        PairingState.Challenge first = f.accept("a");
-        check(first.requestId.length == 16 && first.np.length == 32, "a 16-byte request id and a 32-byte Np");
+        byte[] sent = C.clone();
+        PairingState.CommitResult result = f.state.commit("a", LABEL, sent);
+        PairingState.Attempt first = result.attempt;
+        check(first.requestId().length == 16 && first.np().length == 32, "a 16-byte request ID and a 32-byte Np");
         check(f.view().unitsCharged == 1 && f.view().slot == PairingState.Slot.AWAITING_REVEAL,
-                "the unit is charged and the slot held before Np goes out");
-        check(f.view().code == null, "no code before Reveal");
+                "the unit is charged and the slot held");
+        check(f.view().code == null && f.view().reportedLabel == null, "no code or label before Reveal");
+        sent[0] = 9;
+        check(first.commitment()[0] == 0 && first.key() == null, "C is frozen at Commit");
+        first.requestId()[0] ^= 1;
         f.state.end("a");
-        PairingState.Challenge second = f.accept("b");
-        check(!Arrays.equals(first.requestId, second.requestId) && !Arrays.equals(first.np, second.np),
+        PairingState.Attempt second = f.accept("b");
+        check(!Arrays.equals(first.requestId(), second.requestId()) && !Arrays.equals(first.np(), second.np()),
                 "each attempt gets fresh values");
-        byte[] kept = second.requestId.clone();
-        second.requestId[0] ^= 1;
-        check(f.state.reveal("b", "000002") && !f.state.approve(first.requestId)
-                && !f.state.approve(second.requestId) && f.state.approve(kept),
-                "only the current request counts, and changing the sent challenge does not change it");
+        step(f.state.reveal("b", KEY, NC), PairingState.Step.OK, "Reveal");
+        check(!f.state.approve(first.requestId()) && f.state.approve(second.requestId()),
+                "only the current request counts");
     }
 
-    private static void failedAttemptsKeepTheirUnit() {
+    private static void failedRevealsAndAborts() {
         Fixture f = new Fixture().opened();
         f.accept("a");
         f.state.end("b");
-        check(f.view().slot == PairingState.Slot.AWAITING_REVEAL, "another connection's failure changes nothing");
-        f.state.end("a");
+        f.slot(PairingState.Slot.AWAITING_REVEAL, "another connection's failure changes nothing");
+        step(f.state.reveal("b", KEY, NC), PairingState.Step.UNKNOWN, "a Reveal from another connection");
+        byte[] wrong = KEY.clone();
+        wrong[0] = 5;
+        step(f.state.reveal("a", wrong, NC), PairingState.Step.ENDED, "a Reveal that does not open C");
         check(f.view().slot == PairingState.Slot.FREE && f.view().unitsCharged == 1 && f.view().windowOpen,
-                "an invalid Reveal, abort or disconnect frees the slot and keeps the unit");
-        PairingState.Challenge c = f.accept("a");
-        f.state.reveal("a", "123456");
-        f.state.approve(c.requestId);
-        f.state.end("a");
-        check(f.view().slot == PairingState.Slot.FREE && f.view().code == null && f.view().unitsCharged == 2,
-                "a bad tag or Codes do not match after approval frees the slot too");
-        f.accept("a");
-        check(!f.state.reveal("b", "123456") && f.view().slot == PairingState.Slot.AWAITING_REVEAL,
-                "a Reveal from another connection is ignored");
-        check(!f.state.reveal("a", "12345"), "a code that is not six digits is refused");
-        check(f.view().slot == PairingState.Slot.FREE && !f.view().windowOpen,
-                "and ends the third attempt, closing the window");
+                "an invalid Reveal frees the slot and keeps the unit");
+        f.accept("b");
+        step(f.state.reveal("b", KEY, new byte[31]), PairingState.Step.ENDED, "a short Nc");
+        f.shown("c");
+        check(CODE.equals(f.view().code) && LABEL.equals(f.view().reportedLabel), "the code and reported label");
+        f.state.end("c");
+        PairingState.View v = f.view();
+        check(v.slot == PairingState.Slot.FREE && v.code == null && v.reportedLabel == null && !v.windowOpen
+                && v.closed == PairingState.Closed.OUT_OF_CHALLENGES,
+                "Codes do not match ends the third attempt and closes the window");
     }
 
     private static void revealDeadline() {
         Fixture f = new Fixture().opened();
         f.accept("a");
         f.now += PairingState.REVEAL_MILLIS - 1;
-        check(f.state.tick().isEmpty() && f.view().slot == PairingState.Slot.AWAITING_REVEAL, "just in time");
+        check(f.state.tick().isEmpty(), "just in time");
+        f.slot(PairingState.Slot.AWAITING_REVEAL, "still waiting");
         f.now += 1;
         check(f.view().slot == PairingState.Slot.FREE && f.view().unitsCharged == 1 && f.view().windowOpen,
                 "a missed reveal deadline frees the slot and keeps the unit");
         check(f.state.tick().equals(Collections.singletonList("a")), "the listener learns which connection to close");
         check(f.state.tick().isEmpty(), "only once");
-        check(!f.state.reveal("a", "000003"), "a late Reveal is refused");
         f.accept("b");
         f.now += PairingState.REVEAL_MILLIS - 1;
-        check(f.state.reveal("b", "000003"), "a valid Reveal before the deadline");
+        step(f.state.reveal("b", KEY, NC), PairingState.Step.OK, "a valid Reveal before the deadline");
         f.now += 10 * PairingState.REVEAL_MILLIS;
         check(f.view().slot == PairingState.Slot.SHOWING_CODE && f.state.tick().isEmpty(),
                 "a valid Reveal ends the reveal deadline");
+        f.state.end("b");
+        f.accept("c");
+        f.now += PairingState.REVEAL_MILLIS;
+        PairingState.CommitResult next = f.state.commit("d", LABEL, C);
+        check(next.outcome == PairingState.Commit.WINDOW_CLOSED && f.view().closed
+                == PairingState.Closed.OUT_OF_CHALLENGES && f.state.tick().equals(Collections.singletonList("c")),
+                "a missed deadline on the third unit closes the window, even when a Commit noticed it");
     }
 
-    private static void codesShownOnlyAfterAValidReveal() {
+    private static void endedConnectionsStayEnded() throws Exception {
         Fixture f = new Fixture().opened();
-        PairingState.Challenge c = f.accept("a");
-        check(!f.state.approve(c.requestId), "nothing to approve before the code shows");
-        check(f.state.decline(c.requestId) == null, "nor to decline");
-        check(f.state.reveal("a", "004213") && "004213".equals(f.view().code), "the code keeps its leading zeros");
-        check(!f.state.reveal("a", "004213"), "a repeated Reveal is out of order");
-        check(f.view().slot == PairingState.Slot.FREE && f.view().code == null, "and ends the attempt");
+        f.accept("a");
+        f.now += PairingState.REVEAL_MILLIS;
+        expect(f.state.commit("a", LABEL, C), PairingState.Commit.ENDED);
+        check(f.view().unitsCharged == 1 && f.view().slot == PairingState.Slot.FREE,
+                "a late Commit from the timed-out connection buys no new challenge");
+        step(f.state.reveal("a", KEY, NC), PairingState.Step.ENDED, "nor a late Reveal");
+        PairingState.Attempt b = f.accept("b");
+        f.state.reveal("b", KEY, NC);
+        f.state.commit("b", LABEL, C);
+        step(f.state.companionConfirm("b", tagFor("companion-confirm")), PairingState.Step.ENDED,
+                "an aborted connection's later messages are refused");
+        check(!f.state.approve(b.requestId()), "and its request cannot be allowed");
+        f.state.cancel();
+        check(f.state.openWindow() == PairingState.Open.OPENED, "a fresh window");
+        expect(f.state.commit("a", LABEL, C), PairingState.Commit.ENDED);
+        check(f.view().unitsCharged == 0, "ended connections stay refused in later windows");
+    }
+
+    private static void outOfOrderStepsEndTheAttempt() throws Exception {
+        Fixture f = new Fixture().opened();
+        f.shown("a");
+        step(f.state.companionConfirm("a", tagFor("companion-confirm")), PairingState.Step.ENDED,
+                "companion-confirm before Allow");
+        f.shown("b");
+        step(f.state.reveal("b", KEY, NC), PairingState.Step.ENDED, "a repeated Reveal");
+        PairingState.Attempt c = f.shown("c");
+        f.state.approve(c.requestId());
+        step(f.state.companionSaved("c", tagFor("companion-saved")), PairingState.Step.ENDED,
+                "companion-saved before companion-confirm");
+        check(!f.view().windowOpen, "three ended attempts close the window");
+        f.opened();
+        PairingState.Attempt d = f.shown("d");
+        f.state.approve(d.requestId());
+        step(f.state.companionConfirm("d", tagFor("companion-saved")), PairingState.Step.ENDED,
+                "a companion-confirm with the wrong tag");
+        f.confirmed("e");
+        step(f.state.companionConfirm("e", tagFor("companion-confirm")), PairingState.Step.ENDED,
+                "a repeated companion-confirm");
+        check(f.saves.isEmpty(), "nothing saved out of order");
+        check(f.view().windowOpen && f.view().unitsCharged == 2 && f.view().slot == PairingState.Slot.FREE,
+                "each out-of-order step kept its unit and freed the slot");
     }
 
     private static void displayedDecline() {
         Fixture f = new Fixture().opened();
-        PairingState.Challenge c = f.accept("a");
-        f.state.reveal("a", "111111");
-        byte[] other = c.requestId.clone();
+        PairingState.Attempt a = f.accept("a");
+        check(f.state.decline(a.requestId()) == null, "nothing to decline before the code shows");
+        f.state.reveal("a", KEY, NC);
+        byte[] other = a.requestId();
         other[15] ^= 1;
         check(f.state.decline(other) == null && f.view().slot == PairingState.Slot.SHOWING_CODE,
                 "a decline for another request changes nothing");
-        check("a".equals(f.state.decline(c.requestId)), "the holding connection is closed");
+        check("a".equals(f.state.decline(a.requestId())), "the holding connection is named");
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.DECLINED && v.unitsCharged == 1
                 && v.slot == PairingState.Slot.FREE, "a displayed decline frees the slot and closes the window");
+        f.opened();
+        PairingState.Attempt b = f.shown("b");
+        f.state.approve(b.requestId());
+        check("b".equals(f.state.decline(b.requestId())), "decline works after Allow too");
+        f.opened();
+        PairingState.Attempt c = f.confirmed("c");
+        check("c".equals(f.state.decline(c.requestId())) && f.view().closed == PairingState.Closed.DECLINED,
+                "and after companion-confirm");
     }
 
     private static void cancelPairingRequest() {
         Fixture f = new Fixture().opened();
-        check(f.state.cancel() == null && f.view().windowOpen, "nothing to cancel with a free slot");
+        check(f.state.cancel() == null, "with a free slot there is no connection to close");
+        check(!f.view().windowOpen && f.view().closed == PairingState.Closed.CANCELLED,
+                "but the window closes");
+        expect(f.state.commit("a", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
+        check(f.state.openWindow() == PairingState.Open.OPENED && f.view().unitsCharged == 0,
+                "Allow pairing again opens a fresh window");
         f.accept("a");
         check("a".equals(f.state.cancel()), "cancel works before a code shows and names the connection");
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.CANCELLED && v.slot == PairingState.Slot.FREE,
                 "cancel frees the slot and closes the window");
-        check(f.state.openWindow() && f.view().unitsCharged == 0, "Allow pairing again opens a fresh window");
-        PairingState.Challenge c = f.accept("b");
-        f.state.reveal("b", "222222");
-        f.state.approve(c.requestId);
-        check("b".equals(f.state.cancel()) && f.view().closed == PairingState.Closed.CANCELLED,
-                "cancel also works after approval");
+        f.opened();
+        f.accept("b");
+        f.state.end("b");
+        check(f.state.cancel() == null && !f.view().windowOpen,
+                "a cancel that lands after the candidate left still closes the window");
+        f.opened();
+        f.confirmed("c");
+        check("c".equals(f.state.cancel()) && f.view().closed == PairingState.Closed.CANCELLED,
+                "cancel works up to the save");
+    }
+
+    private static void listenerStop() {
+        Fixture f = new Fixture().opened();
+        f.shown("a");
+        check("a".equals(f.state.stop()), "stop names the holder");
+        PairingState.View v = f.view();
+        check(!v.windowOpen && v.closed == PairingState.Closed.STOPPED && v.slot == PairingState.Slot.FREE
+                && v.code == null, "stop erases pending state and closes the window");
+        check(f.state.stop() == null, "stopping again changes nothing");
     }
 
     private static void bothRecordsSaved() throws Exception {
         Fixture f = new Fixture().opened();
-        PairingState.Challenge c = f.accept("a");
-        f.state.reveal("a", "333333");
-        check(!f.state.save("a", c.requestId, "Office computer", KEY), "no save before the owner allows");
-        f.state.approve(c.requestId);
-        check(!f.state.save("b", c.requestId, "Office computer", KEY), "no save from another connection");
-        byte[] other = c.requestId.clone();
-        other[0] ^= 1;
-        check(!f.state.save("a", other, "Office computer", KEY), "no save for another request");
+        PairingState.Attempt a = f.confirmed("a");
+        step(f.state.companionSaved("b", tagFor("companion-saved")), PairingState.Step.UNKNOWN,
+                "companion-saved from another connection");
         check(f.saves.isEmpty(), "nothing saved yet");
-        check(f.state.save("a", c.requestId, "Office computer", KEY), "both records saved");
+        step(f.state.companionSaved("a", tagFor("companion-saved")), PairingState.Step.OK, "companion-saved");
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.PAIRED && v.slot == PairingState.Slot.FREE
-                && "Office computer".equals(v.computerLabel) && "66687aadf862bd77".equals(v.computerId),
-                "the computer is saved, the slot freed and the window closed");
-        check(f.saves.equals(Collections.singletonList("save Office computer 66687aadf862bd77")), "saved once");
-        check(!f.state.save("a", c.requestId, "Office computer", KEY), "never saved twice");
-        check(!f.state.openWindow(), "no new window while a computer is saved; Forget comes first");
-        expect(f.state.commit("c", true), PairingState.Commit.WINDOW_CLOSED);
+                && LABEL.equals(v.computerLabel) && KEY_ID.equals(v.computerId),
+                "the frozen label and revealed key are saved, the slot freed and the window closed");
+        check(f.saves.equals(Collections.singletonList("save " + LABEL + " " + KEY_ID)), "saved once");
+        check(f.tagsChecked.equals(Arrays.asList("companion-confirm", "companion-saved")), "both tags checked");
+        step(f.state.companionSaved("a", tagFor("companion-saved")), PairingState.Step.ENDED, "never saved twice");
+        check(!f.state.approve(a.requestId()), "the request is gone");
+        check(f.state.openWindow() == PairingState.Open.COMPUTER_SAVED, "Forget comes before a new window");
+        expect(f.state.commit("c", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
     }
 
     private static void failedSave() throws Exception {
         Fixture f = new Fixture().opened();
-        PairingState.Challenge c = f.accept("a");
-        f.state.reveal("a", "444444");
-        f.state.approve(c.requestId);
+        f.confirmed("a");
         f.failSave = true;
         try {
-            f.state.save("a", c.requestId, "Office computer", KEY);
+            f.state.companionSaved("a", tagFor("companion-saved"));
             throw new AssertionError("a failed save is thrown");
         } catch (IOException expected) {
         }
         PairingState.View v = f.view();
         check(v.computerLabel == null && v.slot == PairingState.Slot.FREE && v.windowOpen && v.unitsCharged == 1,
                 "a failed save keeps no computer and ends the attempt");
-        PairingState.Challenge d = f.accept("a");
-        f.state.reveal("a", "444444");
-        f.state.approve(d.requestId);
         f.failSave = false;
-        try {
-            f.state.save("a", d.requestId, "", KEY);
-            throw new AssertionError("an empty label is refused");
-        } catch (IllegalArgumentException expected) {
-        }
-        check(f.saves.isEmpty() && f.view().slot == PairingState.Slot.FREE, "a refused record ends the attempt");
+        f.confirmed("b");
+        step(f.state.companionSaved("b", tagFor("companion-confirm")), PairingState.Step.ENDED,
+                "a companion-saved with the wrong tag");
+        check(f.saves.isEmpty() && f.view().computerLabel == null, "nothing saved");
     }
 
-    private static void windowDeadline() {
+    private static void windowDeadline() throws Exception {
         Fixture f = new Fixture().opened();
-        PairingState.Challenge c = f.accept("a");
-        f.state.reveal("a", "555555");
-        f.state.approve(c.requestId);
-        f.now += WINDOW - 1;
-        check(f.view().windowOpen && f.view().slot == PairingState.Slot.APPROVED,
-                "a shown code outlives the reveal deadline");
-        f.now += 1;
-        PairingState.View v = f.view();
-        check(!v.windowOpen && v.closed == PairingState.Closed.EXPIRED && v.slot == PairingState.Slot.FREE
-                && v.unitsCharged == 1, "the window deadline ends the attempt and closes the window");
+        f.accept("a");
+        f.now += WINDOW;
+        check(!f.view().windowOpen && f.view().closed == PairingState.Closed.EXPIRED
+                && f.view().slot == PairingState.Slot.FREE, "the window deadline frees a slot awaiting Reveal");
         check(f.state.tick().equals(Collections.singletonList("a")), "and names the connection");
-        expect(f.state.commit("a", true), PairingState.Commit.WINDOW_CLOSED);
+
+        f.opened();
+        PairingState.Attempt b = f.shown("b");
+        f.now += WINDOW - 1;
+        f.slot(PairingState.Slot.SHOWING_CODE, "a shown code outlives the reveal deadline");
+        f.now += 1;
+        check(!f.state.approve(b.requestId()) && f.view().closed == PairingState.Closed.EXPIRED,
+                "but not the window: Allow after it ends is refused");
+
+        f.opened();
+        f.confirmed("c");
+        f.now += WINDOW;
+        step(f.state.companionSaved("c", tagFor("companion-saved")), PairingState.Step.ENDED,
+                "companion-saved after the window ends");
+        PairingState.View v = f.view();
+        check(v.computerLabel == null && f.saves.isEmpty() && v.unitsCharged == 1,
+                "nothing is saved after the window ends");
+        expect(f.state.commit("d", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
     }
 
     private static void windowsDoNotReset() {
         Fixture f = new Fixture().opened();
         f.accept("a");
         f.state.end("a");
-        check(!f.state.openWindow() && f.view().unitsCharged == 1, "opening again mid-window resets nothing");
+        check(f.state.openWindow() == PairingState.Open.ALREADY_OPEN && f.view().unitsCharged == 1,
+                "opening again mid-window resets nothing");
         f.now += WINDOW;
-        check(f.state.openWindow() && f.view().unitsCharged == 0 && f.view().windowOpen,
-                "after it expires a fresh window starts with no units");
+        check(f.state.openWindow() == PairingState.Open.OPENED && f.view().unitsCharged == 0
+                && f.view().windowOpen, "after it expires a fresh window starts with no units");
     }
 
     private static void forgetChecksTheComputer() throws Exception {
-        Fixture f = new Fixture(new PairingState.Computer("Office computer", KEY));
-        check(!f.state.forget("630dcd2966c43366") && !f.state.forget(null) && f.saves.isEmpty(),
+        Fixture f = new Fixture(new PairingState.Computer(LABEL, KEY));
+        check(!f.state.forget("66687aadf862bd77") && !f.state.forget(null) && f.saves.isEmpty(),
                 "Forget for another computer changes nothing");
         f.failClear = true;
         try {
-            f.state.forget("66687aadf862bd77");
+            f.state.forget(KEY_ID);
             throw new AssertionError("a failed clear is thrown");
         } catch (IOException expected) {
         }
-        check("Office computer".equals(f.view().computerLabel), "a failed clear keeps the computer");
+        check(LABEL.equals(f.view().computerLabel), "a failed clear keeps the computer");
         f.failClear = false;
-        check(f.state.forget("66687aadf862bd77") && f.view().computerLabel == null
+        check(f.state.forget(KEY_ID) && f.view().computerLabel == null
                 && f.saves.equals(Collections.singletonList("clear")), "Forget clears the record, then memory");
-        check(!f.state.forget("66687aadf862bd77"), "nothing left to forget");
-        check(f.state.openWindow(), "after Forget a window can open");
+        check(!f.state.forget(KEY_ID), "nothing left to forget");
+        check(f.state.openWindow() == PairingState.Open.OPENED, "after Forget a window can open");
     }
 
     /** Values from phone-service {@code gpu_link_proto.pc_id}. */
     private static void computerIdMatchesThePhoneService() {
-        byte[] counting = new byte[32];
         byte[] ones = new byte[32];
-        for (int i = 0; i < 32; i++) {
-            counting[i] = (byte) i;
-            ones[i] = (byte) 0xff;
-        }
+        Arrays.fill(ones, (byte) 0xff);
         check("66687aadf862bd77".equals(new PairingState.Computer("a", new byte[32]).id()), "zero key");
-        check("630dcd2966c43366".equals(new PairingState.Computer("a", counting).id()), "counting key");
+        check(KEY_ID.equals(new PairingState.Computer("a", KEY).id()), "counting key");
         check("af9613760f72635f".equals(new PairingState.Computer("a", ones).id()), "0xff key");
-        PairingState.Computer kept = new PairingState.Computer("a", counting);
-        counting[0] = 9;
+        byte[] mine = counting();
+        PairingState.Computer kept = new PairingState.Computer("a", mine);
+        mine[0] = 9;
         kept.key()[1] = 9;
-        check("630dcd2966c43366".equals(kept.id()), "the key is copied in and out");
+        check(KEY_ID.equals(kept.id()), "the key is copied in and out");
         try {
             new PairingState.Computer("a", new byte[31]);
             throw new AssertionError("a short key is refused");
@@ -356,21 +468,36 @@ final class PairingStateTest {
     }
 
     private static void restartStartsClosed() {
-        Fixture f = new Fixture(new PairingState.Computer("Office computer", KEY));
+        Fixture f = new Fixture(new PairingState.Computer(LABEL, KEY));
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.NEVER_OPENED && v.slot == PairingState.Slot.FREE
-                && v.unitsCharged == 0 && "66687aadf862bd77".equals(v.computerId),
-                "only the saved computer survives a restart");
+                && v.unitsCharged == 0 && KEY_ID.equals(v.computerId), "only the saved computer survives a restart");
         try {
-            new PairingState(null, 0, () -> 0L, byte[]::new, null);
+            new PairingState(null, 0, () -> 0L, byte[]::new, null, null);
             throw new AssertionError("the window needs a length");
         } catch (IllegalArgumentException expected) {
         }
     }
 
+    private static byte[] counting() {
+        byte[] out = new byte[32];
+        for (int i = 0; i < out.length; i++) out[i] = (byte) i;
+        return out;
+    }
+
+    private static byte[] tagFor(String step) {
+        byte[] tag = new byte[32];
+        Arrays.fill(tag, (byte) step.length());
+        return tag;
+    }
+
     private static void expect(PairingState.CommitResult result, PairingState.Commit outcome) {
         check(result.outcome == outcome, "expected " + outcome + ", got " + result.outcome);
-        check(result.challenge == null, "a refused Commit gets no challenge");
+        check(result.attempt == null, "a refused Commit gets no challenge");
+    }
+
+    private static void step(PairingState.Step got, PairingState.Step expected, String message) {
+        check(got == expected, message + ": expected " + expected + ", got " + got);
     }
 
     private static void check(boolean ok, String message) {
