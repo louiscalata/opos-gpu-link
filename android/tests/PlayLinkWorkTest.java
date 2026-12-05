@@ -3,19 +3,23 @@ package os.opos.launcher;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.io.IOException;
 
 final class PlayLinkWorkTest {
     static void check(boolean value) { if (!value) throw new AssertionError(); }
 
     public static void main(String[] args) throws Exception {
+        failedPauseRetries();
+        scopedLeases();
         int[] ids = {0};
         AnswerStore store = new AnswerStore(record -> {}, System::currentTimeMillis,
                 () -> String.format("%012x", ++ids[0]));
         LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ++ids[0]));
         Map<String, String> owners = new HashMap<>();
+        String[] gpuModel = {"0".repeat(64)};
         PlayLinkWork.Source source = new PlayLinkWork.Source() {
             public boolean known(String id) { return id.equals("a") || id.equals("b"); }
-            public String model(String id, String pane) { return pane.equals("gpu") ? "0".repeat(64) : "extra"; }
+            public String model(String id, String pane) { return pane.equals("gpu") ? gpuModel[0] : "extra"; }
             public AnswerStore.Answer current(String id, String pane, AnswerStore answers) {
                 AnswerStore.Answer answer = answers.current(pane);
                 return answer != null && id.equals(owners.get(answer.id)) ? answer : null;
@@ -23,25 +27,35 @@ final class PlayLinkWorkTest {
         };
         PlayLinkWork work = new PlayLinkWork(new AnswerHost(() -> store, lanes), source, lanes,
                 () -> System.nanoTime() / 1e9);
-        check(work.work("missing", "gpu", 0).status == 401);
+        PlayLinkWork.Result unknown = work.work("missing", "gpu", 0);
+        check(unknown.status == 401 && unknown.body.length == 0 && unknown.error == null);
         check(work.work("a", "g4", 0).status == 400);
         check(work.work("a", "gpu", 0).status == 204);
         AnswerStore.Answer lead = store.ask("gpu", "question", "model", null);
         owners.put(lead.id, "a");
         PlayLinkWork.Result first = work.work("a", "gpu", 0);
-        check(first.status == 200 && lanes.lease("gpu") != null);
+        check(first.status == 200 && lanes.lease("a", "gpu") != null);
         check(work.work("b", "gpu", 0).status == 204);
         PlayLinkWork.Result second = work.work("a", "gpu", 0);
-        check(second.status == 200 && java.util.Arrays.equals(first.body, second.body));
+        check(second.status == 200 && !java.util.Arrays.equals(first.body, second.body));
         first.sent.run();
         first.failed.run();
         check(store.get(lead.id).state.equals("loading"));
-        second.failed.run();
         second.sent.run();
-        check(store.get(lead.id).state.equals("paused") && lanes.lease("gpu") == null);
+        second.failed.run();
+        check(store.get(lead.id).state.equals("loading") && lanes.lease("a", "gpu") != null);
+        PlayLinkWork.Result third = work.work("a", "gpu", 0);
+        third.failed.run();
+        check(store.get(lead.id).state.equals("paused") && lanes.lease("a", "gpu") == null);
+        check(work.work("a", "gpu", 0).status == 200);
+        owners.remove(lead.id);
+        gpuModel[0] = "1".repeat(64);
+        check(work.work("a", "gpu", 0).status == 204);
+        check(store.get(lead.id).state.equals("paused") && lanes.lease("a", "gpu") == null);
         AnswerStore.Answer extra = store.ask("g1", "extra question", "model", null);
         owners.put(extra.id, "a");
-        check(work.work("a", "g1", 0).status == 200);
+        PlayLinkWork.Result extraOffer = work.work("a", "g1", 0);
+        check(extraOffer.status == 200);
         AtomicReference<PlayLinkWork.Result> offered = new AtomicReference<>();
         Thread offerWaiter = new Thread(() -> offered.set(work.work("a", "g3", 1)));
         offerWaiter.start();
@@ -53,14 +67,67 @@ final class PlayLinkWorkTest {
         check(offered.get() != null && offered.get().status == 200);
         AtomicReference<PlayLinkWork.Result> waited = new AtomicReference<>();
         Thread waiter = new Thread(() -> waited.set(work.work("a", "g2", 20)));
+        AtomicReference<PlayLinkWork.Result> otherWaited = new AtomicReference<>();
+        Thread otherWaiter = new Thread(() -> otherWaited.set(work.work("b", "g2", 1)));
         waiter.start();
+        otherWaiter.start();
         Thread.sleep(20);
-        work.invalidate();
+        work.invalidate("a");
+        AnswerStore.Answer other = store.ask("g2", "other question", "model", null);
+        owners.put(other.id, "b");
+        work.changed();
         waiter.join(1000);
+        otherWaiter.join(2000);
         check(waited.get() != null && waited.get().status == 204);
+        check(otherWaited.get() != null && otherWaited.get().status == 200);
         lanes.stop();
-        check(work.work("a", "g2", 0).status == 400);
+        check(work.work("a", "g2", 0).status == 400
+                && work.work("a", "g2", 0).error.equals("state"));
         lanes.resume(true);
+        extraOffer.failed.run();
+        check(store.get(extra.id).state.equals("loading"));
         System.out.println("PlayLinkWorkTest: OK");
+    }
+
+    private static void scopedLeases() throws Exception {
+        int[] next = {0};
+        LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ++next[0]));
+        LinkLanes.Lease a = lanes.offer("a", "gpu", "answer-a");
+        LinkLanes.Lease b = lanes.offer("b", "gpu", "answer-b");
+        check(!a.id.equals(b.id));
+        check(lanes.drop("a", "gpu", a.id));
+        check(lanes.lease("b", "gpu") == b);
+    }
+
+    private static void failedPauseRetries() throws Exception {
+        int[] next = {0};
+        boolean[] fail = {false};
+        AnswerStore store = new AnswerStore(record -> {
+            if (fail[0]) throw new IOException("write failed");
+        }, System::currentTimeMillis, () -> String.format("%012x", ++next[0]));
+        LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ++next[0]));
+        PlayLinkWork.Source source = new PlayLinkWork.Source() {
+            public boolean known(String id) { return id.equals("a"); }
+            public String model(String id, String pane) { return "0".repeat(64); }
+            public AnswerStore.Answer current(String id, String pane, AnswerStore answers) {
+                return answers.current(pane);
+            }
+        };
+        PlayLinkWork work = new PlayLinkWork(new AnswerHost(() -> store, lanes), source, lanes,
+                () -> System.nanoTime() / 1e9);
+        AnswerStore.Answer answer = store.ask("gpu", "question", "model", null);
+        PlayLinkWork.Result offered = work.work("a", "gpu", 0);
+        String oldLease = lanes.lease("a", "gpu").id;
+        fail[0] = true;
+        offered.failed.run();
+        check(lanes.lease("a", "gpu") != null && store.get(answer.id).state.equals("loading"));
+        fail[0] = false;
+        PlayLinkWork.Result retried = work.work("a", "gpu", 0);
+        check(retried.status == 200);
+        check(store.get(answer.id).state.equals("loading"));
+        check(!lanes.lease("a", "gpu").id.equals(oldLease));
+        store.cancel(answer.id);
+        retried.failed.run();
+        check(lanes.lease("a", "gpu") == null);
     }
 }

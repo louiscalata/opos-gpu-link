@@ -40,13 +40,12 @@ final class PlayLinkWork {
     private final DoubleSupplier clock;
     private final Map<String, Long> polls = new HashMap<>();
     private final Map<String, Delivery> deliveries = new HashMap<>();
-    private final Map<String, String> owners = new HashMap<>();
 
     private static final class Delivery {
         final LinkLanes.Lease lease;
         final String model;
         boolean completed;
-        double sentAt;
+        boolean failed;
 
         Delivery(LinkLanes.Lease lease, String model) {
             this.lease = lease;
@@ -68,10 +67,17 @@ final class PlayLinkWork {
         notifyAll();
     }
 
+    synchronized void invalidate(String computerId) {
+        for (String key : polls.keySet()) {
+            if (key.startsWith(computerId + ":")) polls.put(key, polls.get(key) + 1);
+        }
+        notifyAll();
+    }
+
     Result work(String computerId, String pane, int wait) {
         if (computerId == null || computerId.isEmpty() || !LinkLanes.PANES.contains(pane)
                 || wait < 0 || wait > 20) return error(400, "request"); // gpu_link_proto.py _WORK, _LANE_WORK
-        if (!source.known(computerId)) return error(401, "request");
+        if (!source.known(computerId)) return new Result(401, null, new byte[0], null, null);
         String key = computerId + ":" + pane;
         long generation;
         synchronized (this) {
@@ -81,19 +87,25 @@ final class PlayLinkWork {
         }
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(wait);
         double logicalDeadline = clock.getAsDouble() + wait;
+        boolean waited = false;
         while (true) {
             synchronized (this) {
                 if (polls.get(key) != generation) return empty();
             }
             Result result;
             try {
-                result = lanes.run(pane, () -> offer(computerId, pane, key));
+                result = lanes.run(pane, () -> offer(computerId, pane, key, generation));
             } catch (LinkLanes.Stopped stopped) {
-                return error(400, "request");
-            } catch (IOException | AnswerStore.AnswerException failure) {
+                return waited ? empty() : error(400, "state");
+            } catch (IOException failure) {
                 return error(500, "state");
+            } catch (AnswerStore.AnswerException failure) {
+                return error("StateError".equals(failure.kind) ? 404 : 400,
+                        "StateError".equals(failure.kind) ? "lease" : "request");
             } catch (LinkProto.ProtoError invalid) {
                 return error(invalid.code.equals("too_long") ? 413 : 400, invalid.code);
+            } catch (RuntimeException failure) {
+                return error(400, "request");
             }
             if (result != null) return result;
             long remaining = Math.min(deadline - System.nanoTime(),
@@ -101,6 +113,7 @@ final class PlayLinkWork {
             if (remaining <= 0) return empty();
             synchronized (this) {
                 if (polls.get(key) != generation) return empty();
+                waited = true;
                 try {
                     // gpu_link.py _work checks every 0.1 seconds as well as on notification.
                     TimeUnit.NANOSECONDS.timedWait(this, Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(100)));
@@ -112,21 +125,28 @@ final class PlayLinkWork {
         }
     }
 
-    private synchronized Result offer(String computerId, String pane, String key) throws IOException {
+    private synchronized Result offer(String computerId, String pane, String key, long generation) throws IOException {
+        if (polls.get(key) != generation || !source.known(computerId)) return null;
         host.beginUse();
         try {
+            if (polls.get(key) != generation || !source.known(computerId)) return null;
             String model = source.model(computerId, pane);
             if (model == null) return null;
             AnswerStore store = host.store();
-            LinkLanes.Lease old = lanes.lease(pane);
-            if (old != null && !key.equals(owners.get(pane))) return null;
+            LinkLanes.Lease old = lanes.lease(computerId, pane);
             AnswerStore.Answer answer = old == null ? null : store.get(old.answerId);
             if (old != null && (answer == null || !Objects.equals(answer.pane, pane)
                     || !answer.state.equals("loading") && !answer.state.equals("answering")
-                    || !Objects.equals(deliveries.get(key) == null ? null : deliveries.get(key).model, model))) {
-                lanes.drop(pane, old.id);
+                    || !Objects.equals(deliveries.get(key) == null ? null : deliveries.get(key).model, model)
+                    || deliveries.get(key) == null || deliveries.get(key).failed)) {
+                if (answer != null) {
+                    try { store.pause(old.answerId); }
+                    catch (AnswerStore.AnswerException failure) {
+                        if (!"StateError".equals(failure.kind)) throw failure;
+                    }
+                }
+                lanes.drop(computerId, pane, old.id);
                 deliveries.remove(key);
-                owners.remove(pane);
                 old = null;
             }
             if (old == null) {
@@ -137,7 +157,8 @@ final class PlayLinkWork {
                 }
                 if (!answer.state.equals("waiting") && !answer.state.equals("paused")) return error(400, "request");
             }
-            LinkLanes.Lease lease = old == null ? lanes.offer(pane, answer.id) : old;
+            if (old != null) lanes.drop(computerId, pane, old.id);
+            LinkLanes.Lease lease = lanes.offer(computerId, pane, answer.id);
             byte[] body;
             try {
                 byte[] leaseBytes = LinkProto.unhex(lease.id, LinkProto.LEASE_BYTES);
@@ -147,42 +168,52 @@ final class PlayLinkWork {
                 if (old == null) {
                     AnswerStore.Answer started = store.begin(answer.id, pane.equals("gpu") ? null : model);
                     if (started.state.equals("failed")) {
-                        lanes.drop(pane, lease.id);
+                        lanes.drop(computerId, pane, lease.id);
                         changed();
                         return null;
                     }
                 }
             } catch (IOException | RuntimeException failure) {
-                if (old == null) lanes.drop(pane, lease.id);
+                lanes.drop(computerId, pane, lease.id);
                 throw failure;
             }
             Delivery delivery = new Delivery(lease, model);
             deliveries.put(key, delivery);
-            owners.put(pane, key);
-            return new Result(200, null, body, () -> delivered(key, pane, delivery, true),
-                    () -> delivered(key, pane, delivery, false));
+            return new Result(200, null, body, () -> delivered(computerId, key, pane, delivery, true),
+                    () -> delivered(computerId, key, pane, delivery, false));
         } finally {
             host.endUse();
         }
     }
 
-    private synchronized void delivered(String key, String pane, Delivery delivery, boolean success) {
-        if (delivery.completed || deliveries.get(key) != delivery || lanes.lease(pane) != delivery.lease) return;
-        delivery.completed = true;
-        if (!success) {
-            try {
-                host.beginUse();
-                try { host.store().pause(delivery.lease.answerId); }
-                finally { host.endUse(); }
-                lanes.drop(pane, delivery.lease.id);
-            } catch (IOException | AnswerStore.AnswerException ignored) {
-                // gpu_link.py _work_reply leaves failed durable pauses for later reconciliation.
-            }
-            deliveries.remove(key);
-            owners.remove(pane);
-            notifyAll();
-        } else {
-            delivery.sentAt = clock.getAsDouble();
+    private void delivered(String computerId, String key, String pane, Delivery delivery, boolean success) {
+        try {
+            lanes.run(pane, () -> {
+                synchronized (PlayLinkWork.this) {
+                    host.beginUse();
+                    try {
+                        if (delivery.completed || deliveries.get(key) != delivery
+                                || lanes.lease(computerId, pane) != delivery.lease) return null;
+                        delivery.completed = true;
+                        if (!success) {
+                            try {
+                                host.store().pause(delivery.lease.answerId);
+                            } catch (AnswerStore.AnswerException failure) {
+                                if (!"StateError".equals(failure.kind)) throw failure;
+                            } catch (IOException failure) {
+                                delivery.failed = true;
+                                return null;
+                            }
+                            lanes.drop(computerId, pane, delivery.lease.id);
+                            deliveries.remove(key);
+                            notifyAll();
+                        }
+                    } finally { host.endUse(); }
+                }
+                return null;
+            });
+        } catch (IOException | AnswerStore.AnswerException ignored) {
+            // gpu_link.py _work_reply keeps failed pauses for the next offer.
         }
     }
 
