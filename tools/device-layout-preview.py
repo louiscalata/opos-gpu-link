@@ -267,7 +267,7 @@ def cool_heat_label(*, compact: bool) -> str:
     return label.replace("%1$s", word)
 
 
-def heat_row(scene: "Scene", y: float, *, margin: float, scale: float,
+def heat_row(scene: Scene, y: float, *, margin: float, scale: float,
              compact: bool = False) -> float:
     """Draw the cool phone reading on its own row, aligned like Android's heat view."""
     size = (14 if compact else 16) * scale
