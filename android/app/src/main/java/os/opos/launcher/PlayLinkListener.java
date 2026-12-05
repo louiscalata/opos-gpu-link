@@ -61,6 +61,7 @@ final class PlayLinkListener {
     private boolean stopped;
     private SocketPort pendingSocket;
     private long revealDeadline = Long.MAX_VALUE;
+    private boolean npSent;
 
     PlayLinkListener(Clock clock, AcceptPort acceptPort, TlsPort tls, Requests requests,
                      PeerAdmission.Interface owner, PeerAdmission.Prefix local,
@@ -120,7 +121,8 @@ final class PlayLinkListener {
             close(socket);
             return null;
         }
-        if (connection.handedOff) { close(socket); return null; }
+        if (connection.handedOff && socket != pendingSocket) { close(socket); return null; }
+        if (connection.handedOff) connection.handedOff = false;
         if (bytes.length > MAX_LINE + MAX_HEADERS + MAX_BODY - connection.buffer.length) {
             close(socket);
             return null;
@@ -153,16 +155,38 @@ final class PlayLinkListener {
     }
 
     synchronized void npIssued(SocketPort socket) {
-        if (socket == pendingSocket) revealDeadline = clock.now() + REVEAL_MS;
+        if (socket == pendingSocket && !npSent) {
+            if (clock.now() >= revealDeadline) { close(socket); return; }
+            npSent = true;
+            revealDeadline = Math.min(revealDeadline, clock.now() + REVEAL_MS);
+        }
     }
 
-    synchronized void revealReceived(SocketPort socket) {
-        if (socket == pendingSocket) revealDeadline = Long.MAX_VALUE;
+    synchronized boolean revealReceived(SocketPort socket) {
+        if (socket != pendingSocket || !npSent) return false;
+        if (clock.now() >= revealDeadline) { close(socket); return false; }
+        revealDeadline = Long.MAX_VALUE;
+        Connection connection = active.get(socket);
+        if (connection != null) connection.headerDeadline = clock.now() + HEADER_MS;
+        return true;
     }
 
     synchronized boolean handedOff(SocketPort socket) {
         Connection connection = active.get(socket);
         return connection != null && connection.handedOff;
+    }
+
+    synchronized boolean retainedEnrolment(SocketPort socket) {
+        return socket == pendingSocket && active.containsKey(socket);
+    }
+
+    synchronized long readRemaining(SocketPort socket) {
+        Connection connection = active.get(socket);
+        if (connection == null) return 0;
+        long deadline = Math.min(connection.requestDeadline,
+                connection.headersDone ? Long.MAX_VALUE : connection.headerDeadline);
+        if (socket == pendingSocket) deadline = Math.min(deadline, revealDeadline);
+        return deadline == Long.MAX_VALUE ? REQUEST_MS : Math.max(0, deadline - clock.now());
     }
 
     private int handshakes() {
@@ -248,9 +272,17 @@ final class PlayLinkListener {
             }
         }
         boolean enrol = parts[0].equals("POST") && parts[1].equals("/v1/enrol");
-        if (enrol) pendingSocket = connection.socket;
+        if (enrol) {
+            pendingSocket = connection.socket;
+            // Fail closed if the handler never issues Np; issuance cannot extend this bound.
+            revealDeadline = clock.now() + REVEAL_MS;
+            npSent = false;
+        }
         connection.handedOff = true;
-        if (enrol) connection.requestDeadline = Long.MAX_VALUE;
+        connection.requestDeadline = Long.MAX_VALUE;
+        connection.buffer = new byte[0];
+        connection.headersDone = !enrol;
+        connection.headerDeadline = enrol ? clock.now() + HEADER_MS : Long.MAX_VALUE;
         byte[] body = Arrays.copyOfRange(buffer, pos, pos + size);
         return new Request(parts[0], parts[1], headers, body, enrol);
     }
@@ -286,6 +318,7 @@ final class PlayLinkListener {
             if (socket == pendingSocket) {
                 pendingSocket = null;
                 revealDeadline = Long.MAX_VALUE;
+                npSent = false;
             }
             pending.release(socket);
             socket.close();

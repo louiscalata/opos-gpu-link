@@ -23,6 +23,10 @@ final class PlayLinkSocketRunner implements AutoCloseable {
             new ThreadPoolExecutor.AbortPolicy());
     private final java.util.concurrent.ScheduledExecutorService timers =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+    private final ThreadPoolExecutor handshakes = new ThreadPoolExecutor(
+            PlayLinkListener.MAX_HANDSHAKES, PlayLinkListener.MAX_HANDSHAKES,
+            0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(PlayLinkListener.MAX_CONNECTIONS),
+            new ThreadPoolExecutor.AbortPolicy());
     private volatile boolean closed;
 
     PlayLinkSocketRunner(SSLServerSocket server, Interfaces interfaces, PlayLinkListener listener) {
@@ -31,7 +35,12 @@ final class PlayLinkSocketRunner implements AutoCloseable {
         this.listener = listener;
         // .design.md: interface poll every two seconds.
         timers.scheduleAtFixedRate(() -> {
-            if (!closed) listener.poll(interfaces.current());
+            if (closed) return;
+            try { listener.poll(interfaces.current()); }
+            catch (RuntimeException failure) {
+                try { listener.poll(null); }
+                catch (RuntimeException ignored) { listener.stop(); }
+            }
         }, 2, 2, TimeUnit.SECONDS);
     }
 
@@ -44,7 +53,8 @@ final class PlayLinkSocketRunner implements AutoCloseable {
                 throw exception;
             }
             var port = new Port(socket);
-            listener.accepted(port, interfaces.current());
+            try { listener.accepted(port, interfaces.current()); }
+            catch (RuntimeException failure) { port.close(); continue; }
             if (port.closed) continue;
             port.deadline = timers.schedule(() -> {
                 if (port.handshake.getCount() != 0) listener.disconnected(port);
@@ -63,8 +73,10 @@ final class PlayLinkSocketRunner implements AutoCloseable {
             if (!port.handshake.await(PlayLinkListener.HANDSHAKE_MS, TimeUnit.MILLISECONDS)) return;
             if (!port.handshakeOk || port.closed) return;
             while (!closed && !port.closed) {
-                if (listener.handedOff(port)) return;
-                port.socket.setSoTimeout((int) PlayLinkListener.REQUEST_MS);
+                if (listener.handedOff(port) && !listener.retainedEnrolment(port)) return;
+                long remaining = listener.readRemaining(port);
+                if (remaining == 0) { listener.disconnected(port); return; }
+                port.socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, remaining));
                 int count;
                 try { count = port.socket.getInputStream().read(bytes); }
                 catch (java.net.SocketTimeoutException timeout) {
@@ -72,26 +84,21 @@ final class PlayLinkSocketRunner implements AutoCloseable {
                 }
                 if (count < 0) break;
                 listener.read(port, java.util.Arrays.copyOf(bytes, count));
-                if (listener.handedOff(port)) return;
+                if (listener.handedOff(port) && !listener.retainedEnrolment(port)) return;
             }
         } catch (IOException | InterruptedException ignored) {
             // Closing a socket interrupts a blocked handshake or read.
         } finally {
-            if (!listener.handedOff(port)) listener.disconnected(port);
+            if (!listener.handedOff(port) || listener.retainedEnrolment(port)) listener.disconnected(port);
         }
     }
 
     // gpu_link_server.py MAX_CONNECTIONS bounds admitted sockets; the handshake pool has
     // MAX_HANDSHAKES workers and a queue no larger than the connection cap.
-    private static final ThreadPoolExecutor HANDSHAKES = new ThreadPoolExecutor(
-            PlayLinkListener.MAX_HANDSHAKES, PlayLinkListener.MAX_HANDSHAKES,
-            0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(PlayLinkListener.MAX_CONNECTIONS),
-            new ThreadPoolExecutor.AbortPolicy());
-
-    static PlayLinkListener.TlsPort tlsFactory() {
+    PlayLinkListener.TlsPort tlsFactory() {
         return (socket, protocols, callback) -> {
             Port port = (Port) socket;
-            HANDSHAKES.execute(() -> {
+            handshakes.execute(() -> {
                 boolean ok = false;
                 try {
                     port.socket.setEnabledProtocols(protocols);
@@ -116,6 +123,7 @@ final class PlayLinkSocketRunner implements AutoCloseable {
         listener.stop();
         timers.shutdownNow();
         workers.shutdownNow();
+        handshakes.shutdownNow();
     }
 
     static final class Port implements PlayLinkListener.SocketPort {

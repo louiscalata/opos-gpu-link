@@ -73,6 +73,17 @@ public final class PlayLinkListenerTest {
         Socket samePeer = new Socket("192.168.1.4");
         listener.accepted(samePeer, interfaces);
         check(!samePeer.closed && listener.activeCount() == PlayLinkListener.MAX_HANDSHAKES + 1);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        Socket[] peers = new Socket[PlayLinkListener.MAX_PER_PEER - 2];
+        for (int i = 0; i < peers.length; i++) {
+            peers[i] = new Socket("192.168.1.4");
+            listener.accepted(peers[i], interfaces);
+            handshakes.get(handshakes.size() - 1).complete(true);
+            check(!peers[i].closed);
+        }
+        Socket overPeerCap = new Socket("192.168.1.4");
+        listener.accepted(overPeerCap, interfaces);
+        check(overPeerCap.closed);
 
         var overlap = new PeerAdmission.Interface("bt0", PeerAdmission.Kind.OTHER, true,
                 List.of(new PeerAdmission.Prefix(InetAddress.getByName("192.168.1.9"), 24, 0)));
@@ -110,8 +121,11 @@ public final class PlayLinkListenerTest {
                 + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
         check(contender.closed && !enrol.closed);
         listener.npIssued(enrol);
-        now[0] += PlayLinkListener.REVEAL_MS;
-        listener.poll(interfaces);
+        long firstDeadline = now[0] + PlayLinkListener.REVEAL_MS;
+        now[0]++;
+        listener.npIssued(enrol);
+        now[0] = firstDeadline;
+        check(!listener.revealReceived(enrol));
         check(enrol.closed);
 
         Socket evicted = new Socket("192.168.1.4");
@@ -119,8 +133,29 @@ public final class PlayLinkListenerTest {
         handshakes.get(handshakes.size() - 1).complete(true);
         listener.read(evicted, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
                 + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        check(!evicted.closed);
         listener.ownerEvict();
         check(evicted.closed);
+
+        Socket noNp = new Socket("192.168.1.4");
+        listener.accepted(noNp, interfaces);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        listener.read(noNp, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        check(!noNp.closed);
+        listener.read(noNp, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        check(noNp.closed);
+
+        Socket noIssue = new Socket("192.168.1.4");
+        listener.accepted(noIssue, interfaces);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        listener.read(noIssue, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        check(!noIssue.closed);
+        now[0] += PlayLinkListener.REVEAL_MS;
+        listener.poll(interfaces);
+        check(noIssue.closed);
 
         Socket open = new Socket("192.168.1.4");
         listener.accepted(open, interfaces);
