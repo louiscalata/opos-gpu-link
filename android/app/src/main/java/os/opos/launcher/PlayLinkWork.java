@@ -69,7 +69,7 @@ final class PlayLinkWork {
 
     synchronized void invalidate(String computerId) {
         for (String key : polls.keySet()) {
-            if (key.startsWith(computerId + ":")) polls.put(key, polls.get(key) + 1);
+            if (key.substring(0, key.lastIndexOf(':')).equals(computerId)) polls.put(key, polls.get(key) + 1);
         }
         notifyAll();
     }
@@ -131,13 +131,12 @@ final class PlayLinkWork {
         try {
             if (polls.get(key) != generation || !source.known(computerId)) return null;
             String model = source.model(computerId, pane);
-            if (model == null) return null;
             AnswerStore store = host.store();
             LinkLanes.Lease old = lanes.lease(computerId, pane);
             AnswerStore.Answer answer = old == null ? null : store.get(old.answerId);
             if (old != null && (answer == null || !Objects.equals(answer.pane, pane)
                     || !answer.state.equals("loading") && !answer.state.equals("answering")
-                    || !Objects.equals(deliveries.get(key) == null ? null : deliveries.get(key).model, model)
+                    || model == null || !Objects.equals(deliveries.get(key) == null ? null : deliveries.get(key).model, model)
                     || deliveries.get(key) == null || deliveries.get(key).failed)) {
                 if (answer != null) {
                     try { store.pause(old.answerId); }
@@ -149,13 +148,15 @@ final class PlayLinkWork {
                 deliveries.remove(key);
                 old = null;
             }
+            if (model == null) return null;
             if (old == null) {
                 answer = source.current(computerId, pane, store);
                 if (answer == null) return null;
                 if (answer.state.equals("loading") || answer.state.equals("answering")) {
                     answer = store.pause(answer.id);
                 }
-                if (!answer.state.equals("waiting") && !answer.state.equals("paused")) return error(400, "request");
+                if (!answer.state.equals("waiting") && !answer.state.equals("paused")
+                        && !answer.state.equals("queued")) return error(400, "request");
             }
             if (old != null) lanes.drop(computerId, pane, old.id);
             LinkLanes.Lease lease = lanes.offer(computerId, pane, answer.id);
@@ -166,7 +167,7 @@ final class PlayLinkWork {
                         ? LinkProto.work_reply(leaseBytes, model, answer.question, answer.text)
                         : LinkProto.extra_work_reply(leaseBytes, model, answer.question, answer.text);
                 if (old == null) {
-                    AnswerStore.Answer started = store.begin(answer.id, pane.equals("gpu") ? null : model);
+                    AnswerStore.Answer started = store.beginSelected(answer.id, pane.equals("gpu") ? null : model);
                     if (started.state.equals("failed")) {
                         lanes.drop(computerId, pane, lease.id);
                         changed();

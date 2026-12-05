@@ -11,6 +11,7 @@ final class PlayLinkWorkTest {
     public static void main(String[] args) throws Exception {
         failedPauseRetries();
         scopedLeases();
+        independentOffers();
         int[] ids = {0};
         AnswerStore store = new AnswerStore(record -> {}, System::currentTimeMillis,
                 () -> String.format("%012x", ++ids[0]));
@@ -102,8 +103,10 @@ final class PlayLinkWorkTest {
     private static void failedPauseRetries() throws Exception {
         int[] next = {0};
         boolean[] fail = {false};
+        boolean[] savedPause = {false};
         AnswerStore store = new AnswerStore(record -> {
             if (fail[0]) throw new IOException("write failed");
+            if (record.answer.state.equals("paused")) savedPause[0] = true;
         }, System::currentTimeMillis, () -> String.format("%012x", ++next[0]));
         LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ++next[0]));
         PlayLinkWork.Source source = new PlayLinkWork.Source() {
@@ -121,13 +124,50 @@ final class PlayLinkWorkTest {
         fail[0] = true;
         offered.failed.run();
         check(lanes.lease("a", "gpu") != null && store.get(answer.id).state.equals("loading"));
+        check(work.work("a", "gpu", 0).status == 500);
+        check(lanes.lease("a", "gpu").id.equals(oldLease));
         fail[0] = false;
         PlayLinkWork.Result retried = work.work("a", "gpu", 0);
         check(retried.status == 200);
+        check(savedPause[0]);
         check(store.get(answer.id).state.equals("loading"));
         check(!lanes.lease("a", "gpu").id.equals(oldLease));
         store.cancel(answer.id);
         retried.failed.run();
         check(lanes.lease("a", "gpu") == null);
+    }
+
+    private static void independentOffers() throws Exception {
+        int[] next = {0};
+        Map<String, String> owners = new HashMap<>();
+        AnswerStore store = new AnswerStore(record -> {}, System::currentTimeMillis,
+                () -> String.format("%012x", ++next[0]));
+        LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ++next[0]));
+        boolean[] knownA = {true};
+        PlayLinkWork.Source source = new PlayLinkWork.Source() {
+            public boolean known(String id) { return id.equals("b") || id.equals("a") && knownA[0]; }
+            public String model(String id, String pane) { return "0".repeat(64); }
+            public AnswerStore.Answer current(String id, String pane, AnswerStore answers) {
+                AnswerStore.Answer selected = null;
+                for (AnswerStore.Answer answer : answers.snapshot().answers) {
+                    if (answer.pane.equals(pane) && id.equals(owners.get(answer.id))
+                            && !AnswerStore.FINAL.contains(answer.state)) selected = answer;
+                }
+                return selected;
+            }
+        };
+        PlayLinkWork work = new PlayLinkWork(new AnswerHost(() -> store, lanes), source, lanes,
+                () -> System.nanoTime() / 1e9);
+        AnswerStore.Answer a = store.ask("gpu", "a question", "model", null);
+        owners.put(a.id, "a");
+        AnswerStore.Answer b = store.ask("gpu", "b question", "model", null);
+        owners.put(b.id, "b");
+        check(work.work("a", "gpu", 0).status == 200);
+        check(work.work("b", "gpu", 0).status == 200);
+        check(store.get(a.id).state.equals("loading") && store.get(b.id).state.equals("loading"));
+        knownA[0] = false;
+        work.invalidate("a");
+        check(work.work("a", "gpu", 0).status == 401);
+        check(work.work("b", "gpu", 0).status == 200);
     }
 }

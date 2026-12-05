@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 
 /**
  * The computer lanes that run answers: the lead lane {@code gpu} and the extra lanes {@code g1} to
- * {@code g3}, each with at most one lease, as phone-service {@code gpu_link.LinkService} keeps them.
+ * {@code g3}, with leases keyed by computer.
  * Check again stops and resumes them. Nothing runs lane work yet: the work, text and status routes come
  * in later pieces, and every lane write they make must go through {@link #run} so {@link #stop} can wait
  * for it before the files are scanned. A lane that is still busy when the wait ends was never stopped:
@@ -87,7 +87,7 @@ final class LinkLanes implements AnswerHost.Lanes {
     }
 
     /**
-     * The lane's one lease, made for {@code answerId} if the lane has none. The id source must be
+     * The computer's lease on this lane, made for {@code answerId} if it has none. The id source must be
      * thread-safe: it is asked on every offer, outside the lock, even when no lease is made.
      */
     Lease offer(String pane, String answerId) throws Stopped {
