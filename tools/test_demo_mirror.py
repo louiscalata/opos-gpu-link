@@ -16,6 +16,10 @@ from tempfile import TemporaryDirectory
 LAUNCHER = Path(__file__).with_name("demo_mirror.sh")
 FIRST = "fixture:first"
 SECOND = "fixture:second"
+IDLE_STATUS = (
+    "Phone 1 (unknown model) is not running. Start the launcher to open its mirror.\n"
+    "Phone 2 (unknown model) is not running. Start the launcher to open its mirror.\n"
+)
 TWO = f"{FIRST} device model:Z_Model\n{SECOND} device model:A_Model\n"
 
 
@@ -74,17 +78,22 @@ class MirrorTests(unittest.TestCase):
         for name, protocol in (("adb", "1.0.41"), ("other adb", "1.0.40"), ("matching adb", "1.0.41")):
             self.fake(name, f"""
 import json, os, sys
-with open(os.path.join(os.environ["TRACE"], "adb-calls"), "a") as out:
+trace = "scrcpy-adb-calls" if os.getenv("SCRCPY_ADB") else "adb-calls"
+with open(os.path.join(os.environ["TRACE"], trace), "a") as out:
     out.write(json.dumps([{name!r}, *sys.argv[1:]]) + "\\n")
 with open(os.path.join(os.environ["TRACE"], "adb-env"), "w") as out:
     json.dump(list(os.environ), out)
 if sys.argv[1:] == ["version"]:
     print("Android Debug Bridge version {protocol}")
+elif os.getenv("SCRCPY_ADB") and (
+        sys.argv[1:] == ["start-server"] or sys.argv[1:3] == ["-s", os.environ["CAPTURE_SERIAL"]]
+        and sys.argv[3:] == ["shell", "capture"]):
+    pass
 else:
     sys.exit(4)
 """)
         self.fake_scrcpy("""
-import json, os, signal, sys, time
+import json, os, signal, subprocess, sys, time
 from pathlib import Path
 serial = sys.argv[1].partition("=")[2]
 call = dict(args=sys.argv[1:], adb=os.environ["ADB"], pid=os.getppid(), child=os.getpid(), env=list(os.environ))
@@ -92,6 +101,13 @@ path = Path(os.environ["TRACE"]) / ("call-" + str(os.getpid()))
 pending = path.with_name("." + path.name)
 pending.write_text(json.dumps(call))
 pending.rename(path)
+adb_env = {**os.environ, "SCRCPY_ADB": "1", "CAPTURE_SERIAL": serial}
+if os.environ["ADB"] != "unused":
+    subprocess.run([os.environ["ADB"], "start-server"], env=adb_env, check=True)
+    subprocess.run([os.environ["ADB"], "-s", serial, "shell", "capture"], env=adb_env, check=True)
+for arg in sys.argv[1:]:
+    if arg.startswith("--record="):
+        Path(arg.partition("=")[2]).write_text("recorded")
 if os.getenv("IGNORE_TERM"):
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 if os.getenv("FAIL_MIRROR") in ("1", serial):
@@ -105,7 +121,8 @@ if os.getenv("FAIL_MIRROR") in ("1", serial):
         print(f"ERROR:         (usb)  {serial:20}            device  {serial}", flush=True)
         print("ERROR: unexpected device " + serial, flush=True)
         print("ERROR: inventory complete", flush=True)
-    sys.exit(1)
+    time.sleep(float(os.getenv("FAIL_DELAY", "0")))
+    sys.exit(7)
 print("INFO: connected " + serial, flush=True)
 time.sleep(60)
 """)
@@ -123,7 +140,8 @@ else:
     sys.exit(2)
 """)
         sleep = self.root / "sleep"
-        sleep.write_text('#!/bin/sh\n[ "$1" != 3 ] || set -- 0.6\nexec /bin/sleep "$@"\n')
+        sleep.write_text('#!/bin/sh\n[ "$1" != 0.5 ] || [ -n "$REAL_POLL" ] || set -- 0.08\n'
+                         'exec /bin/sleep "$@"\n')
         sleep.chmod(0o755)
         self.addCleanup(self.stop_fixtures)
 
@@ -208,8 +226,8 @@ int main(int argc, char **argv) {
     def calls(self):
         return [json.loads(path.read_text()) for path in self.root.glob("call-*")]
 
-    def adb_calls(self):
-        trace = self.root / "adb-calls"
+    def adb_calls(self, name="adb-calls"):
+        trace = self.root / name
         return [json.loads(line) for line in trace.read_text().splitlines()] if trace.exists() else []
 
     @staticmethod
@@ -248,12 +266,11 @@ int main(int argc, char **argv) {
                              "--record", str(records))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(records.is_dir())
-        self.assertEqual(sorted(call["args"] for call in self.calls()), [
-            self.expected(FIRST, "Z Model", 0, 750)
-            + ["--window-borderless", f"--record={records}/phone-1.mkv"],
-            self.expected(SECOND, "A Model", 750, 750)
-            + ["--window-borderless", f"--record={records}/phone-2.mkv"],
-        ])
+        first, second = sorted(call["args"] for call in self.calls())
+        for args, serial, model, x, side in (
+                (first, FIRST, "Z Model", 0, "left"), (second, SECOND, "A Model", 750, "right")):
+            self.assertEqual(args[:-1], self.expected(serial, model, x, 750) + ["--window-borderless"])
+            self.assertRegex(args[-1], rf"^--record={records}/mirror-{side}-[0-9]{{8}}-[0-9]{{6}}\.mp4$")
 
     def test_default_uses_running_server_and_same_protocol_override_is_allowed(self):
         self.env["SERVER"] = str(self.root / "matching adb")
@@ -319,7 +336,8 @@ int main(int argc, char **argv) {
             expected = [arg.replace("=" + old, "=" + new) for arg in expected]
         self.assertEqual(command, [f"ADB={self.root}/adb",
                                    str(self.root / "scrcpy with spaces"),
-                                   *expected, f"--record={record}/phone-1.mkv"])
+                                   *expected, command[-1]])
+        self.assertRegex(command[-1], r"/mirror-left-[0-9]{8}-[0-9]{6}\.mp4$")
         self.assertEqual(self.calls(), [])
         self.assertFalse(self.state.exists())
         self.assertFalse(record.exists())
@@ -329,8 +347,8 @@ int main(int argc, char **argv) {
         self.env["DEVICES"] = f"{FIRST} device model:{FIRST}\n"
         result = self.launch()
         self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stderr.splitlines()[0], "Phone 1 could not open its mirror. Check scrcpy and the companion connection before retrying.")
-        self.assertIn("Check scrcpy and the companion connection", result.stderr)
+        self.assertIn("The <serial> mirror stopped during startup with exit status 7.", result.stderr)
+        self.assertIn("Check the USB cable and make sure the phone is unlocked.", result.stderr)
         self.assertEqual(self.calls()[0]["args"][8], "--window-title=<serial>")
         self.assertEqual((self.state / "phone-1.log").read_text(),
                          "INFO: 20 fps (+2 frames skipped)\n")
@@ -342,12 +360,13 @@ int main(int argc, char **argv) {
     def test_status_and_stop_ignore_reused_pid_even_with_same_executable(self):
         result = self.launch("--serial", FIRST)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.run_mirror("--status").stdout, "Phone 1 is running. Use --stop to close its mirror.\n")
+        self.assertEqual(self.run_mirror("--status").stdout.splitlines()[0],
+                             "Phone 1 (Z_Model) is running. Use --stop to close its mirror.")
         own_pid = self.calls()[0]["pid"]
         with subprocess.Popen([str(self.root / "scrcpy with spaces"), "--serial=fixture:other"],
                               env={**self.env, "ADB": "unused"}, stdout=subprocess.DEVNULL) as other:
             try:
-                _, started, path = (self.state / "phone-1.pid").read_text().splitlines()
+                _, started, path, *_ = (self.state / "phone-1.pid").read_text().splitlines()
                 actual = subprocess.check_output(["ps", "-p", str(other.pid), "-o", "lstart="],
                                                  text=True).strip()
                 old_start = started.replace(started.strip()[-4:], "1970")
@@ -357,7 +376,7 @@ int main(int argc, char **argv) {
                 self.assertEqual(stopped.returncode, 0, stopped.stderr)
                 self.assertEqual(stopped.stdout, "Phone 1 stopped. Start the launcher to open its mirror again.\n")
                 deadline = time.monotonic() + 3
-                while self.run_mirror("--status").stdout != "No mirrors are running. Start the launcher to open them.\n":
+                while self.run_mirror("--status").stdout != IDLE_STATUS:
                     self.assertLess(time.monotonic(), deadline)
                 self.assertIsNone(other.poll())
                 self.assertNotEqual(own_pid, other.pid)
@@ -386,7 +405,8 @@ int main(int argc, char **argv) {
             self.assertNotEqual(stopped.returncode, 0)
             self.assertIn("Phone 1 is still running. Close its mirror window", stopped.stderr)
             os.kill(pid, 0)
-            self.assertEqual(self.run_mirror("--status").stdout, "Phone 1 is running. Use --stop to close its mirror.\n")
+            self.assertEqual(self.run_mirror("--status").stdout.splitlines()[0],
+                             "Phone 1 (Z_Model) is running. Use --stop to close its mirror.")
         finally:
             try:
                 os.kill(pid, signal.SIGKILL)
@@ -400,22 +420,26 @@ int main(int argc, char **argv) {
         os.kill(first_pid, signal.SIGTERM)
         stopped = self.run_mirror("--stop")
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
-        self.assertEqual(self.run_mirror("--status").stdout, "No mirrors are running. Start the launcher to open them.\n")
+        self.assertEqual(self.run_mirror("--status").stdout, IDLE_STATUS)
 
-    def test_partial_startup_failure_stops_the_other_mirror(self):
-        self.env["FAIL_MIRROR"] = SECOND
+    def test_delayed_startup_failure_leaves_the_other_mirror_running(self):
+        self.env.update(FAIL_MIRROR=SECOND, FAIL_DELAY="4", REAL_POLL="1")
+        started = time.monotonic()
         result = self.launch()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("Phone 1 could not open its mirror", result.stderr)
-        for call in self.calls():
-            self.assert_process_stopped(call["pid"])
-        self.assertEqual(self.run_mirror("--status").stdout, "No mirrors are running. Start the launcher to open them.\n")
+        self.assertGreaterEqual(time.monotonic() - started, 10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("The A_Model mirror stopped during startup with exit status 7.", result.stderr)
+        self.assertIn("The Z_Model mirror is running and its window should be open.", result.stdout)
+        stopped, live = sorted(self.calls(), key=lambda call: call["args"][0], reverse=True)
+        self.assert_process_stopped(stopped["pid"])
+        self.assertTrue(self.process_running(live["pid"]))
+        self.assertFalse((self.state / "phone-1.pid").exists())
 
     def test_signal_during_launch_cleans_up_mirrors(self):
         self.fake("sleep", """
 import os, sys, time
 from pathlib import Path
-if sys.argv[1] == "3":
+if sys.argv[1] == "0.5":
     root = Path(os.environ["TRACE"])
     (root / "startup-wait").touch()
     deadline = time.monotonic() + 15
@@ -452,7 +476,8 @@ else:
                     for call in self.calls():
                         self.assert_process_stopped(call["pid"])
                     self.assertEqual(list(self.state.glob("*.pid")), [])
-                    self.assertEqual(self.run_mirror("--status").stdout, "No mirrors are running. Start the launcher to open them.\n")
+                    self.assertFalse((self.state / "start").exists())
+                    self.assertEqual(self.run_mirror("--status").stdout, IDLE_STATUS)
                     self.assertEqual(self.launch("--serial", FIRST).returncode, 0)
                 finally:
                     self.stop()
@@ -461,14 +486,20 @@ else:
         startup = self.root / "bash-env"
         startup.write_text(r"""
 printf() {
-    if [[ ( $PHASE == before-state && $1 == '%s\n' && $# == 4 && $slot == 0 ) ||
-          ( $PHASE == before-release && $1 == '%s\n' && $# == 2 && $slot == 0 && $2 == "$pid" ) ||
-          ( $PHASE == between-mirrors && $1 == '%s\n' && $# == 4 && $slot == 1 ) ||
+    if [[ ( $PHASE == before-state && $1 == '%s\n' && $# == 6 && $slot == 1 ) ||
+          ( $PHASE == between-mirrors && $1 == '%s\n' && $# == 6 && $slot == 2 ) ||
           ( $PHASE == reporting && $1 == 'Use --status to check the mirrors or --stop to close them.\n' ) ]]; then
         : > "$TRACE/crash-point"
         kill -STOP "$$"
     fi
     builtin printf "$@"
+}
+mv() {
+    if [[ $PHASE == before-release && $slot == 1 ]]; then
+        : > "$TRACE/crash-point"
+        kill -STOP "$$"
+    fi
+    command mv "$@"
 }
 """)
         self.server.inventory.write_text(self.env["DEVICES"])
@@ -581,9 +612,9 @@ printf() {
         self.assertFalse((self.root / FIRST).exists())
         existing = self.root / "phone-1.mkv"
         existing.write_text("keep")
-        self.assertEqual(self.launch("--record", str(self.root)).returncode, 1)
+        self.assertEqual(self.launch("--record", str(self.root)).returncode, 0)
         self.assertEqual(existing.read_text(), "keep")
-        self.assertEqual(self.calls(), [])
+        self.assertEqual(len(self.calls()), 2)
 
     def test_running_mirror_leaves_state_untouched_on_second_launch(self):
         self.assertEqual(self.launch("--serial", FIRST).returncode, 0)
@@ -621,15 +652,17 @@ printf() {
         wrapper = self.root / "demo_mirror.command"
         shutil.copy2(LAUNCHER.with_suffix(".command"), wrapper)
         sibling = self.root / LAUNCHER.name
-        sibling.write_text("#!/bin/sh\nexit 7\n")
+        sibling.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$TRACE/finder-args"\nexit 7\n')
         sibling.chmod(0o755)
-        with subprocess.Popen([str(wrapper)], cwd="/", env=self.env, text=True,
+        with subprocess.Popen([str(wrapper), "--dry-run"], cwd="/", env=self.env, text=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as finder:
             self.assertEqual(finder.stdout.readline(), "\n")
             self.assertEqual(finder.stdout.readline(), "Press Return to close.\n")
             self.assertIsNone(finder.poll())
             finder.communicate("\n", timeout=3)
             self.assertEqual(finder.returncode, 7)
+        self.assertEqual((self.root / "finder-args").read_text().splitlines(),
+                         ["--model", "SM-F741U1", "--model", "SM-F971U", "--dry-run"])
 
     def test_stale_state_is_silently_removed(self):
         self.state.mkdir(mode=0o700, parents=True)
@@ -641,6 +674,116 @@ printf() {
         self.assertEqual(result.stderr, "")
         self.assertFalse((self.state / "phone-2.pid").exists())
         self.assertEqual(len(self.calls()), 1)
+
+    def test_named_models_ignore_an_unselected_third_phone(self):
+        extra = "fixture:extra"
+        self.env["DEVICES"] = TWO + f"{extra} device model:Other\n"
+        result = self.launch("--model", "z-model", "--model", "a_mOdEl")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        by_args = sorted(call["args"] for call in self.calls())
+        self.assertEqual(by_args[0], self.expected(FIRST, "z-model", 0, 750))
+        self.assertEqual(by_args[1], self.expected(SECOND, "a mOdEl", 750, 750))
+        self.assertEqual(self.adb_calls(), [["adb", "version"]])
+        child_commands = self.adb_calls("scrcpy-adb-calls")
+        self.assertCountEqual(child_commands, [
+            ["adb", "start-server"], ["adb", "start-server"],
+            ["adb", "-s", FIRST, "shell", "capture"], ["adb", "-s", SECOND, "shell", "capture"],
+        ])
+        self.assertNotIn(extra, result.stdout + result.stderr + repr(self.calls()) + repr(child_commands))
+        for path in self.state.iterdir():
+            self.assertNotIn(extra, path.name + path.read_text())
+
+    def test_unselected_unauthorized_and_offline_phones_do_not_block(self):
+        self.env["DEVICES"] = TWO.splitlines()[0] + f"\n{SECOND} unauthorized\nfixture:extra offline\n"
+        for selection in (("--model", "Z_Model"), ("--serial", FIRST)):
+            with self.subTest(selection=selection):
+                result = self.launch(*selection)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, "")
+                self.stop()
+        self.assertEqual([call["args"][0] for call in self.calls()], [f"--serial={FIRST}"] * 2)
+
+    def test_late_model_keeps_its_slot_and_leaves_existing_pid_alone(self):
+        self.env["DEVICES"] = TWO.splitlines()[1]
+        args = ("--model", "Z_Model", "--model", "A_Model")
+        result = self.launch(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Phone 1 (Z_Model) is not connected.", result.stdout)
+        call, = self.calls()
+        self.assertEqual(call["args"], self.expected(SECOND, "A Model", 750, 750))
+        self.assertIn("Phone 1 (Z_Model) is not running.", self.run_mirror("--status").stdout)
+        self.env["DEVICES"] = TWO
+        self.assertEqual(self.launch(*args).returncode, 0)
+        self.assertEqual(len(self.calls()), 2)
+        self.assertIn(call, self.calls())
+        self.assertTrue(self.process_running(call["pid"]))
+        self.assertIn("already running", self.launch(*args).stdout)
+        self.assertEqual(len(self.calls()), 2)
+
+    def test_rejects_absent_ambiguous_or_mixed_selection(self):
+        for args, message in (
+                (("--model", "Missing"), "No connected phones."),
+                (("--model", "Z_Model"), "More than one phone matches Z_Model."),
+                (("--model", "Z_Model", "--serial", FIRST), "Use --model or --serial on its own.")):
+            with self.subTest(args=args):
+                self.env["DEVICES"] = TWO + "fixture:extra device model:z-model\n"
+                result = self.launch(*args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(self.calls(), [])
+                if args[-1] == "Missing":
+                    self.assertEqual(result.stdout, "Phone 1 (Missing) is not connected.\n")
+
+    def test_simultaneous_starts_open_only_one_set_of_mirrors(self):
+        self.server.inventory.write_text(TWO)
+        args = [str(self.launcher), "--scrcpy", str(self.root / "scrcpy with spaces"),
+                "--screen", "1500x1000", "--model", "Z_Model", "--model", "A_Model"]
+        with subprocess.Popen(args, env=self.env, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as first, subprocess.Popen(
+                                  args, env=self.env, text=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as second:
+            results = [process.communicate(timeout=12) for process in (first, second)]
+            self.assertEqual([first.returncode, second.returncode], [0, 0], results)
+        message = "Another start is still running. Wait for its windows, then run --status.\n"
+        self.assertEqual(sum(stdout == message for stdout, _ in results), 1)
+        self.assertEqual(len(self.calls()), 2)
+        self.assertFalse((self.state / "start").exists())
+
+    def test_dead_and_old_claims_are_taken_over_silently(self):
+        claim = self.state / "start"
+        self.state.mkdir(mode=0o700, parents=True)
+        with subprocess.Popen(["/usr/bin/true"]) as dead:
+            dead.wait()
+        for owner, age in ((dead.pid, 0), (os.getpid(), 61)):
+            with self.subTest(age=age):
+                claim.mkdir()
+                (claim / str(owner)).touch()
+                stamp = time.time() - age
+                os.utime(claim, (stamp, stamp))
+                result = self.launch("--model", "Z_Model")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("Another start", result.stdout)
+                self.assertFalse(claim.exists())
+                self.stop()
+
+    def test_failed_recording_can_retry_in_the_same_directory(self):
+        self.fake("date", """
+import sys
+print("20261205-091530" if sys.argv[1] == "+%Y%m%d-%H%M%S" else "1796462130")
+""")
+        self.env.update(FAIL_MIRROR="1", FAIL_DELAY="0.6")
+        records = self.root / "recordings"
+        result = self.launch("--record", str(records))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("stopped during startup", result.stderr)
+        self.assertTrue((records / "mirror-left-20261205-091530.mp4").exists())
+        del self.env["FAIL_MIRROR"]
+        result = self.launch("--record", str(records))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("The A_Model mirror is running", result.stdout)
+        self.assertIn("The Z_Model mirror is running", result.stdout)
+        self.assertEqual(len(list(records.glob("*.mp4"))), 4)
+        self.assertTrue((records / "mirror-left-20261205-091530-1.mp4").exists())
 
     def test_offline_message_avoids_unnecessary_reconnection(self):
         self.env["DEVICES"] = f"{FIRST} offline"
