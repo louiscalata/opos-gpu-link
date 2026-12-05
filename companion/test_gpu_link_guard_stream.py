@@ -10,7 +10,6 @@ from unittest.mock import patch
 import gpu_link_worker as worker
 import opos_gpu_link as link
 
-
 URL = "http://127.0.0.1:38101/v1/chat/completions"
 PROSE = "A GPU transforms vertices, shades fragments, and presents a completed frame. "
 

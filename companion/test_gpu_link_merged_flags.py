@@ -4,8 +4,8 @@ import sys
 import unittest
 
 import gpu_link_autosetup as a
-from test_gpu_link_autosetup import runner_for, which_only
 import test_gpu_link_nonvidia as nv
+from test_gpu_link_autosetup import runner_for, which_only
 from test_gpu_link_nonvidia import ARC, NVIDIA, RX, pci
 
 NVIDIA_SMI = "NVIDIA GeForce RTX 5080, 16303, 15000, 575.51\n"

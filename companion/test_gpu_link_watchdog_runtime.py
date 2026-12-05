@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Launcher port expansion and replacement ownership, with no real children/sockets."""
 import subprocess
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import gpu_link_health as health
 from test_gpu_link_health import Clock, FakeFactory, FakeProcess
-
 
 PORT = 18090
 

@@ -1,9 +1,8 @@
 """Network/GPU-free fixtures for conservative runtime output guards."""
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 import gpu_link_guard as guard
-
 
 PROSE = (
     "A GPU renders a frame by taking vertices, transforming them, rasterizing triangles into fragments, shading each "

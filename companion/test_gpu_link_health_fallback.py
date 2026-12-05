@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fallback inventory policy tests: no model, network, GPU or server needed."""
-from pathlib import Path
 import threading
 import unittest
+from pathlib import Path
 
 from gpu_link_health import FallbackPlan, Model
 

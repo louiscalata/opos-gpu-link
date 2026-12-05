@@ -7,13 +7,12 @@ packages. No listener, model server, phone or optional package is used.
 """
 
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 FILE_LOAD = r'''
 def load(name, path):

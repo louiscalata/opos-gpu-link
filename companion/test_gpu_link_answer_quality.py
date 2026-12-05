@@ -3,7 +3,6 @@ import unittest
 
 import gpu_link_e2e as e
 
-
 PROSE = ("A GPU renders a frame by taking vertices, transforming them, rasterizing triangles into fragments, shading each "
          "fragment with textures and lights, testing depth, blending, and finally writing the colours to a frame buffer "
          "that the display reads. Each stage runs in parallel across thousands of small cores. ") * 6
