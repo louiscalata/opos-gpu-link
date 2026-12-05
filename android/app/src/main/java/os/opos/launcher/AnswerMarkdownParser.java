@@ -280,9 +280,9 @@ final class AnswerMarkdownParser {
             }
             int paragraphEnd = newline < 0 ? renderedEnd : newline + 1;
             if (answer && format.listPrefix != null && leadStars.get(lineIndex)) {
-                int lead = unclosedLead(text, marks, renderedStart, renderedEnd,
+                int lead = unclosedLead(text, renderedEnd,
                         renderedStart + format.listPrefix.length());
-                if (lead >= 0) unclosedLeads.add(new int[] {lead, renderedEnd});
+                if (lead >= 0) unclosedLeads.add(new int[] {renderedStart, lead, renderedEnd});
             }
             if (format.listPrefix != null) {
                 if (paragraphEnd > renderedStart) {
@@ -297,10 +297,7 @@ final class AnswerMarkdownParser {
             if (newline < 0) break;
             renderedStart = newline + 1;
         }
-        for (int k = unclosedLeads.size() - 1; k >= 0; k--) {
-            int[] lead = unclosedLeads.get(k);
-            closeLead(text, marks, lists, quotes, lead[0], lead[1]);
-        }
+        if (!unclosedLeads.isEmpty()) closeLeads(text, marks, lists, quotes, unclosedLeads);
         return new Result(text.toString(), marks, lists, quotes);
     }
 
@@ -317,13 +314,10 @@ final class AnswerMarkdownParser {
     }
 
     /**
-     * Where a finished answer's list item still shows a literal "**" that opens bold and is never
-     * closed, or -1. The parser has already left it literal, so no later "**" pairs with it and
-     * no code or other span covers the line. Lines with more asterisks, backticks or backslashes
-     * are not touched.
+     * Where a finished answer's list item still shows a literal "**" that opens bold with text
+     * after it, or -1. Lines with more asterisks, backticks or backslashes are not touched.
      */
-    private static int unclosedLead(StringBuilder text, List<Mark> marks, int lineStart,
-                                    int lineEnd, int body) {
+    private static int unclosedLead(StringBuilder text, int lineEnd, int body) {
         if (body + 2 >= lineEnd || text.charAt(body) != '*' || text.charAt(body + 1) != '*'
                 || Character.isWhitespace(text.charAt(body + 2))
                 || Character.isSpaceChar(text.charAt(body + 2))) return -1;
@@ -331,36 +325,73 @@ final class AnswerMarkdownParser {
             char ch = text.charAt(i);
             if (ch == '*' || ch == '`' || ch == '\\') return -1;
         }
-        for (Mark mark : marks) {
-            if (mark.start < lineEnd && mark.end > lineStart) return -1;
-        }
         return body;
     }
 
-    /** Drops the literal "**" at body and bolds the rest of its line, shifting later ranges. */
-    private static void closeLead(StringBuilder text, List<Mark> marks, List<ListItem> lists,
-                                  List<Quote> quotes, int body, int lineEnd) {
-        int end = lineEnd;
-        while (end > body + 2 && Character.isWhitespace(text.charAt(end - 1))) end--;
-        text.delete(body, body + 2);
+    /**
+     * Drops the literal "**" of each candidate (lineStart, body, lineEnd, in text order) and bolds
+     * the rest of its line, in one pass. A candidate that any span already covers is skipped: the
+     * parser left its stars literal because a code span or another span owns the line.
+     */
+    private static void closeLeads(StringBuilder text, List<Mark> marks, List<ListItem> lists,
+                                   List<Quote> quotes, List<int[]> candidates) {
+        int[] covered = new int[text.length() + 2];
+        for (Mark mark : marks) {
+            covered[Math.min(mark.start, text.length())]++;
+            covered[Math.min(mark.end, text.length())]--;
+        }
+        int running = 0;
+        int[] before = new int[text.length() + 2];
+        for (int i = 0; i <= text.length(); i++) {
+            running += covered[i];
+            before[i + 1] = before[i] + (running > 0 ? 1 : 0);
+        }
+        List<int[]> leads = new ArrayList<>();
+        for (int[] candidate : candidates) {
+            if (before[candidate[2]] - before[candidate[0]] == 0) leads.add(candidate);
+        }
+        if (leads.isEmpty()) return;
+        int[] bodies = new int[leads.size()];
+        StringBuilder result = new StringBuilder(text.length());
+        List<Mark> bold = new ArrayList<>();
+        int copied = 0;
+        for (int k = 0; k < bodies.length; k++) {
+            int body = leads.get(k)[1];
+            int end = leads.get(k)[2];
+            while (end > body + 2 && Character.isWhitespace(text.charAt(end - 1))) end--;
+            bodies[k] = body;
+            result.append(text, copied, body);
+            copied = body + 2;
+            bold.add(new Mark(body - 2 * k, end - 2 * (k + 1), BOLD));
+        }
+        result.append(text, copied, text.length());
         for (int i = 0; i < marks.size(); i++) {
             Mark mark = marks.get(i);
-            marks.set(i, new Mark(shifted(mark.start, body), shifted(mark.end, body), mark.kind));
+            marks.set(i, new Mark(shifted(mark.start, bodies), shifted(mark.end, bodies), mark.kind));
         }
         for (int i = 0; i < lists.size(); i++) {
             ListItem item = lists.get(i);
-            lists.set(i, new ListItem(shifted(item.start, body), shifted(item.end, body),
+            lists.set(i, new ListItem(shifted(item.start, bodies), shifted(item.end, bodies),
                     item.prefix, item.indent, item.depth));
         }
         for (int i = 0; i < quotes.size(); i++) {
             Quote quote = quotes.get(i);
-            quotes.set(i, new Quote(shifted(quote.start, body), shifted(quote.end, body)));
+            quotes.set(i, new Quote(shifted(quote.start, bodies), shifted(quote.end, bodies)));
         }
-        marks.add(new Mark(body, end - 2, BOLD));
+        marks.addAll(bold);
+        text.setLength(0);
+        text.append(result);
     }
 
-    private static int shifted(int index, int body) {
-        return index >= body + 2 ? index - 2 : index;
+    /** Index after the removed "**" pairs that end at or before it. */
+    private static int shifted(int index, int[] bodies) {
+        int low = 0;
+        int high = bodies.length;
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (bodies[mid] + 2 <= index) low = mid + 1; else high = mid;
+        }
+        return index - 2 * low;
     }
 
     private static void addLine(StringBuilder text, List<LineFormat> lines, String body,
