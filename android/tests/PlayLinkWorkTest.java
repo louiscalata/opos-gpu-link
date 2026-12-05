@@ -3,6 +3,8 @@ package os.opos.launcher;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.io.IOException;
 
 final class PlayLinkWorkTest {
@@ -10,6 +12,8 @@ final class PlayLinkWorkTest {
 
     public static void main(String[] args) throws Exception {
         failedPauseRetries();
+        stoppedFailureRetries();
+        stopWaitsForCallback();
         scopedLeases();
         independentOffers();
         int[] ids = {0};
@@ -100,6 +104,76 @@ final class PlayLinkWorkTest {
         check(lanes.lease("b", "gpu") == b);
     }
 
+    private static void stoppedFailureRetries() throws Exception {
+        int[] next = {0};
+        boolean[] savedPause = {false};
+        AnswerStore store = new AnswerStore(record -> {
+            if (record.answer.state.equals("paused")) savedPause[0] = true;
+        }, System::currentTimeMillis, () -> String.format("%012x", ++next[0]));
+        LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ++next[0]));
+        PlayLinkWork.Source source = new PlayLinkWork.Source() {
+            public boolean known(String id) { return id.equals("a"); }
+            public String model(String id, String pane) { return "0".repeat(64); }
+            public AnswerStore.Answer current(String id, String pane, AnswerStore answers) {
+                return answers.current(pane);
+            }
+        };
+        PlayLinkWork work = new PlayLinkWork(new AnswerHost(() -> store, lanes), source, lanes,
+                () -> System.nanoTime() / 1e9);
+        AnswerStore.Answer answer = store.ask("gpu", "question", "model", null);
+        PlayLinkWork.Result offered = work.work("a", "gpu", 0);
+        String oldLease = lanes.lease("a", "gpu").id;
+        lanes.stop();
+        offered.failed.run();
+        check(!savedPause[0] && lanes.lease("a", "gpu") != null);
+        lanes.resume(false);
+        check(work.work("a", "gpu", 0).status == 200);
+        check(savedPause[0] && store.get(answer.id).state.equals("loading"));
+        check(!lanes.lease("a", "gpu").id.equals(oldLease));
+    }
+
+    private static void stopWaitsForCallback() throws Exception {
+        int[] next = {0};
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AnswerStore store = new AnswerStore(record -> {
+            if (record.answer.state.equals("paused")) {
+                writing.countDown();
+                try { if (!release.await(2, TimeUnit.SECONDS)) throw new IOException("write timeout"); }
+                catch (InterruptedException interrupted) { throw new IOException(interrupted); }
+            }
+        }, System::currentTimeMillis, () -> String.format("%012x", ++next[0]));
+        LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ++next[0]));
+        PlayLinkWork.Source source = new PlayLinkWork.Source() {
+            public boolean known(String id) { return true; }
+            public String model(String id, String pane) { return "0".repeat(64); }
+            public AnswerStore.Answer current(String id, String pane, AnswerStore answers) {
+                return answers.current(pane);
+            }
+        };
+        PlayLinkWork work = new PlayLinkWork(new AnswerHost(() -> store, lanes), source, lanes,
+                () -> System.nanoTime() / 1e9);
+        store.ask("gpu", "question", "model", null);
+        PlayLinkWork.Result offered = work.work("a", "gpu", 0);
+        Thread callback = new Thread(offered.failed);
+        callback.start();
+        check(writing.await(2, TimeUnit.SECONDS));
+        CountDownLatch stopped = new CountDownLatch(1);
+        Thread stopper = new Thread(() -> {
+            try { lanes.stop(); } catch (IOException failure) { throw new AssertionError(failure); }
+            finally { stopped.countDown(); }
+        });
+        stopper.start();
+        try {
+            check(!stopped.await(50, TimeUnit.MILLISECONDS));
+        } finally {
+            release.countDown();
+            callback.join(2000);
+            stopper.join(2000);
+        }
+        check(stopped.getCount() == 0 && lanes.lease("a", "gpu") == null);
+    }
+
     private static void failedPauseRetries() throws Exception {
         int[] next = {0};
         boolean[] fail = {false};
@@ -163,11 +237,12 @@ final class PlayLinkWorkTest {
         AnswerStore.Answer b = store.ask("gpu", "b question", "model", null);
         owners.put(b.id, "b");
         check(work.work("a", "gpu", 0).status == 200);
-        check(work.work("b", "gpu", 0).status == 200);
-        check(store.get(a.id).state.equals("loading") && store.get(b.id).state.equals("loading"));
+        check(work.work("b", "gpu", 0).status == 204);
+        check(store.get(a.id).state.equals("loading") && store.get(b.id).state.equals("queued"));
         knownA[0] = false;
         work.invalidate("a");
         check(work.work("a", "gpu", 0).status == 401);
+        store.cancel(a.id);
         check(work.work("b", "gpu", 0).status == 200);
     }
 }

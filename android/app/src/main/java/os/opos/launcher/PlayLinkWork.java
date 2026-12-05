@@ -45,7 +45,7 @@ final class PlayLinkWork {
         final LinkLanes.Lease lease;
         final String model;
         boolean completed;
-        boolean failed;
+        volatile boolean failed;
 
         Delivery(LinkLanes.Lease lease, String model) {
             this.lease = lease;
@@ -155,8 +155,8 @@ final class PlayLinkWork {
                 if (answer.state.equals("loading") || answer.state.equals("answering")) {
                     answer = store.pause(answer.id);
                 }
-                if (!answer.state.equals("waiting") && !answer.state.equals("paused")
-                        && !answer.state.equals("queued")) return error(400, "request");
+                if (answer.state.equals("queued")) return null;
+                if (!answer.state.equals("waiting") && !answer.state.equals("paused")) return error(400, "request");
             }
             if (old != null) lanes.drop(computerId, pane, old.id);
             LinkLanes.Lease lease = lanes.offer(computerId, pane, answer.id);
@@ -167,7 +167,7 @@ final class PlayLinkWork {
                         ? LinkProto.work_reply(leaseBytes, model, answer.question, answer.text)
                         : LinkProto.extra_work_reply(leaseBytes, model, answer.question, answer.text);
                 if (old == null) {
-                    AnswerStore.Answer started = store.beginSelected(answer.id, pane.equals("gpu") ? null : model);
+                    AnswerStore.Answer started = store.begin(answer.id, pane.equals("gpu") ? null : model);
                     if (started.state.equals("failed")) {
                         lanes.drop(computerId, pane, lease.id);
                         changed();
@@ -213,6 +213,8 @@ final class PlayLinkWork {
                 }
                 return null;
             });
+        } catch (LinkLanes.Stopped stopped) {
+            if (!success) delivery.failed = true;
         } catch (IOException | AnswerStore.AnswerException ignored) {
             // gpu_link.py _work_reply keeps failed pauses for the next offer.
         }
