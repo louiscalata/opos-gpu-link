@@ -7,6 +7,13 @@ public final class SpanPreviewPolicyTest {
         check(!SpanPreviewPolicy.enabled(true, false, "duo"));
         check(!SpanPreviewPolicy.enabled(true, true, "other"));
         check(!SpanPreviewPolicy.enabled(true, true, null));
+        check(SpanPreviewPolicy.singleEnabled(true, true, "single"));
+        check(!SpanPreviewPolicy.singleEnabled(false, true, "single"));
+        check(!SpanPreviewPolicy.singleEnabled(true, false, "single"));
+        check(!SpanPreviewPolicy.singleEnabled(true, true, "duo"));
+        check(SpanPreviewPolicy.singleProfilePreview(true, 1350, 1800));
+        check(!SpanPreviewPolicy.singleProfilePreview(true, 1350, 1732));
+        check(!SpanPreviewPolicy.singleProfilePreview(true, 2784, 1800));
         check(SpanPreviewPolicy.profilePreview(true, 2784));
         check(!SpanPreviewPolicy.profilePreview(true, 2783));
         check(!SpanPreviewPolicy.profilePreview(true, 1350));
@@ -24,6 +31,13 @@ public final class SpanPreviewPolicyTest {
                     DeviceProfile.Posture.UNKNOWN, "sdk_gphone64_x86_64",
                     SpanPreviewPolicy.profilePreview(preview, 1350)).kind
                     == DeviceProfile.Kind.GENERIC);
+            boolean single = SpanPreviewPolicy.singleEnabled(debuggable, true, "single");
+            check(DeviceProfile.identify(635, 847, 340f / 160f,
+                    DeviceProfile.Posture.UNKNOWN, "sdk_gphone64_x86_64",
+                    SpanPreviewPolicy.singleProfilePreview(single, 1350, 1800)).kind
+                    == (debuggable ? DeviceProfile.Kind.DUO_PANEL : DeviceProfile.Kind.GENERIC));
+            equal(SpanGeometry.NONE, SpanPreviewPolicy.geometry(single, 1350, 1800,
+                    SpanGeometry.NONE));
             DeviceProfile real = DeviceProfile.identify(635, 847, 340f / 160f,
                     DeviceProfile.Posture.UNKNOWN, "Surface Duo");
             check(real.kind == DeviceProfile.Kind.DUO_PANEL);

@@ -78,6 +78,9 @@ public final class ScoreboardLedgerTest {
         ScoreboardLedger.Row untimed = ScoreboardLedger.rows(List.of(
                 lane("Phone", "Done", null, 7, "phone"))).get(0);
         equal("Not measured", untimed.answerElapsedText("Not measured"));
+        ScoreboardLedger.Row stoppedUntimed = ScoreboardLedger.rows(List.of(
+                lane("Phone", "Stopped", null, 7, "phone"))).get(0);
+        equal("Not measured", stoppedUntimed.answerElapsedText("Not measured"));
         equal("—", ScoreboardLedger.rows(List.of(
                 lane("Phone", "Loading model", null, 0, "phone"))).get(0)
                 .answerElapsedText("Not measured"));

@@ -205,8 +205,9 @@ final class SpanStatsView extends ScrollView {
             row.state().setText(lane.state());
             row.state().setTextColor(Color.parseColor(palette.colorForTone(
                     UiPalette.tone(lane.state()))));
-            boolean finished = "Done".equals(SpanStatsModel.laneStatus(lane.state()));
-            boolean showWords = finished || "Stopped".equals(SpanStatsModel.laneStatus(lane.state()))
+            String status = SpanStatsModel.laneStatus(lane.state());
+            boolean showWords = "Done".equals(status)
+                    || ("Stopped".equals(status) || status.startsWith("Failed"))
                     && lane.words() > 0;
             row.words().setVisibility(showWords ? VISIBLE : GONE);
             if (showWords) row.words().setText(getResources().getQuantityString(

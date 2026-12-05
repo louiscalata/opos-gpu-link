@@ -328,6 +328,7 @@ public final class MainActivity extends Activity {
     private final FoldingWindow foldingWindow = new FoldingWindow();
     private Rect crease;
     private boolean spanPreviewEnabled;
+    private boolean singlePreviewEnabled;
     private SpanLayoutController span;
     private SpanStatsView spanStats;
     private DeviceProfile.Posture posture = DeviceProfile.Posture.UNKNOWN;
@@ -617,6 +618,10 @@ public final class MainActivity extends Activity {
         loadUiStrings();
         loadDesignPreview(getIntent());
         spanPreviewEnabled = SpanPreviewPolicy.enabled(
+                (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+                DesignTokens.active != null,
+                getIntent() == null ? null : getIntent().getStringExtra("design_span"));
+        singlePreviewEnabled = SpanPreviewPolicy.singleEnabled(
                 (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
                 DesignTokens.active != null,
                 getIntent() == null ? null : getIntent().getStringExtra("design_span"));
@@ -1056,10 +1061,15 @@ public final class MainActivity extends Activity {
         int windowWidth = Build.VERSION.SDK_INT >= 30
                 ? getWindowManager().getCurrentWindowMetrics().getBounds().width()
                 : getResources().getDisplayMetrics().widthPixels;
+        int windowHeight = Build.VERSION.SDK_INT >= 30
+                ? getWindowManager().getCurrentWindowMetrics().getBounds().height()
+                : getResources().getDisplayMetrics().heightPixels;
         return DeviceProfile.identify(layoutWidthDp(config), height,
                 getResources().getDisplayMetrics().density,
                 span == null ? posture : DeviceProfile.Posture.UNKNOWN, Build.MODEL,
-                SpanPreviewPolicy.profilePreview(spanPreviewEnabled, windowWidth)
+                (SpanPreviewPolicy.profilePreview(spanPreviewEnabled, windowWidth)
+                        || SpanPreviewPolicy.singleProfilePreview(singlePreviewEnabled,
+                                windowWidth, windowHeight))
                         && !DuoHingeTable.supports(Build.MANUFACTURER, Build.MODEL));
     }
 
@@ -1327,7 +1337,8 @@ public final class MainActivity extends Activity {
             composer.setClipChildren(false);
             composer.setClipToPadding(false);
             int vertical = dp(Space.S);
-            composer.setPadding(dp(12), vertical, dp(12), vertical);
+            DuoLeftPageAssembly.padComposer(composer, DesignTokens.active != null,
+                    dp(12), vertical, vertical);
         }
         if (row != null) {
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1347,7 +1358,8 @@ public final class MainActivity extends Activity {
         promptParams.bottomMargin = 0;
         promptParams.leftMargin = 0;
         promptParams.rightMargin = 0;
-        prompt.setPadding(dp(12), dp(Space.M), dp(12), dp(Space.M));
+        DuoLeftPageAssembly.padPrompt(prompt, DesignTokens.active != null,
+                dp(12), dp(Space.M));
         prompt.setIncludeFontPadding(true);
         Paint.FontMetricsInt font = prompt.getPaint().getFontMetricsInt();
         prompt.setMinHeight(allowTallerRow
@@ -1470,8 +1482,8 @@ public final class MainActivity extends Activity {
         mastheadBlock.setVisibility(mastheadDp == 0 ? View.GONE : View.VISIBLE);
         applyComposerRowHeight(keyboardVisible);
         LinearLayout composer = composerView();
-        if (composer != null) composer.setPadding(dp(12),
-                keyboardVisible ? 0 : dp(Space.XS), dp(12),
+        if (composer != null) DuoLeftPageAssembly.padComposer(composer,
+                DesignTokens.active != null, dp(12), keyboardVisible ? 0 : dp(Space.XS),
                 keyboardVisible ? 0 : dp(coverMode ? Space.XS : Space.S));
         if (coverMode) reserveCoverActionRow(dp(CoverScreenPolicy.composerRowDp(keyboardVisible)));
         lastCollapseFraction = -1f;
@@ -2731,8 +2743,7 @@ public final class MainActivity extends Activity {
         TextView byline = bylineText("");
         typography.byline(byline);
         byline.setIncludeFontPadding(true);
-        int bylinePadding = DesignTokens.active == null ? Space.XS : Space.S;
-        byline.setPadding(0, dp(bylinePadding), 0, dp(bylinePadding));
+        DuoLeftPageAssembly.padByline(byline, DesignTokens.active != null, dp(Space.XS));
         byline.setTextColor(themeColor(R.color.newspaper_ink));
         card.addView(byline, 2);
         TextView speed = stateText("");
@@ -11605,7 +11616,8 @@ public final class MainActivity extends Activity {
         int bottom = NotesSheet.contentBottomPad(notesH, 0, collapsedDockReserve(),
                 dp(LaneCardLayout.CARD_GAP_DP));
         if (content != null) {
-            content.setPadding(dp(12), dp(4), dp(12), bottom);
+            DuoLeftPageAssembly.padResults(content, DesignTokens.active != null,
+                    dp(12), dp(4), bottom);
         }
         if (resultsScroll != null) {
             resultsScroll.setClipToPadding(true);

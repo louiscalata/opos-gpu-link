@@ -104,9 +104,21 @@ public final class SpanStatsViewTest {
         check(((TextView) lane.getChildAt(1)).getCurrentTextColor()
                 == Color.parseColor(palette.ok()));
         check(((TextView) lane.getChildAt(2)).getText().toString().equals("7 words"));
+        ledger.render(new SpanStatsModel(2, DeviceLayoutPolicy.LinkState.CONNECTED,
+                List.of(new SpanStatsModel.Lane("Phone", "Stopped", 7))));
+        check(lane.getChildAt(2).getVisibility() == View.VISIBLE);
+        check(((TextView) lane.getChildAt(2)).getText().toString().equals("7 words"));
+        ledger.render(new SpanStatsModel(2, DeviceLayoutPolicy.LinkState.CONNECTED,
+                List.of(new SpanStatsModel.Lane("Phone", "Failed — model stopped", 7))));
+        check(lane.getChildAt(2).getVisibility() == View.VISIBLE);
+        check(((TextView) lane.getChildAt(2)).getText().toString().equals("7 words"));
         ledger.render(new SpanStatsModel(3, DeviceLayoutPolicy.LinkState.CONNECTED,
                 List.of(new SpanStatsModel.Lane("Phone", "Done", 7))));
         TextView heatValue = (TextView) heat.getChildAt(1);
+        heatValue.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        check(heatValue.getMeasuredWidth() >= Math.ceil(heatValue.getPaint().measureText(
+                heatValue.getText().toString())) + 16);
         check(heatValue.getCurrentTextColor() == Color.parseColor(palette.paper()));
         check(((ColorDrawable) heatValue.getBackground()).getColor()
                 == Color.parseColor(palette.ink()));

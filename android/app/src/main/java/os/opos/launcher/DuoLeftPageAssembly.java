@@ -13,6 +13,36 @@ final class DuoLeftPageAssembly {
                 true, false, widthDp, false, laneCount);
     }
 
+    private static int gridPx(View view) {
+        return Math.round(Space.S * view.getResources().getDisplayMetrics().density);
+    }
+
+    static void padComposer(View composer, boolean active, int defaultHorizontalPx,
+                            int topPx, int bottomPx) {
+        int horizontal = active ? gridPx(composer) : defaultHorizontalPx;
+        composer.setPadding(horizontal, active && topPx > 0 ? horizontal : topPx,
+                horizontal, active && bottomPx > 0 ? horizontal : bottomPx);
+    }
+
+    static void padPrompt(View prompt, boolean active, int defaultHorizontalPx,
+                          int verticalPx) {
+        int horizontal = active ? gridPx(prompt) : defaultHorizontalPx;
+        int vertical = active ? horizontal : verticalPx;
+        prompt.setPadding(horizontal, vertical, horizontal, vertical);
+    }
+
+    static void padResults(View content, boolean active, int defaultHorizontalPx,
+                           int defaultTopPx, int bottomPx) {
+        int grid = gridPx(content);
+        content.setPadding(active ? grid : defaultHorizontalPx,
+                active ? grid : defaultTopPx, active ? grid : defaultHorizontalPx, bottomPx);
+    }
+
+    static void padByline(View byline, boolean active, int defaultVerticalPx) {
+        int vertical = active ? gridPx(byline) : defaultVerticalPx;
+        byline.setPadding(0, vertical, 0, vertical);
+    }
+
     static void mountScoreboard(LinearLayout page, View masthead, View composer,
                                 LinearLayout content, View question, View scoreboard,
                                 View answers, int gridPx) {

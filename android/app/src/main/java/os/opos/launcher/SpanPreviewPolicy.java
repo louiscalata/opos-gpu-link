@@ -8,6 +8,14 @@ final class SpanPreviewPolicy {
         return debuggable && designActive && "duo".equals(extra);
     }
 
+    static boolean singleEnabled(boolean debuggable, boolean designActive, String extra) {
+        return debuggable && designActive && "single".equals(extra);
+    }
+
+    static boolean singleProfilePreview(boolean enabled, int windowWidth, int windowHeight) {
+        return enabled && windowWidth == 1350 && windowHeight == 1800;
+    }
+
     static boolean profilePreview(boolean enabled, int windowWidth) {
         return enabled && windowWidth == 2784;
     }
