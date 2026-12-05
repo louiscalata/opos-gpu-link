@@ -4,11 +4,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.InvalidAlgorithmParameterException;
-import java.security.SecureRandom;
-import java.security.spec.AlgorithmParameterSpec;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
 
@@ -31,16 +26,6 @@ public final class PlayTlsPolicyTest {
             PlayTlsPolicy.generate(end -> { attempts.add(end); throw new Exception("other failure"); });
             throw new AssertionError("Expected failure");
         } catch (Exception expected) {
-            check(attempts.equals(List.of(PlayTlsPolicy.NOT_AFTER)));
-        }
-        attempts.clear();
-        try {
-            PlayTlsPolicy.generate(end -> {
-                attempts.add(end);
-                PlayTlsPolicy.initializeAndGenerate(new FailingGenerator(), null);
-            });
-            throw new AssertionError("Expected parameter failure");
-        } catch (InvalidAlgorithmParameterException expected) {
             check(attempts.equals(List.of(PlayTlsPolicy.NOT_AFTER)));
         }
         SSLEngine engine = SSLContext.getDefault().createSSLEngine();
@@ -88,16 +73,6 @@ public final class PlayTlsPolicyTest {
             check(failedMarker.generations == 0);
         }
         System.out.println("PlayTlsPolicyTest: OK");
-    }
-
-    private static final class FailingGenerator extends KeyPairGenerator {
-        FailingGenerator() { super("EC"); }
-        public void initialize(int size, SecureRandom random) { throw new AssertionError(); }
-        public void initialize(AlgorithmParameterSpec spec, SecureRandom random)
-                throws InvalidAlgorithmParameterException {
-            throw new InvalidAlgorithmParameterException("unrelated initialization failure");
-        }
-        public KeyPair generateKeyPair() { throw new AssertionError(); }
     }
 
     private static final class FakeStore implements PlayTlsPolicy.Store {

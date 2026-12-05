@@ -2,9 +2,6 @@ package os.opos.launcher;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.KeyPairGenerator;
-import java.security.InvalidAlgorithmParameterException;
-import java.security.spec.AlgorithmParameterSpec;
 import java.time.Instant;
 import java.util.Date;
 import javax.net.ssl.SSLEngine;
@@ -82,12 +79,6 @@ final class PlayTlsPolicy {
                 throw second;
             }
         }
-    }
-
-    static void initializeAndGenerate(KeyPairGenerator generator, AlgorithmParameterSpec spec)
-            throws InvalidAlgorithmParameterException {
-        generator.initialize(spec);
-        generator.generateKeyPair();
     }
 
     static void requireTls13(SSLEngine engine) {

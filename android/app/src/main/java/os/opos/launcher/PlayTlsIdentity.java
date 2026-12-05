@@ -81,7 +81,8 @@ final class PlayTlsIdentity {
                 .setCertificateNotBefore(new Date(PlayTlsPolicy.NOT_BEFORE.getTime()))
                 .setCertificateNotAfter(end)
                 .build();
-        PlayTlsPolicy.initializeAndGenerate(generator, spec);
+        generator.initialize(spec);
+        generator.generateKeyPair();
     }
 
     private PlayTlsIdentity() {}
