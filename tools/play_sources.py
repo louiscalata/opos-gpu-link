@@ -1,17 +1,19 @@
 """Copy the app's Java sources for the Play bundle, with the Play flag turned on."""
 
 import argparse
+import re
 import shutil
 from pathlib import Path
 
 FLAVOR = Path("os/opos/launcher/AppFlavor.java")
 SIDELOAD = "    static final boolean PLAY = false;\n"
 PLAY = "    static final boolean PLAY = true;\n"
+DECLARED = re.compile(r"^\s*(?:\w+\s+)*boolean\s+PLAY\b", re.MULTILINE)
 
 
 def play_flavor(source):
     """Return AppFlavor.java with PLAY set to true; refuse anything but one exact sideload line."""
-    if source.count(SIDELOAD) != 1 or "PLAY = true" in source:
+    if source.count(SIDELOAD) != 1 or len(DECLARED.findall(source)) != 1:
         raise ValueError("expected one 'static final boolean PLAY = false;' line in AppFlavor.java")
     return source.replace(SIDELOAD, PLAY)
 

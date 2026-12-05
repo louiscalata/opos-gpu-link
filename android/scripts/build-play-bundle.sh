@@ -64,6 +64,11 @@ find "$WORK/classes" -name '*.class' -print0 |
     com.android.tools.r8.R8 --release --min-api 29 --lib "$ANDROID_JAR" \
     --pg-conf "$WORK/aapt-rules.pro" \
     --pg-map-output "$OUTPUT/mapping.txt" --output "$WORK/dex"
+if ! grep -q '^os\.opos\.launcher\.PlayAiLink -> ' "$OUTPUT/mapping.txt" ||
+    grep -q '^os\.opos\.launcher\.AiClient -> ' "$OUTPUT/mapping.txt"; then
+    printf 'The bundle is not the Play app: PlayAiLink is missing or the sideload AiClient is still in it\n' >&2
+    exit 1
+fi
 
 unzip -q "$WORK/resources.apk" -d "$WORK/module"
 mv "$WORK/module/AndroidManifest.xml" "$WORK/module/manifest/AndroidManifest.xml"
