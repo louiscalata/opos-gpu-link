@@ -138,15 +138,6 @@ final class PairingPrompt {
         return cover ? DENY_DP_COVER : DENY_DP_INNER;
     }
 
-    /**
-     * On the cover the two buttons sit side by side in one row, so the whole prompt (title,
-     * request, code, countdown, disclosure) fits the 374x360 dp screen without the disclosure
-     * running under the buttons.
-     */
-    static boolean actionsSideBySide(boolean cover) {
-        return cover;
-    }
-
     static int gapDp(boolean cover) {
         return cover ? GAP_DP_COVER : GAP_DP_INNER;
     }

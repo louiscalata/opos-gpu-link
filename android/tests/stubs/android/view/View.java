@@ -10,8 +10,11 @@ public class View implements ViewParent {
     public static final int IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
     public static final int ACCESSIBILITY_LIVE_REGION_POLITE = 1;
     public static final int VISIBLE = 0;
+    public static final int INVISIBLE = 4;
     public static final int GONE = 8;
     private int visibility = VISIBLE;
+    private int importantForAccessibility;
+    private boolean filterTouchesWhenObscured;
     private OnClickListener clickListener;
     private boolean clickable, selected;
     private final Context context;
@@ -74,9 +77,10 @@ public class View implements ViewParent {
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public void setWillNotDraw(boolean value) {}
     protected int getSuggestedMinimumWidth() { return 0; }
-    public int getPaddingTop() { return 0; }
-    public int getPaddingBottom() { return 0; }
-    public int getPaddingRight() { return 0; }
+    private int paddingLeft, paddingTop, paddingRight, paddingBottom;
+    public int getPaddingTop() { return paddingTop; }
+    public int getPaddingBottom() { return paddingBottom; }
+    public int getPaddingRight() { return paddingRight; }
     protected void onAttachedToWindow() {}
     protected void onVisibilityChanged(View changedView, int visibility) {}
     protected void onWindowVisibilityChanged(int visibility) {}
@@ -88,7 +92,7 @@ public class View implements ViewParent {
         if (animationCallback == action) animationCallback = null;
         return true;
     }
-    public int getPaddingLeft() { return 0; }
+    public int getPaddingLeft() { return paddingLeft; }
 
     public void requestLayout() {}
 
@@ -97,7 +101,8 @@ public class View implements ViewParent {
     public Context getContext() { return context; }
     public Resources getResources() { return resources == null ? context.getResources() : resources; }
     public void setResources(Resources resources) { this.resources = resources; }
-    public void setImportantForAccessibility(int mode) {}
+    public void setImportantForAccessibility(int mode) { importantForAccessibility = mode; }
+    public int getImportantForAccessibility() { return importantForAccessibility; }
     public void setAccessibilityLiveRegion(int mode) {}
     public void setContentDescription(CharSequence value) { contentDescription = value; }
     public CharSequence getContentDescription() { return contentDescription; }
@@ -130,8 +135,15 @@ public class View implements ViewParent {
     public void setVisibility(int visibility) { this.visibility = visibility; }
     public int getVisibility() { return visibility; }
     public void setFocusable(boolean focusable) {}
+    public void setFilterTouchesWhenObscured(boolean filter) { filterTouchesWhenObscured = filter; }
+    public boolean getFilterTouchesWhenObscured() { return filterTouchesWhenObscured; }
     public void setClickable(boolean clickable) { this.clickable = clickable; }
-    public void setPadding(int left, int top, int right, int bottom) {}
+    public void setPadding(int left, int top, int right, int bottom) {
+        paddingLeft = left;
+        paddingTop = top;
+        paddingRight = right;
+        paddingBottom = bottom;
+    }
     public void invalidate() {}
     public void invalidate(int left, int top, int right, int bottom) {}
     public boolean isAttachedToWindow() { return true; }

@@ -427,39 +427,11 @@
                 android:padding="24dp">
 
                 <TextView
-                    android:id="@+id/pairing_header"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityHeading="true"
-                    android:gravity="center_horizontal"
-                    android:text="@string/pairing_title"
-                    android:textColor="@color/newspaper_ink" />
-
-                <TextView
                     android:id="@+id/pairing_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:gravity="center_horizontal"
-                    android:textColor="@color/newspaper_ink" />
-
-                <TextView
-                    android:id="@+id/pairing_code_label"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:gravity="center_horizontal"
-                    android:text="@string/pairing_code_label"
-                    android:textColor="@color/newspaper_ink" />
-
-                <TextView
-                    android:id="@+id/pairing_code"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:fontFeatureSettings="tnum"
-                    android:gravity="center"
-                    android:importantForAccessibility="yes"
                     android:textColor="@color/newspaper_ink" />
 
                 <TextView
@@ -469,48 +441,12 @@
                     android:layout_marginTop="8dp"
                     android:gravity="center"
                     android:textColor="@color/newspaper_ink" />
-
-                <TextView
-                    android:id="@+id/pairing_disclosure"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    android:gravity="center_horizontal"
-                    android:text="@string/pairing_disclosure"
-                    android:textColor="@color/newspaper_ink" />
             </LinearLayout>
         </ScrollView>
 
         <LinearLayout
             android:id="@+id/pairing_actions"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingStart="24dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="24dp"
-            android:paddingBottom="24dp">
-
-            <Button
-                android:id="@+id/allow_pc"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="72dp"
-                android:background="@drawable/newspaper_primary"
-                android:text="@string/allow_pc"
-                android:textAllCaps="false"
-                android:textColor="@color/newspaper_paper" />
-
-            <Button
-                android:id="@+id/deny_pc"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/newspaper_outline"
-                android:text="@string/not_now"
-                android:textAllCaps="false"
-                android:textColor="@color/newspaper_ink" />
-        </LinearLayout>
+            android:layout_height="wrap_content" />
     </LinearLayout>
 </FrameLayout>
