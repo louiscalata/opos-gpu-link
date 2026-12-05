@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
  * The phone service's screen words for snapshots (phone-service {@code opos.gpu_link}): model names,
  * model makers and the computer noun. Python's {@code re} matches Unicode digits and word characters,
  * so the patterns spell those out ({@code \p{Nd}}, {@code [\p{L}\p{N}_]}); Android's {@code Pattern}
- * refuses {@code UNICODE_CHARACTER_CLASS}. The Play app has no display-label mapping, so a saved label shows as it is.
+ * refuses {@code UNICODE_CHARACTER_CLASS}. The Play app has no display-label mapping, so a saved label
+ * shows as it is.
  * Pinned with the rest of the in-process link by {@code tools/gen_play_link_vectors.py}.
  */
 final class LinkWords {

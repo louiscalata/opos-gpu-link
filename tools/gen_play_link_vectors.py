@@ -6,7 +6,8 @@ The Play app has no computer link and no phone model yet, so ``LinkApi`` runs wi
 ``gen_answer_store_vectors.py``). ``store`` rows change the store directly; ``snapshot`` and ``post``
 rows record what ``LinkApi`` returns. ``damaged`` rows put an undecodable answer file in the store
 directory and ``reload`` starts the store over it; they come first in a scenario, before the link reads
-the store. Java's snapshots add ``answers_notice`` while a notice shows; the test checks it separately. Values are canonical JSON: sorted keys, no spaces, ASCII escapes.
+the store. Java's snapshots add ``answers_notice`` while a notice shows; the test checks it
+separately. Values are canonical JSON: sorted keys, no spaces, ASCII escapes.
 The Java test replays each row against ``PlayLink`` and compares the same canonical text.
 """
 

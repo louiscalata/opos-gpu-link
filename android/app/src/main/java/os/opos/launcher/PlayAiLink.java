@@ -71,7 +71,8 @@ final class PlayAiLink implements AiLink {
         throw new AiClient.ApiException(reply.status, String.valueOf(error.get("error")),
                 Boolean.TRUE.equals(error.get("request_not_started")),
                 version instanceof Integer ? (Integer) version : 0,
-                id instanceof String ? (String) id : "", epoch instanceof String ? (String) epoch : "", "");
+                id instanceof String ? (String) id : "", epoch instanceof String ? (String) epoch : "",
+                reply.code());
     }
 
     private static String newId() {

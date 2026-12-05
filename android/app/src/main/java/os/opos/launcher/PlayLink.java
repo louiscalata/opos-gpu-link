@@ -47,6 +47,12 @@ final class PlayLink {
             this.status = status;
             this.body = body;
         }
+
+        /** The refusal's {@code code}, or "" when it has none; the app picks its own words by code. */
+        String code() {
+            Object code = body.get("code");
+            return code instanceof String ? (String) code : "";
+        }
     }
 
     /** A refusal raised by an action, with the phone service's words. */

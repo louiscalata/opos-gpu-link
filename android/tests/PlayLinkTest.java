@@ -111,13 +111,14 @@ final class PlayLinkTest {
         Map<String, Object> check = new LinkedHashMap<>();
         check.put("action", PlayLink.CHECK_ANSWERS);
         PlayLink.Reply still = link.post(check);
-        if (still.status != 409 || !PlayLink.STILL_BLOCKED.equals(still.body.get("code"))
-                || PairingPrompt.actionRefusalResource(PlayLink.CHECK_ANSWERS, PlayLink.STILL_BLOCKED)
+        // PlayAiLink hands reply.code() to the app's ApiException; the app picks its string from it.
+        if (still.status != 409 || !PlayLink.STILL_BLOCKED.equals(still.code())
+                || PairingPrompt.actionRefusalResource(PlayLink.CHECK_ANSWERS, still.code())
                 != R.string.answer_store_still_blocked) {
             throw new AssertionError("a failed check should say the answers are still blocked: " + canon(still.body));
         }
         PlayLink.Reply clear = link.post(check);
-        if (clear.status != 200 || clear.body.containsKey("answers_notice")) {
+        if (clear.status != 200 || !clear.code().isEmpty() || clear.body.containsKey("answers_notice")) {
             throw new AssertionError("a clean scan should clear the notice: " + canon(clear.body));
         }
         PlayLink.Reply again = link.post(check);
