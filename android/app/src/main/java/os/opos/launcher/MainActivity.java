@@ -10298,18 +10298,25 @@ public final class MainActivity extends Activity {
 
     private void updateReportInfo(Dialog dialog) {
         TextView count = dialog.findViewById(R.id.info_report_count);
+        TextView destination = dialog.findViewById(R.id.info_report_email);
         Button sendReports = dialog.findViewById(R.id.info_send_reports);
         Button deleteReports = dialog.findViewById(R.id.info_delete_reports);
-        if (count == null || sendReports == null || deleteReports == null) return;
+        if (count == null || destination == null || sendReports == null || deleteReports == null) {
+            return;
+        }
         int saved = answerReports == null ? 0 : answerReports.list().size();
         count.setText(answerReports == null ? getString(R.string.info_unavailable)
                 : getResources().getQuantityString(R.plurals.reported_answers_count, saved, saved));
-        sendReports.setEnabled(saved > 0);
+        boolean emailSet = ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL);
+        destination.setText(emailSet
+                ? getString(R.string.report_email_to, ReportEmail.DEVELOPER_EMAIL)
+                : getString(R.string.report_email_not_set));
+        sendReports.setEnabled(saved > 0 && emailSet);
         deleteReports.setEnabled(saved > 0);
     }
 
     private void sendReports() {
-        if (answerReports == null) return;
+        if (answerReports == null || !ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL)) return;
         List<AnswerReports.Report> reports = answerReports.list();
         if (reports.isEmpty()) return;
         StringBuilder summary = new StringBuilder(getString(R.string.report_share_header,
@@ -10324,7 +10331,12 @@ public final class MainActivity extends Activity {
         }
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_EMAIL, new String[]{ReportEmail.DEVELOPER_EMAIL});
+        send.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.report_email_subject, reports.size()));
         send.putExtra(Intent.EXTRA_TEXT, summary.toString());
+        // The mailto selector limits the share sheet to email apps.
+        send.setSelector(new Intent(Intent.ACTION_SENDTO,
+                android.net.Uri.parse(ReportEmail.mailto(ReportEmail.DEVELOPER_EMAIL))));
         try {
             startActivity(Intent.createChooser(send, getString(R.string.send_reports)));
         } catch (android.content.ActivityNotFoundException unavailable) {
@@ -10429,6 +10441,9 @@ public final class MainActivity extends Activity {
         TextView reportCount = bodyText("");
         reportCount.setId(R.id.info_report_count);
         content.addView(reportCount, reportIndex++);
+        TextView reportEmail = bodyText("");
+        reportEmail.setId(R.id.info_report_email);
+        content.addView(reportEmail, reportIndex++);
         Button sendReports = outlineButton(getString(R.string.send_reports));
         sendReports.setId(R.id.info_send_reports);
         sendReports.setOnClickListener(view -> sendReports());

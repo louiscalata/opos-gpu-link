@@ -147,12 +147,15 @@
         <item quantity="one">%d report saved on this phone</item>
         <item quantity="other">%d reports saved on this phone</item>
     </plurals>
-    <string name="send_reports">Share reports</string>
+    <string name="send_reports">Email reports to the developer</string>
+    <string name="report_email_not_set">Report email: not set. Reports stay on this phone.</string>
+    <string name="report_email_to">Reports go to %1$s by email.</string>
+    <string name="report_email_subject">GPU Link answer reports (%1$d)</string>
     <string name="delete_reports">Delete all reports</string>
     <string name="delete_reports_title">Delete all reports?</string>
     <string name="delete_reports_message">This removes all reports saved on this phone. This cannot be undone.</string>
     <string name="report_delete_failed">Could not delete the reports.</string>
-    <string name="report_share_unavailable">No app is available to share these reports.</string>
+    <string name="report_share_unavailable">No email app is available to send these reports.</string>
     <string name="report_share_header">Reported answers (%1$d)</string>
     <string name="report_share_entry">%1$s\nModel: %2$s\nReason: %3$s\n%4$sAnswer:\n%5$s</string>
     <string name="report_share_note">Note: %1$s\n</string>

@@ -1,0 +1,35 @@
+package os.opos.launcher;
+
+/** Where answer reports go: the developer's email address, sent through the phone's own email app. */
+final class ReportEmail {
+    /**
+     * The developer's report address. Empty means not set: reports stay on the phone and
+     * cannot be sent. Set this one constant before a Play release.
+     */
+    static final String DEVELOPER_EMAIL = "";
+
+    private static final int MAX_ADDRESS_CHARS = 254;
+
+    private ReportEmail() {}
+
+    static boolean isSet(String address) {
+        if (address == null || address.isEmpty() || address.length() > MAX_ADDRESS_CHARS) {
+            return false;
+        }
+        int at = address.indexOf('@');
+        if (at <= 0 || at != address.lastIndexOf('@') || at == address.length() - 1) return false;
+        String domain = address.substring(at + 1);
+        if (domain.startsWith(".") || domain.endsWith(".") || !domain.contains(".")) return false;
+        for (int i = 0; i < address.length(); i++) {
+            char c = address.charAt(i);
+            if (c <= ' ' || c >= 0x7f || "<>()[]\\,;:\"?&#%/".indexOf(c) >= 0) return false;
+        }
+        return true;
+    }
+
+    /** The mailto URI that limits the share sheet to email apps. */
+    static String mailto(String address) {
+        if (!isSet(address)) throw new IllegalArgumentException("report email not set");
+        return "mailto:" + address;
+    }
+}

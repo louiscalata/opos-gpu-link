@@ -37,6 +37,7 @@
     <item name="info_layout_label_text" type="id" />
     <item name="info_pair_again" type="id" />
     <item name="info_report_count" type="id" />
+    <item name="info_report_email" type="id" />
     <item name="info_send_reports" type="id" />
     <item name="info_delete_reports" type="id" />
     <item name="lane_frame_state" type="id" />
