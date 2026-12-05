@@ -8,6 +8,10 @@ final class SpanPreviewPolicy {
         return debuggable && designActive && "duo".equals(extra);
     }
 
+    static boolean profilePreview(boolean enabled, int windowWidth) {
+        return enabled && windowWidth == 2784;
+    }
+
     static SpanGeometry geometry(boolean enabled, int windowWidth, int windowHeight,
                                  SpanGeometry observed) {
         if (observed.hasHinge()) return observed;

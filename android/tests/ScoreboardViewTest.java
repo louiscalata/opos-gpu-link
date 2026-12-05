@@ -158,22 +158,25 @@ public final class ScoreboardViewTest {
         }
 
         metrics.density = 340f / 160f;
-        metrics.scaledDensity = metrics.density * 1.5f;
         int duoWidth = View.MeasureSpec.makeMeasureSpec(1350, View.MeasureSpec.EXACTLY);
-        ledger.onMeasure(duoWidth, height);
-        ledger.layout(0, 0, 1350, ledger.getMeasuredHeight());
         int minimumTargetPx = (int) Math.ceil(48f * metrics.density);
-        if (ledger.getChildAt(1).getHeight() < minimumTargetPx
-                || ledger.getChildAt(3).getHeight() < minimumTargetPx
-                || ledger.getChildAt(1).getWidth() < minimumTargetPx
-                || ledger.getChildAt(3).getWidth() < minimumTargetPx
-                || fastest.getHeight() < minimumTargetPx
-                || longest.getHeight() < minimumTargetPx
-                || fastest.getWidth() < minimumTargetPx
-                || longest.getWidth() < minimumTargetPx) {
-            throw new AssertionError("Duo compact targets fell below 48 dp: "
-                    + ledger.getChildAt(1).getWidth() + ", " + ledger.getChildAt(3).getWidth()
-                    + ", " + fastest.getWidth() + ", " + longest.getWidth());
+        for (float textScale : new float[]{1f, 1.5f}) {
+            metrics.scaledDensity = metrics.density * textScale;
+            ledger.onMeasure(duoWidth, height);
+            ledger.layout(0, 0, 1350, ledger.getMeasuredHeight());
+            if (ledger.getChildAt(1).getHeight() < minimumTargetPx
+                    || ledger.getChildAt(3).getHeight() < minimumTargetPx
+                    || ledger.getChildAt(1).getWidth() < minimumTargetPx
+                    || ledger.getChildAt(3).getWidth() < minimumTargetPx
+                    || fastest.getHeight() < minimumTargetPx
+                    || longest.getHeight() < minimumTargetPx
+                    || fastest.getWidth() < minimumTargetPx
+                    || longest.getWidth() < minimumTargetPx) {
+                throw new AssertionError("Duo compact targets fell below 48 dp at " + textScale
+                        + " font scale: " + ledger.getChildAt(1).getHeight() + ", "
+                        + ledger.getChildAt(3).getHeight() + ", " + fastest.getHeight()
+                        + ", " + longest.getHeight());
+            }
         }
         metrics.density = 1f;
 

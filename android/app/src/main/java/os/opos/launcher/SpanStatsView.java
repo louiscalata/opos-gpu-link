@@ -102,7 +102,8 @@ final class SpanStatsView extends ScrollView {
             LinearLayout heatCard = ledgerCard(R.string.span_heat);
             heat = text();
             heat.setPadding(dp(Space.S), dp(Space.S), dp(Space.S), dp(Space.S));
-            heatCard.addView(heat);
+            heatCard.addView(heat, new LinearLayout.LayoutParams(
+                    LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
             LinearLayout linkCard = ledgerCard(R.string.span_link);
             link = text();
             linkCard.addView(link);
@@ -205,8 +206,10 @@ final class SpanStatsView extends ScrollView {
             row.state().setTextColor(Color.parseColor(palette.colorForTone(
                     UiPalette.tone(lane.state()))));
             boolean finished = "Done".equals(SpanStatsModel.laneStatus(lane.state()));
-            row.words().setVisibility(finished ? VISIBLE : GONE);
-            if (finished) row.words().setText(getResources().getQuantityString(
+            boolean showWords = finished || "Stopped".equals(SpanStatsModel.laneStatus(lane.state()))
+                    && lane.words() > 0;
+            row.words().setVisibility(showWords ? VISIBLE : GONE);
+            if (showWords) row.words().setText(getResources().getQuantityString(
                     R.plurals.answer_comparison_words, lane.words(), lane.words()));
             row.words().setTextColor(Color.parseColor(palette.label()));
             return;

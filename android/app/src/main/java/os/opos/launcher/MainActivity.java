@@ -1053,10 +1053,14 @@ public final class MainActivity extends Activity {
 
     private DeviceProfile currentDeviceProfile(Configuration config) {
         int height = span == null ? config.screenHeightDp : span.layoutHeightDp();
+        int windowWidth = Build.VERSION.SDK_INT >= 30
+                ? getWindowManager().getCurrentWindowMetrics().getBounds().width()
+                : getResources().getDisplayMetrics().widthPixels;
         return DeviceProfile.identify(layoutWidthDp(config), height,
                 getResources().getDisplayMetrics().density,
                 span == null ? posture : DeviceProfile.Posture.UNKNOWN, Build.MODEL,
-                spanPreviewEnabled && !DuoHingeTable.supports(Build.MANUFACTURER, Build.MODEL));
+                SpanPreviewPolicy.profilePreview(spanPreviewEnabled, windowWidth)
+                        && !DuoHingeTable.supports(Build.MANUFACTURER, Build.MODEL));
     }
 
     private FormFactorLayoutPolicy.Result resolveLayout(DeviceProfile profile, Configuration config,
@@ -1094,8 +1098,7 @@ public final class MainActivity extends Activity {
         int changes = shownConfig == null ? ~0 : newConfig.diff(shownConfig);
         shownConfig = new Configuration(newConfig);
         if (recreating) return;
-        if (span == null && (changes & ActivityInfo.CONFIG_ORIENTATION) != 0
-                && !(DesignTokens.active != null && panel == DeviceProfile.Kind.DUO_PANEL)) {
+        if (span == null && (changes & ActivityInfo.CONFIG_ORIENTATION) != 0) {
             recreating = true;
             recreate();
             return;
@@ -2056,7 +2059,8 @@ public final class MainActivity extends Activity {
                 selectReadingLane(pane);
             }
         });
-        frontScoreboard.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+        int scoreboardPadding = DesignTokens.active == null ? Space.XS : Space.S;
+        frontScoreboard.setPadding(0, dp(scoreboardPadding), 0, dp(scoreboardPadding));
         if (foldFrontPage()) {
             setupFoldLedger();
         } else {
@@ -2370,7 +2374,12 @@ public final class MainActivity extends Activity {
         } else {
             View lead = panel == DeviceProfile.Kind.FOLD8_OUTER || DesignTokens.active != null
                     ? question : deviceBand;
-            resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(lead) + 1);
+            if (DesignTokens.active != null && panel == DeviceProfile.Kind.DUO_PANEL) {
+                DuoLeftPageAssembly.mountScoreboard((LinearLayout) screen, header, composerView(),
+                        resultsContent, question, frontScoreboard, answers, dp(Space.S));
+            } else {
+                resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(lead) + 1);
+            }
             if (DesignTokens.active != null && DesignTokens.active.foldHistory) {
                 foldHistory = new LinearLayout(this);
                 foldHistory.setOrientation(LinearLayout.VERTICAL);
@@ -2722,7 +2731,8 @@ public final class MainActivity extends Activity {
         TextView byline = bylineText("");
         typography.byline(byline);
         byline.setIncludeFontPadding(true);
-        byline.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+        int bylinePadding = DesignTokens.active == null ? Space.XS : Space.S;
+        byline.setPadding(0, dp(bylinePadding), 0, dp(bylinePadding));
         byline.setTextColor(themeColor(R.color.newspaper_ink));
         card.addView(byline, 2);
         TextView speed = stateText("");
@@ -4110,8 +4120,11 @@ public final class MainActivity extends Activity {
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
         columns.removeAllViews();
-        int columnCount = FormFactorLayoutPolicy.answerColumns(panel, foldFrontPage(), foldSplit(),
-                layoutWidthDp(getResources().getConfiguration()), coverMode, paneOrder.size());
+        int pageWidthDp = layoutWidthDp(getResources().getConfiguration());
+        int columnCount = DesignTokens.active != null && panel == DeviceProfile.Kind.DUO_PANEL
+                ? DuoLeftPageAssembly.answerColumns(pageWidthDp, paneOrder.size())
+                : FormFactorLayoutPolicy.answerColumns(panel, foldFrontPage(), foldSplit(),
+                        pageWidthDp, coverMode, paneOrder.size());
         if (coverMode && !frontPageEnabled) {
             arrangeCoverArticles();
         } else if (columnCount == 1) {
@@ -4137,20 +4150,29 @@ public final class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             columnsParams.topMargin = dp(FormFactorLayoutPolicy.answerGapDp(1));
             if (!ordered.isEmpty()) {
-                columns.addView(leftColumn, new LinearLayout.LayoutParams(0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
-                LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f);
-                rightParams.leftMargin = dp(FormFactorLayoutPolicy.answerGapDp(1));
-                columns.addView(rightColumn, rightParams);
-                answers.addView(columns, columnsParams);
-                if (FormFactorLayoutPolicy.answerColumnHeadings(panel, columnCount)) {
+                boolean headings = FormFactorLayoutPolicy.answerColumnHeadings(panel, columnCount);
+                if (headings) {
                     columnHeadingPhone = columnHeading(R.string.device_phone_kicker);
                     columnHeadingComputer = columnHeading(R.string.device_computer_kicker);
-                    leftColumn.addView(columnHeadingPhone);
-                    rightColumn.addView(columnHeadingComputer);
-                    refreshColumnHeadings();
                 }
+                if (DesignTokens.active != null && panel == DeviceProfile.Kind.DUO_PANEL && headings) {
+                    DuoLeftPageAssembly.mountColumns(answers, columns, leftColumn, rightColumn,
+                            columnHeadingPhone, columnHeadingComputer,
+                            dp(FormFactorLayoutPolicy.answerGapDp(1)));
+                } else {
+                    columns.addView(leftColumn, new LinearLayout.LayoutParams(0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+                    LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f);
+                    rightParams.leftMargin = dp(FormFactorLayoutPolicy.answerGapDp(1));
+                    columns.addView(rightColumn, rightParams);
+                    answers.addView(columns, columnsParams);
+                    if (headings) {
+                        leftColumn.addView(columnHeadingPhone);
+                        rightColumn.addView(columnHeadingComputer);
+                    }
+                }
+                if (headings) refreshColumnHeadings();
                 for (String pane : ordered) {
                     JSONObject lane = paneOf(snapshot, pane);
                     DeviceLayoutPolicy.Side side = DeviceLayoutPolicy.side(pane,

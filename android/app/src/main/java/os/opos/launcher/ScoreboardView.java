@@ -291,9 +291,8 @@ final class ScoreboardView extends ViewGroup {
             names[i] = textLayout(row.model, serif, textSizePx, rowTextWidth, true);
             CharSequence metadata = row.where;
             if (row.elapsedMs != null || row.words > 0 || DesignTokens.active != null
-                    && row.state != ScoreboardLedger.State.WORKING
-                    && row.state != ScoreboardLedger.State.WARMING
-                    && row.state != ScoreboardLedger.State.QUEUED) {
+                    && (row.state == ScoreboardLedger.State.DONE
+                        || row.state == ScoreboardLedger.State.FAILED)) {
                 String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
                         row.words, row.words);
                 String elapsed = row.answerElapsedText(getContext().getString(R.string.span_not_measured));

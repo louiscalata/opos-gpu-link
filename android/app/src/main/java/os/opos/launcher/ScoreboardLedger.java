@@ -50,7 +50,7 @@ final class ScoreboardLedger {
 
         String answerElapsedText(String missing) {
             if (DesignTokens.active != null && elapsedMs == null
-                    && state != State.WORKING && state != State.WARMING && state != State.QUEUED) {
+                    && (state == State.DONE || state == State.FAILED)) {
                 return missing;
             }
             return elapsedText();

@@ -7,14 +7,23 @@ public final class SpanPreviewPolicyTest {
         check(!SpanPreviewPolicy.enabled(true, false, "duo"));
         check(!SpanPreviewPolicy.enabled(true, true, "other"));
         check(!SpanPreviewPolicy.enabled(true, true, null));
+        check(SpanPreviewPolicy.profilePreview(true, 2784));
+        check(!SpanPreviewPolicy.profilePreview(true, 2783));
+        check(!SpanPreviewPolicy.profilePreview(true, 1350));
+        check(!SpanPreviewPolicy.profilePreview(false, 2784));
 
         DesignTokens.active = DesignTokens.OPTION_C;
         for (boolean debuggable : new boolean[]{false, true}) {
             boolean preview = SpanPreviewPolicy.enabled(debuggable, true, "duo");
             DeviceProfile emulator = DeviceProfile.identify(635, 847, 340f / 160f,
-                    DeviceProfile.Posture.UNKNOWN, "sdk_gphone64_x86_64", preview);
+                    DeviceProfile.Posture.UNKNOWN, "sdk_gphone64_x86_64",
+                    SpanPreviewPolicy.profilePreview(preview, 2784));
             check(emulator.kind == (debuggable ? DeviceProfile.Kind.DUO_PANEL
                     : DeviceProfile.Kind.GENERIC));
+            check(DeviceProfile.identify(635, 847, 340f / 160f,
+                    DeviceProfile.Posture.UNKNOWN, "sdk_gphone64_x86_64",
+                    SpanPreviewPolicy.profilePreview(preview, 1350)).kind
+                    == DeviceProfile.Kind.GENERIC);
             DeviceProfile real = DeviceProfile.identify(635, 847, 340f / 160f,
                     DeviceProfile.Posture.UNKNOWN, "Surface Duo");
             check(real.kind == DeviceProfile.Kind.DUO_PANEL);
