@@ -691,7 +691,12 @@ public final class MainActivity extends Activity {
             syncSpan(shownConfig);
             root.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
                 if (r - l != oldR - oldL || b - t != oldB - oldT) {
-                    updateWindowLayout(getResources().getConfiguration(), true);
+                    // Changing layout params here, mid-layout, would not schedule another pass.
+                    view.post(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            updateWindowLayout(getResources().getConfiguration(), true);
+                        }
+                    });
                 }
             });
         }
