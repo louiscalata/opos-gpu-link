@@ -32,7 +32,12 @@ public final class PairingActionsTest {
         kinds(rows, PairingActions.Kind.OPEN, PairingActions.Kind.FORGET, PairingActions.Kind.FORGET);
         check(!rows.actions.get(1).computerId.equals(rows.actions.get(2).computerId), "rows retain separate IDs");
         check(rows.actions.get(2).computerLabel.equals("Same name"), "row retains reported label");
-        check(rows.actions.get(2).confirm, "Forget requires confirmation");
+        check(rows.actions.get(1).confirm && rows.actions.get(2).confirm, "Forget requires confirmation");
+        check(!rows.actions.get(0).confirm
+                && !model(true, null, PairingState.Slot.SHOWING_CODE, true).actions.get(0).confirm
+                && !model(true, null, PairingState.Slot.SHOWING_CODE, true).actions.get(1).confirm
+                && !model(true, null, PairingState.Slot.FREE, true).actions.get(0).confirm,
+                "other actions need no confirmation");
         PairingState state = state();
         check(model(false, PairingState.Closed.NEVER_OPENED, PairingState.Slot.FREE, true)
                 .actions.get(0).perform(state) == PairingState.Open.OPENED, "open calls state");
@@ -76,8 +81,13 @@ public final class PairingActionsTest {
                 "cancelled approval cannot save");
         check(state.openWindow() == PairingState.Open.OPENED, "fresh window opens");
         Object replacement = new Object();
-        state.commit(replacement, "Computer", new byte[32]);
-        state.reveal(replacement, new byte[32], new byte[32]);
+        check(state.commit(replacement, "Computer", new byte[32]).outcome == PairingState.Commit.ACCEPTED,
+                "replacement slot held");
+        check(state.reveal(replacement, new byte[32], new byte[32]) == PairingState.Step.OK,
+                "replacement code shown");
+        check(shown.actions.get(0).perform(state) == null
+                && state.view().slot == PairingState.Slot.SHOWING_CODE,
+                "old displayed request cannot approve replacement");
         check(shown.actions.get(1).perform(state) == null
                 && state.view().slot == PairingState.Slot.SHOWING_CODE,
                 "old displayed request cannot decline replacement");
@@ -87,10 +97,13 @@ public final class PairingActionsTest {
                 && state.view().closed == PairingState.Closed.DECLINED, "decline dispatches request");
         PairingState confirmed = activeState();
         Object holder = new Object();
-        confirmed.openWindow();
-        confirmed.commit(holder, "Computer", new byte[32]);
-        confirmed.reveal(holder, new byte[32], new byte[32]);
-        new PairingActions(confirmed.view(), true).actions.get(0).perform(confirmed);
+        check(confirmed.openWindow() == PairingState.Open.OPENED, "confirmation window opened");
+        check(confirmed.commit(holder, "Computer", new byte[32]).outcome == PairingState.Commit.ACCEPTED,
+                "confirmation slot held");
+        check(confirmed.reveal(holder, new byte[32], new byte[32]) == PairingState.Step.OK,
+                "confirmation code shown");
+        check(((PairingState.Reply) new PairingActions(confirmed.view(), true).actions.get(0)
+                .perform(confirmed)).step == PairingState.Step.OK, "confirmation approval accepted");
         check(confirmed.companionConfirm(holder, new byte[32]).step == PairingState.Step.OK,
                 "confirmation reached");
         check(new PairingActions(confirmed.view(), true).actions.get(0).perform(confirmed) == holder
@@ -98,9 +111,23 @@ public final class PairingActionsTest {
                 && confirmed.companionSaved(holder, new byte[32]).step == PairingState.Step.ENDED,
                 "confirmed slot cancels and cannot save");
         PairingState free = activeState();
-        free.openWindow();
+        check(free.openWindow() == PairingState.Open.OPENED, "free window opened");
         check(new PairingActions(free.view(), true).actions.get(0).perform(free) == null
                 && free.view().closed == PairingState.Closed.CANCELLED, "free window cancels");
+        final boolean[] unlocked = {true};
+        PairingState lockAfterRender = activeState(() -> unlocked[0]);
+        Object lockedConnection = new Object();
+        check(lockAfterRender.openWindow() == PairingState.Open.OPENED, "lock test window opened");
+        check(lockAfterRender.commit(lockedConnection, "Computer", new byte[32]).outcome
+                == PairingState.Commit.ACCEPTED, "lock test slot held");
+        check(lockAfterRender.reveal(lockedConnection, new byte[32], new byte[32]) == PairingState.Step.OK,
+                "lock test code shown");
+        PairingActions.Action retainedAllow = new PairingActions(lockAfterRender.view(), true).actions.get(0);
+        check(retainedAllow.enabled, "Allow rendered enabled");
+        unlocked[0] = false;
+        check(retainedAllow.perform(lockAfterRender) == null
+                && lockAfterRender.view().slot == PairingState.Slot.SHOWING_CODE,
+                "retained Allow refuses locked phone");
         PairingState full = savedState(16);
         PairingActions.Action open = new PairingActions(full.view(), true).actions.get(0);
         check(!open.enabled && open.perform(full) == null && !full.view().windowOpen,
@@ -108,13 +135,17 @@ public final class PairingActionsTest {
     }
 
     private static PairingState activeState() {
+        return activeState(() -> true);
+    }
+
+    private static PairingState activeState(java.util.function.BooleanSupplier unlocked) {
         final int[] sequence = {0};
         return new PairingState(java.util.Collections.emptyList(), 1000, () -> 0, n -> {
             byte[] bytes = new byte[n];
             bytes[0] = (byte) ++sequence[0];
             return bytes;
         },
-                () -> true, new PairingState.Checks() {
+                unlocked, new PairingState.Checks() {
                     public String code(PairingState.Attempt attempt, byte[] key, byte[] nc) { return "000123"; }
                     public boolean tag(PairingState.Attempt attempt, String step, byte[] tag) { return true; }
                     public byte[] phoneTag(PairingState.Attempt attempt, String step) { return new byte[32]; }

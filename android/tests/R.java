@@ -39,10 +39,10 @@ final class R {
     }
     static final class string {
         static final int play_pair_a_computer = 20001;
+        static final int reopen_pc = 20002;
         static final int play_allow_this_computer = 20003;
         static final int play_decline_pairing = 20004;
         static final int play_cancel_pairing_request = 20005;
-        static final int reopen_pc = 20002;
         static final int forget_saved_pairing = 20006;
         static final int scoreboard_phone_queue = 12005;
         static final int lane_retry_description = 12006;
