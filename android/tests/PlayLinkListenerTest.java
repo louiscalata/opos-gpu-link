@@ -2,6 +2,8 @@ package os.opos.launcher;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -320,7 +322,62 @@ public final class PlayLinkListenerTest {
         try { throwing.stop(); throw new AssertionError(); } catch (IllegalStateException expected) { }
         check(first.closed && second.closed && lastClosed[0] && throwing.activeCount() == 0);
         checkPostRoutes(owner, prefix, pending);
+        checkHttpBoundaries(owner, prefix, pending);
         System.out.println("PlayLinkListenerTest: OK");
+    }
+
+    private static void checkHttpBoundaries(PeerAdmission.Interface owner, PeerAdmission.Prefix prefix,
+                                            PlayLinkListener.PendingEnrolment pending) throws Exception {
+        List<String> bodies = new ArrayList<>();
+        var listener = new PlayLinkListener(() -> 0, () -> { },
+                (socket, protocols, callback) -> callback.complete(true),
+                (socket, method, target, headers, body) -> {
+                    bodies.add(new String(body, StandardCharsets.US_ASCII));
+                    return false;
+                }, owner, prefix, pending, PlayLinkListener.REVEAL_MS);
+        listener.openWindow(PlayLinkListener.REVEAL_MS);
+        String run = "/v1/runs/0123456789abcdef0123456789abcdef/text";
+        // gpu_link.py body_limit(): enrol 1024, status/advertise/lane status 2048, text 8192, GET zero.
+        for (String target : List.of("/v1/enrol", "/v1/status", "/v1/advertise",
+                "/v1/lanes/g1/status", "/v1/lanes/g2/status", "/v1/lanes/g3/status", run, "/v1/hello")) {
+            int limit = switch (target) {
+                case "/v1/enrol" -> 1_024;
+                case "/v1/hello" -> 0;
+                default -> target.equals(run) ? 8_192 : 2_048;
+            };
+            String method = target.equals("/v1/hello") ? "GET" : "POST";
+            // gpu_link_server.py HEADER_BYTES is 8000.
+            String body = "x".repeat(limit);
+            checkBoundary(listener, owner, bodies, boundedRequest(method, target, body, 8_000), body, true);
+            checkBoundary(listener, owner, bodies, boundedRequest(method, target, body + "x", 8_000), body, false);
+            checkBoundary(listener, owner, bodies, boundedRequest(method, target, body, 8_001), body, false);
+        }
+        listener.stop();
+    }
+
+    private static byte[] boundedRequest(String method, String target, String body, int headerBytes) {
+        // gpu_link_server.py _headers() counts the final CRLF in HEADER_BYTES.
+        String fields = "Host: 192.168.1.2:8767\r\nContent-Type: application/json\r\n"
+                + "Content-Length: " + body.length() + "\r\nX-Padding: ";
+        String terminator = "\r\n\r\n";
+        return (method + " " + target + " HTTP/1.1\r\n" + fields
+                + "a".repeat(headerBytes - fields.length() - terminator.length()) + terminator + body)
+                .getBytes(StandardCharsets.US_ASCII);
+    }
+
+    private static void checkBoundary(PlayLinkListener listener, PeerAdmission.Interface owner,
+                                      List<String> bodies, byte[] request, String body, boolean accepted)
+            throws Exception {
+        var socket = new Socket("192.168.1.4");
+        listener.accepted(socket, List.of(owner));
+        int before = bodies.size();
+        // Split the request before its last byte to cover a fragmented body or final header CRLF.
+        listener.read(socket, Arrays.copyOf(request, request.length - 1));
+        check(bodies.size() == before);
+        if (accepted) check(!socket.closed);
+        if (!socket.closed) listener.read(socket, new byte[] {request[request.length - 1]});
+        check(socket.closed && bodies.size() == before + (accepted ? 1 : 0));
+        if (accepted) check(bodies.get(before).equals(body));
     }
 
     private static void checkPostRoutes(PeerAdmission.Interface owner, PeerAdmission.Prefix prefix,

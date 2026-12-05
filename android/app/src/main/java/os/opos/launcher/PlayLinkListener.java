@@ -254,6 +254,11 @@ final class PlayLinkListener {
     }
 
     synchronized int activeCount() { return active.size(); }
+    synchronized void handshakeTimedOut(SocketPort socket) {
+        Connection connection = active.get(socket);
+        if (connection != null && !connection.ready) close(socket);
+    }
+
     synchronized void disconnected(SocketPort socket) { close(socket); }
 
     private boolean expired(Connection connection) {

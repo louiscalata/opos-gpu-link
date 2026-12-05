@@ -1,12 +1,16 @@
 package os.opos.launcher;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.net.SocketException;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 
@@ -16,26 +20,31 @@ final class PlayLinkSocketRunner implements AutoCloseable {
     private final SSLServerSocket server;
     private final Interfaces interfaces;
     private final PlayLinkListener listener;
-    // gpu_link_server.py MAX_CONNECTIONS; the design requires a bounded accept queue.
-    private final ThreadPoolExecutor workers = new ThreadPoolExecutor(
-            PlayLinkListener.MAX_CONNECTIONS, PlayLinkListener.MAX_CONNECTIONS,
-            0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(PlayLinkListener.MAX_CONNECTIONS),
-            new ThreadPoolExecutor.AbortPolicy());
-    private final java.util.concurrent.ScheduledExecutorService timers =
-            java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
-    private final ThreadPoolExecutor handshakes = new ThreadPoolExecutor(
-            PlayLinkListener.MAX_HANDSHAKES, PlayLinkListener.MAX_HANDSHAKES,
-            0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(PlayLinkListener.MAX_CONNECTIONS),
-            new ThreadPoolExecutor.AbortPolicy());
-    private volatile boolean closed;
+    private final ExecutorService workers;
+    private final ScheduledExecutorService timers;
+    private final PlayLinkTlsAdapter tls;
+    private final AtomicBoolean closed = new AtomicBoolean();
 
-    PlayLinkSocketRunner(SSLServerSocket server, Interfaces interfaces, PlayLinkListener listener) {
+    PlayLinkSocketRunner(SSLServerSocket server, Interfaces interfaces, PlayLinkListener listener,
+                         PlayLinkTlsAdapter tls) {
+        // gpu_link_server.py MAX_CONNECTIONS; the design requires a bounded accept queue.
+        this(server, interfaces, listener, tls, new ThreadPoolExecutor(
+                PlayLinkListener.MAX_CONNECTIONS, PlayLinkListener.MAX_CONNECTIONS,
+                0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(PlayLinkListener.MAX_CONNECTIONS),
+                new ThreadPoolExecutor.AbortPolicy()), Executors.newSingleThreadScheduledExecutor());
+    }
+
+    PlayLinkSocketRunner(SSLServerSocket server, Interfaces interfaces, PlayLinkListener listener,
+                         PlayLinkTlsAdapter tls, ExecutorService workers, ScheduledExecutorService timers) {
         this.server = server;
         this.interfaces = interfaces;
         this.listener = listener;
+        this.tls = tls;
+        this.workers = workers;
+        this.timers = timers;
         // .design.md: interface poll every two seconds.
         timers.scheduleAtFixedRate(() -> {
-            if (closed) return;
+            if (closed.get()) return;
             try { listener.poll(interfaces.current()); }
             catch (RuntimeException failure) {
                 try { listener.poll(null); }
@@ -47,34 +56,34 @@ final class PlayLinkSocketRunner implements AutoCloseable {
     }
 
     void serve() throws IOException {
-        while (!closed) {
+        while (!closed.get()) {
             SSLSocket socket;
             try { socket = (SSLSocket) server.accept(); }
             catch (SocketException exception) {
-                if (closed) return;
+                if (closed.get()) return;
                 throw exception;
             }
-            var port = new Port(socket);
+            var port = new PlayLinkTlsAdapter.Port(socket);
             try { listener.accepted(port, interfaces.current()); }
             catch (RuntimeException failure) { port.close(); continue; }
             if (port.closed) continue;
-            port.deadline = timers.schedule(() -> {
-                if (port.handshake.getCount() != 0) listener.disconnected(port);
-            }, PlayLinkListener.HANDSHAKE_MS, TimeUnit.MILLISECONDS);
             try {
+                port.deadline = timers.schedule(() -> listener.handshakeTimedOut(port),
+                        PlayLinkListener.HANDSHAKE_MS, TimeUnit.MILLISECONDS);
+                if (port.handshake.getCount() == 0) port.deadline.cancel(false);
                 workers.execute(() -> read(port));
-            } catch (java.util.concurrent.RejectedExecutionException refused) {
+            } catch (RejectedExecutionException refused) {
                 listener.disconnected(port);
             }
         }
     }
 
-    private void read(Port port) {
+    private void read(PlayLinkTlsAdapter.Port port) {
         byte[] bytes = new byte[4096];
         try {
             if (!port.handshake.await(PlayLinkListener.HANDSHAKE_MS, TimeUnit.MILLISECONDS)) return;
             if (!port.handshakeOk || port.closed) return;
-            while (!closed && !port.closed) {
+            while (!closed.get() && !port.closed) {
                 if (listener.handedOff(port) && !listener.retainedEnrolment(port)) return;
                 long remaining = listener.readRemaining(port);
                 if (remaining == 0) { listener.disconnected(port); return; }
@@ -95,56 +104,14 @@ final class PlayLinkSocketRunner implements AutoCloseable {
         }
     }
 
-    // gpu_link_server.py MAX_CONNECTIONS bounds admitted sockets; the handshake pool has
-    // MAX_HANDSHAKES workers and a queue no larger than the connection cap.
-    PlayLinkListener.TlsPort tlsFactory() {
-        return (socket, protocols, callback) -> {
-            Port port = (Port) socket;
-            handshakes.execute(() -> {
-                boolean ok = false;
-                try {
-                    port.socket.setEnabledProtocols(protocols);
-                    port.socket.setSoTimeout((int) PlayLinkListener.HANDSHAKE_MS);
-                    port.socket.startHandshake();
-                    ok = true;
-                } catch (IOException ignored) {
-                    port.close();
-                } finally {
-                    port.handshakeOk = ok;
-                    if (port.deadline != null) port.deadline.cancel(false);
-                    callback.complete(ok);
-                    port.handshake.countDown();
-                }
-            });
-        };
-    }
-
     @Override public void close() {
-        closed = true;
+        if (!closed.compareAndSet(false, true)) return;
         try { server.close(); } catch (IOException ignored) { }
         try { listener.stop(); }
         finally {
             timers.shutdownNow();
             workers.shutdownNow();
-            handshakes.shutdownNow();
-        }
-    }
-
-    static final class Port implements PlayLinkListener.SocketPort {
-        final SSLSocket socket;
-        volatile boolean closed;
-        volatile boolean handshakeOk;
-        volatile java.util.concurrent.ScheduledFuture<?> deadline;
-        final java.util.concurrent.CountDownLatch handshake = new java.util.concurrent.CountDownLatch(1);
-        Port(SSLSocket socket) { this.socket = socket; }
-        public java.net.InetAddress peer() { return socket.getInetAddress(); }
-        public int peerScope() {
-            return peer() instanceof java.net.Inet6Address address ? address.getScopeId() : 0;
-        }
-        public InetSocketAddress local() { return (InetSocketAddress) socket.getLocalSocketAddress(); }
-        public void close() {
-            closed = true;
-            try { socket.close(); } catch (IOException ignored) { }
+            tls.close();
         }
     }
 }
