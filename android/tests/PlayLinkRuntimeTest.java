@@ -34,7 +34,7 @@ final class PlayLinkRuntimeTest {
 
         Phone(PairingFiles files) throws IOException {
             store = new AnswerStore(record -> {
-                if (failRelease && record.answer.computerId == null && "paused".equals(record.answer.state))
+                if (failRelease && "paused".equals(record.answer.state))
                     throw new IOException("write fault");
                 saved.put(record.answer.id, AnswerRecordCodec.encode(record));
             }, () -> 1000, () -> String.format("%012x", ++next));
@@ -142,7 +142,7 @@ final class PlayLinkRuntimeTest {
     }
 
     private static void routesAndActions(Phone phone, Companion a, Companion b, PairingFiles files) throws IOException {
-        check(ready(phone, "gpu"), "live signed request enables GPU Ask");
+        check(!ready(phone, "gpu"), "GPU Ask needs a verified main model");
         a.send(phone, "POST", ADVERTISE, MODEL, 200);
         b.send(phone, "POST", ADVERTISE, MODEL, 200);
         check(phone.ui.post(Map.of("action", "ask", "panes", Arrays.asList("g1"),
@@ -181,10 +181,17 @@ final class PlayLinkRuntimeTest {
         check(a.id.equals(phone.store.get(waiting.id).computerId), "failed release stays unavailable");
         phone.failRelease = false;
         phone.runtime.core.tick();
+        check("paused".equals(phone.store.get(waiting.id).state)
+                && "partial".equals(phone.store.get(waiting.id).text)
+                && a.id.equals(phone.store.get(waiting.id).computerId), "Forget retains interrupted answer");
+        b.send(phone, "GET", WORK, EMPTY, 204);
+        check(phone.ui.post(retry).status == 200, "explicit Retry releases interrupted turn");
+        String retriedId = phone.store.current("g1").id;
         String replacement = offer(phone, b, "");
         b.send(phone, "POST", text(replacement), DONE, 200);
-        check("done".equals(phone.store.get(waiting.id).state), "B finished a newly leased turn");
-        check(phone.ui.post(retry).status == 200 && phone.store.current("g1").computerId == null,
+        check("done".equals(phone.store.get(retriedId).state), "B finished a newly leased turn");
+        check(phone.ui.post(Map.of("action", "retry", "pane", "g1", "id", retriedId)).status == 200
+                && phone.store.current("g1").computerId == null,
                 "live Retry creates an unowned answer");
     }
 

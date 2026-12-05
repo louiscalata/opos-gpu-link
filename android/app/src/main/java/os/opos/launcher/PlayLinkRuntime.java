@@ -61,7 +61,7 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
 
     boolean ready(String pane) {
         for (PairingState.View.SavedComputer computer : pairing.view().computers) {
-            if (core.live(computer.id) && ("gpu".equals(pane) || model(computer.id, pane) != null)) return true;
+            if (core.live(computer.id) && model(computer.id, pane) != null) return true;
         }
         return false;
     }

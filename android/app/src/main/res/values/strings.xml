@@ -396,7 +396,8 @@
     <string name="forget_saved_mac">Forget this MacBook</string>
     <string name="forget_saved_pairing_title">Forget this computer?</string>
     <string name="forget_saved_pairing">Forget this computer</string>
-    <string name="forget_pairing_message">%1$s\n\nThis removes the saved pairing. Any active GPU answer may pause. To use its GPU again, compare a new code and tap Allow.</string>
+    <string name="forget_pairing_message">%1$s\n\nThis removes the saved pairing and pauses any unfinished answer from this computer. To use its GPU again, compare a new code and tap Allow.</string>
+    <string name="forget_pairing_message_with_id">%1$s\n%2$s\n\nThis removes the saved pairing and pauses any unfinished answer from this computer. To use its GPU again, compare a new code and tap Allow.</string>
     <string name="layout_front_description">A flat ledger with a horizontal device band.</string>
     <string name="layout_bus_description">A vertical spine links MacBook, USB-C and phone models.</string>
     <string name="notes_row_delete">Delete</string>

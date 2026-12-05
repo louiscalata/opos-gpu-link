@@ -245,7 +245,7 @@ final class PlayLinkWork {
                             ? LinkProto.work_reply(leaseBytes, model, answer.question, answer.text)
                             : LinkProto.extra_work_reply(leaseBytes, model, answer.question, answer.text);
                     if (old == null) {
-                        AnswerStore.Answer started = store.begin(answer.id, model, computerId);
+                        AnswerStore.Answer started = store.begin(answer.id, pane.equals("gpu") ? null : model, computerId);
                         if (started.state.equals("failed")) {
                             lanes.drop(computerId, pane, lease.id);
                             changed();

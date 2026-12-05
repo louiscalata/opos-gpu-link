@@ -6962,7 +6962,7 @@ public final class MainActivity extends Activity {
             forget.setOnClickListener(view -> filterObscuredPositive(showAlert(
                     new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                             .setTitle(R.string.forget_saved_pairing_title)
-                            .setMessage(getString(R.string.forget_pairing_message, label) + "\n" + id)
+                            .setMessage(getString(R.string.forget_pairing_message_with_id, label, id))
                             .setNegativeButton(R.string.cancel, null)
                             .setPositiveButton(R.string.forget_saved_pairing, (ignored, which) -> postForget(dialog, id)))));
             infoPlayComputers.addView(forget);

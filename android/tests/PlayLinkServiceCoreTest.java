@@ -351,7 +351,8 @@ final class PlayLinkServiceCoreTest {
             }
             return null;
         }, () -> 0, length -> new byte[length], "OPOS phone");
-        Map<String, String> request = headers(KEY, new byte[LinkProto.EPOCH_BYTES], 1, "GET", MODEL, EMPTY, null);
+        byte[] epoch = holder[0].epoch(LinkProto.pc_id(KEY));
+        Map<String, String> request = headers(KEY, epoch, 1, "GET", MODEL, EMPTY, null);
         check(unauthorized(holder[0].handle("GET", MODEL, request, EMPTY)));
     }
 

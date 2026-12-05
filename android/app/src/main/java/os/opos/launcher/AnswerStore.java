@@ -680,15 +680,7 @@ final class AnswerStore {
             if (!computerId.equals(saved.answer.computerId) || isFinal(saved.answer.state)) continue;
             Record record = saved.copy();
             Answer answer = record.answer;
-            answer.computerId = null;
             answer.state = "paused";
-            answer.text = "";
-            answer.bytes = 0;
-            answer.where = "";
-            answer.model = "";
-            answer.tokens = null;
-            answer.tps = null;
-            record.extraModelId = null;
             save(record);
         }
     }
