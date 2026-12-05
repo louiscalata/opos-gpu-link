@@ -12,7 +12,26 @@ public final class BusSpineLayoutTest {
         contentDescription();
         parallelGroups();
         activePhoneLeadsOnlyOnCover();
+        coverRowLimit();
         System.out.println("BusSpineLayoutTest: OK");
+    }
+
+    private static void coverRowLimit() {
+        BusSpineLayout layout = new BusSpineLayout(new android.content.Context(), true, stop -> {});
+        List<BusSpineModel.Stop> stops = List.of(
+                stop(BusSpineModel.Kind.MAC_MODEL, "Bolt"),
+                stop(BusSpineModel.Kind.PHONE_MODEL, "Ace"));
+        layout.setStops(stops, 0, 0, 0, 0, 1, 16, 12);
+        layout.limitCoverRows(1);
+        check(layout.getChildAt(0).getVisibility() == android.view.View.VISIBLE);
+        check(layout.getChildAt(1).getVisibility() == android.view.View.VISIBLE);
+        DesignTokens.active = DesignTokens.OPTION_C;
+        layout.limitCoverRows(1);
+        check(layout.getChildAt(0).getVisibility() == android.view.View.VISIBLE);
+        check(layout.getChildAt(1).getVisibility() == android.view.View.GONE);
+        layout.setStops(stops, 0, 0, 0, 0, 1, 16, 12);
+        check(layout.getChildAt(1).getVisibility() == android.view.View.GONE);
+        DesignTokens.active = null;
     }
 
     private static void retainedRows() {

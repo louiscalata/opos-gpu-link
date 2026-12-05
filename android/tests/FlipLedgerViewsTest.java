@@ -33,6 +33,14 @@ public final class FlipLedgerViewsTest {
         LinearLayout innerAnswers = new LinearLayout(context);
         LinearLayout phoneCard = new LinearLayout(context);
         phoneCard.addView(phone);
+        TextView phoneModel = new TextView(context);
+        phoneCard.addView(phoneModel);
+        LinearLayout phoneTitleRow = FlipLedgerPageBuilder.innerTitleRow(
+                context, phoneCard, phoneModel);
+        if (phoneCard.getChildAt(1) != phoneTitleRow
+                || phoneTitleRow.getChildAt(0) != phoneModel) {
+            throw new AssertionError("Phone card assembly changed");
+        }
         innerAnswers.addView(phoneCard);
         FlipLedgerPageBuilder.updateInnerPage(List.of(new FlipLedgerPageBuilder.InnerAnswer(
                 phoneCard, phone, "Phone · Galaxy Z Flip6", true)), true);
@@ -44,6 +52,14 @@ public final class FlipLedgerViewsTest {
         computer.setVisibility(View.GONE);
         LinearLayout computerCard = new LinearLayout(context);
         computerCard.addView(computer);
+        TextView computerModel = new TextView(context);
+        computerCard.addView(computerModel);
+        LinearLayout computerTitleRow = FlipLedgerPageBuilder.innerTitleRow(
+                context, computerCard, computerModel);
+        if (computerCard.getChildAt(1) != computerTitleRow
+                || computerTitleRow.getChildAt(0) != computerModel) {
+            throw new AssertionError("Computer card assembly changed");
+        }
         innerAnswers.addView(computerCard);
         FlipLedgerPageBuilder.updateInnerPage(List.of(
                 new FlipLedgerPageBuilder.InnerAnswer(phoneCard, phone,
@@ -106,26 +122,38 @@ public final class FlipLedgerViewsTest {
             }
         }
         if (!"Reset".contentEquals(ask.getText())) throw new AssertionError("Reset label missing");
-        measuredPage(context, panel, panelRetry, coverBody, scoreboard);
+        measuredPage();
         System.out.println("FlipLedgerViewsTest: OK");
     }
 
-    private static void measuredPage(Context context, LinearLayout panel, Button panelRetry,
-                                     TextView body, ScoreboardView scoreboard) {
+    private static void measuredPage() {
         DesignTokens.active = DesignTokens.OPTION_C;
-        LinearLayout content = (LinearLayout) panel.getParent();
-        content.setPadding(12, 0, 12, 0);
+        Context context = new Context();
+        context.getResources().getDisplayMetrics().density = 2f;
+        TextView label = new TextView(context);
+        TextView body = new TextView(context);
+        Button panelRetry = new Button(context);
+        panelRetry.setText("Retry");
+        Typography typography = new Typography(context);
+        ScoreboardView scoreboard = new ScoreboardView(context, typography, typography.metrics,
+                0, 0, 0, row -> null);
+        LinearLayout content = new LinearLayout(context);
+        View question = new View(context);
+        content.addView(question);
+        LinearLayout panel = FlipLedgerPageBuilder.buildCoverPage(context, content, question,
+                label, body, panelRetry, scoreboard, null, 2);
+        content.setPadding(24, 8, 24, 16);
         LinearLayout.LayoutParams panelParams = (LinearLayout.LayoutParams) panel.getLayoutParams();
-        panelParams.leftMargin = 4;
-        panelParams.rightMargin = 4;
+        panelParams.leftMargin = 8;
+        panelParams.rightMargin = 8;
         panel.setLayoutParams(panelParams);
         LinearLayout.LayoutParams contentParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        contentParams.leftMargin = 6;
-        contentParams.rightMargin = 6;
+        contentParams.leftMargin = 12;
+        contentParams.rightMargin = 12;
         content.setLayoutParams(contentParams);
         for (float scale : new float[]{1f, 1.5f}) {
-            context.getResources().getDisplayMetrics().scaledDensity = scale;
+            context.getResources().getDisplayMetrics().scaledDensity = 2 * scale;
             body.setTextSize(16);
             ((TextView) panel.getChildAt(0)).setTextSize(12);
             panelRetry.setTextSize(16);
@@ -135,7 +163,7 @@ public final class FlipLedgerViewsTest {
             TextView masthead = new TextView(context);
             masthead.setText("OPOS GPU Link · Answering");
             masthead.setTextSize(20);
-            masthead.setMinimumHeight(40);
+            masthead.setMinimumHeight(80);
             LinearLayout composer = new LinearLayout(context);
             composer.addView(budgetAskLabel);
             TextView prompt = new TextView(context);
@@ -146,11 +174,20 @@ public final class FlipLedgerViewsTest {
             sendAction.setText("Send");
             sendAction.setTextSize(16);
             FlipLedgerPageBuilder.coverActions(sendAction, new Button(context),
-                    new Button(context), FlipLedgerPageBuilder.COVER_ACTION_WIDTH_DP,
-                    CoverScreenPolicy.composerRowDp(false), CoverScreenPolicy.MIN_ACTION_ROW_DP);
+                    new Button(context), 2 * FlipLedgerPageBuilder.COVER_ACTION_WIDTH_DP,
+                    2 * CoverScreenPolicy.composerRowDp(false),
+                    2 * CoverScreenPolicy.MIN_ACTION_ROW_DP);
             composer.addView(sendAction);
+            LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            composerParams.topMargin = 8;
+            composer.setLayoutParams(composerParams);
             View thumbBar = new View(context);
-            thumbBar.setMinimumHeight(48);
+            thumbBar.setMinimumHeight(96);
+            LinearLayout.LayoutParams thumbParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            thumbParams.topMargin = 8;
+            thumbBar.setLayoutParams(thumbParams);
             ScoreboardLedger.Row failed = ScoreboardLedger.rows(List.of(
                     new NewspaperSummary.Lane("An extraordinarily long model name that wraps",
                             "", "Failed", null, null, true, 0, false, null, false, "gpu")),
@@ -170,30 +207,38 @@ public final class FlipLedgerViewsTest {
                 scoreboard.setRowRetries(retryVisible ? Map.of(row.pane,
                         new ScoreboardView.RowRetry("Retry this model", true)) : Map.of());
                 FlipLedgerPolicy.CoverBudget fitted = FlipLedgerPageBuilder.measuredCoverBudget(
-                        masthead, composer, thumbBar, budgetAskLabel, panel, body, scoreboard,
-                        null, List.of(row), "A long status with complete words across the panel",
-                        374, FlipLedgerPageBuilder.contentWidth(content, 374), 360, 1);
-                if (FlipLedgerPageBuilder.contentWidth(content, 374) != 338
-                        || panel.getMeasuredWidth() != 330) {
+                        masthead, composer, thumbBar, budgetAskLabel, content, panel, body,
+                        scoreboard, scoreboard, List.of(row),
+                        "A long status with complete words across the panel",
+                        748, FlipLedgerPageBuilder.contentWidth(content, 748), 720, 2);
+                if (FlipLedgerPageBuilder.contentWidth(content, 748) != 676
+                        || panel.getMeasuredWidth() != 660) {
                     throw new AssertionError("Cover measurement ignored container padding or margins");
                 }
                 LinearLayout page = new LinearLayout(context);
-                page.setPadding(0, Space.S, 0, 0);
+                page.setPadding(0, 2 * Space.S, 0, 0);
                 page.addView(masthead);
                 page.addView(composer);
                 page.addView(thumbBar);
                 page.addView(content);
-                page.measure(View.MeasureSpec.makeMeasureSpec(374, View.MeasureSpec.EXACTLY),
+                page.measure(View.MeasureSpec.makeMeasureSpec(748, View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-                if (fitted.stackDp() > 360 || page.getMeasuredHeight() > 360
-                        || page.getMeasuredHeight() != fitted.stackDp()
+                if (fitted.stackDp() > 360 || page.getMeasuredHeight() > 720
+                        || Math.abs(page.getMeasuredHeight() - 2 * fitted.stackDp()) > 1
                         || scoreboard.getChildCount() != 2 + 2 * fitted.scoreboardRows()
+                        || scoreboard.getVisibility() != (fitted.scoreboardRows() > 0
+                                ? View.VISIBLE : View.GONE)
+                        || panel.getVisibility() != View.VISIBLE
+                        || body.getVisibility() != (fitted.bodyLines() > 0
+                                ? View.VISIBLE : View.GONE)
                         || budgetAskLabel.getVisibility() != (fitted.askLabel() ? View.VISIBLE : View.GONE)
                         || panelRetry.getVisibility() != (retryVisible ? View.VISIBLE : View.GONE)
-                        || retryVisible && panelRetry.getMeasuredHeight() < 48) {
+                        || retryVisible && panelRetry.getMeasuredHeight() < 96) {
                     throw new AssertionError("Cover stack clipped at font scale " + scale
                             + " with Retry " + retryVisible + ": " + fitted
-                            + ", measured " + page.getMeasuredHeight());
+                            + ", measured " + page.getMeasuredHeight()
+                            + ", panel " + panel.getVisibility() + "/"
+                            + panel.getMeasuredHeight());
                 }
                 if (retryVisible && (!panelRetry.isEnabled() || !panelRetry.performClick()
                         || !tapped[0])) {
@@ -209,32 +254,46 @@ public final class FlipLedgerViewsTest {
                     public void apply() {}
                 }; }
             });
-            View bus = new View(context);
-            bus.setMinimumHeight(64);
+            BusSpineLayout bus = new BusSpineLayout(context, true, stop -> {});
+            bus.setStops(List.of(
+                    new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL, "Nemotron Bolt",
+                            "Working", "—", 0, "", false, FrameStatePolicy.State.ANSWERING),
+                    new BusSpineModel.Stop(BusSpineModel.Kind.PHONE_MODEL, "Phone model",
+                            "Working", "—", 0, "", false, FrameStatePolicy.State.ANSWERING)),
+                    0, 0, 0, 0, scale, 16, 12);
             LinearLayout.LayoutParams busParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            busParams.topMargin = Space.S;
+            busParams.topMargin = 2 * Space.S;
             content.addView(bus, busParams);
             DisplayLayoutSlot slot = new DisplayLayoutSlot(preference, scoreboard, bus);
             for (LayoutChoice choice : new LayoutChoice[]{LayoutChoice.BUS, LayoutChoice.MIXED}) {
                 slot.select(choice);
                 FlipLedgerPolicy.CoverBudget busBudget = FlipLedgerPageBuilder.measuredCoverBudget(
-                        masthead, composer, thumbBar, budgetAskLabel, panel, body,
-                        scoreboard, bus, List.of(failed), "Status", 374,
-                        FlipLedgerPageBuilder.contentWidth(content, 374), 360, 1);
+                        masthead, composer, thumbBar, budgetAskLabel, content, panel, body,
+                        scoreboard, bus, List.of(failed), "Status", 748,
+                        FlipLedgerPageBuilder.contentWidth(content, 748), 720, 2);
                 LinearLayout page = new LinearLayout(context);
-                page.setPadding(0, Space.S, 0, 0);
+                page.setPadding(0, 2 * Space.S, 0, 0);
                 page.addView(masthead);
                 page.addView(composer);
                 page.addView(thumbBar);
                 page.addView(content);
-                page.measure(View.MeasureSpec.makeMeasureSpec(374, View.MeasureSpec.EXACTLY),
+                page.measure(View.MeasureSpec.makeMeasureSpec(748, View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-                if (page.getMeasuredHeight() != busBudget.stackDp()) {
-                    throw new AssertionError("Bus cover budget omitted the visible surface");
+                if (page.getMeasuredHeight() > 720
+                        || bus.getVisibility() != (busBudget.scoreboardRows() > 0
+                                ? View.VISIBLE : View.GONE)) {
+                    throw new AssertionError("Bus cover budget omitted the visible surface: "
+                            + page.getMeasuredHeight() + " px, " + busBudget
+                            + ", visibility " + bus.getVisibility());
+                }
+                if (busBudget.scoreboardRows() > 0
+                        && (bus.getChildAt(0).getVisibility() != View.VISIBLE
+                        || bus.getChildAt(1).getVisibility() != View.GONE)) {
+                    throw new AssertionError("Second Bus row remained visible");
                 }
                 page.removeAllViews();
-                if (scoreboard.getVisibility() != View.GONE || bus.getVisibility() != View.VISIBLE) {
+                if (scoreboard.getVisibility() != View.GONE) {
                     throw new AssertionError("Cover update overrode display layout");
                 }
             }
@@ -242,6 +301,27 @@ public final class FlipLedgerViewsTest {
             if (scoreboard.getVisibility() != View.VISIBLE) {
                 throw new AssertionError("Front Page did not show the scoreboard");
             }
+            View tallThumb = new View(context);
+            tallThumb.setMinimumHeight(350);
+            FlipLedgerPageBuilder.measuredCoverBudget(masthead, composer, tallThumb,
+                    budgetAskLabel, content, panel, body, scoreboard, scoreboard,
+                    List.of(failed), "Status", 748,
+                    FlipLedgerPageBuilder.contentWidth(content, 748), 720, 2);
+            LinearLayout reducedPage = new LinearLayout(context);
+            reducedPage.setPadding(0, 2 * Space.S, 0, 0);
+            reducedPage.addView(masthead);
+            reducedPage.addView(composer);
+            reducedPage.addView(tallThumb);
+            reducedPage.addView(content);
+            reducedPage.measure(View.MeasureSpec.makeMeasureSpec(748, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            if (panel.getVisibility() != View.GONE || scoreboard.getVisibility() != View.GONE
+                    || reducedPage.getMeasuredHeight() > 720) {
+                throw new AssertionError("Oversized cover left a partial surface visible: "
+                        + panel.getVisibility() + "/" + scoreboard.getVisibility()
+                        + "/" + reducedPage.getMeasuredHeight());
+            }
+            reducedPage.removeAllViews();
             ScoreboardLedger.Row stopped = ScoreboardLedger.rows(List.of(
                     new NewspaperSummary.Lane("Stopped model", "", "Stopped", null, null,
                             true, 0, false, null, false, "phone")), true).get(0);
