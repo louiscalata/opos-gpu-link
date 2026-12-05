@@ -15,6 +15,14 @@ public class Canvas {
     public void drawRect(float left, float top, float right, float bottom, Paint paint) {
         lastRectColor = paint.getColor();
     }
+    public void drawCircle(float cx, float cy, float radius, Paint paint) {
+        lastRectColor = paint.getColor();
+    }
+
+    public void drawRoundRect(float left, float top, float right, float bottom, float rx,
+                              float ry, Paint paint) {
+        drawRect(left, top, right, bottom, paint);
+    }
     public void drawLine(float startX, float startY, float stopX, float stopY, Paint paint) {
         lineCount++;
         lastLineColor = paint.getColor();

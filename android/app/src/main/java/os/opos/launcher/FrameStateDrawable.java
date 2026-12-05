@@ -115,6 +115,11 @@ final class FrameStateDrawable extends Drawable {
         top += inset;
         bottom -= inset;
         if (right <= left || bottom <= top) return;
+        DesignTokens look = DesignTokens.active;
+        if (look != null) {
+            drawDesigned(canvas, look, left, top, right, bottom, strokeWidth, frame);
+            return;
+        }
         if (frame.style == FrameStatePolicy.Style.GREEN) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(DONE_FILL);
@@ -153,6 +158,40 @@ final class FrameStateDrawable extends Drawable {
                 canvas.drawText(mark.text, mark.left, mark.bottom, paint);
             }
             paint.setStyle(Paint.Style.STROKE);
+        }
+    }
+
+    /** A redesign card: a tonal fill, a quiet edge, and colour only on the state mark. */
+    private void drawDesigned(Canvas canvas, DesignTokens look, float left, float top, float right,
+                              float bottom, float strokeWidth, FrameStatePolicy.Frame frame) {
+        float radius = look.radiusDp * density;
+        paint.setPathEffect(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(UiPalette.argb(look.surface));
+        canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setPathEffect(frame.style == FrameStatePolicy.Style.DASHED ? pausedDash : null);
+        int edge = frame.style == FrameStatePolicy.Style.RED ? red
+                : frame.style == FrameStatePolicy.Style.GREEN
+                || frame.style == FrameStatePolicy.Style.DIM_GRAY ? UiPalette.argb(look.hairline)
+                : UiPalette.argb(look.ink);
+        paint.setColor(edge);
+        paint.setAlpha(frame.animated ? currentAlpha : frame.alpha);
+        paint.setStrokeWidth(Math.min(strokeWidth, density * 1.5f));
+        canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint);
+        paint.setAlpha(255);
+        paint.setPathEffect(null);
+        Mark mark = markBounds(left, top, right, bottom, strokeWidth, frame);
+        if (mark != null) {
+            float size = mark.width();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(frame.style == FrameStatePolicy.Style.GREEN ? UiPalette.argb(look.ok)
+                    : frame.style == FrameStatePolicy.Style.RED ? red : UiPalette.argb(look.ink));
+            canvas.drawCircle(mark.left + size / 2f, mark.top + size / 2f, size / 2f, paint);
+            paint.setColor(UiPalette.argb(look.surface));
+            paint.setStyle(Paint.Style.STROKE);
+            drawMark(canvas, paint, mark.text, mark.left + size * 0.1f, mark.top + size * 0.1f,
+                    size * 0.8f);
         }
     }
 

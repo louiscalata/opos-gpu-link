@@ -43,26 +43,28 @@ final class Typography {
 
     Typography(Context context) {
         resources = context.getResources();
-        notoSerif = resources.getFont(R.font.noto_serif_regular);
-        notoSerifBold = resources.getFont(R.font.noto_serif_bold);
-        notoSerifItalic = resources.getFont(R.font.noto_serif_italic);
-        notoSerifBoldItalic = resources.getFont(R.font.noto_serif_bold_italic);
-        metrics = resources.getFont(R.font.liberation_mono_regular);
-        displayBlack = resources.getFont(R.font.source_serif_display_black);
-        subheadBold = resources.getFont(R.font.source_serif_subhead_bold);
-        subheadSemibold = resources.getFont(R.font.source_serif_subhead_semibold);
-        smTextRegular = resources.getFont(R.font.source_serif_smtext_regular);
-        smTextBold = resources.getFont(R.font.source_serif_smtext_bold);
-        textRegular = resources.getFont(R.font.source_serif_text_regular);
-        textSemibold = resources.getFont(R.font.source_serif_text_semibold);
-        textItalic = resources.getFont(R.font.source_serif_text_italic);
+        // A redesign look uses one family (Inter) plus JetBrains Mono for numbers.
+        boolean one = DesignTokens.active != null;
         interRegular = resources.getFont(R.font.inter_regular);
         interMedium = resources.getFont(R.font.inter_medium);
         interSemibold = resources.getFont(R.font.inter_semibold);
         jetbrainsMonoMedium = resources.getFont(R.font.jetbrains_mono_medium);
-        newsreader72Semibold = resources.getFont(R.font.newsreader_72pt_semibold);
-        newsreader16Regular = resources.getFont(R.font.newsreader_16pt_regular);
-        newsreader16Italic = resources.getFont(R.font.newsreader_16pt_italic);
+        notoSerif = one ? interRegular : resources.getFont(R.font.noto_serif_regular);
+        notoSerifBold = one ? interSemibold : resources.getFont(R.font.noto_serif_bold);
+        notoSerifItalic = one ? interRegular : resources.getFont(R.font.noto_serif_italic);
+        notoSerifBoldItalic = one ? interSemibold : resources.getFont(R.font.noto_serif_bold_italic);
+        metrics = one ? jetbrainsMonoMedium : resources.getFont(R.font.liberation_mono_regular);
+        displayBlack = one ? interSemibold : resources.getFont(R.font.source_serif_display_black);
+        subheadBold = one ? interSemibold : resources.getFont(R.font.source_serif_subhead_bold);
+        subheadSemibold = one ? interSemibold : resources.getFont(R.font.source_serif_subhead_semibold);
+        smTextRegular = one ? interRegular : resources.getFont(R.font.source_serif_smtext_regular);
+        smTextBold = one ? interSemibold : resources.getFont(R.font.source_serif_smtext_bold);
+        textRegular = one ? interRegular : resources.getFont(R.font.source_serif_text_regular);
+        textSemibold = one ? interSemibold : resources.getFont(R.font.source_serif_text_semibold);
+        textItalic = one ? interRegular : resources.getFont(R.font.source_serif_text_italic);
+        newsreader72Semibold = one ? interSemibold : resources.getFont(R.font.newsreader_72pt_semibold);
+        newsreader16Regular = one ? interRegular : resources.getFont(R.font.newsreader_16pt_regular);
+        newsreader16Italic = one ? interRegular : resources.getFont(R.font.newsreader_16pt_italic);
     }
 
     void useReader(UiSettings settings) {
