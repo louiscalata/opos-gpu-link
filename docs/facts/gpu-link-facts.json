@@ -24,7 +24,7 @@
     "value": "Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook",
     "source": "FINALPASS-brief.md:7",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "In the earlier rehearsals on 67d8855, the two computer lanes used {value}",
+      "docs/studio/gpu-link-page-draft.md": "In the rehearsals on 67d8855, the two computer lanes used {value}",
       "site/compatibility.html": "{value}",
       "README.md": "In the 3 December 2026 rehearsals on 67d8855, the two computer lanes used {value}",
       "companion/SETUP.md": "{value}"
@@ -346,7 +346,7 @@
     "value": "4 December 2026",
     "source": "NVONLY-soak.log:53",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "Status verified {value}",
+      "docs/studio/gpu-link-page-draft.md": "On {value}, the Galaxy Z Flip6 main screen was tested on build {historical_build}",
       "site/changelog.html": "<time datetime=\"2026-12-04\">{value}</time>",
       "site/compatibility.html": "On {value}, the Galaxy Z Flip6 main screen was tested on build {historical_build}"
     }
