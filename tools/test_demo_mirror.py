@@ -4,6 +4,7 @@ import os
 import shlex
 import shutil
 import signal
+import socket
 import socketserver
 import subprocess
 import sys
@@ -73,7 +74,7 @@ class MirrorTests(unittest.TestCase):
         self.env = {**os.environ, "HOME": str(self.root), "TRACE": str(self.root),
                     "PATH": f"{self.root}:/usr/bin:/bin:/usr/sbin", "DEVICES": TWO}
         for name in ("ADB", "SERVER", "FAIL_MIRROR", "NO_SERVER", "IGNORE_TERM", "EXTRA_SERIAL",
-                     "NEW_SERIAL", "BASH_ENV"):
+                     "NEW_SERIAL", "BASH_ENV", "START_GATE"):
             self.env.pop(name, None)
         for name, protocol in (("adb", "1.0.41"), ("other adb", "1.0.40"), ("matching adb", "1.0.41")):
             self.fake(name, f"""
@@ -131,6 +132,11 @@ import os, sys
 args = sys.argv[1:]
 server = os.getenv("SERVER", os.path.join(os.environ["TRACE"], "adb"))
 if args == ["-nP", "-iTCP@127.0.0.1:5037", "-sTCP:LISTEN", "-t"]:
+    if os.getenv("START_GATE"):
+        gate = int(os.environ["START_GATE"])
+        os.write(gate, b"1")
+        os.read(gate, 1)
+        os.close(gate)
     if os.getenv("NO_SERVER"):
         sys.exit(1)
     print("42")
@@ -756,14 +762,27 @@ printf() {
         self.server.inventory.write_text(TWO)
         args = [str(self.launcher), "--scrcpy", str(self.root / "scrcpy with spaces"),
                 "--screen", "1500x1000", "--model", "Z_Model", "--model", "A_Model"]
-        with subprocess.Popen(args, env=self.env, text=True, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE) as first, subprocess.Popen(
-                                  args, env=self.env, text=True, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE) as second:
-            results = [process.communicate(timeout=12) for process in (first, second)]
-            self.assertEqual([first.returncode, second.returncode], [0, 0], results)
         message = "Another start is still running. Wait for its windows, then run --status.\n"
-        self.assertEqual(sum(stdout == message for stdout, _ in results), 1)
+        # The first launcher has the claim when its fake lsof reaches this gate.
+        test_gate, fixture_gate = socket.socketpair()
+        with test_gate, fixture_gate:
+            fd = fixture_gate.fileno()
+            env = {**self.env, "START_GATE": str(fd)}
+            with subprocess.Popen(args, env=env, pass_fds=(fd,), text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) as first:
+                fixture_gate.close()
+                try:
+                    test_gate.settimeout(12)
+                    self.assertEqual(test_gate.recv(1), b"1")
+                    second = subprocess.run(args, env=self.env, text=True, capture_output=True,
+                                            check=False, timeout=12)
+                    self.assertEqual(second.returncode, 0, second.stderr)
+                    self.assertEqual(second.stdout, message)
+                finally:
+                    test_gate.close()
+                stdout, stderr = first.communicate(timeout=12)
+                self.assertEqual(first.returncode, 0, (stdout, stderr))
+                self.assertNotIn(message, stdout)
         self.assertEqual(len(self.calls()), 2)
         self.assertFalse((self.state / "start").exists())
 
