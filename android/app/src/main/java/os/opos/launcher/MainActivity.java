@@ -326,6 +326,7 @@ public final class MainActivity extends Activity {
     private String readingLane = "";
     private LinearLayout foldHistory;
     private final FoldingWindow foldingWindow = new FoldingWindow();
+    private Rect crease;
     private boolean spanPreviewEnabled;
     private SpanLayoutController span;
     private SpanStatsView spanStats;
@@ -1091,7 +1092,8 @@ public final class MainActivity extends Activity {
         int changes = shownConfig == null ? ~0 : newConfig.diff(shownConfig);
         shownConfig = new Configuration(newConfig);
         if (recreating) return;
-        if (span == null && (changes & ActivityInfo.CONFIG_ORIENTATION) != 0) {
+        if (span == null && (changes & ActivityInfo.CONFIG_ORIENTATION) != 0
+                && !(DesignTokens.active != null && panel == DeviceProfile.Kind.DUO_PANEL)) {
             recreating = true;
             recreate();
             return;
@@ -2289,7 +2291,7 @@ public final class MainActivity extends Activity {
 
     private void setupFoldLedger() {
         if (foldSplit()) {
-            LinearLayout split = new LinearLayout(this) {
+            LinearLayout split = DesignTokens.active == null ? new LinearLayout(this) : new LinearLayout(this) {
                 @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                     FormFactorLayoutPolicy.FoldWidths widths = FormFactorLayoutPolicy.foldWidths(
                             MeasureSpec.getSize(widthMeasureSpec),
@@ -2333,16 +2335,28 @@ public final class MainActivity extends Activity {
             }
             reading.addView(question);
             reading.addView(answers);
-            foldLedgerScroll.addView(foldSpine, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP | Gravity.START));
+            if (DesignTokens.active == null) {
+                int gutter = dp(formFactor.foldGutterDp);
+                int half = dp(getResources().getConfiguration().screenWidthDp) / 2 - dp(12);
+                int spineWidth = Math.max(0, half - gutter / 2);
+                foldLedgerScroll.addView(foldSpine);
+                split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(spineWidth,
+                        LinearLayout.LayoutParams.MATCH_PARENT));
+                setFoldWidth(foldLedgerScroll, spineWidth,
+                        Math.max(0, spineWidth - dp(formFactor.ledgerWidthDp)));
+                split.addView(foldGutter, new LinearLayout.LayoutParams(gutter, 1));
+            } else {
+                foldLedgerScroll.addView(foldSpine, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.START));
+                split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.MATCH_PARENT));
+                split.addView(foldGutter, new LinearLayout.LayoutParams(0, 1));
+            }
             foldReadingScroll.addView(reading);
             if (DesignTokens.active != null) {
                 reading.post(() -> reading.setPadding(0, 0, 0, collapsedDockReserve() + dp(Space.S)));
             }
-            split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.MATCH_PARENT));
-            split.addView(foldGutter, new LinearLayout.LayoutParams(0, 1));
             split.addView(foldReadingScroll,
                     new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
             resultsContent.addView(split, 0, new LinearLayout.LayoutParams(
@@ -2364,7 +2378,7 @@ public final class MainActivity extends Activity {
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (bottom - top != oldBottom - oldTop) {
+            if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) {
                 view.post(this::refreshFoldLayout);
             }
         });
@@ -2384,7 +2398,7 @@ public final class MainActivity extends Activity {
                 || result.foldGutterDp != formFactor.foldGutterDp;
         formFactor = result;
         if (foldSplit()) {
-            if (widthBudgetChanged) foldReadingSplit.requestLayout();
+            if (widthBudgetChanged && DesignTokens.active != null) foldReadingSplit.requestLayout();
             ViewGroup.LayoutParams splitParams = foldReadingSplit.getLayoutParams();
             int paneHeight = height - resultsContent.getPaddingTop() - resultsContent.getPaddingBottom()
                     - resultsScroll.getPaddingTop() - resultsScroll.getPaddingBottom();
@@ -2392,7 +2406,32 @@ public final class MainActivity extends Activity {
                 splitParams.height = paneHeight;
                 foldReadingSplit.setLayoutParams(splitParams);
             }
+            if (DesignTokens.active == null) {
+                int[] location = new int[2];
+                resultsContent.getLocationInWindow(location);
+                int start = location[0] + resultsContent.getPaddingLeft();
+                int width = resultsContent.getWidth() - resultsContent.getPaddingLeft()
+                        - resultsContent.getPaddingRight();
+                if (width > 0) {
+                    FormFactorLayoutPolicy.FoldWidths widths = FormFactorLayoutPolicy.defaultFoldWidths(
+                            start, width, dp(result.foldGutterDp), dp(result.ledgerWidthDp),
+                            crease == null ? 0 : crease.left, crease == null ? 0 : crease.right,
+                            crease == null ? 0 : crease.height());
+                    setFoldWidth(foldLedgerScroll, widths.ledger(),
+                            Math.max(0, widths.ledger() - widths.ledgerContent()));
+                    setFoldWidth(foldGutter, widths.gutter(), 0);
+                }
+            }
         }
+    }
+
+    private void setFoldWidth(View view, int width, int endPadding) {
+        ViewGroup.LayoutParams params = view.getLayoutParams();
+        if (params.width != width) {
+            params.width = width;
+            view.setLayoutParams(params);
+        }
+        if (view.getPaddingRight() != endPadding) view.setPadding(0, 0, endPadding, 0);
     }
 
     private void refreshScoreboardCompact() {
@@ -2446,11 +2485,12 @@ public final class MainActivity extends Activity {
             article.heading.setEllipsize(null);
             String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
                     row.words, row.words);
+            String elapsed = row.answerElapsedText(getString(R.string.span_not_measured));
             String metrics = getString(R.string.answer_comparison_byline,
-                    row.where, row.elapsedText(), words);
+                    row.where, elapsed, words);
             if (!metrics.contentEquals(article.byline.getText())
                     || typography.readerEnabled() != (article.byline.getText() instanceof Spanned)) {
-                article.byline.setText(typography.metricText(metrics, row.elapsedText(), words));
+                article.byline.setText(typography.metricText(metrics, elapsed, words));
             }
             article.byline.setVisibility(View.VISIBLE);
             article.byline.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -4064,7 +4104,7 @@ public final class MainActivity extends Activity {
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
         columns.removeAllViews();
-        int columnCount = FormFactorLayoutPolicy.answerColumns(foldFrontPage(), foldSplit(),
+        int columnCount = FormFactorLayoutPolicy.answerColumns(panel, foldFrontPage(), foldSplit(),
                 layoutWidthDp(getResources().getConfiguration()), coverMode, paneOrder.size());
         if (coverMode && !frontPageEnabled) {
             arrangeCoverArticles();
@@ -4076,7 +4116,7 @@ public final class MainActivity extends Activity {
                 PaneViews pane = paneViews.get(ordered.get(i));
                 typography.body(pane.answer, answerBodySp());
                 putWrapCard(answers, pane.card, LaneCardLayout.MIN_LANE_DP,
-                        LaneCardLayout.gapDp(i));
+                        FormFactorLayoutPolicy.answerGapDp(i));
             }
         } else {
             // Phone answers stay left; computer answers stay right. The primary
@@ -4089,16 +4129,16 @@ public final class MainActivity extends Activity {
             }
             LinearLayout.LayoutParams columnsParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            columnsParams.topMargin = dp(LaneCardLayout.CARD_GAP_DP);
+            columnsParams.topMargin = dp(FormFactorLayoutPolicy.answerGapDp(1));
             if (!ordered.isEmpty()) {
                 columns.addView(leftColumn, new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
                 LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f);
-                rightParams.leftMargin = dp(LaneCardLayout.CARD_GAP_DP);
+                rightParams.leftMargin = dp(FormFactorLayoutPolicy.answerGapDp(1));
                 columns.addView(rightColumn, rightParams);
                 answers.addView(columns, columnsParams);
-                if (foldSplit() && DesignTokens.active != null) {
+                if (foldFrontPage() && DesignTokens.active != null) {
                     columnHeadingPhone = columnHeading(R.string.device_phone_kicker);
                     columnHeadingComputer = columnHeading(R.string.device_computer_kicker);
                     leftColumn.addView(columnHeadingPhone);
@@ -4114,9 +4154,9 @@ public final class MainActivity extends Activity {
                     LinearLayout target = placed == DeviceLayoutPolicy.Side.PHONE
                             ? leftColumn : rightColumn;
                     boolean first = target.getChildCount() == 0
-                            || target.getChildCount() == 1 && foldSplit() && DesignTokens.active != null;
+                            || target.getChildCount() == 1 && foldFrontPage() && DesignTokens.active != null;
                     putWrapCard(target, paneViews.get(pane).card, LaneCardLayout.MIN_LANE_DP,
-                            first ? 0 : LaneCardLayout.CARD_GAP_DP);
+                            first ? 0 : FormFactorLayoutPolicy.answerGapDp(1));
                 }
             }
         }

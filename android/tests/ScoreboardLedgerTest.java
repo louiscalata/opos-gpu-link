@@ -37,6 +37,7 @@ public final class ScoreboardLedgerTest {
         equal(rows, cover.rows);
         equal("0.6 s", cover.rows.get(0).elapsedText());
         equal("—", cover.rows.get(5).elapsedText());
+        equal("—", cover.rows.get(5).answerElapsedText("Not measured"));
         check(cover.fastest == null && cover.longest == null);
         ScoreboardLedger.DisplayRows inner = ScoreboardLedger.display(rows, false);
         equal("Nemotron 3.5 Bolt", inner.fastest.model);
@@ -68,6 +69,9 @@ public final class ScoreboardLedgerTest {
                 lane("Empty", "Done", 40L, 0, "m1"))), false);
         equal("First", wordTie.longest.model);
         DesignTokens.active = DesignTokens.OPTION_C;
+        equal("Not measured", cover.rows.get(5).answerElapsedText("Not measured"));
+        equal("—", cover.rows.get(2).answerElapsedText("Not measured"));
+        equal("—", cover.rows.get(3).answerElapsedText("Not measured"));
         wordTie = ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("First", "Done", 20L, 4, "gpu"),
                 lane("Second", "Done", 30L, 4, "phone"),

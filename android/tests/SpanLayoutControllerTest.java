@@ -35,6 +35,8 @@ public final class SpanLayoutControllerTest {
         View stats = root.getChildAt(2);
         FrameLayout.LayoutParams right = (FrameLayout.LayoutParams) stats.getLayoutParams();
         check(screenParams.width == 1350 && screenParams.gravity == Gravity.LEFT);
+        check(screenParams.width + (taskbar.hingeRight - taskbar.hingeLeft) == right.leftMargin);
+        check(screenParams.width <= taskbar.hingeLeft && right.leftMargin >= taskbar.hingeRight);
         check(overlayParams.width == 1350 && overlayParams.gravity == (Gravity.TOP | Gravity.LEFT));
         checkDock(controller, dock, 1350, 0);
         check(right.leftMargin == 1434 && right.width == 1350 && right.height == -1);

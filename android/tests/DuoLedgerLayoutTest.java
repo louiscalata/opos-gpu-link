@@ -12,6 +12,8 @@ public final class DuoLedgerLayoutTest {
             check(FormFactorLayoutPolicy.resolve(defaultPanel, width, height, 1.5f).layout
                     == (width >= 600 ? FormFactorLayoutPolicy.Layout.TWO_PANE
                             : FormFactorLayoutPolicy.Layout.COVER_LEDGER));
+            check(DeviceProfile.identify(height, width, density,
+                    DeviceProfile.Posture.UNKNOWN, "Surface Duo").kind == DeviceProfile.Kind.GENERIC);
 
             DesignTokens.active = DesignTokens.OPTION_C;
             DeviceProfile ledgerPanel = DeviceProfile.identify(width, height, density,
@@ -22,24 +24,38 @@ public final class DuoLedgerLayoutTest {
             check(layout.layout == FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE);
             check(FormFactorLayoutPolicy.pageMode(ledgerPanel, layout, 0)
                     == CoverScreenPolicy.Mode.COMPACT);
-            check(FormFactorLayoutPolicy.answerColumns(true, false, width, false, 2) == 1);
-            check(FormFactorLayoutPolicy.answerColumns(false, false, width, false, 2)
-                    == DeviceLayoutPolicy.columns(width, false, 2));
+            check(FormFactorLayoutPolicy.answerColumns(ledgerPanel.kind, true, false, width, false, 2)
+                    == (width >= DeviceLayoutPolicy.TWO_COLUMN_MIN_WIDTH_DP ? 2 : 1));
+            check(FormFactorLayoutPolicy.answerColumns(ledgerPanel.kind, true, false, width, false, 1) == 1);
+            check(FormFactorLayoutPolicy.answerColumns(DeviceProfile.Kind.FOLD8_OUTER,
+                    true, false, width, false, 2) == 1);
+            check(FormFactorLayoutPolicy.answerGapDp(0) == 0);
+            check(FormFactorLayoutPolicy.answerGapDp(1) == 8);
+            DeviceProfile landscape = DeviceProfile.identify(height, width, density,
+                    DeviceProfile.Posture.UNKNOWN, "Surface Duo");
+            check(landscape.kind == DeviceProfile.Kind.DUO_PANEL);
+            FormFactorLayoutPolicy.Result landscapeLayout = FormFactorLayoutPolicy.resolve(
+                    landscape, height, width, 1.5f);
+            check(FormFactorLayoutPolicy.pageMode(landscape, landscapeLayout, 0)
+                    == CoverScreenPolicy.Mode.COMPACT);
             check(layout.rowBudget >= 1);
 
             SpanGeometry span = DuoHingeTable.geometry("Microsoft", "Surface Duo",
                     2784, 1800, 2784, 1732);
             check(span.hingeLeft == 1350 && span.hingeRight == 1434);
             int leftWidth = SpanPolicy.pxToDp(span.hingeLeft, densityDpi);
-            DeviceProfile left = DeviceProfile.identify(leftWidth, height, density,
+            int spannedHeight = SpanPolicy.pxToDp(span.windowH, densityDpi);
+            check(spannedHeight != height);
+            DeviceProfile left = DeviceProfile.identify(leftWidth, spannedHeight, density,
                     DeviceProfile.Posture.UNKNOWN, "Surface Duo");
             FormFactorLayoutPolicy.Result leftLayout = FormFactorLayoutPolicy.resolve(
-                    left, leftWidth, height, 1.5f);
+                    left, leftWidth, spannedHeight, 1.5f);
             check(left.kind == ledgerPanel.kind);
             check(!CoverScreenPolicy.needsRecreate(
                     FormFactorLayoutPolicy.pageMode(ledgerPanel, layout, 0),
                     FormFactorLayoutPolicy.pageMode(left, leftLayout, 0)));
             DesignTokens.active = null;
+            check(FormFactorLayoutPolicy.answerGapDp(1) == 6);
         }
         System.out.println("DuoLedgerLayoutTest: OK");
     }

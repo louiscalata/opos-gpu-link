@@ -31,7 +31,8 @@ final class DeviceProfile {
                 .contains("fold8");
         boolean duoPanel = DesignTokens.active != null
                 && (modelHint.equals("surface duo") || modelHint.equals("surface duo 2"))
-                && widthDp >= 500 && widthDp <= 700 && heightDp >= 650 && heightDp <= 1000;
+                && ((widthDp >= 500 && widthDp <= 700 && heightDp >= 650 && heightDp <= 1000)
+                    || (heightDp >= 500 && heightDp <= 700 && widthDp >= 650 && widthDp <= 1000));
 
         Kind kind = Kind.GENERIC;
         if (duoPanel) {

@@ -155,6 +155,19 @@ public final class ScoreboardViewTest {
             throw new AssertionError("Compact scoreboard did not preserve touch targets");
         }
 
+        metrics.density = 340f / 160f;
+        metrics.scaledDensity = metrics.density * 1.5f;
+        int duoWidth = View.MeasureSpec.makeMeasureSpec(1350, View.MeasureSpec.EXACTLY);
+        ledger.onMeasure(duoWidth, height);
+        ledger.onLayout(true, 0, 0, 1350, ledger.getMeasuredHeight());
+        int minimumTargetPx = (int) Math.ceil(48f * metrics.density);
+        if (ledger.getChildAt(1).getHeight() < minimumTargetPx
+                || fastest.getHeight() < minimumTargetPx
+                || longest.getHeight() < minimumTargetPx) {
+            throw new AssertionError("Duo compact targets fell below 48 dp");
+        }
+        metrics.density = 1f;
+
         metrics.scaledDensity = 1.5f;
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("Granite 4.1 3B Instruct Long", "Done", "gpu", 1000L, 4),

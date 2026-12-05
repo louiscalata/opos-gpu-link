@@ -131,7 +131,9 @@ final class SpanStatsView extends ScrollView {
                     getContext().getString(HeatMeter.word(status))) : missing);
             heat.setContentDescription(known ? getContext().getString(R.string.heat_description,
                     getContext().getString(HeatMeter.word(status))) : missing);
-            heat.setTextColor(Color.parseColor(palette.ink()));
+            heat.setTextColor(Color.parseColor(HeatMeter.textColor(status, palette)));
+            String chip = HeatMeter.chipColor(status, palette);
+            heat.setBackgroundColor(chip == null ? Color.TRANSPARENT : Color.parseColor(chip));
             link.setText(DeviceLayoutPolicy.oneLine(
                     getContext().getString(DeviceLayoutPolicy.linkLabel(model.linkState()))));
             link.setTextColor(Color.parseColor(
@@ -167,7 +169,6 @@ final class SpanStatsView extends ScrollView {
             LinearLayout section = ledgerCard(R.string.span_lane_status);
             TextView name = text();
             name.setTypeface(typography.interSemibold);
-            name.setAccessibilityHeading(true);
             TextView state = text();
             TextView words = text();
             section.addView(name);
@@ -200,8 +201,8 @@ final class SpanStatsView extends ScrollView {
     private void bindRow(Row row, SpanStatsModel.Lane lane) {
         if (DesignTokens.active != null) {
             String missing = getContext().getString(R.string.span_not_measured);
-            row.name().setText(lane.name() == null || lane.name().trim().isEmpty() ? missing : lane.name());
-            row.state().setText(lane.state() == null || lane.state().trim().isEmpty() ? missing : lane.state());
+            row.name().setText(lane.name());
+            row.state().setText(lane.state());
             row.state().setTextColor(Color.parseColor(palette.colorForTone(
                     UiPalette.tone(lane.state()))));
             row.words().setVisibility(VISIBLE);

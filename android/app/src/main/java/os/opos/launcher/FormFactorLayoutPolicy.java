@@ -84,13 +84,33 @@ final class FormFactorLayoutPolicy {
         };
     }
 
-    static int answerColumns(boolean foldFrontPage, boolean foldSplit, int widthDp,
-                             boolean cover, int laneCount) {
+    static int answerColumns(DeviceProfile.Kind panel, boolean foldFrontPage, boolean foldSplit,
+                             int widthDp, boolean cover, int laneCount) {
         if (foldSplit && DesignTokens.active != null) return DesignTokens.active.foldAnswerColumns;
+        if (panel == DeviceProfile.Kind.DUO_PANEL && DesignTokens.active != null) {
+            return DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
+        }
         return foldFrontPage ? 1 : DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
     }
 
+    static int answerGapDp(int index) {
+        return DesignTokens.active != null ? (index == 0 ? 0 : Space.S) : LaneCardLayout.gapDp(index);
+    }
+
     record FoldWidths(int split, int ledger, int gutter, int ledgerContent) {}
+
+    static FoldWidths defaultFoldWidths(int start, int width, int gutter, int ledgerCap,
+                                        int creaseLeft, int creaseRight, int creaseHeight) {
+        int center = start + width / 2;
+        int creaseWidth = creaseRight - creaseLeft;
+        int creaseCenter = creaseLeft + creaseWidth / 2;
+        if (creaseHeight > creaseWidth && creaseCenter > start && creaseCenter < start + width) {
+            center = creaseCenter;
+            gutter = Math.max(gutter, creaseWidth);
+        }
+        int left = Math.max(0, center - start - gutter / 2);
+        return new FoldWidths(width, left, gutter, Math.min(left, ledgerCap));
+    }
 
     static FoldWidths foldWidths(int specSize, boolean bounded, int padding, int gutter, int ledgerCap) {
         return foldWidths(specSize, bounded, padding, gutter, ledgerCap, false);
