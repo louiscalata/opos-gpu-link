@@ -32,7 +32,7 @@ final class PlayAiLink implements AiLink {
             Context context = app;
             if (context == null) throw new IOException("app not attached");
             return AnswerKeystore.files(context).load(System::currentTimeMillis, PlayAiLink::newId);
-        });
+        }, new LinkLanes(() -> hex(16)));
         link = new PlayLink(host, hex(4), hex(16));
     }
 
