@@ -27,6 +27,7 @@ max-complexity = 15
 # F: Review unused bindings for side effects before removing them.
 # N: Review names and their callers before renaming functions, classes, or attributes.
 # UP: Review compatibility and evaluation before modernizing syntax or APIs.
+# RUF100: Leave existing inline suppressions for cleanup with the corresponding findings.
 "companion/gpu_link_autosetup.py" = ["B905", "C901", "E741", "I001", "UP031"]
 "companion/gpu_link_e2e.py" = ["B905", "E741"]
 "companion/gpu_link_gen.py" = ["UP035"]
@@ -38,7 +39,7 @@ max-complexity = 15
 "companion/opos_gpu_link.py" = ["B905", "C901", "I001", "N818"]
 "companion/pack_noavx_vulkan.py" = ["UP031"]
 "companion/test_gpu_link_answer_quality.py" = ["I001"]
-"companion/test_gpu_link_autosetup.py" = ["B007", "I001", "UP022", "UP031"]
+"companion/test_gpu_link_autosetup.py" = ["B007", "I001", "RUF100", "UP022", "UP031"]
 "companion/test_gpu_link_bundled_runtime.py" = ["I001"]
 "companion/test_gpu_link_dialogs.py" = ["B023"]
 "companion/test_gpu_link_discover.py" = ["I001"]
