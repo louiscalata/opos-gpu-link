@@ -61,7 +61,9 @@ final class PlayLinkListener {
     private final PeerAdmission.Interface owner;
     private final PeerAdmission.Prefix local;
     private final PendingEnrolment pending;
-    private final long windowDeadline;
+    // .design.md, Owner-opened pairing: the owner configures PAIR_WINDOW_DURATION.
+    private final long pairWindowDuration;
+    private long windowDeadline = Long.MIN_VALUE;
     private final Map<SocketPort, Connection> active = new HashMap<>();
     private boolean stopped;
     private SocketPort pendingSocket;
@@ -72,7 +74,7 @@ final class PlayLinkListener {
 
     PlayLinkListener(Clock clock, AcceptPort acceptPort, TlsPort tls, Requests requests,
                      PeerAdmission.Interface owner, PeerAdmission.Prefix local,
-                     PendingEnrolment pending, long windowDeadline) {
+                     PendingEnrolment pending, long pairWindowDuration) {
         this.clock = clock;
         this.acceptPort = acceptPort;
         this.tls = tls;
@@ -80,9 +82,24 @@ final class PlayLinkListener {
         this.owner = owner;
         this.local = local;
         this.pending = pending;
-        if (windowDeadline == Long.MAX_VALUE || windowDeadline <= clock.now())
-            throw new IllegalArgumentException("finite future pairing window required");
-        this.windowDeadline = windowDeadline;
+        if (pairWindowDuration <= 0 || pairWindowDuration == Long.MAX_VALUE)
+            throw new IllegalArgumentException("finite positive pairing duration required");
+        this.pairWindowDuration = pairWindowDuration;
+    }
+
+    synchronized void openWindow(long deadline) {
+        if (stopped) throw new IllegalStateException("listener stopped");
+        long now = clock.now();
+        long remaining = deadline - now;
+        if (deadline == Long.MAX_VALUE || deadline <= now || remaining <= 0 || remaining > pairWindowDuration)
+            throw new IllegalArgumentException("deadline must be within the configured pairing duration");
+        closeWindow();
+        windowDeadline = deadline;
+    }
+
+    synchronized void closeWindow() {
+        windowDeadline = Long.MIN_VALUE;
+        if (pendingSocket != null) close(pendingSocket);
     }
 
     synchronized void accepted(SocketPort socket, List<PeerAdmission.Interface> interfaces) {
@@ -127,14 +144,14 @@ final class PlayLinkListener {
 
     private Request readLocked(SocketPort socket, byte[] bytes) {
         Connection connection = active.get(socket);
-        if (connection == null || !connection.ready || bytes == null || expired(connection)
-                || socket == pendingSocket && clock.now() >= windowDeadline) {
+        if (connection == null || !connection.ready || bytes == null || expired(connection)) {
             close(socket);
             return null;
         }
         if (connection.handedOff && socket != pendingSocket) { close(socket); return null; }
         if (connection.handedOff) {
             connection.handedOff = false;
+            connection.outputStarted = false;
             connection.requestDeadline = clock.now() + REQUEST_MS;
             connection.headerDeadline = Math.min(connection.requestDeadline, clock.now() + HEADER_MS);
             connection.headersDone = false;
@@ -152,15 +169,19 @@ final class PlayLinkListener {
     synchronized void poll(List<PeerAdmission.Interface> interfaces) {
         for (Connection connection : new ArrayList<>(active.values())) {
             if (PeerAdmission.closeOnPoll(owner, local, interfaces) || expired(connection)
-                    || connection.socket == pendingSocket && clock.now() >= Math.min(windowDeadline,
-                            npSent ? revealDeadline : npDeadline))
-                close(connection.socket);
+                    || connection.socket == pendingSocket && clock.now() >= (npSent ? revealDeadline : npDeadline)) {
+                try { close(connection.socket); }
+                catch (RuntimeException ignored) {
+                    // Cleanup of one socket must not prevent cleanup of the others.
+                }
+            }
         }
     }
 
     synchronized void stop() {
         if (stopped) return;
         stopped = true;
+        windowDeadline = Long.MIN_VALUE;
         RuntimeException failure = null;
         try { acceptPort.close(); } catch (RuntimeException error) { failure = error; }
         for (SocketPort socket : new ArrayList<>(active.keySet())) {
@@ -171,8 +192,9 @@ final class PlayLinkListener {
     }
 
     synchronized void ownerEvict() {
-        pending.evict();
-        if (pendingSocket != null) close(pendingSocket);
+        windowDeadline = Long.MIN_VALUE;
+        try { pending.evict(); }
+        finally { closeWindow(); }
     }
 
     synchronized void npIssued(SocketPort socket) {
@@ -335,9 +357,10 @@ final class PlayLinkListener {
     private static int bodyLimit(String method, String target) {
         if (!method.equals("POST")) return 0;
         if (target.equals("/v1/enrol")) return 1_024;
+        // companion/src/opos/gpu_link_proto.py: parse_target(), _LANE_STATUS, _TEXT.
         if (target.equals("/v1/status") || target.equals("/v1/advertise")
-                || target.startsWith("/v1/lane/") && target.endsWith("/status")) return 2_048;
-        if (target.startsWith("/v1/text/")) return MAX_BODY;
+                || target.matches("/v1/lanes/g[1-3]/status")) return 2_048;
+        if (target.matches("/v1/runs/[0-9a-f]{32}/text")) return MAX_BODY;
         return 0;
     }
 
