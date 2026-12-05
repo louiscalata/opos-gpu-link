@@ -80,6 +80,8 @@ final class PlayLinkListener {
         this.owner = owner;
         this.local = local;
         this.pending = pending;
+        if (windowDeadline == Long.MAX_VALUE || windowDeadline <= clock.now())
+            throw new IllegalArgumentException("finite future pairing window required");
         this.windowDeadline = windowDeadline;
     }
 
@@ -125,7 +127,8 @@ final class PlayLinkListener {
 
     private Request readLocked(SocketPort socket, byte[] bytes) {
         Connection connection = active.get(socket);
-        if (connection == null || !connection.ready || bytes == null || expired(connection)) {
+        if (connection == null || !connection.ready || bytes == null || expired(connection)
+                || socket == pendingSocket && clock.now() >= windowDeadline) {
             close(socket);
             return null;
         }
@@ -158,9 +161,13 @@ final class PlayLinkListener {
     synchronized void stop() {
         if (stopped) return;
         stopped = true;
-        acceptPort.close();
-        for (SocketPort socket : new ArrayList<>(active.keySet())) close(socket);
-        pending.stop();
+        RuntimeException failure = null;
+        try { acceptPort.close(); } catch (RuntimeException error) { failure = error; }
+        for (SocketPort socket : new ArrayList<>(active.keySet())) {
+            try { close(socket); } catch (RuntimeException error) { if (failure == null) failure = error; }
+        }
+        try { pending.stop(); } catch (RuntimeException error) { if (failure == null) failure = error; }
+        if (failure != null) throw failure;
     }
 
     synchronized void ownerEvict() {
@@ -170,7 +177,7 @@ final class PlayLinkListener {
 
     synchronized void npIssued(SocketPort socket) {
         if (socket == pendingSocket && !npSent) {
-            if (clock.now() >= npDeadline) { close(socket); return; }
+            if (clock.now() >= Math.min(npDeadline, windowDeadline)) { close(socket); return; }
             npSent = true;
             revealDeadline = clock.now() + REVEAL_MS;
         }
@@ -178,7 +185,7 @@ final class PlayLinkListener {
 
     synchronized boolean revealReceived(SocketPort socket) {
         if (socket != pendingSocket || !npSent || revealed) return false;
-        if (clock.now() >= revealDeadline) { close(socket); return false; }
+        if (clock.now() >= Math.min(revealDeadline, windowDeadline)) { close(socket); return false; }
         revealed = true;
         revealDeadline = Long.MAX_VALUE;
         return true;
@@ -195,8 +202,10 @@ final class PlayLinkListener {
 
     synchronized void outputStarted(SocketPort socket) {
         Connection connection = active.get(socket);
-        if (connection != null && connection.handedOff)
-            connection.requestDeadline = clock.now() + WRITE_MS;
+        if (connection != null && connection.handedOff && !connection.outputStarted) {
+            connection.outputStarted = true;
+            connection.requestDeadline = Math.min(connection.requestDeadline, clock.now() + WRITE_MS);
+        }
     }
 
     synchronized long readRemaining(SocketPort socket) {
@@ -228,7 +237,8 @@ final class PlayLinkListener {
     private boolean expired(Connection connection) {
         long now = clock.now();
         return !connection.ready ? now >= connection.handshakeDeadline
-                : now >= connection.requestDeadline || !connection.headersDone && now >= connection.headerDeadline;
+                : now >= connection.requestDeadline || !connection.headersDone && now >= connection.headerDeadline
+                || connection.socket == pendingSocket && now >= windowDeadline;
     }
 
     private Request parse(Connection connection) {
@@ -345,8 +355,8 @@ final class PlayLinkListener {
                 npSent = false;
                 revealed = false;
             }
-            pending.release(socket);
-            socket.close();
+            try { pending.release(socket); }
+            finally { socket.close(); }
         }
     }
 
@@ -368,6 +378,7 @@ final class PlayLinkListener {
         boolean ready;
         boolean handedOff;
         boolean headersDone;
+        boolean outputStarted;
         byte[] buffer = new byte[0];
         Connection(SocketPort socket, long now) {
             this.socket = socket;
