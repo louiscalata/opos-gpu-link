@@ -155,8 +155,8 @@ final class AnswerHostTest {
             }
 
             @Override
-            public void resume() {
-                events.add("resume");
+            public void resume(boolean replaced) {
+                events.add(replaced ? "resume replaced" : "resume");
                 try {
                     after[0] = host[0].store().ask("phone", "After", "Model", null).id;
                 } catch (IOException e) {
@@ -178,7 +178,7 @@ final class AnswerHostTest {
         check.start();
         check.join(10000);
         if (check.isAlive()) throw new AssertionError("check again blocked a lane that read the store");
-        if (!clear[0] || !events.equals(Arrays.asList("open", "stop", "lane read", "open", "resume"))) {
+        if (!clear[0] || !events.equals(Arrays.asList("open", "stop", "lane read", "open", "resume replaced"))) {
             throw new AssertionError("lanes must stop before the scan and resume after it: " + events);
         }
         AnswerStore fresh = host[0].store();
@@ -218,8 +218,8 @@ final class AnswerHostTest {
             }
 
             @Override
-            public void resume() {
-                events.add("resume");
+            public void resume(boolean replaced) {
+                events.add(replaced ? "resume replaced" : "resume");
             }
         });
         AnswerStore blocked = host.store();
@@ -264,8 +264,8 @@ final class AnswerHostTest {
             }
 
             @Override
-            public void resume() {
-                events.add("resume");
+            public void resume(boolean replaced) {
+                events.add(replaced ? "resume replaced" : "resume");
             }
         });
         if (!host.checkAgain() || !events.equals(Arrays.asList("open"))) {

@@ -158,8 +158,8 @@ final class PlayLinkTest {
             }
 
             @Override
-            public void resume() {
-                events.add("resume");
+            public void resume(boolean replaced) {
+                events.add(replaced ? "resume replaced" : "resume");
             }
         });
         link[0] = new PlayLink(host, "b", "e");
@@ -171,7 +171,7 @@ final class PlayLinkTest {
         poster.start();
         poster.join(10000);
         if (poster.isAlive()) throw new AssertionError("Check again held the link's lock while the lanes stopped");
-        if (reply[0].status != 200 || !events.equals(java.util.Arrays.asList("lane snapshot", "resume"))) {
+        if (reply[0].status != 200 || !events.equals(java.util.Arrays.asList("lane snapshot", "resume replaced"))) {
             throw new AssertionError("the lane should use the link and the check should clear: " + events);
         }
     }

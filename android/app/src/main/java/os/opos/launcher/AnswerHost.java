@@ -19,17 +19,14 @@ final class AnswerHost {
         AnswerStore open() throws IOException;
     }
 
-    /**
-     * What runs answers. Nothing does in the Play app yet, so it uses {@link #NONE}; the link service
-     * will pass its own.
-     */
+    /** What runs answers: {@link LinkLanes} in the Play app, {@link #NONE} where nothing does. */
     interface Lanes {
         Lanes NONE = new Lanes() {
             @Override
             public void stop() {}
 
             @Override
-            public void resume() {}
+            public void resume(boolean replaced) {}
         };
 
         /**
@@ -42,10 +39,11 @@ final class AnswerHost {
         void stop() throws IOException;
 
         /**
-         * Start the lanes again. It also runs after a failed stop or scan, so a lane that never stopped
-         * must keep running unchanged. Lanes must drop any store they held and read it from the host.
+         * Start the lanes again. {@code replaced} says whether the fresh store took over; if it did, lanes
+         * drop what they held from the old store and read the store from the host again. Resume also runs
+         * after a failed stop or scan, so a lane that never stopped must keep running unchanged.
          */
-        void resume();
+        void resume(boolean replaced);
     }
 
     private final Opener opener;
@@ -86,7 +84,8 @@ final class AnswerHost {
             AnswerStore current;
             synchronized (this) {
                 if (store == null) {
-                    // Nothing can have used a store that was never opened, so the first open is the scan.
+                    // Lanes take their answers from the store, so with none open they hold nothing from it
+                    // and the first open is the scan.
                     try {
                         store = opener.open();
                     } catch (IOException stillBlocked) {
@@ -98,6 +97,7 @@ final class AnswerHost {
             }
             if (current.startupNotice() == AnswerStore.Notice.NONE) return true;
             AnswerStore fresh;
+            boolean replaced = false;
             try {
                 lanes.stop();
                 gate.writeLock().lock();
@@ -106,13 +106,14 @@ final class AnswerHost {
                     synchronized (this) {
                         store = fresh;
                     }
+                    replaced = true;
                 } finally {
                     gate.writeLock().unlock();
                 }
             } catch (IOException stillBlocked) {
                 return false;
             } finally {
-                lanes.resume();
+                lanes.resume(replaced);
             }
             return fresh.startupNotice() == AnswerStore.Notice.NONE;
         }
