@@ -128,6 +128,25 @@ public final class PairingActionsTest {
         check(retainedAllow.perform(lockAfterRender) == null
                 && lockAfterRender.view().slot == PairingState.Slot.SHOWING_CODE,
                 "retained Allow refuses locked phone");
+        unlocked[0] = true;
+        check(((PairingState.Reply) retainedAllow.perform(lockAfterRender)).step == PairingState.Step.OK,
+                "the same rendered Allow succeeds after unlock");
+        check(lockAfterRender.companionConfirm(lockedConnection, new byte[32]).step == PairingState.Step.OK,
+                "the companion confirms after Allow");
+        unlocked[0] = false;
+        check(lockAfterRender.companionSaved(lockedConnection, new byte[32]).step == PairingState.Step.ENDED
+                && lockAfterRender.view().computers.isEmpty(),
+                "locking before save leaves no paired computer");
+        PairingState reordered = savedState(3);
+        PairingActions oldRows = new PairingActions(reordered.view(), true);
+        String selected = oldRows.actions.get(2).computerId;
+        String other = oldRows.actions.get(3).computerId;
+        check(oldRows.actions.get(1).perform(reordered).equals(Boolean.TRUE), "earlier row removed");
+        check(oldRows.actions.get(2).perform(reordered).equals(Boolean.TRUE)
+                && reordered.computer(selected) == null && reordered.computer(other) != null,
+                "Forget uses the selected ID after rows move");
+        check(oldRows.actions.get(2).perform(reordered).equals(Boolean.FALSE)
+                && reordered.computer(other) != null, "stale selected ID is refused");
         PairingState full = savedState(16);
         PairingActions.Action open = new PairingActions(full.view(), true).actions.get(0);
         check(!open.enabled && open.perform(full) == null && !full.view().windowOpen,

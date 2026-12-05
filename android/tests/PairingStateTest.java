@@ -485,20 +485,33 @@ final class PairingStateTest {
         expect(f.state.commit("a", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
         check(f.state.openWindow() == PairingState.Open.OPENED && f.view().unitsCharged == 0,
                 "Allow pairing again opens a fresh window");
-        f.accept("a");
+        PairingState.CommitResult cancelled = f.accept("a");
+        byte[] cancelledRequest = cancelled.requestId();
         check("a".equals(f.state.cancel()), "cancel works before a code shows and names the connection");
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.CANCELLED && v.slot == PairingState.Slot.FREE,
                 "cancel frees the slot and closes the window");
+        check(v.requestId() == null && v.code == null, "cancel clears the visible request");
+        check(f.state.reveal("a", KEY, NC) == PairingState.Step.ENDED
+                && f.state.approve(cancelledRequest) == null,
+                "cancelled request cannot resume");
         f.opened();
+        check(f.accept("new").requestId() != null, "a new attempt takes the free slot");
+        f.state.end("new");
         f.accept("b");
         f.state.end("b");
         check(f.state.cancel() == null && !f.view().windowOpen,
                 "a cancel that lands after the candidate left still closes the window");
         f.opened();
-        f.confirmed("c");
+        PairingState.Attempt confirmed = f.confirmed("c");
         check("c".equals(f.state.cancel()) && f.view().closed == PairingState.Closed.CANCELLED,
                 "cancel works up to the save");
+        check(Arrays.equals(confirmed.requestId(), new byte[16])
+                && Arrays.equals(confirmed.np(), new byte[32])
+                && Arrays.equals(confirmed.commitment(), new byte[32])
+                && Arrays.equals(confirmed.key(), new byte[32])
+                && Arrays.equals(confirmed.nc(), new byte[32]),
+                "cancel erases a revealed attempt's secrets");
     }
 
     private static void listenerStop() {
