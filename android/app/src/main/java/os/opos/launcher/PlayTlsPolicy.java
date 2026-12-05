@@ -66,14 +66,14 @@ final class PlayTlsPolicy {
                 missing || store.resetPending());
     }
 
-    static Date generate(Generator generator) throws Exception {
+    static void generate(Generator generator) throws Exception {
         try {
             generator.generate(new Date(NOT_AFTER.getTime()));
-            return new Date(NOT_AFTER.getTime());
+            return;
         } catch (EndDateRejected first) {
             try {
                 generator.generate(new Date(RETRY_NOT_AFTER.getTime()));
-                return new Date(RETRY_NOT_AFTER.getTime());
+                return;
             } catch (Exception second) {
                 second.addSuppressed(first);
                 throw second;

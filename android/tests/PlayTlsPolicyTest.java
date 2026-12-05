@@ -28,6 +28,13 @@ public final class PlayTlsPolicyTest {
         } catch (Exception expected) {
             check(attempts.equals(List.of(PlayTlsPolicy.NOT_AFTER)));
         }
+        attempts.clear();
+        try {
+            PlayTlsPolicy.generate(end -> { attempts.add(end); throw new java.security.InvalidAlgorithmParameterException(); });
+            throw new AssertionError("Expected parameter failure");
+        } catch (java.security.InvalidAlgorithmParameterException expected) {
+            check(attempts.equals(List.of(PlayTlsPolicy.NOT_AFTER)));
+        }
         SSLEngine engine = SSLContext.getDefault().createSSLEngine();
         PlayTlsPolicy.requireTls13(engine);
         check(Arrays.equals(engine.getEnabledProtocols(), new String[] {"TLSv1.3"}));
@@ -47,20 +54,55 @@ public final class PlayTlsPolicyTest {
             check(store.pending && store.generations == 1);
         }
         store.failContext = false;
+        store.certificate = new PlayTlsPolicy.CertificateData(der, PlayTlsPolicy.RETRY_NOT_AFTER);
+        check(PlayTlsPolicy.load(store).notAfter.equals(PlayTlsPolicy.RETRY_NOT_AFTER));
         check(PlayTlsPolicy.load(store).newLinkKey);
         store.pending = false;
         check(!PlayTlsPolicy.load(store).newLinkKey);
+        FakeStore failedGeneration = new FakeStore();
+        failedGeneration.failGeneration = true;
+        try {
+            PlayTlsPolicy.load(failedGeneration);
+            throw new AssertionError("Expected generation failure");
+        } catch (IllegalStateException expected) {
+            check(failedGeneration.generations == 1);
+            FakeStore restarted = new FakeStore(failedGeneration);
+            restarted.certificate = new PlayTlsPolicy.CertificateData(der, PlayTlsPolicy.NOT_AFTER);
+            check(PlayTlsPolicy.load(restarted).newLinkKey);
+            check(restarted.generations == 0);
+        }
+        FakeStore failedMarker = new FakeStore();
+        failedMarker.failMarker = true;
+        try {
+            PlayTlsPolicy.load(failedMarker);
+            throw new AssertionError("Expected marker failure");
+        } catch (IllegalStateException expected) {
+            check(failedMarker.generations == 0);
+        }
         System.out.println("PlayTlsPolicyTest: OK");
     }
 
     private static final class FakeStore implements PlayTlsPolicy.Store {
-        boolean present, pending, failContext;
+        boolean present, pending, failContext, failGeneration, failMarker;
         int generations;
         PlayTlsPolicy.CertificateData certificate;
+        FakeStore() {}
+        FakeStore(FakeStore persisted) {
+            present = persisted.present;
+            pending = persisted.pending;
+        }
         public boolean keyPresent() { return present; }
         public boolean resetPending() { return pending; }
-        public void markResetPending() { pending = true; }
-        public void generate(Date end) { present = true; generations++; }
+        public void markResetPending() {
+            if (failMarker) throw new IllegalStateException("marker failed");
+            pending = true;
+        }
+        public void generate(Date end) {
+            check(pending);
+            present = true;
+            generations++;
+            if (failGeneration) throw new IllegalStateException("generation failed");
+        }
         public void reload() {}
         public PlayTlsPolicy.CertificateData certificate() { return certificate; }
         public void buildContext() {

@@ -5,7 +5,6 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
-import java.security.InvalidAlgorithmParameterException;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.util.Date;
@@ -14,6 +13,7 @@ import javax.net.ssl.SSLContext;
 
 final class PlayTlsIdentity {
     private static final String STORE = "AndroidKeyStore";
+    private static final String STATE = "play_tls_state";
     private static final String ALIAS = "play_tls_identity";
     private static final String RESET_PENDING = "new_link_key_pending";
 
@@ -35,10 +35,10 @@ final class PlayTlsIdentity {
         PlayTlsPolicy.Store source = new PlayTlsPolicy.Store() {
             public boolean keyPresent() throws Exception { return store.isKeyEntry(ALIAS); }
             public boolean resetPending() {
-                return appContext.getSharedPreferences(STORE, Context.MODE_PRIVATE).getBoolean(RESET_PENDING, false);
+                return appContext.getSharedPreferences(STATE, Context.MODE_PRIVATE).getBoolean(RESET_PENDING, false);
             }
             public void markResetPending() {
-                if (!appContext.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit()
+                if (!appContext.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit()
                         .putBoolean(RESET_PENDING, true).commit()) {
                     throw new IllegalStateException("TLS reset marker could not be saved");
                 }
@@ -66,7 +66,7 @@ final class PlayTlsIdentity {
 
     // Call only after the next successful pairing has durably replaced the old records.
     static synchronized void acknowledgeReset(Context appContext) {
-        if (!appContext.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit()
+        if (!appContext.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit()
                 .remove(RESET_PENDING).commit()) {
             throw new IllegalStateException("TLS reset marker could not be cleared");
         }
@@ -81,11 +81,7 @@ final class PlayTlsIdentity {
                 .setCertificateNotBefore(new Date(PlayTlsPolicy.NOT_BEFORE.getTime()))
                 .setCertificateNotAfter(end)
                 .build();
-        try {
-            generator.initialize(spec);
-        } catch (InvalidAlgorithmParameterException rejected) {
-            throw new PlayTlsPolicy.EndDateRejected(rejected);
-        }
+        generator.initialize(spec);
         generator.generateKeyPair();
     }
 
