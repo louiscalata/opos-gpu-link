@@ -855,7 +855,8 @@ assert callable(worker.gpu_link_salad.default_judge)
                     raise OSError("connection refused")
                 return True
 
-            launches = lambda: sum(a[2:5] == ["shell", "am", "start"] for a, _ in fake.calls)
+            def launches():
+                return sum(a[2:5] == ["shell", "am", "start"] for a, _ in fake.calls)
             with patch.object(link, "PC", FakePC), \
                     patch.object(link, "authenticated_idle", side_effect=idle), \
                     patch.object(link, "model_server_listening", return_value=True), \
