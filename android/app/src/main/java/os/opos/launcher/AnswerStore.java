@@ -225,8 +225,9 @@ final class AnswerStore {
     private final LinkedHashMap<String, Record> records = new LinkedHashMap<>();
     private final LinkedHashSet<String> recoveries = new LinkedHashSet<>();
     /**
-     * Ids storage may still hold: unreadable saves, and answers this store dropped from its history. A new
-     * answer never reuses one, so a later file removal cannot delete it.
+     * Ids storage may still hold: unreadable saves, refused saves it could not move aside, and answers this
+     * store dropped from its history. A new answer never reuses one, so it cannot overwrite a kept file or be
+     * deleted by a later removal. A refused save that was moved aside frees its id, as in Python.
      */
     private final LinkedHashSet<String> held = new LinkedHashSet<>();
     /** Dropped answers whose saves still need deleting. */
@@ -268,6 +269,15 @@ final class AnswerStore {
     /** A start-up read fault or damage notice, kept until a fresh scan. */
     synchronized Notice startupNotice() {
         return startupNotice;
+    }
+
+    /**
+     * Storage could not move a refused save aside: it stays where the next scan will find it, so this
+     * counts as a read fault, as in Python, where a failed move fails the read.
+     */
+    synchronized void keptInPlace(String answerId) {
+        startupNotice = Notice.UNREADABLE;
+        held.add(answerId);
     }
 
     /** Ids of damaged or invalid saves found by the scan, in scan order, for storage to move aside. */

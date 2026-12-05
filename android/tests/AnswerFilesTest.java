@@ -29,6 +29,14 @@ final class AnswerFilesTest {
             failedWritesLeaveMemory(root.resolve("writes"), key);
             refusedRecordsAreMovedAside(root.resolve("refused"), key);
             removalsAreRetried(root.resolve("removals"), key);
+            if (posixDenies(root.resolve("probe"))) {
+                stuckQuarantineHoldsTheId(root.resolve("stuck"), key);
+                sweepIsRetriedAfterWrites(root.resolve("sweep"), key);
+                failedWritesKeepThePreviousFile(root.resolve("previous"), key);
+            } else {
+                System.out.println("AnswerFilesTest: permissions are not enforced here; directory fault checks skipped");
+            }
+            quarantinesNeverReplaceEachOther(root.resolve("repeat"), key);
         } finally {
             try (Stream<Path> walk = Files.walk(root)) {
                 for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
@@ -265,6 +273,122 @@ final class AnswerFilesTest {
         store.cancel(second);
         store.ask("phone", "Retries the removal", "Model", null);
         if (Files.exists(dir.resolve(AnswerFiles.fileName(first)))) throw new AssertionError("removal not retried");
+    }
+
+    /** Whether a read-only directory refuses new files here (not as root). */
+    private static boolean posixDenies(Path dir) throws IOException {
+        Files.createDirectories(dir);
+        readOnly(dir, true);
+        try {
+            Files.createFile(dir.resolve("x"));
+            return false;
+        } catch (IOException denied) {
+            return true;
+        } finally {
+            readOnly(dir, false);
+        }
+    }
+
+    private static void readOnly(Path dir, boolean on) throws IOException {
+        Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString(on ? "r-x------" : "rwx------"));
+    }
+
+    private static void stuckQuarantineHoldsTheId(Path dir, SecretKey key) throws IOException {
+        AnswerStore.Record bad = sample("0000000000b1");
+        bad.answer.bytes = 99;
+        files(dir, key).write(bad);
+        byte[] before = Files.readAllBytes(dir.resolve(AnswerFiles.fileName(bad.answer.id)));
+        readOnly(dir, true);
+        AnswerStore store;
+        try {
+            String[] offered = {"0000000000b1", "0000000000b2"};
+            int[] next = {0};
+            store = files(dir, key).load(() -> clock, () -> offered[Math.min(next[0]++, 1)]);
+        } finally {
+            readOnly(dir, false);
+        }
+        if (store.startupNotice() != AnswerStore.Notice.UNREADABLE) throw new AssertionError("stuck move not a read fault");
+        String id = store.ask("phone", "Phone question", "Model", null).id;
+        if (id.equals(bad.answer.id)
+                || !java.util.Arrays.equals(before, Files.readAllBytes(dir.resolve(AnswerFiles.fileName(bad.answer.id))))) {
+            throw new AssertionError("a kept refused file was reused or overwritten");
+        }
+    }
+
+    private static void sweepIsRetriedAfterWrites(Path dir, SecretKey key) throws IOException {
+        AnswerFiles files = files(dir, key);
+        AnswerStore store = files.load(() -> clock, AnswerFilesTest::nextId);
+        String id = store.ask("phone", "One", "Model", null).id;
+        Path temp = dir.resolve("." + AnswerFiles.fileName(id) + ".00112233445566ff.tmp");
+        Files.write(temp, new byte[] {1});
+        readOnly(dir, true);
+        AnswerFiles again = files(dir, key);
+        try {
+            again.scan();
+        } finally {
+            readOnly(dir, false);
+        }
+        if (!Files.exists(temp)) throw new AssertionError("sweep should have failed");
+        AnswerStore.Record record = sample(nextId());
+        again.write(record);
+        if (Files.exists(temp)) throw new AssertionError("pending sweep not retried after a write");
+    }
+
+    private static void failedWritesKeepThePreviousFile(Path dir, SecretKey key) throws IOException {
+        boolean[] failSeal = {false};
+        GcmAead real = new GcmAead(key);
+        AnswerFiles.Aead flaky = new AnswerFiles.Aead() {
+            public byte[] seal(byte[] aad, byte[] plaintext) throws IOException {
+                if (failSeal[0]) throw new IOException("keystore busy");
+                return real.seal(aad, plaintext);
+            }
+
+            public byte[] open(byte[] aad, byte[] sealed) throws IOException {
+                return real.open(aad, sealed);
+            }
+        };
+        AnswerFiles files = new AnswerFiles(dir, flaky, () -> clock, AnswerFiles.CHANNEL_SYNC);
+        AnswerStore store = files.load(() -> clock, AnswerFilesTest::nextId);
+        String id = store.ask("gpu", "One", "Model", null).id;
+        Path file = dir.resolve(AnswerFiles.fileName(id));
+        byte[] before = Files.readAllBytes(file);
+        failSeal[0] = true;
+        expectUnchanged(store, id, file, before, dir, "seal failure");
+        failSeal[0] = false;
+        readOnly(dir, true);
+        try {
+            expectUnchanged(store, id, file, before, dir, "temporary file failure");
+        } finally {
+            readOnly(dir, false);
+        }
+    }
+
+    private static void expectUnchanged(AnswerStore store, String id, Path file, byte[] before, Path dir, String what)
+            throws IOException {
+        long rev = store.rev();
+        try {
+            store.begin(id, null);
+            throw new AssertionError(what + " did not propagate");
+        } catch (IOException expected) {
+            // The store and the file stay as they were.
+        }
+        if (store.rev() != rev || !store.get(id).state.equals("waiting")
+                || !java.util.Arrays.equals(before, Files.readAllBytes(file))) {
+            throw new AssertionError(what + " changed memory or the previous file");
+        }
+        for (String name : names(dir)) if (name.endsWith(".tmp")) throw new AssertionError("temp left: " + name);
+    }
+
+    private static void quarantinesNeverReplaceEachOther(Path dir, SecretKey key) throws IOException {
+        Files.createDirectories(dir);
+        String name = AnswerFiles.fileName("0000000000c1");
+        for (int round = 0; round < 3; round++) {
+            Files.write(dir.resolve(name), new byte[] {'X', (byte) round});
+            files(dir, key).scan(); // the same fixed clock every time
+        }
+        int aside = 0;
+        for (String entry : names(dir)) if (entry.startsWith(name + ".bad-")) aside++;
+        if (aside != 3) throw new AssertionError("quarantined copies were replaced: " + aside);
     }
 
     private static AnswerFiles files(Path dir, SecretKey key) {

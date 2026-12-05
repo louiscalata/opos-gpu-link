@@ -30,10 +30,12 @@ import java.util.regex.Pattern;
  *
  * <p>Like the Python Store, a write goes to a temporary file in the same directory, is synced, replaces the
  * answer's file atomically, and then syncs the directory; any failure throws, so the store keeps its memory
- * unchanged. A scan first deletes leftover temporary files. A file that cannot be read stays where it is and
- * counts as unreadable. A file that reads but fails the magic, the tag, the size limit, or the codec is moved
- * aside to {@code <name>.bad-<millis>} and counts as damaged, as are saves the store's scan refuses. One
- * process owns the directory, so there are no lock files.
+ * unchanged. A scan first deletes leftover temporary files; a deletion that fails is retried after the next
+ * successful write, and removing an answer also deletes its own temporary files. A file that cannot be read
+ * stays where it is and counts as unreadable. A file that reads but fails the magic, the tag, the size limit,
+ * or the codec is moved aside to an unused {@code <name>.bad-<millis>[-n]} name and counts as damaged, as are
+ * saves the store's scan refuses. A file that cannot be moved aside stays and counts as unreadable, and its id
+ * is never reused. One process owns the directory, so there are no lock files.
  */
 final class AnswerFiles implements AnswerStore.Sink {
     static final byte[] MAGIC = "GLA1".getBytes(StandardCharsets.US_ASCII);
@@ -73,6 +75,7 @@ final class AnswerFiles implements AnswerStore.Sink {
     private final Aead aead;
     private final LongSupplier clockMillis;
     private final DirSync dirSync;
+    private boolean sweepPending;
 
     AnswerFiles(Path dir, Aead aead, LongSupplier clockMillis, DirSync dirSync) {
         this.dir = dir;
@@ -88,7 +91,9 @@ final class AnswerFiles implements AnswerStore.Sink {
     /** Scan, build the store, then move aside the saves its scan refused. */
     AnswerStore load(LongSupplier storeClockMillis, Supplier<String> ids) throws IOException {
         AnswerStore store = AnswerStore.load(this, storeClockMillis, ids, scan());
-        for (String id : store.refused()) moveAside(dir.resolve(fileName(id)));
+        for (String id : store.refused()) {
+            if (!moveAside(dir.resolve(fileName(id)))) store.keptInPlace(id);
+        }
         return store;
     }
 
@@ -118,16 +123,44 @@ final class AnswerFiles implements AnswerStore.Sink {
         } finally {
             Files.deleteIfExists(temp);
         }
+        if (sweepPending) sweepTemps(null);
     }
 
     @Override
     public void remove(String answerId) throws IOException {
+        if (!sweepTemps(answerId)) throw new IOException("temporary file removal");
         Files.deleteIfExists(dir.resolve(fileName(answerId)));
+    }
+
+    /**
+     * Delete leftover temporary files, all of them or one answer's. A failure is kept pending and retried
+     * after the next successful write, as Python's Store does; the result says whether all went.
+     */
+    private boolean sweepTemps(String answerId) {
+        boolean clean = true;
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
+            for (Path entry : entries) {
+                String name = entry.getFileName().toString();
+                if (!TEMP.matcher(name).matches()) continue;
+                if (answerId != null && !name.startsWith("." + fileName(answerId) + ".")) continue;
+                try {
+                    Files.deleteIfExists(entry);
+                } catch (IOException later) {
+                    clean = false;
+                }
+            }
+        } catch (IOException later) {
+            clean = false;
+        }
+        if (answerId == null) sweepPending = !clean;
+        else if (!clean) sweepPending = true;
+        return clean;
     }
 
     /** Every answer file, in name order, as the store's scan takes it. */
     List<AnswerStore.Saved> scan() throws IOException {
         Files.createDirectories(dir);
+        sweepTemps(null);
         List<String> names = new ArrayList<>();
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
             for (Path entry : entries) names.add(entry.getFileName().toString());
@@ -135,14 +168,6 @@ final class AnswerFiles implements AnswerStore.Sink {
         Collections.sort(names);
         List<AnswerStore.Saved> saved = new ArrayList<>();
         for (String name : names) {
-            if (TEMP.matcher(name).matches()) {
-                try {
-                    Files.deleteIfExists(dir.resolve(name));
-                } catch (IOException later) {
-                    // Retried at the next scan; a leftover temporary file is never read as an answer.
-                }
-                continue;
-            }
             Matcher match = NAME.matcher(name);
             if (!match.matches()) continue;
             AnswerStore.Saved item = read(match.group(1), dir.resolve(name));
@@ -195,9 +220,15 @@ final class AnswerFiles implements AnswerStore.Sink {
         return moveAside(path) ? AnswerStore.Saved.damaged(id) : AnswerStore.Saved.unreadable(id);
     }
 
+    /** Move a file to an unused {@code .bad-<millis>[-n]} name; an earlier quarantine is never replaced. */
     private boolean moveAside(Path path) {
         try {
-            Path aside = path.resolveSibling(path.getFileName() + ".bad-" + Math.max(0, clockMillis.getAsLong()));
+            String base = path.getFileName() + ".bad-" + Math.max(0, clockMillis.getAsLong());
+            Path aside = path.resolveSibling(base);
+            for (int n = 1; Files.exists(aside, java.nio.file.LinkOption.NOFOLLOW_LINKS); n++) {
+                aside = path.resolveSibling(base + "-" + n);
+            }
+            if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true;
             Files.move(path, aside, StandardCopyOption.ATOMIC_MOVE);
             dirSync.sync(dir);
             return true;
