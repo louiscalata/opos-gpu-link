@@ -6,8 +6,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 final class AnswerStoreTest {
     private static final HexFormat HEX = HexFormat.of();
@@ -19,7 +22,9 @@ final class AnswerStoreTest {
         int writes;
         AnswerStore.Record lastWrite;
         final List<String> written = new ArrayList<>();
-        final AnswerStore store = new AnswerStore(record -> {
+        /** What storage holds, by answer id, for the next start-up scan. */
+        final Map<String, AnswerStore.Saved> disk = new LinkedHashMap<>();
+        final AnswerStore.Sink sink = record -> {
             if (failNext) {
                 failNext = false;
                 throw new IOException("simulated write failure");
@@ -27,7 +32,24 @@ final class AnswerStoreTest {
             writes++;
             lastWrite = record;
             written.add(record(record));
-        }, () -> 1_800_000_000_000L + step * 1250L, () -> String.format("%012x", ++ids));
+            AnswerStore.Saved before = disk.get(record.answer.id);
+            if (before == null || !before.unreadable) {
+                disk.put(record.answer.id, AnswerStore.Saved.record(record.answer.id, record.copy()));
+            }
+        };
+        final LongSupplier clock = () -> 1_800_000_000_000L + step * 1250L;
+        final Supplier<String> idSource = () -> String.format("%012x", ++ids);
+        AnswerStore store = new AnswerStore(sink, clock, idSource);
+
+        /** A fresh scan; storage then moves aside what the scan refused, as Python's Store does. */
+        boolean loaded;
+
+        void load() {
+            loaded = true;
+            store = AnswerStore.load(sink, clock, idSource, new ArrayList<>(disk.values()));
+            disk.values().removeIf(saved -> saved.id.matches("[0-9a-f]{12}") && !saved.unreadable
+                    && store.get(saved.id) == null);
+        }
     }
 
     public static void main(String[] args) throws IOException {
@@ -65,7 +87,7 @@ final class AnswerStoreTest {
             }
             ops++;
         }
-        if (scenarios < 9 || ops < 180) throw new AssertionError("fixture too small: " + scenarios + "/" + ops);
+        if (scenarios < 14 || ops < 240) throw new AssertionError("fixture too small: " + scenarios + "/" + ops);
         failedWriteLeavesMemoryUnchanged();
         failedAppendAndNoteLeaveMemoryUnchanged();
         mutableSpeedIsRefused();
@@ -91,8 +113,13 @@ final class AnswerStoreTest {
         if (!h.store.get(asked.id).text.isEmpty()) throw new AssertionError("returned answer is not a copy");
     }
 
-    /** One Sink write per revision, none for reads or no-op changes, and the write is what memory now holds. */
+    /**
+     * Before any scan: one Sink write per revision, none for reads or no-op changes, and the write is what
+     * memory now holds.
+     */
     private static void checkWrites(Harness h, String line, long revBefore, int writesBefore) {
+        // After a scan, saves also retry pending recovery writes, so only the exact record list applies.
+        if (h.loaded) return;
         long revs = h.store.rev() - revBefore;
         int writes = h.writes - writesBefore;
         if (writes != revs) {
@@ -178,6 +205,21 @@ final class AnswerStoreTest {
                 case "fail_write":
                     h.failNext = true;
                     return "ok";
+                case "saved": {
+                    String id = str(a.get(0));
+                    String what = a.get(1);
+                    if (what.equals("damaged")) {
+                        h.disk.put(id, AnswerStore.Saved.damaged(id));
+                    } else if (what.equals("unreadable")) {
+                        h.disk.put(id, AnswerStore.Saved.unreadable(id));
+                    } else {
+                        h.disk.put(id, AnswerStore.Saved.record(id, parseRecord(what.substring("record:".length()))));
+                    }
+                    return "ok";
+                }
+                case "load":
+                    h.load();
+                    return "loaded:" + scalar(h.store.startupNotice()) + ":" + snapshot(h.store.snapshot());
                 case "ask":
                     return show(s.ask(str(a.get(0)), str(a.get(1)), str(a.get(2)), str(a.get(3))));
                 case "begin":
@@ -202,15 +244,8 @@ final class AnswerStoreTest {
                     return show(s.cancel(str(a.get(0))));
                 case "fail":
                     return show(s.fail(str(a.get(0)), str(a.get(1))));
-                case "snapshot": {
-                    AnswerStore.Snapshot snap = s.snapshot();
-                    StringBuilder out = new StringBuilder("snapshot:").append(snap.rev).append(":[");
-                    for (int i = 0; i < snap.answers.size(); i++) {
-                        if (i > 0) out.append('|');
-                        out.append(answer(snap.answers.get(i)));
-                    }
-                    return out.append(']').toString();
-                }
+                case "snapshot":
+                    return snapshot(s.snapshot());
                 case "rev":
                     return String.valueOf(s.rev());
                 default:
@@ -221,6 +256,66 @@ final class AnswerStoreTest {
         } catch (IOException e) {
             return "error:OSError:";
         }
+    }
+
+    private static String snapshot(AnswerStore.Snapshot snap) {
+        StringBuilder out = new StringBuilder("snapshot:").append(snap.rev).append(":[");
+        for (int i = 0; i < snap.answers.size(); i++) {
+            if (i > 0) out.append('|');
+            out.append(answer(snap.answers.get(i)));
+        }
+        return out.append(']').toString();
+    }
+
+    /** The inverse of {@link #record(AnswerStore.Record)}. */
+    private static AnswerStore.Record parseRecord(String text) {
+        String[] parts = text.split(";");
+        String body = parts[0];
+        if (!body.startsWith("{") || !body.endsWith("}")) throw new AssertionError("bad record " + text);
+        Map<String, String> f = new LinkedHashMap<>();
+        for (String pair : body.substring(1, body.length() - 1).split(",")) {
+            int eq = pair.indexOf('=');
+            f.put(pair.substring(0, eq), pair.substring(eq + 1));
+        }
+        AnswerStore.Answer a = new AnswerStore.Answer();
+        a.id = str(f.remove("id"));
+        a.pane = str(f.remove("pane"));
+        a.question = str(f.remove("question"));
+        a.state = str(f.remove("state"));
+        a.text = str(f.remove("text"));
+        a.bytes = Long.parseLong(f.remove("bytes"));
+        a.model = str(f.remove("model"));
+        a.where = str(f.remove("where"));
+        a.tokens = longOrNull(f.remove("tokens"));
+        a.tps = number(f.remove("tps"));
+        a.finish = str(f.remove("finish"));
+        a.error = str(f.remove("error"));
+        a.asked = Long.parseLong(f.remove("asked"));
+        a.rev = Long.parseLong(f.remove("rev"));
+        if (f.containsKey("request_id")) a.requestId = str(f.remove("request_id"));
+        if (f.containsKey("ended_ms")) a.endedMs = Long.parseLong(f.remove("ended_ms"));
+        if (!f.isEmpty()) throw new AssertionError("unknown answer fields " + f.keySet());
+        AnswerStore.Record r = new AnswerStore.Record();
+        r.answer = a;
+        for (int i = 1; i < parts.length; i++) {
+            int eq = parts[i].indexOf('=');
+            String key = parts[i].substring(0, eq);
+            String value = parts[i].substring(eq + 1);
+            switch (key) {
+                case "final_offset":
+                    r.finalOffset = longOrNull(value);
+                    break;
+                case "seq":
+                    r.seq = Long.parseLong(value);
+                    break;
+                case "extra_model_id":
+                    r.extraModelId = str(value);
+                    break;
+                default:
+                    throw new AssertionError("unknown record field " + key);
+            }
+        }
+        return r;
     }
 
     private static String show(AnswerStore.Answer answer) {
