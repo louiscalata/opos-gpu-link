@@ -71,6 +71,22 @@
     <string name="ask_phone">Ask the phone model</string>
     <string name="empty_answer">Answer appears here.</string>
     <string name="open_answer_description">Open answer for %1$s</string>
+    <string name="report_answer">Report</string>
+    <string name="report_answer_title">Report answer</string>
+    <string name="report_answer_description">Report answer from %1$s</string>
+    <string name="report_reason_prompt">Choose a reason</string>
+    <string-array name="report_reasons">
+        <item>Offensive or harmful</item>
+        <item>Sexual content</item>
+        <item>Hateful</item>
+        <item>Dangerous advice</item>
+        <item>Other</item>
+    </string-array>
+    <string name="report_note_label">Optional note (up to 500 characters)</string>
+    <string name="report_note_hint">Add details</string>
+    <string name="reported_answer_show">You reported this answer. Show</string>
+    <string name="reported_answer_show_description">You reported the answer from %1$s. Show it</string>
+    <string name="report_save_failed">Could not save the report on this phone.</string>
     <string name="phone_heading">This phone</string>
     <string name="gpu_heading">PC GPU</string>
     <string name="gpu_heading_neutral">Computer GPU</string>
@@ -126,6 +142,20 @@
     <string name="info">Info</string>
     <string name="info_description">Show GPU Link information</string>
     <string name="info_title">Info</string>
+    <string name="reported_answers">Reported answers</string>
+    <plurals name="reported_answers_count">
+        <item quantity="one">%d report saved on this phone</item>
+        <item quantity="other">%d reports saved on this phone</item>
+    </plurals>
+    <string name="send_reports">Send reports</string>
+    <string name="delete_reports">Delete reports</string>
+    <string name="delete_reports_title">Delete reports?</string>
+    <string name="delete_reports_message">Delete all reports saved on this phone?</string>
+    <string name="report_delete_failed">Could not delete the reports.</string>
+    <string name="report_share_unavailable">No app can send these reports.</string>
+    <string name="report_share_header">Reported answers (%1$d)</string>
+    <string name="report_share_entry">%1$s\nModel: %2$s\nReason: %3$s\n%4$sAnswer:\n%5$s</string>
+    <string name="report_share_note">Note: %1$s\n</string>
     <string name="info_section_computer">This MacBook</string>
     <string name="info_section_models">Models</string>
     <string name="info_section_display">Display</string>
