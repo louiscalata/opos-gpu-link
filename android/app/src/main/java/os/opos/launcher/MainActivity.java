@@ -109,7 +109,6 @@ import java.text.DateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -167,11 +166,9 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final ExecutorService rewriteNetwork = Executors.newSingleThreadExecutor();
-    private Future<?> rewriteFuture;
     private PanelRewrite panelRewrite;
     private boolean rewritePreviewReady;
     private final Runnable checkPanelRewrite = this::finishPanelRewrite;
-    private final AtomicReference<HttpURLConnection> rewriteConnection = new AtomicReference<>();
     private final AiClient client = new AiClient();
     private final AskRecoveryPolicy askRecovery = new AskRecoveryPolicy();
     private final AnswerTimingPolicy answerTiming = new AnswerTimingPolicy();
@@ -3054,7 +3051,7 @@ public final class MainActivity extends Activity {
     }
 
     private void runRewritePreset(RewriteRequest.Mode mode, RewriteRequest.Shape shape) {
-        if (panelRewrite != null || (rewriteFuture != null && !rewriteFuture.isDone())) return;
+        if (panelRewrite != null) return;
         rewriteMode = mode;
         rewriteShape = shape;
         rewriteResult = "";
@@ -3184,7 +3181,6 @@ public final class MainActivity extends Activity {
 
     private void closeRewritePanel() {
         cancelPanelRewrite();
-        if (rewriteFuture != null && !rewriteFuture.isDone()) cancelRewrite();
         if (rewritePanel != null) detach(rewritePanel);
         rewritePanel = null;
         rewriteActions = null;
@@ -3239,13 +3235,6 @@ public final class MainActivity extends Activity {
             }
             return new String(output.toByteArray(), StandardCharsets.UTF_8);
         }
-    }
-
-    private void cancelRewrite() {
-        HttpURLConnection connection = rewriteConnection.getAndSet(null);
-        if (connection != null) connection.disconnect();
-        if (rewriteFuture != null) rewriteFuture.cancel(true);
-        rewriteFuture = null;
     }
 
     private boolean rewriteTargetIsCurrent() {
@@ -4434,7 +4423,6 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(poll);
         if (quitting) network.shutdown();
         else network.shutdownNow();
-        cancelRewrite();
         cancelPanelRewrite();
         rewriteNetwork.shutdown();
         if (menuPopup != null) menuPopup.dismiss();
