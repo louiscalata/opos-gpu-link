@@ -72,8 +72,8 @@ The Play UI obtains snapshots, sends questions, cancels, retries, and reads answ
 interface. It does not start the `8765` HTTP app API or issue a page token. The source app API shows the
 snapshot and action contract to preserve, including request-ID reconciliation and answer-store behavior.
 The Play UI shows a row for each paired computer, with its own status and **Forget this computer** action.
-The owner selects a row before sending; bind the turn to that row's `pc_id`. Only that computer can
-lease it, report its status, or post its text. Refuse those operations from another authenticated ID,
+The owner selects a row before sending (preselected when only one computer is paired); bind the turn to
+that row's `pc_id`. Only that computer can lease it, report its status, or post its text. Refuse those operations from another authenticated ID,
 including after the selected computer is forgotten. Each row shows its pairing date beside the
 reported name; never merge rows by name. The owner removes stale rows with Forget.
 [link_api.py L344-L380](../phone-service/src/opos/link_api.py#L344-L380),
@@ -110,6 +110,7 @@ Keep internal terms such as flavor, lane, and `PC` out of shipped strings; use *
 Owner decision (December 5, 2026): the phone keeps several paired computers. Each has its own pairing
 record and shared key. Pairing another computer does not replace an existing pairing. **Forget this computer**
 removes only the selected computer.
+
 There is no fixed limit on saved pairing records.
 
 ```mermaid
@@ -446,6 +447,10 @@ The listener and NSD remain active only while the app is visible, an owner-opene
 or a paired computer has a queued or leased turn; otherwise stop them. Generate a fresh random 16-byte signing
 epoch for each computer on every process/service start and on that computer's nonce-set reset; never
 persist an epoch across a cleared nonce set. One computer's rollover never changes another's epoch.
+Play `GET /v1/hello` carries that computer's 16-hex `X-Link-Pc` ID without a request MAC over pinned TLS.
+The ID is an unauthenticated lookup hint: return only that record's current epoch without resetting its
+nonce set or other state, and give an unknown ID an empty unsigned `401`. The companion
+must confirm the returned epoch with a signed status exchange before work resumes.
 Over already pinned TLS only, an empty unsigned `401` with no reply MAC may trigger unsigned re-hello, then
 signed status confirmation and a retry with a fresh nonce; it never changes the pin, key, or pairing version.
 [gpu_link.py L390-L410](../phone-service/src/opos/gpu_link.py#L390-L410).
@@ -550,10 +555,10 @@ alongside implementation but do not satisfy this gate until integrated:
 | --- | --- | --- |
 | 1 | This design and its documentation link. | Check citations, scope, two diagrams, and Markdown structure. |
 | 2 | Flavor split and App Bundle script. | Build both artifacts in CI with throwaway signing keys; inspect manifests, classes, release flags, R8 mapping, bundle, signatures, and Gradle/script parity. Keep the upload key outside CI. |
-| 3 | Play enrolment protocol revision, Python reference vector generator, vectors, then Java signed-protocol port. | Freeze DER fingerprint, 32-byte nonces, NFC label, length framing, commitment, code hash, leading-zero code, an `H[0] >= 0x80` code, all six confirmation tags, wrong-length and bad-label rejections, and `PROTO = 2` vectors before PR 4; reject cross-flavor enrolment and model-route requests. |
-| 4 | In-app link service and answer store. | Host tests for several paired computers with separate records and keys, duplicate-ID refusal, new pairing without replacement, per-computer Forget, Keystore loss dropping all records, leases, `g1`–`g3` work/status, refused model/range, signed replies, answer store, and direct UI actions. Prove computer B cannot fetch or change A's turn, status, or answer, including after A is forgotten; B's nonce rollover must leave A's epoch unchanged. |
+| 3 | Play enrolment protocol revision, Python reference vector generator, vectors, then Java signed-protocol port. | Freeze DER fingerprint, 32-byte nonces, NFC label, length framing, commitment, code hash, leading-zero code, an `H[0] >= 0x80` code, all six confirmation tags, wrong-length and bad-label rejections, a hello-with-ID vector, and `PROTO = 2` vectors before PR 4; reject cross-flavor enrolment and model-route requests. |
+| 4 | In-app link service and answer store. | Host tests for several paired computers with separate records and keys, duplicate-ID refusal, new pairing without replacement, per-computer Forget, Keystore loss dropping all records, leases, `g1`–`g3` work/status, refused model/range, signed replies, answer store, and direct UI actions. Prove computer B cannot fetch or change A's turn, status, or answer, including after A is forgotten; B's nonce rollover must leave A's epoch unchanged. Test both computers reconnecting and re-helloing independently, including that A's hello returns A's epoch after B rolls over. |
 | 5 | Keystore TLS listener and NSD. | Host address/Host/admission/race tests, TLS 1.2/0-RTT rejection, plus the early physical TLS gate below. |
-| 6 | Companion network orchestration. | DNS-SD filtering/multiple responders on all three OSes, pinned single-connection confirmation, rogue `phone-approved` without real-phone approval, atomic-save tests, and ADB-absent end-to-end run. |
+| 6 | Companion network orchestration. | Send the computer ID on unsigned Play hello; test DNS-SD filtering/multiple responders on all three OSes, pinned single-connection confirmation, rogue `phone-approved` without real-phone approval, atomic saves, and an ADB-absent end-to-end run. |
 | 7 | Play UI scope and direct pairing actions. | Host tests for hidden phone/Rewrite controls, several saved computer rows, two-sided owner confirmation, unlocked approval, pending-slot cancellation, selected-computer Forget, request-ID reconciliation, and six spoken code digits. |
 | 8+ | Separate scoped compliance and review-access PRs. | Verify each submitted feature, privacy/Data safety, reporting, FGS policy, and Internal Testing gate. |
 
