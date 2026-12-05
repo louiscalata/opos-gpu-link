@@ -43,6 +43,9 @@ final class AnswerStore {
     /** Receives each changed record before memory changes; throwing leaves the store unchanged. */
     interface Sink {
         void write(Record record) throws IOException;
+
+        /** Delete a dropped answer's save. A failure is retried at each later ask and never fails one. */
+        default void remove(String answerId) throws IOException {}
     }
 
     /**
@@ -222,10 +225,13 @@ final class AnswerStore {
     private final LinkedHashMap<String, Record> records = new LinkedHashMap<>();
     private final LinkedHashSet<String> recoveries = new LinkedHashSet<>();
     /**
-     * Ids storage may still hold: unreadable saves, and answers this store dropped from its history. A new
-     * answer never reuses one, so a later file removal cannot delete it.
+     * Ids storage may still hold: unreadable saves, refused saves it could not move aside, and answers this
+     * store dropped from its history. A new answer never reuses one, so it cannot overwrite a kept file or be
+     * deleted by a later removal. A refused save that was moved aside frees its id, as in Python.
      */
     private final LinkedHashSet<String> held = new LinkedHashSet<>();
+    /** Dropped answers whose saves still need deleting. */
+    private final LinkedHashSet<String> removals = new LinkedHashSet<>();
     /** Ids whose saves the scan refused; storage moves them aside so the next scan is clean. */
     private final List<String> refused = new ArrayList<>();
     private long rev;
@@ -263,6 +269,15 @@ final class AnswerStore {
     /** A start-up read fault or damage notice, kept until a fresh scan. */
     synchronized Notice startupNotice() {
         return startupNotice;
+    }
+
+    /**
+     * Storage could not move a refused save aside: it stays where the next scan will find it, so this
+     * counts as a read fault, as in Python, where a failed move fails the read.
+     */
+    synchronized void keptInPlace(String answerId) {
+        startupNotice = Notice.UNREADABLE;
+        held.add(answerId);
     }
 
     /** Ids of damaged or invalid saves found by the scan, in scan order, for storage to move aside. */
@@ -370,6 +385,17 @@ final class AnswerStore {
                     && record.finalOffset <= raw.length;
         }
         return ok && record.finalOffset == null && a.finish == null;
+    }
+
+    private void retryRemovals() {
+        for (String ident : new ArrayList<>(removals)) {
+            try {
+                sink.remove(ident);
+            } catch (IOException later) {
+                continue;
+            }
+            removals.remove(ident);
+        }
     }
 
     /** Write each pending recovery once; a failure stays pending for the next successful save. */
@@ -490,6 +516,7 @@ final class AnswerStore {
     synchronized Answer ask(String pane, String question, String model, String requestId) throws IOException {
         if (!PANES.contains(pane)) throw error("ValueError", "pane");
         if (PC_PANES.contains(pane) && startupNotice != Notice.NONE) throw new NoticeException(startupNotice);
+        retryRemovals();
         question(question);
         if (requestId != null && !AnswerText.validRequestId(requestId)) throw error("ValueError", "request_id");
         if (!label(model)) throw error("ValueError", "model");
@@ -526,7 +553,9 @@ final class AnswerStore {
             if (oldest == null) break;
             records.remove(oldest);
             held.add(oldest);
+            removals.add(oldest);
         }
+        retryRemovals();
         return view(record);
     }
 

@@ -299,7 +299,7 @@ final class AnswerStoreTest {
     }
 
     /** The inverse of {@link #record(AnswerStore.Record)}. */
-    private static AnswerStore.Record parseRecord(String text) {
+    static AnswerStore.Record parseRecord(String text) {
         String[] parts = text.split(";");
         String body = parts[0];
         if (!body.startsWith("{") || !body.endsWith("}")) throw new AssertionError("bad record " + text);
