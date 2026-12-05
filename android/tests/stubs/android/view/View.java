@@ -10,6 +10,7 @@ public class View implements ViewParent {
     public static final int IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
     public static final int ACCESSIBILITY_LIVE_REGION_POLITE = 1;
     public static final int VISIBLE = 0;
+    public static final int INVISIBLE = 4;
     public static final int GONE = 8;
     private int visibility = VISIBLE;
     private int importantForAccessibility;

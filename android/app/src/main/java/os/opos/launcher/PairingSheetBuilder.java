@@ -14,6 +14,11 @@ import android.widget.TextView;
 final class PairingSheetBuilder {
     private PairingSheetBuilder() {}
 
+    static void setModalVisibility(View pairing, View notesPage, boolean show) {
+        if (pairing != null) pairing.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (notesPage != null) notesPage.setVisibility(show ? View.INVISIBLE : View.VISIBLE);
+    }
+
     static void install(LinearLayout body, LinearLayout sheet, TextView message, TextView countdown) {
         moveToSheet(sheet, message);
         if (countdown != null) moveToSheet(sheet, countdown);

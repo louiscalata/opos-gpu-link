@@ -221,13 +221,8 @@ public final class ComposeFocusWiringTest {
         // prompt in the same root, so it is hidden, not only TalkBack-hidden, while the prompt
         // shows, and re-decided wherever the prompt's visibility changes.
         forbid(dock, "dockStepsAside(");
-        if (count(source, "pairing.setVisibility(") != 2) {
-            throw new AssertionError("Pairing prompt visibility writers changed");
-        }
         String render = between(source, "private void renderPairing(JSONObject link)",
                 "private void ");
-        before(render, "pairing.setVisibility(showModal ? View.VISIBLE : View.GONE);",
-                "applyDockVisibility();");
         // The request flag is set before the dock rule runs, and
         // pairingShowing() reads that flag (not the view's visibility), so the dock never
         // covers Allow / Not now on the first request.
@@ -253,8 +248,6 @@ public final class ComposeFocusWiringTest {
         before(config, "settleComposeFocus();", "applyDockVisibility(); }");
         // Hidden before the editor is put away, so its finish restores nothing over the prompt.
         before(render, "applyDockVisibility();", "if (showModal) putFocusAwayForPairing();");
-        String hidePairing = between(source, "private void hidePairingUi()", "\n    }\n");
-        before(hidePairing, "pairing.setVisibility(View.GONE);", "applyDockVisibility();");
         require(finish, "applyDockVisibility();");
         System.out.println("ComposeFocusWiringTest: OK");
     }

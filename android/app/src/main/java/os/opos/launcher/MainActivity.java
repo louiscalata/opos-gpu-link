@@ -5545,7 +5545,7 @@ public final class MainActivity extends Activity {
     }
 
     private void hidePairingUi() {
-        if (pairing != null) pairing.setVisibility(View.GONE);
+        PairingSheetBuilder.setModalVisibility(pairing, notesPageRoot, false);
         if (pairingClosed != null) pairingClosed.setVisibility(View.GONE);
         pairingPending = false;
         applyPageAccessibility();
@@ -5564,7 +5564,6 @@ public final class MainActivity extends Activity {
     private void renderPairing(JSONObject link) {
         JSONObject pending = link == null ? null : link.optJSONObject("pending");
         boolean closed = link != null && "closed".equals(link.optString("enrol"));
-        boolean wasModalHidden = pairing.getVisibility() != View.VISIBLE;
         boolean wasClosedHidden = pairingClosed == null
                 || pairingClosed.getVisibility() != View.VISIBLE;
         boolean becamePending = pending != null && !pairingPending;
@@ -5573,7 +5572,7 @@ public final class MainActivity extends Activity {
         // pairingShowing() reads this flag, so set it first: the dock rule below (and the
         // editor's close after it) sees the request on the very first render.
         pairingPending = pending != null;
-        pairing.setVisibility(showModal ? View.VISIBLE : View.GONE);
+        PairingSheetBuilder.setModalVisibility(pairing, notesPageRoot, showModal);
         // The dock is in front of the prompt in the same root: hide it before anything else
         // (closing the editor below restores it, and must find the prompt already showing).
         applyDockVisibility();
@@ -11401,6 +11400,7 @@ public final class MainActivity extends Activity {
                 view.setPadding(left, top, right, bottom);
                 return insets;
             });
+            PairingSheetBuilder.setModalVisibility(pairing, notesPageRoot, pairingShowing());
             notesOverlayHost().addView(notesPageRoot, new FrameLayout.LayoutParams(-1, -1));
             notesPageRoot.requestApplyInsets();
             renderNotebookList();
@@ -11593,6 +11593,7 @@ public final class MainActivity extends Activity {
     }
 
     private void dismissNotesLayer() {
+        if (pairingShowing()) return;
         if (rewritePanel != null) closeRewritePanel();
         else if (notesPageEditor) confirmNoteNavigation(() -> leaveNoteEditor());
         else closeNotesPage();

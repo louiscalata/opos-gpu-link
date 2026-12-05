@@ -30,7 +30,28 @@ public final class PairingSheetInstallTest {
         TextView code = (TextView) second.findViewById(R.id.pairing_code);
         check("123 456".contentEquals(code.getText()));
 
+        checkModalVisibility(context);
         System.out.println("PairingSheetInstallTest: OK");
+    }
+
+    private static void checkModalVisibility(Context context) {
+        LinearLayout host = new LinearLayout(context);
+        View pairing = new View(context);
+        LinearLayout notesPage = new LinearLayout(context);
+        TextView draft = new TextView(context);
+        draft.setText("Unfinished note");
+        notesPage.addView(draft);
+        host.addView(pairing);
+        host.addView(notesPage);
+
+        PairingSheetBuilder.setModalVisibility(pairing, notesPage, false);
+        check(pairing.getVisibility() == View.GONE && notesPage.getVisibility() == View.VISIBLE);
+        PairingSheetBuilder.setModalVisibility(pairing, notesPage, true);
+        check(pairing.getVisibility() == View.VISIBLE && notesPage.getVisibility() == View.INVISIBLE);
+        PairingSheetBuilder.setModalVisibility(pairing, notesPage, false);
+        check(pairing.getVisibility() == View.GONE && notesPage.getVisibility() == View.VISIBLE);
+        check(host.getChildAt(0) == pairing && host.getChildAt(1) == notesPage);
+        check(draft.getParent() == notesPage && "Unfinished note".contentEquals(draft.getText()));
     }
 
     private static LinearLayout build(Context context, String code) {
