@@ -323,6 +323,8 @@ public final class MainActivity extends Activity {
     private View foldGutter;
     private String readingLane = "";
     private final FoldingWindow foldingWindow = new FoldingWindow();
+    private SpanLayoutController span;
+    private SpanStatsView spanStats;
     private DeviceProfile.Posture posture = DeviceProfile.Posture.UNKNOWN;
     private Rect crease;
     private DeviceProfile.Kind panel;
@@ -680,6 +682,13 @@ public final class MainActivity extends Activity {
             }
         }
         screen = findViewById(R.id.screen);
+        if (DuoHingeTable.supports(Build.MANUFACTURER, Build.MODEL)) {
+            span = new SpanLayoutController(findViewById(R.id.root), screen, () -> {
+                spanStats = new SpanStatsView(this);
+                return spanStats;
+            });
+            syncSpan(shownConfig);
+        }
         typography = new Typography(this);
         typography.useReader(uiSettings);
         readerTextStyle = new ReaderTextStyle(typography);
@@ -848,7 +857,7 @@ public final class MainActivity extends Activity {
             showAlert(new AlertDialog.Builder(this).setMessage(R.string.notes_draft_too_large)
                     .setPositiveButton(android.R.string.ok, null));
         }
-        foldingWindow.observe(this, feature -> {
+        foldingWindow.observe(this, span != null, feature -> {
             posture = feature.posture();
             crease = feature.bounds();
             updateWindowLayout(getResources().getConfiguration());
@@ -1004,14 +1013,29 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
+    private void syncSpan(Configuration config) {
+        if (span == null) return;
+        span.sync(HingeProbe.probe(this, crease), config.densityDpi,
+                config.screenWidthDp, config.screenHeightDp);
+        span.fitOverlay(focusLayer);
+        span.fitOverlay(notesPageRoot);
+        applyScreenBottomReserve();
+    }
+
+    private int layoutWidthDp(Configuration config) {
+        return span == null ? config.screenWidthDp : span.contentWidthDp(config.screenWidthDp);
+    }
+
     private DeviceProfile currentDeviceProfile(Configuration config) {
-        return DeviceProfile.identify(config.screenWidthDp, config.screenHeightDp,
-                getResources().getDisplayMetrics().density, posture, Build.MODEL);
+        int height = span == null ? config.screenHeightDp : span.layoutHeightDp();
+        return DeviceProfile.identify(layoutWidthDp(config), height,
+                getResources().getDisplayMetrics().density,
+                span == null ? posture : DeviceProfile.Posture.UNKNOWN, Build.MODEL);
     }
 
     private FormFactorLayoutPolicy.Result resolveLayout(DeviceProfile profile, Configuration config,
                                                          int availableHeightDp) {
-        return FormFactorLayoutPolicy.resolve(profile, config.screenWidthDp,
+        return FormFactorLayoutPolicy.resolve(profile, profile.widthDp,
                 Math.max(1, availableHeightDp), config.fontScale);
     }
 
@@ -1043,6 +1067,11 @@ public final class MainActivity extends Activity {
         int changes = shownConfig == null ? ~0 : newConfig.diff(shownConfig);
         shownConfig = new Configuration(newConfig);
         if (recreating) return;
+        if (span == null && (changes & ActivityInfo.CONFIG_ORIENTATION) != 0) {
+            recreating = true;
+            recreate();
+            return;
+        }
         // A hardware keyboard with arrow keys also changes navigation; navigationHidden is
         // reported under CONFIG_KEYBOARD_HIDDEN. All three are declared in configChanges.
         int keyboardBits = ActivityInfo.CONFIG_KEYBOARD | ActivityInfo.CONFIG_KEYBOARD_HIDDEN
@@ -1053,13 +1082,14 @@ public final class MainActivity extends Activity {
         }
         if ((changes & (ActivityInfo.CONFIG_SCREEN_SIZE | ActivityInfo.CONFIG_ORIENTATION)) != 0) {
             posture = DeviceProfile.Posture.UNKNOWN;
-            crease = null;
+            if (span == null) crease = null;
         }
         updateWindowLayout(newConfig);
     }
 
     private void updateWindowLayout(Configuration config) {
         if (recreating) return;
+        syncSpan(config);
         DeviceProfile profile = currentDeviceProfile(config);
         FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, config.screenHeightDp);
         if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(profile, result))
@@ -3847,7 +3877,7 @@ public final class MainActivity extends Activity {
         rightColumn.removeAllViews();
         columns.removeAllViews();
         int columnCount = foldFrontPage() ? 1 : DeviceLayoutPolicy.columns(
-                getResources().getConfiguration().screenWidthDp, coverMode, paneOrder.size());
+                layoutWidthDp(getResources().getConfiguration()), coverMode, paneOrder.size());
         if (coverMode && !frontPageEnabled) {
             arrangeCoverArticles();
         } else if (columnCount == 1) {
@@ -3894,6 +3924,7 @@ public final class MainActivity extends Activity {
             }
         }
         updateNoSelectionCard();
+        refreshSpanStats();
         resultsScroll.post(() -> {
             revealVisible(!initialRevealDone);
             syncWorkingAnimation();
@@ -5711,7 +5742,7 @@ public final class MainActivity extends Activity {
     }
 
     private void installPairingSheet(String computer, String code) {
-        int width = getResources().getConfiguration().screenWidthDp;
+        int width = layoutWidthDp(getResources().getConfiguration());
         int height = getResources().getConfiguration().screenHeightDp;
         PairingSheetModel model = PairingSheetModel.create(computer, code, width, height,
                 getResources().getConfiguration().fontScale,
@@ -5852,6 +5883,7 @@ public final class MainActivity extends Activity {
         updateSummary();
         updateCompactLaneStatus();
         restorePageAnchor(snapshotAnchor, false);
+        refreshSpanStats();
     }
 
     private int yInScrollContent(View view) {
@@ -6544,6 +6576,7 @@ public final class MainActivity extends Activity {
                         || Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork(), errorState,
                 hasVisibleStreamingPcAnswer()) : suppliedProjection;
         deviceLinkState = projection.band;
+        refreshSpanStats();
         setIfChanged(deviceComputerName, name);
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         if (!frontPageEnabled) {
@@ -6777,6 +6810,7 @@ public final class MainActivity extends Activity {
     private void showHeat(int status) {
         heatStatus = status;
         refreshFrontPageMasthead();
+        refreshSpanStats();
         if (heatMeter == null) return;
         if (!HeatMeter.known(status)) {
             heatMeter.setVisibility(View.GONE);
@@ -7036,6 +7070,7 @@ public final class MainActivity extends Activity {
             fadeIn(shown, MotionPolicy.Kind.STATE);
         }
         syncWorkingAnimation();
+        refreshSpanStats();
     }
 
     /** Opacity only: no colour, size or position change, so nothing flashes or reflows. */
@@ -8829,6 +8864,7 @@ public final class MainActivity extends Activity {
         focusLayer.addView(focusCard, cardParams);
         root.addView(focusLayer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (span != null) span.fitOverlay(focusLayer);
 
         if (Build.VERSION.SDK_INT >= 30) {
             focusLayer.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -8959,13 +8995,16 @@ public final class MainActivity extends Activity {
         float density = getResources().getDisplayMetrics().density;
         int widthPx = focusLayer.getWidth() > 0 ? focusLayer.getWidth()
                 : Math.round(getResources().getConfiguration().screenWidthDp * density);
+        if (span != null) widthPx = span.leftWidthPx(widthPx);
         int heightPx = focusLayer.getHeight() > 0 ? focusLayer.getHeight()
                 : Math.round(getResources().getConfiguration().screenHeightDp * density);
         int side = dp(ComposeFocusLayout.sideMarginDp(Math.round(widthPx / density),
                 coverMode, compactLayout));
         int gap = dp(ComposeFocusLayout.gapDp(coverMode));
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) focusCard.getLayoutParams();
-        int left = focusInsetLeft + side, right = focusInsetRight + side;
+        int left = focusInsetLeft + side;
+        int right = focusInsetRight + side;
+        if (span != null && span.spanned()) right = side;
         int bottom = focusInsetBottom + gap;
         int cardWidth = widthPx - left - right;
         int space = heightPx - focusInsetTop - bottom;
@@ -10560,9 +10599,23 @@ public final class MainActivity extends Activity {
         }
         refreshFrontPageMasthead();
         if (typography.readerEnabled()) readerTextStyle.apply(getWindow().getDecorView());
+        if (spanStats != null && span.spanned()) spanStats.style(typography, palette);
         showHeat(heatStatus); // the meter's heat color follows the new theme
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         renderLinkBanner(pcConnection(gpu) == Connection.CONNECTED, hasVisiblePcWork());
+    }
+
+    private void refreshSpanStats() {
+        if (span == null || !span.spanned()) return;
+        List<SpanStatsModel.Lane> lanes = new ArrayList<>();
+        for (String pane : paneOrder) {
+            PaneViews article = paneViews.get(pane);
+            if (article != null) {
+                lanes.add(new SpanStatsModel.Lane(article.kicker.getText().toString(),
+                        article.state.getText().toString(), article.words));
+            }
+        }
+        spanStats.render(new SpanStatsModel(heatStatus, deviceLinkState, lanes));
     }
 
     private void applySystemBars(Window window) {
@@ -11215,8 +11268,10 @@ public final class MainActivity extends Activity {
     private void applyScreenBottomReserve() {
         if (screen == null) return;
         int reserve = collapsedDockReserve();
-        screen.setPadding(insetLeft, insetTop, insetRight, insetBottom + reserve);
-        applyBottomDockInsets(insetLeft, insetRight, insetBottom);
+        int right = span != null && span.spanned() ? 0 : insetRight;
+        screen.setPadding(insetLeft, insetTop, right, insetBottom + reserve);
+        applyBottomDockInsets(insetLeft, span == null ? right : right + span.rightReservePx(),
+                insetBottom);
     }
 
     private void setupNotesDock() {
@@ -11456,10 +11511,11 @@ public final class MainActivity extends Activity {
                     bottom = NotesPageLayout.overlayBottom(safe.bottom, ime.bottom);
                     updateCoverEditorChrome();
                 }
-                view.setPadding(left, top, right, bottom);
+                view.setPadding(left, top, span != null && span.spanned() ? 0 : right, bottom);
                 return insets;
             });
             notesOverlayHost().addView(notesPageRoot, new FrameLayout.LayoutParams(-1, -1));
+            if (span != null) span.fitOverlay(notesPageRoot);
             notesPageRoot.requestApplyInsets();
             renderNotebookList();
         }

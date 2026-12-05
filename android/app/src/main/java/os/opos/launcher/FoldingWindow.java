@@ -1,9 +1,11 @@
 package os.opos.launcher;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Rect;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -12,9 +14,9 @@ final class FoldingWindow implements AutoCloseable {
     private static final String EXTENSIONS = "androidx.window.extensions.";
     private Object component;
     private Method remove;
-    private Consumer<Object> listener;
+    private Object listener;
 
-    void observe(Activity activity, Consumer<Feature> onChange) {
+    void observe(Activity activity, boolean useContextListener, Consumer<Feature> onChange) {
         try {
             Class<?> provider = Class.forName(EXTENSIONS + "WindowExtensionsProvider");
             Class<?> extensions = Class.forName(EXTENSIONS + "WindowExtensions");
@@ -28,7 +30,7 @@ final class FoldingWindow implements AutoCloseable {
             Method bounds = fold.getMethod("getBounds");
             Method state = fold.getMethod("getState");
             int flat = fold.getField("STATE_FLAT").getInt(null);
-            listener = value -> {
+            Consumer<Object> receive = value -> {
                 Feature feature = new Feature(DeviceProfile.Posture.UNKNOWN, null);
                 try {
                     for (Object item : (List<?>) features.invoke(value)) {
@@ -46,7 +48,28 @@ final class FoldingWindow implements AutoCloseable {
                     if (listener != null) onChange.accept(current);
                 });
             };
+            if (useContextListener) {
+                try {
+                    Class<?> consumer = Class.forName(EXTENSIONS + "core.util.function.Consumer");
+                    Method add = layout.getMethod("addWindowLayoutInfoListener", Context.class, consumer);
+                    remove = layout.getMethod("removeWindowLayoutInfoListener", consumer);
+                    listener = Proxy.newProxyInstance(consumer.getClassLoader(),
+                            new Class<?>[]{consumer}, (proxy, method, args) -> {
+                                switch (method.getName()) {
+                                    case "accept": receive.accept(args[0]); return null;
+                                    case "hashCode": return System.identityHashCode(proxy);
+                                    case "equals": return proxy == args[0];
+                                    default: return proxy.getClass().getName();
+                                }
+                            });
+                    add.invoke(component, activity, listener);
+                    return;
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                    close();
+                }
+            }
             remove = layout.getMethod("removeWindowLayoutInfoListener", Consumer.class);
+            listener = receive;
             layout.getMethod("addWindowLayoutInfoListener", Activity.class, Consumer.class)
                     .invoke(component, activity, listener);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
@@ -55,7 +78,7 @@ final class FoldingWindow implements AutoCloseable {
     }
 
     @Override public void close() {
-        Consumer<Object> registered = listener;
+        Object registered = listener;
         listener = null;
         if (remove == null || registered == null) return;
         try {

@@ -1,0 +1,86 @@
+package os.opos.launcher;
+
+import android.content.Context;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+
+public final class SpanLayoutControllerTest {
+    public static void main(String[] args) {
+        Context context = new Context();
+        FrameLayout root = new FrameLayout(context);
+        View screen = new View(context);
+        View overlay = new View(context);
+        FrameLayout.LayoutParams screenParams = new FrameLayout.LayoutParams(-1, -1, -1);
+        root.addView(screen, screenParams);
+        FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(-1, -1, -1);
+        root.addView(overlay, overlayParams);
+        int[] created = {0};
+        SpanLayoutController controller = new SpanLayoutController(root, screen, () -> {
+            created[0]++;
+            return new View(context);
+        });
+
+        controller.sync(SpanGeometry.NONE, 340, 635, 847);
+        check(!controller.spanned() && created[0] == 0 && root.getChildCount() == 2);
+        check(screen.getLayoutParams() == screenParams && screenParams.width == -1);
+        check(controller.contentWidthDp(635) == 635);
+
+        SpanGeometry taskbar = SpanGeometry.of(2784, 1732, 1350, 0, 1434, 1732);
+        controller.sync(taskbar, 340, 1310, 815);
+        controller.fitOverlay(overlay);
+        check(controller.spanned() && root.getChildCount() == 3 && root.getChildAt(0) == screen);
+        View stats = root.getChildAt(2);
+        FrameLayout.LayoutParams right = (FrameLayout.LayoutParams) stats.getLayoutParams();
+        check(screenParams.width == 1350 && screenParams.gravity == Gravity.LEFT);
+        check(overlayParams.rightMargin == 1434);
+        check(right.leftMargin == 1434 && right.width == 1350 && right.height == -1);
+        check(right.gravity == Gravity.LEFT);
+
+        for (int density : new int[]{340, 400}) {
+            int singleWidth = SpanPolicy.pxToDp(1350, density);
+            int fullWidth = SpanPolicy.pxToDp(2784, density);
+            int height = SpanPolicy.pxToDp(1732, density);
+            int singleHeight = SpanPolicy.pxToDp(1800, density);
+            controller.sync(SpanGeometry.NONE, density, singleWidth, singleHeight);
+            controller.sync(taskbar, density, fullWidth, height);
+            check(controller.layoutHeightDp() == singleHeight);
+            int leftWidth = controller.contentWidthDp(fullWidth);
+            check(leftWidth == singleWidth);
+            DeviceProfile single = DeviceProfile.identify(singleWidth, singleHeight, density / 160f,
+                    DeviceProfile.Posture.UNKNOWN, "Surface Duo");
+            DeviceProfile left = DeviceProfile.identify(leftWidth, controller.layoutHeightDp(), density / 160f,
+                    DeviceProfile.Posture.UNKNOWN, "Surface Duo");
+            CoverScreenPolicy.Mode singleMode = pageMode(single);
+            check(single.kind == left.kind && !CoverScreenPolicy.needsRecreate(singleMode, pageMode(left)));
+            DeviceProfile full = DeviceProfile.identify(fullWidth, height, density / 160f,
+                    DeviceProfile.Posture.UNKNOWN, "Surface Duo");
+            check(single.kind != full.kind || CoverScreenPolicy.needsRecreate(singleMode, pageMode(full)));
+        }
+
+        controller.sync(SpanGeometry.of(2784, 1800, 1349, 0, 1435, 1800), 400, 1114, 720);
+        right = (FrameLayout.LayoutParams) stats.getLayoutParams();
+        check(root.getChildAt(2) == stats && right.leftMargin == 1435 && right.width == 1349);
+
+        controller.sync(SpanGeometry.NONE, 400, 540, 693);
+        controller.sync(SpanGeometry.NONE, 400, 540, 693);
+        check(controller.layoutHeightDp() == 720);
+        controller.fitOverlay(overlay);
+        check(!controller.spanned() && root.getChildCount() == 2 && stats.getParent() == null);
+        check(screenParams.width == -1 && screenParams.gravity == -1 && overlayParams.rightMargin == 0);
+        check(controller.contentWidthDp(540) == 540);
+
+        controller.sync(taskbar, 340, 1310, 815);
+        check(root.getChildCount() == 3 && root.getChildAt(2) == stats && created[0] == 1);
+        System.out.println("SpanLayoutControllerTest: OK");
+    }
+
+    private static CoverScreenPolicy.Mode pageMode(DeviceProfile profile) {
+        return FormFactorLayoutPolicy.pageMode(profile, FormFactorLayoutPolicy.resolve(profile,
+                profile.widthDp, profile.heightDp, 1f), 0);
+    }
+
+    private static void check(boolean condition) {
+        if (!condition) throw new AssertionError();
+    }
+}

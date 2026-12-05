@@ -7,8 +7,12 @@ import java.util.List;
 public class ViewGroup extends View {
     public static class LayoutParams {
         public static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+        public int width, height;
         public LayoutParams() {}
-        public LayoutParams(int width, int height) {}
+        public LayoutParams(int width, int height) {
+            this.width = width;
+            this.height = height;
+        }
     }
     protected void dispatchDraw(android.graphics.Canvas canvas) {}
     private final List<View> children = new ArrayList<>();

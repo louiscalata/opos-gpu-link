@@ -1,0 +1,94 @@
+package os.opos.launcher;
+
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+
+import java.util.function.Supplier;
+
+/** Confines the page to the left display and mounts a stats sibling on the right. */
+final class SpanLayoutController {
+    private final FrameLayout root;
+    private final View screen;
+    private final Supplier<View> createStats;
+    private final int screenWidth;
+    private final int screenGravity;
+    private View stats;
+    private SpanGeometry geometry = SpanGeometry.NONE;
+    private int densityDpi;
+    private int pageWidthDp;
+    private int pageHeightDp;
+    private int windowHeightDp;
+
+    SpanLayoutController(FrameLayout root, View screen, Supplier<View> createStats) {
+        this.root = root;
+        this.screen = screen;
+        this.createStats = createStats;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) screen.getLayoutParams();
+        screenWidth = params.width;
+        screenGravity = params.gravity;
+    }
+
+    void sync(SpanGeometry next, int density, int widthDp, int heightDp) {
+        if (SpanPolicy.resolve(next, density) != SpanPolicy.Mode.SIDE_BY_SIDE) {
+            next = SpanGeometry.NONE;
+        }
+        int leftWidthDp = SpanPolicy.contentWidthDp(next, density, widthDp);
+        // A taskbar can change the height reported during a span without changing the pane.
+        if (densityDpi != density || Math.abs(pageWidthDp - leftWidthDp) > 1
+                || (next == SpanGeometry.NONE && !spanned() && windowHeightDp != heightDp)) {
+            pageHeightDp = heightDp;
+        }
+        pageWidthDp = leftWidthDp;
+        windowHeightDp = heightDp;
+        densityDpi = density;
+        if (next.equals(geometry)) return;
+        geometry = next;
+
+        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams) screen.getLayoutParams();
+        page.width = spanned() ? geometry.hingeLeft : screenWidth;
+        page.gravity = spanned() ? Gravity.LEFT : screenGravity;
+        screen.setLayoutParams(page);
+        if (spanned()) {
+            if (stats == null) stats = createStats.get();
+            FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(
+                    SpanPaneMetrics.from(geometry).rightWidthPx,
+                    FrameLayout.LayoutParams.MATCH_PARENT, Gravity.LEFT);
+            right.leftMargin = geometry.hingeRight;
+            if (stats.getParent() == null) root.addView(stats, right);
+            else stats.setLayoutParams(right);
+        } else if (stats != null) {
+            root.removeView(stats);
+        }
+    }
+
+    boolean spanned() {
+        return geometry != SpanGeometry.NONE;
+    }
+
+    int leftWidthPx(int windowWidthPx) {
+        return spanned() ? geometry.hingeLeft : windowWidthPx;
+    }
+
+    int rightReservePx() {
+        return spanned() ? geometry.windowW - geometry.hingeLeft : 0;
+    }
+
+    void fitOverlay(View overlay) {
+        if (overlay == null) return;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) overlay.getLayoutParams();
+        int right = rightReservePx();
+        if (params.rightMargin == right) return;
+        params.rightMargin = right;
+        overlay.setLayoutParams(params);
+        overlay.requestApplyInsets();
+    }
+
+    int layoutHeightDp() {
+        return pageHeightDp;
+    }
+
+    int contentWidthDp(int windowWidthDp) {
+        return SpanPolicy.contentWidthDp(geometry, densityDpi, windowWidthDp);
+    }
+}
