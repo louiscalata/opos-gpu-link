@@ -1,4 +1,10 @@
 <resources>
+    <string name="play_pair_a_computer">Pair a computer</string>
+    <string name="play_allow_pairing_again">Allow pairing again</string>
+    <string name="play_allow_this_computer">Allow this computer</string>
+    <string name="play_decline_pairing">Decline pairing</string>
+    <string name="play_cancel_pairing_request">Cancel pairing request</string>
+    <string name="play_forget_this_computer">Forget this computer</string>
     <string name="app_name">OPOS GPU Link</string>
     <string name="masthead_menu_title">%1$s ⌄</string>
     <string name="masthead_menu_description">%1$s, menu</string>
