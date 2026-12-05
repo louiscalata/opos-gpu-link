@@ -248,7 +248,10 @@ any mismatched transcript or tag.
 Receivers reject, before any hashing, a `C`, `key`, `Nc`, `Np`, tag, or `cert_fp` that is not exactly 32 bytes
 after decoding, a request ID that is not exactly 16 bytes, and an `L` that is empty, longer than 64 bytes, not
 NFC, or contains a control, line-separator, or bidirectional-override character (Unicode categories Cc, Cf,
-Zl, Zp). These rejections close the attempt and count against the challenge cap.
+Zl, Zp). These rejections close the attempt and count against the challenge cap. The phone applies
+these categories with its own platform Unicode data and also rejects characters unassigned there. The
+companion accepts only characters assigned in Unicode 3.2, which every supported Android version knows, so
+no phone rejects a label an honest companion sends.
 
 The owner may press **Codes match** on the computer before or after tapping **Allow this computer** on the
 phone. Pressing it first latches the local confirmation in memory on the frozen attempt; it is not an
