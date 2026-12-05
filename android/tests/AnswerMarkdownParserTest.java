@@ -413,6 +413,45 @@ public final class AnswerMarkdownParserTest {
                 if (mark.kind == AnswerMarkdownParser.BOLD) throw new AssertionError("Bold: " + literal[0]);
             }
         }
+        // A bold span that does close on a later line, or sits inside code, is left to the parser.
+        for (boolean provisional : new boolean[] {false, true}) {
+            AnswerMarkdownParser.Result spanning = AnswerMarkdownParser.parse(
+                    "- **bold\ncontinued**\nend", true, provisional);
+            equal("\u2022 bold\ncontinued\nend", spanning.text);
+            mark(spanning, "bold\ncontinued", AnswerMarkdownParser.BOLD);
+            equal(1, spanning.marks.size());
+            AnswerMarkdownParser.Result code = AnswerMarkdownParser.parse(
+                    "`code\n- **literal\nend`\nafter", true, provisional);
+            equal("code\n\u2022 **literal\nend\nafter", code.text);
+            mark(code, "code\n\u2022 **literal\nend", AnswerMarkdownParser.CODE);
+            equal(1, code.marks.size());
+        }
+        String[][] more = {
+            {"- **", "\u2022 **"},
+            {"- **\nnext", "\u2022 **\nnext"},
+            {"- \\*\\*text\nnext", "\u2022 **text\nnext"},
+            {"- **a\\*b\nnext", "\u2022 **a*b\nnext"},
+            {"- **`code` lead\nnext", "\u2022 **code lead\nnext"},
+        };
+        for (String[] literal : more) {
+            AnswerMarkdownParser.Result result = AnswerMarkdownParser.parse(literal[0], true, false);
+            equal(literal[1], result.text);
+            for (AnswerMarkdownParser.Mark mark : result.marks) {
+                if (mark.kind == AnswerMarkdownParser.BOLD) throw new AssertionError("Bold: " + literal[0]);
+            }
+        }
+        // Later lists and quotes keep their ranges once the asterisks are removed.
+        AnswerMarkdownParser.Result later = AnswerMarkdownParser.parse(
+                "- **first\n- second *italic*\n> quoted", true, false);
+        equal("\u2022 first\n\u2022 second italic\nquoted", later.text);
+        mark(later, "first", AnswerMarkdownParser.BOLD);
+        mark(later, "italic", AnswerMarkdownParser.ITALIC);
+        equal(2, later.lists.size());
+        equal(0, later.lists.get(0).start);
+        equal(8, later.lists.get(0).end);
+        equal(8, later.lists.get(1).start);
+        equal(1, later.quotes.size());
+        equal(later.text.indexOf("quoted"), later.quotes.get(0).start);
         equal("\u2022 **x\nnext", AnswerMarkdownParser.parse("- **x\nnext", false).text);
         AnswerMarkdownParser.Result closed = AnswerMarkdownParser.parse(
                 "1. **Introduction**: the parts\nnext", true, false);

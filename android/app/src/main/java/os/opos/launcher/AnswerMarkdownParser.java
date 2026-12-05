@@ -100,6 +100,7 @@ final class AnswerMarkdownParser {
                 (raw == null ? "" : raw).replace("\r\n", "\n").replace('\r', '\n'));
         StringBuilder blockText = new StringBuilder(source.length());
         List<LineFormat> lines = new ArrayList<>();
+        java.util.BitSet leadStars = new java.util.BitSet();
         String[] sourceLines = source.split("\n", -1);
         boolean previousNestedOrNumbered = false;
         char fence = 0;
@@ -225,10 +226,10 @@ final class AnswerMarkdownParser {
                 }
             }
 
-            String body = line.substring(bodyStart);
-            if (answer && listPrefix != null && !provisionalLine) body = closeLeadBold(body);
-            addLine(blockText, lines, (listPrefix == null ? "" : listPrefix) + body,
-                    heading, false, false, quote, listPrefix, listIndent, listDepth);
+            if (listPrefix != null && line.startsWith("**", bodyStart)) leadStars.set(lines.size());
+            addLine(blockText, lines, (listPrefix == null ? "" : listPrefix)
+                    + line.substring(bodyStart), heading, false, false, quote,
+                    listPrefix, listIndent, listDepth);
             previousNestedOrNumbered = listPrefix != null && (numbered || listDepth > 0);
         }
 
@@ -266,13 +267,21 @@ final class AnswerMarkdownParser {
             }
         }
         int renderedStart = 0;
+        int lineIndex = -1;
+        List<int[]> unclosedLeads = new ArrayList<>();
         for (LineFormat format : lines) {
+            lineIndex++;
             int newline = text.indexOf("\n", renderedStart);
             int renderedEnd = newline < 0 ? text.length() : newline;
             if ((format.heading || format.tableHeader) && renderedEnd > renderedStart) {
                 marks.add(new Mark(renderedStart, renderedEnd, BOLD));
             }
             int paragraphEnd = newline < 0 ? renderedEnd : newline + 1;
+            if (answer && format.listPrefix != null && leadStars.get(lineIndex)) {
+                int lead = unclosedLead(text, marks, renderedStart, renderedEnd,
+                        renderedStart + format.listPrefix.length());
+                if (lead >= 0) unclosedLeads.add(new int[] {renderedStart, renderedEnd, lead});
+            }
             if (format.listPrefix != null) {
                 if (paragraphEnd > renderedStart) {
                     lists.add(new ListItem(renderedStart, paragraphEnd,
@@ -286,24 +295,57 @@ final class AnswerMarkdownParser {
             if (newline < 0) break;
             renderedStart = newline + 1;
         }
+        for (int k = unclosedLeads.size() - 1; k >= 0; k--) {
+            int[] lead = unclosedLeads.get(k);
+            closeLead(text, marks, lists, quotes, lead[2], lead[1]);
+        }
         return new Result(text.toString(), marks, lists, quotes);
     }
 
     /**
-     * A list item that opens bold and never closes it is closed at the end of its line, which is
-     * how the same line already looks while it streams as the last line. Anything else in the
-     * line that could change the pairing (more asterisks, code, escapes) is left literal.
+     * Where a finished answer's list item still shows a literal "**" that opens bold and is never
+     * closed, or -1. The parser has already left it literal, so no later "**" pairs with it and
+     * no code or other span covers the line. Lines with more asterisks, backticks or backslashes
+     * are not touched.
      */
-    private static String closeLeadBold(String body) {
-        if (!body.startsWith("**") || body.length() < 3
-                || Character.isWhitespace(body.charAt(2))) return body;
-        int end = body.length();
-        while (end > 2 && Character.isWhitespace(body.charAt(end - 1))) end--;
-        for (int i = 2; i < end; i++) {
-            char ch = body.charAt(i);
-            if (ch == '*' || ch == '`' || ch == '\\') return body;
+    private static int unclosedLead(StringBuilder text, List<Mark> marks, int lineStart,
+                                    int lineEnd, int body) {
+        if (body + 2 >= lineEnd || text.charAt(body) != '*' || text.charAt(body + 1) != '*'
+                || Character.isWhitespace(text.charAt(body + 2))) return -1;
+        for (int i = body + 2; i < lineEnd; i++) {
+            char ch = text.charAt(i);
+            if (ch == '*' || ch == '`' || ch == '\\') return -1;
         }
-        return body.substring(0, end) + "**" + body.substring(end);
+        for (Mark mark : marks) {
+            if (mark.start < lineEnd && mark.end > lineStart) return -1;
+        }
+        return body;
+    }
+
+    /** Drops the literal "**" at body and bolds the rest of its line, shifting later ranges. */
+    private static void closeLead(StringBuilder text, List<Mark> marks, List<ListItem> lists,
+                                  List<Quote> quotes, int body, int lineEnd) {
+        int end = lineEnd;
+        while (end > body + 2 && Character.isWhitespace(text.charAt(end - 1))) end--;
+        text.delete(body, body + 2);
+        for (int i = 0; i < marks.size(); i++) {
+            Mark mark = marks.get(i);
+            marks.set(i, new Mark(shifted(mark.start, body), shifted(mark.end, body), mark.kind));
+        }
+        for (int i = 0; i < lists.size(); i++) {
+            ListItem item = lists.get(i);
+            lists.set(i, new ListItem(shifted(item.start, body), shifted(item.end, body),
+                    item.prefix, item.indent, item.depth));
+        }
+        for (int i = 0; i < quotes.size(); i++) {
+            Quote quote = quotes.get(i);
+            quotes.set(i, new Quote(shifted(quote.start, body), shifted(quote.end, body)));
+        }
+        marks.add(new Mark(body, end - 2, BOLD));
+    }
+
+    private static int shifted(int index, int body) {
+        return index >= body + 2 ? index - 2 : index;
     }
 
     private static void addLine(StringBuilder text, List<LineFormat> lines, String body,
