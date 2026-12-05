@@ -34,47 +34,63 @@ final class NotebookChats {
     NotebookChats(HistoryStore.Store store) { this.store = store; }
 
     void add(String notebookId, String chatId, long atMs) {
+        add(notebookId, chatId, atMs, notebookId);
+    }
+
+    /** Moves a chat whose source notebook is known even if its reverse key is damaged. */
+    void add(String notebookId, String chatId, long atMs, String sourceNotebookId) {
         validateId(notebookId);
         validateId(chatId);
+        validateId(sourceNotebookId);
         synchronized (store) {
             String previous = notebookOf(chatId);
             List<Entry> entries = read(notebookId);
-            for (Entry entry : entries) {
-                if (entry.chatId.equals(chatId) && previous.equals(notebookId)) return;
-            }
-            entries.removeIf(entry -> entry.chatId.equals(chatId));
-            entries.add(new Entry(chatId, atMs));
-            entries.sort(NEWEST_FIRST);
-
+            boolean alreadyPresent = entries.stream().anyMatch(entry -> entry.chatId.equals(chatId));
             Map<String, String> writes = new HashMap<>();
             List<String> removals = new ArrayList<>();
             if (!previous.isEmpty() && !previous.equals(notebookId)) {
-                List<Entry> oldEntries = read(previous);
-                oldEntries.removeIf(entry -> entry.chatId.equals(chatId));
-                save(previous, oldEntries, writes, removals);
+                removeFromList(previous, chatId, writes, removals);
             }
-            if (entries.size() > MAX_CHATS) {
-                Entry oldest = entries.remove(entries.size() - 1);
-                removals.add(CHAT_NOTEBOOK_PREFIX + oldest.chatId);
+            if (!sourceNotebookId.equals(notebookId) && !sourceNotebookId.equals(previous)) {
+                removeFromList(sourceNotebookId, chatId, writes, removals);
             }
-            String chatKey = CHAT_NOTEBOOK_PREFIX + chatId;
-            if (!removals.contains(chatKey)) writes.put(chatKey, notebookId);
-            save(notebookId, entries, writes, removals);
-            store.update(writes, removals);
+            if (!alreadyPresent) {
+                entries.sort(NEWEST_FIRST);
+                if (entries.size() == MAX_CHATS) {
+                    Entry oldest = entries.remove(entries.size() - 1);
+                    String owner = notebookOf(oldest.chatId);
+                    if (owner.isEmpty() || owner.equals(notebookId)) {
+                        removals.add(CHAT_NOTEBOOK_PREFIX + oldest.chatId);
+                    }
+                }
+                entries.add(new Entry(chatId, atMs));
+                entries.sort(NEWEST_FIRST);
+                save(notebookId, entries, writes, removals);
+            }
+            if (!notebookId.equals(previous)) writes.put(CHAT_NOTEBOOK_PREFIX + chatId, notebookId);
+            if (!writes.isEmpty() || !removals.isEmpty()) store.update(writes, removals);
         }
     }
 
     void remove(String chatId) {
+        removeChat(chatId, "");
+    }
+
+    void remove(String notebookId, String chatId) {
+        validateId(notebookId);
+        removeChat(chatId, notebookId);
+    }
+
+    private void removeChat(String chatId, String notebookId) {
         validateId(chatId);
         synchronized (store) {
-            String notebookId = notebookOf(chatId);
+            String previous = notebookOf(chatId);
             Map<String, String> writes = new HashMap<>();
             List<String> removals = new ArrayList<>();
             removals.add(CHAT_NOTEBOOK_PREFIX + chatId);
-            if (!notebookId.isEmpty()) {
-                List<Entry> entries = read(notebookId);
-                entries.removeIf(entry -> entry.chatId.equals(chatId));
-                save(notebookId, entries, writes, removals);
+            if (!previous.isEmpty()) removeFromList(previous, chatId, writes, removals);
+            if (!notebookId.isEmpty() && !notebookId.equals(previous)) {
+                removeFromList(notebookId, chatId, writes, removals);
             }
             store.update(writes, removals);
         }
@@ -85,12 +101,32 @@ final class NotebookChats {
         synchronized (store) {
             List<String> removals = new ArrayList<>();
             removals.add(NOTEBOOK_CHATS_PREFIX + notebookId);
-            for (Entry entry : read(notebookId)) {
-                if (notebookId.equals(notebookOf(entry.chatId))) {
-                    removals.add(CHAT_NOTEBOOK_PREFIX + entry.chatId);
+            String saved = store.get(NOTEBOOK_CHATS_PREFIX + notebookId);
+            if (saved != null) {
+                String[] lines = saved.split("\\n", MAX_CHATS + 1);
+                Set<String> ids = new HashSet<>();
+                for (int i = 0; i < Math.min(lines.length, MAX_CHATS); i++) {
+                    int colon = lines[i].indexOf(':');
+                    if (colon < 0) continue;
+                    String chatId = lines[i].substring(0, colon);
+                    if (!isId(chatId) || !ids.add(chatId)) continue;
+                    String owner = notebookOf(chatId);
+                    if (owner.isEmpty() || notebookId.equals(owner)) {
+                        removals.add(CHAT_NOTEBOOK_PREFIX + chatId);
+                    }
                 }
             }
             store.update(Collections.emptyMap(), removals);
+        }
+    }
+
+    private void removeFromList(String notebookId, String chatId, Map<String, String> writes,
+                                List<String> removals) {
+        List<Entry> entries = read(notebookId);
+        if (entries.removeIf(entry -> entry.chatId.equals(chatId))) {
+            save(notebookId, entries, writes, removals);
+        } else if (entries.isEmpty()) {
+            removals.add(NOTEBOOK_CHATS_PREFIX + notebookId);
         }
     }
 
@@ -125,7 +161,7 @@ final class NotebookChats {
         if (saved == null || saved.isEmpty()) return entries;
         Set<String> ids = new HashSet<>();
         try {
-            for (String line : saved.split("\\n", -1)) {
+            for (String line : saved.split("\\n", MAX_CHATS + 1)) {
                 int colon = line.indexOf(':');
                 if (colon < 0 || entries.size() == MAX_CHATS) return new ArrayList<>();
                 String chatId = line.substring(0, colon);

@@ -8,6 +8,9 @@ public final class NotebookChatsTest {
     public static void main(String[] args) {
         membership();
         capacity();
+        repairMembership();
+        removeNotebook();
+        oversizedList();
         invalidData();
         timeline();
         System.out.println("NotebookChatsTest: OK");
@@ -28,9 +31,10 @@ public final class NotebookChatsTest {
         equal("20", entries.get(1).chatId);
         refused(UnsupportedOperationException.class, entries::clear);
 
-        int beforeMove = store.updates;
-        fresh.add("2", "1234567890123456789", 1001);
-        equal(beforeMove + 1, store.updates);
+        store.expectUpdate(Map.of("notebook_chats_v1_1", "20:999",
+                "notebook_chats_v1_2", "1234567890123456789:1001",
+                "chat_notebook_v1_1234567890123456789", "2"), List.of(),
+                () -> fresh.add("2", "1234567890123456789", 1001));
         equal("20", fresh.chats("1").get(0).chatId);
         equal(1, fresh.chats("1").size());
         equal("2", fresh.notebookOf("1234567890123456789"));
@@ -65,12 +69,78 @@ public final class NotebookChatsTest {
         equal("3", chats.notebookOf("200"));
 
         chats.add("4", "201", 2000);
-        int beforeMove = store.updates;
-        chats.add("3", "201", 999);
-        equal(beforeMove + 1, store.updates);
+        String target = store.get("notebook_chats_v1_3");
+        store.expectUpdate(Map.of("notebook_chats_v1_3",
+                target.substring(0, target.lastIndexOf('\n')) + "\n201:999",
+                "chat_notebook_v1_201", "3"),
+                List.of("notebook_chats_v1_4", "chat_notebook_v1_1"),
+                () -> chats.add("3", "201", 999));
         equal(200, chats.chats("3").size());
         equal(0, chats.chats("4").size());
-        equal("", chats.notebookOf("201"));
+        equal("3", chats.notebookOf("201"));
+
+        target = store.get("notebook_chats_v1_3");
+        store.expectUpdate(Map.of("notebook_chats_v1_3",
+                target.substring(0, target.lastIndexOf('\n')) + "\n202:999",
+                "chat_notebook_v1_202", "3"), List.of("chat_notebook_v1_201"),
+                () -> chats.add("3", "202", 999));
+        equal("202", chats.chats("3").get(199).chatId);
+    }
+
+    private static void repairMembership() {
+        for (String reverse : new String[] {null, "broken"}) {
+            MemoryStore store = new MemoryStore();
+            NotebookChats chats = new NotebookChats(store);
+            store.values.put("notebook_chats_v1_1", "10:100");
+            store.values.put("chat_notebook_v1_10", reverse);
+            store.expectUpdate(Map.of("chat_notebook_v1_10", "1"), List.of(),
+                    () -> chats.add("1", "10", 200));
+            equal(100L, chats.chats("1").get(0).atMs);
+
+            store.values.put("chat_notebook_v1_10", reverse);
+            store.expectUpdate(Map.of("notebook_chats_v1_2", "10:300", "chat_notebook_v1_10", "2"),
+                    List.of("notebook_chats_v1_1"), () -> chats.add("2", "10", 300, "1"));
+            equal(0, chats.chats("1").size());
+
+            store.values.put("chat_notebook_v1_10", reverse);
+            store.expectUpdate(Map.of(), List.of("chat_notebook_v1_10", "notebook_chats_v1_2"),
+                    () -> chats.remove("2", "10"));
+        }
+
+        MemoryStore store = new MemoryStore();
+        NotebookChats chats = new NotebookChats(store);
+        store.values.put("notebook_chats_v1_1", "10:100\n11:90");
+        store.values.put("notebook_chats_v1_2", "10:100");
+        store.values.put("chat_notebook_v1_10", "1");
+        store.expectUpdate(Map.of("notebook_chats_v1_1", "11:90"),
+                List.of("chat_notebook_v1_10", "notebook_chats_v1_2"),
+                () -> chats.remove("2", "10"));
+    }
+
+    private static void removeNotebook() {
+        MemoryStore store = new MemoryStore();
+        NotebookChats chats = new NotebookChats(store);
+        store.values.put("notebook_chats_v1_1", "10:broken\n11:99\n12:98\n13:97");
+        store.values.put("notebook_chats_v1_2", "13:97");
+        store.values.put("chat_notebook_v1_10", "1");
+        store.values.put("chat_notebook_v1_12", "broken");
+        store.values.put("chat_notebook_v1_13", "2");
+        equal(List.of(), chats.chats("1"));
+        store.expectUpdate(Map.of(), List.of("notebook_chats_v1_1", "chat_notebook_v1_10",
+                "chat_notebook_v1_11", "chat_notebook_v1_12"), () -> chats.removeNotebook("1"));
+        equal("2", chats.notebookOf("13"));
+        equal("13", chats.chats("2").get(0).chatId);
+    }
+
+    private static void oversizedList() {
+        MemoryStore store = new MemoryStore();
+        NotebookChats chats = new NotebookChats(store);
+        StringBuilder saved = new StringBuilder("0:0");
+        for (int i = 1; i <= NotebookChats.MAX_CHATS; i++) saved.append('\n').append(i).append(":0");
+        store.values.put("notebook_chats_v1_1", saved.toString());
+        equal(List.of(), chats.chats("1"));
+        store.expectUpdate(Map.of("notebook_chats_v1_1", "201:100", "chat_notebook_v1_201", "1"),
+                List.of(), () -> chats.add("1", "201", 100));
     }
 
     private static void invalidData() {
@@ -123,11 +193,23 @@ public final class NotebookChatsTest {
     private static final class MemoryStore implements HistoryStore.Store {
         final Map<String, String> values = new HashMap<>();
         int updates;
+        Map<String, String> lastWrites;
+        List<String> lastRemovals;
+
+        void expectUpdate(Map<String, String> writes, List<String> removals, Runnable action) {
+            int before = updates;
+            action.run();
+            equal(before + 1, updates);
+            equal(writes, lastWrites);
+            equal(removals.stream().sorted().toList(), lastRemovals.stream().sorted().toList());
+        }
 
         @Override public String get(String key) { return values.get(key); }
 
         @Override public void update(Map<String, String> writes, List<String> removals) {
             updates++;
+            lastWrites = Map.copyOf(writes);
+            lastRemovals = List.copyOf(removals);
             for (String key : removals) values.remove(key);
             values.putAll(writes);
         }
