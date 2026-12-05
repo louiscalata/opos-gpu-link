@@ -684,11 +684,17 @@ public final class MainActivity extends Activity {
         }
         screen = findViewById(R.id.screen);
         if (DuoHingeTable.supports(Build.MANUFACTURER, Build.MODEL)) {
-            span = new SpanLayoutController(findViewById(R.id.root), screen, () -> {
+            FrameLayout root = findViewById(R.id.root);
+            span = new SpanLayoutController(root, screen, () -> {
                 spanStats = new SpanStatsView(this);
                 return spanStats;
             });
             syncSpan(shownConfig);
+            root.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                    updateWindowLayout(getResources().getConfiguration(), true);
+                }
+            });
         }
         typography = new Typography(this);
         typography.useReader(uiSettings);
@@ -1014,8 +1020,8 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
-    private void syncSpan(Configuration config) {
-        if (span == null) return;
+    private boolean syncSpan(Configuration config) {
+        if (span == null) return false;
         boolean geometryChanged = span.sync(HingeProbe.probe(this, crease), config.densityDpi,
                 config.screenWidthDp, config.screenHeightDp);
         if (geometryChanged) {
@@ -1024,7 +1030,9 @@ public final class MainActivity extends Activity {
         }
         span.fitOverlay(focusLayer);
         span.fitOverlay(notesPageRoot);
+        if (textNotice instanceof FrameLayout) span.fitOverlay(textNotice);
         applyScreenBottomReserve();
+        return geometryChanged;
     }
 
     private int layoutWidthDp(Configuration config) {
@@ -1093,8 +1101,12 @@ public final class MainActivity extends Activity {
     }
 
     private void updateWindowLayout(Configuration config) {
-        if (recreating) return;
-        syncSpan(config);
+        updateWindowLayout(config, false);
+    }
+
+    private void updateWindowLayout(Configuration config, boolean onlySpanChange) {
+        if (recreating || isDestroyed()) return;
+        if (!syncSpan(config) && onlySpanChange) return;
         DeviceProfile profile = currentDeviceProfile(config);
         FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, config.screenHeightDp);
         if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(profile, result))
@@ -6749,7 +6761,8 @@ public final class MainActivity extends Activity {
         title.setAccessibilityHeading(true);
         content.addView(title);
         if (deviceLinkState != DeviceLayoutPolicy.LinkState.WAITING) {
-            content.addView(bodyText(getString(DeviceLayoutPolicy.linkLabel(deviceLinkState))));
+            String link = getString(DeviceLayoutPolicy.linkLabel(deviceLinkState));
+            content.addView(bodyText(link.replace('\n', ' ')));
         }
         content.addView(bodyText(getString(R.string.connection_help_steps)));
         if (coverMode) content.addView(bodyText(getString(R.string.welcome_open_phone)));
@@ -11321,8 +11334,8 @@ public final class MainActivity extends Activity {
         int reserve = collapsedDockReserve();
         int right = span != null && span.spanned() ? 0 : insetRight;
         screen.setPadding(insetLeft, insetTop, right, insetBottom + reserve);
-        applyBottomDockInsets(insetLeft, span == null ? right : right + span.rightReservePx(),
-                insetBottom);
+        int paneWidth = span == null ? 0 : span.leftWidthPx(0);
+        SpanLayoutController.fitDock(bottomDock, paneWidth, insetLeft, right, insetBottom);
     }
 
     private void setupNotesDock() {
@@ -11855,18 +11868,6 @@ public final class MainActivity extends Activity {
 
     private void bringNotesDockToFront() {
         bottomDock.bringToFront();
-    }
-
-    private void applyBottomDockInsets(int left, int right, int bottom) {
-        if (bottomDock == null) return;
-        ViewGroup.LayoutParams raw = bottomDock.getLayoutParams();
-        if (!(raw instanceof ViewGroup.MarginLayoutParams)) return;
-        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) raw;
-        if (lp.leftMargin == left && lp.rightMargin == right && lp.bottomMargin == bottom) return;
-        lp.leftMargin = left;
-        lp.rightMargin = right;
-        lp.bottomMargin = bottom;
-        bottomDock.setLayoutParams(lp);
     }
 
     private int notesSheetAvailable() {
@@ -12492,10 +12493,11 @@ public final class MainActivity extends Activity {
         stylePrimaryButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE));
     }
 
-    private TextView textNotice;
+    private View textNotice;
 
     private void showTextNotice(Window window, CharSequence message, int duration, boolean error) {
-        if (!typography.readerEnabled()) {
+        boolean spanned = span != null && span.spanned();
+        if (!typography.readerEnabled() && !spanned) {
             Toast.makeText(this, message, duration).show();
             return;
         }
@@ -12507,17 +12509,29 @@ public final class MainActivity extends Activity {
         if (textNotice != null) detach(textNotice);
         TextView label = bodyText(message.toString());
         label.setPadding(dp(12), dp(8), dp(12), dp(8));
-        label.setMaxWidth(Math.max(dp(48), anchor.getWidth() - dp(32)));
+        int width = window == getWindow() && spanned ? span.leftWidthPx(anchor.getWidth())
+                : anchor.getWidth();
+        label.setMaxWidth(Math.max(dp(48), width - dp(32)));
         int ink = themeColor(error ? R.color.newspaper_error : R.color.newspaper_ink);
         label.setTextColor(ink);
         label.setBackground(panelDrawable(error ? palette.error() : palette.stroke()));
-        readerTextStyle.apply(label);
+        if (typography.readerEnabled()) readerTextStyle.apply(label);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         params.bottomMargin = textNoticeBottomInset(anchor) + dp(16);
-        textNotice = label;
-        window.addContentView(label, params);
+        if (span != null && window == getWindow()) {
+            FrameLayout textNoticeLayer = new FrameLayout(this);
+            textNoticeLayer.addView(label, params);
+            notesOverlayHost().addView(textNoticeLayer, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            span.fitOverlay(textNoticeLayer);
+            textNotice = textNoticeLayer;
+        } else {
+            window.addContentView(label, params);
+            textNotice = label;
+        }
+        View notice = textNotice;
         anchor.announceForAccessibility(message);
         android.view.accessibility.AccessibilityManager accessibility =
                 getSystemService(android.view.accessibility.AccessibilityManager.class);
@@ -12527,8 +12541,8 @@ public final class MainActivity extends Activity {
                     android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT);
         }
         handler.postDelayed(() -> {
-            detach(label);
-            if (textNotice == label) textNotice = null;
+            detach(notice);
+            if (textNotice == notice) textNotice = null;
         }, timeout);
     }
 

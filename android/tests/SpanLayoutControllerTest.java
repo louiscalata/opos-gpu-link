@@ -11,6 +11,8 @@ public final class SpanLayoutControllerTest {
         FrameLayout root = new FrameLayout(context);
         View screen = new View(context);
         View overlay = new View(context);
+        View dock = new View(context);
+        dock.setLayoutParams(new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         FrameLayout.LayoutParams screenParams = new FrameLayout.LayoutParams(-1, -1, -1);
         root.addView(screen, screenParams);
         FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(-1, -1, -1);
@@ -26,14 +28,15 @@ public final class SpanLayoutControllerTest {
         check(screen.getLayoutParams() == screenParams && screenParams.width == -1);
         check(controller.contentWidthDp(635) == 635);
 
-        SpanGeometry taskbar = SpanGeometry.of(2784, 1732, 1350, 0, 1434, 1732);
-        controller.sync(taskbar, 340, 1310, 815);
+        SpanGeometry taskbar = DuoHingeTable.geometry("Microsoft", "Surface Duo", 2784, 1800, 2784, 1732);
+        controller.sync(taskbar, 400, 1114, 693);
         controller.fitOverlay(overlay);
         check(controller.spanned() && root.getChildCount() == 3 && root.getChildAt(0) == screen);
         View stats = root.getChildAt(2);
         FrameLayout.LayoutParams right = (FrameLayout.LayoutParams) stats.getLayoutParams();
         check(screenParams.width == 1350 && screenParams.gravity == Gravity.LEFT);
-        check(overlayParams.rightMargin == 1434);
+        check(overlayParams.width == 1350 && overlayParams.gravity == (Gravity.TOP | Gravity.LEFT));
+        checkDock(controller, dock, 1350, 0);
         check(right.leftMargin == 1434 && right.width == 1350 && right.height == -1);
         check(right.gravity == Gravity.LEFT);
 
@@ -58,6 +61,10 @@ public final class SpanLayoutControllerTest {
             check(single.kind != full.kind || CoverScreenPolicy.needsRecreate(singleMode, pageMode(full)));
         }
 
+        controller.sync(DuoHingeTable.geometry("Microsoft", "Surface Duo", 2784, 1800, 2784, 1800),
+                400, 1114, 720);
+        checkDock(controller, dock, 1350, 0);
+
         controller.sync(SpanGeometry.of(2784, 1800, 1349, 0, 1435, 1800), 400, 1114, 720);
         right = (FrameLayout.LayoutParams) stats.getLayoutParams();
         check(root.getChildAt(2) == stats && right.leftMargin == 1435 && right.width == 1349);
@@ -67,12 +74,29 @@ public final class SpanLayoutControllerTest {
         check(controller.layoutHeightDp() == 720);
         controller.fitOverlay(overlay);
         check(!controller.spanned() && root.getChildCount() == 2 && stats.getParent() == null);
-        check(screenParams.width == -1 && screenParams.gravity == -1 && overlayParams.rightMargin == 0);
+        check(screenParams.width == -1 && screenParams.gravity == -1);
+        check(overlayParams.width == -1 && overlayParams.gravity == -1);
+        checkDock(controller, dock, 0, 12);
         check(controller.contentWidthDp(540) == 540);
 
         controller.sync(taskbar, 340, 1310, 815);
         check(root.getChildCount() == 3 && root.getChildAt(2) == stats && created[0] == 1);
         System.out.println("SpanLayoutControllerTest: OK");
+    }
+
+    private static void checkDock(SpanLayoutController controller, View dock,
+                                  int hingeLeft, int rightInset) {
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) dock.getLayoutParams();
+        int leftInset = 20;
+        SpanLayoutController.fitDock(dock, controller.leftWidthPx(0), leftInset, rightInset, 68);
+        check(params.leftMargin == leftInset && params.rightMargin == rightInset && params.bottomMargin == 68);
+        check(params.height == -2);
+        if (hingeLeft > 0) {
+            check(params.leftMargin + params.width == hingeLeft);
+            check(params.gravity == (Gravity.BOTTOM | Gravity.LEFT));
+        } else {
+            check(params.width == -1 && params.gravity == Gravity.BOTTOM);
+        }
     }
 
     private static CoverScreenPolicy.Mode pageMode(DeviceProfile profile) {

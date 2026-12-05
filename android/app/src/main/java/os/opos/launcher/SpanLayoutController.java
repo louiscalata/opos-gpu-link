@@ -75,18 +75,33 @@ final class SpanLayoutController {
         return spanned() ? geometry.hingeLeft : windowWidthPx;
     }
 
-    int rightReservePx() {
-        return spanned() ? geometry.windowW - geometry.hingeLeft : 0;
-    }
-
     void fitOverlay(View overlay) {
         if (overlay == null) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) overlay.getLayoutParams();
-        int right = rightReservePx();
-        if (params.rightMargin == right) return;
-        params.rightMargin = right;
+        int width = leftWidthPx(FrameLayout.LayoutParams.MATCH_PARENT);
+        int gravity = spanned() ? Gravity.TOP | Gravity.LEFT : -1;
+        if (params.width == width && params.gravity == gravity) return;
+        params.width = width;
+        params.gravity = gravity;
         overlay.setLayoutParams(params);
         overlay.requestApplyInsets();
+    }
+
+    static void fitDock(View dock, int paneWidth, int left, int right, int bottom) {
+        if (dock == null || !(dock.getLayoutParams() instanceof FrameLayout.LayoutParams params)) {
+            return;
+        }
+        boolean spanned = paneWidth > 0;
+        int width = spanned ? Math.max(0, paneWidth - left) : FrameLayout.LayoutParams.MATCH_PARENT;
+        int gravity = spanned ? Gravity.BOTTOM | Gravity.LEFT : Gravity.BOTTOM;
+        if (params.width == width && params.gravity == gravity && params.leftMargin == left
+                && params.rightMargin == right && params.bottomMargin == bottom) return;
+        params.width = width;
+        params.gravity = gravity;
+        params.leftMargin = left;
+        params.rightMargin = right;
+        params.bottomMargin = bottom;
+        dock.setLayoutParams(params);
     }
 
     int layoutHeightDp() {
