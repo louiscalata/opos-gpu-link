@@ -67,6 +67,7 @@ find "$WORK/classes" -name '*.class' -print0 |
 if ! grep -q '^os\.opos\.launcher\.PlayAiLink -> ' "$OUTPUT/mapping.txt" ||
     grep -q '^os\.opos\.launcher\.AiClient -> ' "$OUTPUT/mapping.txt"; then
     printf 'The bundle is not the Play app: PlayAiLink is missing or the sideload AiClient is still in it\n' >&2
+    rm -f "$OUTPUT/mapping.txt"
     exit 1
 fi
 
