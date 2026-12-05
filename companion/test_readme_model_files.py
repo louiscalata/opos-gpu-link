@@ -35,7 +35,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
             for cells in (line.strip("| ").split(" | ") for line in lines[2:])
         ]
         self.assertEqual(cards, [
-            ("Computer", ["Gemma 4 26B-A4B (QAT Q4_0)", "Google", "Computer's GPU model"]),
+            ("Computer", ["NVIDIA Llama 3.1 Nemotron Nano 4B", "NVIDIA", "Computer's GPU model"]),
             ("Computer", ["NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context)", "NVIDIA", "Second computer lane"]),
             ("Phone lead", ["NVIDIA AceInstruct 1.5B", "NVIDIA", "Lead phone model"]),
             ("Phone `m1`", ["Nemotron Mini 4B", "NVIDIA", "Phone model"]),
