@@ -167,6 +167,7 @@ public final class ScoreboardViewTest {
                     + fastest.getHeight() + " / " + longest.getHeight());
         }
 
+        ledger.setCompact(true);
         metrics.scaledDensity = 1.5f;
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("Granite 4.1 3B Instruct Long", "Done", "gpu", 1000L, 4),
@@ -185,6 +186,7 @@ public final class ScoreboardViewTest {
 
         metrics.scaledDensity = 1f;
         ledger.setCompact(false);
+        DesignTokens.active = DesignTokens.OPTION_C;
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("Granite", "Done", "gpu", 1000L, 4),
                 lane("Ace", "Done", "phone", 2000L, 8),
