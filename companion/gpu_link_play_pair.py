@@ -28,7 +28,7 @@ SECRET_BYTES = 32
 REQUEST_ID_BYTES = 16
 MAX_LABEL_BYTES = 64
 CODE_DIGITS = 6
-_REJECTED_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+_REJECTED_CATEGORIES = frozenset({"Cc", "Cf", "Cn", "Zl", "Zp"})
 
 
 class PairError(ValueError):
@@ -52,7 +52,10 @@ def cert_fingerprint(der: bytes) -> bytes:
 
 
 def check_label(label: bytes) -> str:
-    """Return the computer label as text, or raise PairError("label")."""
+    """Return the computer label as text, or raise PairError("label").
+
+    Rejects Cc, Cf, Cn, Zl and Zp so Python and Android API 29 agree on the same set.
+    """
     if not 1 <= len(label) <= MAX_LABEL_BYTES:
         raise PairError("label")
     try:

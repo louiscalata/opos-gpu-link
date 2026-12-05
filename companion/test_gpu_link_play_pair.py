@@ -86,7 +86,8 @@ class PlayPairTests(unittest.TestCase):
         self.assertEqual(pair.check_label("Caf\u00e9".encode()), "Caf\u00e9")
         self.assertEqual(pair.check_label(b"x" * 64), "x" * 64)
         for bad in (b"", b"x" * 65, b"\xff", "Cafe\u0301".encode(), b"a\tb", "a\u202eb".encode(),
-                    "a\u2028b".encode(), "a\u2029b".encode(), "a\u200bb".encode()):
+                    "a\u2028b".encode(), "a\u2029b".encode(), "a\u200bb".encode(),
+                    "\u0890".encode()):
             with self.subTest(label=bad), self.assertRaises(pair.PairError):
                 pair.check_label(bad)
 

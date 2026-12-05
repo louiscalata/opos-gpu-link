@@ -66,7 +66,7 @@ final class PlayPair {
         for (int i = 0; i < text.length(); ) {
             int point = text.codePointAt(i);
             int type = Character.getType(point);
-            if (type == Character.CONTROL || type == Character.FORMAT
+            if (type == Character.UNASSIGNED || type == Character.CONTROL || type == Character.FORMAT
                     || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR) {
                 throw new PairException("label");
             }
