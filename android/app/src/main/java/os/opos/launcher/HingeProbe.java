@@ -10,7 +10,7 @@ import android.view.Display;
 final class HingeProbe {
     private HingeProbe() {}
 
-    static SpanGeometry probe(Activity activity, Rect feature) {
+    static SpanGeometry probe(Activity activity, Rect feature, boolean spanPreviewEnabled) {
         if (Build.VERSION.SDK_INT < 30) return SpanGeometry.NONE;
         try {
             Rect window = activity.getWindowManager().getCurrentWindowMetrics().getBounds();
@@ -22,11 +22,14 @@ final class HingeProbe {
             if (SpanPolicy.verticalHinge(folding)) return folding;
 
             Display display = activity.getDisplay();
-            if (display == null) return SpanGeometry.NONE;
-            Point real = new Point();
-            display.getRealSize(real);
-            return DuoHingeTable.geometry(Build.MANUFACTURER, Build.MODEL,
-                    real.x, real.y, width, height);
+            SpanGeometry table = SpanGeometry.NONE;
+            if (display != null) {
+                Point real = new Point();
+                display.getRealSize(real);
+                table = DuoHingeTable.geometry(Build.MANUFACTURER, Build.MODEL,
+                        real.x, real.y, width, height);
+            }
+            return SpanPreviewPolicy.geometry(spanPreviewEnabled, width, height, table);
         } catch (RuntimeException ignored) {
             return SpanGeometry.NONE;
         }

@@ -326,6 +326,7 @@ public final class MainActivity extends Activity {
     private String readingLane = "";
     private LinearLayout foldHistory;
     private final FoldingWindow foldingWindow = new FoldingWindow();
+    private boolean spanPreviewEnabled;
     private SpanLayoutController span;
     private SpanStatsView spanStats;
     private DeviceProfile.Posture posture = DeviceProfile.Posture.UNKNOWN;
@@ -614,6 +615,10 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         loadUiStrings();
         loadDesignPreview(getIntent());
+        spanPreviewEnabled = SpanPreviewPolicy.enabled(
+                (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+                DesignTokens.active != null,
+                getIntent() == null ? null : getIntent().getStringExtra("design_span"));
         shownConfig = new Configuration(getResources().getConfiguration());
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         ComputerWords.restore(getPreferences(MODE_PRIVATE).getString("computer_noun", ComputerWords.COMPUTER));
@@ -686,7 +691,7 @@ public final class MainActivity extends Activity {
             }
         }
         screen = findViewById(R.id.screen);
-        if (DuoHingeTable.supports(Build.MANUFACTURER, Build.MODEL)) {
+        if (DuoHingeTable.supports(Build.MANUFACTURER, Build.MODEL) || spanPreviewEnabled) {
             FrameLayout root = findViewById(R.id.root);
             span = new SpanLayoutController(root, screen, () -> {
                 spanStats = new SpanStatsView(this);
@@ -1026,7 +1031,7 @@ public final class MainActivity extends Activity {
 
     private boolean syncSpan(Configuration config) {
         if (span == null) return false;
-        boolean geometryChanged = span.sync(HingeProbe.probe(this, crease), config.densityDpi,
+        boolean geometryChanged = span.sync(HingeProbe.probe(this, crease, spanPreviewEnabled), config.densityDpi,
                 config.screenWidthDp, config.screenHeightDp);
         if (geometryChanged) {
             for (Dialog dialog : openAlerts.keySet()) placeDialog(dialog);
