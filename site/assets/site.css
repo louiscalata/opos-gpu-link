@@ -59,49 +59,7 @@
   font-display: optional;
 }
 
-.palette-light, :root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #F2F1EC;
-  --surface: #FBFAF6;
-  --ink: #161916;
-  --muted: #4D554F;
-  --edge: #777B74;
-  --hairline: #C4C2BA;
-  --live: #146539;
-  --working: #7A5B00;
-  --error: #A53028;
-}
-
-.palette-dark, :root, :root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #101110;
-  --surface: #171917;
-  --ink: #F2F1EC;
-  --muted: #BCBFB8;
-  --edge: #737871;
-  --hairline: #434743;
-  --live: #8FF0AE;
-  --working: #E2C36A;
-  --error: #FF827A;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) {
-    color-scheme: light;
-    --bg: #F2F1EC;
-    --surface: #FBFAF6;
-    --ink: #161916;
-    --muted: #4D554F;
-    --edge: #777B74;
-    --hairline: #C4C2BA;
-    --live: #146539;
-    --working: #7A5B00;
-    --error: #A53028;
-  }
-}
-
 :root {
-  --divider: color-mix(in srgb, var(--hairline) 75%, var(--bg));
   --space-1: .25rem;
   --space-2: .5rem;
   --space-3: .75rem;
@@ -604,22 +562,9 @@ summary { cursor: pointer; padding-block: var(--space-4); margin: 0; font-size: 
 @page { margin: 14mm; }
 
 @media print {
-  :root:root {
-    color-scheme: light;
-    --bg: #FFFFFF;
-    --surface: #FFFFFF;
-    --ink: #16150F;
-    --muted: #5A574E;
-    --edge: #777B74;
-    --hairline: #D8D3C6;
-    --live: #0B6B3A;
-    --working: #8A5A00;
-    --error: #A3271B;
-  }
   *, *::before, *::after { animation: none !important; box-shadow: none !important; }
   nav, .skip, .settings, .mast-menu { display: none !important; }
   .wrap { width: 100%; }
-  .masthead { --bg: #FFFFFF; --ink: #000000; }
   .brand img { filter: brightness(0); }
   :root[data-reader] .masthead { display: none; }
   :root[data-reader] main { width: 100%; }

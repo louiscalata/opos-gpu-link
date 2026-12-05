@@ -42,6 +42,8 @@ class Page(HTMLParser):
         self.twitter_card = None
         self.heading = 0
         self.h1s = 0
+        self.stylesheets = []
+        self.theme_colors = []
 
     def start(self, tag, attrs, closed=False):
         attrs = dict(attrs)
@@ -93,6 +95,8 @@ class Page(HTMLParser):
             if rel == "preload":
                 if (attrs.get("as"), attrs.get("type")) != ("font", "font/woff2") or "crossorigin" not in attrs:
                     fail(where, "expected a cross-origin-enabled WOFF2 font preload")
+            elif rel == "stylesheet":
+                self.stylesheets.append(attrs.get("href"))
             elif rel == "canonical":
                 self.canonicals.append(attrs.get("href"))
             elif rel not in {"icon", "apple-touch-icon", "stylesheet"}:
@@ -106,6 +110,8 @@ class Page(HTMLParser):
         if tag == "meta" and attrs.get("property") == "og:image":
             self.share_image = attrs.get("content")
             self.links.append((where, self.share_image or "", False))
+        if tag == "meta" and attrs.get("name") == "theme-color":
+            self.theme_colors.append((attrs.get("media"), attrs.get("content")))
         if tag == "meta" and attrs.get("name") == "twitter:card":
             self.twitter_card = attrs.get("content")
 
@@ -209,6 +215,7 @@ def luminance(color):
 
 
 def check_contrast(css):
+    palettes = {}
     selectors = {
         "light": ':root[data-theme="light"]',
         "dark": ':root[data-theme="dark"]',
@@ -218,20 +225,86 @@ def check_contrast(css):
     for theme, selector in selectors.items():
         palette = re.search(re.escape(selector) + r"\s*\{([^}]+)\}", css)
         if not palette:
-            fail("site.css", f"{theme}: missing color palette")
+            fail("tokens.css", f"{theme}: missing color palette")
             continue
         colors = dict(re.findall(r"--([a-z]+):\s*#([0-9a-fA-F]{6})\s*;", palette[1]))
+        palettes[theme] = {name: value.upper() for name, value in colors.items()}
         # Hairlines are decorative. Control edges must be distinguishable.
         for fg in ("ink", "muted", "live", "working", "error", "edge"):
             threshold = 3 if fg == "edge" else 4.5
             for bg in ("bg", "surface"):
                 if fg not in colors or bg not in colors:
-                    fail("site.css", f"{theme}: missing --{fg} or --{bg}")
+                    fail("tokens.css", f"{theme}: missing --{fg} or --{bg}")
                     continue
                 low, high = sorted((luminance(colors[fg]), luminance(colors[bg])))
                 ratio = (high + 0.05) / (low + 0.05)
                 if ratio < threshold:
-                    fail("site.css", f"{theme}: --{fg} on --{bg} is {ratio:.2f}:1, needs {threshold}:1")
+                    fail("tokens.css", f"{theme}: --{fg} on --{bg} is {ratio:.2f}:1, needs {threshold}:1")
+
+    return palettes
+
+
+COLOR_LITERAL = re.compile(
+    r"(?<![\w&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})(?![\w-])"
+    r"|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(", re.IGNORECASE,
+)
+
+
+def check_palette_mirrors(pages, palettes):
+    for path, page in pages.items():
+        prefix = PREFIX if path.name == "404.html" else ""
+        if page.stylesheets != [prefix + "assets/tokens.css", prefix + "assets/site.css"]:
+            fail(path.name, "load tokens.css before site.css")
+        expected = [
+            (f"(prefers-color-scheme: {theme})", "#" + palettes.get(theme, {}).get("bg", ""))
+            for theme in ("light", "dark")
+        ]
+        actual = [(media, (color or "").upper()) for media, color in page.theme_colors]
+        if actual != expected:
+            fail(path.name, "theme-color must match the light and dark --bg tokens")
+
+    for path in ROOT.rglob("*"):
+        if path.suffix not in {".html", ".css", ".js"} or path == ROOT / "assets/tokens.css":
+            continue
+        content = path.read_text()
+        if path.suffix == ".html":
+            # These metadata values were checked through the HTML parser above.
+            content = re.sub(r'<meta\s+name="theme-color"[^>]*>', "", content)
+        if path.name == "design.html":
+            def swatches(match, path=path):
+                theme, body = match.groups()
+                def swatch(item):
+                    role, value = item.groups()
+                    token = {"rule": "hairline", "answering": "working"}.get(role, role)
+                    if value.upper() != palettes.get(theme, {}).get(token):
+                        fail(path.name, f"{theme} swatch {role} must match --{token}")
+                    return item[0].replace("#" + value, "")
+                return re.sub(
+                    r'<div class="swatch-([a-z]+)"><dt>[^<]+</dt><dd>#([0-9a-fA-F]{6})',
+                    swatch, body,
+                )
+            content = re.sub(
+                r'<div class="design-palette palette-(dark|light)">(.*?)</dl>',
+                swatches, content, flags=re.DOTALL,
+            )
+            print_tokens = {
+                "page and surface are white": "bg", "ink": "ink", "muted ink": "muted",
+                "live": "live", "working": "working", "errors": "error",
+                "decorative rule": "hairline",
+            }
+            def print_swatch(match, path=path, print_tokens=print_tokens):
+                label, value = match.groups()
+                if value.upper() != palettes.get("print", {}).get(print_tokens[label]):
+                    fail(path.name, f"print {label} must match its token")
+                if label == "page and surface are white" and value.upper() != palettes.get("print", {}).get("surface"):
+                    fail(path.name, "print surface must match its token")
+                return label
+            content = re.sub(
+                r"(" + "|".join(print_tokens) + r") \(#([0-9a-fA-F]{6})\)",
+                print_swatch, content,
+            )
+        for match in COLOR_LITERAL.finditer(content):
+            fail(str(path.relative_to(ROOT)), f"color literal {match[0]!r} belongs in tokens.css")
 
 
 def check_indexing(pages):
@@ -269,9 +342,10 @@ def main():
     check_indexing(pages)
 
     css = (ROOT / "assets/site.css").read_text()
-    check_contrast(css)
-    if re.search(r"@import\b", css, re.IGNORECASE):
-        fail("site.css", "CSS imports are not allowed")
+    tokens = (ROOT / "assets/tokens.css").read_text()
+    check_palette_mirrors(pages, check_contrast(tokens))
+    if re.search(r"@import\b", css + tokens, re.IGNORECASE):
+        fail("stylesheets", "CSS imports are not allowed")
     resources = 0
     for match in re.finditer(r"""url\(\s*["']?([^"'\s)]+)["']?\s*\)""", css):
         target = match.group(1)
@@ -279,14 +353,14 @@ def main():
         asset = ROOT / "assets" / target
         if asset.is_file():
             resources += asset.stat().st_size
-    shared_assets = ("site.css", "site.js", "favicon.svg", "favicon.ico", "apple-touch-icon.png")
+    shared_assets = ("tokens.css", "site.css", "site.js", "favicon.svg", "favicon.ico", "apple-touch-icon.png")
     resources += sum((ROOT / "assets" / name).stat().st_size for name in shared_assets)
     if resources > 309_916:
         fail("assets", f"shared styles, script, fonts and branding exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total > 442_000:  # Includes privacy.html; rounded up to the next KB.
-        fail("site", f"site must be at most 442 KB ({total:,} bytes)")
+    if total > 446_000:  # Palette mirror checks and stylesheet links; next KB.
+        fail("site", f"site must be at most 446 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))
