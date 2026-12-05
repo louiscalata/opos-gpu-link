@@ -7,12 +7,18 @@ Strings are UTF-16BE hex; appended data is raw bytes hex; floats are their IEEE 
 so Java and Python never have to agree on decimal formatting. ``fail_write`` makes the next
 store write raise OSError. After the result, each row lists every record the store wrote
 during the operation, in order, so the Java Sink can be checked field by field.
+
+Start-up scenarios put files in the store directory with ``saved`` rows, then ``load`` builds a
+new store over them. ``saved`` rows name what Java's storage would hand the scan: a decoded
+record, ``damaged`` (bytes that do not decode to a record, moved aside) or ``unreadable``
+(an I/O error; the file stays).
 """
 
 from __future__ import annotations
 
 import argparse
 import copy
+import json
 import struct
 import sys
 import tempfile
@@ -69,6 +75,7 @@ RECORD_KEYS = {"answer", "final_offset", "seq", "extra_model_id"}
 
 
 def written(record: dict) -> str:
+    record = {key: value for key, value in record.items() if key != "schema"}  # Store's file envelope
     keys = set(record) - RECORD_KEYS
     if keys:
         raise KeyError(keys)
@@ -114,6 +121,109 @@ def note(ident, model=None, where=None, tokens=None, tps=None):
 
 LONG = (b"A GPU is a specialized processor designed for parallel work. "
         b"2. Rasterization: Converting those 3D vector shapes into a")
+
+def rec(ident, pane, state, *, text="", seq=1, rev=1, finish=None, final_offset=None, **extra):
+    """A saved record as the Python store writes it; ``extra`` sets answer fields or record keys."""
+    answer = dict(id=ident, pane=pane, question="Saved question", state=state, text=text,
+                  bytes=len(text.encode()), model="Computer model", where="", tokens=None, tps=None,
+                  finish=finish, error=None, asked=1_700_000_000, rev=rev)
+    record = {"answer": answer, "final_offset": final_offset, "seq": seq}
+    for key, value in extra.items():
+        if key == "extra_model_id":
+            record[key] = value
+        else:
+            answer[key] = value
+    return record
+
+
+ID5, ID6, ID7, ID8 = (f"{n:012x}" for n in range(0xA1, 0xA5))
+DONE_HI = dict(text="Hi.", finish="stop", final_offset=3)
+
+BAD = [  # one refused field each, all representable in Java's typed record
+    dict(seq=-1), dict(rev=-1), dict(asked=-1), dict(pane="pc"), dict(state="lost"), dict(text="a\x07"),
+    dict(text="y" * (a.MAX_ANSWER_BYTES + 1)), dict(model="m" * 65), dict(where="w" * 65), dict(tokens=-1),
+    dict(tps=100_001), dict(tps=-0.5), dict(finish="eos"), dict(final_offset=0), dict(question=""),
+    dict(question="q" * (a.MAX_QUESTION_BYTES + 1)), dict(state="done", text="Hi.", finish="stop", final_offset=4),
+    dict(state="done", text="Hi.", finish="stop", final_offset=-1), dict(finish="stop"),
+    dict(state="done", text="Hi.", final_offset=3),
+]
+
+
+def bad_records() -> list:
+    rows = []
+    for n, change in enumerate(BAD):
+        ident = f"{0x100 + n:012x}"
+        fields = {"state": "queued", "seq": 10 + n, **change}
+        state = fields.pop("state")
+        rows.append(("saved", ident, rec(ident, fields.pop("pane", "gpu"), state, **fields)))
+    return rows
+
+
+LOAD_SCENARIOS = {
+    "load_empty": [("load",), ("rev",), ask("gpu"), ("rev",)],
+    "load_recovery": [
+        ("saved", ID1, rec(ID1, "gpu", "loading", seq=1, rev=3)),
+        ("saved", ID2, rec(ID2, "gpu", "answering", text="Partial", seq=2, rev=5, extra_model_id="model-a")),
+        ("saved", ID3, rec(ID3, "phone", "queued", seq=3, rev=1)),
+        ("saved", ID4, rec(ID4, "m1", "paused", text="So far", seq=4, rev=2)),
+        ("saved", ID5, rec(ID5, "g1", "waiting", seq=5, rev=4, request_id=RID)),
+        ("saved", ID6, rec(ID6, "gpu", "done", seq=6, rev=6, ended_ms=1_700_000_000_123, **DONE_HI)),
+        ("saved", ID7, rec(ID7, "g2", "queued", seq=7, rev=2, ended_ms=55)),
+        ("saved", ID8, rec(ID8, "m2", "answering", text="Lane", seq=0, rev=1, tps=12.5, tokens=4)),
+        ("load",), ("rev",), ("current", "gpu"), ("current", "g1"), ("has_request_id", RID),
+        ("begin", ID1, None), ("begin", ID2, "model-b"), ("get", ID2), ("snapshot",),
+    ],
+    "load_faults": [
+        ("saved", ID1, rec(ID1, "g3", "queued", seq=1, rev=2)),
+        ("saved", ID2, "damaged"),
+        ("saved", ID3, "unreadable"),
+        ("saved", ID4, rec(ID4, "gpu", "queued", seq=2, rev=9, bytes=7)),
+        ("saved", ID5, rec(ID5, "gpu", "queued", seq=3, rev=9, bytes="0")),
+        ("saved", "XYZ", rec("XYZ", "gpu", "queued", seq=4, rev=9)),
+        ("saved", ID6, rec(ID7, "gpu", "queued", seq=5, rev=9)),
+        ("saved", ID8, rec(ID8, "gpu", "done", seq=6, rev=9, text="Hi.", finish="stop")),
+        ("load",), ("rev",), ask("gpu"), ask("phone"), ask("m3"), ("snapshot",),
+    ],
+    "load_damaged_only": [
+        ("saved", ID1, rec(ID1, "g1", "failed", seq=1, rev=3, error="BAD")),
+        ("saved", ID2, rec(ID2, "g2", "cancelled", seq=2, rev=4, ended_ms=9)),
+        ("saved", ID3, rec(ID3, "g3", "paused", text="Kept", seq=3, rev=5)),
+        ("load",), ask("g1"), ask("m2"), ("begin", ID3, None), ("snapshot",),
+        ("load",), ask("g1"), ("snapshot",),
+    ],
+    "load_write_failure": [
+        ("saved", ID1, rec(ID1, "gpu", "loading", seq=1, rev=2)),
+        ("saved", ID2, rec(ID2, "phone", "answering", text="Half", seq=2, rev=3)),
+        ("saved", ID3, rec(ID3, "g1", "paused", seq=3, rev=1)),
+        ("fail_write",), ("load",), ("rev",), ("snapshot",),
+        ("fail_write",), ask("phone"), ("rev",),
+        ask("phone", "Next question"), ("rev",),
+        ("load",), ("rev",), ("snapshot",),
+    ],
+    "load_validation": [
+        ("saved", ID1, rec(ID1, "g1", "queued", seq=1, rev=1)), *bad_records(), ("load",), ("rev",), ("snapshot",),
+        ("load",), ("snapshot",),
+    ],
+    "load_recovery_more": [
+        ("saved", ID1, rec(ID1, "m3", "queued", seq=1, rev=1)),
+        ("saved", ID2, rec(ID2, "phone", "paused", text="Wait", seq=2, rev=2)),
+        ("saved", ID3, rec(ID3, "gpu", "paused", seq=4, rev=3)),
+        ("saved", ID4, rec(ID4, "gpu", "paused", seq=4, rev=4)),
+        ("saved", ID5, rec(ID5, "g2", "done", seq=3, rev=5, ended_ms=-5, **DONE_HI)),
+        ("load",), ("rev",), ("current", "gpu"), ("current", "phone"), ("snapshot",),
+    ],
+    "load_retry_noop": [
+        ("saved", ID1, rec(ID1, "gpu", "loading", seq=1, rev=2)),
+        ("saved", ID2, rec(ID2, "g1", "answering", text="Half", seq=2, rev=3)),
+        ("fail_write",), ("load",), note(ID2, model="Computer model"), ("rev",), note(ID2, model="Computer model"),
+    ],
+    "load_retry_self": [
+        ("saved", ID1, rec(ID1, "gpu", "loading", seq=1, rev=2)),
+        ("saved", ID2, rec(ID2, "g1", "answering", text="Half", seq=2, rev=3)),
+        ("fail_write",), ("load",), ("begin", ID1, None), ("rev",), note(ID2, model="Computer model"),
+        ("load",), ("snapshot",),
+    ],
+}
 
 SCENARIOS = {
     "basic_flow": [
@@ -173,6 +283,36 @@ SCENARIOS = {
 }
 
 
+def call(store, kind: str, args: list):
+    if kind == "ask":
+        pane, question, model, request_id = args
+        return store.ask(pane, question, model, request_id=request_id)
+    if kind == "begin":
+        return store.begin(args[0], extra_model_id=args[1])
+    if kind == "append":
+        return store.append(*args)
+    if kind == "note":
+        ident, model, where, tokens, tps = args
+        return store.note(ident, model=model, where=where, tokens=tokens, tps=tps)
+    if kind in ("get", "current", "latest", "has_request_id", "pause", "cancel", "fail"):
+        return getattr(store, kind)(*args)
+    if kind == "snapshot":
+        return store.snapshot()
+    if kind == "rev":
+        return store.rev
+    raise AssertionError(kind)
+
+
+def saved_line(step: int, ident: str, what) -> str:
+    if isinstance(what, str):
+        shown = what
+    elif type(what["answer"]["bytes"]) is not str:
+        shown = "record:" + written(what)
+    else:
+        shown = "damaged"  # a decoder with typed fields refuses it, as Python's check does
+    return f"saved\t{step}\t{scalar(ident)}\t{shown}\t->\tok\t=>\t"
+
+
 def run(name: str, ops: list) -> list[str]:
     out = [f"scenario\t{name}"]
     step = 0
@@ -186,9 +326,11 @@ def run(name: str, ops: list) -> list[str]:
     with tempfile.TemporaryDirectory() as directory, \
             mock.patch.object(a.time, "time", lambda: BASE_SECONDS + step * STEP_SECONDS), \
             mock.patch.object(a.uuid, "uuid4", uuid4):
-        store = a.AnswerStore(Store(Path(directory)))
-        real_write = store._store.write_json
+        files = Store(Path(directory))
+        real_write = files.write_json
+        real_read = files.read_json
         failing = {"next": False}
+        unreadable: set[str] = set()
         writes: list[str] = []
 
         def write_json(name, record, *args, **kwargs):
@@ -198,10 +340,36 @@ def run(name: str, ops: list) -> list[str]:
             writes.append(written(copy.deepcopy(record)))
             return real_write(name, record, *args, **kwargs)
 
-        store._store.write_json = write_json
+        def read_json(name, *args, **kwargs):
+            if name in unreadable:
+                raise OSError("simulated read failure")
+            return real_read(name, *args, **kwargs)
+
+        files.read_json = read_json
+        store = a.AnswerStore(files)
+        files.write_json = write_json
         for op in ops:
             step += 1
             kind, *args = op
+            if kind == "saved":
+                ident, what = args
+                path = Path(directory) / f"ai-answer-{ident}.json"
+                if what == "damaged":
+                    path.write_bytes(b"{not json")
+                else:
+                    if what == "unreadable":
+                        unreadable.add(path.name)
+                        what = rec(ident, "gpu", "queued")
+                    # Store refuses names that are not lower case, so a stray name is written directly.
+                    path.write_text(json.dumps({**what, "schema": 1}), encoding="utf-8")
+                out.append(saved_line(step, ident, args[1]))
+                continue
+            if kind == "load":
+                writes.clear()
+                store = a.AnswerStore(files)
+                out.append(f"load\t{step}\t->\tloaded:{scalar(store.startup_notice)}:{result(store.snapshot())}"
+                           f"\t=>\t" + "|".join(writes))
+                continue
             line = f"{kind}\t{step}\t" + "\t".join(arg(value) for value in args)
             if kind == "fail_write":
                 failing["next"] = True
@@ -209,27 +377,7 @@ def run(name: str, ops: list) -> list[str]:
                 continue
             writes.clear()
             try:
-                if kind == "ask":
-                    pane, question, model, request_id = args
-                    value = store.ask(pane, question, model, request_id=request_id)
-                elif kind == "begin":
-                    value = store.begin(args[0], extra_model_id=args[1])
-                elif kind == "append":
-                    value = store.append(*args)
-                elif kind == "note":
-                    ident, model, where, tokens, tps = args
-                    value = store.note(ident, model=model, where=where, tokens=tokens, tps=tps)
-                elif kind in ("get", "current", "latest", "has_request_id", "pause", "cancel"):
-                    value = getattr(store, kind)(*args)
-                elif kind == "fail":
-                    value = store.fail(*args)
-                elif kind == "snapshot":
-                    value = store.snapshot()
-                elif kind == "rev":
-                    value = store.rev
-                else:
-                    raise AssertionError(kind)
-                shown = result(value)
+                shown = result(call(store, kind, args))
             except (a.AnswerError, ValueError, OSError) as err:
                 shown = error(err)
             out.append(line + "\t->\t" + shown + "\t=>\t" + "|".join(writes))
@@ -238,7 +386,7 @@ def run(name: str, ops: list) -> list[str]:
 
 def rows() -> list[str]:
     out = ["# scenario lines start a fresh store; op\\tstep\\targs...\\t->\\tresult\\t=>\\twritten records"]
-    for name, ops in SCENARIOS.items():
+    for name, ops in {**SCENARIOS, **LOAD_SCENARIOS}.items():
         out += run(name, ops)
     return out
 

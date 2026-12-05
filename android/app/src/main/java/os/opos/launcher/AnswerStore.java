@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,8 +18,10 @@ import java.util.regex.Pattern;
 
 /**
  * The answer store from phone-service {@code opos.ai_answers.AnswerStore}, for the Play build's in-app link
- * service. This part keeps answers in memory and sends every change through a {@link Sink} first, so a
- * failed write leaves memory unchanged. Encrypted on-disk records, the start-up scan, and recovery come in a
+ * service. It keeps answers in memory and sends every change through a {@link Sink} first, so a failed
+ * write leaves memory unchanged. {@link #load} is the start-up scan: it takes records already read from
+ * storage, drops invalid ones, recovers interrupted answers in one change, and writes each recovered record
+ * once, retrying any failed recovery write after later successful saves. Encrypted on-disk records come in a
  * later part.
  *
  * <p>Waiting is derived, never stored: a pane's oldest queued answer waits only when the pane has no
@@ -27,13 +31,72 @@ import java.util.regex.Pattern;
 final class AnswerStore {
     static final List<String> PANES = Collections.unmodifiableList(
             Arrays.asList("phone", "gpu", "g1", "g2", "g3", "m1", "m2", "m3", "m4"));
+    static final List<String> PC_PANES = Collections.unmodifiableList(Arrays.asList("gpu", "g1", "g2", "g3"));
+    static final List<String> STATES = Collections.unmodifiableList(Arrays.asList(
+            "queued", "waiting", "loading", "answering", "paused", "done", "failed", "cancelled"));
     static final List<String> FINAL = Collections.unmodifiableList(Arrays.asList("done", "failed", "cancelled"));
     static final int MAX_ANSWERS = 50;
+    static final List<String> LANE_PANES = Collections.unmodifiableList(Arrays.asList("m1", "m2", "m3", "m4"));
     private static final Pattern ERROR = Pattern.compile("[a-z0-9_-]{1,32}");
+    private static final Pattern ID = Pattern.compile("[0-9a-f]{12}");
 
     /** Receives each changed record before memory changes; throwing leaves the store unchanged. */
     interface Sink {
         void write(Record record) throws IOException;
+    }
+
+    /**
+     * One saved answer as storage found it, under the id in its name: a decoded record, or a fault. A
+     * damaged save is one storage could not decode and has moved aside; an unreadable one is kept in place.
+     */
+    static final class Saved {
+        final String id;
+        final Record record;
+        final boolean unreadable;
+
+        private Saved(String id, Record record, boolean unreadable) {
+            this.id = id;
+            this.record = record;
+            this.unreadable = unreadable;
+        }
+
+        static Saved record(String id, Record record) {
+            return new Saved(id, Objects.requireNonNull(record), false);
+        }
+
+        static Saved damaged(String id) {
+            return new Saved(id, null, false);
+        }
+
+        static Saved unreadable(String id) {
+            return new Saved(id, null, true);
+        }
+    }
+
+    /**
+     * Why start-up blocks new computer questions. The shown text lives in {@code strings.xml}; the Python
+     * service words the same two cases for its own setup.
+     */
+    enum Notice {
+        NONE(0),
+        UNREADABLE(R.string.answer_store_unreadable),
+        DAMAGED(R.string.answer_store_damaged);
+
+        final int resource;
+
+        Notice(int resource) {
+            this.resource = resource;
+        }
+    }
+
+    /** A computer question refused because start-up left a {@link Notice}. */
+    static final class NoticeException extends IOException {
+        final Notice notice;
+
+        NoticeException(Notice notice) {
+            super("answer store notice " + notice);
+            this.notice = notice;
+        }
     }
 
     /** A refused operation, named like the Python exception it mirrors. */
@@ -157,16 +220,170 @@ final class AnswerStore {
     private final LongSupplier clockMillis;
     private final Supplier<String> ids;
     private final LinkedHashMap<String, Record> records = new LinkedHashMap<>();
+    private final LinkedHashSet<String> recoveries = new LinkedHashSet<>();
+    /**
+     * Ids storage may still hold: unreadable saves, and answers this store dropped from its history. A new
+     * answer never reuses one, so a later file removal cannot delete it.
+     */
+    private final LinkedHashSet<String> held = new LinkedHashSet<>();
+    /** Ids whose saves the scan refused; storage moves them aside so the next scan is clean. */
+    private final List<String> refused = new ArrayList<>();
     private long rev;
+    private Notice startupNotice = Notice.NONE;
 
+    /** An empty store. */
     AnswerStore(Sink sink, LongSupplier clockMillis, Supplier<String> ids) {
         this.sink = sink;
         this.clockMillis = clockMillis;
         this.ids = ids;
     }
 
+    /**
+     * The start-up scan over every saved answer storage found. Names that are not answer ids are skipped.
+     * An unreadable save or an invalid or damaged record sets {@link #startupNotice}, which blocks new
+     * computer questions for this store's life. Storage must move every id in {@link #refused} aside, as
+     * Python's Store does while reading, or the next scan finds it again. Unlike Python, which reports
+     * damage once per file name per process, every scan that finds damage reports it. Interrupted
+     * computer answers become paused (one open answer per pane; the rest queue), and interrupted phone and
+     * model-lane answers fail with {@code restart}.
+     * Recovery is one revision. A recovery write that fails is retried after each later successful save.
+     */
+    static AnswerStore load(Sink sink, LongSupplier clockMillis, Supplier<String> ids, List<Saved> saved) {
+        AnswerStore store = new AnswerStore(sink, clockMillis, ids);
+        synchronized (store) {
+            store.scan(saved);
+        }
+        return store;
+    }
+
     synchronized long rev() {
         return rev;
+    }
+
+    /** A start-up read fault or damage notice, kept until a fresh scan. */
+    synchronized Notice startupNotice() {
+        return startupNotice;
+    }
+
+    /** Ids of damaged or invalid saves found by the scan, in scan order, for storage to move aside. */
+    synchronized List<String> refused() {
+        return new ArrayList<>(refused);
+    }
+
+    /** Ids whose recovery writes still wait for a successful save; for tests. */
+    synchronized List<String> pendingRecoveries() {
+        return new ArrayList<>(recoveries);
+    }
+
+    private void scan(List<Saved> saved) {
+        List<Record> loaded = new ArrayList<>();
+        for (Saved item : saved) {
+            if (item.id == null || !ID.matcher(item.id).matches()) continue;
+            if (item.unreadable) {
+                startupNotice = Notice.UNREADABLE;
+                held.add(item.id);
+                continue;
+            }
+            if (item.record == null || !valid(item.record, item.id)) {
+                if (startupNotice == Notice.NONE) startupNotice = Notice.DAMAGED;
+                refused.add(item.id);
+                continue;
+            }
+            Record record = item.record.copy();
+            Answer answer = record.answer;
+            if (answer.state.equals("waiting")) answer.state = "queued";
+            if (answer.endedMs != null && (!isFinal(answer.state) || answer.endedMs < 0)) answer.endedMs = null;
+            loaded.add(record);
+        }
+        loaded.sort(Comparator.comparingLong((Record r) -> r.seq).thenComparing(r -> r.answer.id));
+        long highest = 0;
+        for (Record record : loaded) {
+            records.put(record.answer.id, record);
+            highest = Math.max(highest, record.answer.rev);
+        }
+        rev = highest;
+        LinkedHashMap<String, Record> recovered = new LinkedHashMap<>(records);
+        for (Map.Entry<String, Record> entry : recovered.entrySet()) {
+            Answer answer = entry.getValue().answer;
+            boolean pc = PC_PANES.contains(answer.pane);
+            boolean lane = LANE_PANES.contains(answer.pane);
+            if (answer.state.equals("loading") || answer.state.equals("answering")
+                    || (answer.pane.equals("phone") && answer.state.equals("queued"))
+                    || (lane && (answer.state.equals("queued") || answer.state.equals("paused")))) {
+                Record copy = entry.getValue().copy();
+                copy.answer.state = pc ? "paused" : "failed";
+                if (!pc) copy.answer.error = "restart";
+                entry.setValue(copy);
+            }
+        }
+        for (String pane : PANES) {
+            boolean opened = false;
+            for (Map.Entry<String, Record> entry : recovered.entrySet()) {
+                Answer answer = entry.getValue().answer;
+                if (!answer.pane.equals(pane)) continue;
+                String state = answer.state;
+                if (state.equals("loading") || state.equals("answering") || state.equals("paused")) {
+                    if (opened) {
+                        Record copy = entry.getValue().copy();
+                        copy.answer.state = "queued";
+                        entry.setValue(copy);
+                    }
+                    opened = true;
+                }
+            }
+        }
+        if (!recovered.equals(records)) {
+            long revision = rev + 1;
+            for (Map.Entry<String, Record> entry : recovered.entrySet()) {
+                if (!entry.getValue().equals(records.get(entry.getKey()))) {
+                    entry.getValue().answer.rev = revision;
+                    recoveries.add(entry.getKey());
+                }
+            }
+            records.clear();
+            records.putAll(recovered);
+            rev = revision;
+            retryRecoveries();
+        }
+    }
+
+    /** Python's {@code _valid_record}, for a record storage could decode. */
+    private static boolean valid(Record record, String ident) {
+        Answer a = record.answer;
+        if (a == null || a.text == null || a.state == null || a.pane == null || a.id == null) return false;
+        try {
+            question(a.question);
+        } catch (AnswerException refused) {
+            return false;
+        }
+        if (hasLoneSurrogate(a.text)) return false;
+        byte[] raw = utf8(a.text);
+        boolean ok = record.seq >= 0 && a.id.equals(ident) && PANES.contains(a.pane) && STATES.contains(a.state)
+                && AnswerText.textOk(raw) && raw.length <= AnswerText.MAX_ANSWER_BYTES && a.bytes == raw.length
+                && a.rev >= 0 && a.asked >= 0 && label(a.model) && label(a.where)
+                && (a.tokens == null || a.tokens >= 0)
+                && (a.tps == null || ((a.tps instanceof Long || a.tps instanceof Double) && speed(a.tps)))
+                && (a.finish == null || a.finish.equals("stop") || a.finish.equals("length"))
+                && (a.error == null || ERROR.matcher(a.error).matches());
+        if (a.state.equals("done")) {
+            return ok && a.finish != null && record.finalOffset != null && record.finalOffset >= 0
+                    && record.finalOffset <= raw.length;
+        }
+        return ok && record.finalOffset == null && a.finish == null;
+    }
+
+    /** Write each pending recovery once; a failure stays pending for the next successful save. */
+    private void retryRecoveries() {
+        for (Map.Entry<String, Record> entry : records.entrySet()) {
+            if (!recoveries.contains(entry.getKey())) continue;
+            try {
+                sink.write(entry.getValue().copy());
+            } catch (IOException later) {
+                continue;
+            }
+            recoveries.remove(entry.getKey());
+        }
+        recoveries.retainAll(records.keySet());
     }
 
     private static AnswerException error(String kind, String detail) {
@@ -264,12 +481,15 @@ final class AnswerStore {
             sink.write(record.copy());
             records.put(answer.id, record);
             rev++;
+            recoveries.remove(answer.id);
         }
+        retryRecoveries();
         return wire(record);
     }
 
     synchronized Answer ask(String pane, String question, String model, String requestId) throws IOException {
         if (!PANES.contains(pane)) throw error("ValueError", "pane");
+        if (PC_PANES.contains(pane) && startupNotice != Notice.NONE) throw new NoticeException(startupNotice);
         question(question);
         if (requestId != null && !AnswerText.validRequestId(requestId)) throw error("ValueError", "request_id");
         if (!label(model)) throw error("ValueError", "model");
@@ -281,7 +501,7 @@ final class AnswerStore {
         }
         if (open >= MAX_ANSWERS) throw error("FullError", "full");
         String ident = ids.get();
-        while (records.containsKey(ident)) ident = ids.get();
+        while (records.containsKey(ident) || held.contains(ident)) ident = ids.get();
         Answer answer = new Answer();
         answer.id = ident;
         answer.pane = pane;
@@ -305,6 +525,7 @@ final class AnswerStore {
             }
             if (oldest == null) break;
             records.remove(oldest);
+            held.add(oldest);
         }
         return view(record);
     }
