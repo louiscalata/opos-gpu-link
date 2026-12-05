@@ -316,6 +316,7 @@ final class PairingState {
         }
         if (units >= MAX_CHALLENGES_PER_WINDOW) return refused(Commit.NO_UNITS);
         if (slot != Slot.FREE) return refused(Commit.SLOT_HELD);
+        if (computers.size() >= PairingFiles.FORMAT_LIMIT) return refused(Commit.UNAVAILABLE);
         if (label == null || label.isEmpty() || commitment == null || commitment.length != SECRET_BYTES) {
             return refused(Commit.MALFORMED);
         }
