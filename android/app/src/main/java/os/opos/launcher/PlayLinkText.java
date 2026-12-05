@@ -45,9 +45,18 @@ final class PlayLinkText {
         this.clock = clock;
     }
 
+    private LinkLanes.Lease lease(String computer, String pane) {
+        LinkLanes.Lease scoped = lanes.lease(computer, pane);
+        return scoped == null ? lanes.lease(pane) : scoped;
+    }
+
+    private boolean drop(String computer, String pane, String id) {
+        return lanes.drop(computer, pane, id) || lanes.drop(pane, id);
+    }
+
     synchronized boolean bind(String computer, String pane, String leaseId, String modelLabel, String computerLabel) {
         if (!LinkLanes.PANES.contains(pane)) throw new IllegalArgumentException("pane");
-        LinkLanes.Lease lease = lanes.lease(pane);
+        LinkLanes.Lease lease = lease(computer, pane);
         if (lease == null || !lease.id.equals(leaseId)) return false;
         String owner = laneOwners.get(pane);
         if (owner != null && !owner.equals(computer) && Objects.equals(owners.get(new Key(owner, pane)), leaseId)) return false;
@@ -66,13 +75,13 @@ final class PlayLinkText {
                 if (id != null) lanes.run(pane, () -> {
                     host.beginUse();
                     try {
-                        LinkLanes.Lease lease = lanes.lease(pane);
+                        LinkLanes.Lease lease = lease(computer, pane);
                         if (lease != null && lease.id.equals(id)) {
                             AnswerStore store = host.store();
                             AnswerStore.Answer answer = store.get(lease.answerId);
                             if (answer != null && !AnswerStore.FINAL.contains(answer.state))
                                 store.cancel(lease.answerId);
-                            lanes.drop(pane, id);
+                            drop(computer, pane, id);
                         }
                         return null;
                     } finally { host.endUse(); }
@@ -102,7 +111,7 @@ final class PlayLinkText {
 
     synchronized void cancelled(String computer, String pane, String leaseId) {
         Key key = new Key(computer, pane);
-        if (computer.equals(laneOwners.get(pane)) && Objects.equals(owners.get(key), leaseId) && lanes.drop(pane, leaseId)) {
+        if (computer.equals(laneOwners.get(pane)) && Objects.equals(owners.get(key), leaseId) && drop(computer, pane, leaseId)) {
             owners.remove(key);
             pending.remove(key);
             remember(computer, leaseId, new Finished(null, 0, true));
@@ -124,7 +133,7 @@ final class PlayLinkText {
             return lanes.run(pane, () -> {
                 host.beginUse();
                 try {
-                    LinkLanes.Lease lease = lanes.lease(pane);
+                    LinkLanes.Lease lease = lease(computer, pane);
                     if (lease == null || !lease.id.equals(leaseId)) return error(404, "lease");
                     AnswerStore store = host.store();
                     boolean done = (Boolean) post.get("done");
@@ -133,7 +142,7 @@ final class PlayLinkText {
                                 (byte[]) post.get("data"), done, (String) post.get("finish"));
                         note(store, new Key(computer, pane), lease.answerId, done);
                         if (done) {
-                            lanes.drop(pane, leaseId);
+                            drop(computer, pane, leaseId);
                             owners.remove(new Key(computer, pane));
                             pending.remove(new Key(computer, pane));
                             remember(computer, leaseId, new Finished(post, answer.bytes, false));
@@ -175,7 +184,7 @@ final class PlayLinkText {
                 Result result = lanes.run(pane, () -> {
                     host.beginUse();
                     try {
-                        LinkLanes.Lease lease = lanes.lease(pane);
+                        LinkLanes.Lease lease = lease(computer, pane);
                         if (lease == null || !lease.id.equals(leaseId)) return error(404, "lease");
                         AnswerStore store = host.store();
                         Pending speed = pending.get(key);
@@ -191,7 +200,7 @@ final class PlayLinkText {
                             try { store.fail(lease.answerId, (String) status.get("error")); }
                             catch (AnswerStore.AnswerException invalid) { return answerError(invalid); }
                             note(store, key, lease.answerId, true);
-                            lanes.drop(pane, leaseId);
+                            drop(computer, pane, leaseId);
                             owners.remove(key);
                             pending.remove(key);
                         } else note(store, key, lease.answerId, false);

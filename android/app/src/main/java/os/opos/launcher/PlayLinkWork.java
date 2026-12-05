@@ -72,6 +72,10 @@ final class PlayLinkWork {
 
     synchronized void changed() { notifyAll(); }
 
+    LinkLanes.Lease lease(String computerId, String pane) { return lanes.lease(computerId, pane); }
+
+    String model(String computerId, String pane) { return source.model(computerId, pane); }
+
     synchronized void invalidate() {
         for (String key : polls.keySet()) polls.put(key, polls.get(key) + 1);
         notifyAll();

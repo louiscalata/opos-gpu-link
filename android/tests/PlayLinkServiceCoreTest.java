@@ -17,7 +17,7 @@ final class PlayLinkServiceCoreTest {
     private static int random;
     private static PlayLinkServiceCore core;
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         Arrays.fill(KEY, (byte) 1);
         Arrays.fill(OTHER, (byte) 2);
         core = new PlayLinkServiceCore(id -> id.equals(LinkProto.pc_id(KEY)) ? KEY
@@ -31,10 +31,63 @@ final class PlayLinkServiceCoreTest {
         forgetAndReplay();
         forgetDuringFirstLookup();
         helloAndFraming();
+        linkedRoutes();
         System.out.println("PlayLinkServiceCoreTest: OK");
     }
 
     private static void check(boolean truth) { if (!truth) throw new AssertionError(); }
+
+    private static void linkedRoutes() throws Exception {
+        int[] next = {0};
+        AnswerStore store = new AnswerStore(record -> {}, () -> 1000L,
+                () -> String.format("%012x", ++next[0]));
+        LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ++next[0]));
+        AnswerHost host = new AnswerHost(() -> store, lanes);
+        String a = LinkProto.pc_id(KEY);
+        String b = LinkProto.pc_id(OTHER);
+        java.util.Map<String, String> owners = new HashMap<>();
+        PlayLinkWork.Source source = new PlayLinkWork.Source() {
+            public boolean known(String id) { return id.equals(a) || id.equals(b); }
+            public String model(String id, String pane) { return "0".repeat(64); }
+            public AnswerStore.Answer current(String id, String pane, AnswerStore answers) {
+                AnswerStore.Answer answer = answers.current(pane);
+                return answer != null && id.equals(owners.get(answer.id)) ? answer : null;
+            }
+        };
+        PlayLinkWork work = new PlayLinkWork(host, source, lanes, () -> now);
+        PlayLinkText text = new PlayLinkText(host, lanes, () -> now);
+        PlayLinkServiceCore wired = new PlayLinkServiceCore(id -> id.equals(a) ? KEY : id.equals(b) ? OTHER : null,
+                () -> now, length -> new byte[length], "OPOS phone", work, text, null);
+        AnswerStore.Answer answer = store.ask("gpu", "Question", "Model", null);
+        owners.put(answer.id, a);
+        String route = "/v1/work?wait=0";
+        Map<String, String> ha = signedHeaders(wired, KEY, 8001, "GET", route, EMPTY);
+        PlayLinkServiceCore.Reply offered = wired.handle("GET", route, ha, EMPTY);
+        check(offered.status == 200);
+        signed(offered, KEY, ha);
+        String lease = lanes.lease(a, "gpu").id;
+        String postRoute = "/v1/runs/" + lease + "/text";
+        Map<String, String> hb = signedHeaders(wired, OTHER, 8002, "POST", postRoute, POST);
+        check(wired.handle("POST", postRoute, hb, POST).status == 404);
+        byte[] statusBody = ("{\"state\":\"busy\",\"lease\":\"" + lease
+                + "\",\"copied\":null,\"total\":null,\"gpu\":null,\"tokens\":null,\"tps\":null,\"error\":null}")
+                .getBytes(StandardCharsets.UTF_8);
+        String statusRoute = "/v1/status";
+        Map<String, String> bs = signedHeaders(wired, OTHER, 8004, "POST", statusRoute, statusBody);
+        check(wired.handle("POST", statusRoute, bs, statusBody).status == 404);
+        Map<String, String> as = signedHeaders(wired, KEY, 8005, "POST", statusRoute, statusBody);
+        check(wired.handle("POST", statusRoute, as, statusBody).status == 200);
+        Map<String, String> ht = signedHeaders(wired, KEY, 8003, "POST", postRoute, POST);
+        check(wired.handle("POST", postRoute, ht, POST).status == 200);
+        byte[] bEpoch = wired.epoch(b);
+        wired.forget(a);
+        check(Arrays.equals(bEpoch, wired.epoch(b)));
+    }
+
+    private static Map<String, String> signedHeaders(PlayLinkServiceCore target, byte[] key, int number,
+                                                      String method, String route, byte[] body) {
+        return headers(key, target.epoch(LinkProto.pc_id(key)), number, method, route, body, null);
+    }
 
     private static String hex(byte[] value) {
         StringBuilder out = new StringBuilder();
@@ -44,7 +97,7 @@ final class PlayLinkServiceCoreTest {
 
     private static Map<String, String> headers(byte[] key, int number, String method, String target,
                                                 byte[] body, String range) {
-        return headers(key, core.epoch(), number, method, target, body, range);
+        return headers(key, core.epoch(LinkProto.pc_id(key)), number, method, target, body, range);
     }
 
     private static Map<String, String> headers(byte[] key, byte[] epoch, int number, String method,
@@ -92,14 +145,16 @@ final class PlayLinkServiceCoreTest {
         check(core.handle("GET", MODEL, first, EMPTY).status == 401);
         for (int i = 4; i <= LinkProto.NONCES_PER_PC + 1; i++)
             check(core.handle("GET", MODEL, headers(KEY, i, "GET", MODEL, EMPTY, null), EMPTY).status == 404);
-        byte[] old = core.epoch();
+        byte[] old = core.epoch(LinkProto.pc_id(KEY));
+        byte[] otherEpoch = core.epoch(LinkProto.pc_id(OTHER));
         Map<String, String> oldRequest = headers(KEY, 4098, "GET", MODEL, EMPTY, null);
         check(unauthorized(core.handle("GET", MODEL, oldRequest, EMPTY)));
-        check(!Arrays.equals(old, core.epoch()));
+        check(!Arrays.equals(old, core.epoch(LinkProto.pc_id(KEY))));
+        check(Arrays.equals(otherEpoch, core.epoch(LinkProto.pc_id(OTHER))));
         check(unauthorized(core.handle("GET", MODEL, oldRequest, EMPTY)));
         check(unauthorized(core.handle("GET", MODEL, other, EMPTY)));
         check(core.handle("GET", MODEL, headers(KEY, 4099, "GET", MODEL, EMPTY, null), EMPTY).status == 404);
-        check(core.handle("GET", MODEL, headers(OTHER, 3, "GET", MODEL, EMPTY, null), EMPTY).status == 404);
+        check(core.handle("GET", MODEL, headers(OTHER, 4, "GET", MODEL, EMPTY, null), EMPTY).status == 404);
     }
 
     private static void rateAndHistory() {
@@ -188,14 +243,14 @@ final class PlayLinkServiceCoreTest {
             holder[0].forget(id);
             return KEY;
         }, () -> 0, length -> new byte[length], "OPOS phone");
-        Map<String, String> request = headers(KEY, holder[0].epoch(), 1, "GET", MODEL, EMPTY, null);
+        Map<String, String> request = headers(KEY, holder[0].epoch(LinkProto.pc_id(KEY)), 1, "GET", MODEL, EMPTY, null);
         check(unauthorized(holder[0].handle("GET", MODEL, request, EMPTY)));
     }
 
     private static void helloAndFraming() {
         PlayLinkServiceCore local = new PlayLinkServiceCore(id -> OTHER, () -> 0,
                 length -> new byte[length], "OPOS phone");
-        Map<String, String> mismatch = headers(OTHER, local.epoch(), 6400, "GET", MODEL, EMPTY, null);
+        Map<String, String> mismatch = headers(OTHER, local.epoch(LinkProto.pc_id(OTHER)), 6400, "GET", MODEL, EMPTY, null);
         mismatch.put("X-Link-Pc", LinkProto.pc_id(KEY));
         check(unauthorized(local.handle("GET", MODEL, mismatch, EMPTY)));
         Map<String, String> nullName = new HashMap<>();
