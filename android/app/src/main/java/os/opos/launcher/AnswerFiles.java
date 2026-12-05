@@ -3,6 +3,7 @@ package os.opos.launcher;
 
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -153,8 +154,7 @@ final class AnswerFiles implements AnswerStore.Sink {
     private AnswerStore.Saved read(String id, Path path) {
         byte[] body;
         try {
-            if (Files.size(path) > MAX_FILE_BYTES) return damaged(id, path);
-            body = Files.readAllBytes(path);
+            body = readAtMost(path, MAX_FILE_BYTES + 1);
         } catch (NoSuchFileException gone) {
             return null;
         } catch (IOException fault) {
@@ -174,6 +174,20 @@ final class AnswerFiles implements AnswerStore.Sink {
         }
         AnswerStore.Record record = AnswerRecordCodec.decode(plain);
         return record == null ? damaged(id, path) : AnswerStore.Saved.record(id, record);
+    }
+
+    /** Up to {@code limit} bytes, so an oversized file is never read whole. */
+    private static byte[] readAtMost(Path path, int limit) throws IOException {
+        try (InputStream in = Files.newInputStream(path)) {
+            byte[] buffer = new byte[limit];
+            int length = 0;
+            while (length < limit) {
+                int count = in.read(buffer, length, limit - length);
+                if (count < 0) break;
+                length += count;
+            }
+            return Arrays.copyOf(buffer, length);
+        }
     }
 
     /** Move a damaged file aside; if that fails, keep it in place as unreadable. */

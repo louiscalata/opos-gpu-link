@@ -123,6 +123,8 @@ final class AnswerFilesTest {
         String two = store.ask("g1", "Two", "Model", null).id;
         String three = store.ask("g2", "Three", "Model", null).id;
         String four = store.ask("g3", "Four", "Model", null).id;
+        String five = store.ask("phone", "Five", "Model", null).id;
+        Files.write(dir.resolve(AnswerFiles.fileName(five)), new byte[AnswerFiles.MAX_FILE_BYTES + 1]); // oversized
         Path p1 = dir.resolve(AnswerFiles.fileName(one));
         byte[] body = Files.readAllBytes(p1);
         body[body.length - 1] ^= 1;
@@ -135,11 +137,11 @@ final class AnswerFilesTest {
         Files.write(dir.resolve("." + AnswerFiles.fileName(four) + ".0123456789abcdef.tmp"), new byte[] {1});
         AnswerStore loaded = files(dir, key).load(() -> clock, AnswerFilesTest::nextId);
         if (loaded.startupNotice() != AnswerStore.Notice.DAMAGED || loaded.get(one) != null || loaded.get(two) != null
-                || loaded.get(three) != null || loaded.get(four) == null) {
+                || loaded.get(three) != null || loaded.get(five) != null || loaded.get(four) == null) {
             throw new AssertionError("damaged files were not refused");
         }
         List<String> names = names(dir);
-        for (String id : new String[] {one, two, three}) {
+        for (String id : new String[] {one, two, three, five}) {
             if (names.contains(AnswerFiles.fileName(id))) throw new AssertionError("damaged file kept: " + id);
             boolean aside = false;
             for (String name : names) aside |= name.startsWith(AnswerFiles.fileName(id) + ".bad-");
