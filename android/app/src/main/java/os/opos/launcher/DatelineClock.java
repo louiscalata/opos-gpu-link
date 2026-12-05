@@ -13,13 +13,18 @@ final class DatelineClock {
 
     private LocalDate shown;
 
-    /** Records the day now on screen. */
-    void shown(LocalDate day) {
+    /** Records a drawn edition line. With several lines drawn separately the oldest day is kept. */
+    void drawn(LocalDate day) {
+        if (shown == null || day.isBefore(shown)) shown = day;
+    }
+
+    /** Records that every edition line was redrawn for this day. */
+    void redrawn(LocalDate day) {
         shown = day;
     }
 
-    /** True when the device's day differs from the one on screen, in either direction. */
-    boolean stale(LocalDate today) {
-        return shown != null && !shown.equals(today);
+    /** True when the device day differs from the day drawn, in either direction. */
+    boolean stale(LocalDate day) {
+        return shown != null && !shown.equals(day);
     }
 }

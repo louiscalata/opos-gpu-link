@@ -11,15 +11,24 @@ public final class DatelineClockTest {
         DatelineClock clock = new DatelineClock();
         check(!clock.stale(friday), "nothing is stale before the first draw");
 
-        clock.shown(friday);
+        clock.drawn(friday);
         check(!clock.stale(friday), "same day is not stale");
         check(clock.stale(saturday), "the next day is stale");
         equal("SAT 5 DEC 2026 \u00b7 PHONE + PC GPU EDITION", Dateline.format(saturday, "PC"));
 
-        clock.shown(saturday);
+        clock.redrawn(saturday);
         check(!clock.stale(saturday), "redrawing records the new day");
         check(clock.stale(friday), "the clock set back is stale");
         check(clock.stale(LocalDate.of(2027, 1, 1)), "a new year is stale");
+
+        // Two lines drawn on either side of midnight leave the clock on the older day, so the
+        // next check redraws both.
+        DatelineClock straddle = new DatelineClock();
+        straddle.drawn(friday);
+        straddle.drawn(saturday);
+        check(straddle.stale(saturday), "the older drawn day wins");
+        straddle.redrawn(saturday);
+        check(!straddle.stale(saturday), "one redraw settles both lines");
 
         equal("android.intent.action.DATE_CHANGED,android.intent.action.TIME_SET,"
                 + "android.intent.action.TIMEZONE_CHANGED", String.join(",", DatelineClock.CHANGE_ACTIONS));

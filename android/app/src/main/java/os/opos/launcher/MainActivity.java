@@ -10514,7 +10514,11 @@ public final class MainActivity extends Activity {
 
     private String editionLabel() {
         LocalDate date = LocalDate.now();
-        datelineClock.shown(date);
+        datelineClock.drawn(date);
+        return editionLabel(date);
+    }
+
+    private String editionLabel(LocalDate date) {
         return typography.readerEnabled()
                 ? getString(R.string.reader_edition, Dateline.dateLabel(date), ComputerWords.PC)
                 : Dateline.format(date, ComputerWords.PC);
@@ -10547,9 +10551,11 @@ public final class MainActivity extends Activity {
 
     /** Re-sets the edition line only when the calendar day has changed since it was drawn. */
     private void refreshEditionDate() {
-        if (!datelineClock.stale(LocalDate.now())) return;
-        if (dateline != null) pcLabelled(dateline, editionLabel());
-        if (frontDateline != null) pcLabelled(frontDateline, editionLabel());
+        LocalDate date = LocalDate.now();
+        if (!datelineClock.stale(date)) return;
+        datelineClock.redrawn(date);
+        if (dateline != null) pcLabelled(dateline, editionLabel(date));
+        if (frontDateline != null) pcLabelled(frontDateline, editionLabel(date));
     }
 
     private void refreshTimelineLabels() {
