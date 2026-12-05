@@ -143,8 +143,14 @@ final class NotebookChats {
     }
 
     List<Entry> chats(String notebookId) {
+        List<Entry> entries = measuredChats(notebookId);
+        return entries == null ? Collections.emptyList() : entries;
+    }
+
+    List<Entry> measuredChats(String notebookId) {
         validateId(notebookId);
-        List<Entry> entries = read(notebookId);
+        List<Entry> entries = readMeasured(notebookId);
+        if (entries == null) return null;
         entries.sort(NEWEST_FIRST);
         return Collections.unmodifiableList(entries);
     }
@@ -162,6 +168,11 @@ final class NotebookChats {
     }
 
     private List<Entry> read(String notebookId) {
+        List<Entry> entries = readMeasured(notebookId);
+        return entries == null ? new ArrayList<>() : entries;
+    }
+
+    private List<Entry> readMeasured(String notebookId) {
         String saved = store.get(NOTEBOOK_CHATS_PREFIX + notebookId);
         List<Entry> entries = new ArrayList<>();
         if (saved == null || saved.isEmpty()) return entries;
@@ -169,14 +180,14 @@ final class NotebookChats {
         try {
             for (String line : saved.split("\\n", MAX_CHATS + 1)) {
                 int colon = line.indexOf(':');
-                if (colon < 0 || entries.size() == MAX_CHATS) return new ArrayList<>();
+                if (colon < 0 || entries.size() == MAX_CHATS) return null;
                 String chatId = line.substring(0, colon);
-                if (!isId(chatId) || !ids.add(chatId)) return new ArrayList<>();
+                if (!isId(chatId) || !ids.add(chatId)) return null;
                 long atMs = Long.parseLong(line.substring(colon + 1));
                 entries.add(new Entry(chatId, atMs));
             }
         } catch (NumberFormatException invalid) {
-            return new ArrayList<>();
+            return null;
         }
         return entries;
     }

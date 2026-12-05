@@ -317,6 +317,7 @@
         <item quantity="other">%s bytes</item>
     </plurals>
     <string name="notebook_chats_empty">No saved chats to show.</string>
+    <string name="notebook_chat_no_question">(no question)</string>
     <string name="notebook_chat_row">%1$s\n%2$s</string>
     <plurals name="notebook_chats_missing">
         <item quantity="one">%d saved chat could not be found</item>
