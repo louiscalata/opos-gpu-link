@@ -36,34 +36,43 @@ final class NotebookCorrections {
 
     NotebookCorrections(HistoryStore.Store store) { this.store = store; }
 
-    void record(String notebookId, String wrong, String right, long atMs) {
+    /** Returns the saved pair count, or zero for ignored wording. */
+    int record(String notebookId, String wrong, String right, long atMs) {
         String key = key(notebookId);
         wrong = wrong == null ? "" : wrong.trim();
         right = right == null ? "" : right.trim();
-        if (right.isEmpty() || wrong.equalsIgnoreCase(right)) return;
+        if (right.isEmpty() || wrong.equalsIgnoreCase(right)) return 0;
         wrong = cut(wrong);
         right = cut(right);
-        if (right.isEmpty() || wrong.equalsIgnoreCase(right)) return;
+        if (right.isEmpty() || wrong.equalsIgnoreCase(right)) return 0;
 
         synchronized (store) {
             List<Entry> entries = decode(store.get(key));
+            if (entries == null) entries = new ArrayList<>();
             for (int i = 0; i < entries.size(); i++) {
                 Entry entry = entries.get(i);
                 if (entry.wrong.equalsIgnoreCase(wrong) && entry.right.equalsIgnoreCase(right)) {
                     int count = entry.count == Integer.MAX_VALUE ? entry.count : entry.count + 1;
                     entries.set(i, new Entry(entry.wrong, entry.right, count, atMs));
                     save(key, entries);
-                    return;
+                    return count;
                 }
             }
             entries.add(new Entry(wrong, right, 1, atMs));
             if (entries.size() > MAX_ENTRIES) entries.remove(Collections.min(entries, OLDEST_FIRST));
             save(key, entries);
+            return 1;
         }
     }
 
     List<Entry> list(String notebookId) {
+        List<Entry> entries = measuredList(notebookId);
+        return entries == null ? Collections.emptyList() : entries;
+    }
+
+    List<Entry> measuredList(String notebookId) {
         List<Entry> entries = decode(store.get(key(notebookId)));
+        if (entries == null) return null;
         entries.sort(OLDEST_FIRST.reversed());
         return Collections.unmodifiableList(entries);
     }
@@ -144,7 +153,7 @@ final class NotebookCorrections {
             }
             if (input.available() != 0) throw new IOException("Unexpected correction data");
         } catch (IllegalArgumentException | IOException ignored) {
-            entries.clear();
+            return null;
         }
         return entries;
     }
