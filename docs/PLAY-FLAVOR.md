@@ -69,10 +69,16 @@ The app owns pairing state, so proposed **Allow this computer** and **Decline pa
 again** and **Forget this computer**, call that state directly. The latter two match shipped strings; the
 proposed labels replace ambiguous shipped approval and deferral labels. **Pair a computer** and **Cancel pairing
 request** are Play actions; the cancellation is available even before a code appears. Put these phone labels,
-the exact code label **Computer pairing code**, and TalkBack template
+the exact code label **Computer pairing code**, the visible instruction **Allow only if your computer shows
+this same code.** beside the code and above **Allow this computer**, and TalkBack template
 **Computer pairing code: %1$s. Compare this code with the code shown on the computer.** in `strings.xml`.
+The computer chooses `L`, and so can an attacker. Show it only as **Name this computer reports: %1$s**, never as
+a heading, a verified identity, or the button text. Test the case where the phone shows a code and the real
+companion shows none: the visible instruction must be on screen and no trust is saved without both actions.
 Annotate the six-digit code span with `TtsSpan.DigitsBuilder` so TalkBack reads
 each digit separately, including leading zeros; keep the visual code zero-padded and test spoken output.
+Format the code, IP literals and ports with `Locale.ROOT` (for example `String.format(Locale.ROOT, "%06d", code)`)
+so locales with native digits still show the ASCII digits the computer shows.
 [`TtsSpan.DigitsBuilder`](https://developer.android.com/reference/android/text/style/TtsSpan.DigitsBuilder)
 is available on the app's supported API levels.
 
@@ -105,10 +111,20 @@ Bind separate TLS sockets only to eligible Wi-Fi and USB-tethering interface add
 ULA, or interface-scoped link-local addresses on USB tethering. Never bind wildcards (`0.0.0.0`/`::`), cellular,
 VPN, public IPv4, or globally routable IPv6; close and rebind on address changes. USB tethering needs no USB
 debugging. Use fixed port `8767` and show bind collisions; show detected tether address/port in the UI.
-The service owns one `_opos-gpulink._tcp` NSD registration on eligible interfaces. TXT contains only protocol
+USB tethering is not reported to apps as a `Network`, and `TetheringManager` and the tether-state broadcasts are
+not public API. While the listener runs, the service therefore polls `NetworkInterface.getNetworkInterfaces()`
+every two seconds (a design parameter, not a measurement) and on every Wi-Fi `NetworkCallback`. An interface
+counts as USB tethering only when it is up, is not the Wi-Fi interface or a VPN, and carries an eligible private
+or link-local address that is not on any `Network` the `ConnectivityManager` reports. Verify interface names and
+this rule on each phone in the physical matrix, and bind, rebind, or close on each change.
+The service owns one `_opos-gpulink._tcp` NSD registration. TXT contains only protocol
 version and an instance ID regenerated per registration, never questions, answers, labels, keys, or pins.
-`ConnectivityManager.NetworkCallback` drives withdrawal/re-registration; ignore late NSD rename/unregister
-callbacks after stop. Registration failure is visible and retryable. NSD may rename a conflicting service.
+`NsdManager` chooses the interfaces it advertises on, and the design does not assume it advertises on the
+tether interface. On USB tethering the companion connects to its tether gateway address (the phone) or an
+owner-typed address; NSD over tethering is an extra the matrix records, not a requirement.
+`ConnectivityManager.NetworkCallback` and the interface poll drive withdrawal/re-registration; ignore late NSD
+rename/unregister callbacks after stop. Registration failure is visible and retryable. NSD may rename a
+conflicting service.
 
 The companion treats every DNS-SD record as an untrusted hint: parse version and instance ID only, ignore all
 other TXT keys, resolve SRV/A/AAAA, and refuse unspecified, multicast, loopback, public, and globally routable
@@ -136,15 +152,30 @@ On an unlocked phone, **Pair a computer** opens a pairing window of design param
 `PAIR_WINDOW_DURATION` and starts the service/listener if needed. Set that parameter before implementation;
 it is not a measured duration. Enrolment outside the window is refused without spending either window budget.
 Within each owner-opened window, `MAX_CHALLENGES_PER_WINDOW = 3` is a phone-wide cap across all peers and
-interfaces. Charge one unit atomically for each accepted Commit before issuing `Np`, even if the connection
-closes before delivery. Every issued `Np`, abort, invalid reveal, and reveal timeout consumes its Commit's
-unit permanently; no duplicate, cancellation, or failed reveal refunds or resets it. The third charged
-challenge may finish, but another Commit is refused until the owner opens a fresh window. A separate
-owner-decline budget counts only declined requests displayed on the phone; it cannot bound pre-display
-cryptographic trials. An abort, invalid reveal, or missed five-second absolute reveal deadline measured from
-`Np` issuance closes the connection and window, with no automatic replacement. The reveal deadline ends
-when a valid Reveal arrives; a displayed comparison and confirmation remain bounded by the pairing-window
-deadline. A displayed decline or window expiration may also close the window.
+interfaces. A Commit is **accepted** only when a window is open, the single pending slot is free, the unit
+count is below the cap, and the Commit passes every length and label check. The phone charges one unit
+atomically for each accepted Commit before issuing `Np`, even if the connection closes before delivery. No
+duplicate, cancellation, or failed reveal refunds or resets a charged unit. An attempt that ends without
+success frees the slot but not its unit, so the intended computer can retry within the same window until the
+third charged challenge ends. A separate owner-decline budget counts only declined requests displayed on the
+phone; it cannot bound pre-display cryptographic trials. The reveal deadline is five seconds, absolute,
+measured from `Np` issuance, and ends when a valid Reveal arrives; a displayed comparison and confirmation
+remain bounded by the pairing-window deadline. This table is normative:
+
+| Event | Unit charged | Connection | Slot | Window |
+| --- | --- | --- | --- | --- |
+| Commit outside an open window | No | Closed | Unchanged | Stays closed |
+| Commit while the slot is held | No | Closed | Unchanged | Open |
+| Commit after three units are charged | No | Closed | Unchanged | Open until the current attempt ends |
+| Malformed Commit (length or label) | No | Closed | Unchanged | Open |
+| Accepted Commit | Yes, before `Np` | Open | Held | Open |
+| Invalid Reveal, abort, disconnect, or missed reveal deadline | Already charged | Closed | Freed | Open if units remain, else closed |
+| Bad confirmation tag or transcript mismatch after Reveal | Already charged | Closed | Freed | Open if units remain, else closed |
+| **Codes do not match** on the computer | Already charged | Closed | Freed | Open if units remain, else closed |
+| Displayed decline on the phone | Already charged | Closed | Freed | Closed |
+| **Cancel pairing request** on the phone | Already charged if accepted | Closed | Freed | Closed |
+| Both records saved (`phone-ready` sent) | Already charged | Kept for the status gate | Freed | Closed |
+| Window deadline | Unchanged | Pending attempt closed | Freed | Closed |
 
 The single pending slot is visible on the phone even before Reveal. **Cancel pairing request** evicts a
 candidate holding that slot, invalidates its request ID, destroys both endpoints' pending state, and closes
@@ -248,7 +279,7 @@ any mismatched transcript or tag.
 Receivers reject, before any hashing, a `C`, `key`, `Nc`, `Np`, tag, or `cert_fp` that is not exactly 32 bytes
 after decoding, a request ID that is not exactly 16 bytes, and an `L` that is empty, longer than 64 bytes, not
 NFC, or contains a control, line-separator, or bidirectional-override character (Unicode categories Cc, Cf,
-Zl, Zp). These rejections close the attempt and count against the challenge cap. The phone applies
+Zl, Zp). These rejections close the connection; the table above says whether a unit is charged. The phone applies
 these categories with its own platform Unicode data and also rejects characters unassigned there. The
 companion accepts only characters assigned in Unicode 3.2, which every supported Android version knows, so
 no phone rejects a label an honest companion sends.
@@ -323,8 +354,9 @@ approval. The visible activity starts the `connectedDevice` service when pairing
 The Play manifest declares `FOREGROUND_SERVICE_CONNECTED_DEVICE`, the `connectedDevice` service type, and
 `CHANGE_WIFI_MULTICAST_STATE`, which [Android lists as a qualifying prerequisite](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device).
 The service calls `startForeground` while foreground-start eligible, before the turn is sent. If that fails,
-the listener stays closed, the turn is not sent, and the UI says **The computer link could not start.** Put
-that message in `strings.xml`.
+the listener stays closed, the turn is not sent, and the UI says **The computer link could not start. Keep
+this app open and try again.** with a **Try again** action that repeats the start from the visible activity.
+Put that message in `strings.xml`.
 The notification title/body are **Computer link** / **The computer link is active.**; no pairing code appears in
 any notification. Notification permission denial and foreground-service eligibility are tested separately. The current service
 silently catches startup failure. [LinkWatcherService.java L54-L60](../android/app/src/main/java/os/opos/launcher/LinkWatcherService.java#L54-L60),
@@ -335,7 +367,7 @@ silently catches startup failure. [LinkWatcherService.java L54-L60](../android/a
 | Pairing window, then background | Already-started service keeps listener/NSD until the window expires; Allow still requires the unlocked, current prompt. |
 | Send, then background | Service is already foreground; queued and leased turns remain in flight, so listener and NSD stay active. |
 | Screen off / Doze | Use timeout-bounded partial WakeLock and WifiLock during a leased turn; release on lease expiry, disconnect, or stop. Network may suspend, so pause and resume like a cable pull when connectivity returns; not verified device behavior. |
-| Process death | On eligible restart reload persisted turn state, create a fresh signing epoch, and require companion re-hello; otherwise wait for visible launch. Never accept old-epoch replay. |
+| Process death | No automatic background restart: Android 12 and later generally refuse `startForeground` from the background. On the next visible launch, reload persisted turn state, create a fresh signing epoch, and require companion re-hello. Never accept old-epoch replay. |
 | Force stop | No automatic service/listener restart; paused turn waits for owner to reopen the app. |
 | Forget during a turn | Revoke key, stop accepting work or text from that computer, mark the turn interrupted, and require re-pairing before retry. |
 | Listener stop | Close sockets and unfinished handshakes, unregister NSD, ignore late callbacks, invalidate pairing window; if a turn caused stop, mark it paused. |
@@ -360,9 +392,9 @@ on the target build. Local source establishes the configured SDK and manifest, n
 
 The Play transform removes the `127.0.0.1` cleartext `domain-config` from `network_security_config.xml`.
 With no phone lane, Rewrite, or loopback app API in Play, cleartext is disabled for every destination.
-Keep the companion pairing client pinned to its selected certificate. The report destination remains OPEN
-until the owner selects a delivery path. The source base config has empty trust anchors. If the owner chooses
-a developer HTTPS report endpoint, the Play transform adds a `domain-config` with `src="system"` trust anchors
+Keep the companion pairing client pinned to its selected certificate. The owner chose a share-sheet email for
+reports (see Play scope and compliance). The source base config has empty trust anchors. If policy review
+rejects the email handoff and a developer HTTPS report endpoint replaces it, the Play transform adds a `domain-config` with `src="system"` trust anchors
 for the selected report host, and its separate outbound client uses the platform trust store. The companion
 link keeps its explicit certificate pin. [Android network security configuration](https://developer.android.com/privacy-and-security/security-config)
 defines per-domain trust rules. A share-sheet report uses the selected email app instead and needs no
@@ -388,7 +420,7 @@ candidate holding the slot; after cancellation it shows **Allow pairing again** 
 For listener failures and recovery, phone copy is **The computer link cannot use port 8767. Close other apps
 that connect computers to this phone, then try again.**, **Wi-Fi address: %1$s, port %2$d.**,
 **USB tethering address: %1$s, port %2$d.**, **Computer discovery could not start. Use the address shown here
-or try again.** with **Try discovery again**, **Unlock this phone and start pairing again.**, and **Pairing
+or try again.** with **Try discovery again**, **Unlock this phone, then tap Allow pairing again.**, and **Pairing
 request expired. Allow pairing again.** Show the bound Wi-Fi address/port when discovery fails. Format
 `%1$s` as the detected IP literal, including brackets for IPv6. Put all phone copy, including notification,
 report, and accessibility text, in `strings.xml`.
@@ -396,22 +428,27 @@ report, and accessibility text, in `strings.xml`.
 The computer companion shows **Enter the IP address and port shown on your phone** for manual connection,
 **This Wi-Fi network may block device connections. Try USB tethering.** when peer traffic fails, and the
 local confirmation actions **Codes match** and **Codes do not match** for the frozen candidate/request. On a saved pin mismatch it says
-**The phone certificate changed. Verify the change on your phone before forgetting this pairing and pairing
-again.** It also says **A changed certificate can mean someone is intercepting the connection.** These
+**The phone certificate changed. This happens when GPU Link is reinstalled or its data is cleared on the phone.
+If neither happened, do not pair again.** It also says **A changed certificate can mean someone is
+intercepting the connection.** These
 computer strings belong to the companion, not Android `strings.xml`.
 
-The proposed report contains exactly the selected answer text, its question, displayed model label, owner-selected
-reason, optional owner note, and app version. It includes no other answers, keys, device identifiers, network
-addresses, or logs. Show a preview; keep the report on the phone until the owner explicitly sends it. The
-preview uses **Model**, never an internal lane name. **OPEN — owner decision:** choose the developer
-destination and delivery path: a share sheet addressed to a developer email, or a developer HTTPS endpoint
-using the platform trust store in a client separate from the pinned companion link. Verify delivery and
-failure behavior for the chosen path, and update Data safety if the app sends reports. A share-sheet handoff
-alone does not prove email delivery; whether it meets the requirement to report content “to developers without
-needing to exit the app” remains open for owner and policy review.
-Do not expose a no-op report action. Use **Report this answer**, **Preview what will be sent to the developer.**,
-and **Send report** only after the selected path meets the delivery requirement; do not label a share-sheet
-handoff as confirmed delivery. Review AI-generated-content safeguards beyond the report action.
+Owner decision (December 5, 2026): answer reports go to a developer email through the Android share sheet,
+with no server and no account. The address is one build constant, `ReportEmail.DEVELOPER_EMAIL`, blank until the
+owner supplies it; the Info page then says **Report email: not set. Reports stay on this phone.** and
+**Email all saved reports to the developer** stays disabled. #336 implements this. The **Report** action
+saves a report on the phone and hides that answer. Each report contains exactly the saved answer text (up to
+4,000 characters), the model name shown on the answer, the owner-selected reason, an optional note of up to 500
+characters, and the report date and time. It includes no question, other answers, keys, device identifiers,
+network addresses, or logs. Before the email app opens, a confirmation names the address and the fields, and
+says the developer also receives the sender's email address and possibly their name. The email draft is the
+full preview. The UI never says a report was delivered.
+
+Two items stay open. A blank address means reports cannot reach the developer, so the Play build cannot be
+submitted until the owner sets it. Play asks for reporting "without needing to exit the app", and an email
+handoff leaves the app. Whether a share-sheet handoff meets that requirement needs owner and policy review
+before submission; if it does not, an in-app HTTPS endpoint (described under Android network policy) replaces it.
+Update Data safety for the chosen path (#343). Review AI-generated-content safeguards beyond the report action.
 
 ### Submission gate
 
