@@ -31,7 +31,7 @@ BUNDLE="$OUTPUT/app-play-release.aab"
 rm -rf "$WORK"
 mkdir -p "$WORK/compiled" "$WORK/generated" "$WORK/classes" "$WORK/dex" \
     "$WORK/module/manifest" "$WORK/module/dex" "$OUTPUT"
-rm -f "$BUNDLE"
+rm -f "$BUNDLE" "$OUTPUT/mapping.txt"
 python3 ../tools/play_manifest.py app/src/main/AndroidManifest.xml "$WORK/AndroidManifest.xml"
 python3 - "$WORK/AndroidManifest.xml" <<'PY'
 from pathlib import Path
@@ -49,6 +49,7 @@ PY
     -o "$WORK/resources.apk" -I "$ANDROID_JAR" \
     --manifest "$WORK/AndroidManifest.xml" \
     --java "$WORK/generated" \
+    --proguard "$WORK/aapt-rules.pro" \
     --min-sdk-version 29 --target-sdk-version 36 \
     --version-code "$PLAY_VERSION_CODE" --version-name "$PLAY_VERSION_NAME" \
     -R "$WORK"/compiled/*.flat
@@ -58,7 +59,10 @@ find app/src/main/java app/src/play/java -name '*.java' -print0 |
     -cp "$ANDROID_JAR" -d "$WORK/classes" \
     "$WORK/generated/os/opos/launcher/R.java"
 find "$WORK/classes" -name '*.class' -print0 |
-    xargs -0 "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --output "$WORK/dex"
+    xargs -0 "$JAVA_HOME/bin/java" -cp "$BUILD_TOOLS/lib/d8.jar" \
+    com.android.tools.r8.R8 --release --min-api 29 --lib "$ANDROID_JAR" \
+    --pg-conf "$WORK/aapt-rules.pro" \
+    --pg-map-output "$OUTPUT/mapping.txt" --output "$WORK/dex"
 
 unzip -q "$WORK/resources.apk" -d "$WORK/module"
 mv "$WORK/module/AndroidManifest.xml" "$WORK/module/manifest/AndroidManifest.xml"
