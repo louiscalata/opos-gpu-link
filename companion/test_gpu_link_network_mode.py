@@ -346,7 +346,7 @@ class NetworkModeTests(unittest.TestCase):
 
     def test_cancel_wakes_blocked_receive(self):
         candidate = self.candidate()
-        candidate.enrol(self.saver, LABEL.encode())
+        _, attempt = candidate.enrol(self.saver, LABEL.encode())
         entered = threading.Event()
         released = threading.Event()
         sock = self.phone.connections[-1]
@@ -367,12 +367,42 @@ class NetworkModeTests(unittest.TestCase):
             thread = threading.Thread(target=lambda: result.append(self._receive_result(candidate)))
             thread.start()
             self.assertTrue(entered.wait(mode.REQUEST_LIMIT))
-            candidate.cancel()
+            candidate.codes_do_not_match(attempt)
             thread.join(mode.REQUEST_LIMIT)
         self.assertFalse(thread.is_alive())
         self.assertIn(result, (["EnrolmentError"], ["OSError"]))
         self.assertIsNone(self.saver.load(PIN, ADDRESS, PORT))
         self.assertEqual(len(self.phone.calls), 2)
+
+    def test_saved_record_survives_window_deadline_before_phone_ready(self):
+        candidate = self.candidate()
+        _, attempt = candidate.enrol(self.saver, LABEL.encode())
+        self.phone.real_approval = True
+        deadline = time.monotonic() + 3 * mode.REQUEST_LIMIT
+        self.assertEqual(candidate.receive(deadline), "phone-approved")
+        candidate.codes_match(attempt)
+        self.assertEqual(candidate.receive(), "phone-confirm")
+        self.assertIsNotNone(self.saver.load(PIN, ADDRESS, PORT))
+        with patch.object(mode.time, "monotonic", return_value=deadline + 1):
+            self.assertEqual(candidate.receive(), "phone-ready")
+
+    def test_automatic_replies_use_request_limit(self):
+        candidate = self.candidate()
+        _, attempt = candidate.enrol(self.saver, LABEL.encode())
+        self.phone.real_approval = True
+        candidate.receive(time.monotonic() + 10 * mode.REQUEST_LIMIT)
+        candidate.codes_match(attempt)
+        with patch.object(candidate, "_receive", wraps=candidate._receive) as receive:
+            candidate.receive()
+            self.assertLessEqual(receive.call_args.args[2] - time.monotonic(), mode.REQUEST_LIMIT)
+
+    def test_close_before_receive_reports_enrolment_error(self):
+        candidate = self.candidate()
+        candidate.enrol(self.saver, LABEL.encode())
+        with patch.object(candidate, "_receive", wraps=candidate._receive) as receive:
+            candidate.close()
+            with self.assertRaises(enrolment.EnrolmentError):
+                receive((b"phone-approved",), (pair.SECRET_BYTES,))
 
     def test_approval_after_deadline_is_rejected(self):
         candidate = self.candidate()
