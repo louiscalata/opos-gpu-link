@@ -462,7 +462,7 @@ class PageState:
             gpu_model = link["model"] if link is not None else None
             pc = link["pc"] if link is not None else None
             # Reuse the app's model-details text. Never relabel a finished answer
-            # or one belonging to an earlier PC with this PC's active model.
+            # or one belonging to an earlier computer with this computer's active model.
             lead_label = (pc or {}).get("lead_label")
             same_pc = bool(pc and (not gpu or
                            gpu["state"] not in ai_answers.FINAL and
