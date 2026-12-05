@@ -905,7 +905,8 @@ public final class MainActivity extends Activity {
                 insetRight = bars.right;
                 int previousInsetBottom = insetBottom;
                 insetBottom = NotesSheet.dockInset(bars.bottom, gestures.bottom, keyboard.bottom);
-                pairing.setPadding(bars.left, bars.top, bars.right, insetBottom);
+                pairing.setPadding(bars.left, bars.top, span != null && span.spanned() ? 0 : bars.right,
+                        insetBottom);
                 boolean imeVisible = windowInsets.isVisible(WindowInsets.Type.ime());
                 pageImeVisible = imeVisible;
                 applyDockVisibility();
@@ -2582,7 +2583,7 @@ public final class MainActivity extends Activity {
     private static void restoreMenuFocus(View content, int child) {
         if (child < 0 || !(content instanceof ViewGroup group)) return;
         content.post(() -> {
-            if (child >= group.getChildCount()) return;
+            if (!content.isAttachedToWindow() || child >= group.getChildCount()) return;
             View item = group.getChildAt(child);
             item.requestFocus();
             item.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);

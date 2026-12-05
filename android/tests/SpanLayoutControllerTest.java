@@ -123,7 +123,8 @@ public final class SpanLayoutControllerTest {
         check(params.width == -1 && params.gravity == -1);
         String source = java.nio.file.Files.readString(
                 java.nio.file.Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
-        check(source.contains("span.fitOverlay(pairing);"));
+        // One call where the sheet is bound and one in syncSpan.
+        check(source.split("span\\.fitOverlay\\(pairing\\);", -1).length - 1 == 2);
         check(source.contains("if (span != null) span.fitOverlay(pairing);"));
     }
 
