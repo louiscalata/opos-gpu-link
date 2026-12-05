@@ -225,9 +225,10 @@ final class AnswerMarkdownParser {
                 }
             }
 
-            addLine(blockText, lines, (listPrefix == null ? "" : listPrefix)
-                    + line.substring(bodyStart), heading, false, false, quote,
-                    listPrefix, listIndent, listDepth);
+            String body = line.substring(bodyStart);
+            if (answer && listPrefix != null && !provisionalLine) body = closeLeadBold(body);
+            addLine(blockText, lines, (listPrefix == null ? "" : listPrefix) + body,
+                    heading, false, false, quote, listPrefix, listIndent, listDepth);
             previousNestedOrNumbered = listPrefix != null && (numbered || listDepth > 0);
         }
 
@@ -286,6 +287,23 @@ final class AnswerMarkdownParser {
             renderedStart = newline + 1;
         }
         return new Result(text.toString(), marks, lists, quotes);
+    }
+
+    /**
+     * A list item that opens bold and never closes it is closed at the end of its line, which is
+     * how the same line already looks while it streams as the last line. Anything else in the
+     * line that could change the pairing (more asterisks, code, escapes) is left literal.
+     */
+    private static String closeLeadBold(String body) {
+        if (!body.startsWith("**") || body.length() < 3
+                || Character.isWhitespace(body.charAt(2))) return body;
+        int end = body.length();
+        while (end > 2 && Character.isWhitespace(body.charAt(end - 1))) end--;
+        for (int i = 2; i < end; i++) {
+            char ch = body.charAt(i);
+            if (ch == '*' || ch == '`' || ch == '\\') return body;
+        }
+        return body.substring(0, end) + "**" + body.substring(end);
     }
 
     private static void addLine(StringBuilder text, List<LineFormat> lines, String body,

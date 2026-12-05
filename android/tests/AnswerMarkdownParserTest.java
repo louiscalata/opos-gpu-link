@@ -4,6 +4,7 @@ package os.opos.launcher;
 public final class AnswerMarkdownParserTest {
     public static void main(String[] args) {
         completedAnswers();
+        unclosedListLeadBold();
         AnswerMarkdownParser.Result mixed = AnswerMarkdownParser.parse(
                 "First **Vertex Processing** uses *light* and `**literal**`.");
         equal("First Vertex Processing uses light and **literal**.", mixed.text);
@@ -373,6 +374,51 @@ public final class AnswerMarkdownParserTest {
         equal(2, complete.lists.size());
         mark(complete, "bold", AnswerMarkdownParser.BOLD);
         mark(complete, "italic", AnswerMarkdownParser.ITALIC);
+    }
+
+    /** A model that opens bold at the start of a list item and never closes it. */
+    private static void unclosedListLeadBold() {
+        String intro = "1. **Introduction to the GPU Components";
+        String raw = "How a GPU Works: A Step-by-Step Explanation\n\n" + intro
+                + "\n\nA Graphics Processing Unit (GPU) is a specialized computer hardware.";
+        for (boolean provisional : new boolean[] {false, true}) {
+            AnswerMarkdownParser.Result result = AnswerMarkdownParser.parse(raw, true, provisional);
+            equal("How a GPU Works: A Step-by-Step Explanation\n\n1. Introduction to the GPU Components"
+                    + "\n\nA Graphics Processing Unit (GPU) is a specialized computer hardware.", result.text);
+            mark(result, "Introduction to the GPU Components", AnswerMarkdownParser.BOLD);
+            equal(1, result.marks.size());
+        }
+        // The same line as the streamed tail looks the same once it is no longer the tail.
+        AnswerMarkdownParser.Result tail = AnswerMarkdownParser.parse(intro, true, true);
+        equal("1. Introduction to the GPU Components", tail.text);
+        mark(tail, "Introduction to the GPU Components", AnswerMarkdownParser.BOLD);
+        AnswerMarkdownParser.Result bullet = AnswerMarkdownParser.parse(
+                "- **Memory bandwidth \nnext", true);
+        equal("\u2022 Memory bandwidth \nnext", bullet.text);
+        mark(bullet, "Memory bandwidth", AnswerMarkdownParser.BOLD);
+
+        // Anything that is not a plain unclosed lead-in keeps its asterisks.
+        String[][] literals = {
+            {"1. **Intro *x\nnext", "1. **Intro *x\nnext"},
+            {"- use **kwargs and `x`\nnext", "\u2022 use **kwargs and x\nnext"},
+            {"- ** spaced\nnext", "\u2022 ** spaced\nnext"},
+            {"- 2 ** 3\nnext", "\u2022 2 ** 3\nnext"},
+            {"- a **b\nnext", "\u2022 a **b\nnext"},
+            {"**plain paragraph\nnext", "**plain paragraph\nnext"},
+        };
+        for (String[] literal : literals) {
+            AnswerMarkdownParser.Result result = AnswerMarkdownParser.parse(literal[0], true, false);
+            equal(literal[1], result.text);
+            for (AnswerMarkdownParser.Mark mark : result.marks) {
+                if (mark.kind == AnswerMarkdownParser.BOLD) throw new AssertionError("Bold: " + literal[0]);
+            }
+        }
+        equal("\u2022 **x\nnext", AnswerMarkdownParser.parse("- **x\nnext", false).text);
+        AnswerMarkdownParser.Result closed = AnswerMarkdownParser.parse(
+                "1. **Introduction**: the parts\nnext", true, false);
+        equal("1. Introduction: the parts\nnext", closed.text);
+        mark(closed, "Introduction", AnswerMarkdownParser.BOLD);
+        equal(1, closed.marks.size());
     }
 
     private static void inline(String raw, String text, String styled, int kind) {
