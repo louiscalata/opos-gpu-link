@@ -111,7 +111,7 @@ Owner decision (December 5, 2026): the phone keeps several paired computers. Eac
 record and shared key. Pairing another computer does not replace an existing pairing. **Forget this computer**
 removes only the selected computer.
 
-There is no fixed limit on saved pairing records.
+Owner decision (December 5, 2026, 9:02 AM PST): The phone keeps at most 16 paired computers. Once 16 are saved, a new pairing is refused until the owner uses "Forget this computer" on one. This limit is a product decision, not just a file-format constraint.
 
 ```mermaid
 flowchart LR
