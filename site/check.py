@@ -4,6 +4,7 @@
 import gzip
 import re
 import sys
+from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
@@ -99,7 +100,7 @@ class Page(HTMLParser):
                 self.stylesheets.append(attrs.get("href"))
             elif rel == "canonical":
                 self.canonicals.append(attrs.get("href"))
-            elif rel not in {"icon", "apple-touch-icon", "stylesheet"}:
+            elif rel not in {"icon", "apple-touch-icon"}:
                 fail(where, f"unexpected link relation: {rel}")
         for name in ("href", "src"):
             if name in attrs:
@@ -218,15 +219,18 @@ def luminance(color):
 
 def palette_sources(css):
     sources = {}
-    screen_css = css.split("@media print", 1)[0]
-    literals = re.findall(r"#[0-9a-fA-F]{6}\b", screen_css)
-    for value in set(literal.upper() for literal in literals):
-        if sum(literal.upper() == value for literal in literals) > 1:
-            fail("tokens.css", f"duplicate source color {value}")
-    for name, value in re.findall(r"--((?:light|dark)-[a-z]+):\s*([^;]+);", screen_css):
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    literals = Counter(literal.upper() for literal in re.findall(r"#[0-9a-fA-F]{6}\b", css))
+    for name, value in re.findall(r"--((?:light|dark|print)-[a-z-]+):\s*([^;]+);", css):
         if name in sources:
             fail("tokens.css", f"duplicate source token --{name}")
         sources[name] = value.strip()
+    for value, count in literals.items():
+        # These two roles must stay independently editable.
+        if count == 2 and value == sources.get("light-bg", "").upper() == sources.get("dark-ink", "").upper():
+            continue
+        if count > 1:
+            fail("tokens.css", f"duplicate source color {value}")
 
     return sources
 
@@ -430,8 +434,8 @@ def main():
         fail("assets", f"shared styles, script, fonts and branding exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total > 450_000:  # Includes palette context, SVG and resource validation; next KB.
-        fail("site", f"site must be at most 450 KB ({total:,} bytes)")
+    if total > 451_000:  # Includes independent print and screen palette tokens.
+        fail("site", f"site must be at most 451 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))

@@ -47,7 +47,7 @@ class PaletteTests(unittest.TestCase):
 
     def test_svg_allowlist_is_limited_to_logo_paths(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(checker, 'ROOT', Path(directory).resolve()):
-            root = Path(directory).resolve()
+            root = checker.ROOT
             (root / 'assets').mkdir()
             for name in ('favicon.svg', 'wordmark.svg'):
                 (root / 'assets' / name).write_text('<svg fill="#123456"/>')
@@ -75,7 +75,7 @@ class PaletteTests(unittest.TestCase):
 
     def test_resources_in_each_stylesheet_resolve_from_its_directory(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(checker, 'ROOT', Path(directory).resolve()):
-            root = Path(directory).resolve()
+            root = checker.ROOT
             for relative in ('assets/site.css', 'assets/tokens.css', 'nested/theme/tokens.css'):
                 with self.subTest(path=relative):
                     checker.errors.clear()
