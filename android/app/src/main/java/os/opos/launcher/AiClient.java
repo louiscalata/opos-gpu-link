@@ -15,7 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Calls only the phone-local OPOS AI page and its JSON API. */
-final class AiClient {
+final class AiClient implements AiLink {
     private static final String BASE = "http://127.0.0.1:8765";
     private static final Pattern TOKEN = Pattern.compile("<meta\\s+name=\"opos-token\"\\s+content=\"([A-Za-z0-9_-]+)\"");
     // The phone-local snapshot may include the lead panes plus optional model lanes.
@@ -54,11 +54,13 @@ final class AiClient {
         }
     }
 
-    JSONObject getSnapshot() throws IOException, JSONException {
+    @Override
+    public JSONObject getSnapshot() throws IOException, JSONException {
         return api("GET", null);
     }
 
-    JSONObject post(JSONObject body) throws IOException, JSONException {
+    @Override
+    public JSONObject post(JSONObject body) throws IOException, JSONException {
         if (body != null && "ask".equals(body.optString("action"))) {
             JSONObject refreshed = null;
             String epoch = body.optString("request_id_epoch", "");

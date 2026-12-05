@@ -228,6 +228,34 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/answers_notice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/newspaper_panel"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/answers_notice_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/newspaper_ink" />
+
+                <Button
+                    android:id="@+id/answers_check"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="52dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/newspaper_primary"
+                    android:text="@string/answer_store_check"
+                    android:textAllCaps="false"
+                    android:textColor="@color/newspaper_paper" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/device_band"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

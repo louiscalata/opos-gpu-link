@@ -44,8 +44,11 @@ final class PairingPrompt {
     }
 
     static int actionRefusalResource(String action, String code) {
-        return "reopen".equals(action) && "pairing_reopen_no_change".equals(code)
-                ? R.string.pairing_reopen_no_change : 0;
+        if ("reopen".equals(action) && "pairing_reopen_no_change".equals(code)) return R.string.pairing_reopen_no_change;
+        if (PlayLink.CHECK_ANSWERS.equals(action) && PlayLink.STILL_BLOCKED.equals(code)) {
+            return R.string.answer_store_still_blocked;
+        }
+        return 0;
     }
 
     /** Treat a request after an empty snapshot as new even if its code repeats. */

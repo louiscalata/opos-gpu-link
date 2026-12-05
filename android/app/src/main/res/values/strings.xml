@@ -233,6 +233,8 @@
     <string name="answer_garbled">Could not read answer · Retry</string>
     <string name="answer_store_unreadable">Could not read a saved answer. New questions to computer models are blocked.</string>
     <string name="answer_store_damaged">A saved answer could not be used. New questions to computer models are blocked.</string>
+    <string name="answer_store_check">Check saved answers again</string>
+    <string name="answer_store_still_blocked">New questions to computer models are still blocked.</string>
     <string name="lane_retry_description">Retry %1$s with the same question</string>
     <string name="lane_retry_description_garbled">Could not read the answer. Retry %1$s with the same question</string>
     <string name="lane_retry_description_stuck">Taking too long. Retry %1$s with the same question</string>
