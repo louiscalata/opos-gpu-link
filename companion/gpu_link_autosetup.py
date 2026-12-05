@@ -1774,9 +1774,9 @@ def probe_binary(binary: Path, env, runner=subprocess.run):
         return True, lines[-1] if lines else ""
     if result.returncode in (-4, 132, 3221225501):
         return False, "illegal instruction (this CPU lacks instructions the build needs, e.g. AVX)"
-    loader = next((l.strip() for l in text.splitlines()
+    loader = next((line.strip() for line in text.splitlines()
                    if re.search(r"Symbol not found|Library not loaded|cannot open shared object|"
-                                r"version `GLIBC|DLL was not found|entry point", l)), "")
+                                r"version `GLIBC|DLL was not found|entry point", line)), "")
     if loader:
         return False, "the system libraries are too old or missing: " + loader[:160]
     return False, f"crashed with code {result.returncode}"
