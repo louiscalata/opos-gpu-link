@@ -41,8 +41,10 @@ final class PairingStateTest {
         windowDeadline();
         windowsDoNotReset();
         forgetChecksTheComputer();
+        severalComputersAndCollision();
         computerIdMatchesThePhoneService();
         restartStartsClosed();
+        savedComputerContract();
         System.out.println("PairingStateTest: OK");
     }
 
@@ -53,13 +55,18 @@ final class PairingStateTest {
         final List<String> tagsChecked = new ArrayList<>();
         boolean failSave;
         boolean unlocked = true;
-        boolean failClear;
+        boolean failForget;
         String badPhoneStep;
         int badPhoneLength = -1;
         PairingState.Attempt checkedAttempt;
+        byte[] pairingKey = KEY;
         final PairingState state;
 
         Fixture(PairingState.Computer saved) {
+            this(Collections.singletonList(saved));
+        }
+
+        Fixture(List<PairingState.Computer> saved) {
             state = new PairingState(saved, WINDOW, () -> now, length -> {
                 byte[] out = new byte[length];
                 Arrays.fill(out, (byte) ++counter);
@@ -77,13 +84,13 @@ final class PairingStateTest {
                         if (badPhoneLength == -2) throw new IllegalStateException("tag failed");
                         return badPhoneLength == -1 ? null : new byte[badPhoneLength];
                     }
-                    return Arrays.equals(attempt.key(), KEY) ? tagFor(step) : null;
+                    return Arrays.equals(attempt.key(), pairingKey) ? tagFor(step) : null;
                 }
 
                 @Override
                 public boolean tag(PairingState.Attempt attempt, String step, byte[] tag) {
                     tagsChecked.add(step);
-                    return Arrays.equals(tag, tagFor(step)) && Arrays.equals(attempt.key(), KEY);
+                    return Arrays.equals(tag, tagFor(step)) && Arrays.equals(attempt.key(), pairingKey);
                 }
             }, new PairingState.Saver() {
                 @Override
@@ -93,15 +100,20 @@ final class PairingStateTest {
                 }
 
                 @Override
+                public void forget(String id) throws IOException {
+                    if (failForget) throw new IOException("disk full");
+                    saves.add("forget " + id);
+                }
+
+                @Override
                 public void clear() throws IOException {
-                    if (failClear) throw new IOException("disk full");
                     saves.add("clear");
                 }
             });
         }
 
         Fixture() {
-            this(null);
+            this(Collections.emptyList());
         }
 
         Fixture opened() {
@@ -116,8 +128,12 @@ final class PairingStateTest {
         }
 
         PairingState.Attempt shown(Object connection) {
+            return shown(connection, KEY);
+        }
+
+        PairingState.Attempt shown(Object connection, byte[] key) {
             accept(connection);
-            step(state.reveal(connection, KEY, NC), PairingState.Step.OK, "a valid Reveal");
+            step(state.reveal(connection, key, NC), PairingState.Step.OK, "a valid Reveal");
             return checkedAttempt;
         }
 
@@ -204,7 +220,7 @@ final class PairingStateTest {
 
     private static void randomFailure() {
         for (boolean throwsError : new boolean[] {true, false}) {
-            PairingState state = new PairingState(null, WINDOW, () -> 0L, length -> {
+            PairingState state = new PairingState(Collections.emptyList(), WINDOW, () -> 0L, length -> {
                 if (throwsError) throw new IllegalStateException("random failed");
                 return new byte[length - 1];
             }, () -> true, null, null);
@@ -218,7 +234,7 @@ final class PairingStateTest {
     private static void npRandomFailure() {
         byte[] request = new byte[PairingState.REQUEST_ID_BYTES];
         Arrays.fill(request, (byte) 7);
-        PairingState state = new PairingState(null, WINDOW, () -> 0L, length -> {
+        PairingState state = new PairingState(Collections.emptyList(), WINDOW, () -> 0L, length -> {
             if (length == PairingState.SECRET_BYTES) throw new IllegalStateException("Np failed");
             return request;
         }, () -> true, null, null);
@@ -507,14 +523,13 @@ final class PairingStateTest {
                 "ready reply keeps the connection and tag after freeing the slot");
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.PAIRED && v.slot == PairingState.Slot.FREE
-                && LABEL.equals(v.computerLabel) && KEY_ID.equals(v.computerId),
+                && LABEL.equals(label(v)) && KEY_ID.equals(id(v)),
                 "the frozen label and revealed key are saved, the slot freed and the window closed");
         check(f.saves.equals(Collections.singletonList("save " + LABEL + " " + KEY_ID)), "saved once");
         check(f.tagsChecked.equals(Arrays.asList("companion-confirm", "companion-saved")), "both tags checked");
         step(f.state.companionSaved("a", tagFor("companion-saved")), PairingState.Step.ENDED, "never saved twice");
         check(f.state.approve(a.requestId()) == null, "the request is gone");
-        check(f.state.openWindow() == PairingState.Open.COMPUTER_SAVED, "Forget comes before a new window");
-        expect(f.state.commit("c", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
+        check(f.state.openWindow() == PairingState.Open.OPENED, "a saved computer does not block a new window");
     }
 
     private static void failedSave() throws Exception {
@@ -527,13 +542,13 @@ final class PairingStateTest {
         } catch (IOException expected) {
         }
         PairingState.View v = f.view();
-        check(v.computerLabel == null && v.slot == PairingState.Slot.FREE && v.windowOpen && v.unitsCharged == 1,
+        check(label(v) == null && v.slot == PairingState.Slot.FREE && v.windowOpen && v.unitsCharged == 1,
                 "a failed save keeps no computer and ends the attempt");
         f.failSave = false;
         f.confirmed("b");
         step(f.state.companionSaved("b", tagFor("companion-confirm")), PairingState.Step.ENDED,
                 "a companion-saved with the wrong tag");
-        check(f.saves.isEmpty() && f.view().computerLabel == null, "nothing saved");
+        check(f.saves.isEmpty() && label(f.view()) == null, "nothing saved");
     }
 
     private static void windowDeadline() throws Exception {
@@ -558,7 +573,7 @@ final class PairingStateTest {
         step(f.state.companionSaved("c", tagFor("companion-saved")), PairingState.Step.ENDED,
                 "companion-saved after the window ends");
         PairingState.View v = f.view();
-        check(v.computerLabel == null && f.saves.isEmpty() && v.unitsCharged == 1,
+        check(label(v) == null && f.saves.isEmpty() && v.unitsCharged == 1,
                 "nothing is saved after the window ends");
         expect(f.state.commit("d", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
     }
@@ -578,18 +593,18 @@ final class PairingStateTest {
         Fixture f = new Fixture(new PairingState.Computer(LABEL, KEY));
         check(!f.state.forget("66687aadf862bd77") && !f.state.forget(null) && f.saves.isEmpty(),
                 "Forget for another computer changes nothing");
-        f.failClear = true;
+        f.failForget = true;
         try {
             f.state.forget(KEY_ID);
-            throw new AssertionError("a failed clear is thrown");
+            throw new AssertionError("a failed Forget is thrown");
         } catch (IOException expected) {
         }
-        check(LABEL.equals(f.view().computerLabel), "a failed clear keeps the computer");
-        f.failClear = false;
-        check(f.state.forget(KEY_ID) && f.view().computerLabel == null
-                && f.saves.equals(Collections.singletonList("clear")), "Forget clears the record, then memory");
+        check(LABEL.equals(label(f.view())), "a failed Forget keeps the computer");
+        f.failForget = false;
+        check(f.state.forget(KEY_ID) && label(f.view()) == null
+                && f.saves.equals(Collections.singletonList("forget " + KEY_ID)), "Forget removes the record, then memory");
         check(!f.state.forget(KEY_ID), "nothing left to forget");
-        check(f.state.openWindow() == PairingState.Open.OPENED, "after Forget a window can open");
+        check(f.state.computer(KEY_ID) == null, "the forgotten key is unavailable");
     }
 
     /** Values from phone-service {@code gpu_link_proto.pc_id}. */
@@ -615,18 +630,115 @@ final class PairingStateTest {
         Fixture f = new Fixture(new PairingState.Computer(LABEL, KEY));
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.NEVER_OPENED && v.slot == PairingState.Slot.FREE
-                && v.unitsCharged == 0 && KEY_ID.equals(v.computerId), "only the saved computer survives a restart");
+                && v.unitsCharged == 0 && KEY_ID.equals(id(v)), "only the saved computer survives a restart");
         try {
-            new PairingState(null, 0, () -> 0L, byte[]::new, () -> true, null, null);
+            new PairingState(Collections.emptyList(), 0, () -> 0L, byte[]::new, () -> true, null, null);
             throw new AssertionError("the window needs a length");
         } catch (IllegalArgumentException expected) {
         }
+    }
+
+    private static String label(PairingState.View view) {
+        return view.computers.isEmpty() ? null : view.computers.get(0).label;
+    }
+
+    private static String id(PairingState.View view) {
+        return view.computers.isEmpty() ? null : view.computers.get(0).id;
+    }
+
+    private static void severalComputersAndCollision() throws Exception {
+        PairingState.Computer first = new PairingState.Computer("First", new byte[32]);
+        PairingState.Computer second = new PairingState.Computer(LABEL, KEY);
+        Fixture additions = new Fixture(Collections.singletonList(first)).opened();
+        PairingState.View beforeSave = additions.view();
+        additions.confirmed("new");
+        step(additions.state.companionSaved("new", tagFor("companion-saved")), PairingState.Step.OK,
+                "second computer saved");
+        check(additions.saves.equals(Collections.singletonList("save " + LABEL + " " + KEY_ID))
+                && additions.view().computers.size() == 2 && beforeSave.computers.size() == 1,
+                "saving adds one record and old view stays a copy");
+        check(first.id().equals(additions.view().computers.get(0).id)
+                && second.id().equals(additions.view().computers.get(1).id), "save order is stable");
+        check(Arrays.equals(additions.state.computer(first.id()).key(), first.key())
+                && Arrays.equals(additions.state.computer(second.id()).key(), second.key()),
+                "both saved keys can be looked up");
+        byte[] thirdKey = new byte[32];
+        Arrays.fill(thirdKey, (byte) 3);
+        thirdKey[0] = 0;
+        additions.pairingKey = thirdKey;
+        check(additions.state.openWindow() == PairingState.Open.OPENED, "a second save can start");
+        additions.shown("third", thirdKey);
+        check(additions.state.approve(additions.view().requestId()) != null, "third pairing approved");
+        step(additions.state.companionConfirm("third", tagFor("companion-confirm")), PairingState.Step.OK,
+                "third pairing confirmed");
+        step(additions.state.companionSaved("third", tagFor("companion-saved")), PairingState.Step.OK,
+                "third computer saved");
+        check(additions.view().computers.size() == 3, "two consecutive saves added two computers");
+        Fixture f = new Fixture(Arrays.asList(first, second));
+        check(f.view().computers.size() == 2 && first.id().equals(f.view().computers.get(0).id)
+                && second.id().equals(f.view().computers.get(1).id), "saved computers retain order");
+        check(!f.state.forget("unknown") && f.saves.isEmpty(), "unknown id removes nothing");
+        f.unlocked = false;
+        check(f.state.openWindow() == PairingState.Open.LOCKED, "saved computers do not bypass lock");
+        f.unlocked = true;
+        f.opened();
+        f.accept("collision");
+        step(f.state.reveal("collision", KEY, NC), PairingState.Step.ENDED, "collision ends at Reveal");
+        step(f.state.companionSaved("collision", tagFor("companion-saved")), PairingState.Step.ENDED,
+                "later save on collided connection is refused");
+        check(f.saves.isEmpty() && f.view().computers.size() == 2 && f.view().windowOpen
+                && f.view().unitsCharged == 1 && f.view().closed != PairingState.Closed.PAIRED,
+                "collision writes nothing and keeps the charged window open");
+        check(Arrays.equals(f.state.computer(first.id()).key(), first.key())
+                && Arrays.equals(f.state.computer(second.id()).key(), second.key()),
+                "both lookups survive collision");
+        f.failForget = true;
+        try {
+            f.state.forget(first.id());
+            throw new AssertionError("failed removal is thrown");
+        } catch (IOException expected) {
+        }
+        check(f.view().computers.size() == 2
+                && Arrays.equals(f.state.computer(first.id()).key(), first.key())
+                && Arrays.equals(f.state.computer(second.id()).key(), second.key()),
+                "failed removal preserves both keys");
+        f.failForget = false;
+        check(f.state.forget(first.id()) && f.view().computers.size() == 1
+                && second.id().equals(f.view().computers.get(0).id), "forget removes only one");
+        check(f.saves.equals(Collections.singletonList("forget " + first.id())), "one record removed");
+        check(f.state.computer(first.id()) == null
+                && Arrays.equals(f.state.computer(second.id()).key(), second.key()),
+                "Forget removes only the selected key");
     }
 
     private static byte[] counting() {
         byte[] out = new byte[32];
         for (int i = 0; i < out.length; i++) out[i] = (byte) i;
         return out;
+    }
+
+    private static void savedComputerContract() {
+        PairingState.Computer first = new PairingState.Computer("First", KEY);
+        for (List<PairingState.Computer> invalid : Arrays.asList(
+                null, Arrays.asList(first, null), Arrays.asList(first, new PairingState.Computer("Other", KEY)))) {
+            try {
+                new Fixture(invalid);
+                throw new AssertionError("invalid saved computers accepted");
+            } catch (IllegalArgumentException expected) {
+            }
+        }
+        Fixture f = new Fixture(first);
+        check(f.state.computer("unknown") == null, "unknown ID has no key");
+        PairingState.Computer copy = f.state.computer(first.id());
+        byte[] key = copy.key();
+        key[0] ^= 1;
+        check(copy != first && Arrays.equals(f.state.computer(first.id()).key(), KEY),
+                "lookup returns an independent computer and key");
+        try {
+            f.view().computers.clear();
+            throw new AssertionError("saved view is mutable");
+        } catch (UnsupportedOperationException expected) {
+        }
     }
 
     private static byte[] tagFor(String step) {
