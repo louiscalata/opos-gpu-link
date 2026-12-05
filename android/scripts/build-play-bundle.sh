@@ -54,7 +54,7 @@ PY
     --version-code "$PLAY_VERSION_CODE" --version-name "$PLAY_VERSION_NAME" \
     -R "$WORK"/compiled/*.flat
 
-find app/src/main/java app/src/play/java -name '*.java' -print0 |
+find app/src/main/java -name '*.java' -print0 |
     xargs -0 "$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 \
     -cp "$ANDROID_JAR" -d "$WORK/classes" \
     "$WORK/generated/os/opos/launcher/R.java"
