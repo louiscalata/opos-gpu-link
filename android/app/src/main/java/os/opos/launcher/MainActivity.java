@@ -4308,6 +4308,9 @@ public final class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(8));
+        TextView explanation = bodyText(getString(R.string.report_answer_explanation));
+        explanation.setPadding(0, 0, 0, dp(8));
+        form.addView(explanation);
         TextView prompt = bodyText(getString(R.string.report_reason_prompt));
         prompt.setAccessibilityHeading(true);
         form.addView(prompt);
@@ -10315,6 +10318,18 @@ public final class MainActivity extends Activity {
         deleteReports.setEnabled(saved > 0);
     }
 
+    private void confirmSendReports() {
+        if (answerReports == null || answerReports.list().isEmpty()
+                || !ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL)) {
+            return;
+        }
+        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setTitle(R.string.send_reports)
+                .setMessage(getString(R.string.send_reports_message, ReportEmail.DEVELOPER_EMAIL))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.send_reports_confirm, (confirmed, which) -> sendReports()));
+    }
+
     private void sendReports() {
         if (answerReports == null || !ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL)) return;
         List<AnswerReports.Report> reports = answerReports.list();
@@ -10446,7 +10461,7 @@ public final class MainActivity extends Activity {
         content.addView(reportEmail, reportIndex++);
         Button sendReports = outlineButton(getString(R.string.send_reports));
         sendReports.setId(R.id.info_send_reports);
-        sendReports.setOnClickListener(view -> sendReports());
+        sendReports.setOnClickListener(view -> confirmSendReports());
         content.addView(sendReports, reportIndex++, touchParams());
         Button deleteReports = outlineButton(getString(R.string.delete_reports));
         deleteReports.setId(R.id.info_delete_reports);
