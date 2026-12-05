@@ -2,8 +2,8 @@
 """Filter untrusted, already resolved phone discovery hints."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 import ipaddress
+from dataclasses import dataclass
 
 PRIVATE_IPV4 = tuple(map(ipaddress.ip_network,
                          ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
@@ -15,6 +15,7 @@ class LocalSubnet:
     network: str
     interface: str
     transport: str  # "wifi" or "usb_tether"
+    index: int | None = None
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,7 @@ def eligible_address(value: str, subnets: tuple[LocalSubnet, ...]) -> str | None
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
         return None
     scope = getattr(address, "scope_id", None)
+    matches = []
     for local in subnets:
         try:
             network = ipaddress.ip_network(local.network, strict=False)
@@ -53,8 +55,14 @@ def eligible_address(value: str, subnets: tuple[LocalSubnet, ...]) -> str | None
             continue
         if address.version != network.version or address not in network:
             continue
+        matches.append(local)
+    if len({local.interface for local in matches}) != 1:
+        return None
+    for local in matches:
         if address.is_link_local:
-            if local.transport == "usb_tether" and scope == local.interface:
+            if (local.transport == "usb_tether"
+                    and scope in (local.interface, str(local.index) if local.index is not None else None)
+                    and scope is not None):
                 return local.interface
         elif scope is None and local.transport in ("wifi", "usb_tether"):
             if ((address.version == 4 and any(address in block for block in PRIVATE_IPV4))
@@ -66,8 +74,9 @@ def eligible_address(value: str, subnets: tuple[LocalSubnet, ...]) -> str | None
 def filter_responders(results: tuple[BrowseResult, ...], subnets: tuple[LocalSubnet, ...],
                       *, version_key: bytes, instance_key: bytes,
                       expected_version: bytes) -> list[Responder]:
-    """List candidates for explicit owner selection; perform no connection or send."""
+    """List candidates for owner selection; names are unverified and need safe UI rendering."""
     candidates = []
+    seen = set()
     for result in results:
         version = result.txt.get(version_key)
         instance_id = result.txt.get(instance_key)
@@ -78,6 +87,9 @@ def filter_responders(results: tuple[BrowseResult, ...], subnets: tuple[LocalSub
         for address in result.addresses:
             interface = eligible_address(address, subnets)
             if interface is not None:
-                candidates.append(Responder(result.name, version, instance_id,
-                                            address, result.port, interface))
+                candidate = Responder(result.name, version, instance_id,
+                                      address, result.port, interface)
+                if candidate not in seen:
+                    seen.add(candidate)
+                    candidates.append(candidate)
     return candidates
