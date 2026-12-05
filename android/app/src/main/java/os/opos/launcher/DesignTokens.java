@@ -46,7 +46,15 @@ final class DesignTokens {
         this.foldHistory = foldHistory;
     }
 
-    static final DesignTokens[] OPTIONS = {};
+    /** Option A, Graphite. */
+    static final DesignTokens OPTION_A = new DesignTokens("a", false,
+            "#101211", "#191C1A", "#232724", "#ECEEEA", "#A5ACA7",
+            "#6E7570", "#2E332F", "#3DDC84", "#FF6B63", "#2E332F", "#ECEEEA",
+            12f, true, 1, true);
+    /** The app icon: the Two-Part Check mark (tile, short stroke, long stroke). */
+    static final String[] ICON = {"#0D0D0D", "#F2F1EC", "#2FBF71"};
+
+    static final DesignTokens[] OPTIONS = {OPTION_A};
 
     static DesignTokens forId(String id) {
         for (DesignTokens option : OPTIONS) if (option.id.equals(id)) return option;
@@ -59,6 +67,7 @@ final class DesignTokens {
     }
 
     static boolean allowed(String rgbHex) {
+        for (String color : ICON) if (color.equalsIgnoreCase(rgbHex)) return true;
         for (DesignTokens option : OPTIONS) {
             for (String color : option.colors()) if (color.equalsIgnoreCase(rgbHex)) return true;
         }

@@ -1,6 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="@color/newspaper_paper" android:pathData="M10,2h28a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8H10a8,8 0,0 1,-8 -8V10a8,8 0,0 1,8 -8z" />
-    <path android:strokeColor="@color/newspaper_ink" android:strokeWidth="4" android:fillColor="@android:color/transparent"
-        android:pathData="M24,11l12,7v12l-12,7l-12,-7V18z" />
+    android:width="48dp" android:height="48dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="@color/icon_tile" android:pathData="M12,0h40a12,12 0,0 1,12 12v40a12,12 0,0 1,-12 12H12A12,12 0,0 1,0 52V12A12,12 0,0 1,12 0z" />
+    <group android:scaleX="0.75" android:scaleY="0.75" android:translateX="8" android:translateY="7.5">
+        <path android:fillColor="@color/icon_mark" android:pathData="M11,18l14,14l-7,7L4,25z" />
+        <path android:fillColor="@color/icon_accent" android:pathData="M23,44l30,-30l7,7l-30,30z" />
+    </group>
 </vector>
