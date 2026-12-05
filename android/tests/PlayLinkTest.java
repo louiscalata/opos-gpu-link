@@ -74,6 +74,7 @@ final class PlayLinkTest {
             ops++;
         }
         noticeAndCheckAgain();
+        lanesCanUseTheLinkWhileStopping();
         System.out.println("PlayLinkTest: " + scenarios + " scenarios, " + ops + " operations OK");
     }
 
@@ -111,7 +112,7 @@ final class PlayLinkTest {
         Map<String, Object> check = new LinkedHashMap<>();
         check.put("action", PlayLink.CHECK_ANSWERS);
         PlayLink.Reply still = link.post(check);
-        // PlayAiLink hands reply.code() to the app's ApiException; the app picks its string from it.
+        // PlayAiLink's copy of the code into ApiException needs org.json, so it is not host-tested.
         if (still.status != 409 || !PlayLink.STILL_BLOCKED.equals(still.code())
                 || PairingPrompt.actionRefusalResource(PlayLink.CHECK_ANSWERS, still.code())
                 != R.string.answer_store_still_blocked) {
@@ -123,6 +124,56 @@ final class PlayLinkTest {
         }
         PlayLink.Reply again = link.post(check);
         if (again.status != 200 || opens[0] != 3) throw new AssertionError("a clear store is not scanned again");
+    }
+
+    /** Lanes may call into the link while Check again stops them; the check must not hold its lock. */
+    private static void lanesCanUseTheLinkWhileStopping() throws Exception {
+        AnswerStore.Sink sink = record -> { };
+        int[] opens = {0};
+        PlayLink[] link = new PlayLink[1];
+        List<String> events = Collections.synchronizedList(new ArrayList<>());
+        AnswerHost host = new AnswerHost(() -> {
+            opens[0]++;
+            return AnswerStore.load(sink, () -> 0L, () -> "0000000000c" + opens[0], opens[0] == 1
+                    ? Collections.singletonList(AnswerStore.Saved.unreadable("0000000000aa")) : new ArrayList<>());
+        }, new AnswerHost.Lanes() {
+            @Override
+            public void stop() throws IOException {
+                Thread lane = new Thread(() -> {
+                    try {
+                        link[0].snapshot();
+                        events.add("lane snapshot");
+                    } catch (IOException e) {
+                        events.add("lane failed");
+                    }
+                });
+                lane.start();
+                try {
+                    lane.join(5000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(e);
+                }
+                if (lane.isAlive()) throw new IOException("the lane could not use the link");
+            }
+
+            @Override
+            public void resume() {
+                events.add("resume");
+            }
+        });
+        link[0] = new PlayLink(host, "b", "e");
+        link[0].snapshot();
+        Map<String, Object> check = new LinkedHashMap<>();
+        check.put("action", PlayLink.CHECK_ANSWERS);
+        PlayLink.Reply[] reply = new PlayLink.Reply[1];
+        Thread poster = new Thread(() -> reply[0] = link[0].post(check));
+        poster.start();
+        poster.join(10000);
+        if (poster.isAlive()) throw new AssertionError("Check again held the link's lock while the lanes stopped");
+        if (reply[0].status != 200 || !events.equals(java.util.Arrays.asList("lane snapshot", "resume"))) {
+            throw new AssertionError("the lane should use the link and the check should clear: " + events);
+        }
     }
 
     private static void apply(AnswerStore store, Object[] call) throws IOException {

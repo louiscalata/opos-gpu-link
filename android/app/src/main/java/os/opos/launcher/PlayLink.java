@@ -285,7 +285,19 @@ final class PlayLink {
     }
 
     /** Apply one action and return a fresh snapshot or a refusal, as {@code LinkApi.post} does. */
-    synchronized Reply post(Object data) {
+    Reply post(Object data) {
+        // Check again stops the lanes, which may call into this link while they stop, so it runs
+        // outside the link's lock.
+        if (data instanceof Map && CHECK_ANSWERS.equals(((Map<?, ?>) data).get("action")) && !host.checkAgain()) {
+            // The panel would look unchanged, so say the result; the app shows its own string.
+            Reply still = error(409, "Saved answers are still blocked.");
+            still.body.put("code", STILL_BLOCKED);
+            return still;
+        }
+        return apply(data);
+    }
+
+    private synchronized Reply apply(Object data) {
         if (!(data instanceof Map)) return error(400, "Choose an AI mode action.");
         Map<?, ?> map = (Map<?, ?>) data;
         String proofId = null;
@@ -325,12 +337,7 @@ final class PlayLink {
             } else if (LINK_ACTIONS.contains(action)) {
                 throw new Refusal("GPU Link is off.");
             } else if (CHECK_ANSWERS.equals(action)) {
-                if (!host.checkAgain()) {
-                    // The panel would look unchanged, so say the result; the app shows its own string.
-                    Reply still = error(409, "Saved answers are still blocked.");
-                    still.body.put("code", STILL_BLOCKED);
-                    return still;
-                }
+                // post ran the check; reply with the fresh snapshot.
             } else {
                 throw new Refusal("Choose an AI mode action.");
             }
