@@ -227,7 +227,8 @@ class MemoryCounterTests(unittest.TestCase):
         self.assertIn('unified', result['source'])
 
     def test_darwin_malformed_is_unknown(self):
-        runner = lambda *a, **k: SimpleNamespace(returncode=0, stdout=b'garbage')
+        def runner(*a, **k):
+            return SimpleNamespace(returncode=0, stdout=b'garbage')
         self.assertEqual(memory_headroom('metal', runner=runner, system='Darwin')['status'], 'UNKNOWN')
 
     def test_amdgpu_vram_readonly_best_effort(self):
