@@ -4308,7 +4308,8 @@ public final class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(8));
-        TextView explanation = bodyText(getString(R.string.report_answer_explanation));
+        TextView explanation = bodyText(getString(ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL)
+                ? R.string.report_answer_explanation : R.string.report_answer_explanation_email_not_set));
         explanation.setPadding(0, 0, 0, dp(8));
         form.addView(explanation);
         TextView prompt = bodyText(getString(R.string.report_reason_prompt));
