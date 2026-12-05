@@ -180,6 +180,47 @@ public final class FlipLedgerViewsTest {
                 throw new AssertionError("Docked cover row intersects composer at font scale "
                         + scale + ": " + budget);
             }
+            ScoreboardLedger.Row failed = ScoreboardLedger.rows(List.of(
+                    new NewspaperSummary.Lane("Nemotron Mini 4B", "", "Failed",
+                            null, null, true, 0, false, null, false, "gpu")), true).get(0);
+            Button laneRetry = new Button(context);
+            laneRetry.setText("Retry");
+            FlipLedgerPageBuilder.updateCoverRetry(retry, failed, laneRetry, false, view -> {});
+            String failedBody = "The model stopped before the answer was complete";
+            body.setText(failedBody);
+            body.setMaxLines(1);
+            body.setVisibility(View.VISIBLE);
+            results.measure(View.MeasureSpec.makeMeasureSpec(748, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int withBody = results.getMeasuredHeight();
+            body.setVisibility(View.GONE);
+            results.measure(View.MeasureSpec.makeMeasureSpec(748, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int withoutBody = results.getMeasuredHeight();
+            body.setVisibility(View.VISIBLE);
+            int retryResultsTop = 184;
+            int retryViewport = composerTop - retryResultsTop;
+            if (withBody <= retryViewport || withoutBody > retryViewport
+                    || withBody + 2 * Space.S + 80 + dockHeight > frameHeight) {
+                throw new AssertionError("Retry cover did not exercise the dock-only overflow at "
+                        + scale + ": " + withBody + "/" + withoutBody);
+            }
+            FlipLedgerPolicy.CoverBudget retryBudget = FlipLedgerPageBuilder.measuredCoverBudget(
+                    masthead, composer, tabs, null, results, panel, body, scoreboard,
+                    scoreboard, List.of(failed), failedBody, 748,
+                    FlipLedgerPageBuilder.contentWidth(results, 748), frameHeight,
+                    retryViewport, dockHeight, 2f);
+            results.measure(View.MeasureSpec.makeMeasureSpec(748, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            results.layout(0, retryResultsTop, 748, retryResultsTop + results.getMeasuredHeight());
+            if (panel.getVisibility() != View.VISIBLE || label.getVisibility() != View.VISIBLE
+                    || retry.getVisibility() != View.VISIBLE || !retry.isEnabled()
+                    || body.getVisibility() != View.GONE || retryBudget.bodyLines() != 0
+                    || scoreboard.getVisibility() != View.GONE
+                    || results.getBottom() > composer.getTop()) {
+                throw new AssertionError("Docked cover lost Retry or crossed the composer at "
+                        + scale + ": " + retryBudget + ", bottom " + results.getBottom());
+            }
             scoreboard.setRows(ScoreboardLedger.display(List.of(second), true));
             scoreboard.setVisibility(View.VISIBLE);
             results.measure(View.MeasureSpec.makeMeasureSpec(748, View.MeasureSpec.EXACTLY),

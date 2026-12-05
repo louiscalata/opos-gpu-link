@@ -106,7 +106,9 @@ final class FlipLedgerPageBuilder {
         if (surface instanceof BusSpineLayout bus) bus.limitCoverRows(0);
         surface.setVisibility(View.GONE);
         int stack = measuredStack(masthead, composer, thumbBar, content, outerWidth, density);
-        if (stack > height) {
+        if (stack > height || (DesignTokens.active != null
+                && !fitsAboveDock(masthead, composer, thumbBar, content, outerWidth,
+                        height, resultsViewportPx, dockReservePx, density))) {
             body.setVisibility(View.GONE);
             stack = measuredStack(masthead, composer, thumbBar, content, outerWidth, density);
         }
