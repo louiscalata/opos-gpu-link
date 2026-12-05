@@ -127,17 +127,19 @@ public final class AndroidNsdPortTest {
         manager.registrations.get(0).onServiceUnregistered(manager.infos.get(0));
         handler.drain();
         check(pending.success == 1);
+        port.register(new Callback());
         manager.unregisterError = new IllegalArgumentException("listener not registered");
-        manager.registrations.get(0).onRegistrationFailed(manager.infos.get(0), 1);
+        manager.registrations.get(1).onRegistrationFailed(manager.infos.get(1), 1);
         Callback missing = new Callback();
         port.unregister(missing);
+        check(manager.withdrawals.get(2) == manager.registrations.get(1));
         check(missing.success == 0);
         handler.drain();
         check(missing.success == 1 && missing.failure == 0);
         manager.unregisterError = null;
         port.register(new Callback());
         port.unregister(new Callback());
-        check(manager.withdrawals.get(2) == manager.registrations.get(1));
+        check(manager.withdrawals.get(3) == manager.registrations.get(2));
     }
     private static void check(boolean value) { if (!value) throw new AssertionError(); }
 }
