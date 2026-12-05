@@ -7,7 +7,6 @@ import android.graphics.Typeface;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
-import android.text.TextUtils;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
@@ -86,8 +85,6 @@ final class ScoreboardView extends ViewGroup {
         this.frameForRow = frameForRow;
         fastestTarget = addSummaryTarget();
         longestTarget = addSummaryTarget();
-        fastestTarget.setOnClickListener(view -> clickSummary(true));
-        longestTarget.setOnClickListener(view -> clickSummary(false));
         sharedFrame = new FrameStateDrawable(getResources().getDisplayMetrics().density);
         sharedFrame.setPalette(successColor, errorColor, waitingStroke, inkColor);
     }
@@ -167,7 +164,7 @@ final class ScoreboardView extends ViewGroup {
     }
 
     private void clickSummary(boolean fastest) {
-        if (displayRows == null || rowClickListener == null) return;
+        if (DesignTokens.active == null || displayRows == null || rowClickListener == null) return;
         ScoreboardLedger.Row row = fastest ? displayRows.fastest : displayRows.longest;
         if (row != null) rowClickListener.onRowClick(row.pane);
     }
@@ -277,7 +274,7 @@ final class ScoreboardView extends ViewGroup {
         waitingLayout = waitingLine
                 ? textLayout(phoneQueueLabel, serif, textSizePx, Math.max(1, (int) width), true) : null;
         float top = getPaddingTop();
-        float rowGap = DesignTokens.active == null ? 0 : Space.S * density;
+        float rowGap = DesignTokens.active == null || compact ? 0 : Space.S * density;
         for (int i = 0; i < rows; i++) {
             if (i > 0) top += rowGap;
             ScoreboardLedger.Row row = displayRows.rows.get(i);
@@ -348,10 +345,10 @@ final class ScoreboardView extends ViewGroup {
             footer = Math.round(rowTops[i] + rowHeights[i]);
         }
         int x = getPaddingLeft();
-        layoutSummaryTarget(fastestTarget, x, footer);
+        layoutSummaryTarget(fastestTarget, x, footer, gap);
         layoutSummaryTarget(longestTarget,
                 fastestLayout == null || stackSummary ? x : x + summaryWidth + (int) gap,
-                footer + (stackSummary ? summaryBoxHeight : 0));
+                footer + (stackSummary ? summaryBoxHeight : 0), gap);
     }
 
     private int retryEnd(int row, float gap) {
@@ -416,48 +413,70 @@ final class ScoreboardView extends ViewGroup {
     private void measureSummary(float width, float gap) {
         ScoreboardLedger.Row fastest = displayRows == null ? null : displayRows.fastest;
         ScoreboardLedger.Row longest = displayRows == null ? null : displayRows.longest;
+        boolean compactSummary = compact && DesignTokens.active != null;
         boolean both = fastest != null && longest != null;
         float columnWidth = (width - gap) / 2;
-        stackSummary = !compact && both && NewspaperLayoutDecision.stackReaderSummaries(
+        stackSummary = !compactSummary && both && NewspaperLayoutDecision.stackReaderSummaries(
                 typography.readerEnabled(), columnWidth - 2 * gap, textSizePx);
         summaryWidth = (int) (both && !stackSummary ? columnWidth : width);
         int textWidth = Math.max(1, (int) (summaryWidth - 2 * gap));
-        fastestLayout = fastest == null ? null : summaryLayout(
-                compact ? R.string.ledger_fastest_inline : R.string.ledger_fastest_block,
-                compact ? R.string.reader_ledger_fastest_inline
-                        : R.string.reader_ledger_fastest_block,
-                fastest.model, fastest.elapsedText(), textWidth, compact);
+        fastestLayout = fastest == null ? null : compactSummary
+                ? compactSummaryLayout(R.string.ledger_fastest_inline,
+                        R.string.reader_ledger_fastest_inline, R.string.ledger_fastest_block,
+                        R.string.reader_ledger_fastest_block, fastest.model,
+                        fastest.elapsedText(), textWidth)
+                : summaryLayout(R.string.ledger_fastest_block,
+                        R.string.reader_ledger_fastest_block, fastest.model,
+                        fastest.elapsedText(), textWidth);
         String words = longest == null ? "" : getResources().getQuantityString(
                 R.plurals.answer_comparison_words, longest.words, longest.words);
-        longestLayout = longest == null ? null : summaryLayout(
-                compact ? R.string.ledger_longest_inline : R.string.ledger_longest_block,
-                compact ? R.string.reader_ledger_longest_inline
-                        : R.string.reader_ledger_longest_block,
-                longest.model, words, textWidth, compact);
+        longestLayout = longest == null ? null : compactSummary
+                ? compactSummaryLayout(R.string.ledger_longest_inline,
+                        R.string.reader_ledger_longest_inline, R.string.ledger_longest_block,
+                        R.string.reader_ledger_longest_block, longest.model, words, textWidth)
+                : summaryLayout(R.string.ledger_longest_block,
+                        R.string.reader_ledger_longest_block, longest.model, words, textWidth);
         int fastestHeight = fastestLayout == null ? 0 : fastestLayout.getHeight();
         int longestHeight = longestLayout == null ? 0 : longestLayout.getHeight();
         int textHeight = Math.max(fastestHeight, longestHeight);
-        summaryBoxHeight = textHeight == 0 ? 0 : compact
+        summaryBoxHeight = textHeight == 0 ? 0 : compactSummary
                 ? Math.max((int) Math.ceil(48f * getResources().getDisplayMetrics().density),
                         (int) Math.ceil(textHeight + 2 * gap))
                 : (int) Math.ceil(textHeight + 3 * gap);
         summaryHeight = stackSummary ? 2 * summaryBoxHeight : summaryBoxHeight;
-        measureSummaryTarget(fastestTarget, fastestLayout);
-        measureSummaryTarget(longestTarget, longestLayout);
+        CharSequence fastestDescription = fastestLayout == null ? null : compactSummary
+                ? summaryText(R.string.ledger_fastest_inline,
+                        R.string.reader_ledger_fastest_inline, fastest.model,
+                        fastest.elapsedText()) : fastestLayout.getText();
+        CharSequence longestDescription = longestLayout == null ? null : compactSummary
+                ? summaryText(R.string.ledger_longest_inline,
+                        R.string.reader_ledger_longest_inline, longest.model, words)
+                : longestLayout.getText();
+        measureSummaryTarget(fastestTarget, fastestLayout, fastestDescription,
+                gap, compactSummary, true);
+        measureSummaryTarget(longestTarget, longestLayout, longestDescription,
+                gap, compactSummary, false);
     }
 
-    private void measureSummaryTarget(View target, StaticLayout text) {
+    private void measureSummaryTarget(View target, StaticLayout text, CharSequence description,
+                                      float gap, boolean compactSummary, boolean fastest) {
         target.setVisibility(text == null ? GONE : VISIBLE);
-        target.setContentDescription(text == null ? null : text.getText());
+        target.setContentDescription(description);
+        boolean actionable = text != null && DesignTokens.active != null;
+        target.setOnClickListener(actionable ? view -> clickSummary(fastest) : null);
+        target.setClickable(actionable);
+        target.setFocusable(actionable);
         if (text != null) {
             target.measure(MeasureSpec.makeMeasureSpec(summaryWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(summaryBoxHeight, MeasureSpec.EXACTLY));
+                    MeasureSpec.makeMeasureSpec(summaryBoxHeight
+                            - (compactSummary ? 0 : (int) gap), MeasureSpec.EXACTLY));
         }
     }
 
-    private void layoutSummaryTarget(View target, int x, int y) {
+    private void layoutSummaryTarget(View target, int x, int y, float gap) {
         if (target.getVisibility() != VISIBLE) return;
-        target.layout(x, y, x + summaryWidth, y + summaryBoxHeight);
+        int inset = compact && DesignTokens.active != null ? 0 : (int) gap;
+        target.layout(x, y + inset, x + summaryWidth, y + summaryBoxHeight);
     }
 
     private void drawSummary(Canvas canvas, StaticLayout text, float x, float top, float gap) {
@@ -480,16 +499,64 @@ final class ScoreboardView extends ViewGroup {
         drawTextLayout(canvas, text, x + gap, top + 2 * gap, ink);
     }
 
-    private StaticLayout summaryLayout(int standard, int reader, String model, String metric,
-                                       int width, boolean singleLine) {
+    private StaticLayout compactSummaryLayout(int standardInline, int readerInline,
+                                              int standardBlock, int readerBlock,
+                                              String model, String metric, int width) {
         boolean enabled = typography.readerEnabled();
-        String summary = getContext().getString(enabled ? reader : standard, model, metric);
         TextPaint paint = textPaint(typography.face(TypeConfig.body().face), textSizePx, true);
-        CharSequence text = typography.metricText(summary, metric);
-        StaticLayout.Builder builder = StaticLayout.Builder.obtain(text, 0, text.length(), paint, width);
-        if (singleLine) {
-            builder.setMaxLines(1).setEllipsize(TextUtils.TruncateAt.END).setEllipsizedWidth(width);
+        String summary = getContext().getString(enabled ? readerInline : standardInline,
+                model, metric);
+        String fitted = fitSummaryModel(summary, model, metric, width, paint);
+        boolean singleLine = fitted != null;
+        if (!singleLine) {
+            summary = getContext().getString(enabled ? readerBlock : standardBlock, model, metric);
+            fitted = fitSummaryModel(summary, model, metric, width, paint);
         }
+        if (fitted == null) fitted = summary;
+        return summaryLayout(typography.metricText(fitted, metric), paint, width, singleLine);
+    }
+
+    private String fitSummaryModel(String summary, String model, String metric,
+                                   int width, TextPaint paint) {
+        int modelStart = summary.indexOf(model);
+        if (modelStart < 0) return null;
+        String prefix = summary.substring(0, modelStart);
+        String suffix = summary.substring(modelStart + model.length());
+        int lineStart = prefix.lastIndexOf('\n') + 1;
+        float available = width - Layout.getDesiredWidth(prefix.substring(lineStart), paint)
+                - Layout.getDesiredWidth(typography.metricText(suffix, metric), paint);
+        String fittedModel = ellipsizeModel(model, available, paint);
+        return fittedModel == null ? null : prefix + fittedModel + suffix;
+    }
+
+    private static String ellipsizeModel(String model, float available, TextPaint paint) {
+        if (Layout.getDesiredWidth(model, paint) <= available) return model;
+        String ellipsis = "\u2026";
+        if (Layout.getDesiredWidth(ellipsis, paint) > available) return null;
+        int end = model.length();
+        while (end > 0
+                && Layout.getDesiredWidth(model.substring(0, end) + ellipsis, paint) > available) {
+            end--;
+        }
+        return model.substring(0, end) + ellipsis;
+    }
+
+    private StaticLayout summaryLayout(int standard, int reader, String model, String metric,
+                                       int width) {
+        TextPaint paint = textPaint(typography.face(TypeConfig.body().face), textSizePx, true);
+        return summaryLayout(summaryText(standard, reader, model, metric), paint, width, false);
+    }
+
+    private CharSequence summaryText(int standard, int reader, String model, String metric) {
+        String summary = getContext().getString(typography.readerEnabled() ? reader : standard,
+                model, metric);
+        return typography.metricText(summary, metric);
+    }
+
+    private StaticLayout summaryLayout(CharSequence text, TextPaint paint, int width,
+                                       boolean singleLine) {
+        StaticLayout.Builder builder = StaticLayout.Builder.obtain(text, 0, text.length(), paint, width);
+        if (singleLine) builder.setMaxLines(1);
         if (typography.readerEnabled()) {
             builder.setAlignment(Layout.Alignment.ALIGN_NORMAL)
                     .setTextDirection(android.text.TextDirectionHeuristics.LTR)

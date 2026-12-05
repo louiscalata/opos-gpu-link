@@ -11151,7 +11151,7 @@ public final class MainActivity extends Activity {
         applyErrorView();
         styleErrorButton(retry, retry != null && retry.getVisibility() == View.VISIBLE);
         if (send != null) styleComposerAction(send, true);
-        if (stop != null) styleComposerAction(stop, false);
+        if (stop != null && DesignTokens.active != null) styleComposerAction(stop, false);
         if (prompt != null) {
             prompt.setBackground(panelDrawable(palette.stroke()));
             prompt.setHintTextColor(themeColor(R.color.you_asked_label));

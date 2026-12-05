@@ -13,7 +13,7 @@ public class View implements ViewParent {
     public static final int GONE = 8;
     private int visibility = VISIBLE;
     private OnClickListener clickListener;
-    private boolean clickable, selected;
+    private boolean clickable, focusable, selected;
     private final Context context;
     private Resources resources;
     private CharSequence contentDescription;
@@ -137,8 +137,10 @@ public class View implements ViewParent {
     }
     public void setVisibility(int visibility) { this.visibility = visibility; }
     public int getVisibility() { return visibility; }
-    public void setFocusable(boolean focusable) {}
+    public void setFocusable(boolean focusable) { this.focusable = focusable; }
+    public boolean isFocusable() { return focusable; }
     public void setClickable(boolean clickable) { this.clickable = clickable; }
+    public boolean isClickable() { return clickable; }
     public void setPadding(int left, int top, int right, int bottom) {}
     public void invalidate() {}
     public void invalidate(int left, int top, int right, int bottom) {}
