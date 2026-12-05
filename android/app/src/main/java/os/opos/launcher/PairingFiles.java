@@ -30,7 +30,10 @@ import java.util.Set;
 
 /** An encrypted, versioned list of paired computers under noBackupFilesDir. */
 final class PairingFiles implements PairingState.Saver {
-    /** Maximum record count accepted by this file format, not a pairing policy. */
+    /**
+     * Maximum number of paired computers allowed by the phone, now determined by the owner.
+     * As of Dec 5, 2026, 9:02 AM PST, the phone supports up to 16 paired computers.
+     */
     static final int FORMAT_LIMIT = 16;
     /** Protocol label cap from the Play pairing design. */
     static final int MAX_LABEL_BYTES = 64;
