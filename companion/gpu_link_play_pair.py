@@ -28,7 +28,7 @@ SECRET_BYTES = 32
 REQUEST_ID_BYTES = 16
 MAX_LABEL_BYTES = 64
 CODE_DIGITS = 6
-_REJECTED_CATEGORIES = frozenset({"Cc", "Cf", "Cn", "Zl", "Zp"})
+_REJECTED_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
 
 
 class PairError(ValueError):
@@ -54,7 +54,9 @@ def cert_fingerprint(der: bytes) -> bytes:
 def check_label(label: bytes) -> str:
     """Return the computer label as text, or raise PairError("label").
 
-    Rejects Cc, Cf, Cn, Zl and Zp so Python and Android API 29 agree on the same set.
+    Rejects Cc, Cf, Zl and Zp, and any character unassigned in Unicode 3.2. Android
+    API 29 and later know every Unicode 3.2 character, so every phone accepts a label
+    this check accepts, whatever Unicode version the companion's Python ships.
     """
     if not 1 <= len(label) <= MAX_LABEL_BYTES:
         raise PairError("label")
@@ -64,8 +66,9 @@ def check_label(label: bytes) -> str:
         raise PairError("label") from None
     if unicodedata.normalize("NFC", text) != text:
         raise PairError("label")
-    if any(unicodedata.category(char) in _REJECTED_CATEGORIES for char in text):
-        raise PairError("label")
+    for char in text:
+        if unicodedata.ucd_3_2_0.category(char) == "Cn" or unicodedata.category(char) in _REJECTED_CATEGORIES:
+            raise PairError("label")
     return text
 
 

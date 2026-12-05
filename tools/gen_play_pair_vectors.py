@@ -21,7 +21,7 @@ NP = bytes(range(64, 96))
 REQUEST_ID = bytes(range(96, 112))
 LABELS = (
     b"Studio computer",
-    "Caf\u00e9 \u6771\u4eac \U0001f5a5".encode(),
+    "Caf\u00e9 \u6771\u4eac".encode(),
     b"x" * pair.MAX_LABEL_BYTES,
 )
 BAD_LABELS = (

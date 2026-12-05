@@ -91,6 +91,11 @@ class PlayPairTests(unittest.TestCase):
             with self.subTest(label=bad), self.assertRaises(pair.PairError):
                 pair.check_label(bad)
 
+    def test_labels_use_only_characters_every_android_version_knows(self):
+        for newer in ("\U0001f5a5", "\U0001f972", "\u20bf"):
+            with self.subTest(char=hex(ord(newer))), self.assertRaises(pair.PairError):
+                pair.check_label(f"Desk {newer}".encode())
+
 
 if __name__ == "__main__":
     unittest.main()
