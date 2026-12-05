@@ -421,7 +421,7 @@
     <string name="welcome_open_phone">Open the phone to finish pairing</string>
     <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
     <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Models.</string>
-    <string name="computer_link_wifi_overlap">Computer connections over Wi-Fi are off because this phone's Wi-Fi network overlaps a tethering network. Turn off hotspot, Bluetooth, or Ethernet tethering, or use USB tethering.</string>
+    <string name="computer_link_wifi_overlap">Computer connections over Wi-Fi are off because this phone\'s Wi-Fi network overlaps a tethering network. Turn off hotspot, Bluetooth, or Ethernet tethering, or use USB tethering.</string>
 </resources>
 
 

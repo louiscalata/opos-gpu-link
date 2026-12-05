@@ -13,7 +13,6 @@ final class InterfacePollState {
 
     private List<Binding> previous = Collections.emptyList();
     private boolean started;
-    private List<PeerAdmission.Interface> previousSnapshot = Collections.emptyList();
 
     Decision poll(List<PeerAdmission.Interface> interfaces) {
         List<Binding> next = new ArrayList<>();
@@ -22,7 +21,9 @@ final class InterfacePollState {
             for (PeerAdmission.Interface iface : interfaces) {
                 if (iface == null || !iface.up() || iface.name() == null || iface.prefixes() == null
                         || iface.kind() != PeerAdmission.Kind.WIFI && iface.kind() != PeerAdmission.Kind.USB) continue;
-                if (iface.kind() == PeerAdmission.Kind.WIFI && PeerAdmission.overlaps(iface, interfaces)) {
+                if (iface.kind() == PeerAdmission.Kind.WIFI && iface.prefixes().stream().anyMatch(
+                        prefix -> prefix != null && PeerAdmission.eligible(prefix.address(), iface.kind()))
+                        && PeerAdmission.overlaps(iface, interfaces)) {
                     wifiOverlap = true;
                 }
                 for (PeerAdmission.Prefix prefix : iface.prefixes()) {
@@ -34,19 +35,16 @@ final class InterfacePollState {
             }
         }
         next = Collections.unmodifiableList(new ArrayList<>(next));
-        boolean changed = !Objects.equals(previous, next)
-                || !Objects.equals(previousSnapshot, interfaces);
-        boolean withdraw = started && (changed || next.isEmpty());
+        boolean changed = !Objects.equals(previous, next);
+        boolean withdraw = started && changed;
         boolean register = !next.isEmpty() && (!started || changed);
         previous = next;
-        previousSnapshot = interfaces == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(interfaces));
         started = !next.isEmpty();
         return new Decision(next, withdraw, register, wifiOverlap);
     }
 
     void stop() {
         previous = Collections.emptyList();
-        previousSnapshot = Collections.emptyList();
         started = false;
     }
 }

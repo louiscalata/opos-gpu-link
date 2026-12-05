@@ -2,47 +2,72 @@ package os.opos.launcher;
 
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.os.Handler;
+import java.util.function.Supplier;
 
-/** Android-only bridge; the service supplies its instance name and TXT values. */
+/** Android-only bridge. All callbacks return to the state owner's Handler thread. */
 final class AndroidNsdPort implements NsdRegistrationState.Port {
     private final NsdManager manager;
-    private final NsdServiceInfo info;
-    private NsdManager.RegistrationListener listener;
-    private NsdRegistrationState.Callback unregisterCallback;
+    private final Supplier<NsdServiceInfo> infoFactory;
+    private final Handler owner;
+    private Registration listener;
 
-    AndroidNsdPort(NsdManager manager, NsdServiceInfo info) {
+    AndroidNsdPort(NsdManager manager, Supplier<NsdServiceInfo> infoFactory, Handler owner) {
         this.manager = manager;
-        this.info = info;
+        this.infoFactory = infoFactory;
+        this.owner = owner;
     }
 
     public void register(NsdRegistrationState.Callback callback) {
-        NsdManager.RegistrationListener next = new NsdManager.RegistrationListener() {
-            public void onServiceRegistered(NsdServiceInfo service) { callback.success(); }
-            public void onRegistrationFailed(NsdServiceInfo service, int error) { callback.failure(); }
-            public void onServiceUnregistered(NsdServiceInfo service) {
-                if (unregisterCallback != null) unregisterCallback.success();
-            }
-            public void onUnregistrationFailed(NsdServiceInfo service, int error) {
-                if (unregisterCallback != null) unregisterCallback.failure();
-            }
-        };
+        Registration next = new Registration(callback);
         listener = next;
         try {
-            manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, next);
+            manager.registerService(infoFactory.get(), NsdManager.PROTOCOL_DNS_SD, next);
         } catch (RuntimeException failure) {
-            callback.failure();
+            if (listener == next) listener = null;
+            owner.post(callback::failure);
         }
     }
 
     public void unregister(NsdRegistrationState.Callback callback) {
-        NsdManager.RegistrationListener current = listener;
-        listener = null;
-        unregisterCallback = callback;
-        if (current == null) { callback.success(); return; }
+        Registration current = listener;
+        if (current == null) { owner.post(callback::success); return; }
+        current.withdrawal = callback;
         try {
             manager.unregisterService(current);
         } catch (RuntimeException failure) {
-            callback.failure();
+            current.withdrawal = null;
+            owner.post(callback::failure);
+        }
+    }
+
+    private final class Registration implements NsdManager.RegistrationListener {
+        final NsdRegistrationState.Callback registration;
+        NsdRegistrationState.Callback withdrawal;
+        Registration(NsdRegistrationState.Callback registration) { this.registration = registration; }
+        public void onServiceRegistered(NsdServiceInfo service) { owner.post(registration::success); }
+        public void onRegistrationFailed(NsdServiceInfo service, int error) {
+            owner.post(() -> {
+                if (listener == this && withdrawal == null) listener = null;
+                registration.failure();
+            });
+        }
+        public void onServiceUnregistered(NsdServiceInfo service) {
+            NsdRegistrationState.Callback callback = withdrawal;
+            owner.post(() -> {
+                if (callback == null || withdrawal != callback) return;
+                withdrawal = null;
+                if (listener == this) listener = null;
+                callback.success();
+            });
+        }
+        public void onUnregistrationFailed(NsdServiceInfo service, int error) {
+            NsdRegistrationState.Callback callback = withdrawal;
+            owner.post(() -> {
+                if (callback == null || withdrawal != callback) return;
+                withdrawal = null;
+                callback.failure();
+            });
         }
     }
 }

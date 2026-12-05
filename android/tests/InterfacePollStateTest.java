@@ -12,6 +12,8 @@ public final class InterfacePollStateTest {
         InterfacePollState state = new InterfacePollState();
         var first = state.poll(List.of(w));
         check(first.register() && !first.withdraw() && first.bindings().size() == 1);
+        var same = state.poll(List.of(w));
+        check(!same.withdraw() && !same.register());
         var overlap = state.poll(List.of(w, b));
         check(overlap.wifiOverlap() && overlap.withdraw() && overlap.bindings().isEmpty());
         var clear = state.poll(List.of(w));
@@ -19,6 +21,14 @@ public final class InterfacePollStateTest {
         var changed = state.poll(List.of(new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true,
                 List.of(new PeerAdmission.Prefix(InetAddress.getByName("192.168.2.2"), 24, 0)))));
         check(changed.withdraw() && changed.register());
+        var usb = new PeerAdmission.Interface("rndis0", PeerAdmission.Kind.USB, true, List.of(wifi));
+        var usbOverlap = state.poll(List.of(usb, b));
+        check(usbOverlap.bindings().isEmpty());
+        var publicWifi = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true,
+                List.of(new PeerAdmission.Prefix(InetAddress.getByName("8.8.8.8"), 24, 0)));
+        check(state.poll(List.of(publicWifi)).bindings().isEmpty());
+        check(!state.poll(List.of(publicWifi, b)).wifiOverlap());
+        check(state.poll(List.of(w, w)).bindings().isEmpty());
         state.stop();
         check(state.poll(List.of(w)).register());
         System.out.println("InterfacePollStateTest: OK");

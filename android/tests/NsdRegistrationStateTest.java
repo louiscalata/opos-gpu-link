@@ -6,25 +6,47 @@ import java.util.List;
 public final class NsdRegistrationStateTest {
     private static final class Fake implements NsdRegistrationState.Port {
         final List<NsdRegistrationState.Callback> registrations = new ArrayList<>();
-        int unregisters;
+        final List<NsdRegistrationState.Callback> withdrawals = new ArrayList<>();
         public void register(NsdRegistrationState.Callback callback) { registrations.add(callback); }
-        public void unregister(NsdRegistrationState.Callback callback) { unregisters++; callback.success(); }
+        public void unregister(NsdRegistrationState.Callback callback) { withdrawals.add(callback); }
     }
     public static void main(String[] args) {
         Fake fake = new Fake();
         NsdRegistrationState state = new NsdRegistrationState(fake);
         var start = new InterfacePollState.Decision(List.of(), false, true, false);
+        var replace = new InterfacePollState.Decision(List.of(), true, true, false);
         state.apply(start);
         fake.registrations.get(0).failure();
         check(state.failed() && !state.active());
         state.retry();
         fake.registrations.get(1).success();
         check(state.active());
-        state.apply(new InterfacePollState.Decision(List.of(), true, true, false));
-        check(fake.unregisters == 1 && fake.registrations.size() == 3);
-        state.stop();
+        state.apply(replace);
+        check(fake.withdrawals.size() == 1 && fake.registrations.size() == 2);
+        fake.registrations.get(1).failure();
+        check(!state.failed() && !state.active());
+        fake.withdrawals.get(0).failure();
+        check(state.failed() && fake.registrations.size() == 2);
+        state.retry();
+        check(fake.withdrawals.size() == 2);
+        fake.withdrawals.get(0).success();
+        check(fake.registrations.size() == 2);
+        fake.withdrawals.get(1).success();
+        check(fake.registrations.size() == 3);
         fake.registrations.get(2).success();
-        check(!state.active() && fake.unregisters == 2);
+        check(state.active());
+        state.apply(replace);
+        state.stop();
+        fake.withdrawals.get(2).success();
+        check(!state.active() && fake.registrations.size() == 3);
+        state.apply(start);
+        fake.registrations.get(3).success();
+        state.stop();
+        fake.withdrawals.get(3).failure();
+        check(state.failed());
+        state.retry();
+        fake.withdrawals.get(4).success();
+        check(!state.active() && !state.failed());
         System.out.println("NsdRegistrationStateTest: OK");
     }
     private static void check(boolean value) { if (!value) throw new AssertionError(); }

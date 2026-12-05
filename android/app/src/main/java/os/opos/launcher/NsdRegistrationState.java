@@ -1,6 +1,6 @@
 package os.opos.launcher;
 
-/** Serial NSD registration with callback identity so stale results cannot restart it. */
+/** Single-thread only: the port delivers callbacks on the thread that calls apply, retry and stop. */
 final class NsdRegistrationState {
     interface Port {
         void register(Callback callback);
@@ -16,6 +16,8 @@ final class NsdRegistrationState {
     private boolean wanted;
     private boolean active;
     private boolean pending;
+    private boolean unregistering;
+    private boolean cleanupNeeded;
     private boolean failed;
 
     NsdRegistrationState(Port port) { this.port = port; }
@@ -29,44 +31,66 @@ final class NsdRegistrationState {
     }
 
     void retry() {
-        if (failed && wanted) attempt();
+        if (!failed) return;
+        failed = false;
+        if (cleanupNeeded) unregister();
+        else if (wanted) attempt();
     }
 
     boolean failed() { return failed; }
     boolean active() { return active; }
 
     void stop() {
-        withdraw();
         wanted = false;
+        withdraw();
     }
 
     private void withdraw() {
+        if (unregistering) return;
         generation++;
-        wanted = false;
-        failed = false;
-        if (active || pending) port.unregister(new Callback() {
-            public void success() { }
-            public void failure() { }
-        });
         active = false;
         pending = false;
+        if (cleanupNeeded) unregister();
+        else failed = false;
+    }
+
+    private void unregister() {
+        if (!cleanupNeeded || unregistering) return;
+        unregistering = true;
+        int current = ++generation;
+        port.unregister(new Callback() {
+            public void success() {
+                if (current != generation) return;
+                unregistering = false;
+                cleanupNeeded = false;
+                failed = false;
+                attempt();
+            }
+            public void failure() {
+                if (current != generation) return;
+                unregistering = false;
+                failed = true;
+            }
+        });
     }
 
     private void attempt() {
-        if (!wanted || active || pending) return;
-        failed = false;
+        if (!wanted || active || pending || cleanupNeeded || unregistering || failed) return;
         pending = true;
+        cleanupNeeded = true;
         int current = ++generation;
         port.register(new Callback() {
             public void success() {
-                if (current != generation || !wanted) return;
+                if (current != generation) return;
                 pending = false;
                 active = true;
+                cleanupNeeded = true;
             }
             public void failure() {
-                if (current != generation || !wanted) return;
+                if (current != generation) return;
                 pending = false;
                 failed = true;
+                cleanupNeeded = false;
             }
         });
     }
