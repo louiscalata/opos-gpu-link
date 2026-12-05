@@ -117,9 +117,13 @@ final class PlayLinkServiceCoreTest {
         for (String changed : new String[] {
                 "{\"offset\":1,\"text\":\"ok\",\"done\":true,\"finish\":\"stop\"}",
                 "{\"offset\":0,\"text\":\"no\",\"done\":true,\"finish\":\"stop\"}",
-                "{\"offset\":0,\"text\":\"ok\",\"done\":false,\"finish\":\"stop\"}",
+                "{\"offset\":0,\"text\":\"ok\",\"done\":false,\"finish\":null}",
                 "{\"offset\":0,\"text\":\"ok\",\"done\":true,\"finish\":\"length\"}"
-        }) check(core.replay(LinkProto.pc_id(KEY), "lease64", changed.getBytes(StandardCharsets.UTF_8)) == null);
+        }) {
+            byte[] body = changed.getBytes(StandardCharsets.UTF_8);
+            check(LinkProto.parse_text(body) != null);
+            check(core.replay(LinkProto.pc_id(KEY), "lease64", body) == null);
+        }
         byte[] equivalent = "{\"done\":true,\"finish\":\"stop\",\"text\":\"ok\",\"offset\":0}"
                 .getBytes(StandardCharsets.UTF_8);
         check(Arrays.equals(core.replay(LinkProto.pc_id(KEY), "lease64", equivalent), LinkProto.text_reply(64)));
