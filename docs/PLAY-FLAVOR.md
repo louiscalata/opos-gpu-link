@@ -148,10 +148,14 @@ When no TLS key pair exists, generate EC P-256 in `AndroidKeyStore` with `PURPOS
 thread; do not require StrongBox, per-use authentication, or unlocked-device-only access. Android creates its
 self-signed certificate. Set its validity explicitly with `setCertificateNotBefore` at 1970-01-01 and
 `setCertificateNotAfter` at 2099-12-31 UTC, so a wrong phone clock or a default end date never invalidates it in
-practice. The companion pins the leaf certificate's SHA-256 fingerprint and ignores its validity dates, so the
+practice. If key generation refuses that end date, retry once with 2049-12-31 UTC, the last date X.509
+`UTCTime` encodes, and record which date each phone in the matrix accepted. The companion pins the leaf certificate's SHA-256 fingerprint and ignores its validity dates, so the
 certificate never expires for pairing purposes. The phone never replaces its key on its own. If the Keystore
 key is missing at start (data clear, reinstall, or Keystore loss), the phone creates a new key, drops every
-pairing record, and shows **This phone's link key was replaced. Pair your computers again.** Re-pairing then
+pairing record, and shows **This phone has a new link key. Computers paired before must forget this phone
+and pair again.** Data clear and reinstall also remove the records that would tell a first install apart, so
+the notice is worded to be true on a first install too. It stays on the pairing screen until the next
+successful pairing. Re-pairing then
 needs a fresh code comparison, never silent pin rotation. Validate SAN/EKU compatibility, TLS 1.3 server use,
 and the validity dates on physical phones. `SSLContext` uses `KeyManagerFactory`
 over `AndroidKeyStore`, so the private key is never exported. Both ends require TLS 1.3; disable server 0-RTT.
@@ -342,16 +346,33 @@ Obtain an external security review of the revised enrolment protocol before rele
 
 The listener has a bounded accept queue, capped concurrent TLS handshakes and pre-HTTP buffering, a per-peer
 admission limit, one owner-evictable pending enrolment slot with the absolute reveal deadline, and an absolute
-handshake deadline. Right after each `accept()` and before the TLS handshake, the listener checks the peer:
-the remote address must be inside the on-link prefix of the interface that owns the socket's local address
-(from `NetworkInterface.getInterfaceAddresses()` and its prefix length), and a link-local peer must have the
-same scope ID as the local address. Otherwise it closes the connection without reading from it. Binding to
-eligible addresses alone is not enough, because Linux accepts a packet for any local address whichever
-interface it arrives on, so a hotspot, Bluetooth, or Ethernet tethering client could otherwise reach the
-socket bound to the Wi-Fi address. A spoofed in-prefix source from another interface cannot finish the TCP
-handshake, because replies leave through the owning interface. PR 5 host tests cover in-prefix, out-of-prefix,
-wrong-scope, and IPv4-mapped IPv6 peers. It closes `accept()`
-and all active sockets on stop. Only then do request-line, header, body, deadline, and connection caps apply.
+handshake deadline. It closes `accept()` and all active sockets on stop.
+
+Right after each `accept()` and before the TLS handshake, the listener checks the peer, and closes the
+connection without reading from it if any check fails:
+- **Subnet and scope.** The remote address must be inside the prefix of the interface that owns the socket's
+  local address, using the prefix length from `NetworkInterface.getInterfaceAddresses()` whether or not the
+  network announced the prefix as on-link. A link-local peer must have the same scope ID as the local
+  address. Computers on another subnet of the same network, such as a separate wired VLAN, are therefore
+  always refused.
+- **Arrival interface.** Where the platform reports the interface a connection arrived on, it must be the
+  interface that owns the local address. No public Android API on API 29 and later that this design found
+  reports the arrival interface of an accepted TCP socket, so on those versions the overlap rule below carries this check. If a later
+  API exposes one, use it in addition.
+- **Overlapping subnets.** Binding to eligible addresses alone is not enough, because Linux accepts a packet
+  for any local address whichever interface it arrives on, and a subnet check alone fails when subnets
+  overlap (for example Wi-Fi `192.168.0.0/16` and Bluetooth tethering `192.168.44.0/24`). On every interface
+  poll, if the prefix of any other up interface except loopback (USB, Bluetooth, Ethernet, or Wi-Fi hotspot
+  tethering, cellular, or any unknown interface) overlaps the Wi-Fi prefix, the listener refuses all Wi-Fi connections, closes open
+  Wi-Fi connections, and shows **Computer connections over Wi-Fi are off because this phone's Wi-Fi network
+  overlaps a tethering network. Turn off hotspot, Bluetooth, or Ethernet tethering, or use USB tethering.**
+  USB tethering connections are refused the same way if the USB prefix overlaps any other up interface.
+  Accepting resumes on the next poll that finds no overlap.
+
+A spoofed in-prefix source from another interface cannot finish the TCP handshake, because replies leave
+through the owning interface. PR 5 host tests cover in-prefix, out-of-prefix, wrong-scope, IPv4-mapped IPv6,
+and overlapping-prefix cases, including an overlap that appears while a connection is open. After the TLS
+handshake, the request-line, header, body, deadline, and connection caps apply.
 Require exactly one `Host` header: an IPv4 literal or bracketed IPv6 literal with an explicit port, matching
 the socket's local bound address and port; verify link-local scope from the socket. Reject names, `.local`,
 userinfo, malformed/duplicate Host, and all other destinations. Test stalled handshakes and a handshake flood.
@@ -454,10 +475,11 @@ request expired. Allow pairing again.** Show the bound Wi-Fi address/port when d
 report, and accessibility text, in `strings.xml`.
 
 The computer companion shows **Enter the IP address and port shown on your phone** for manual connection,
-**This Wi-Fi network may block device connections. Try USB tethering.** when peer traffic fails, and the
+**This Wi-Fi network may block device connections, or this computer may be on a different subnet from the
+phone. Try USB tethering.** when peer traffic fails, and the
 local confirmation actions **Codes match** and **Codes do not match** for the frozen candidate/request. On a saved pin mismatch it says
-**The phone certificate changed. If the phone shows "This phone's link key was replaced", Forget this pairing
-and pair again. If it does not, do not pair again.** It also says **A changed certificate can mean someone is
+**The phone certificate changed. If GPU Link was reinstalled or its data cleared on the phone, or the phone
+shows "This phone has a new link key", Forget this pairing and pair again. Otherwise, do not pair again.** It also says **A changed certificate can mean someone is
 intercepting the connection.** These
 computer strings belong to the companion, not Android `strings.xml`.
 
@@ -526,11 +548,12 @@ the supported companion systems are macOS, Windows, and Linux. [build.gradle L10
 
 | Device / OS combination | Pass criterion | Status |
 | --- | --- | --- |
-| API 29 and highest supported phones | Generate Keystore key; certificate dates are 1970-01-01 to 2099-12-31 UTC; TLS 1.3 handshake succeeds while locked; fingerprint survives app/service restart; after data clear the replaced-key notice shows and old pairings are gone; TLS 1.2 and 0-RTT are refused. | NOT RUN |
+| API 29 and highest supported phones | Generate Keystore key; certificate dates are 1970-01-01 to 2099-12-31 UTC; TLS 1.3 handshake succeeds while locked; fingerprint survives app/service restart; after data clear the new-key notice shows until the next pairing and old pairings are gone; record which certificate end date the phone accepted; TLS 1.2 and 0-RTT are refused. | NOT RUN |
 | Android 14/15/16 and highest supported phones | `connectedDevice` prerequisite and foreground start succeed from visible activity; notification denial is handled; failed `startForeground` sends no turn and shows the link error. | NOT RUN |
-| API 29, Android 14, highest supported × macOS, Windows, Linux on Wi-Fi | Owner-opened window, comparison, pinned reconnect, signed question/status/text and answer succeed on IPv6-only and dual-stack private Wi-Fi without USB debugging; cellular/VPN/public IPv6 cannot reach listener. | NOT RUN |
+| API 29, Android 14, highest supported × macOS, Windows, Linux on Wi-Fi | Owner-opened window, comparison, pinned reconnect, signed question/status/text and answer succeed on dual-stack private Wi-Fi and on IPv6-only Wi-Fi that assigns ULA addresses (global and Wi-Fi link-local addresses are not eligible, so IPv6-only Wi-Fi without ULA is out of scope) without USB debugging; cellular/VPN/public IPv6 cannot reach listener. | NOT RUN |
 | API 29, Android 14, highest supported × macOS, Windows, Linux on USB tether | With Developer Options disabled, IPv4/IPv6 where offered, the gateway address and an owner-typed address each reach the same pinned service and answer exchange. Record the tether interface name, the USB charging state, and whether NSD discovery worked over tethering; NSD is not a pass condition. | NOT RUN |
 | API 29, Android 14, highest supported phones with Bluetooth, Ethernet, and Wi-Fi hotspot tethering | The listener never binds those interfaces and no answer exchange reaches it through them; the UI shows no tether address for them. | NOT RUN |
+| Android 14 and highest supported phones with a tethering subnet that overlaps the Wi-Fi subnet | Wi-Fi connections are refused and open ones closed while the overlap lasts, the overlap message shows, and accepting resumes once tethering stops. | NOT RUN |
 | Android 14 and highest supported on client-isolated Wi-Fi | Discovery or connection failure is shown; no key or answer leaks, and owner-typed/tether fallback never replaces pin. | NOT RUN |
 | Target-36 local-network opt-in and target-37 candidate on highest supported phone | Denial and revocation stop discovery/listener acceptance; grant restores only eligible operation. | NOT RUN |
 | API 29, Android 14, highest supported phones in multi-window/cover mode | Lock after prompt render or change current request before Allow; both swipe-only and secure locks fail at durable commit; obscured taps fail; `onStart`/`onStop` visibility works; TalkBack speaks all six digits, including leading zeros, at 1.5 font scale and controls meet 48dp. | NOT RUN |
