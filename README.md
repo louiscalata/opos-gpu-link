@@ -13,9 +13,9 @@ Compare answers from a local phone model and an optional computer model over USB
 
 The Android app shows each answer in its own row.
 
-## Final build and measured speeds
+## Final demo build and measured speeds
 
-Build [68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) is the final build. Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.
+Build [68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) is the final demo build. Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.
 
 Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 
@@ -67,7 +67,7 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 ## What you will see
 
-Build 68352ae uses these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Images are proportionally resized; full-size captures are linked.
+Build 68352ae uses these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Full-size captures are linked at the top of this page.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |

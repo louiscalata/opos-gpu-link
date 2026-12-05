@@ -567,7 +567,7 @@
     "value": "Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Images are proportionally resized; full-size captures are linked.",
     "source": "BANDFLIP-result.md:14,36; SWEEP-evidence/band/flip-main-all-done-dark-1.0.png; SWEEP-evidence/band/flip-main-band-waiting-dark-1.0.png",
     "checks": {
-      "README.md": "{value}",
+      "README.md": "Captures\\ show\\ build\\ 68352ae\\ on\\ the\\ Galaxy\\ Z\\ Flip6\\ main\\ screen\\ \\(dark\\ theme\\)\\.\\ The\\ phone\\ owner\\ label\\ is\\ masked\\.\\ Full\\-size\\ captures\\ are\\ linked\\ at\\ the\\ top\\ of\\ this\\ page\\.",
       "site/index.html": "{value}",
       "site/compatibility.html": "{value}"
     }
