@@ -4929,7 +4929,8 @@ public final class MainActivity extends Activity {
             JSONObject work = answerOf(data, pane);
             if (work != null) answerTiming.observe(pane, work.optString("state"),
                     work.optString("id"), cableConnected, observedAt(work));
-            if (work == null || !"paused".equals(work.optString("state"))) continue;
+            if (work == null || !"paused".equals(work.optString("state"))
+                    || interruptedPcAnswer(pane, work)) continue;
             pausedAfterFreshSnapshot = true;
         }
         latestAskedSeconds = 0;
@@ -6420,7 +6421,9 @@ public final class MainActivity extends Activity {
         boolean extraOpen = false;
         boolean pcOpen = false;
         for (String pane : paneNames(snapshot)) {
-            if (PaneKeys.pc(pane) && open(answerOf(snapshot, pane))) pcOpen = true;
+            if (!PaneKeys.pc(pane)) continue;
+            JSONObject work = answerOf(snapshot, pane);
+            if (open(work) && !interruptedPcAnswer(pane, work)) pcOpen = true;
         }
         // "Streaming…" and "Thinking…" describe the cards on screen. A lane the service still
         // lists but the page does not show must not hold the header after every card ended.
@@ -6436,8 +6439,9 @@ public final class MainActivity extends Activity {
         if (!shown.contains("phone")) phoneWork = null;
         if (!shown.contains("gpu")) gpuWork = null;
         Connection connection = pcConnection(gpu);
+        boolean resumableWork = pcOpen || hasVisiblePcWork();
         boolean pcPaused = pausedAfterFreshSnapshot
-                || Boolean.FALSE.equals(cableConnected) && (pcOpen || hasVisiblePcWork());
+                || Boolean.FALSE.equals(cableConnected) && resumableWork;
         boolean pcError = offline || pc != null && "error".equals(pc.optString("state"));
         DeviceLayoutPolicy.SnapshotState linkState = DeviceLayoutPolicy.snapshotState(
                 cableConnected, connection == Connection.CONNECTED, pcPaused, pcError, streaming);
@@ -6450,16 +6454,16 @@ public final class MainActivity extends Activity {
             stopWaitingForId = false;
         }
         String line;
-        if (Boolean.FALSE.equals(cableConnected)) {
-            line = pcOpen || hasVisiblePcWork() ? getString(R.string.paused_plug_cable)
-                    : getString(R.string.info_usb_disconnected);
+        int pauseHeader = PcPausePolicy.header(cableConnected, hasVisibleInterruptedPcAnswer(),
+                resumableWork, !awaitingReplugSnapshot && pending == null
+                        && linkState.status.equals("Paused"));
+        if (pauseHeader != 0) {
+            line = pcWords(pauseHeader);
         } else if (awaitingReplugSnapshot) {
             line = pcWords(R.string.cable_checking);
         } else if (pending != null) {
             line = ComputerWords.apply(getString(R.string.pairing_pending),
                     ComputerWords.noun(computerLabel(pending)));
-        } else if (linkState.status.equals("Paused")) {
-            line = pcWords(R.string.gpu_paused);
         } else if (stopWaitingForId) {
             line = getString(R.string.stop_not_ready);
         } else if (awaitingAnswerId()) {
@@ -6493,7 +6497,7 @@ public final class MainActivity extends Activity {
             line = pcWords(R.string.gpu_unavailable);
         }
         setMainStatus(line);
-        renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisiblePcWork(), linkState);
+        renderLinkBanner(connection == Connection.CONNECTED, resumableWork, linkState);
         if (infoDialog != null && infoDialog.isShowing()) {
             updateInfoPcRows(infoDialog, gpu, connection);
         }
@@ -6733,7 +6737,8 @@ public final class MainActivity extends Activity {
     private void renderCableBanner(boolean computerWorkVisible) {
         if (cableBanner == null) return;
         String noun = ComputerWords.current();
-        boolean banner = !coverMode && LinkBanner.showBanner(cableConnected, computerWorkVisible);
+        boolean banner = !coverMode && PcPausePolicy.showCableBanner(cableConnected,
+                hasVisibleInterruptedPcAnswer(), computerWorkVisible);
         if (banner) {
             cableBanner.setVisibility(View.VISIBLE);
             // Inverted ink, like the paused chip: a planned pull is a pause, not an error.
@@ -6837,12 +6842,27 @@ public final class MainActivity extends Activity {
     private boolean hasVisiblePcWork() {
         for (String pane : paneOrder) {
             if (!PaneKeys.pc(pane)) continue;
+            JSONObject work = answerOf(snapshot, pane);
+            if (interruptedPcAnswer(pane, work)) continue;
             PaneViews article = paneViews.get(pane);
-            if (open(answerOf(snapshot, pane)) || article != null
+            if (open(work) || article != null
                     && latestRequestedPanes.contains(pane)
                     && isPausedDateline(article)) return true;
         }
         return false;
+    }
+
+    private boolean hasVisibleInterruptedPcAnswer() {
+        for (String pane : shownPanes()) {
+            JSONObject work = answerOf(snapshot, pane);
+            if (interruptedPcAnswer(pane, work) && answerShown(pane, work)) return true;
+        }
+        return false;
+    }
+
+    private static boolean interruptedPcAnswer(String pane, JSONObject work) {
+        return work != null && PcPausePolicy.interrupted(pane, work.optString("state"),
+                work.optString("error", work.optString("code")));
     }
 
     private boolean isPausedDateline(PaneViews article) {

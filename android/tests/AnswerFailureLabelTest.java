@@ -34,6 +34,7 @@ public final class AnswerFailureLabelTest {
         String interruption = string(strings, "gpu_interrupted");
         equal("Interrupted. Tap Retry to ask again.", interruption);
         equal(UiPalette.Tone.PAUSED, UiPalette.tone(interruption));
+        checkPauseChrome(strings);
         equal("Use Retry to restart", string(strings, "lane_resume_prompt"));
         equal("Could not read answer · Retry", string(strings, "answer_garbled"));
         // These two stay neutral for every computer: a legacy Mac label such as "M5 Pro PC"
@@ -61,6 +62,41 @@ public final class AnswerFailureLabelTest {
                 string(strings, "answer_id_missing"));
         equal("No answer appeared.", string(strings, "answer_id_missing_no_retry"));
         System.out.println("AnswerFailureLabelTest: OK");
+    }
+
+    private static void checkPauseChrome(Document strings) {
+        boolean interrupted = PcPausePolicy.interrupted("gpu", "paused", "interrupted");
+        boolean resumable = PcPausePolicy.interrupted("gpu", "paused", "");
+        for (boolean cable : new boolean[] {true, false}) {
+            equal("Interrupted. Tap Retry to ask again.",
+                    pauseHeader(strings, cable, interrupted, false, false));
+            equal("", pauseBanner(cable, interrupted, true));
+        }
+        equal("Paused. Resumes when the computer is back.",
+                pauseHeader(strings, true, resumable, true, true));
+        equal("", pauseBanner(true, resumable, true));
+        equal("Paused · plug the cable back in",
+                pauseHeader(strings, false, resumable, true, true));
+        equal("Cable out. Computer answer paused. Plug the cable back in with the companion "
+                + "running. The rest of the answer may differ.", pauseBanner(false, resumable, true));
+    }
+
+    private static String pauseHeader(Document strings, boolean cable, boolean interrupted,
+            boolean resumableWork, boolean showResumablePause) {
+        int id = PcPausePolicy.header(cable, interrupted, resumableWork, showResumablePause);
+        String name = switch (id) {
+            case R.string.gpu_interrupted -> "gpu_interrupted";
+            case R.string.gpu_paused -> "gpu_paused";
+            case R.string.paused_plug_cable -> "paused_plug_cable";
+            case R.string.info_usb_disconnected -> "info_usb_disconnected";
+            default -> throw new AssertionError("Unexpected header resource: " + id);
+        };
+        return ComputerWords.apply(string(strings, name), ComputerWords.COMPUTER);
+    }
+
+    private static String pauseBanner(boolean cable, boolean interrupted, boolean resumableWork) {
+        return PcPausePolicy.showCableBanner(cable, interrupted, resumableWork)
+                ? LinkBanner.description(ComputerWords.COMPUTER) : "";
     }
 
     private static String string(Document document, String name) {

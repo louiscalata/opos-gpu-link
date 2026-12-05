@@ -9,8 +9,26 @@ final class PcPausePolicy {
 
     static int dateline(String pane, String state, String error) {
         if (!PaneKeys.pc(pane)) return R.string.lane_paused;
-        return "paused".equals(state) && "interrupted".equals(error)
+        return interrupted(pane, state, error)
                 ? R.string.gpu_interrupted : R.string.gpu_paused;
+    }
+
+    static boolean interrupted(String pane, String state, String error) {
+        return PaneKeys.pc(pane) && "paused".equals(state) && "interrupted".equals(error);
+    }
+
+    static int header(Boolean cableConnected, boolean interrupted, boolean resumableWork,
+            boolean showResumablePause) {
+        if (interrupted) return R.string.gpu_interrupted;
+        if (Boolean.FALSE.equals(cableConnected)) {
+            return resumableWork ? R.string.paused_plug_cable : R.string.info_usb_disconnected;
+        }
+        return showResumablePause ? R.string.gpu_paused : 0;
+    }
+
+    static boolean showCableBanner(Boolean cableConnected, boolean interrupted,
+            boolean resumableWork) {
+        return !interrupted && LinkBanner.showBanner(cableConnected, resumableWork);
     }
 
     static int recoveryPrompt(String pane, String state, String error, Boolean cableConnected) {
