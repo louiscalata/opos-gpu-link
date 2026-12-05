@@ -23,6 +23,7 @@ final class UiStrings {
     static volatile String accessibilitySecondsFormat = "%.1f seconds";
     static volatile String accessibilityWordFormat = "%d word";
     static volatile String accessibilityWordsFormat = "%d words";
+    static volatile String notMeasured = "Not measured";
 
     private UiStrings() {}
 }

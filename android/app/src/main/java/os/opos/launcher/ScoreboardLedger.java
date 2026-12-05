@@ -45,7 +45,8 @@ final class ScoreboardLedger {
         }
 
         String elapsedText() {
-            return elapsedMs == null ? "—" : NewspaperSummary.seconds(elapsedMs);
+            return elapsedMs == null && DesignTokens.active != null
+                    ? UiStrings.notMeasured : elapsedMs == null ? "—" : NewspaperSummary.seconds(elapsedMs);
         }
     }
 
@@ -153,8 +154,11 @@ final class ScoreboardLedger {
             result.append(", ").append(String.format(Locale.US,
                     UiStrings.accessibilitySecondsFormat,
                     Math.max(0, elapsedMs) / 1000.0));
+        } else if (DesignTokens.active != null) {
+            result.append(", ").append(UiStrings.notMeasured);
         }
-        result.append(", ").append(String.format(Locale.US, words == 1
+        result.append(", ").append(words == 0 && DesignTokens.active != null
+                ? UiStrings.notMeasured : String.format(Locale.US, words == 1
                 ? UiStrings.accessibilityWordFormat : UiStrings.accessibilityWordsFormat, words));
         return result.toString();
     }

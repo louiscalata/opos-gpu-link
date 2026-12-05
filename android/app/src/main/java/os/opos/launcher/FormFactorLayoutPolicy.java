@@ -76,6 +76,26 @@ final class FormFactorLayoutPolicy {
         };
     }
 
+    static boolean flipLedgerCover(DeviceProfile profile) {
+        return flipLedgerCover(profile.kind);
+    }
+
+    static boolean flipLedgerInner(DeviceProfile profile) {
+        return flipLedgerInner(profile.kind);
+    }
+
+    static boolean flipLedgerCover(DeviceProfile.Kind kind) {
+        return DesignTokens.active != null && kind == DeviceProfile.Kind.FLIP6_COVER;
+    }
+
+    static boolean flipLedgerInner(DeviceProfile.Kind kind) {
+        return DesignTokens.active != null && kind == DeviceProfile.Kind.FLIP6_INNER;
+    }
+
+    static int flipCoverRows(Result result) {
+        return Math.min(2, result.rowBudget);
+    }
+
     record FoldWidths(int split, int ledger, int gutter, int ledgerContent) {}
 
     static FoldWidths foldWidths(int specSize, boolean bounded, int padding, int gutter, int ledgerCap) {
