@@ -20,7 +20,8 @@ for file in app/src/main/java/os/opos/launcher/*.java; do
     *) sources+=("$file") ;;
   esac
 done
-"$JDK/bin/javac" --release 17 -encoding UTF-8 -d "$OUT" "${sources[@]}" tests/*.java \
+"$JDK/bin/javac" --release 17 -encoding UTF-8 -d "$OUT" "${sources[@]}" \
+    app/src/sideload/java/os/opos/launcher/BuildFlavor.java tests/*.java \
     tests/stubs/android/R.java tests/stubs/android/{animation,content,content/res,graphics,graphics/drawable,text,text/style,util,view,view/accessibility,widget}/*.java
 count=0
 for file in tests/*Test.java; do

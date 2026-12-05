@@ -56,6 +56,12 @@ adb install android/app/build/outputs/apk/debug/app-debug.apk
 
 The APK requires Android 10 or later. Continue with the [phone service and companion setup](README.md#quick-start).
 
+### Build the Play bundle
+
+Set `JAVA_HOME` and `ANDROID_SDK_ROOT` as above, `BUNDLETOOL` to the bundletool-all.jar path, and `PLAY_VERSION_CODE` and `PLAY_VERSION_NAME` to the release version. Run `android/scripts/build-play-bundle.sh`. It writes `android/app/build/outputs/bundle/playRelease/app-play-release.aab`.
+
+For a signed bundle, set `PLAY_UPLOAD_KEYSTORE` to the upload keystore path. The script reads its store password from the macOS login keychain item with service `os.opos.launcher.play-upload` and account `upload-keystore`, and signs with alias `upload`. If the key password differs, `jarsigner` prompts for it. If the keystore variable is unset, or if you pass `--unsigned`, the script builds an unsigned bundle.
+
 ## Pull requests
 
 Use the [pull request template](.github/pull_request_template.md) and link any relevant issue. Include the checks you ran and their results.

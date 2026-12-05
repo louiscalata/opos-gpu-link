@@ -46,7 +46,7 @@ PY
     --version-code 1 --version-name 1.0 \
     -R "$WORK"/compiled/*.flat
 
-find app/src/main/java -name '*.java' -print0 |
+find app/src/main/java app/src/sideload/java -name '*.java' -print0 |
     xargs -0 "$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 \
     -cp "$ANDROID_JAR" -d "$WORK/classes" \
     "$WORK/generated/os/opos/launcher/R.java"
