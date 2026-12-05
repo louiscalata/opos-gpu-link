@@ -9191,7 +9191,7 @@ public final class MainActivity extends Activity {
         if (focusStopMode == null || focusStopMode != stopMode) {
             focusStopMode = stopMode;
             focusSend.setText(stopMode ? R.string.stop : R.string.send);
-            styleComposerAction(focusSend, !stopMode);
+            if (DesignTokens.active != null) styleComposerAction(focusSend, !stopMode);
         }
         focusSend.setEnabled(stopMode ? stop.isEnabled() : send.isEnabled());
     }
