@@ -64,6 +64,10 @@
     <string name="pairing_closed_title">Pairing requests closed</string>
     <string name="allow_pc">Allow this PC</string>
     <string name="reopen_pc">Allow pairing again</string>
+    <string name="play_pair_a_computer">Pair a computer</string>
+    <string name="play_allow_this_computer">Allow this computer</string>
+    <string name="play_decline_pairing">Decline pairing</string>
+    <string name="play_cancel_pairing_request">Cancel pairing request</string>
     <string name="pairing_reopen_no_change">There are no pairing refusals to clear.</string>
     <string name="question_label">Ask a question</string>
     <string name="question_hint">Ask the models…</string>
