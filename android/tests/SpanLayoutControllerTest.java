@@ -6,7 +6,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 public final class SpanLayoutControllerTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         Context context = new Context();
         FrameLayout root = new FrameLayout(context);
         View screen = new View(context);
@@ -81,6 +81,7 @@ public final class SpanLayoutControllerTest {
 
         controller.sync(taskbar, 340, 1310, 815);
         check(root.getChildCount() == 3 && root.getChildAt(2) == stats && created[0] == 1);
+        checkPairingStaysInLeftPane(context);
         System.out.println("SpanLayoutControllerTest: OK");
     }
 
@@ -102,6 +103,28 @@ public final class SpanLayoutControllerTest {
     private static CoverScreenPolicy.Mode pageMode(DeviceProfile profile) {
         return FormFactorLayoutPolicy.pageMode(profile, FormFactorLayoutPolicy.resolve(profile,
                 profile.widthDp, profile.heightDp, 1f), 0);
+    }
+
+    /** The pairing sheet is bound after the first span sync, so it must fit when added later and on every sync. */
+    private static void checkPairingStaysInLeftPane(Context context) throws Exception {
+        FrameLayout root = new FrameLayout(context);
+        View screen = new View(context);
+        root.addView(screen, new FrameLayout.LayoutParams(-1, -1, -1));
+        SpanLayoutController controller = new SpanLayoutController(root, screen, () -> new View(context));
+        controller.sync(DuoHingeTable.geometry("Microsoft", "Surface Duo", 2784, 1800, 2784, 1732),
+                400, 1114, 693);
+        View pairing = new View(context);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -1, -1);
+        root.addView(pairing, params);
+        controller.fitOverlay(pairing);
+        check(params.width == 1350 && params.gravity == (Gravity.TOP | Gravity.LEFT));
+        controller.sync(SpanGeometry.NONE, 400, 675, 693);
+        controller.fitOverlay(pairing);
+        check(params.width == -1 && params.gravity == -1);
+        String source = java.nio.file.Files.readString(
+                java.nio.file.Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
+        check(source.contains("span.fitOverlay(pairing);"));
+        check(source.contains("if (span != null) span.fitOverlay(pairing);"));
     }
 
     private static void check(boolean condition) {

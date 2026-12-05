@@ -23,11 +23,11 @@ public final class SpanDialogPlacementTest {
 
     private static void checkPane(SpanGeometry geometry, int left, int right) {
         check(geometry.hingeLeft == left && geometry.hingeRight == right);
-        for (int width : new int[]{-1, -2, 580, 2000}) {
+        for (int width : new int[]{0, -1, -2, 580, 2000}) {
             for (int gravity : new int[]{Gravity.CENTER, Gravity.BOTTOM, Gravity.TOP | Gravity.RIGHT}) {
                 SpanDialogPlacement placement = SpanDialogPlacement.fit(geometry, geometry.windowW,
                         width, 40, 0, gravity);
-                int expectedWidth = width < 0 ? left - 80 : Math.min(width, left - 80);
+                int expectedWidth = width <= 0 ? left - 80 : Math.min(width, left - 80);
                 check(placement.width() == expectedWidth);
                 check(placement.x() >= 40 && placement.x() + placement.width() <= left - 40);
                 check(Math.abs(2 * placement.x() + placement.width() - left) <= 1);

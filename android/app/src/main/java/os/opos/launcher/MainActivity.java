@@ -720,6 +720,7 @@ public final class MainActivity extends Activity {
         // Pairing actions carry an app-control proof; ignore taps through another app's overlay.
         reopen.setFilterTouchesWhenObscured(true);
         pairing = findViewById(R.id.pairing);
+        if (span != null) span.fitOverlay(pairing); // the sheet is created after the first span sync
         pairingClosed = findViewById(R.id.pairing_closed);
         status = findViewById(R.id.connection);
         error = findViewById(R.id.error);
@@ -1028,6 +1029,7 @@ public final class MainActivity extends Activity {
         }
         span.fitOverlay(focusLayer);
         span.fitOverlay(notesPageRoot);
+        span.fitOverlay(pairing);
         if (textNotice instanceof FrameLayout) span.fitOverlay(textNotice);
         applyScreenBottomReserve();
         return geometryChanged;
