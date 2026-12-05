@@ -6,7 +6,7 @@ final class ReportEmail {
      * The developer's report address. Empty means not set: reports stay on the phone and
      * cannot be sent. Set this one constant before a Play release.
      */
-    static final String DEVELOPER_EMAIL = "";
+    static final String DEVELOPER_EMAIL = "josephlouiscalata@gmail.com";
 
     private static final int MAX_ADDRESS_CHARS = 254;
 
