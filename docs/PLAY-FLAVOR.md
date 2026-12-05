@@ -61,6 +61,8 @@ streaming; keep Python model-stream reply vectors for sideload. The Python proto
 The Play UI obtains snapshots, sends questions, cancels, retries, and reads answers through the in-process
 interface. It does not start the `8765` HTTP app API or issue a page token. The source app API shows the
 snapshot and action contract to preserve, including request-ID reconciliation and answer-store behavior.
+The Play UI shows a row for each paired computer, with its own status and **Forget this computer** action.
+Sending a turn and its signed status gate use the selected computer's record and key.
 [link_api.py L344-L380](../phone-service/src/opos/link_api.py#L344-L380),
 [link_api.py L618-L665](../phone-service/src/opos/link_api.py#L618-L665),
 [phone-service/README.md L13-L20](../phone-service/README.md#L13-L20).
@@ -91,6 +93,10 @@ app API; signed companion work messages remain. [strings.xml L50-L66](../android
 Keep internal terms such as flavor, lane, and `PC` out of shipped strings; use **computer** for any computer.
 
 ## Network transport and pairing
+
+Owner decision (December 5, 2026): the phone keeps several paired computers. Each has its own pairing
+record and shared key. Pairing another computer does not replace an existing pairing. **Forget this computer**
+removes only the selected computer.
 
 ```mermaid
 flowchart LR
@@ -326,10 +332,12 @@ approving or declining, and with the real phone declining: without a matching lo
 frozen candidate/request, neither case saves trust or grants work.
 
 The companion atomically saves `(last phone instance ID, cert pin, shared key, pairing version)` keyed by the pin,
-never by an `adb` serial. Each side saves locally as one record. A crash before either save clears pending
-state; a restart after both saves uses the pinned signed status gate. A corrupt or one-sided save refuses
-signed work and requires owner recovery. **Forget this computer** revokes the phone's key; companion
-Forget removes its matching pin record. For a selected saved phone, a different certificate after reinstall,
+never by an `adb` serial. The phone keeps a separate record and shared key for each paired computer; saving
+a new record never replaces another. Each side saves that pairing locally as one record. A crash before either
+save clears pending state; a restart after both saves uses the pinned signed status gate for that computer.
+A corrupt or one-sided record refuses signed work for that computer and requires owner recovery.
+**Forget this computer** revokes and removes only the selected phone record and key; companion Forget removes
+its matching pin record. For a selected saved phone, a different certificate after reinstall,
 data clear, or Keystore key loss is a mismatch: the companion refuses the changed pin, asks the owner to Forget and pair again, and
 never silently re-pins. DNS-SD names, instance IDs, and addresses remain hints. The sideload store is keyed by
 `adb` serial and stores only the key. [KeyStore L481-L526](../companion/opos_gpu_link.py#L481-L526),
@@ -417,7 +425,7 @@ silently catches startup failure. [LinkWatcherService.java L54-L60](../android/a
 | Screen off / Doze | Use timeout-bounded partial WakeLock and WifiLock during a leased turn; release on lease expiry, disconnect, or stop. Network may suspend, so pause and resume like a cable pull when connectivity returns; not verified device behavior. |
 | Process death | No automatic background restart: Android 12 and later generally refuse `startForeground` from the background. On the next visible launch, reload persisted turn state, create a fresh signing epoch, and require companion re-hello. Never accept old-epoch replay. |
 | Force stop | No automatic service/listener restart; paused turn waits for owner to reopen the app. |
-| Forget during a turn | Revoke key, stop accepting work or text from that computer, mark the turn interrupted, and require re-pairing before retry. |
+| Forget during a turn | Remove only that computer's record and key, stop accepting its work or text, mark its turn interrupted, and require re-pairing before retry. Other paired computers remain available. |
 | Listener stop | Close sockets and unfinished handshakes, unregister NSD, ignore late callbacks, invalidate pairing window; if a turn caused stop, mark it paused. |
 
 The listener and NSD remain active only while the app is visible, an owner-opened pairing window is active,
@@ -484,9 +492,9 @@ intercepting the connection.** These
 computer strings belong to the companion, not Android `strings.xml`.
 
 Owner decision (December 5, 2026): answer reports go to a developer email through the Android share sheet,
-with no server and no account. The address is one build constant, `ReportEmail.DEVELOPER_EMAIL`, blank until the
-owner supplies it; the Info page then says **Report email: not set. Reports stay on this phone.** and
-**Email all saved reports to the developer** stays disabled. #336 implements this. The **Report** action
+with no server and no account. Set the build constant `ReportEmail.DEVELOPER_EMAIL` to
+`josephlouiscalata@gmail.com`. Use this address as the Play developer contact and privacy page email. #336
+implements this. The **Report** action
 saves a report on the phone and hides that answer. Each emailed report contains exactly the saved answer text (up to
 4,000 characters), the model name shown on the answer, the owner-selected reason, an optional note of up to 500
 characters, and the report date and time. It includes no question, other answers, keys, device identifiers,
@@ -494,8 +502,7 @@ network addresses, or logs. Before the email app opens, a confirmation names the
 says the developer also receives the sender's email address and possibly their name. The email draft is the
 full preview. The UI never says a report was delivered.
 
-Two items stay open. A blank address means reports cannot reach the developer, so the Play build cannot be
-submitted until the owner sets it. Play asks for reporting "without needing to exit the app", and an email
+Play asks for reporting "without needing to exit the app", and an email
 handoff leaves the app. Whether a share-sheet handoff meets that requirement needs owner and policy review
 before submission; if it does not, an in-app HTTPS endpoint (described under Android network policy) replaces it.
 Update Data safety for the chosen path (#343). Review AI-generated-content safeguards beyond the report action.
@@ -529,10 +536,10 @@ alongside implementation but do not satisfy this gate until integrated:
 | 1 | This design and its documentation link. | Check citations, scope, two diagrams, and Markdown structure. |
 | 2 | Flavor split and App Bundle script. | Build both artifacts in CI with throwaway signing keys; inspect manifests, classes, release flags, R8 mapping, bundle, signatures, and Gradle/script parity. Keep the upload key outside CI. |
 | 3 | Play enrolment protocol revision, Python reference vector generator, vectors, then Java signed-protocol port. | Freeze DER fingerprint, 32-byte nonces, NFC label, length framing, commitment, code hash, leading-zero code, an `H[0] >= 0x80` code, all six confirmation tags, wrong-length and bad-label rejections, and `PROTO = 2` vectors before PR 4; reject cross-flavor enrolment and model-route requests. |
-| 4 | In-app link service and answer store. | Host tests for pairing, leases, `g1`–`g3` work/status, refused model/range, signed replies, answer store, and direct UI actions. |
+| 4 | In-app link service and answer store. | Host tests for several paired computers with separate records and keys, new pairing without replacement, per-computer Forget, Keystore loss dropping all records, leases, `g1`–`g3` work/status, refused model/range, signed replies, answer store, and direct UI actions. |
 | 5 | Keystore TLS listener and NSD. | Host address/Host/admission/race tests, TLS 1.2/0-RTT rejection, plus the early physical TLS gate below. |
 | 6 | Companion network orchestration. | DNS-SD filtering/multiple responders on all three OSes, pinned single-connection confirmation, rogue `phone-approved` without real-phone approval, atomic-save tests, and ADB-absent end-to-end run. |
-| 7 | Play UI scope and direct pairing actions. | Host tests for hidden phone/Rewrite controls, two-sided owner confirmation, unlocked approval, pending-slot cancellation, Forget, request-ID reconciliation, and six spoken code digits. |
+| 7 | Play UI scope and direct pairing actions. | Host tests for hidden phone/Rewrite controls, several saved computer rows, two-sided owner confirmation, unlocked approval, pending-slot cancellation, selected-computer Forget, request-ID reconciliation, and six spoken code digits. |
 | 8+ | Separate scoped compliance and review-access PRs. | Verify each submitted feature, privacy/Data safety, reporting, FGS policy, and Internal Testing gate. |
 
 Host tests establish code behavior and packaged configuration, not native behavior or Play acceptance. The
@@ -548,7 +555,7 @@ the supported companion systems are macOS, Windows, and Linux. [build.gradle L10
 
 | Device / OS combination | Pass criterion | Status |
 | --- | --- | --- |
-| API 29 and highest supported phones | Generate Keystore key; certificate dates are 1970-01-01 to 2099-12-31 UTC; TLS 1.3 handshake succeeds while locked; fingerprint survives app/service restart; after data clear the new-key notice shows until the next pairing and old pairings are gone; record which certificate end date the phone accepted; TLS 1.2 and 0-RTT are refused. | NOT RUN |
+| API 29 and highest supported phones | Generate Keystore key; certificate dates are 1970-01-01 to 2099-12-31 UTC; TLS 1.3 handshake succeeds while locked; fingerprint survives app/service restart; after data clear the new-key notice shows until the next pairing and all old pairing records are gone; record which certificate end date the phone accepted; TLS 1.2 and 0-RTT are refused. | NOT RUN |
 | Android 14/15/16 and highest supported phones | `connectedDevice` prerequisite and foreground start succeed from visible activity; notification denial is handled; failed `startForeground` sends no turn and shows the link error. | NOT RUN |
 | API 29, Android 14, highest supported × macOS, Windows, Linux on Wi-Fi | Owner-opened window, comparison, pinned reconnect, signed question/status/text and answer succeed on dual-stack private Wi-Fi and on IPv6-only Wi-Fi that assigns ULA addresses (global and Wi-Fi link-local addresses are not eligible, so IPv6-only Wi-Fi without ULA is out of scope) without USB debugging; cellular/VPN/public IPv6 cannot reach listener. | NOT RUN |
 | API 29, Android 14, highest supported × macOS, Windows, Linux on USB tether | With Developer Options disabled, IPv4/IPv6 where offered, the gateway address and an owner-typed address each reach the same pinned service and answer exchange. Record the tether interface name, the USB charging state, and whether NSD discovery worked over tethering; NSD is not a pass condition. | NOT RUN |
@@ -564,7 +571,8 @@ the supported companion systems are macOS, Windows, and Linux. [build.gradle L10
 | API 29 and highest supported phones under stalled/flooded TLS | Accept queue, per-peer slots, handshake count/buffer/deadline stay bounded; stop closes accept and active sockets. | NOT RUN |
 | Android 14/15/16 and highest supported phones, screen off/Doze | Multi-minute turn and background service race release bounded WakeLock/WifiLock; suspended turn resumes without duplicate work. | NOT RUN |
 | Android 14 and highest supported phones, process death/force stop | Fresh epoch and pinned-TLS-only unsigned `401` renewal require re-hello and signed confirmation; replay fails across restart and nonce rollover; force stop waits for owner reopen. | NOT RUN |
-| Android 14 phone, Wi-Fi roam/IP change, USB switch, Forget or stop during turn | Interface change withdraws/re-registers NSD and listener; Forget interrupts turn; stop closes sockets and ignores late callbacks. | NOT RUN |
+| Android 14 phone, Wi-Fi roam/IP change, USB switch, Forget or stop during turn | Interface change withdraws/re-registers NSD and listener; Forget removes only the selected computer and interrupts its turn while other paired computers remain; stop closes sockets and ignores late callbacks. | NOT RUN |
+| Android 14 phone with several paired computers | Each computer has its own saved row, record, key, and signed status gate; pairing another preserves existing pairings; Forget removes only the selected computer and the others still answer; Keystore loss removes all records. | NOT RUN |
 | Android 14 phone and macOS/Windows/Linux store failures | Encrypted key/answer/pin storage, backup and D2D exclusions hold; crash/corrupt save yields no partial trust; changed pin requires Forget and re-pair. | NOT RUN |
 | Play-signed install/update on API 29 and highest supported phones | Inspect package, Play re-signing and lineage; check existing debug-signed sideload install incompatibility, migration choice, and Play update behavior. | NOT RUN |
 | API 29 and highest supported phones × macOS/Windows/Linux | End-to-end answer succeeds with `adb` absent from `PATH` and USB debugging unauthorized. | NOT RUN |
