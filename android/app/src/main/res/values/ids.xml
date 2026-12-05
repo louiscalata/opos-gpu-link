@@ -41,6 +41,7 @@
     <item name="pairing_header" type="id" />
     <item name="pairing_code" type="id" />
     <item name="pairing_disclosure" type="id" />
+    <item name="pairing_notice" type="id" />
     <item name="allow_pc" type="id" />
     <item name="deny_pc" type="id" />
 </resources>

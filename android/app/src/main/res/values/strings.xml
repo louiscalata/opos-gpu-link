@@ -58,6 +58,7 @@
     <string name="pairing_confirm_failed">Could not confirm. Try again.</string>
     <string name="pairing_key_missing">Pairing key not set up yet. Keep the phone plugged into the computer with the companion running.</string>
     <string name="pairing_key_missing_paired">Plug the phone into the paired computer with the companion running, then try again.</string>
+    <string name="pairing_disclosure">If allowed, this PC can see what you ask the GPU model and keeps a copy of the model file.</string>
     <string name="pairing_closed">New PC requests are paused. You can allow pairing again.</string>
     <string name="pairing_closed_title">Pairing requests closed</string>
     <string name="reopen_pc">Allow pairing again</string>

@@ -23,7 +23,7 @@ final class R {
         static final int reader_metric = 12002;
         static final int pairing_code = 12003;
         static final int pairing_header = 12013, pairing_disclosure = 12014,
-                allow_pc = 12015, deny_pc = 12016;
+                allow_pc = 12015, deny_pc = 12016, pairing_notice = 12017;
         static final int keeps_color = 12012;
         static final int paused_chip = 0x7f010001;
         static final int info_pc=101, info_pc_id=102, info_pc_status=103, info_pairing=104,

@@ -22,7 +22,7 @@ public final class PairingSheetActionsTest {
         Context context = new Context();
         LinearLayout footer = new LinearLayout(context);
         PairingSheetModel model = PairingSheetModel.create("482913", "Pair with Computer?",
-                "Check that the same code is on the computer", "Allow", "Not now");
+                "Check that the same code is on the computer", "If allowed, this PC can see what you ask the GPU model and keeps a copy of the model file.", "Allow", "Not now");
         StringBuilder decisions = new StringBuilder();
         PairingSheetBuilder.installActions(footer, model, 0xffffffff, 0xff000000,
                 () -> decisions.append("allow"), () -> decisions.append("deny"));
@@ -56,7 +56,7 @@ public final class PairingSheetActionsTest {
     private static void checkReinstalledActions() {
         LinearLayout footer = new LinearLayout(new Context());
         PairingSheetModel model = PairingSheetModel.create("482913", "Pair with Computer?",
-                "Check that the same code is on the computer", "Allow", "Not now");
+                "Check that the same code is on the computer", "If allowed, this PC can see what you ask the GPU model and keeps a copy of the model file.", "Allow", "Not now");
         StringBuilder decisions = new StringBuilder();
         PairingSheetBuilder.installActions(footer, model, 0xffffffff, 0xff000000,
                 () -> decisions.append("old allow"), () -> decisions.append("old deny"));

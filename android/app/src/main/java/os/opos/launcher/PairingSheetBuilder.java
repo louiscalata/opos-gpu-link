@@ -20,16 +20,20 @@ final class PairingSheetBuilder {
     }
 
     static void install(LinearLayout body, LinearLayout sheet, TextView message, TextView countdown) {
-        moveToSheet(sheet, message);
-        if (countdown != null) moveToSheet(sheet, countdown);
+        // The consent notice stays last, below the request text and the countdown.
+        View notice = sheet.findViewById(R.id.pairing_notice);
+        int at = notice == null ? -1 : sheet.indexOfChild(notice);
+        moveToSheet(sheet, message, at);
+        if (countdown != null) moveToSheet(sheet, countdown, at < 0 ? -1 : at + 1);
         body.removeAllViews();
         body.addView(sheet, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
-    private static void moveToSheet(LinearLayout sheet, TextView view) {
+    private static void moveToSheet(LinearLayout sheet, TextView view, int index) {
         if (view.getParent() instanceof ViewGroup parent) parent.removeView(view);
-        sheet.addView(view);
+        if (index < 0) sheet.addView(view);
+        else sheet.addView(view, index);
     }
 
     static LinearLayout build(Context context, PairingSheetModel model, Typography typography,
@@ -77,6 +81,16 @@ final class PairingSheetBuilder {
         codeParams.topMargin = dp(context, 12);
         codeParams.bottomMargin = dp(context, 12);
         page.addView(code, codeParams);
+
+        TextView notice = new TextView(context);
+        notice.setId(R.id.pairing_notice);
+        notice.setText(model.notice);
+        notice.setTextColor(ink);
+        notice.setGravity(Gravity.CENTER);
+        typography.body(notice, typography.bodySp());
+        LinearLayout.LayoutParams noticeParams = new LinearLayout.LayoutParams(-1, -2);
+        noticeParams.topMargin = dp(context, 20);
+        page.addView(notice, noticeParams);
         return page;
     }
 

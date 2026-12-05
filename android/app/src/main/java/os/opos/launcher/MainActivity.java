@@ -5704,6 +5704,7 @@ public final class MainActivity extends Activity {
         PairingSheetModel model = PairingSheetModel.create(code,
                 getString(R.string.pairing_sheet_title, computer),
                 getString(R.string.pairing_sheet_instruction),
+                pcWords(R.string.pairing_disclosure),
                 getString(R.string.pairing_sheet_allow),
                 getString(R.string.pairing_sheet_not_now));
         int paper = themeColor(R.color.newspaper_paper);
@@ -5743,6 +5744,11 @@ public final class MainActivity extends Activity {
         if (disclosure != null) {
             typography.body(disclosure, typography.bodySp());
             setTopMargin(disclosure, dp(PairingPrompt.gapDp(coverMode)));
+        }
+        TextView notice = findViewById(R.id.pairing_notice);
+        if (notice != null) {
+            typography.body(notice, typography.bodySp());
+            setTopMargin(notice, dp(PairingPrompt.gapDp(coverMode)));
         }
         if (allow != null && deny != null) {
             typography.headline(allow, typography.headingSp());
