@@ -283,7 +283,7 @@ left=$((width * split / 100))
 if ((${#order[@]} == 1 && ${#wanted_models[@]} != 2)); then left=$((width * 2 / 3)); fi
 ((h >= 100 && left >= 100 && width - left >= 100)) || fail 'Use a larger screen or adjust --split so that each slot is at least 100 points wide and high.'
 resolve_dir() (
-    [[ ! -L $1 ]] || exit 1
+    [[ ! -L $1 || -d $1 ]] || exit 1
     if [[ -d ${1:-/} ]]; then cd -P -- "${1:-/}" && pwd -P; exit; fi
     [[ ! -e $1 ]] && parent=$(resolve_dir "${1%/*}") || exit 1
     printf '%s/%s\n' "${parent%/}" "${1##*/}"

@@ -817,6 +817,60 @@ print("20261205-091530" if sys.argv[1] == "+%Y%m%d-%H%M%S" else "1796462130")
         self.assertNotIn(FIRST, result.stderr)
         self.assertNotIn(SECOND, result.stderr)
 
+    def test_recording_accepts_a_symlink_to_a_directory(self):
+        target = self.root / "physical recordings"
+        target.mkdir()
+        alias = self.root / "recordings"
+        alias.symlink_to(target, target_is_directory=True)
+
+        result = self.launch("--serial", FIRST, "--record", str(alias))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        call, = self.calls()
+        self.assertEqual(Path(call["args"][-1].removeprefix("--record=")).parent, target)
+
+    def test_recording_creates_a_directory_under_a_symlink(self):
+        target = self.root / "physical recordings"
+        target.mkdir()
+        alias = self.root / "recordings"
+        alias.symlink_to(target, target_is_directory=True)
+        records = target / "new-folder"
+
+        result = self.launch("--serial", FIRST, "--record", str(alias / "new-folder"))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(records.is_dir())
+        call, = self.calls()
+        self.assertEqual(Path(call["args"][-1].removeprefix("--record=")).parent, records)
+
+    def test_recording_rejects_symlinks_to_missing_paths_and_files(self):
+        regular_file = self.root / "regular-file"
+        regular_file.touch()
+        alias = self.root / "recordings"
+        for target in (self.root / "missing", regular_file):
+            with self.subTest(target=target.name):
+                alias.symlink_to(target)
+                result = self.launch("--serial", FIRST, "--record", str(alias))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("Choose an accessible recording directory.", result.stderr)
+                self.assertEqual(self.calls(), [])
+                alias.unlink()
+
+    def test_dry_run_accepts_a_recording_directory_symlink(self):
+        target = self.root / "physical recordings"
+        target.mkdir()
+        alias = self.root / "recordings"
+        alias.symlink_to(target, target_is_directory=True)
+
+        result = self.launch("--serial", FIRST, "--dry-run", "--record", str(alias))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record_arg = shlex.split(result.stdout)[-1]
+        self.assertEqual(Path(record_arg.removeprefix("--record=")).parent, target)
+        self.assertEqual(list(target.iterdir()), [])
+        self.assertEqual(self.calls(), [])
+        self.assertFalse(self.state.exists())
+
     def test_recording_rejects_a_symlink_into_a_serial_named_directory(self):
         target = self.root / FIRST
         target.mkdir()
