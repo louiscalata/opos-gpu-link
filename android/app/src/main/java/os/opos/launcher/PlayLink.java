@@ -320,7 +320,7 @@ final class PlayLink {
                 throw new Refusal("GPU Link is off.");
             } else if (CHECK_ANSWERS.equals(action)) {
                 if (!host.checkAgain()) {
-                    // The panel would look unchanged, so say the check ran; the app shows its own string.
+                    // The panel would look unchanged, so say the result; the app shows its own string.
                     Reply still = error(409, "Saved answers are still blocked.");
                     still.body.put("code", STILL_BLOCKED);
                     return still;

@@ -15,7 +15,7 @@ final class AnswersNoticeTest {
             throw new AssertionError("check button text: " + check);
         }
         String still = TestStrings.string("answer_store_still_blocked");
-        if (!still.equals("Checked again. New questions to computer models are still blocked.")) {
+        if (!still.equals("New questions to computer models are still blocked.")) {
             throw new AssertionError("still-blocked text: " + still);
         }
         System.out.println("AnswersNoticeTest: OK");
