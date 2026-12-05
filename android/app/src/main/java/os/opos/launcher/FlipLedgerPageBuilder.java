@@ -147,7 +147,7 @@ final class FlipLedgerPageBuilder {
     }
 
     private static int verticalMargins(View view) {
-        return view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params
+        return view != null && view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params
                 ? params.topMargin + params.bottomMargin : 0;
     }
 

@@ -196,6 +196,24 @@ public final class FlipLedgerViewsTest {
                     new NewspaperSummary.Lane("An extraordinarily long model name that wraps",
                             "", "Working", null, null, true, 0, false, null, false, "gpu")),
                     true).get(0);
+            FlipLedgerPolicy.CoverBudget initialBudget = FlipLedgerPageBuilder.measuredCoverBudget(
+                    masthead, composer, null, budgetAskLabel, content, panel, body,
+                    scoreboard, scoreboard, List.of(), "Ready to ask", 748,
+                    FlipLedgerPageBuilder.contentWidth(content, 748), 720, 2);
+            LinearLayout initialPage = new LinearLayout(context);
+            initialPage.setPadding(0, 2 * Space.S, 0, 0);
+            initialPage.addView(masthead);
+            initialPage.addView(composer);
+            initialPage.addView(content);
+            initialPage.measure(View.MeasureSpec.makeMeasureSpec(748, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            if (initialBudget.stackDp() > 360 || initialPage.getMeasuredHeight() > 720
+                    || Math.abs(initialPage.getMeasuredHeight() - 2 * initialBudget.stackDp()) > 1
+                    || panel.getVisibility() != View.VISIBLE) {
+                throw new AssertionError("Initial cover budget failed before the dock exists: "
+                        + initialBudget + ", measured " + initialPage.getMeasuredHeight());
+            }
+            initialPage.removeAllViews();
             Button laneRetry = new Button(context);
             laneRetry.setText("Retry");
             laneRetry.setContentDescription("Retry this model");
