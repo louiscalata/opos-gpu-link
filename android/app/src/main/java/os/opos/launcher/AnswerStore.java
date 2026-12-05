@@ -601,9 +601,7 @@ final class AnswerStore {
     synchronized Answer begin(String answerId, String extraModelId) throws IOException {
         Record record = find(answerId);
         String shown = view(record).state;
-        if (!shown.equals("waiting") && !shown.equals("paused")) {
-            throw error("StateError", "begin");
-        }
+        if (!shown.equals("waiting") && !shown.equals("paused")) throw error("StateError", "begin");
         if (extraModelId != null) {
             if (!record.answer.text.isEmpty() && !extraModelId.equals(record.extraModelId)) {
                 return finish(answerId, "failed", "model");

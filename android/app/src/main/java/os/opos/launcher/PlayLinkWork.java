@@ -214,7 +214,10 @@ final class PlayLinkWork {
                 return null;
             });
         } catch (LinkLanes.Stopped stopped) {
-            if (!success) delivery.failed = true;
+            synchronized (this) {
+                if (!success && !delivery.completed && deliveries.get(key) == delivery
+                        && lanes.lease(computerId, pane) == delivery.lease) delivery.failed = true;
+            }
         } catch (IOException | AnswerStore.AnswerException ignored) {
             // gpu_link.py _work_reply keeps failed pauses for the next offer.
         }
