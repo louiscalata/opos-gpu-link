@@ -873,7 +873,7 @@ assert callable(worker.gpu_link_salad.default_judge)
                 app.tick()
                 self.assertFalse(app.online)
                 fake.state = "device"
-                for step in range(6):  # backend stays down: keep retrying, never open the app
+                for _ in range(6):  # backend stays down: keep retrying, never open the app
                     now[0] = app.next_try
                     app.tick()
                     self.assertIn("Phone service unavailable", app.lines[-1])

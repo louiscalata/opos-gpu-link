@@ -535,7 +535,7 @@ class LinkApi:
                 job.call.cancel()
         link = self._link()
         first_error: BaseException | None = None
-        for ident, answer, job in items:
+        for ident, answer, _job in items:
             try:
                 current = answers.get(ident) or answer
                 if current["state"] in ai_answers.FINAL:
