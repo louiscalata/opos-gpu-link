@@ -128,6 +128,8 @@ public final class DeviceBandLineTest {
         checkConfigurationChanges(palette, fold, "MacBook Pro M5");
         checkBoundary(palette, 0);
         checkBoundary(palette, 7);
+        checkStatusWidthBoundary(palette, 300, 0, false);
+        checkStatusWidthBoundary(palette, 125, 7, true);
         System.out.println("DeviceBandLineTest: OK");
     }
 
@@ -209,6 +211,35 @@ public final class DeviceBandLineTest {
             equal(3, rows(band));
             measure(band, 844 + statusPadding);
             equal(1, rows(band));
+        }
+    }
+
+    private static void checkStatusWidthBoundary(UiPalette palette, int minWidth,
+            int horizontalPadding, boolean useBoundsForWidth) throws Exception {
+        String name = "MMMMMMMMMMMMMMMM";
+        DeviceBandLine band = new DeviceBandLine(new BandContext(1, 1), name, name,
+                DeviceLayoutPolicy.LinkState.CONNECTED, palette, 1, false);
+        TextView computer = (TextView) band.getChildAt(0);
+        TextView status = (TextView) band.getChildAt(1);
+        TextView phone = (TextView) band.getChildAt(2);
+        status.setMinWidth(minWidth);
+        status.setPadding(horizontalPadding / 2, 0, horizontalPadding - horizontalPadding / 2, 0);
+        status.setUseBoundsForWidth(useBoundsForWidth);
+        status.measure(0, 0);
+        int baselineWidth = status.getMeasuredWidth();
+        equal(Math.max(minWidth, 153 + horizontalPadding), baselineWidth);
+        // The base fits ordinary names at eight readable ems plus three gaps per side.
+        int inlineWidth = baselineWidth + 2 * (8 * 14 + 3 * Space.XS);
+        for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
+            band.update(name, name, state, palette, 1);
+            computer.setTextSize(14);
+            phone.setTextSize(14);
+            measure(band, inlineWidth - 1);
+            equal(3, rows(band));
+            measure(band, inlineWidth);
+            if (rows(band) != 1) {
+                throw new AssertionError(state + " stacked at " + inlineWidth + " px");
+            }
         }
     }
 

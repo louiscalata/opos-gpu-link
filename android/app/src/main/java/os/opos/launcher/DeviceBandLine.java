@@ -84,19 +84,18 @@ final class DeviceBandLine extends LinearLayout {
         status.measure(0, 0);
         phone.measure(0, 0);
         int statusWidth = status.getMeasuredWidth();
-        Paint statusPaint = status.getPaint();
-        String currentLabel = status.getText().toString();
-        float currentAdvance = statusPaint.measureText(currentLabel);
-        float widestAdvance = currentAdvance;
+        int widestStatus = statusWidth;
+        CharSequence currentLabel = status.getText();
         for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
             if (state == DeviceLayoutPolicy.LinkState.CABLE_OUT) continue;
             String label = statusText(state);
-            if (!label.equals(currentLabel)) {
-                widestAdvance = Math.max(widestAdvance, statusPaint.measureText(label));
+            if (!label.contentEquals(currentLabel)) {
+                status.setText(label);
+                status.measure(0, 0);
+                widestStatus = Math.max(widestStatus, status.getMeasuredWidth());
             }
         }
-        int widestStatus = statusWidth + (int) Math.ceil(widestAdvance)
-                - (int) Math.ceil(currentAdvance);
+        status.setText(currentLabel);
         int desired = widestStatus + 2 * (3 * gap
                 + Math.max(computer.getMeasuredWidth(), phone.getMeasuredWidth()));
         int width = resolveSize(desired, widthSpec);

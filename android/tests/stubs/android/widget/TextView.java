@@ -12,7 +12,8 @@ public class TextView extends View {
     private int textColor, left, top, right, bottom;
     private Drawable background;
     private CharSequence contentDescription;
-    private int minHeight, minWidth;
+    private int minHeight, minimumWidth, minWidth;
+    private boolean useBoundsForWidth;
     private final Map<Integer, Object> tags = new HashMap<>();
 
     public TextView() { super(); }
@@ -34,7 +35,11 @@ public class TextView extends View {
     public android.text.TextUtils.TruncateAt getEllipsize() { return ellipsize; }
     @Override public int getBaseline() { return Math.round(getTextSize()); }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int width = (int) Math.ceil(paint.measureText(text.toString())) + left + right;
+        float advance = paint.measureText(text.toString());
+        // Model a descender with horizontal overhang without changing the advance.
+        float overhang = useBoundsForWidth && text.toString().endsWith("g") ? 3f : 0f;
+        int width = (int) Math.ceil(advance + overhang) + left + right;
+        width = Math.max(width, Math.max(minWidth, minimumWidth));
         setMeasuredDimension(resolveSize(width, widthSpec),
                 resolveSize(Math.round(getTextSize() * 1.25f), heightSpec));
     }
@@ -75,8 +80,10 @@ public class TextView extends View {
     public CharSequence getContentDescription() { return contentDescription; }
     public void setMinHeight(int height) { minHeight = height; }
     public int getMinHeight() { return minHeight; }
-    public void setMinimumWidth(int width) { minWidth = width; }
-    public int getMinimumWidth() { return minWidth; }
+    public void setMinimumWidth(int width) { minimumWidth = width; }
+    public int getMinimumWidth() { return minimumWidth; }
+    public void setMinWidth(int width) { minWidth = width; }
+    public void setUseBoundsForWidth(boolean value) { useBoundsForWidth = value; }
     public void setFocusable(boolean focusable) {}
     public int getCurrentTextColor() { return textColor; }
     public void setTextColor(int color) { textColor = color; }
