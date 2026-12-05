@@ -35,6 +35,10 @@ final class AndroidNsdPort implements NsdRegistrationState.Port {
         current.withdrawal = callback;
         try {
             manager.unregisterService(current);
+        } catch (IllegalArgumentException missing) {
+            current.withdrawal = null;
+            if (listener == current) listener = null;
+            owner.post(callback::success);
         } catch (RuntimeException failure) {
             current.withdrawal = null;
             owner.post(callback::failure);

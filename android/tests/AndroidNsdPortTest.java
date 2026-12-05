@@ -16,11 +16,17 @@ public final class AndroidNsdPortTest {
         final List<RegistrationListener> registrations = new ArrayList<>();
         final List<RegistrationListener> withdrawals = new ArrayList<>();
         final List<NsdServiceInfo> infos = new ArrayList<>();
+        RuntimeException registerError;
+        RuntimeException unregisterError;
         public void registerService(NsdServiceInfo info, int protocol, RegistrationListener listener) {
+            if (registerError != null) throw registerError;
             infos.add(info);
             registrations.add(listener);
         }
-        public void unregisterService(RegistrationListener listener) { withdrawals.add(listener); }
+        public void unregisterService(RegistrationListener listener) {
+            withdrawals.add(listener);
+            if (unregisterError != null) throw unregisterError;
+        }
     }
     private static final class Callback implements NsdRegistrationState.Callback {
         int success;
@@ -63,7 +69,64 @@ public final class AndroidNsdPortTest {
         check(last.success == 0);
         handler.drain();
         check(last.success == 1);
+        failureRetries();
+        thrownFailures();
         System.out.println("AndroidNsdPortTest: OK");
+    }
+    private static void failureRetries() {
+        Manager manager = new Manager();
+        QueueHandler handler = new QueueHandler();
+        AndroidNsdPort port = new AndroidNsdPort(manager, NsdServiceInfo::new, handler);
+        NsdRegistrationState state = new NsdRegistrationState(port);
+        var start = new InterfacePollState.Decision(List.of(), false, true, false);
+        var replace = new InterfacePollState.Decision(List.of(), true, true, false);
+        state.apply(start);
+        manager.registrations.get(0).onServiceRegistered(manager.infos.get(0));
+        handler.drain();
+        state.apply(replace);
+        manager.withdrawals.get(0).onUnregistrationFailed(manager.infos.get(0), 1);
+        check(!state.failed() && manager.registrations.size() == 1);
+        handler.drain();
+        check(state.failed() && manager.registrations.size() == 1);
+        state.retry();
+        check(manager.withdrawals.get(1) == manager.withdrawals.get(0));
+        check(manager.registrations.size() == 1);
+        manager.withdrawals.get(1).onServiceUnregistered(manager.infos.get(0));
+        handler.drain();
+        check(manager.registrations.size() == 2 && !state.failed());
+    }
+    private static void thrownFailures() {
+        Manager manager = new Manager();
+        QueueHandler handler = new QueueHandler();
+        AndroidNsdPort port = new AndroidNsdPort(manager, NsdServiceInfo::new, handler);
+        Callback registration = new Callback();
+        manager.registerError = new IllegalStateException();
+        port.register(registration);
+        check(registration.failure == 0);
+        handler.drain();
+        check(registration.failure == 1);
+        manager.registerError = null;
+        port.register(new Callback());
+        Callback withdrawal = new Callback();
+        manager.unregisterError = new IllegalStateException();
+        port.unregister(withdrawal);
+        check(withdrawal.failure == 0);
+        handler.drain();
+        check(withdrawal.failure == 1);
+        manager.unregisterError = null;
+        port.unregister(new Callback());
+        check(manager.withdrawals.get(0) == manager.withdrawals.get(1));
+        manager.unregisterError = new IllegalArgumentException("listener not registered");
+        manager.registrations.get(0).onRegistrationFailed(manager.infos.get(0), 1);
+        Callback missing = new Callback();
+        port.unregister(missing);
+        check(missing.success == 0);
+        handler.drain();
+        check(missing.success == 1 && missing.failure == 0);
+        manager.unregisterError = null;
+        port.register(new Callback());
+        port.unregister(new Callback());
+        check(manager.withdrawals.get(3) == manager.registrations.get(1));
     }
     private static void check(boolean value) { if (!value) throw new AssertionError(); }
 }

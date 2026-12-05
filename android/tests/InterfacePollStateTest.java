@@ -25,11 +25,17 @@ public final class InterfacePollStateTest {
         var usbOverlap = state.poll(List.of(usb, b));
         check(usbOverlap.bindings().isEmpty() && usbOverlap.withdraw() && !usbOverlap.wifiOverlap());
         check(state.poll(List.of(usb)).register());
-        var down = new PeerAdmission.Interface("bt0", PeerAdmission.Kind.OTHER, false, List.of(other));
-        check(!state.poll(List.of(usb, down)).withdraw());
-        var loopback = new PeerAdmission.Interface("lo", PeerAdmission.Kind.OTHER, true,
-                List.of(new PeerAdmission.Prefix(InetAddress.getByName("127.0.0.1"), 8, 0)));
+        var down = new PeerAdmission.Interface("rndis0", PeerAdmission.Kind.USB, false, List.of(wifi));
+        var usbDown = state.poll(List.of(down));
+        check(usbDown.withdraw() && !usbDown.register() && usbDown.bindings().isEmpty());
+        check(state.poll(List.of(usb)).register());
+        var loopback = new PeerAdmission.Interface("lo", PeerAdmission.Kind.LOOPBACK, true, List.of(other));
         check(!state.poll(List.of(usb, loopback)).withdraw());
+        check(state.poll(List.of(usb, b)).withdraw());
+        check(state.poll(List.of(w)).register());
+        var wifiDown = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, false, List.of(wifi));
+        var wifiStopped = state.poll(List.of(wifiDown));
+        check(wifiStopped.withdraw() && !wifiStopped.register() && wifiStopped.bindings().isEmpty());
         var publicWifi = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true,
                 List.of(new PeerAdmission.Prefix(InetAddress.getByName("8.8.8.8"), 24, 0)));
         check(state.poll(List.of(publicWifi)).bindings().isEmpty());
