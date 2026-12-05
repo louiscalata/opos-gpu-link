@@ -13,6 +13,7 @@ public final class PairingSheetActionsTest {
         checkActions(374, 360, true);
         checkActions(374, 240, true);
         checkActions(393, 851, false);
+        checkReinstalledActions();
         System.out.println("PairingSheetActionsTest: OK");
     }
 
@@ -38,16 +39,37 @@ public final class PairingSheetActionsTest {
         LinearLayout.LayoutParams notNowParams = (LinearLayout.LayoutParams) notNow.getLayoutParams();
         check(allowParams.width == 0 && allowParams.weight == 1f, size);
         check(notNowParams.width == 0 && notNowParams.weight == 1f, size);
-        check(allowParams.height == LinearLayout.LayoutParams.WRAP_CONTENT, size);
-        check(notNowParams.height == LinearLayout.LayoutParams.WRAP_CONTENT, size);
+        check(allowParams.height == LinearLayout.LayoutParams.MATCH_PARENT, size);
+        check(notNowParams.height == LinearLayout.LayoutParams.MATCH_PARENT, size);
         int buttonWidth = (widthDp - footer.getPaddingLeft() - footer.getPaddingRight()
                 - allowParams.getMarginStart() - notNowParams.getMarginStart()) / 2;
-        check(buttonWidth >= 48 && allow.getMinHeight() >= 48 && notNow.getMinHeight() >= 48, size);
-        int minFooterHeight = Math.max(allow.getMinHeight(), notNow.getMinHeight())
-                + footer.getPaddingTop() + footer.getPaddingBottom();
+        int minHeight = Math.max(PairingPrompt.allowMinHeightDp(cover),
+                PairingPrompt.denyMinHeightDp(cover));
+        check(buttonWidth >= 48 && minHeight >= 48, size);
+        check(allow.getMinHeight() == minHeight && notNow.getMinHeight() == minHeight, size);
+        int minFooterHeight = minHeight + footer.getPaddingTop() + footer.getPaddingBottom();
         check(minFooterHeight < heightDp, size);
         check(allow.performClick() && notNow.performClick(), size);
         check("allowdeny".contentEquals(decisions), size);
+    }
+
+    private static void checkReinstalledActions() {
+        LinearLayout footer = new LinearLayout(new Context());
+        PairingSheetModel model = PairingSheetModel.create("482913", "Pair with Computer?",
+                "Check that the same code is on the computer", "Allow", "Not now");
+        StringBuilder decisions = new StringBuilder();
+        PairingSheetBuilder.installActions(footer, model, 0xffffffff, 0xff000000,
+                () -> decisions.append("old allow"), () -> decisions.append("old deny"));
+        PairingSheetBuilder.installActions(footer, model, 0xffffffff, 0xff000000,
+                () -> decisions.append("allow"), () -> decisions.append("deny"));
+
+        String scope = "reinstalled footer";
+        check(footer.getChildCount() == 2, scope);
+        View allow = footer.findViewById(R.id.allow_pc);
+        View notNow = footer.findViewById(R.id.deny_pc);
+        check(allow instanceof Button && notNow instanceof Button, scope);
+        check(allow.performClick() && notNow.performClick(), scope);
+        check("allowdeny".contentEquals(decisions), scope);
     }
 
     private static void checkAction(Button button, String label, String size) {

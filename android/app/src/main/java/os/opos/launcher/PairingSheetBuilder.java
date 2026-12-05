@@ -97,9 +97,9 @@ final class PairingSheetBuilder {
         allow.setBackgroundColor(ink);
         allow.setTextColor(paper);
         actions.addView(notNow, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         LinearLayout.LayoutParams allowParams = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
         allowParams.setMarginStart(dp(context, Space.S));
         actions.addView(allow, allowParams);
     }
@@ -108,8 +108,10 @@ final class PairingSheetBuilder {
         Context context = actions.getContext();
         int pad = dp(context, PairingPrompt.paddingDp(cover));
         actions.setPadding(pad, dp(context, cover ? Space.XS : Space.S), pad, pad);
-        setMinHeight(allow, dp(context, PairingPrompt.allowMinHeightDp(cover)));
-        setMinHeight(notNow, dp(context, PairingPrompt.denyMinHeightDp(cover)));
+        int minHeight = dp(context, Math.max(
+                PairingPrompt.allowMinHeightDp(cover), PairingPrompt.denyMinHeightDp(cover)));
+        setMinHeight(allow, minHeight);
+        setMinHeight(notNow, minHeight);
     }
 
     private static void setMinHeight(Button button, int height) {
