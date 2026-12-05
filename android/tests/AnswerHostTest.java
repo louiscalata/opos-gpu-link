@@ -121,7 +121,10 @@ final class AnswerHostTest {
         int[] next = {0};
         java.util.function.Supplier<String> ids =
                 () -> String.format(java.util.Locale.ROOT, "0000000000e%d", ++next[0]);
-        String damaged = files(dir, key).load(System::currentTimeMillis, ids).ask("gpu", "One", "Model", null).id;
+        AnswerStore first = files(dir, key).load(System::currentTimeMillis, ids);
+        String damaged = first.ask("gpu", "One", "Model", null).id;
+        // A notice blocks new computer questions, so this one is asked before the damage and run later.
+        String gpu = first.ask("gpu", "Two", "Model", null).id;
         Files.write(dir.resolve(AnswerFiles.fileName(damaged)), new byte[] {'X'});
         List<String> events = Collections.synchronizedList(new ArrayList<>());
         AnswerHost[] host = new AnswerHost[1];
@@ -166,7 +169,6 @@ final class AnswerHostTest {
         if (opened.startupNotice() != AnswerStore.Notice.DAMAGED) throw new AssertionError("expected a damaged notice");
         String phone = opened.ask("phone", "Local?", "Model", null).id;
         opened.begin(phone, null);
-        String gpu = opened.ask("gpu", "Two", "Model", null).id;
         opened.begin(gpu, null);
         boolean[] clear = new boolean[1];
         Thread check = new Thread(() -> clear[0] = host[0].checkAgain());
