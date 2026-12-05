@@ -26,6 +26,9 @@ public final class DuoLedgerLayoutTest {
                     == CoverScreenPolicy.Mode.COMPACT);
             check(FormFactorLayoutPolicy.answerColumns(ledgerPanel.kind, true, false, width, false, 2)
                     == (width >= DeviceLayoutPolicy.TWO_COLUMN_MIN_WIDTH_DP ? 2 : 1));
+            check(FormFactorLayoutPolicy.answerColumnHeadings(ledgerPanel.kind,
+                    FormFactorLayoutPolicy.answerColumns(ledgerPanel.kind, true, false,
+                            width, false, 2)) == (width >= DeviceLayoutPolicy.TWO_COLUMN_MIN_WIDTH_DP));
             check(FormFactorLayoutPolicy.answerColumns(ledgerPanel.kind, true, false, width, false, 1) == 1);
             check(FormFactorLayoutPolicy.answerColumns(DeviceProfile.Kind.FOLD8_OUTER,
                     true, false, width, false, 2) == 1);
@@ -51,11 +54,33 @@ public final class DuoLedgerLayoutTest {
             FormFactorLayoutPolicy.Result leftLayout = FormFactorLayoutPolicy.resolve(
                     left, leftWidth, spannedHeight, 1.5f);
             check(left.kind == ledgerPanel.kind);
+            check(FormFactorLayoutPolicy.answerColumns(left.kind, true, false,
+                    leftWidth, false, 2) == FormFactorLayoutPolicy.answerColumns(
+                    ledgerPanel.kind, true, false, width, false, 2));
+            check(FormFactorLayoutPolicy.answerColumnHeadings(left.kind,
+                    FormFactorLayoutPolicy.answerColumns(left.kind, true, false,
+                            leftWidth, false, 2)) == (width >= DeviceLayoutPolicy.TWO_COLUMN_MIN_WIDTH_DP));
+            check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.MASTHEAD,
+                    SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
+            check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.SCOREBOARD,
+                    SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
+            check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.ANSWERS,
+                    SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
+            check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.COMPOSER,
+                    SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
+            check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.PAIRING,
+                    SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
             check(!CoverScreenPolicy.needsRecreate(
                     FormFactorLayoutPolicy.pageMode(ledgerPanel, layout, 0),
                     FormFactorLayoutPolicy.pageMode(left, leftLayout, 0)));
             DesignTokens.active = null;
+            check(!FormFactorLayoutPolicy.answerColumnHeadings(left.kind, 2));
+            check(!FormFactorLayoutPolicy.refreshForResultsResize(640, 635, 847, 847));
+            check(FormFactorLayoutPolicy.refreshForResultsResize(635, 635, 846, 847));
             check(FormFactorLayoutPolicy.answerGapDp(1) == 6);
+            DesignTokens.active = DesignTokens.OPTION_C;
+            check(FormFactorLayoutPolicy.refreshForResultsResize(640, 635, 847, 847));
+            DesignTokens.active = null;
         }
         System.out.println("DuoLedgerLayoutTest: OK");
     }

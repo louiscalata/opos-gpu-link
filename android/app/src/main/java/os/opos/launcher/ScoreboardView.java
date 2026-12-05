@@ -290,12 +290,16 @@ final class ScoreboardView extends ViewGroup {
                     - (int) Math.ceil(LedgerRetryPolicy.textOffset(retryWidths[i], gap)));
             names[i] = textLayout(row.model, serif, textSizePx, rowTextWidth, true);
             CharSequence metadata = row.where;
-            if (row.elapsedMs != null || row.words > 0) {
+            if (row.elapsedMs != null || row.words > 0 || DesignTokens.active != null
+                    && row.state != ScoreboardLedger.State.WORKING
+                    && row.state != ScoreboardLedger.State.WARMING
+                    && row.state != ScoreboardLedger.State.QUEUED) {
                 String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
                         row.words, row.words);
+                String elapsed = row.answerElapsedText(getContext().getString(R.string.span_not_measured));
                 metadata = getContext().getString(R.string.answer_comparison_byline,
-                        row.where, row.elapsedText(), words);
-                metadata = typography.metricText(metadata.toString(), row.elapsedText(), words);
+                        row.where, elapsed, words);
+                metadata = typography.metricText(metadata.toString(), elapsed, words);
             }
             if (stale(row)) metadata = getContext().getString(R.string.stale_snapshot);
             details[i] = textLayout(metadata, typography.readerEnabled() ? serif : mono, textSizePx * .9f, rowTextWidth, true);

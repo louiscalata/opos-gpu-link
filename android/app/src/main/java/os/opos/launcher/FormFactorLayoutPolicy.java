@@ -88,9 +88,21 @@ final class FormFactorLayoutPolicy {
                              int widthDp, boolean cover, int laneCount) {
         if (foldSplit && DesignTokens.active != null) return DesignTokens.active.foldAnswerColumns;
         if (panel == DeviceProfile.Kind.DUO_PANEL && DesignTokens.active != null) {
+            // The Duo page stays in one pane; its content uses two answer columns at 600 dp.
             return DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
         }
         return foldFrontPage ? 1 : DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
+    }
+
+    static boolean answerColumnHeadings(DeviceProfile.Kind panel, int columns) {
+        return columns == 2 && DesignTokens.active != null
+                && (panel == DeviceProfile.Kind.DUO_PANEL
+                    || panel == DeviceProfile.Kind.FOLD8_INNER
+                    || panel == DeviceProfile.Kind.FOLD8_OUTER);
+    }
+
+    static boolean refreshForResultsResize(int width, int oldWidth, int height, int oldHeight) {
+        return height != oldHeight || DesignTokens.active != null && width != oldWidth;
     }
 
     static int answerGapDp(int index) {

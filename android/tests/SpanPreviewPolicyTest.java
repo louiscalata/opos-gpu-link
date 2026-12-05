@@ -8,6 +8,25 @@ public final class SpanPreviewPolicyTest {
         check(!SpanPreviewPolicy.enabled(true, true, "other"));
         check(!SpanPreviewPolicy.enabled(true, true, null));
 
+        DesignTokens.active = DesignTokens.OPTION_C;
+        for (boolean debuggable : new boolean[]{false, true}) {
+            boolean preview = SpanPreviewPolicy.enabled(debuggable, true, "duo");
+            DeviceProfile emulator = DeviceProfile.identify(635, 847, 340f / 160f,
+                    DeviceProfile.Posture.UNKNOWN, "sdk_gphone64_x86_64", preview);
+            check(emulator.kind == (debuggable ? DeviceProfile.Kind.DUO_PANEL
+                    : DeviceProfile.Kind.GENERIC));
+            DeviceProfile real = DeviceProfile.identify(635, 847, 340f / 160f,
+                    DeviceProfile.Posture.UNKNOWN, "Surface Duo");
+            check(real.kind == DeviceProfile.Kind.DUO_PANEL);
+        }
+        check(DeviceProfile.identify(635, 847, 340f / 160f,
+                DeviceProfile.Posture.UNKNOWN, "sdk_gphone64_x86_64",
+                SpanPreviewPolicy.enabled(true, true, "other")).kind == DeviceProfile.Kind.GENERIC);
+        DesignTokens.active = null;
+        check(DeviceProfile.identify(635, 847, 340f / 160f,
+                DeviceProfile.Posture.UNKNOWN, "sdk_gphone64_x86_64", true).kind
+                == DeviceProfile.Kind.GENERIC);
+
         SpanGeometry full = SpanGeometry.of(2784, 1800, 1350, 0, 1434, 1800);
         SpanGeometry taskbar = SpanGeometry.of(2784, 1732, 1350, 0, 1434, 1732);
         equal(full, preview(true, "duo", 2784, 1800, SpanGeometry.NONE));

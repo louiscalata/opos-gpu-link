@@ -67,29 +67,43 @@ public final class SpanStatsViewTest {
         check(((TextView) column.getChildAt(0)).getText().toString().equals("Live stats"));
         LinearLayout heat = card(column, 1, "Heat", palette);
         LinearLayout link = card(column, 2, "USB-C link", palette);
-        LinearLayout lane = card(column, 3, "Lane status", palette);
+        LinearLayout lane = card(column, 3, "Phone", palette);
         check(((TextView) heat.getChildAt(1)).getText().toString().equals("Not measured"));
+        check(heat.getChildAt(1).getPaddingLeft() == 8
+                && heat.getChildAt(1).getPaddingTop() == 8
+                && heat.getChildAt(1).getPaddingRight() == 8
+                && heat.getChildAt(1).getPaddingBottom() == 8);
         check(((TextView) link.getChildAt(1)).getText().toString().equals("USB-C Connected"));
-        check(((TextView) lane.getChildAt(1)).getText().toString().equals("Phone"));
-        check(((TextView) lane.getChildAt(2)).getText().toString().isEmpty());
-        check(((TextView) lane.getChildAt(3)).getText().toString().equals("Not measured"));
-        check(lane.getChildAt(3).getVisibility() == View.VISIBLE);
+        check(((TextView) lane.getChildAt(1)).getText().toString().isEmpty());
+        check(lane.getChildAt(2).getVisibility() == View.GONE);
         check(lane.getChildAt(0).isAccessibilityHeading()
                 && !lane.getChildAt(1).isAccessibilityHeading());
 
         ledger.render(new SpanStatsModel(-1, DeviceLayoutPolicy.LinkState.CONNECTED,
                 List.of(new SpanStatsModel.Lane("", "", 0))));
+        check(((TextView) lane.getChildAt(0)).getText().toString().equals("Lane status"));
         check(((TextView) lane.getChildAt(1)).getText().toString().isEmpty());
-        check(((TextView) lane.getChildAt(2)).getText().toString().isEmpty());
-        check(((TextView) lane.getChildAt(3)).getText().toString().equals("Not measured"));
+        check(lane.getChildAt(2).getVisibility() == View.GONE);
+
+        ledger.render(new SpanStatsModel(-1, DeviceLayoutPolicy.LinkState.CONNECTED,
+                List.of(new SpanStatsModel.Lane("Phone", "Queued", 0))));
+        check(((TextView) lane.getChildAt(0)).getText().toString().equals("Phone"));
+        check(lane.getChildAt(2).getVisibility() == View.GONE);
+        ledger.render(new SpanStatsModel(-1, DeviceLayoutPolicy.LinkState.CONNECTED,
+                List.of(new SpanStatsModel.Lane("Phone", "Working", 4))));
+        check(lane.getChildAt(2).getVisibility() == View.GONE);
+        ledger.render(new SpanStatsModel(-1, DeviceLayoutPolicy.LinkState.CONNECTED,
+                List.of(new SpanStatsModel.Lane("Phone", "Done", 0))));
+        check(((TextView) lane.getChildAt(2)).getText().toString().equals("0 words"));
+        check(lane.getChildAt(2).getVisibility() == View.VISIBLE);
 
         ledger.render(new SpanStatsModel(2, DeviceLayoutPolicy.LinkState.CONNECTED,
                 List.of(new SpanStatsModel.Lane("Phone", "Done", 7))));
         check(((TextView) heat.getChildAt(1)).getText().toString().equals("Phone warm"));
-        check(((TextView) lane.getChildAt(2)).getText().toString().equals("Done"));
-        check(((TextView) lane.getChildAt(2)).getCurrentTextColor()
+        check(((TextView) lane.getChildAt(1)).getText().toString().equals("Done"));
+        check(((TextView) lane.getChildAt(1)).getCurrentTextColor()
                 == Color.parseColor(palette.ok()));
-        check(((TextView) lane.getChildAt(3)).getText().toString().equals("7 words"));
+        check(((TextView) lane.getChildAt(2)).getText().toString().equals("7 words"));
         ledger.render(new SpanStatsModel(3, DeviceLayoutPolicy.LinkState.CONNECTED,
                 List.of(new SpanStatsModel.Lane("Phone", "Done", 7))));
         TextView heatValue = (TextView) heat.getChildAt(1);

@@ -46,7 +46,9 @@ final class SpanLayoutController {
         geometry = next;
 
         FrameLayout.LayoutParams page = (FrameLayout.LayoutParams) screen.getLayoutParams();
-        page.width = spanned() ? geometry.hingeLeft : screenWidth;
+        page.width = spanned() && SpanPaneAssignment.paneFor(
+                SpanPaneAssignment.Section.ANSWERS, SpanPolicy.Mode.SIDE_BY_SIDE)
+                == SpanPaneAssignment.Pane.LEFT ? geometry.hingeLeft : screenWidth;
         page.gravity = spanned() ? Gravity.LEFT : screenGravity;
         screen.setLayoutParams(page);
         if (spanned()) {
@@ -76,9 +78,15 @@ final class SpanLayoutController {
     }
 
     void fitOverlay(View overlay) {
+        fitOverlay(overlay, SpanPaneAssignment.Section.COMPOSER);
+    }
+
+    void fitOverlay(View overlay, SpanPaneAssignment.Section section) {
         if (overlay == null) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) overlay.getLayoutParams();
-        int width = leftWidthPx(FrameLayout.LayoutParams.MATCH_PARENT);
+        int width = spanned() && SpanPaneAssignment.paneFor(section,
+                SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT
+                ? geometry.hingeLeft : FrameLayout.LayoutParams.MATCH_PARENT;
         int gravity = spanned() ? Gravity.TOP | Gravity.LEFT : -1;
         if (params.width == width && params.gravity == gravity) return;
         params.width = width;

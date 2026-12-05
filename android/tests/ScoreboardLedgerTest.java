@@ -72,6 +72,12 @@ public final class ScoreboardLedgerTest {
         equal("Not measured", cover.rows.get(5).answerElapsedText("Not measured"));
         equal("—", cover.rows.get(2).answerElapsedText("Not measured"));
         equal("—", cover.rows.get(3).answerElapsedText("Not measured"));
+        ScoreboardLedger.Row untimed = ScoreboardLedger.rows(List.of(
+                lane("Phone", "Done", null, 7, "phone"))).get(0);
+        equal("Not measured", untimed.answerElapsedText("Not measured"));
+        equal("—", ScoreboardLedger.rows(List.of(
+                lane("Phone", "Loading model", null, 0, "phone"))).get(0)
+                .answerElapsedText("Not measured"));
         wordTie = ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("First", "Done", 20L, 4, "gpu"),
                 lane("Second", "Done", 30L, 4, "phone"),

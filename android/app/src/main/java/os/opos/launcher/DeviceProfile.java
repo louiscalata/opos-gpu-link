@@ -19,6 +19,11 @@ final class DeviceProfile {
 
     static DeviceProfile identify(int widthDp, int heightDp, float density,
                                   Posture posture, String model) {
+        return identify(widthDp, heightDp, density, posture, model, false);
+    }
+
+    static DeviceProfile identify(int widthDp, int heightDp, float density,
+                                  Posture posture, String model, boolean duoPreview) {
         if (widthDp <= 0 || heightDp <= 0 || density <= 0) {
             return new DeviceProfile(Kind.GENERIC, widthDp, heightDp, density);
         }
@@ -30,7 +35,7 @@ final class DeviceProfile {
         boolean foldHint = model != null && model.toLowerCase(java.util.Locale.ROOT)
                 .contains("fold8");
         boolean duoPanel = DesignTokens.active != null
-                && (modelHint.equals("surface duo") || modelHint.equals("surface duo 2"))
+                && (duoPreview || modelHint.equals("surface duo") || modelHint.equals("surface duo 2"))
                 && ((widthDp >= 500 && widthDp <= 700 && heightDp >= 650 && heightDp <= 1000)
                     || (heightDp >= 500 && heightDp <= 700 && widthDp >= 650 && widthDp <= 1000));
 

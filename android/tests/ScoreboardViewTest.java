@@ -25,9 +25,11 @@ public final class ScoreboardViewTest {
         Context context = new Context() {
             @Override public android.content.res.Resources getResources() { return resources; }
             @Override public String getString(int id) {
+                if (id == R.string.span_not_measured) return "Not measured";
                 return id == R.string.stale_snapshot ? "Last received" : super.getString(id);
             }
             @Override public String getString(int id, Object... args) {
+                if (id == R.string.answer_comparison_byline) return String.format("%s · %s · %s", args);
                 if (id == R.string.ledger_fastest_block) return String.format(fastestBlock, args);
                 if (id == R.string.ledger_longest_block) return String.format(mostWordsBlock, args);
                 if (id == R.string.ledger_fastest_inline) return String.format(fastestInline, args);
@@ -159,14 +161,34 @@ public final class ScoreboardViewTest {
         metrics.scaledDensity = metrics.density * 1.5f;
         int duoWidth = View.MeasureSpec.makeMeasureSpec(1350, View.MeasureSpec.EXACTLY);
         ledger.onMeasure(duoWidth, height);
-        ledger.onLayout(true, 0, 0, 1350, ledger.getMeasuredHeight());
+        ledger.layout(0, 0, 1350, ledger.getMeasuredHeight());
         int minimumTargetPx = (int) Math.ceil(48f * metrics.density);
         if (ledger.getChildAt(1).getHeight() < minimumTargetPx
+                || ledger.getChildAt(3).getHeight() < minimumTargetPx
+                || ledger.getChildAt(1).getWidth() < minimumTargetPx
+                || ledger.getChildAt(3).getWidth() < minimumTargetPx
                 || fastest.getHeight() < minimumTargetPx
-                || longest.getHeight() < minimumTargetPx) {
-            throw new AssertionError("Duo compact targets fell below 48 dp");
+                || longest.getHeight() < minimumTargetPx
+                || fastest.getWidth() < minimumTargetPx
+                || longest.getWidth() < minimumTargetPx) {
+            throw new AssertionError("Duo compact targets fell below 48 dp: "
+                    + ledger.getChildAt(1).getWidth() + ", " + ledger.getChildAt(3).getWidth()
+                    + ", " + fastest.getWidth() + ", " + longest.getWidth());
         }
         metrics.density = 1f;
+
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("Phone", "Done", "phone", null, 7))), true));
+        ledger.onMeasure(width, height);
+        if (!detailText(ledger, 0).contains("Not measured")) {
+            throw new AssertionError("Finished scoreboard row omitted the missing reading");
+        }
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("Phone", "Working", "phone", null, 7))), true));
+        ledger.onMeasure(width, height);
+        if (detailText(ledger, 0).contains("Not measured")) {
+            throw new AssertionError("Working scoreboard row showed a missing reading");
+        }
 
         metrics.scaledDensity = 1.5f;
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
@@ -240,5 +262,11 @@ public final class ScoreboardViewTest {
         java.lang.reflect.Field field = ScoreboardView.class.getDeclaredField(fieldName);
         field.setAccessible(true);
         return ((android.text.StaticLayout) field.get(view)).getText().toString();
+    }
+
+    private static String detailText(ScoreboardView view, int row) throws Exception {
+        java.lang.reflect.Field field = ScoreboardView.class.getDeclaredField("details");
+        field.setAccessible(true);
+        return ((android.text.StaticLayout[]) field.get(view))[row].getText().toString();
     }
 }

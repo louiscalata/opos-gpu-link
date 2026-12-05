@@ -101,6 +101,7 @@ final class SpanStatsView extends ScrollView {
         if (DesignTokens.active != null) {
             LinearLayout heatCard = ledgerCard(R.string.span_heat);
             heat = text();
+            heat.setPadding(dp(Space.S), dp(Space.S), dp(Space.S), dp(Space.S));
             heatCard.addView(heat);
             LinearLayout linkCard = ledgerCard(R.string.span_link);
             link = text();
@@ -167,11 +168,9 @@ final class SpanStatsView extends ScrollView {
     private void addRow() {
         if (DesignTokens.active != null) {
             LinearLayout section = ledgerCard(R.string.span_lane_status);
-            TextView name = text();
-            name.setTypeface(typography.interSemibold);
+            TextView name = (TextView) section.getChildAt(0);
             TextView state = text();
             TextView words = text();
-            section.addView(name);
             section.addView(state);
             section.addView(words);
             rows.add(new Row(section, name, state, words));
@@ -200,14 +199,15 @@ final class SpanStatsView extends ScrollView {
 
     private void bindRow(Row row, SpanStatsModel.Lane lane) {
         if (DesignTokens.active != null) {
-            String missing = getContext().getString(R.string.span_not_measured);
-            row.name().setText(lane.name());
+            row.name().setText(lane.name().isEmpty()
+                    ? getContext().getString(R.string.span_lane_status) : lane.name());
             row.state().setText(lane.state());
             row.state().setTextColor(Color.parseColor(palette.colorForTone(
                     UiPalette.tone(lane.state()))));
-            row.words().setVisibility(VISIBLE);
-            row.words().setText(lane.words() > 0 ? getResources().getQuantityString(
-                    R.plurals.answer_comparison_words, lane.words(), lane.words()) : missing);
+            boolean finished = "Done".equals(SpanStatsModel.laneStatus(lane.state()));
+            row.words().setVisibility(finished ? VISIBLE : GONE);
+            if (finished) row.words().setText(getResources().getQuantityString(
+                    R.plurals.answer_comparison_words, lane.words(), lane.words()));
             row.words().setTextColor(Color.parseColor(palette.label()));
             return;
         }

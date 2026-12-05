@@ -730,7 +730,8 @@ public final class MainActivity extends Activity {
         // Pairing actions carry an app-control proof; ignore taps through another app's overlay.
         reopen.setFilterTouchesWhenObscured(true);
         pairing = findViewById(R.id.pairing);
-        if (span != null) span.fitOverlay(pairing); // the sheet is created after the first span sync
+        // The sheet is created after the first span sync.
+        if (span != null) span.fitOverlay(pairing, SpanPaneAssignment.Section.PAIRING);
         pairingClosed = findViewById(R.id.pairing_closed);
         status = findViewById(R.id.connection);
         error = findViewById(R.id.error);
@@ -1040,7 +1041,7 @@ public final class MainActivity extends Activity {
         }
         span.fitOverlay(focusLayer);
         span.fitOverlay(notesPageRoot);
-        span.fitOverlay(pairing);
+        span.fitOverlay(pairing, SpanPaneAssignment.Section.PAIRING);
         if (textNotice instanceof FrameLayout) span.fitOverlay(textNotice);
         applyScreenBottomReserve();
         return geometryChanged;
@@ -1054,7 +1055,8 @@ public final class MainActivity extends Activity {
         int height = span == null ? config.screenHeightDp : span.layoutHeightDp();
         return DeviceProfile.identify(layoutWidthDp(config), height,
                 getResources().getDisplayMetrics().density,
-                span == null ? posture : DeviceProfile.Posture.UNKNOWN, Build.MODEL);
+                span == null ? posture : DeviceProfile.Posture.UNKNOWN, Build.MODEL,
+                spanPreviewEnabled && !DuoHingeTable.supports(Build.MANUFACTURER, Build.MODEL));
     }
 
     private FormFactorLayoutPolicy.Result resolveLayout(DeviceProfile profile, Configuration config,
@@ -2006,7 +2008,10 @@ public final class MainActivity extends Activity {
         mastheadBlock.setVisibility(View.GONE);
         header.removeAllViews();
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(12), dp(Space.XS), dp(12), dp(Space.XS));
+        header.setPadding(dp(DesignTokens.active == null ? 12 : Space.S),
+                dp(DesignTokens.active == null ? Space.XS : Space.S),
+                dp(DesignTokens.active == null ? 12 : Space.S),
+                dp(DesignTokens.active == null ? Space.XS : Space.S));
         header.setMinimumHeight(dp(OneLineMastheadPolicy.heightDp(
                 getResources().getConfiguration().fontScale)));
         info.setVisibility(View.GONE);
@@ -2378,7 +2383,8 @@ public final class MainActivity extends Activity {
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) {
+            if (FormFactorLayoutPolicy.refreshForResultsResize(right - left, oldRight - oldLeft,
+                    bottom - top, oldBottom - oldTop)) {
                 view.post(this::refreshFoldLayout);
             }
         });
@@ -4138,7 +4144,7 @@ public final class MainActivity extends Activity {
                 rightParams.leftMargin = dp(FormFactorLayoutPolicy.answerGapDp(1));
                 columns.addView(rightColumn, rightParams);
                 answers.addView(columns, columnsParams);
-                if (foldFrontPage() && DesignTokens.active != null) {
+                if (FormFactorLayoutPolicy.answerColumnHeadings(panel, columnCount)) {
                     columnHeadingPhone = columnHeading(R.string.device_phone_kicker);
                     columnHeadingComputer = columnHeading(R.string.device_computer_kicker);
                     leftColumn.addView(columnHeadingPhone);
@@ -4154,7 +4160,8 @@ public final class MainActivity extends Activity {
                     LinearLayout target = placed == DeviceLayoutPolicy.Side.PHONE
                             ? leftColumn : rightColumn;
                     boolean first = target.getChildCount() == 0
-                            || target.getChildCount() == 1 && foldFrontPage() && DesignTokens.active != null;
+                            || target.getChildCount() == 1
+                            && FormFactorLayoutPolicy.answerColumnHeadings(panel, columnCount);
                     putWrapCard(target, paneViews.get(pane).card, LaneCardLayout.MIN_LANE_DP,
                             first ? 0 : FormFactorLayoutPolicy.answerGapDp(1));
                 }
