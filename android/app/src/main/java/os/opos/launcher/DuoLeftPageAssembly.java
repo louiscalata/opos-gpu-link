@@ -17,6 +17,10 @@ final class DuoLeftPageAssembly {
         return Math.round(Space.S * view.getResources().getDisplayMetrics().density);
     }
 
+    static int resultsBottomGapDp(boolean active) {
+        return active ? Space.S : LaneCardLayout.CARD_GAP_DP;
+    }
+
     static void padComposer(View composer, boolean active, int defaultHorizontalPx,
                             int topPx, int bottomPx) {
         int horizontal = active ? gridPx(composer) : defaultHorizontalPx;

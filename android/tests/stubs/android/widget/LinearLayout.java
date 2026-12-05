@@ -39,7 +39,7 @@ public class LinearLayout extends ViewGroup {
                     ? Math.max(0, (int) ((availableWidth - horizontalMargins)
                             * params.weight / totalWeight))
                     : params.width >= 0 ? params.width : availableWidth - margin;
-            int widthMode = params.width == -2 && orientation == HORIZONTAL
+            int widthMode = params.width == -2
                     ? View.MeasureSpec.AT_MOST : View.MeasureSpec.EXACTLY;
             int heightMode = params.height >= 0 ? View.MeasureSpec.EXACTLY
                     : View.MeasureSpec.UNSPECIFIED;

@@ -199,6 +199,10 @@ public final class CoverScreenPolicyTest {
         eq(0, CoverScreenPolicy.mastheadDp(true));
         eq(52, CoverScreenPolicy.composerRowDp(false));
         eq(48, CoverScreenPolicy.composerRowDp(true));
+        eq(52, CoverScreenPolicy.composerRowDp(false, false));
+        eq(48, CoverScreenPolicy.composerRowDp(true, false));
+        eq(60, CoverScreenPolicy.composerRowDp(false, true));
+        eq(48, CoverScreenPolicy.composerRowDp(true, true));
         check(CoverScreenPolicy.composerRowDp(false) >= CoverScreenPolicy.MIN_ACTION_ROW_DP);
         check(CoverScreenPolicy.composerRowDp(true) >= CoverScreenPolicy.MIN_ACTION_ROW_DP);
         // The keyboard row matches the compact layout's touch target size.

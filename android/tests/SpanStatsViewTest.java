@@ -40,6 +40,7 @@ public final class SpanStatsViewTest {
             @Override public String getString(int id, Object... args) {
                 if (id == R.string.heat_label) return String.format("Phone %s", args);
                 if (id == R.string.heat_description) return String.format("Phone is %s", args);
+                if (id == R.string.answer_comparison_byline) return String.format("%s · %s · %s", args);
                 return super.getString(id, args);
             }
         };
@@ -85,17 +86,32 @@ public final class SpanStatsViewTest {
         check(((TextView) lane.getChildAt(1)).getText().toString().isEmpty());
         check(lane.getChildAt(2).getVisibility() == View.GONE);
 
-        ledger.render(new SpanStatsModel(-1, DeviceLayoutPolicy.LinkState.CONNECTED,
-                List.of(new SpanStatsModel.Lane("Phone", "Queued", 0))));
+        Typography typography = new Typography(context);
+        ScoreboardView scoreboard = new ScoreboardView(context, typography,
+                typography.metrics, 0, 0, 0, row -> null);
+        for (String state : new String[]{"Failed", "Failed — model stopped",
+                "This model could not start.", "Garbled — Retry", "Stopped", "Done",
+                "Paused", "Queued", "Working"}) {
+            for (int words : new int[]{0, 7}) {
+                ledger.render(new SpanStatsModel(-1, DeviceLayoutPolicy.LinkState.CONNECTED,
+                        List.of(new SpanStatsModel.Lane("Phone", state, words))));
+                scoreboard.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                        new NewspaperSummary.Lane("Phone", "answer", state, null, null,
+                                true, words, false, null, false, "phone"))), true));
+                scoreboard.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                java.lang.reflect.Field details = ScoreboardView.class.getDeclaredField("details");
+                details.setAccessible(true);
+                String detail = ((android.text.StaticLayout[]) details.get(scoreboard))[0]
+                        .getText().toString();
+                boolean scoreboardWords = detail.contains(words + " words");
+                boolean paneWords = lane.getChildAt(2).getVisibility() == View.VISIBLE;
+                check(paneWords == scoreboardWords);
+                if (paneWords) check(((TextView) lane.getChildAt(2)).getText().toString()
+                        .equals(words + " words"));
+            }
+        }
         check(((TextView) lane.getChildAt(0)).getText().toString().equals("Phone"));
-        check(lane.getChildAt(2).getVisibility() == View.GONE);
-        ledger.render(new SpanStatsModel(-1, DeviceLayoutPolicy.LinkState.CONNECTED,
-                List.of(new SpanStatsModel.Lane("Phone", "Working", 4))));
-        check(lane.getChildAt(2).getVisibility() == View.GONE);
-        ledger.render(new SpanStatsModel(-1, DeviceLayoutPolicy.LinkState.CONNECTED,
-                List.of(new SpanStatsModel.Lane("Phone", "Done", 0))));
-        check(((TextView) lane.getChildAt(2)).getText().toString().equals("0 words"));
-        check(lane.getChildAt(2).getVisibility() == View.VISIBLE);
 
         ledger.render(new SpanStatsModel(2, DeviceLayoutPolicy.LinkState.CONNECTED,
                 List.of(new SpanStatsModel.Lane("Phone", "Done", 7))));
@@ -115,8 +131,11 @@ public final class SpanStatsViewTest {
         ledger.render(new SpanStatsModel(3, DeviceLayoutPolicy.LinkState.CONNECTED,
                 List.of(new SpanStatsModel.Lane("Phone", "Done", 7))));
         TextView heatValue = (TextView) heat.getChildAt(1);
-        heatValue.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        heat.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        heat.layout(0, 0, 360, heat.getMeasuredHeight());
+        check(heatValue.getWidth() < heat.getWidth() - heat.getPaddingLeft()
+                - heat.getPaddingRight());
         check(heatValue.getMeasuredWidth() >= Math.ceil(heatValue.getPaint().measureText(
                 heatValue.getText().toString())) + 16);
         check(heatValue.getCurrentTextColor() == Color.parseColor(palette.paper()));

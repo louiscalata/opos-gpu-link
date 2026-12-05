@@ -1325,7 +1325,8 @@ public final class MainActivity extends Activity {
     }
 
     private void applyComposerRowHeight(boolean keyboardVisible) {
-        int rowHeight = dp(coverMode ? CoverScreenPolicy.composerRowDp(keyboardVisible)
+        int rowHeight = dp(coverMode ? CoverScreenPolicy.composerRowDp(keyboardVisible,
+                DesignTokens.active != null)
                 : CoverLayoutPolicy.composerRowHeightDp(
                         compactLayout, keyboardVisible, landscapeLayout));
         boolean largeFontInner = NewspaperLayoutDecision.stackedHeader(
@@ -1485,7 +1486,8 @@ public final class MainActivity extends Activity {
         if (composer != null) DuoLeftPageAssembly.padComposer(composer,
                 DesignTokens.active != null, dp(12), keyboardVisible ? 0 : dp(Space.XS),
                 keyboardVisible ? 0 : dp(coverMode ? Space.XS : Space.S));
-        if (coverMode) reserveCoverActionRow(dp(CoverScreenPolicy.composerRowDp(keyboardVisible)));
+        if (coverMode) reserveCoverActionRow(dp(CoverScreenPolicy.composerRowDp(keyboardVisible,
+                DesignTokens.active != null)));
         lastCollapseFraction = -1f;
         setHeaderCollapse(resultsScroll.getScrollY());
         applyComposerState();
@@ -11614,7 +11616,7 @@ public final class MainActivity extends Activity {
             if (notesH <= 0) notesH = currentNotesSheetHeight();
         }
         int bottom = NotesSheet.contentBottomPad(notesH, 0, collapsedDockReserve(),
-                dp(LaneCardLayout.CARD_GAP_DP));
+                dp(DuoLeftPageAssembly.resultsBottomGapDp(DesignTokens.active != null)));
         if (content != null) {
             DuoLeftPageAssembly.padResults(content, DesignTokens.active != null,
                     dp(12), dp(4), bottom);

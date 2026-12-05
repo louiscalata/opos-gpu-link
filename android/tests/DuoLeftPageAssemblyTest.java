@@ -71,14 +71,17 @@ public final class DuoLeftPageAssemblyTest {
                 Math.round(4 * density));
         DuoLeftPageAssembly.padPrompt(prompt, true, Math.round(12 * density),
                 Math.round(12 * density));
+        int activeBottom = NotesSheet.contentBottomPad(0, 0, 0,
+                Math.round(DuoLeftPageAssembly.resultsBottomGapDp(true) * density));
         DuoLeftPageAssembly.padResults(content, true, Math.round(12 * density),
-                Math.round(4 * density), 0);
+                Math.round(4 * density), activeBottom);
         TextView byline = text(context, "Phone · 7 words");
         DuoLeftPageAssembly.padByline(byline, true, Math.round(4 * density));
         check(composer.getPaddingLeft() == gridPx && composer.getPaddingTop() == gridPx
                 && composer.getPaddingBottom() == gridPx);
         check(prompt.getPaddingLeft() == gridPx && prompt.getPaddingTop() == gridPx);
-        check(content.getPaddingLeft() == gridPx && content.getPaddingTop() == gridPx);
+        check(content.getPaddingLeft() == gridPx && content.getPaddingTop() == gridPx
+                && content.getPaddingBottom() == gridPx);
         check(byline.getPaddingTop() == gridPx && byline.getPaddingBottom() == gridPx);
         DuoLeftPageAssembly.mountScoreboard(page, masthead, composer, content,
                 question, scoreboard, answers, gridPx);
@@ -131,14 +134,17 @@ public final class DuoLeftPageAssemblyTest {
                 Math.round(4 * density), Math.round(4 * density));
         DuoLeftPageAssembly.padPrompt(prompt, false, Math.round(12 * density),
                 Math.round(12 * density));
+        int defaultBottom = NotesSheet.contentBottomPad(0, 0, 0,
+                Math.round(DuoLeftPageAssembly.resultsBottomGapDp(false) * density));
         DuoLeftPageAssembly.padResults(content, false, Math.round(12 * density),
-                Math.round(4 * density), 0);
+                Math.round(4 * density), defaultBottom);
         DuoLeftPageAssembly.padByline(byline, false, Math.round(4 * density));
         check(composer.getPaddingLeft() == Math.round(12 * density)
                 && composer.getPaddingTop() == Math.round(4 * density));
         check(prompt.getPaddingLeft() == Math.round(12 * density)
                 && prompt.getPaddingTop() == Math.round(12 * density));
-        check(content.getPaddingTop() == Math.round(4 * density));
+        check(content.getPaddingTop() == Math.round(4 * density)
+                && content.getPaddingBottom() == Math.round(6 * density));
         check(byline.getPaddingTop() == Math.round(4 * density));
 
         SpanLayoutController span = new SpanLayoutController(root, page, () -> new View(context));
