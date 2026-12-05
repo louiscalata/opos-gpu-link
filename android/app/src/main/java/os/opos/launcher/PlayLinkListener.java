@@ -15,6 +15,8 @@ final class PlayLinkListener {
     // LINE_BYTES, HEADER_BYTES, HEADER_LINES, MAX_CONNECTIONS.
     static final long HANDSHAKE_MS = 5_000;
     static final long REQUEST_MS = 10_000;
+    // phone-service/src/opos/gpu_link_server.py: WRITE_SECONDS.
+    static final long WRITE_MS = 10_000;
     static final long HEADER_MS = 5_000;
     static final int MAX_CONNECTIONS = 12;
     static final int MAX_LINE = 2_000;
@@ -24,7 +26,7 @@ final class PlayLinkListener {
     static final int MAX_BODY = 8_192;
     // Chosen defaults where the design gives no numeric cap; bounded by the reference's 12 connections.
     static final int MAX_HANDSHAKES = 3;
-    // gpu_link_server.py:37 reserves four lane polls plus concurrent status/text requests.
+    // Chosen default: preserve slots for other peers within the reference's 12 total connections.
     static final int MAX_PER_PEER = 5;
     // .design.md, Owner-opened pairing: five seconds from Np issuance.
     static final long REVEAL_MS = 5_000;
@@ -61,7 +63,9 @@ final class PlayLinkListener {
     private boolean stopped;
     private SocketPort pendingSocket;
     private long revealDeadline = Long.MAX_VALUE;
+    private long npDeadline = Long.MAX_VALUE;
     private boolean npSent;
+    private boolean revealed;
 
     PlayLinkListener(Clock clock, AcceptPort acceptPort, TlsPort tls, Requests requests,
                      PeerAdmission.Interface owner, PeerAdmission.Prefix local,
@@ -110,7 +114,7 @@ final class PlayLinkListener {
         try { retained = requests.received(socket, request.method, request.target, request.headers, request.body); }
         finally {
             synchronized (this) {
-                if (!retained || !request.enrol) close(socket);
+                if (!retained || socket != pendingSocket && request.enrol) close(socket);
             }
         }
     }
@@ -122,7 +126,12 @@ final class PlayLinkListener {
             return null;
         }
         if (connection.handedOff && socket != pendingSocket) { close(socket); return null; }
-        if (connection.handedOff) connection.handedOff = false;
+        if (connection.handedOff) {
+            connection.handedOff = false;
+            connection.requestDeadline = clock.now() + REQUEST_MS;
+            connection.headerDeadline = Math.min(connection.requestDeadline, clock.now() + HEADER_MS);
+            connection.headersDone = false;
+        }
         if (bytes.length > MAX_LINE + MAX_HEADERS + MAX_BODY - connection.buffer.length) {
             close(socket);
             return null;
@@ -136,7 +145,7 @@ final class PlayLinkListener {
     synchronized void poll(List<PeerAdmission.Interface> interfaces) {
         for (Connection connection : new ArrayList<>(active.values())) {
             if (PeerAdmission.closeOnPoll(owner, local, interfaces) || expired(connection)
-                    || connection.socket == pendingSocket && clock.now() >= revealDeadline)
+                    || connection.socket == pendingSocket && clock.now() >= (npSent ? revealDeadline : npDeadline))
                 close(connection.socket);
         }
     }
@@ -156,18 +165,22 @@ final class PlayLinkListener {
 
     synchronized void npIssued(SocketPort socket) {
         if (socket == pendingSocket && !npSent) {
-            if (clock.now() >= revealDeadline) { close(socket); return; }
+            if (clock.now() >= npDeadline) { close(socket); return; }
             npSent = true;
-            revealDeadline = Math.min(revealDeadline, clock.now() + REVEAL_MS);
+            revealDeadline = clock.now() + REVEAL_MS;
         }
     }
 
     synchronized boolean revealReceived(SocketPort socket) {
-        if (socket != pendingSocket || !npSent) return false;
+        if (socket != pendingSocket || !npSent || revealed) return false;
         if (clock.now() >= revealDeadline) { close(socket); return false; }
+        revealed = true;
         revealDeadline = Long.MAX_VALUE;
         Connection connection = active.get(socket);
-        if (connection != null) connection.headerDeadline = clock.now() + HEADER_MS;
+        if (connection != null) {
+            connection.requestDeadline = Long.MAX_VALUE;
+            connection.headerDeadline = Long.MAX_VALUE;
+        }
         return true;
     }
 
@@ -185,7 +198,7 @@ final class PlayLinkListener {
         if (connection == null) return 0;
         long deadline = Math.min(connection.requestDeadline,
                 connection.headersDone ? Long.MAX_VALUE : connection.headerDeadline);
-        if (socket == pendingSocket) deadline = Math.min(deadline, revealDeadline);
+        if (socket == pendingSocket) deadline = Math.min(deadline, npSent ? revealDeadline : npDeadline);
         return deadline == Long.MAX_VALUE ? REQUEST_MS : Math.max(0, deadline - clock.now());
     }
 
@@ -267,22 +280,24 @@ final class PlayLinkListener {
         if (buffer.length - pos < size) return null;
         if (parts[0].equals("POST") && parts[1].equals("/v1/enrol")) {
             if (!"application/json".equals(headers.get("content-type"))
-                    || !pending.claim(connection.socket)) {
+                    || connection.socket == pendingSocket || !pending.claim(connection.socket)) {
                 close(connection.socket); return null;
             }
         }
         boolean enrol = parts[0].equals("POST") && parts[1].equals("/v1/enrol");
         if (enrol) {
             pendingSocket = connection.socket;
-            // Fail closed if the handler never issues Np; issuance cannot extend this bound.
-            revealDeadline = clock.now() + REVEAL_MS;
+            // gpu_link_server.py BODY_SECONDS bounds a handler that never issues Np.
+            npDeadline = clock.now() + REQUEST_MS;
+            revealDeadline = Long.MAX_VALUE;
             npSent = false;
+            revealed = false;
         }
         connection.handedOff = true;
-        connection.requestDeadline = Long.MAX_VALUE;
+        connection.requestDeadline = enrol ? Long.MAX_VALUE : clock.now() + WRITE_MS;
         connection.buffer = new byte[0];
-        connection.headersDone = !enrol;
-        connection.headerDeadline = enrol ? clock.now() + HEADER_MS : Long.MAX_VALUE;
+        connection.headersDone = true;
+        connection.headerDeadline = Long.MAX_VALUE;
         byte[] body = Arrays.copyOfRange(buffer, pos, pos + size);
         return new Request(parts[0], parts[1], headers, body, enrol);
     }
@@ -318,7 +333,9 @@ final class PlayLinkListener {
             if (socket == pendingSocket) {
                 pendingSocket = null;
                 revealDeadline = Long.MAX_VALUE;
+                npDeadline = Long.MAX_VALUE;
                 npSent = false;
+                revealed = false;
             }
             pending.release(socket);
             socket.close();

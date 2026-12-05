@@ -153,9 +153,33 @@ public final class PlayLinkListenerTest {
         listener.read(noIssue, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
                 + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
         check(!noIssue.closed);
-        now[0] += PlayLinkListener.REVEAL_MS;
+        now[0] += PlayLinkListener.REQUEST_MS;
         listener.poll(interfaces);
         check(noIssue.closed);
+
+        Socket lateIssue = new Socket("192.168.1.4");
+        listener.accepted(lateIssue, interfaces);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        listener.read(lateIssue, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        now[0] += PlayLinkListener.REQUEST_MS;
+        listener.npIssued(lateIssue);
+        check(lateIssue.closed);
+
+        PlayLinkListener continuing = new PlayLinkListener(() -> now[0], () -> { },
+                (socket, protocols, callback) -> callback.complete(true),
+                (socket, method, target, headers, body) -> true, owner, prefix, pending);
+        Socket sequence = new Socket("192.168.1.4");
+        continuing.accepted(sequence, interfaces);
+        continuing.read(sequence, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        continuing.npIssued(sequence);
+        now[0]++;
+        check(continuing.revealReceived(sequence));
+        check(!continuing.revealReceived(sequence));
+        continuing.read(sequence, "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n".getBytes());
+        check(!sequence.closed);
+        continuing.stop();
 
         Socket open = new Socket("192.168.1.4");
         listener.accepted(open, interfaces);
@@ -176,7 +200,8 @@ public final class PlayLinkListenerTest {
                 "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n".getBytes()));
         reader.start();
         check(entered.await(2, java.util.concurrent.TimeUnit.SECONDS));
-        blocking.stop();
+        now[0] += PlayLinkListener.WRITE_MS;
+        blocking.poll(interfaces);
         check(blocked.closed && blocking.activeCount() == 0);
         resume.countDown();
         reader.join(2_000);

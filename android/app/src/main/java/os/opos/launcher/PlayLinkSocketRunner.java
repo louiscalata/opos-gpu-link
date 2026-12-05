@@ -39,7 +39,10 @@ final class PlayLinkSocketRunner implements AutoCloseable {
             try { listener.poll(interfaces.current()); }
             catch (RuntimeException failure) {
                 try { listener.poll(null); }
-                catch (RuntimeException ignored) { listener.stop(); }
+                catch (RuntimeException ignored) {
+                    try { listener.stop(); }
+                    catch (RuntimeException stopFailure) { closed = true; }
+                }
             }
         }, 2, 2, TimeUnit.SECONDS);
     }
