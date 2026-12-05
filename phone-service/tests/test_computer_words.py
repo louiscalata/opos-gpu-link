@@ -389,6 +389,7 @@ class PageScriptTest(NoNetwork):
 
 try:
     from opos import ai_page
+
     from tests import test_ai_page as _page
 except ImportError:  # the repo copy has no host app
     _page = None

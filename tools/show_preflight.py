@@ -10,7 +10,6 @@ import re
 import subprocess
 from typing import Callable, Optional, Sequence
 
-
 # The only argv shapes this module may send to its runner. Values substituted
 # for {adb} and {serial} remain single argv elements; no shell is involved.
 ALLOWED_ARGV_PATTERNS = (

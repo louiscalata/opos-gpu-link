@@ -9,6 +9,7 @@ from opos import gpu_link_proto as proto
 from opos.ai_answers import AnswerStore
 from opos.gpu_link import LinkService
 from opos.store import Store
+
 from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
 
 LABEL = "gemma-4-26B-it"

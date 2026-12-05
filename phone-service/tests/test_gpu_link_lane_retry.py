@@ -18,6 +18,7 @@ from opos import ai_answers, ai_page, apps, assist
 from opos.ai_answers import AnswerStore
 from opos.gpu_link import LINK_SECONDS, LinkService
 from opos.store import Store
+
 from tests.ai_page_support import ROUTE
 from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
 

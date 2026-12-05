@@ -12,11 +12,12 @@ from tests.phone_host import require_phone_host
 
 require_phone_host()
 
-from opos import ai_answers, ai_page, muse
 import json
 
-from tests.ai_page_support import PC, FakeStream, request, running
+from opos import ai_answers, ai_page, muse
+
 from tests import test_ai_page as _page
+from tests.ai_page_support import PC, FakeStream, request, running
 
 
 def _models(*panes):

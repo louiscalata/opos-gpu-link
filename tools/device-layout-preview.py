@@ -9,16 +9,15 @@ No app, window, server, or device is started.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
-from html import escape
-from pathlib import Path
 import re
 import shutil
 import struct
 import subprocess
 import xml.etree.ElementTree as ET
 import zlib
-
+from dataclasses import dataclass
+from html import escape
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "android/app/src/main/java/os/opos/launcher/DeviceLayoutPolicy.java"
