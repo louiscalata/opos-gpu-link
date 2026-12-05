@@ -75,18 +75,26 @@ public final class PairingFilesTest {
         Fake fake = new Fake();
         PairingFiles files = new PairingFiles(dir, fake, AnswerFiles.CHANNEL_SYNC);
         check(files.load().status == PairingFiles.Status.NONE, "missing");
-        PairingState.Computer first = computer(1), second = computer(2);
+        PairingState.Computer first = computer(1), second = computer(2), third = computer(3);
         files.save(first);
-        check(files.load().computers.get(0).id().equals(first.id()), "round trip");
+        files.save(second);
+        files.save(third);
+        List<PairingState.Computer> saved = files.load().computers;
+        check(saved.size() == 3 && saved.get(0).id().equals(first.id())
+                && saved.get(1).id().equals(second.id()) && saved.get(2).id().equals(third.id()), "save order");
+        PairingState state = new PairingState(saved, 1000, () -> 0, n -> new byte[n], () -> true,
+                null, files);
+        check(state.view().computers.size() == 3
+                && state.view().computers.get(1).id.equals(second.id()), "loaded state");
         Path path = dir.resolve(PairingFiles.NAME);
         byte[] before = Files.readAllBytes(path);
-        try { files.save(second); throw new AssertionError("limit"); } catch (IOException expected) { }
-        check(Arrays.equals(before, Files.readAllBytes(path)), "full unchanged");
-        check(!files.forget(second.id()), "nonmatch");
+        try { files.save(second); throw new AssertionError("duplicate"); } catch (IOException expected) { }
+        check(Arrays.equals(before, Files.readAllBytes(path)), "duplicate unchanged");
+        files.forget(computer(9).id());
         check(Arrays.equals(before, Files.readAllBytes(path)), "nonmatch unchanged");
         for (String step : List.of("write", "sync", "move")) {
             files.faults = at -> { if (at.equals(step)) throw new IOException(step); };
-            try { files.save(first); throw new AssertionError(step); } catch (IOException expected) { }
+            try { files.save(computer(4)); throw new AssertionError(step); } catch (IOException expected) { }
             check(Arrays.equals(before, Files.readAllBytes(path)), step + " unchanged");
         }
         files.faults = at -> { };
@@ -95,12 +103,18 @@ public final class PairingFilesTest {
             if (fail[0]) { fail[0] = false; throw new IOException("dir sync"); }
             AnswerFiles.CHANNEL_SYNC.sync(d);
         });
-        try { syncFiles.save(first); throw new AssertionError("dir sync"); } catch (IOException expected) { }
+        try { syncFiles.save(computer(4)); throw new AssertionError("dir sync"); } catch (IOException expected) { }
         check(Arrays.equals(before, Files.readAllBytes(path)), "dir sync rollback");
         Files.write(dir.resolve("." + PairingFiles.NAME + ".123.tmp"), new byte[] {1});
         files.load();
         check(!Files.exists(dir.resolve("." + PairingFiles.NAME + ".123.tmp")), "temp sweep");
-        check(files.forget(first.id()) && files.load().status == PairingFiles.Status.NONE, "forget last");
+        files.forget(second.id());
+        saved = files.load().computers;
+        check(saved.size() == 2 && saved.get(0).id().equals(first.id())
+                && saved.get(1).id().equals(third.id()), "forget middle");
+        files.forget(first.id());
+        files.forget(third.id());
+        check(files.load().status == PairingFiles.Status.NONE, "forget last");
         files.save(first);
         files.clear();
         check(files.load().status == PairingFiles.Status.NONE, "clear");
@@ -130,7 +144,8 @@ public final class PairingFilesTest {
         }
         file(dir, fake, bytes.toByteArray());
         check(files.load().computers.size() == 2, "two records");
-        check(files.forget(first.id()) && files.load().computers.size() == 1, "forget matching one");
+        files.forget(first.id());
+        check(files.load().computers.size() == 1, "forget matching one");
         System.out.println("PairingFilesTest passed");
     }
 }

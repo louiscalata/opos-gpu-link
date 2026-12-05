@@ -24,9 +24,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** One encrypted, versioned list of paired computers under noBackupFilesDir. */
+/** An encrypted, versioned list of paired computers under noBackupFilesDir. */
 final class PairingFiles implements PairingState.Saver {
-    static final int MAX_COMPUTERS = 1;
+    /** Maximum record count accepted by this file format, not a pairing policy. */
     static final int FORMAT_LIMIT = 16;
     /** Pairing labels have no separate protocol cap yet; limit stored UTF-8 to 255 bytes. */
     static final int MAX_LABEL_BYTES = 255;
@@ -91,22 +91,20 @@ final class PairingFiles implements PairingState.Saver {
         Result current = load();
         if (current.status == Status.DAMAGED) throw new IOException("pairing record damaged");
         List<PairingState.Computer> records = new ArrayList<>(current.computers);
-        int index = -1;
-        for (int i = 0; i < records.size(); i++) if (records.get(i).id().equals(computer.id())) index = i;
-        if (index < 0 && records.size() >= MAX_COMPUTERS) throw new IOException("computer limit");
-        if (index < 0) records.add(computer);
-        else records.set(index, computer);
+        for (PairingState.Computer record : records) {
+            if (record.id().equals(computer.id())) throw new IOException("duplicate computer id");
+        }
+        records.add(computer);
         write(records);
     }
 
-    synchronized boolean forget(String id) throws IOException {
+    @Override public synchronized void forget(String id) throws IOException {
         Result current = load();
         if (current.status == Status.DAMAGED) throw new IOException("pairing record damaged");
         List<PairingState.Computer> records = new ArrayList<>(current.computers);
-        if (!records.removeIf(c -> c.id().equals(id))) return false;
+        if (!records.removeIf(c -> c.id().equals(id))) return;
         if (records.isEmpty()) clear();
         else write(records);
-        return true;
     }
 
     @Override public synchronized void clear() throws IOException {
