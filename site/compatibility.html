@@ -1,178 +1,178 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
-<title>Compatibility and verification | OPOS GPU Link</title>
-<meta name="description" content="Review physical device coverage, host tests and simulations for OPOS GPU Link.">
-<meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#101110" media="(prefers-color-scheme: dark)">
-<link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/compatibility.html">
-<meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/compatibility.html">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="OPOS GPU Link">
-<meta property="og:title" content="Compatibility and verification | OPOS GPU Link">
-<meta property="og:description" content="Review physical device coverage, host tests and simulations for OPOS GPU Link.">
-<meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
-<meta property="og:image:width" content="1280">
-<meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
-<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
-<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css">
-<script defer src="assets/site.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Compatibility and verification | OPOS GPU Link</title>
+  <meta name="description" content="Review physical device coverage, host tests and simulations for OPOS GPU Link.">
+  <meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101110" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/compatibility.html">
+  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/compatibility.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OPOS GPU Link">
+  <meta property="og:title" content="Compatibility and verification | OPOS GPU Link">
+  <meta property="og:description" content="Review physical device coverage, host tests and simulations for OPOS GPU Link.">
+  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
+  <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/site.css">
+  <script defer src="assets/site.js"></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="masthead"><div class="wrap mast-inner">
-<a class="brand" href="index.html"><img src="assets/wordmark.svg" width="228" height="32" alt="OPOS GPU Link"></a>
-<nav class="primary-nav" id="site-nav" aria-label="Primary">
-<a href="index.html">Home</a>
-<a href="how-it-works.html">How it works</a>
-<a href="getting-started.html">Getting started</a>
-<a href="compatibility.html" aria-current="page">Compatibility</a>
-<a href="design.html">Design</a>
-</nav>
-<div class="settings mast-settings" hidden>
-<button class="action" type="button" data-theme-control hidden>Theme: System</button>
-<button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
-<div class="reader-size" hidden>
-<button class="action" type="button" data-reader-size="-1" aria-label="Decrease reading text size">A−</button>
-<button class="action" type="button" data-reader-size="1" aria-label="Increase reading text size">A+</button>
-</div>
-<span class="sr-only" role="status" data-reader-status></span>
-</div>
-</div></header>
-<main class="wrap" id="main" tabindex="-1">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead"><div class="wrap mast-inner">
+    <a class="brand" href="index.html"><img src="assets/wordmark.svg" width="228" height="32" alt="OPOS GPU Link"></a>
+    <nav class="primary-nav" id="site-nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="compatibility.html" aria-current="page">Compatibility</a>
+        <a href="design.html">Design</a>
+    </nav>
+      <div class="settings mast-settings" hidden>
+        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
+        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+        <div class="reader-size" hidden>
+          <button class="action" type="button" data-reader-size="-1" aria-label="Decrease reading text size">A−</button>
+          <button class="action" type="button" data-reader-size="1" aria-label="Increase reading text size">A+</button>
+        </div>
+        <span class="sr-only" role="status" data-reader-status></span>
+      </div>
+  </div></header>
+  <main class="wrap" id="main" tabindex="-1">
 <header class="intro compatibility-intro"><p class="kicker">Devices and evidence</p><h1>Compatibility and verification</h1><p class="lede">Build 68352ae passed the Flip6 main rehearsal; other screens still need qualification.</p></header>
 
 <div class="guide">
-<details class="contents">
-<summary>On this page</summary>
-<nav aria-label="On this page">
-<ul>
-<li><a href="#speeds">Measured USB-C speeds</a></li>
-<li><a href="#results">Physical test results</a></li>
-<li><a href="#prerelease">Published prerelease checks</a></li>
-<li><a href="#platforms">Computer platforms</a></li>
-<li><a href="#host-tests">Host tests</a></li>
-<li><a href="#simulations">Simulations</a></li>
-</ul>
-</nav>
-</details>
-<div class="guide-body prose">
+  <details class="contents">
+    <summary>On this page</summary>
+    <nav aria-label="On this page">
+      <ul>
+      <li><a href="#speeds">Measured USB-C speeds</a></li>
+      <li><a href="#results">Physical test results</a></li>
+      <li><a href="#prerelease">Published prerelease checks</a></li>
+      <li><a href="#platforms">Computer platforms</a></li>
+      <li><a href="#host-tests">Host tests</a></li>
+      <li><a href="#simulations">Simulations</a></li>
+      </ul>
+    </nav>
+  </details>
+  <div class="guide-body prose">
 <section class="block" aria-labelledby="speeds">
-<h2 id="speeds">Measured USB-C speeds</h2>
-<p>Final demo build <a href="https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00"><code>68352ae</code></a> on Galaxy Z Flip6 main, connected to an M5 Pro MacBook.</p>
-<div class="speed-scroll" role="region" aria-label="Measured decode speeds" tabindex="0"><table class="speed-table">
-<caption>Decode speed in tokens per second (tok/s)</caption>
-<thead><tr><th scope="col">Model / runs on</th><th scope="col">Cool</th><th scope="col">Hot</th></tr></thead>
-<tbody>
-<tr><th scope="row">NVIDIA Llama 3.1 Nemotron Nano 4B<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>81.20</td><td>81.88</td></tr>
-<tr><th scope="row">Nemotron 3.5 Bolt<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>62.52</td><td>63.29</td></tr>
-<tr><th scope="row">AceInstruct 1.5B<span class="sr-only">; runs on </span><small>On the phone</small></th><td>5.16</td><td>2.53</td></tr>
-</tbody>
-</table></div>
-<p>Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate.</p>
-<p>Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.</p>
-<p class="source">Source: Flip6 USB-C decode measurements and logs. <a href="https://github.com/louiscalata/opos-gpu-link/blob/f378248775267fb65043b1b47da08cbfec97b6a7/docs/facts/gpu-link-facts.json">Facts and source references</a>.</p>
+  <h2 id="speeds">Measured USB-C speeds</h2>
+  <p>Final demo build <a href="https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00"><code>68352ae</code></a> on Galaxy Z Flip6 main, connected to an M5 Pro MacBook.</p>
+  <div class="speed-scroll" role="region" aria-label="Measured decode speeds" tabindex="0"><table class="speed-table">
+    <caption>Decode speed in tokens per second (tok/s)</caption>
+    <thead><tr><th scope="col">Model / runs on</th><th scope="col">Cool</th><th scope="col">Hot</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">NVIDIA Llama 3.1 Nemotron Nano 4B<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>81.20</td><td>81.88</td></tr>
+      <tr><th scope="row">Nemotron 3.5 Bolt<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>62.52</td><td>63.29</td></tr>
+      <tr><th scope="row">AceInstruct 1.5B<span class="sr-only">; runs on </span><small>On the phone</small></th><td>5.16</td><td>2.53</td></tr>
+    </tbody>
+  </table></div>
+  <p>Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate.</p>
+  <p>Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.</p>
+  <p class="source">Source: Flip6 USB-C decode measurements and logs. <a href="https://github.com/louiscalata/opos-gpu-link/blob/f378248775267fb65043b1b47da08cbfec97b6a7/docs/facts/gpu-link-facts.json">Facts and source references</a>.</p>
 </section>
 <section>
-<h2 id="results">Physical test results</h2>
-<p>Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries. Signing and installed APK hashes matched the build receipt. Physical cable disconnect, cover rendering and TalkBack speech were not verified on this build.</p>
-<p>Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Images are proportionally resized; full-size captures are linked. <a href="index.html">View captures on the home page</a>. The <a href="https://github.com/louiscalata/opos-gpu-link/commits/main/">main branch</a> can be newer than these builds.</p>
-<h3>Historical results by build</h3>
-<p>Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. On <span class="keep-together">4 December 2026</span>, the Galaxy Z Flip6 main screen was tested on build 67d8855. The checks covered airplane mode, TalkBack, heat and battery. The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B.</p>
-<p><strong>Airplane mode.</strong> With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows.</p>
-<p><strong>TalkBack.</strong> On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack.</p>
-<p><strong>Heat and battery.</strong> On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured. The 34.4 °C figure is from the battery sensor. Other temperature sensors in the phone read higher, and none reported throttling in any sample.</p>
-<p class="results-hint" id="results-hint">If a row is cut off, scroll the table sideways to see the rest.</p>
-<div class="results-scroll" role="region" aria-label="Device results" aria-describedby="results-hint" tabindex="0"><table>
-<caption class="sr-only">Physical checks by phone, screen, and build</caption>
-<thead><tr><th scope="col">Device</th><th scope="col">Screen</th><th scope="col">Result</th><th scope="col">Build</th><th scope="col">Date</th><th scope="col">Interrupted or failed attempts</th></tr></thead>
-<tbody>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">3/3 asks in airplane mode</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>4 Dec 2026</td><td>Harness mismatch</td></tr>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">TalkBack: 9/9 labels, 4/4 Done</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>4 Dec 2026</td><td>Third attempt</td></tr>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 asks in the heat and battery run</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>4 Dec 2026</td><td>Second attempt</td></tr>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 rehearsal steps twice</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>3 Dec 2026</td><td>Two complete rehearsals.</td></tr>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">15/15 raw asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>4 Dec 2026</td><td>See soak details below</td></tr>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">READY</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>3 Dec 2026</td><td>Flip-only preflight.</td></tr>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf" aria-label="Commit 1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>Earlier stop</td></tr>
-<tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf" aria-label="Commit 1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">15/15 soak asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf" aria-label="Commit 1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>See historical attempts below</td></tr>
-<tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">15/15 soak asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf" aria-label="Commit 1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 rehearsal steps on retry</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8" aria-label="Commit 469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>Retry</td></tr>
-<tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">10/10 rehearsal steps twice</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8" aria-label="Commit 469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
-<tr><th scope="row">Galaxy Z Fold 8</th><td>Outer</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8" aria-label="Commit 469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
-<tr><th scope="row">Galaxy Z Flip6</th><td>Cover</td><td><span class="hand-checked">USB-C connected, Gemma completed, no crashes in buffer</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/d2efd27" aria-label="Commit d2efd27"><code>d2efd27</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
-</tbody>
-</table></div>
-<p><strong>Interrupted checks on 67d8855.</strong> Airplane mode: Saved screen captures confirmed that all four rows reached Done. The harness comparison failed because it omitted the question mark that the headline displayed. TalkBack: A test harness connection timeout stopped the first attempt before TalkBack testing, and the TalkBack tutorial interrupted the second. Heat and battery: The TalkBack tutorial stopped the first attempt before its first Send.</p>
-<p><strong>Historical attempts.</strong> On 1596fbf, the first Flip6 main rehearsal stopped at step 02 with a prior answer still active. The first Flip6 main soak stopped at 11/15 with ask 12 stuck in the composer. On 469f4b8, the first Flip6 main rehearsal passed 9/10.</p>
-<p>In the two 3 December 2026 rehearsals on build 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. The separate OPOS host app on both phones used NVIDIA AceInstruct 1.5B as lead and Nemotron Mini 4B as the only pool model. The public phone service runs one phone model.</p>
-<p>In rehearsal rows, 10/10 means all ten scripted rehearsal steps passed. Soak rows and the 4 December airplane-mode and heat rows count asks. The TalkBack row counts checked labels and exposed Done states.</p>
-<p>The rehearsal checks app launch, USB-C connection, Ask submission, completed computer rows, the active phone row, Stop and answer reading, the Info screen, layout switching, 1.5× text scaling, and returning to Ready.</p>
-<p>The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB&#8209;C Connected, a completed Gemma row, and zero crashes in the crash buffer. Fold outer was not re-verified on 1596fbf.</p>
-<aside class="verification-note" aria-label="Verification limits">
-<p class="panel-label"><span aria-hidden="true">○</span> Not verified</p>
-<p>On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified. Power draw was not measured.</p>
-</aside>
-<p>On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in <span class="keep-together">4.39–13.40</span> s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth.</p>
-<p>The 3 December 2026 30-minute Flip6 main soak on build 67d8855 passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the unsent-Send notice with the composer closed. Tapping Send again recovered the ask. The initial timeout remains in the raw tally.</p>
-<p>The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed.</p>
-<p>On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.</p>
-<p>Historical result. On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth.</p>
-<p>Test logs for these runs are not published here. The source checkout contains the test procedures.</p>
-<p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/67d8855/HANDS-ON-RUNSHEET.md">Historical physical test procedure (67d8855)</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/docs/TWO-PHONE-DEMO.md">Two-phone procedure</a></p>
+  <h2 id="results">Physical test results</h2>
+  <p>Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries. Signing and installed APK hashes matched the build receipt. Physical cable disconnect, cover rendering and TalkBack speech were not verified on this build.</p>
+  <p>Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Images are proportionally resized; full-size captures are linked. <a href="index.html">View captures on the home page</a>. The <a href="https://github.com/louiscalata/opos-gpu-link/commits/main/">main branch</a> can be newer than these builds.</p>
+  <h3>Historical results by build</h3>
+  <p>Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. On <span class="keep-together">4 December 2026</span>, the Galaxy Z Flip6 main screen was tested on build 67d8855. The checks covered airplane mode, TalkBack, heat and battery. The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B.</p>
+  <p><strong>Airplane mode.</strong> With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows.</p>
+  <p><strong>TalkBack.</strong> On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack.</p>
+  <p><strong>Heat and battery.</strong> On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured. The 34.4 °C figure is from the battery sensor. Other temperature sensors in the phone read higher, and none reported throttling in any sample.</p>
+  <p class="results-hint" id="results-hint">If a row is cut off, scroll the table sideways to see the rest.</p>
+  <div class="results-scroll" role="region" aria-label="Device results" aria-describedby="results-hint" tabindex="0"><table>
+    <caption class="sr-only">Physical checks by phone, screen, and build</caption>
+    <thead><tr><th scope="col">Device</th><th scope="col">Screen</th><th scope="col">Result</th><th scope="col">Build</th><th scope="col">Date</th><th scope="col">Interrupted or failed attempts</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">3/3 asks in airplane mode</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>4 Dec 2026</td><td>Harness mismatch</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">TalkBack: 9/9 labels, 4/4 Done</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>4 Dec 2026</td><td>Third attempt</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 asks in the heat and battery run</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>4 Dec 2026</td><td>Second attempt</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 rehearsal steps twice</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>3 Dec 2026</td><td>Two complete rehearsals.</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">15/15 raw asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>4 Dec 2026</td><td>See soak details below</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">READY</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/67d8855" aria-label="Commit 67d8855"><code>67d8855</code></a></td><td>3 Dec 2026</td><td>Flip-only preflight.</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf" aria-label="Commit 1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>Earlier stop</td></tr>
+      <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf" aria-label="Commit 1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">15/15 soak asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf" aria-label="Commit 1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>See historical attempts below</td></tr>
+      <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">15/15 soak asks</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/1596fbf" aria-label="Commit 1596fbf"><code>1596fbf</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Main</td><td><span class="verified status-mark">10/10 rehearsal steps on retry</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8" aria-label="Commit 469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>Retry</td></tr>
+      <tr><th scope="row">Galaxy Z Fold 8</th><td>Inner</td><td><span class="verified status-mark">10/10 rehearsal steps twice</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8" aria-label="Commit 469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
+      <tr><th scope="row">Galaxy Z Fold 8</th><td>Outer</td><td><span class="verified status-mark">10/10 rehearsal steps</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/469f4b8" aria-label="Commit 469f4b8"><code>469f4b8</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
+      <tr><th scope="row">Galaxy Z Flip6</th><td>Cover</td><td><span class="hand-checked">USB-C connected, Gemma completed, no crashes in buffer</span></td><td><a href="https://github.com/louiscalata/opos-gpu-link/commit/d2efd27" aria-label="Commit d2efd27"><code>d2efd27</code></a></td><td>3 Dec 2026</td><td>None recorded</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>Interrupted checks on 67d8855.</strong> Airplane mode: Saved screen captures confirmed that all four rows reached Done. The harness comparison failed because it omitted the question mark that the headline displayed. TalkBack: A test harness connection timeout stopped the first attempt before TalkBack testing, and the TalkBack tutorial interrupted the second. Heat and battery: The TalkBack tutorial stopped the first attempt before its first Send.</p>
+  <p><strong>Historical attempts.</strong> On 1596fbf, the first Flip6 main rehearsal stopped at step 02 with a prior answer still active. The first Flip6 main soak stopped at 11/15 with ask 12 stuck in the composer. On 469f4b8, the first Flip6 main rehearsal passed 9/10.</p>
+  <p>In the two 3 December 2026 rehearsals on build 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. The separate OPOS host app on both phones used NVIDIA AceInstruct 1.5B as lead and Nemotron Mini 4B as the only pool model. The public phone service runs one phone model.</p>
+  <p>In rehearsal rows, 10/10 means all ten scripted rehearsal steps passed. Soak rows and the 4 December airplane-mode and heat rows count asks. The TalkBack row counts checked labels and exposed Done states.</p>
+  <p>The rehearsal checks app launch, USB-C connection, Ask submission, completed computer rows, the active phone row, Stop and answer reading, the Info screen, layout switching, 1.5× text scaling, and returning to Ready.</p>
+  <p>The Flip6 cover was not re-verified on 1596fbf. The display was not fully awake. An earlier hand check on d2efd27 showed USB&#8209;C Connected, a completed Gemma row, and zero crashes in the crash buffer. Fold outer was not re-verified on 1596fbf.</p>
+  <aside class="verification-note" aria-label="Verification limits">
+    <p class="panel-label"><span aria-hidden="true">○</span> Not verified</p>
+    <p>On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified. Power draw was not measured.</p>
+  </aside>
+  <p>On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in <span class="keep-together">4.39–13.40</span> s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth.</p>
+  <p>The 3 December 2026 30-minute Flip6 main soak on build 67d8855 passed 14/15 raw asks (93.3%), below the 95% planning gate. One lost acknowledgement left the draft in place and displayed the unsent-Send notice with the composer closed. Tapping Send again recovered the ask. The initial timeout remains in the raw tally.</p>
+  <p>The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed.</p>
+  <p>On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.</p>
+  <p>Historical result. On 1596fbf, Flip6 main and Fold 8 inner each passed 15/15 soak asks with zero crash or ANR lines and zero peak swap growth.</p>
+  <p>Test logs for these runs are not published here. The source checkout contains the test procedures.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/67d8855/HANDS-ON-RUNSHEET.md">Historical physical test procedure (67d8855)</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/docs/TWO-PHONE-DEMO.md">Two-phone procedure</a></p>
 </section>
 <section>
-<h2 id="prerelease">Published prerelease checks</h2>
-<p>The <a href="https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo">v0.1.0-demo release notes</a> describe an older debug-signed prerelease from <span class="keep-together">26 November 2026</span>, with emulator smoke tests for r23j and a physical Galaxy Z Flip6 rehearsal for r23k. Those APKs predate the current scoreboard.</p>
+  <h2 id="prerelease">Published prerelease checks</h2>
+  <p>The <a href="https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo">v0.1.0-demo release notes</a> describe an older debug-signed prerelease from <span class="keep-together">26 November 2026</span>, with emulator smoke tests for r23j and a physical Galaxy Z Flip6 rehearsal for r23k. Those APKs predate the current scoreboard.</p>
 </section>
 <section>
-<h2 id="platforms">Computer platforms</h2>
-<p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion has launchers for macOS, Windows PowerShell and Linux</a>. These launchers connect to a compatible local model server. GPU acceleration depends on the model server and hardware. MLX requires Apple silicon.</p>
+  <h2 id="platforms">Computer platforms</h2>
+  <p>The <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">companion has launchers for macOS, Windows PowerShell and Linux</a>. These launchers connect to a compatible local model server. GPU acceleration depends on the model server and hardware. MLX requires Apple silicon.</p>
 </section>
 <section>
-<h2 id="host-tests">Host tests</h2>
-<p>CI runs the companion suite on Linux and targeted launcher and answer-quality tests on Windows.</p>
-<p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/CONTRIBUTING.md">Host test instructions</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/.github/workflows/ci.yml">CI suite configuration</a></p>
+  <h2 id="host-tests">Host tests</h2>
+  <p>CI runs the companion suite on Linux and targeted launcher and answer-quality tests on Windows.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/CONTRIBUTING.md">Host test instructions</a> · <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/.github/workflows/ci.yml">CI suite configuration</a></p>
 </section>
 <section>
-<h2 id="simulations">Simulations</h2>
-<p>Companion tests use simulated phones to check queueing and coordination. Two physical phones at once have not been verified.</p>
-<p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/test_gpu_link_multi.py">Simulated multi-phone tests</a></p>
+  <h2 id="simulations">Simulations</h2>
+  <p>Companion tests use simulated phones to check queueing and coordination. Two physical phones at once have not been verified.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/test_gpu_link_multi.py">Simulated multi-phone tests</a></p>
 </section>
 <p class="next"><a href="getting-started.html">Check setup requirements</a></p>
 </div>
 </div>
-</main>
-<footer class="footer wrap">
-<nav class="footer-nav" aria-label="Site directory">
-<div><p class="panel-label">Start here</p>
-<a href="index.html">Home</a>
-<a href="how-it-works.html">How it works</a>
-<a href="getting-started.html">Getting started</a>
-<a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
-</div>
-<div><p class="panel-label">Usage</p>
-<a href="compatibility.html" aria-current="page">Compatibility</a>
-<a href="use-cases.html">Use cases</a>
-<a href="faq.html">FAQ</a>
-</div>
-<div><p class="panel-label">Reference</p>
-<a href="security.html">Security</a>
-<a href="privacy.html">Privacy policy</a>
-<a href="design.html">Design</a>
-<a href="accessibility.html">Accessibility</a>
-<a href="changelog.html">Changelog</a>
-<a href="credits.html">Credits</a>
-</div>
-</nav>
-</footer>
+  </main>
+  <footer class="footer wrap">
+    <nav class="footer-nav" aria-label="Site directory">
+      <div><p class="panel-label">Start here</p>
+        <a href="index.html">Home</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
+      </div>
+      <div><p class="panel-label">Usage</p>
+        <a href="compatibility.html" aria-current="page">Compatibility</a>
+        <a href="use-cases.html">Use cases</a>
+        <a href="faq.html">FAQ</a>
+      </div>
+      <div><p class="panel-label">Reference</p>
+        <a href="security.html">Security</a>
+        <a href="privacy.html">Privacy policy</a>
+        <a href="design.html">Design</a>
+        <a href="accessibility.html">Accessibility</a>
+        <a href="changelog.html">Changelog</a>
+        <a href="credits.html">Credits</a>
+      </div>
+    </nav>
+  </footer>
 </body>
 </html>

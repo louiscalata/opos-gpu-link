@@ -285,8 +285,8 @@ def main():
         fail("assets", f"shared styles, script, fonts and branding exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total > 430_000:
-        fail("site", f"site must be at most 430 KB ({total:,} bytes)")
+    if total > 442_000:  # Includes privacy.html; rounded up to the next KB.
+        fail("site", f"site must be at most 442 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))
