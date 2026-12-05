@@ -14,6 +14,7 @@ final class TimelineRail {
 
     private TimelineRail() {}
 
+    // Integer thumb positions round-trip when travel is at least count - 1.
     static int thumbTop(int firstVisibleIndex, int trackPx, int thumbPx, int count) {
         if (count <= 1 || trackPx <= thumbPx) return 0;
         int index = clampIndex(firstVisibleIndex, count);
@@ -21,7 +22,7 @@ final class TimelineRail {
     }
 
     static int indexAt(float yPx, int trackPx, int thumbPx, int count) {
-        if (count <= 1 || trackPx <= thumbPx) return 0;
+        if (Float.isNaN(yPx) || count <= 1 || trackPx <= thumbPx) return 0;
         int travel = trackPx - thumbPx;
         double top = Math.max(0, Math.min(yPx - thumbPx / 2.0, travel));
         return (int) Math.round(top * (count - 1) / travel);
@@ -47,10 +48,61 @@ final class TimelineRail {
                              String missing) {
         if (items == null || index < 0 || index >= items.size()) return missing;
         NotebookTimeline.Item item = items.get(index);
+        if (item == null || item.kind == null || zone == null || locale == null) return missing;
         DateTimeFormatter formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
                 .withLocale(locale);
         String date = formatter.format(Instant.ofEpochMilli(item.atMs).atZone(zone).toLocalDate());
         return String.format(locale, format, date,
                 item.kind == NotebookTimeline.Kind.NOTE ? notes : chats);
+    }
+    static final class Selection {
+        private int count;
+        private int index;
+        private int pointer = -1;
+
+        int index() { return index; }
+        int pointer() { return pointer; }
+        boolean dragging() { return pointer != -1; }
+
+        void setCount(int count) {
+            this.count = Math.max(0, count);
+            index = clampIndex(index, this.count);
+        }
+
+        void setFirstVisible(int index) {
+            if (!dragging()) this.index = clampIndex(index, count);
+        }
+
+        boolean startDrag(int pointer) {
+            if (count == 0 || dragging() || pointer < 0) return false;
+            this.pointer = pointer;
+            return true;
+        }
+
+        boolean dragTo(float y, int track, int thumb) {
+            if (!dragging()) return false;
+            return select(indexAt(y, track, thumb, count));
+        }
+
+        boolean stopDrag() {
+            if (!dragging()) return false;
+            pointer = -1;
+            return true;
+        }
+
+        boolean canStep(int direction) {
+            return !dragging() && ((direction == 1 && index < count - 1)
+                    || (direction == -1 && index > 0));
+        }
+
+        boolean step(int direction) {
+            return canStep(direction) && select(index + direction);
+        }
+
+        private boolean select(int next) {
+            if (index == next) return false;
+            index = next;
+            return true;
+        }
     }
 }
