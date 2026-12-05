@@ -44,6 +44,8 @@ class Page(HTMLParser):
         self.h1s = 0
         self.stylesheets = []
         self.theme_colors = []
+        self.in_contact_section = False
+        self.contact_email = False
 
     def start(self, tag, attrs, closed=False):
         attrs = dict(attrs)
@@ -74,6 +76,10 @@ class Page(HTMLParser):
             if element_id in self.ids:
                 fail(where, f"duplicate id {element_id!r}")
             self.ids.add(element_id)
+        if tag == "h2" and attrs.get("id") == "changes-and-contact":
+            self.in_contact_section = True
+        if tag == "a" and self.in_contact_section and attrs.get("href") == "mailto:josephlouiscalata@gmail.com":
+            self.contact_email = True
         self.check_design_nav(tag, attrs, where)
         self.check_heading(tag, where)
         self.check_link_and_meta(tag, attrs, where)
@@ -151,6 +157,8 @@ class Page(HTMLParser):
         where = f"{self.path.name}:{self.getpos()[0]}"
         if tag == "nav":
             self.nav = None
+        if tag == "section":
+            self.in_contact_section = False
         if not self.stack or self.stack[-1][0] != tag:
             expected = f"</{self.stack[-1][0]}>" if self.stack else "no closing tag"
             fail(where, f"found </{tag}>; expected {expected}")
@@ -159,10 +167,10 @@ class Page(HTMLParser):
 
     def parse(self):
         content = self.path.read_bytes()
-        if b"<!-- DEVELOPER-EMAIL: NOT SET -->" in content:
-            print(f"WARNING: {self.path.name}: developer email is not set; replace before Play Store submission.")
         self.feed(content.decode("utf-8"))
         self.close()
+        if self.path.name == "privacy.html" and not self.contact_email:
+            fail(self.path.name, "missing developer email link in Changes and contact")
         for tag, where in self.stack:
             fail(where, f"unclosed <{tag}>")
         for nav in {"Primary", "Site directory"} - self.design_nav:
@@ -179,6 +187,8 @@ class Page(HTMLParser):
 
 def check_link(where, origin, target, resource, pages):
     url = urlsplit(target)
+    if not resource and target == "mailto:josephlouiscalata@gmail.com":
+        return
     if (not resource and (url.scheme, url.netloc) == ("https", "github.com")
             and url.path.startswith(REPOSITORY_BLOB_PREFIX)):
         if error := repository_link_error(ROOT.parent, url):
