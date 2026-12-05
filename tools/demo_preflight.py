@@ -587,6 +587,22 @@ def agent_configuration():
     return agent, receipts
 
 
+def mirror_tool(server):
+    """Check the launcher's default tools without listing phones."""
+    scrcpy = shutil.which("scrcpy")
+    if not scrcpy and os.access("/opt/homebrew/bin/scrcpy", os.X_OK):
+        scrcpy = "/opt/homebrew/bin/scrcpy"
+    if not scrcpy:
+        return "WARN", "scrcpy not found"
+    version = re.match(r"scrcpy ([0-9]+(?:\.[0-9]+)+)\b", read(scrcpy, "--version") or "")
+    if not version:
+        return "WARN", "scrcpy version unavailable"
+    prefix = f"scrcpy {version[1]}"
+    if not server or not shutil.which(server):
+        return "WARN", f"{prefix}, running adb executable unavailable"
+    return "PASS", f"{prefix}, uses the running server's adb"
+
+
 def main(main_commit, commit, digest, adb, allow, seconds, second_model="", *,
          day=False, ask=False, serials=(), expected_fonts=None):
     rows = []
@@ -618,6 +634,10 @@ def main(main_commit, commit, digest, adb, allow, seconds, second_model="", *,
     row("ADB server", "PASS" if compatible else "FAIL",
         "existing server, matching executable" if compatible else "existing server or matching adb unverified",
         "Use the companion's exact adb binary with its existing server.")
+
+    if day:
+        grade, detail = mirror_tool(paths[0] if paths else None)
+        row("Mirror tool", grade, detail, "Check scrcpy and use the running server's adb.")
 
     def read_adb(*args):
         return read(binary, "-H", "127.0.0.1", "-P", "5037", *args) if compatible else None
