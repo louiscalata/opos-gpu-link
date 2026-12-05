@@ -29,13 +29,19 @@ final class AnswerHost {
         };
 
         /**
-         * Stop every lane and return once none can write to the store. An answer a lane was running stays
-         * as it is in the files, and the fresh scan recovers it as a restart does: a phone answer fails
-         * with "restart" and a computer answer is paused. Lanes may call {@link #store()} while they stop.
+         * Stop every lane and return once none can write to the store, in bounded time. Stopping must not
+         * change answers itself; the fresh scan recovers them as a restart does. Interrupted computer
+         * answers are paused (one open answer per computer pane, the rest queued), and phone and
+         * model-lane answers that were running or waiting fail with "restart". Lanes may call
+         * {@link #store()} while they stop, and {@link PlayLink} too, because Check again does not hold
+         * the link's lock.
          */
         void stop() throws IOException;
 
-        /** Start the lanes again, also after a failed stop or scan. They read the store from the host. */
+        /**
+         * Start the lanes again. It also runs after a failed stop or scan, so a lane that never stopped
+         * must keep running unchanged. Lanes must drop any store they held and read it from the host.
+         */
         void resume();
     }
 
@@ -64,11 +70,20 @@ final class AnswerHost {
      */
     boolean checkAgain() {
         synchronized (checking) {
-            try {
-                if (store().startupNotice() == AnswerStore.Notice.NONE) return true;
-            } catch (IOException stillBlocked) {
-                return false;
+            AnswerStore current;
+            synchronized (this) {
+                if (store == null) {
+                    // Nothing can have used a store that was never opened, so the first open is the scan.
+                    try {
+                        store = opener.open();
+                    } catch (IOException stillBlocked) {
+                        return false;
+                    }
+                    return store.startupNotice() == AnswerStore.Notice.NONE;
+                }
+                current = store;
             }
+            if (current.startupNotice() == AnswerStore.Notice.NONE) return true;
             AnswerStore fresh;
             try {
                 lanes.stop();
