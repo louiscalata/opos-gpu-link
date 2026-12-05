@@ -25,7 +25,7 @@ Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `
 
 ## Readiness check
 
-**Confirm:** Run preflight with both phones idle only if the two-phone setup passed rehearsal on the demo build. Otherwise use the Flip6 alone: verify its installed APK against the trusted receipt and go on to prompt 1 below.
+**Confirm:** Run preflight with both phones idle only if the two-phone setup passed rehearsal on the demo build and neither phone was set aside. Otherwise use the Flip6 alone: verify its installed APK against the trusted receipt and go on to prompt 1 below.
 
 The checker reads the live setup. The single-server check can send one short loopback completion outside Android app history. It reads both USB serials from the companion LaunchAgent and uses the existing adb server and forwards. A successful run exits 0 with **READY**. Any FAIL exits 1 with **NOT READY**. An absent phone blocks its dependent checks. OPOS GPU Link traffic uses USB-C. The GitHub and network time checks use the available network connections.
 
@@ -66,7 +66,7 @@ The demo needs no external drive. On 4 December 2026 the model files and the dep
 | T−8 | Have the operator verify each presentation phone’s installed APK against the trusted receipt for the demo build. Set aside a Fold whose digest differs. If the receipt is missing or the Flip6’s digest differs, skip the live app flow: cue the designated recording if it has passed offline playback, otherwise say the fallback line (Rehearsal recording, step 3). Continue to the readiness check only with phones whose installed APK matches the trusted receipt. Follow **Mirror for the room**, then run the eligible preflight checks above. Save the table if preflight runs. |
 | T−6 | Triage each FAIL and WARN using the table below. Check notification exceptions on the actual presentation screens. |
 | T−4 | Complete the prompt 1 readiness check above once. Repeat only checks affected by an adjustment. |
-| T−2 | Use only phones that passed. For mirror startup, see **Mirror for the room**. Let inference finish. On **Front Page**, tap **Ask the models…** and clear the question box. The last practice answer can remain on the scoreboard. Cue the designated recording at its opening frame if it passed offline playback. Stage prompt 2 last. |
+| T−2 | Use only phones that passed. Let inference finish. On **Front Page**, tap **Ask the models…**, clear the question box and return to **Front Page**. The last practice answer can remain on the scoreboard. Cue the designated recording at its opening frame if it passed offline playback. Stage prompt 2 last. |
 
 <!-- PROMPT2-SLOT -->
 **Confirm:** Stage prompt 2 last. If pasting it passed rehearsal on the demo build and _source not designated yet_ is available on the Flip6, copy the full prompt there, return to **Front Page** and copy nothing else afterwards. Otherwise skip live step 2.
@@ -117,7 +117,7 @@ Present on the Flip6 main screen and keep USB-C connected. The mirror uses the s
 
 Use [Prompts to ask](demo-day-sheet.md#prompts-to-ask) in the presenter sheet. On 4 December 2026, on build 67d8855, every model on both phones answered all three prompts correctly (prompts 1 and 2 in two rounds, prompt 3 in three). On the same day and build, the Stop step was rehearsed six times with **Stop** five seconds after **Send**: Bolt had finished every time, AceInstruct stopped mid-answer with 22 to 53 words kept, Nemotron Mini stopped before its first word, and Nemotron Nano 4B ended as **Done** in three of the six runs. Retry after **Stop** was rehearsed on the Flip6: the stopped Nemotron Mini row reached **Done** in about 30 seconds (55 words), and the stopped AceInstruct row restarted at once and reached **Done** in about 60 seconds (243 and 266 words). The other three rows did not change and the question box stayed empty. On the Fold, Retry after **Stop** is not verified. On the three vetted prompts, the two computer rows (Nemotron Nano 4B and Bolt, answered by the Mac) showed **Done** first, in under 2 seconds, and the slowest row was Nemotron Mini 4B on the phone. If the computer rows finish first live, say so while the phone rows are still writing. **Confirm:** Check the times again on the demo build. If they were not rechecked or they differ, give these figures as rehearsal results only.
 
-**One-minute rule:** in steps 1 to 3 and step 5, if a row is still **Working...** after one minute, say whether the phone or the computer is still writing and tap **Stop** if it is enabled. Go on when no row shows **Working...**. If one keeps working, follow the fallback ladder.
+**One-minute rule:** in steps 1 to 3 and step 5, if a row is still **Working...** after one minute, say whether the phone or the computer is still writing and tap **Stop** if it is enabled. Go on when no row shows **Working...**. If one keeps working, follow the Rehearsal recording guidance.
 
 **If in doubt:** when the screen shows something this sheet does not cover, or you cannot tell what to do next, stop and follow the [Rehearsal recording guidance](#rehearsal-recording).
 
@@ -135,7 +135,7 @@ Use [Prompts to ask](demo-day-sheet.md#prompts-to-ask) in the presenter sheet. O
 
 - **Question stays in the box.** When “Send wasn’t confirmed. Your question is kept.” appears and the question is still in the box, tap **Send** once more. Say “I’ll send that question again.” Keep the question as written. If the notice appears again, follow the Rehearsal recording guidance. Leave **Stop** alone.
 - **Cable gets bumped.** Reseat the USB-C cable and carry on with the step you were in. **Confirm:** If a computer row was answering when the cable moved and recovery passed rehearsal on the demo build, allow up to 30 seconds for new text. If none comes, use the row’s retry control once if it is enabled. If recovery was unchecked or failed rehearsal, or the row still does not answer, follow the Rehearsal recording guidance.
-- **A phone’s mirror window closes.** **Confirm:** Plug that phone’s cable back in and start its mirror again as in the T−2 action. The window does not come back by itself.
+- **A phone’s mirror window closes.** **Confirm:** Plug that phone’s cable back in and start its mirror again as in **Mirror for the room**. The window does not come back by itself.
 - **Model row gets stuck.** In steps 1 to 3 and step 5, follow the one-minute rule. In step 4, follow that step’s own exits.
 - **A call arrives on the Fold.** **Confirm:** If volume-down followed by Back passed rehearsal on the demo build, use that sequence once. Set the Fold aside if unchecked, failed in rehearsal, or the call stays visible. Then carry on with the Flip6 step you were in, or with step 7 if the call came during step 6.
 - Do not close the Flip6 during the presentation. **Confirm:** If it closes, reopen it flat. Continue only if **Front Page** and the expected rows are visible on the main screen. Otherwise follow the Rehearsal recording guidance.
