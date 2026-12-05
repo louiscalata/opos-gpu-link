@@ -1,4 +1,5 @@
-/* Edit only this file to re-theme the site: edit the source values at the top; check.py verifies HTML color mirrors. */
+/* Edit the source values below to re-theme site colours; check.py verifies HTML mirrors.
+   Logo artwork uses a separate Android launcher palette from brand/app-icon. */
 :root {
   --light-bg: #F2F1EC;
   --light-surface: #FBFAF6;

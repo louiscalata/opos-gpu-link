@@ -241,22 +241,45 @@ def resolve_color(value, sources, seen=()):
     return None
 
 
+def css_rules(css, context=()):
+    """Yield style rules with their enclosing at-rules, preserving nesting."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    cursor = 0
+    while (opening := css.find("{", cursor)) != -1:
+        header = " ".join(css[cursor:opening].split())
+        depth, end = 1, opening + 1
+        while end < len(css) and depth:
+            depth += (css[end] == "{") - (css[end] == "}")
+            end += 1
+        if depth:
+            fail("tokens.css", "unclosed CSS block")
+            return
+        body = css[opening + 1:end - 1]
+        if header.startswith("@"):
+            yield from css_rules(body, (*context, header))
+        else:
+            yield context, {part.strip() for part in header.split(",")}, body
+        cursor = end
+
+
 def check_contrast(css):
     sources = palette_sources(css)
     palettes = {}
     selectors = {
-        "light": ':root[data-theme="light"]',
-        "dark": ':root[data-theme="dark"]',
-        "system light": ":root:not([data-theme])",
-        "print": ":root:root",
+        "light": ((), {'.palette-light', ':root[data-theme="light"]'}),
+        "dark": ((), {'.palette-dark', ':root', ':root[data-theme="dark"]'}),
+        "system light": (("@media (prefers-color-scheme: light)",), {":root:not([data-theme])"}),
+        "print": (("@media print",), {":root:root"}),
     }
-    for theme, selector in selectors.items():
-        palette = re.search(re.escape(selector) + r"\s*\{([^}]+)\}", css)
-        if not palette:
-            fail("tokens.css", f"{theme}: missing color palette")
+    rules = list(css_rules(css))
+    for theme, (context, required) in selectors.items():
+        matches = [body for scope, names, body in rules if scope == context and names == required]
+        if len(matches) != 1:
+            fail("tokens.css", f"{theme}: missing or duplicate complete color palette in required context")
             continue
+        palette = matches[0]
         colors = {}
-        for name, value in re.findall(r"--([a-z]+):\s*([^;]+);", palette[1]):
+        for name, value in re.findall(r"--([a-z]+):\s*([^;]+);", palette):
             if theme != "print" and value.strip() != f"var(--{'light' if theme == 'system light' else theme}-{name})":
                 fail("tokens.css", f"{theme}: --{name} must reference its source token")
             color = resolve_color(value.strip(), sources)
@@ -284,6 +307,11 @@ COLOR_LITERAL = re.compile(
 )
 
 
+# Standalone logo artwork mirrors Android launcher colours in brand/app-icon.
+# These assets keep their brand palette independently of the site theme.
+LOGO_PALETTE_ALLOWLIST = {"assets/favicon.svg", "assets/wordmark.svg"}
+
+
 def check_palette_mirrors(pages, palettes):
     for path, page in pages.items():
         prefix = PREFIX if path.name == "404.html" else ""
@@ -298,7 +326,9 @@ def check_palette_mirrors(pages, palettes):
             fail(path.name, "theme-color must match the light and dark --bg tokens")
 
     for path in ROOT.rglob("*"):
-        if path.suffix not in {".html", ".css", ".js"} or path == ROOT / "assets/tokens.css":
+        if (path.suffix not in {".html", ".css", ".js", ".svg"}
+                or path == ROOT / "assets/tokens.css"
+                or path.relative_to(ROOT).as_posix() in LOGO_PALETTE_ALLOWLIST):
             continue
         content = path.read_text()
         if path.suffix == ".html":
@@ -363,6 +393,17 @@ def check_indexing(pages):
         fail("sitemap.xml", "expected one entry per canonical page")
 
 
+def check_css_resources(path, pages):
+    resources = 0
+    for match in re.finditer(r"""url\(\s*["']?([^"'\s)]+)["']?\s*\)""", path.read_text()):
+        target = match.group(1)
+        check_link(path.name, path.relative_to(ROOT).as_posix(), target, True, pages)
+        asset = path.parent / unquote(urlsplit(target).path)
+        if asset.is_file():
+            resources += asset.stat().st_size
+    return resources
+
+
 def main():
     pages = {path: Page(path) for path in sorted(ROOT.glob("*.html"))}
     if ROOT / "design.html" not in pages:
@@ -380,21 +421,17 @@ def main():
     check_palette_mirrors(pages, check_contrast(tokens))
     if re.search(r"@import\b", css + tokens, re.IGNORECASE):
         fail("stylesheets", "CSS imports are not allowed")
-    resources = 0
-    for match in re.finditer(r"""url\(\s*["']?([^"'\s)]+)["']?\s*\)""", css):
-        target = match.group(1)
-        check_link("site.css", "assets/site.css", target, True, pages)
-        asset = ROOT / "assets" / target
-        if asset.is_file():
-            resources += asset.stat().st_size
+    resources = sum(check_css_resources(path, pages) for path in (
+        ROOT / "assets/site.css", ROOT / "assets/tokens.css",
+    ))
     shared_assets = ("tokens.css", "site.css", "site.js", "favicon.svg", "favicon.ico", "apple-touch-icon.png")
     resources += sum((ROOT / "assets" / name).stat().st_size for name in shared_assets)
     if resources > 309_916:
         fail("assets", f"shared styles, script, fonts and branding exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total > 448_000:  # Source-token resolution and duplicate checks; next KB.
-        fail("site", f"site must be at most 448 KB ({total:,} bytes)")
+    if total > 450_000:  # Includes palette context, SVG and resource validation; next KB.
+        fail("site", f"site must be at most 450 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))
