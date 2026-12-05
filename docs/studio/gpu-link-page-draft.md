@@ -4,7 +4,7 @@ Put your phone to good use. Local AI, right in your pocket.
 
 Compare answers from a local phone model and an optional computer model over USB-C.
 
-Build 68352ae · Galaxy Z Flip6 main-screen rehearsal and USB-C decode measurements
+Build 68352ae · Galaxy Z Flip6 USB-C decode speeds measured 4 December 2026 (Pacific time)
 
 [See the measured speeds and build-specific checks](https://louiscalata.github.io/opos-gpu-link/compatibility.html#speeds). The measured lineup includes NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0, NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) and NVIDIA AceInstruct 1.5B.
 
@@ -129,7 +129,7 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Hero tagline | Put your phone to good use: private AI, right in your pocket. | Put your phone to good use. Local AI, right in your pocket. |
 | Hero subline | Local, offline, and private. No cloud. | Compare answers from a local phone model and an optional computer model over USB-C. |
 | Update line | updated 26 Nov 2026 | updated 4 Dec 2026 |
-| Hero status | Preview · tested on one Galaxy Z Flip 6 | Build 68352ae · Galaxy Z Flip6 main-screen rehearsal and USB-C decode measurements
+| Hero status | Preview · tested on one Galaxy Z Flip 6 | Build 68352ae · Galaxy Z Flip6 USB-C decode speeds measured 4 December 2026 (Pacific time)
 
 [See the measured speeds and build-specific checks](https://louiscalata.github.io/opos-gpu-link/compatibility.html#speeds). The measured lineup includes NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0, NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) and NVIDIA AceInstruct 1.5B. |
 | Hero download and links | Download v0.1.0-demo on GitHub (preview, sideload only) | [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link) · [Download the historical debug prerelease](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo) |
