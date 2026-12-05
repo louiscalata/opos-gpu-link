@@ -35,7 +35,7 @@ public final class FlipLedgerPolicyTest {
             FlipLedgerPolicy.CoverBudget budget = FlipLedgerPolicy.coverBudget(360, scale);
             check(budget.stackDp() <= 360);
             check(FlipLedgerPolicy.coverStackDp(scale, true, 3, 1) > 360);
-            check(budget.bodyLines() >= 1 && budget.bodyLines() < 3);
+            check(budget.bodyLines() >= 1 && budget.bodyLines() <= 3);
         }
         check(FlipLedgerPolicy.PANEL_MIN_DP >= 48);
         eq("Not measured", FlipLedgerPolicy.preview("", 12));
@@ -48,6 +48,10 @@ public final class FlipLedgerPolicyTest {
         eq("Live", visible.get(0).model);
         eq("Queued", FlipLedgerPolicy.coverScoreboardRows(visible).get(0).model);
         check(FlipLedgerPolicy.coverScoreboardRows(FlipLedgerPolicy.coverRows(rows, 1)).isEmpty());
+        eq("Answering", FlipLedgerPolicy.mastheadStatus(false, true,
+                "Link offline", "Answering", "Ready to ask"));
+        eq("Link offline", FlipLedgerPolicy.mastheadStatus(true, true,
+                "Link offline", "Answering", "Ready to ask"));
         eq("—", visible.get(0).elapsedText());
         check(!visible.get(0).accessibilityLabel.contains("Not measured"));
         for (ScoreboardLedger.Row foldRow : rows) {
@@ -63,6 +67,12 @@ public final class FlipLedgerPolicyTest {
             eq(missing ? "Not measured" : "—", row.elapsedText());
             eq(missing, row.accessibilityLabel.contains("Not measured"));
         }
+        ScoreboardLedger.Row failedRow = flipRows.stream()
+                .filter(candidate -> candidate.state == ScoreboardLedger.State.FAILED)
+                .findFirst().orElseThrow();
+        List<ScoreboardLedger.Row> failedFirst = FlipLedgerPolicy.coverRows(List.of(
+                flipRows.get(0), failedRow), 2);
+        eq("Failed", FlipLedgerPolicy.coverScoreboardRows(failedFirst).get(0).model);
         eq("Link offline", FlipLedgerPolicy.coverBody(true,
                 "Link offline", null, "Ready to ask", ""));
         eq("0 words · Not measured · Done\nMeasured answer", FlipLedgerPolicy.coverBody(true,

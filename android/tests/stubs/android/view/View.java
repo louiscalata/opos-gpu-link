@@ -23,6 +23,7 @@ public class View implements ViewParent {
     public ViewGroup.LayoutParams getLayoutParams() { return layoutParams; }
     public void setLayoutParams(ViewGroup.LayoutParams params) { layoutParams = params; }
     private int left, top, right, bottom, measuredWidth, measuredHeight;
+    private int paddingLeft, paddingTop, paddingRight, paddingBottom, minimumHeight;
     public int getTop() { return top; }
     public int getLeft() { return left; }
     public int getRight() { return right; }
@@ -31,7 +32,9 @@ public class View implements ViewParent {
     public int getMeasuredWidth() { return measuredWidth; }
     public int getMeasuredHeight() { return measuredHeight; }
     public void measure(int widthSpec, int heightSpec) { onMeasure(widthSpec, heightSpec); }
-    protected void onMeasure(int widthSpec, int heightSpec) {}
+    protected void onMeasure(int widthSpec, int heightSpec) {
+        setMeasuredDimension(resolveSize(0, widthSpec), resolveSize(minimumHeight, heightSpec));
+    }
     protected void setMeasuredDimension(int width, int height) {
         measuredWidth = width;
         measuredHeight = height;
@@ -74,9 +77,9 @@ public class View implements ViewParent {
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public void setWillNotDraw(boolean value) {}
     protected int getSuggestedMinimumWidth() { return 0; }
-    public int getPaddingTop() { return 0; }
-    public int getPaddingBottom() { return 0; }
-    public int getPaddingRight() { return 0; }
+    public int getPaddingTop() { return paddingTop; }
+    public int getPaddingBottom() { return paddingBottom; }
+    public int getPaddingRight() { return paddingRight; }
     protected void onAttachedToWindow() {}
     protected void onVisibilityChanged(View changedView, int visibility) {}
     protected void onWindowVisibilityChanged(int visibility) {}
@@ -88,7 +91,7 @@ public class View implements ViewParent {
         if (animationCallback == action) animationCallback = null;
         return true;
     }
-    public int getPaddingLeft() { return 0; }
+    public int getPaddingLeft() { return paddingLeft; }
 
     public void requestLayout() {}
 
@@ -107,7 +110,8 @@ public class View implements ViewParent {
     void setParent(ViewGroup parent) { this.parent = parent; }
     public void setBackground(android.graphics.drawable.Drawable drawable) {}
     public void setBackgroundColor(int color) {}
-    public void setMinimumHeight(int height) {}
+    public void setMinimumHeight(int height) { minimumHeight = height; }
+    public int getMinimumHeight() { return minimumHeight; }
     private float elevation, translationZ;
     private Object stateListAnimator = new Object();
     public void setElevation(float elevation) { this.elevation = elevation; }
@@ -141,7 +145,12 @@ public class View implements ViewParent {
     public boolean isFocusable() { return focusable; }
     public void setClickable(boolean clickable) { this.clickable = clickable; }
     public boolean isClickable() { return clickable; }
-    public void setPadding(int left, int top, int right, int bottom) {}
+    public void setPadding(int left, int top, int right, int bottom) {
+        paddingLeft = left;
+        paddingTop = top;
+        paddingRight = right;
+        paddingBottom = bottom;
+    }
     public void invalidate() {}
     public void invalidate(int left, int top, int right, int bottom) {}
     public boolean isAttachedToWindow() { return true; }

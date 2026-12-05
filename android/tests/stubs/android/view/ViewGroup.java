@@ -29,7 +29,10 @@ public class ViewGroup extends View {
     public int getChildCount() { return children.size(); }
     public int indexOfChild(View child) { return children.indexOf(child); }
     public void addView(View child, int index) { children.add(index, child); child.setParent(this); }
-    public void addView(View child, int index, Object params) { addView(child, index); }
+    public void addView(View child, int index, Object params) {
+        addView(child, index);
+        if (params instanceof LayoutParams) child.setLayoutParams((LayoutParams) params);
+    }
     public View findViewById(int id) {
         if (getId() == id) return this;
         for (View child : children) {

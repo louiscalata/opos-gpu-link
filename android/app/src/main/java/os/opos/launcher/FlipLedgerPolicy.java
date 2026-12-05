@@ -16,8 +16,8 @@ final class FlipLedgerPolicy {
     private FlipLedgerPolicy() {}
 
     static CoverBudget coverBudget(int heightDp, float fontScale) {
-        for (int rows = 1; rows >= 0; rows--) {
-            for (int lines = COVER_BODY_LINES; lines >= 1; lines--) {
+        for (int lines = COVER_BODY_LINES; lines >= 1; lines--) {
+            for (int rows = 1; rows >= 0; rows--) {
                 int stack = coverStackDp(fontScale, true, lines, rows);
                 if (stack <= heightDp) return new CoverBudget(true, lines, rows, stack);
                 stack = coverStackDp(fontScale, false, lines, rows);
@@ -32,9 +32,10 @@ final class FlipLedgerPolicy {
         int composer = Math.max(CoverScreenPolicy.COMPOSER_ROW_DP,
                 Math.round(CoverScreenPolicy.COMPOSER_ROW_DP * fontScale)) + 2 * Space.S;
         int thumbBar = ThumbBarPolicy.heightDp(fontScale);
-        int panel = 2 * Space.S + Math.round(20 * fontScale)
+        int panel = 3 * Space.S + Math.round(20 * fontScale)
                 + bodyLines * Math.round(24 * fontScale);
-        int scoreboard = rows * Math.round(56 * fontScale);
+        int scoreboard = rows == 0 ? 0
+                : 2 * Space.XS + rows * Math.round(56 * fontScale);
         return Space.XL + masthead + composer + thumbBar + panel + scoreboard
                 + 2 * Space.S + (askLabel ? Math.round(20 * fontScale) : 0);
     }
@@ -46,7 +47,17 @@ final class FlipLedgerPolicy {
     }
 
     static List<ScoreboardLedger.Row> coverScoreboardRows(List<ScoreboardLedger.Row> ranked) {
-        return ranked.size() <= 1 ? Collections.emptyList() : ranked.subList(1, ranked.size());
+        if (ranked.isEmpty()) return Collections.emptyList();
+        ScoreboardLedger.State state = ranked.get(0).state;
+        if (state == ScoreboardLedger.State.FAILED || state == ScoreboardLedger.State.STOPPED) {
+            return ranked.subList(0, 1);
+        }
+        return ranked.size() <= 1 ? Collections.emptyList() : ranked.subList(1, 2);
+    }
+
+    static String mastheadStatus(boolean offline, boolean running, String offlineText,
+                                 String runningText, String readyText) {
+        return offline ? offlineText : running ? runningText : readyText;
     }
 
     private static int priority(ScoreboardLedger.State state) {
