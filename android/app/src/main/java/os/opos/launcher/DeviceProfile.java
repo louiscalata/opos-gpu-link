@@ -2,7 +2,7 @@ package os.opos.launcher;
 
 /** Host-testable panel identification from app-window geometry and folding state. */
 final class DeviceProfile {
-    enum Kind { FLIP6_COVER, FLIP6_INNER, FOLD8_OUTER, FOLD8_INNER, GENERIC }
+    enum Kind { FLIP6_COVER, FLIP6_INNER, FOLD8_OUTER, FOLD8_INNER, DUO_PANEL, GENERIC }
     enum Posture { CLOSED, OPENED, OTHER, UNKNOWN }
 
     final Kind kind;
@@ -29,9 +29,14 @@ final class DeviceProfile {
                 || (modelHint.startsWith("sm-f741") && longSide >= 760 && posture != Posture.CLOSED);
         boolean foldHint = model != null && model.toLowerCase(java.util.Locale.ROOT)
                 .contains("fold8");
+        boolean duoPanel = DesignTokens.active != null
+                && (modelHint.equals("surface duo") || modelHint.equals("surface duo 2"))
+                && widthDp >= 500 && widthDp <= 700 && heightDp >= 650 && heightDp <= 1000;
 
         Kind kind = Kind.GENERIC;
-        if (shortSide >= 760 && longSide >= 900) {
+        if (duoPanel) {
+            kind = Kind.DUO_PANEL;
+        } else if (shortSide >= 760 && longSide >= 900) {
             kind = posture == Posture.CLOSED ? Kind.GENERIC : Kind.FOLD8_INNER;
         } else if (shortSide >= 500 && shortSide <= 620 && longSide >= 760 && longSide <= 980) {
             kind = posture == Posture.OPENED ? Kind.GENERIC : Kind.FOLD8_OUTER;

@@ -38,6 +38,11 @@ final class FormFactorLayoutPolicy {
             return new Result(Layout.TWO_PANE, rows, Math.max(14, Math.round(16 * scale)),
                     ledger, gutter, height);
         }
+        if (profile.kind == DeviceProfile.Kind.DUO_PANEL && DesignTokens.active != null) {
+            int rows = Math.max(1, (int) ((height - 260) / (56 * scale)));
+            return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
+                    Math.max(14, Math.round(16 * scale)), Math.min(280, widthDp - 32), 0, height);
+        }
         if (profile.kind == DeviceProfile.Kind.FOLD8_OUTER) {
             int rows = Math.max(1, (int) ((height - 260) / (56 * scale)));
             return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
@@ -65,6 +70,9 @@ final class FormFactorLayoutPolicy {
     }
 
     static CoverScreenPolicy.Mode pageMode(DeviceProfile profile, Result result, int displayId) {
+        if (profile.kind == DeviceProfile.Kind.DUO_PANEL && DesignTokens.active != null) {
+            return CoverScreenPolicy.Mode.COMPACT;
+        }
         if (profile.kind == DeviceProfile.Kind.GENERIC
                 || profile.kind == DeviceProfile.Kind.FLIP6_INNER) {
             return CoverScreenPolicy.select(profile.widthDp, profile.heightDp, displayId);
@@ -74,6 +82,12 @@ final class FormFactorLayoutPolicy {
             case CANDYBAR_FRONT_PAGE -> CoverScreenPolicy.Mode.COMPACT;
             case TWO_PANE -> CoverScreenPolicy.Mode.WIDE;
         };
+    }
+
+    static int answerColumns(boolean foldFrontPage, boolean foldSplit, int widthDp,
+                             boolean cover, int laneCount) {
+        if (foldSplit && DesignTokens.active != null) return DesignTokens.active.foldAnswerColumns;
+        return foldFrontPage ? 1 : DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
     }
 
     record FoldWidths(int split, int ledger, int gutter, int ledgerContent) {}

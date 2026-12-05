@@ -1066,7 +1066,8 @@ public final class MainActivity extends Activity {
     }
 
     private boolean foldFrontPage() {
-        return panel == DeviceProfile.Kind.FOLD8_OUTER || panel == DeviceProfile.Kind.FOLD8_INNER;
+        return panel == DeviceProfile.Kind.FOLD8_OUTER || panel == DeviceProfile.Kind.FOLD8_INNER
+                || DesignTokens.active != null && panel == DeviceProfile.Kind.DUO_PANEL;
     }
 
     private boolean foldSplit() {
@@ -2405,8 +2406,9 @@ public final class MainActivity extends Activity {
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
         frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode));
         frontScoreboard.setPhoneLaneQueued(ScoreboardLedger.phoneLaneQueued(rows));
-        boolean singleAnswer = foldFrontPage() && !(foldSplit() && DesignTokens.active != null
-                && DesignTokens.active.foldAllAnswers);
+        boolean singleAnswer = foldFrontPage() && !(DesignTokens.active != null
+                && DesignTokens.active.foldAllAnswers
+                && (foldSplit() || panel == DeviceProfile.Kind.DUO_PANEL));
         String visibleLane = readingLane;
         if (singleAnswer) {
             if (!displayableFoldAnswer(visibleLane)) {
@@ -4057,8 +4059,7 @@ public final class MainActivity extends Activity {
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
         columns.removeAllViews();
-        int columnCount = foldSplit() && DesignTokens.active != null
-                ? DesignTokens.active.foldAnswerColumns : foldFrontPage() ? 1 : DeviceLayoutPolicy.columns(
+        int columnCount = FormFactorLayoutPolicy.answerColumns(foldFrontPage(), foldSplit(),
                 layoutWidthDp(getResources().getConfiguration()), coverMode, paneOrder.size());
         if (coverMode && !frontPageEnabled) {
             arrangeCoverArticles();
