@@ -1,6 +1,6 @@
 package os.opos.launcher;
 
-import android.text.Spannable;
+import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -11,19 +11,28 @@ import android.text.style.TypefaceSpan;
 final class AnswerMarkdown {
     private AnswerMarkdown() {}
 
-    static CharSequence render(String raw, TextPaint paint, Typography typography) {
-        AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw);
+    static CharSequence render(String raw, TextPaint paint, Typography typography,
+                               boolean answer, boolean provisional) {
+        AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer, provisional);
         SpannableStringBuilder styled = new SpannableStringBuilder(parsed.text);
-        for (AnswerMarkdownParser.Mark mark : parsed.marks) {
+        String bodyFace = (answer ? typography.choice().body() : TypeConfig.body()).face;
+        Typeface bold = typography.face(TypeConfig.emphasisFace(bodyFace));
+        Typeface italic = typography.face(TypeConfig.italicFace(bodyFace));
+        Typeface combined = !typography.readerEnabled() && TypeConfig.FACE_NOTO_SERIF.equals(bodyFace)
+                ? typography.notoSerifBoldItalic : bold;
+        for (int i = parsed.marks.size() - 1; i >= 0; i--) {
+            AnswerMarkdownParser.Mark mark = parsed.marks.get(i);
             Object span;
             switch (MarkdownFace.forMark(mark.kind)) {
                 case MarkdownFace.BOLD:
-                    span = new TypefaceSpan(typography.face(
-                            TypeConfig.emphasisFace(TypeConfig.body().face)));
+                    span = answer
+                            ? new EmphasisSpan(bold, italic, combined)
+                            : new TypefaceSpan(bold);
                     break;
                 case MarkdownFace.ITALIC:
-                    span = new TypefaceSpan(typography.face(
-                            TypeConfig.italicFace(TypeConfig.body().face)));
+                    span = answer
+                            ? new EmphasisSpan(italic, bold, combined)
+                            : new TypefaceSpan(italic);
                     break;
                 case MarkdownFace.MONOSPACE:
                     span = new TypefaceSpan(typography.face(TypeConfig.FACE_JETBRAINS_MONO_MEDIUM));
@@ -31,7 +40,7 @@ final class AnswerMarkdown {
                 default:
                     continue;
             }
-            styled.setSpan(span, mark.start, mark.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            styled.setSpan(span, mark.start, mark.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         for (AnswerMarkdownParser.ListItem item : parsed.lists) {
             // Preserve a child's hierarchy when its text wraps on a narrow screen.
@@ -48,5 +57,31 @@ final class AnswerMarkdown {
                     quote.start, quote.end, Spanned.SPAN_PARAGRAPH);
         }
         return styled;
+    }
+
+    private static final class EmphasisSpan extends TypefaceSpan {
+        private final Typeface other;
+        private final Typeface combined;
+
+        EmphasisSpan(Typeface face, Typeface other, Typeface combined) {
+            super(face);
+            this.other = other;
+            this.combined = combined;
+        }
+
+        @Override
+        public void updateDrawState(TextPaint paint) {
+            updateMeasureState(paint);
+        }
+
+        @Override
+        public void updateMeasureState(TextPaint paint) {
+            Typeface current = paint.getTypeface();
+            if (current == other || current == combined) {
+                paint.setTypeface(combined);
+            } else {
+                super.updateMeasureState(paint);
+            }
+        }
     }
 }

@@ -76,6 +76,16 @@ final class FormFactorLayoutPolicy {
         };
     }
 
+    record FoldWidths(int split, int ledger, int gutter, int ledgerContent) {}
+
+    static FoldWidths foldWidths(int specSize, boolean bounded, int padding, int gutter, int ledgerCap) {
+        int split = bounded ? specSize : 2 * ledgerCap + gutter + padding;
+        int width = Math.max(0, split - padding);
+        int gap = Math.min(width, gutter);
+        int ledger = width / 2 - gap / 2;
+        return new FoldWidths(split, ledger, gap, Math.min(ledger, ledgerCap));
+    }
+
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
     }

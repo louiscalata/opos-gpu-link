@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 public final class BusSpineLayoutTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         reorderedTap();
         retainedRows();
         orderingAndCableCopy();
@@ -17,14 +17,14 @@ public final class BusSpineLayoutTest {
 
     private static void retainedRows() {
         BusSpineModel.Stop active = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
-                "Bolt", "Answering", "1.2s", 2, "kept text", false,
+                "Bolt", "Answering", "1.2 s", 2, "kept text", false,
                 FrameStatePolicy.State.ANSWERING);
         BusSpineModel.Stop retained = active.lastReceived("Last received");
         eq("kept text", retained.fullAnswer);
-        eq("Bolt, Last received, 1.2s, 2 words", retained.contentDescription());
+        eq("Bolt, Last received, 1.2 s, 2 words", retained.contentDescription());
         check(!FrameStatePolicy.resolve(retained.frameState, false, false, 0, 0).animated);
         BusSpineModel.Stop done = new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL,
-                "Bolt", "Done", "1.2s", 2, "kept text", false, FrameStatePolicy.State.DONE);
+                "Bolt", "Done", "1.2 s", 2, "kept text", false, FrameStatePolicy.State.DONE);
         eq(done, done.lastReceived("Last received"));
     }
 
@@ -57,23 +57,34 @@ public final class BusSpineLayoutTest {
         check(BusSpineModel.parallelGroups(600, 1.5f));
     }
 
-    private static void orderingAndCableCopy() {
+    private static void orderingAndCableCopy() throws Exception {
         BusSpineModel.Stop mac = stop(BusSpineModel.Kind.MAC_MODEL, "Nemotron Bolt");
         List<BusSpineModel.Stop> phones = Arrays.asList(
                 stop(BusSpineModel.Kind.PHONE_MODEL, "Gemini 3"),
                 stop(BusSpineModel.Kind.PHONE_MODEL, "Claude Sonnet"));
-        List<BusSpineModel.Stop> full = BusSpineModel.full(mac, "Z Flip6", phones,
+        String template = TestStrings.string("bus_phone_label");
+        String fallback = TestStrings.string("device_phone_name");
+        String phoneLabel = BusSpineModel.phoneLabel("Louis' Z Flip6", template, fallback);
+        eq("Phone · Galaxy Z Fold8", BusSpineModel.phoneLabel("Galaxy Z Fold8", template, fallback));
+        String blankModel = DeviceLayoutPolicy.phoneName("", "\u00a0", fallback);
+        for (String name : new String[] {"", " \t", blankModel}) {
+            List<BusSpineModel.Stop> blank = BusSpineModel.full(mac,
+                    BusSpineModel.phoneLabel(name, template, fallback), phones, true, "", false, false);
+            eq("Phone", blank.get(2).model);
+            check(blank.get(2).contentDescription().startsWith("Phone, "));
+        }
+        List<BusSpineModel.Stop> full = BusSpineModel.full(mac, phoneLabel, phones,
                 false, "482 913", false, false);
-        eq(Arrays.asList("Nemotron Bolt", "Paused", "Phone Z Flip6", "Gemini 3", "Claude Sonnet"),
+        eq(Arrays.asList("Nemotron Bolt", "Paused", "Phone · Louis' Z Flip6", "Gemini 3", "Claude Sonnet"),
                 labels(full));
         eq(FrameStatePolicy.State.PAUSED, full.get(1).frameState);
-        List<BusSpineModel.Stop> pairing = BusSpineModel.full(mac, "Z Flip6", phones,
+        List<BusSpineModel.Stop> pairing = BusSpineModel.full(mac, phoneLabel, phones,
                 false, "482 913", true, false);
         eq("Pairing… 482 913", pairing.get(1).model);
         eq("Pairing", pairing.get(1).state);
-        eq("Pairing", BusSpineModel.full(mac, "Z Flip6", phones,
+        eq("Pairing", BusSpineModel.full(mac, phoneLabel, phones,
                 true, "482 913", true, false).get(1).state);
-        eq(FrameStatePolicy.State.CONNECTED, BusSpineModel.full(mac, "Z Flip6", phones,
+        eq(FrameStatePolicy.State.CONNECTED, BusSpineModel.full(mac, phoneLabel, phones,
                 true, "", false, false).get(1).frameState);
     }
 
@@ -123,15 +134,15 @@ public final class BusSpineLayoutTest {
 
     private static void contentDescription() {
         BusSpineModel.Stop stop = new BusSpineModel.Stop(BusSpineModel.Kind.PHONE_MODEL,
-                "Gemini 3", "Answering", "1.2s", 34, "Full answer body",
+                "Gemini 3", "Answering", "1.2 s", 34, "Full answer body",
                 "Answer excerpt", false,
                 FrameStatePolicy.State.ANSWERING);
-        eq("Gemini 3, Answering, 1.2s, 34 words", stop.contentDescription());
+        eq("Gemini 3, Answering, 1.2 s, 34 words", stop.contentDescription());
         eq("Full answer body", stop.fullAnswer);
-        BusSpineModel.Stop done = new BusSpineModel.Stop(BusSpineModel.Kind.PHONE_MODEL,
-                "Gemini 3", "Complete", "1.2s", 34, "body", "excerpt", false,
-                FrameStatePolicy.State.DONE);
-        eq("Gemini 3, done, 1.2s, 34 words", done.contentDescription());
+        BusSpineModel.Stop done = BusSpineModel.fromLane(BusSpineModel.Kind.PHONE_MODEL,
+                new NewspaperSummary.Lane("Gemini 3", "body", "Done", 1200L, 1200L,
+                        true, 34, false, null, false, "phone"));
+        eq("Gemini 3, done, 1.2 s, 34 words", done.contentDescription());
     }
 
     private static List<String> labels(List<BusSpineModel.Stop> stops) {

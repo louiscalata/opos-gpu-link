@@ -29,8 +29,28 @@ public final class FormFactorLayoutPolicyTest {
         check(insetOuter.rowBudget >= 1 && insetOuter.rowBudget < 7);
         eq(13, FormFactorLayoutPolicy.resolve(outer, 555, 876, 0.8f).rowBudget);
         eq(7, FormFactorLayoutPolicy.resolve(outer, 555, 876, 1.5f).rowBudget);
+        foldSplitTracksMeasuredWidth();
         flipProfiles();
         System.out.println("FormFactorLayoutPolicyTest: OK");
+    }
+
+    private static void foldSplitTracksMeasuredWidth() {
+        eq(new FormFactorLayoutPolicy.FoldWidths(2394, 1161, 72, 810),
+                FormFactorLayoutPolicy.foldWidths(2394, true, 0, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(2320, 1124, 72, 810),
+                FormFactorLayoutPolicy.foldWidths(2320, true, 0, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(1120, 524, 72, 524),
+                FormFactorLayoutPolicy.foldWidths(1120, true, 0, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(2394, 1161, 72, 675),
+                FormFactorLayoutPolicy.foldWidths(2394, true, 0, 72, 675));
+        eq(new FormFactorLayoutPolicy.FoldWidths(1702, 810, 72, 810),
+                FormFactorLayoutPolicy.foldWidths(0, false, 10, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(40, 0, 40, 0),
+                FormFactorLayoutPolicy.foldWidths(40, true, 0, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(40, 0, 0, 0),
+                FormFactorLayoutPolicy.foldWidths(40, true, 60, 72, 810));
+        eq(new FormFactorLayoutPolicy.FoldWidths(101, 14, 71, 14),
+                FormFactorLayoutPolicy.foldWidths(101, true, 2, 71, 810));
     }
 
     private static void flipProfiles() {

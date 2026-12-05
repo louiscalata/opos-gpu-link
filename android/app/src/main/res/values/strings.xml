@@ -133,11 +133,11 @@
     <string name="info_credits_app">App</string>
     <string name="info_credits_app_value">OPOS GPU Link by Louis Calata\nApache-2.0\ngithub.com/louiscalata/opos-gpu-link</string>
     <string name="info_credits_typefaces">Typefaces</string>
-    <string name="info_credits_typefaces_value">Source Serif 4 (Adobe), SIL OFL 1.1\ngithub.com/adobe-fonts/source-serif\n\nInter (The Inter Project Authors), SIL OFL 1.1\ngithub.com/rsms/inter\n\nNewsreader (Production Type / The Newsreader Project Authors), SIL OFL 1.1\ngithub.com/productiontype/Newsreader\n\nJetBrains Mono (The JetBrains Mono Project Authors), SIL OFL 1.1\ngithub.com/JetBrains/JetBrainsMono\n\nNoto Serif (Google Inc. and Google LLC.), SIL OFL 1.1\ngithub.com/googlei18n/noto-fonts\n\nLiberation Mono (Google Corporation and Red Hat, Inc.), SIL OFL 1.1\ngithub.com/liberationfonts\n\nOpenDyslexic (Abbie Gonzalez), SIL OFL 1.1\ngithub.com/antijingoist/opendyslexic/tree/master/compiled\n\nAtkinson Hyperlegible (Braille Institute of America, Inc.), SIL OFL 1.1\ngithub.com/googlefonts/atkinson-hyperlegible/tree/main/fonts/ttf</string>
+    <string name="info_credits_typefaces_value">Source Serif 4 (Adobe), SIL OFL 1.1\ngithub.com/adobe-fonts/source-serif\n\nInter (The Inter Project Authors), SIL OFL 1.1\ngithub.com/rsms/inter\n\nNewsreader (Production Type / The Newsreader Project Authors), SIL OFL 1.1\ngithub.com/productiontype/Newsreader\n\nJetBrains Mono (The JetBrains Mono Project Authors), SIL OFL 1.1\ngithub.com/JetBrains/JetBrainsMono\n\nNoto Serif (Google Inc. and Google LLC), SIL OFL 1.1\ngithub.com/googlei18n/noto-fonts\n\nLiberation Mono (Google Corporation and Red Hat, Inc.), SIL OFL 1.1\ngithub.com/liberationfonts\n\nOpenDyslexic (Abbie Gonzalez), SIL OFL 1.1\ngithub.com/antijingoist/opendyslexic/tree/master/compiled\n\nAtkinson Hyperlegible (Braille Institute of America, Inc.), SIL OFL 1.1\ngithub.com/googlefonts/atkinson-hyperlegible/tree/main/fonts/ttf</string>
     <string name="info_credits_ai">On-device AI</string>
     <string name="info_credits_ai_value">Phone and computer inference uses llama.cpp or MLX / mlx-lm. Model weights are supplied separately.\n\nNemotron 3.5 Bolt (NVIDIA), OpenMDW-1.1. Gemma 4 E4B base (Google), Gemma terms also apply (see source).\nhuggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB\n\nAceInstruct 1.5B (NVIDIA), CC-BY-NC-4.0\nhuggingface.co/bartowski/nvidia_AceInstruct-1.5B-GGUF\n\nNemotron Mini 4B Instruct (NVIDIA), NVIDIA Open Model License\nhuggingface.co/bartowski/Nemotron-Mini-4B-Instruct-GGUF\n\nQwen3.5-2B (Qwen, Alibaba), see source\nOPOS GPU Link source, phone-service/README.md\n\nGranite 4.1 3B (IBM), see source\nOPOS GPU Link source, phone-service/README.md\n\nLFM2 1.2B (Liquid AI), LFM Open License v1.0\nhuggingface.co/LiquidAI/LFM2-1.2B-GGUF\n\nLFM2 2.6B (Liquid AI), see source\nhuggingface.co/LiquidAI/LFM2-2.6B-GGUF\n\nGemma 3 (Google), see source\nhuggingface.co/ggml-org/gemma-3-27b-it-GGUF\nhuggingface.co/ggml-org/gemma-3-12b-it-GGUF\nhuggingface.co/ggml-org/gemma-3-4b-it-GGUF\nhuggingface.co/ggml-org/gemma-3-1b-it-GGUF\n\nGemma 4 26B comparison file (Google), Apache-2.0\nhuggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf\n\nQwen2.5 (Qwen), see source\nhuggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF\n\nQwen3 (Qwen), see source\nhuggingface.co/Qwen/Qwen3-4B-GGUF\nhuggingface.co/Qwen/Qwen3-1.7B-GGUF\n\nLlama 3.2 (Meta), see source\nhuggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF\n\nSmolLM2 (HuggingFaceTB), Apache-2.0\nhuggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF</string>
     <string name="info_credits_software">Software</string>
-    <string name="info_credits_software_value">llama.cpp / llama-server (ggml-org), MIT\ngithub.com/ggml-org/llama.cpp\n\nMLX / mlx-lm (mlx-explore), see source\ngithub.com/ml-explore/mlx-lm\n\nMoltenVK and Khronos Vulkan loader, Apache-2.0\nLunarG Vulkan SDK\n\nNVIDIA CUDA runtime, NVIDIA CUDA Toolkit EULA\nCUDA release archives at github.com/ggml-org/llama.cpp/releases\n\nPython runtime, PSF License\nOPOS GPU Link source, THIRD_PARTY.md\n\nPyInstaller bootloader, GPL-2.0 with the bootloader exception\nOPOS GPU Link source, THIRD_PARTY.md</string>
+    <string name="info_credits_software_value">llama.cpp / llama-server (ggml-org), MIT\ngithub.com/ggml-org/llama.cpp\n\nMLX / mlx-lm (ml-explore), see source\ngithub.com/ml-explore/mlx-lm\n\nMoltenVK and Khronos Vulkan loader, Apache-2.0\nLunarG Vulkan SDK\n\nNVIDIA CUDA runtime, NVIDIA CUDA Toolkit EULA\nCUDA release archives at github.com/ggml-org/llama.cpp/releases\n\nPython runtime, PSF License\nOPOS GPU Link source, THIRD_PARTY.md\n\nPyInstaller bootloader, GPL-2.0 with the bootloader exception\nOPOS GPU Link source, THIRD_PARTY.md</string>
     <string name="info_credits_licenses">Licenses</string>
     <string name="info_credits_licenses_value">The full font license texts ship in the app source under android/third_party/fonts and in the APK.</string>
     <string name="info_font_licenses">Read full font license texts</string>
@@ -251,13 +251,12 @@
     <string name="reader_computer_label">Computer</string>
     <string name="reader_notes_label">Notes</string>
     <string name="reader_notes_count">Notes · %1$d</string>
-    <string name="reader_notes_back">← Notes</string>
     <string name="reader_back_issue_date">Back issue · %1$s</string>
     <string name="reader_archive_label">Archive</string>
     <string name="reader_summary_label">Summary</string>
     <string name="reader_timing_label">Timing</string>
     <string name="reader_ledger_fastest_block">Fastest\n%1$s · %2$s</string>
-    <string name="reader_ledger_longest_block">Longest\n%1$s · %2$s</string>
+    <string name="reader_ledger_longest_block">Most words\n%1$s · %2$s</string>
     <string name="reader_mode">Reader mode</string>
     <string name="reader_mode_description">Dyslexia-friendly type for the whole app. Works offline.</string>
     <string name="reader_font_open_dyslexic">OpenDyslexic</string>
@@ -268,13 +267,12 @@
     <string name="notes_discard_icon" translatable="false">✕</string>
     <string name="notes_read_preview">Reading preview</string>
     <string name="notes_discard_changes">Discard unsaved changes to this note?</string>
-    <string name="notes_back_to_notes">← Notes</string>
     <string name="notes_select_note">Select a note or create a new one.</string>
     <string name="notes_draft_too_large">The unsaved note was too large to recover. Saved notes are unchanged.</string>
     <string name="rewrite_incomplete">Rewrite reached the output limit. Try a shorter note or choose Shorten.</string>
     <string name="notes_empty_hint">Tap to add a note</string>
     <string name="notes_editor_description">Edit the selected note</string>
-    <string name="notes_migration_blocked">The saved note is shown read only because it exceeds the notebook size limit.</string>
+    <string name="notes_migration_blocked">The saved note is shown read-only because it exceeds the notebook size limit.</string>
     <string name="notes_timeline">Timeline</string>
     <string name="notes_timeline_empty">No notes in this notebook</string>
     <string name="notes_timeline_description">Timeline. Choose a date to jump to a note</string>
@@ -292,7 +290,7 @@
     <string name="notes_notebook_name_too_long">This notebook name is too long.</string>
     <string name="notes_notebook_limit">There is no room for another notebook.</string>
     <string name="notes_note_too_long">This note is too long to save.</string>
-    <string name="notes_back">← NOTES</string>
+    <string name="notes_back">← Notes</string>
     <string name="notes_back_description">Return to the note list or close Notes</string>
     <string name="notes_back_to_list">Return to %1$s notes</string>
     <string name="notes_editor_saved">Saved</string>
@@ -305,7 +303,10 @@
     <string name="notes_rename_notebook">Rename notebook</string>
     <string name="notes_delete_notebook">Delete notebook</string>
     <string name="notes_delete_action">Delete</string>
-    <string name="notes_delete_notebook_confirmation">Delete this notebook and its %1$d notes?</string>
+    <plurals name="notes_delete_notebook_confirmation">
+        <item quantity="one">Delete this notebook and its %1$d note?</item>
+        <item quantity="other">Delete this notebook and its %1$d notes?</item>
+    </plurals>
     <string name="notes_save">Save</string>
     <string name="notes_deleted_undo">Note deleted · Undo</string>
     <string name="notes_undo_delete_description">Undo note deletion</string>
@@ -369,7 +370,9 @@
     <string name="compose_close_description">Close the editor and keep your question</string>
     <string name="compose_not_sent">Not sent yet. Your question is kept.</string>
     <string name="compose_send_unconfirmed">Send wasn’t confirmed. Your question is kept.</string>
-    <string name="fold_status_temperature">%1$s · Phone %2$s</string>
+    <string name="phone_temperature">Phone %1$s</string>
+    <string name="fold_status_temperature">%1$s ● %2$s</string>
+    <string name="fold_status_temperature_spoken">%1$s. %2$s</string>
     <string name="answer_comparison_byline">%1$s · %2$s · %3$s</string>
     <plurals name="answer_comparison_words">
         <item quantity="one">%d word</item>
@@ -379,7 +382,7 @@
     <string name="cover_models_tab">Models</string>
     <string name="cover_all_model_lanes">All model lanes</string>
     <string name="ledger_fastest_block">FASTEST\n%1$s · %2$s</string>
-    <string name="ledger_longest_block">LONGEST\n%1$s · %2$s</string>
+    <string name="ledger_longest_block">MOST WORDS\n%1$s · %2$s</string>
     <string name="scoreboard_title">Scoreboard</string>
     <string name="scoreboard_phone_queue">Phone queue · one model at a time</string>
     <string name="forget_saved_mac_title">Forget this MacBook?</string>
@@ -388,6 +391,7 @@
     <string name="forget_saved_pairing">Forget this computer</string>
     <string name="forget_pairing_message">%1$s\n\nThis removes the saved pairing. Any active GPU answer may pause. To use its GPU again, compare a new code and tap Allow.</string>
     <string name="layout_front_description">A flat ledger with a horizontal device band.</string>
+    <string name="bus_phone_label">Phone · %1$s</string>
     <string name="layout_bus_description">A vertical spine links MacBook, USB-C and phone models.</string>
     <string name="notes_row_delete">Delete</string>
     <string name="notes_row_delete_description">Delete %1$s</string>
