@@ -28,6 +28,7 @@ public class TextView extends View {
         this.text = text;
         textSetCount++;
     }
+    public void setText(int id) { setText(getContext().getString(id)); }
     private final android.graphics.Paint paint = new android.graphics.Paint(0);
     public void setTextSize(float size) { paint.setTextSize(size * getResources().getDisplayMetrics().scaledDensity); }
     public void setTextSize(int unit, float size) {

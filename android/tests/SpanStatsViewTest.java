@@ -1,0 +1,103 @@
+package os.opos.launcher;
+
+import android.content.Context;
+import android.content.res.Resources;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.util.DisplayMetrics;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.util.List;
+
+public final class SpanStatsViewTest {
+    public static void main(String[] args) throws Exception {
+        DisplayMetrics metrics = new DisplayMetrics();
+        metrics.density = 1f;
+        metrics.scaledDensity = 1.5f;
+        Resources resources = new Resources() {
+            @Override public DisplayMetrics getDisplayMetrics() { return metrics; }
+            @Override public android.content.res.Configuration getConfiguration() {
+                android.content.res.Configuration config = new android.content.res.Configuration();
+                config.fontScale = 1.5f;
+                return config;
+            }
+        };
+        Context context = new Context() {
+            @Override public Resources getResources() { return resources; }
+            @Override public String getString(int id) {
+                if (id == R.string.span_live_stats) return "Live stats";
+                if (id == R.string.span_heat) return "Heat";
+                if (id == R.string.span_link) return "USB-C link";
+                if (id == R.string.span_lane_status) return "Lane status";
+                if (id == R.string.span_not_measured) return "Not measured";
+                if (id == R.string.device_link_connected) return "USB-C\nConnected";
+                if (id == R.string.heat_warm) return "warm";
+                return super.getString(id);
+            }
+            @Override public String getString(int id, Object... args) {
+                if (id == R.string.heat_label) return String.format("Phone %s", args);
+                if (id == R.string.heat_description) return String.format("Phone is %s", args);
+                return super.getString(id, args);
+            }
+        };
+        UiPalette palette = new UiPalette(UiPalette.Theme.DARK);
+        SpanStatsModel missing = new SpanStatsModel(-1, DeviceLayoutPolicy.LinkState.CONNECTED,
+                List.of(new SpanStatsModel.Lane("Phone", "", 0)));
+
+        DesignTokens.active = null;
+        SpanStatsView original = new SpanStatsView(context);
+        original.style(new Typography(context), palette);
+        original.render(missing);
+        LinearLayout oldColumn = (LinearLayout) original.getChildAt(0);
+        check(oldColumn.getPaddingLeft() == 20 && oldColumn.getChildCount() == 4);
+        check(oldColumn.getChildAt(1).getVisibility() == View.GONE);
+        check(((TextView) oldColumn.getChildAt(2)).getText().toString().equals("USB-C Connected"));
+        LinearLayout oldLane = (LinearLayout) oldColumn.getChildAt(3);
+        check(oldLane.getBackground() == null && oldLane.getChildAt(3).getVisibility() == View.GONE);
+
+        DesignTokens.active = DesignTokens.OPTION_C;
+        SpanStatsView ledger = new SpanStatsView(context);
+        ledger.style(new Typography(context), palette);
+        ledger.render(missing);
+        LinearLayout column = (LinearLayout) ledger.getChildAt(0);
+        check(column.getPaddingLeft() == 16 && column.getChildCount() == 4);
+        check(((TextView) column.getChildAt(0)).getText().toString().equals("Live stats"));
+        LinearLayout heat = card(column, 1, "Heat", palette);
+        LinearLayout link = card(column, 2, "USB-C link", palette);
+        LinearLayout lane = card(column, 3, "Lane status", palette);
+        check(((TextView) heat.getChildAt(1)).getText().toString().equals("Not measured"));
+        check(((TextView) link.getChildAt(1)).getText().toString().equals("USB-C Connected"));
+        check(((TextView) lane.getChildAt(2)).getText().toString().equals("Not measured"));
+        check(((TextView) lane.getChildAt(3)).getText().toString().equals("Not measured"));
+        check(lane.getChildAt(3).getVisibility() == View.VISIBLE);
+
+        ledger.render(new SpanStatsModel(2, DeviceLayoutPolicy.LinkState.CONNECTED,
+                List.of(new SpanStatsModel.Lane("Phone", "Done", 7))));
+        check(((TextView) heat.getChildAt(1)).getText().toString().equals("Phone warm"));
+        check(((TextView) lane.getChildAt(2)).getText().toString().equals("Done"));
+        check(((TextView) lane.getChildAt(2)).getCurrentTextColor()
+                == Color.parseColor(palette.ok()));
+        check(((TextView) lane.getChildAt(3)).getText().toString().equals("7 words"));
+        DesignTokens.active = null;
+        System.out.println("SpanStatsViewTest: OK");
+    }
+
+    private static LinearLayout card(LinearLayout column, int index, String title,
+                                     UiPalette palette) {
+        LinearLayout card = (LinearLayout) column.getChildAt(index);
+        check(card.getBackground() instanceof GradientDrawable);
+        GradientDrawable background = (GradientDrawable) card.getBackground();
+        check(background.getCornerRadius() == 16f);
+        check(background.getFillColor() == Color.parseColor(palette.surface()));
+        check(card.getPaddingLeft() == 16 && card.getPaddingRight() == 16);
+        check(((LinearLayout.LayoutParams) card.getLayoutParams()).topMargin == 8);
+        check(((TextView) card.getChildAt(0)).getText().toString().equals(title));
+        check(((TextView) card.getChildAt(0)).getTextSize() > 12f);
+        return card;
+    }
+
+    private static void check(boolean value) {
+        if (!value) throw new AssertionError();
+    }
+}

@@ -428,6 +428,10 @@
     <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
     <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Models.</string>
     <string name="span_live_stats">Live stats</string>
+    <string name="span_heat">Heat</string>
+    <string name="span_link">USB-C link</string>
+    <string name="span_lane_status">Lane status</string>
+    <string name="span_not_measured">Not measured</string>
     <string name="tab_ask">Ask</string>
     <string name="lane_answering">Answering</string>
     <string name="where_computer">MacBook</string>

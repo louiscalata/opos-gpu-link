@@ -96,6 +96,10 @@ public class View implements ViewParent {
 
     public void requestLayout() {}
     public void requestApplyInsets() {}
+    public interface OnApplyWindowInsetsListener {
+        WindowInsets onApplyWindowInsets(View view, WindowInsets insets);
+    }
+    public void setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener listener) {}
 
     public View() { this(new Context()); }
     public View(Context context) { this.context = context == null ? new Context() : context; }
@@ -111,7 +115,9 @@ public class View implements ViewParent {
     public int getId() { return id; }
     public ViewParent getParent() { return parent; }
     void setParent(ViewGroup parent) { this.parent = parent; }
-    public void setBackground(android.graphics.drawable.Drawable drawable) {}
+    private android.graphics.drawable.Drawable background;
+    public void setBackground(android.graphics.drawable.Drawable drawable) { background = drawable; }
+    public android.graphics.drawable.Drawable getBackground() { return background; }
     public void setBackgroundColor(int color) {}
     public void setMinimumHeight(int height) {}
     private float elevation, translationZ;
