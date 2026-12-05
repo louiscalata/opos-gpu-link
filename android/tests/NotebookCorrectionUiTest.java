@@ -110,6 +110,9 @@ public final class NotebookCorrectionUiTest {
         equal(promoteAt + 1, corrections.list("3").get(0).count);
         equal(promoteAt + 1, corrections.list("3").get(1).count);
 
+        checkPartialReplacementChain(memory, corrections, "4", false);
+        checkPartialReplacementChain(memory, corrections, "5", true);
+
         corruptAfterRecord[0] = true;
         equal(NotebookCorrectionUi.SaveResult.NOT_MEASURED, draft.save(memory, corrections, 100));
         equal(null, NotebookCorrectionUi.read(corrections, "1"));
@@ -118,6 +121,28 @@ public final class NotebookCorrectionUiTest {
         equal("invalid!", values.get(correctionsKey));
         equal("Call the computer Jo.\n\nSave 25% on local orders", memory.read("1"));
         System.out.println("NotebookCorrectionUiTest: OK");
+    }
+
+    private static void checkPartialReplacementChain(NotebookMemory memory,
+            NotebookCorrections corrections, String notebookId, boolean repeatSecondFirst) {
+        memory.write(notebookId, "Sam");
+        var first = new NotebookCorrectionUi.Draft(notebookId, "Sam", "Jo Smith");
+        var second = new NotebookCorrectionUi.Draft(notebookId, "Smith", "Jones");
+        long at = 0;
+        for (int i = 0; i < NotebookCorrections.PROMOTE_AT; i++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED, first.save(memory, corrections, ++at));
+        }
+        equal("Jo Smith", memory.read(notebookId));
+        for (int i = 0; i < NotebookCorrections.PROMOTE_AT; i++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED, second.save(memory, corrections, ++at));
+        }
+        equal("Jo Jones", memory.read(notebookId));
+        var repeatFirst = repeatSecondFirst ? second : first;
+        var repeatSecond = repeatSecondFirst ? first : second;
+        equal(NotebookCorrectionUi.SaveResult.SAVED, repeatFirst.save(memory, corrections, ++at));
+        equal("Jo Jones", memory.read(notebookId));
+        equal(NotebookCorrectionUi.SaveResult.SAVED, repeatSecond.save(memory, corrections, ++at));
+        equal("Jo Jones", memory.read(notebookId));
     }
 
     private static String label(NotebookCorrections.Entry entry, String times) {

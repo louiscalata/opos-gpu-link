@@ -19,6 +19,7 @@ final class NotebookCorrections {
     static final int MAX_ENTRIES = 64;
     static final int PROMOTE_AT = 2;
     static final int UNREADABLE = -1;
+    private static final int MAX_REPLACEMENT_CANDIDATES = MAX_ENTRIES * 4;
     private static final String PREFIX = "notebook_corrections_v1_";
     private static final Comparator<Entry> OLDEST_FIRST = Comparator.comparingLong(e -> e.lastAtMs);
 
@@ -104,34 +105,44 @@ final class NotebookCorrections {
             if (entry.count < PROMOTE_AT) continue;
             if (memory == null || !memory.contains(entry.right)) {
                 if (memory != null && (entry.wrong.isEmpty() || !memory.contains(entry.wrong))
-                        && hasReplacementInMemory(memory, entry.right, entries)) continue;
+                        && hasReplacementInMemory(memory, entry, entries)) continue;
                 memory = NoteActions.correct(memory, entry.wrong, entry.right);
-            } else if (!entry.wrong.isEmpty() && !entry.right.contains(entry.wrong)) {
-                memory = memory.replace(entry.wrong, entry.right);
             } else if (!entry.wrong.isEmpty()) {
-                // Leave already corrected occurrences alone when the right wording includes the wrong wording.
-                String[] parts = memory.split(java.util.regex.Pattern.quote(entry.right), -1);
-                for (int i = 0; i < parts.length; i++) {
-                    parts[i] = parts[i].replace(entry.wrong, entry.right);
-                }
-                memory = String.join(entry.right, parts);
+                memory = replaceWording(memory, entry);
             }
         }
         return NotebookMemory.fit(memory, NotebookMemory.MAX_BYTES);
     }
 
-    private static boolean hasReplacementInMemory(String memory, String wording,
+    private static String replaceWording(String text, Entry entry) {
+        if (!entry.right.contains(entry.wrong) || !text.contains(entry.right)) {
+            return text.replace(entry.wrong, entry.right);
+        }
+        // Leave already corrected occurrences alone when the right wording includes the wrong wording.
+        String[] parts = text.split(java.util.regex.Pattern.quote(entry.right), -1);
+        for (int i = 0; i < parts.length; i++) {
+            parts[i] = parts[i].replace(entry.wrong, entry.right);
+        }
+        return String.join(entry.right, parts);
+    }
+
+    private static boolean hasReplacementInMemory(String memory, Entry original,
                                                   List<Entry> entries) {
         List<String> pending = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        pending.add(wording);
-        seen.add(wording);
+        pending.add(original.right);
+        seen.add(original.right);
         for (int i = 0; i < pending.size(); i++) {
             String current = pending.get(i);
             for (Entry entry : entries) {
-                if (entry.count >= PROMOTE_AT && entry.wrong.equals(current) && seen.add(entry.right)) {
-                    if (memory.contains(entry.right)) return true;
-                    pending.add(entry.right);
+                if (entry == original || entry.count < PROMOTE_AT || entry.wrong.isEmpty()
+                        || !current.contains(entry.wrong)) continue;
+                String replacement = replaceWording(current, entry);
+                if (memory.contains(replacement)) return true;
+                // Substring rules can grow wording indefinitely. Bound the search on the UI thread.
+                if (replacement.length() <= NotebookMemory.MAX_BYTES
+                        && pending.size() < MAX_REPLACEMENT_CANDIDATES && seen.add(replacement)) {
+                    pending.add(replacement);
                 }
             }
         }
