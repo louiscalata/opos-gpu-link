@@ -131,8 +131,10 @@ class PerplexityJudge:
         except (OSError, subprocess.SubprocessError):
             return None
         finally:
-            try: os.unlink(path)
-            except OSError: pass
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
 
 def _clip(text):
@@ -140,7 +142,8 @@ def _clip(text):
     head = t[:HEAD_CHARS]
     tail = t[-TAIL_CHARS:]
     # drop a cut-off first/last word so truncation itself is not "surprising"
-    if " " in tail: tail = tail.split(" ", 1)[1]
+    if " " in tail:
+        tail = tail.split(" ", 1)[1]
     return head, tail
 
 
@@ -232,6 +235,7 @@ class BackgroundSalad:
     def _run(self, text):
         try:
             r = salad_reason(text, self.judge)
-            if r: self.reason = r
+            if r:
+                self.reason = r
         finally:
             self._busy = False
