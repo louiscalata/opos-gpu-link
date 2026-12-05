@@ -12,4 +12,6 @@
     <item name="info_credits_detail" type="id" />
     <item name="info_credits_rule" type="id" />
     <item name="info_font_licenses_button" type="id" />
+    <item name="info_privacy_policy_button" type="id" />
+    <item name="info_privacy_fallback" type="id" />
 </resources>

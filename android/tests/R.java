@@ -31,7 +31,8 @@ final class R {
                 info_screen_timeout=114, info_cover_layout=115;
         static final int reader_mode_toggle=116, reader_open_dyslexic=117, reader_atkinson=118, reader_label=119;
         static final int info_reader_switch_row=120, info_reader_description=121,
-                info_credits_card=122, info_credits_detail=123, info_credits_rule=124, info_font_licenses_button=125;
+                info_credits_card=122, info_credits_detail=123, info_credits_rule=124,
+                info_font_licenses_button=125, info_privacy_policy_button=126, info_privacy_fallback=127;
     }
 
     static final class plurals {
@@ -91,6 +92,8 @@ final class R {
                 info_credits_typefaces_value=45, info_credits_ai=46, info_credits_ai_value=47,
                 info_credits_software=48, info_credits_software_value=49, info_font_licenses=50,
                 info_credits_app=51, info_credits_app_value=52,
-                info_credits_licenses=53, info_credits_licenses_value=54;
+                info_credits_licenses=53, info_credits_licenses_value=54,
+                info_privacy_policy=55, info_privacy_open_description=56,
+                info_privacy_unavailable=57, info_privacy_url=58;
     }
 }

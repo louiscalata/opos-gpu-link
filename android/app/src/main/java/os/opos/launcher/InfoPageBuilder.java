@@ -14,6 +14,7 @@ final class InfoPageBuilder {
         void changeMode(boolean enabled);
         void selectFont(UiSettings.ReaderFont font);
         void openFontLicenses();
+        boolean openPrivacyPolicy();
     }
 
     private InfoPageBuilder() {}
@@ -163,6 +164,31 @@ final class InfoPageBuilder {
                 typography.body(licenses, typography.bodySp());
                 licenses.setOnClickListener(view -> readerListener.openFontLicenses());
                 root.addView(licenses);
+
+                android.widget.Button privacy = new android.widget.Button(context);
+                privacy.setId(R.id.info_privacy_policy_button);
+                privacy.setText(context.getString(R.string.info_privacy_policy));
+                privacy.setContentDescription(context.getString(R.string.info_privacy_open_description));
+                privacy.setMinHeight(dp(context, 48));
+                privacy.setAllCaps(false);
+                typography.body(privacy, typography.bodySp());
+                TextView fallback = text(context, "", ink, typography.bodySp());
+                fallback.setId(R.id.info_privacy_fallback);
+                fallback.setTextIsSelectable(true);
+                fallback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                fallback.setVisibility(View.GONE);
+                typography.body(fallback, typography.bodySp());
+                privacy.setOnClickListener(view -> {
+                    if (!readerListener.openPrivacyPolicy()) {
+                        fallback.setText(context.getString(R.string.info_privacy_unavailable,
+                                context.getString(R.string.info_privacy_url)));
+                        fallback.setVisibility(View.VISIBLE);
+                    } else {
+                        fallback.setVisibility(View.GONE);
+                    }
+                });
+                root.addView(privacy);
+                root.addView(fallback);
             }
         }
     }
