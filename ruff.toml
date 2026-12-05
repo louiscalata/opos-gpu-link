@@ -28,8 +28,7 @@ max-complexity = 15
 # N: Review names and their callers before renaming functions, classes, or attributes.
 # UP: Review compatibility and evaluation before modernizing syntax or APIs.
 # RUF100: Leave existing inline suppressions for cleanup with the corresponding findings.
-"companion/gpu_link_autosetup.py" = ["C901", "E741", "UP031"]
-"companion/gpu_link_e2e.py" = ["E741"]
+"companion/gpu_link_autosetup.py" = ["C901", "UP031"]
 "companion/gpu_link_gen.py" = ["UP035"]
 "companion/gpu_link_guard.py" = ["C901"]
 "companion/gpu_link_health.py" = ["C901", "UP035"]

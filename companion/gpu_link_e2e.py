@@ -293,7 +293,7 @@ def parallel(fn, lanes):
 
     def work(i, lane):
         results[i] = fn(lane)
-    threads = [threading.Thread(target=work, args=(i, l)) for i, l in enumerate(lanes)]
+    threads = [threading.Thread(target=work, args=(i, lane)) for i, lane in enumerate(lanes)]
     t0 = time.monotonic()
     for t in threads:
         t.start()
@@ -356,7 +356,7 @@ def _run(args, out_path, receipt_file) -> int:
     receipt["vulkan_device"] = getattr(rt, "device", None)
     receipt["lead_on_gpu"] = rt.on_gpu
     receipt["lead_evidence"] = rt.evidence
-    receipt["all_lanes_on_gpu"] = all(l.get("on_gpu") for l in rt.lanes)
+    receipt["all_lanes_on_gpu"] = all(lane.get("on_gpu") for lane in rt.lanes)
     model_backend = getattr(rt, "model_backend", LLAMACPP)
     ok = info["gpu"]["backend"] in ("cpu", "mlx") or bool(rt.on_gpu)
     try:
@@ -373,21 +373,21 @@ def _run(args, out_path, receipt_file) -> int:
             pre.append({"lane": lane["id"], "ok": bool(res), "seconds": round(time.monotonic() - t, 2)})
         receipt["preflight"] = pre
         ok &= all(p["ok"] for p in pre)
-        full, wall = parallel(lambda l: stream(link, l, "", model_backend=model_backend), rt.lanes)
+        full, wall = parallel(lambda lane: stream(link, lane, "", model_backend=model_backend), rt.lanes)
         receipt["answers_concurrent"] = {
             "wall_seconds": round(wall, 2),
-            "lanes": [{"lane": l["id"], "words": len(r["data"].decode("utf-8", "replace").split()),
+            "lanes": [{"lane": lane["id"], "words": len(r["data"].decode("utf-8", "replace").split()),
                        "finished": r["done"], "first_text_s": round(r["first"] or -1, 3),
                        "seconds": round(r["elapsed"], 2),
                        "words_per_s": round(len(r["data"].decode("utf-8", "replace").split()) / max(r["elapsed"], 0.01), 1),
                        "degenerate": degenerate_text(r["data"].decode("utf-8", "replace"))}
-                      for l, r in zip(rt.lanes, full, strict=False)]}
+                      for lane, r in zip(rt.lanes, full, strict=False)]}
         ok &= all(r["done"] and r["data"] for r in full)
-        ok &= not any(l["degenerate"] for l in receipt["answers_concurrent"]["lanes"])
-        cut, _ = parallel(lambda l: stream(link, l, "", stop_after_bytes=400,
+        ok &= not any(answer["degenerate"] for answer in receipt["answers_concurrent"]["lanes"])
+        cut, _ = parallel(lambda lane: stream(link, lane, "", stop_after_bytes=400,
                                           model_backend=model_backend), rt.lanes)
-        resumed, _ = parallel(lambda l: stream(
-            link, l, next(c for c, ln in zip(cut, rt.lanes, strict=False) if ln is l)["data"].decode("utf-8", "replace"),
+        resumed, _ = parallel(lambda lane: stream(
+            link, lane, next(c for c, ln in zip(cut, rt.lanes, strict=False) if ln is lane)["data"].decode("utf-8", "replace"),
             model_backend=model_backend), rt.lanes)
         replug = []
         for lane, c, r in zip(rt.lanes, cut, resumed, strict=False):
