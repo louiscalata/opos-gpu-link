@@ -8,21 +8,24 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
 import java.nio.CharBuffer;
-import java.text.Normalizer;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /** An encrypted, versioned list of paired computers under noBackupFilesDir. */
@@ -40,7 +43,6 @@ final class PairingFiles implements PairingState.Saver {
     private final Path dir;
     private final AnswerFiles.Aead aead;
     private final AnswerFiles.DirSync sync;
-    private boolean newKey;
     /** Fault injection for host tests. */
     interface Faults { void at(String step) throws IOException; }
     Faults faults = step -> { };
@@ -56,24 +58,18 @@ final class PairingFiles implements PairingState.Saver {
     }
 
     PairingFiles(Path dir, AnswerFiles.Aead aead, AnswerFiles.DirSync sync) {
-        this(dir, aead, sync, false);
-    }
-
-    PairingFiles(Path dir, AnswerFiles.Aead aead, AnswerFiles.DirSync sync, boolean newKey) {
         this.dir = dir;
         this.aead = aead;
         this.sync = sync;
-        this.newKey = newKey;
+    }
+
+    static void resetBeforeNewKey(Path dir, AnswerFiles.DirSync sync) throws IOException {
+        new PairingFiles(dir, null, sync).clear();
     }
 
     synchronized Result load() throws IOException {
         Files.createDirectories(dir);
         sweep();
-        if (newKey) {
-            clear();
-            newKey = false;
-            return new Result(Status.NONE, Collections.emptyList());
-        }
         byte[] body;
         try (InputStream in = Files.newInputStream(dir.resolve(NAME))) {
             body = readBounded(in);
@@ -118,7 +114,7 @@ final class PairingFiles implements PairingState.Saver {
         if (current.status == Status.DAMAGED) throw new IOException("pairing record damaged");
         List<PairingState.Computer> records = new ArrayList<>(current.computers);
         if (!records.removeIf(c -> c.id().equals(id))) {
-            if (current.status == Status.NONE) sync.sync(dir);
+            sync.sync(dir);
             return;
         }
         if (records.isEmpty()) clear();
@@ -247,14 +243,14 @@ final class PairingFiles implements PairingState.Saver {
             List<PairingState.Computer> records = new ArrayList<>();
             for (int i = 0; i < keys.size(); i++) records.add(new PairingState.Computer(names.get(i), keys.get(i)));
             return records;
-        } catch (IOException | RuntimeException | java.security.NoSuchAlgorithmException bad) { return null; }
+        } catch (IOException | RuntimeException | NoSuchAlgorithmException bad) { return null; }
         finally { for (byte[] key : keys) Arrays.fill(key, (byte) 0); }
     }
 
-    private static String keyId(byte[] key) throws java.security.NoSuchAlgorithmException {
-        byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(key);
+    private static String keyId(byte[] key) throws NoSuchAlgorithmException {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(key);
         StringBuilder id = new StringBuilder(16);
-        for (int i = 0; i < 8; i++) id.append(String.format(java.util.Locale.ROOT, "%02x", digest[i]));
+        for (int i = 0; i < 8; i++) id.append(String.format(Locale.ROOT, "%02x", digest[i]));
         Arrays.fill(digest, (byte) 0);
         return id.toString();
     }

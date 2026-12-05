@@ -175,16 +175,45 @@ public final class PairingFilesTest {
         try { new PairingFiles(dir, broken, AnswerFiles.CHANNEL_SYNC).load();
             throw new AssertionError("key failure"); } catch (IOException expected) { }
         check(Arrays.equals(good, Files.readAllBytes(path)), "key failure retained");
-        PairingFiles fresh = new PairingFiles(dir, fake, AnswerFiles.CHANNEL_SYNC, true);
+        PairingFiles.resetBeforeNewKey(dir, AnswerFiles.CHANNEL_SYNC);
+        PairingFiles fresh = new PairingFiles(dir, fake, AnswerFiles.CHANNEL_SYNC);
         check(fresh.load().status == PairingFiles.Status.NONE, "new key clears records");
-        check(fresh.load().status == PairingFiles.Status.NONE, "new key once");
+        check(new PairingFiles(dir, fake, AnswerFiles.CHANNEL_SYNC).load().status == PairingFiles.Status.NONE,
+                "restart after key creation");
         files.save(first);
         PairingFiles failedDelete = new PairingFiles(dir, fake, d -> { throw new IOException("sync"); });
         try { failedDelete.forget(first.id()); throw new AssertionError("forget sync"); }
         catch (IOException expected) { }
-        PairingFiles retry = new PairingFiles(dir, fake, AnswerFiles.CHANNEL_SYNC);
+        int[] retrySyncs = {0};
+        PairingFiles retry = new PairingFiles(dir, fake, d -> {
+            retrySyncs[0]++;
+            if (retrySyncs[0] == 1) throw new IOException("retry sync");
+            AnswerFiles.CHANNEL_SYNC.sync(d);
+        });
+        try { retry.forget(first.id()); throw new AssertionError("retry must sync"); }
+        catch (IOException expected) { }
         retry.forget(first.id());
+        check(retrySyncs[0] == 2, "absent retry syncs directory");
         check(retry.load().status == PairingFiles.Status.NONE, "forget retry");
+        files.save(first); files.save(second);
+        int[] syncs = {0};
+        PairingFiles partial = new PairingFiles(dir, fake, d -> {
+            if (++syncs[0] == 1) throw new IOException("first sync");
+            AnswerFiles.CHANNEL_SYNC.sync(d);
+        });
+        partial.faults = step -> { if (syncs[0] > 0 && step.equals("write")) throw new IOException("rollback"); };
+        try { partial.forget(first.id()); throw new AssertionError("partial forget"); }
+        catch (IOException expected) { }
+        check(partial.load().computers.size() == 1, "partial new file remains");
+        int[] absentSyncs = {0};
+        PairingFiles absent = new PairingFiles(dir, fake, d -> {
+            if (++absentSyncs[0] == 1) throw new IOException("absent sync");
+            AnswerFiles.CHANNEL_SYNC.sync(d);
+        });
+        try { absent.forget(first.id()); throw new AssertionError("absent sync required"); }
+        catch (IOException expected) { }
+        absent.forget(first.id());
+        check(absentSyncs[0] == 2 && absent.load().computers.size() == 1, "remaining computer retry");
         file(dir, fake, plain(1, 1, 1, 32, true));
         byte[] damagedBytes = Files.readAllBytes(path);
         try { files.save(first); throw new AssertionError("save damage"); } catch (IOException expected) { }

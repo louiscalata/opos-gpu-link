@@ -36,11 +36,18 @@ final class AnswerKeystore {
     }
 
     static KeyResult keyResult(String alias) throws IOException {
+        return keyResult(alias, () -> { });
+    }
+
+    interface BeforeCreate { void run() throws IOException; }
+
+    static KeyResult keyResult(String alias, BeforeCreate beforeCreate) throws IOException {
         try {
             KeyStore store = KeyStore.getInstance("AndroidKeyStore");
             store.load(null);
             Key existing = store.getKey(alias, null);
             if (existing != null) return new KeyResult(existing, false);
+            beforeCreate.run();
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
             generator.init(new KeyGenParameterSpec.Builder(alias,
                     KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
