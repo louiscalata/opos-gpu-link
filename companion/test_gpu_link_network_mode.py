@@ -3,6 +3,7 @@ import http.client
 import io
 import struct
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -51,6 +52,9 @@ class InMemoryTLS:
         return self.leaf
 
     def close(self):
+        self.closed = True
+
+    def shutdown(self, how):
         self.closed = True
 
     def settimeout(self, timeout):
@@ -319,6 +323,73 @@ class NetworkModeTests(unittest.TestCase):
                 self.assertEqual(candidate.receive(), "phone-confirm")
                 self.assertEqual(candidate.receive(), "phone-ready")
                 self.assertTrue(self.saver.forget(PIN))
+
+    def test_deadline_expires_before_and_after_approval(self):
+        for local_first in (False, True):
+            with self.subTest(local_first=local_first):
+                candidate = self.candidate()
+                _, attempt = candidate.enrol(self.saver, LABEL.encode())
+                if local_first:
+                    candidate.codes_match(attempt)
+                self.phone.real_approval = True
+                self.assertEqual(candidate.receive(time.monotonic() + mode.REQUEST_LIMIT), "phone-approved")
+                with patch.object(mode.time, "monotonic", return_value=float("inf")):
+                    with self.assertRaisesRegex(enrolment.EnrolmentError, "deadline expired"):
+                        (candidate.receive() if local_first else candidate.codes_match(attempt))
+                self.assertTrue(self.phone.connections[-1].closed)
+                self.assertIsNone(self.saver.load(PIN, ADDRESS, PORT))
+        candidate = self.candidate()
+        candidate.enrol(self.saver, LABEL.encode())
+        with self.assertRaisesRegex(enrolment.EnrolmentError, "deadline expired"):
+            candidate.receive(time.monotonic() - 1)
+        self.assertTrue(self.phone.connections[-1].closed)
+
+    def test_cancel_wakes_blocked_receive(self):
+        candidate = self.candidate()
+        candidate.enrol(self.saver, LABEL.encode())
+        entered = threading.Event()
+        released = threading.Event()
+        sock = self.phone.connections[-1]
+
+        def blocked_reply(*args, **kwargs):
+            entered.set()
+            if not released.wait(2 * mode.REQUEST_LIMIT):
+                raise TimeoutError("cancel did not wake receive")
+            raise OSError("connection closed")
+
+        def shutdown(how):
+            sock.closed = True
+            released.set()
+
+        sock.shutdown = shutdown
+        result = []
+        with patch.object(candidate._connection, "getresponse", side_effect=blocked_reply):
+            thread = threading.Thread(target=lambda: result.append(self._receive_result(candidate)))
+            thread.start()
+            self.assertTrue(entered.wait(mode.REQUEST_LIMIT))
+            candidate.cancel()
+            thread.join(mode.REQUEST_LIMIT)
+        self.assertFalse(thread.is_alive())
+        self.assertIn(result, (["EnrolmentError"], ["OSError"]))
+        self.assertIsNone(self.saver.load(PIN, ADDRESS, PORT))
+        self.assertEqual(len(self.phone.calls), 2)
+
+    def test_approval_after_deadline_is_rejected(self):
+        candidate = self.candidate()
+        candidate.enrol(self.saver, LABEL.encode())
+        self.phone.approval_delay = 0.05
+        with self.assertRaises((enrolment.EnrolmentError, TimeoutError)):
+            candidate.receive(time.monotonic() + 0.01)
+        self.assertTrue(self.phone.connections[-1].closed)
+        self.assertIsNone(self.saver.load(PIN, ADDRESS, PORT))
+
+    @staticmethod
+    def _receive_result(candidate):
+        try:
+            candidate.receive(time.monotonic() + 3 * mode.REQUEST_LIMIT)
+        except (enrolment.EnrolmentError, OSError) as exc:
+            return type(exc).__name__
+        return "unexpected success"
 
     def test_pre_enrolment_actions_raise_enrolment_error(self):
         candidate = self.candidate()

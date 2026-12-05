@@ -8,6 +8,7 @@ import os
 import re
 import ssl
 import struct
+import threading
 import time
 from dataclasses import dataclass
 from typing import Protocol
@@ -87,6 +88,9 @@ class SelectedCandidate:
         self.address = checked_address(address, port, subnets)
         self.port = port
         self._client = None
+        self._lock = threading.RLock()
+        self._pairing_deadline = None
+        self._closed = False
         self._connection = connection_factory(
             address, port, timeout=REQUEST_LIMIT, context=pinning.client_context())
         try:
@@ -103,9 +107,28 @@ class SelectedCandidate:
         self.instance_id = self.pin
 
     def close(self):
-        if self._client is not None:
-            self._client.cancel()
-        self._connection.close()
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            sock = self._connection.sock
+            if sock is not None:
+                try:
+                    sock.shutdown(2)
+                except OSError:
+                    pass
+            if self._client is not None:
+                self._client.cancel()
+            self._connection.close()
+
+    def cancel(self):
+        """Cancel an attempt, including a receive blocked on the phone owner."""
+        self.close()
+
+    def _check_deadline(self):
+        if self._pairing_deadline is not None and time.monotonic() >= self._pairing_deadline:
+            self.close()
+            raise enrolment.EnrolmentError("pairing deadline expired")
 
     def _send(self, step, fields):
         if isinstance(fields, bytes):
@@ -177,22 +200,31 @@ class SelectedCandidate:
             raise
 
     def codes_match(self, attempt):
-        if self._client is None:
-            raise enrolment.EnrolmentError("no enrolment attempt")
-        self._client.codes_match(attempt)
+        with self._lock:
+            if self._client is None or self._closed:
+                raise enrolment.EnrolmentError("no enrolment attempt")
+            self._check_deadline()
+            self._client.codes_match(attempt)
 
     def codes_do_not_match(self, attempt):
-        if self._client is None:
-            raise enrolment.EnrolmentError("no enrolment attempt")
-        self._client.codes_do_not_match(attempt)
+        with self._lock:
+            if self._client is None or self._closed:
+                raise enrolment.EnrolmentError("no enrolment attempt")
+            self._client.codes_do_not_match(attempt)
+            self.close()
 
     def receive(self, pairing_deadline=None):
-        """Read the response to the pending POST after its corresponding phone action."""
-        if self._client is None:
-            raise enrolment.EnrolmentError("no enrolment attempt")
-        if self._client.state == "comparison" and self._client.approved:
-            raise enrolment.EnrolmentError("no pending enrolment response")
-        try:
+        """Read a pending reply; Reveal requires an absolute time.monotonic() deadline."""
+        with self._lock:
+            if self._client is None or self._closed:
+                raise enrolment.EnrolmentError("no enrolment attempt")
+            if self._client.state == "comparison" and self._client.approved:
+                raise enrolment.EnrolmentError("no pending enrolment response")
+            if self._client.state == "comparison" and pairing_deadline is None:
+                raise enrolment.EnrolmentError("pairing deadline required")
+            if self._pairing_deadline is None and pairing_deadline is not None:
+                self._pairing_deadline = pairing_deadline
+            self._check_deadline()
             steps = {
                 "comparison": (b"phone-approved", b"phone-declined"),
                 "phone-confirm": (b"phone-confirm",),
@@ -200,13 +232,16 @@ class SelectedCandidate:
             }.get(self._client.state)
             if not steps:
                 raise enrolment.EnrolmentError("no pending enrolment response")
-            if self._client.state == "comparison" and pairing_deadline is None:
-                raise enrolment.EnrolmentError("pairing deadline required")
-            step, (tag,) = self._receive(steps, (pair.SECRET_BYTES,), pairing_deadline)
-            self._client.receive(step, tag)
-            if self._client.state == "complete":
-                self._connection.close()
-            return step
+        try:
+            step, (tag,) = self._receive(steps, (pair.SECRET_BYTES,), self._pairing_deadline)
+            with self._lock:
+                if self._closed:
+                    raise enrolment.EnrolmentError("enrolment cancelled")
+                self._check_deadline()
+                self._client.receive(step, tag)
+                if self._client.state == "complete":
+                    self._connection.close()
+                return step
         except BaseException:
             self.close()
             raise
