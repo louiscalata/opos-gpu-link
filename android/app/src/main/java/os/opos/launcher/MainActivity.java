@@ -2555,12 +2555,39 @@ public final class MainActivity extends Activity {
         PopupWindow popup = menuPopup;
         if (popup == null || !popup.isShowing()) return;
         if (menuPopupSpanned != span.spanned()) {
+            View content = popup.getContentView();
+            int focusedChild = menuFocusedChild(content);
             menuPopup = null;
             popup.dismiss();
-            showMenuPopup(popup.getContentView(), popup.getHeight());
+            showMenuPopup(content, popup.getHeight());
+            restoreMenuFocus(content, focusedChild);
         } else if (menuPopupSpanned) {
             placeMenuPopup(popup);
         }
+    }
+
+    /** Index of the menu row TalkBack or input focus was on, or -1. */
+    private static int menuFocusedChild(View content) {
+        if (!(content instanceof ViewGroup group)) return -1;
+        boolean[] accessibility = new boolean[group.getChildCount()];
+        boolean[] input = new boolean[accessibility.length];
+        for (int i = 0; i < accessibility.length; i++) {
+            View child = group.getChildAt(i);
+            accessibility[i] = child.isAccessibilityFocused();
+            input[i] = child.hasFocus();
+        }
+        return MenuFocus.childToRestore(accessibility, input);
+    }
+
+    /** The rebuilt menu is a new window, so put focus back on the row it was on. */
+    private static void restoreMenuFocus(View content, int child) {
+        if (child < 0 || !(content instanceof ViewGroup group)) return;
+        content.post(() -> {
+            if (child >= group.getChildCount()) return;
+            View item = group.getChildAt(child);
+            item.requestFocus();
+            item.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        });
     }
 
     private void placeMenuPopup(PopupWindow popup) {
