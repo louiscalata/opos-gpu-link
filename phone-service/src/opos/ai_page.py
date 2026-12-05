@@ -464,7 +464,6 @@ class PageState:
             # Reuse the app's model-details text. Never relabel a finished answer
             # or one belonging to an earlier PC with this PC's active model.
             lead_label = (pc or {}).get("lead_label")
-            noun = computer_noun((pc or {}).get("label"))
             same_pc = bool(pc and (not gpu or
                            gpu["state"] not in ai_answers.FINAL and
                            (not gpu["where"] or _pc_display(gpu["where"]) == pc["label"])))
