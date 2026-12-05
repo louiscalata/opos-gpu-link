@@ -98,9 +98,12 @@ final class NotebookCorrections {
     static String improve(String memory, List<Entry> entries) {
         List<Entry> sorted = new ArrayList<>(entries);
         sorted.sort(OLDEST_FIRST);
-        for (Entry entry : sorted) {
+        for (int index = 0; index < sorted.size(); index++) {
+            Entry entry = sorted.get(index);
             if (entry.count < PROMOTE_AT) continue;
             if (memory == null || !memory.contains(entry.right)) {
+                if (memory != null && (entry.wrong.isEmpty() || !memory.contains(entry.wrong))
+                        && hasLaterReplacement(memory, entry.right, sorted, index + 1)) continue;
                 memory = NoteActions.correct(memory, entry.wrong, entry.right);
             } else if (!entry.wrong.isEmpty() && !entry.right.contains(entry.wrong)) {
                 memory = memory.replace(entry.wrong, entry.right);
@@ -114,6 +117,18 @@ final class NotebookCorrections {
             }
         }
         return NotebookMemory.fit(memory, NotebookMemory.MAX_BYTES);
+    }
+
+    private static boolean hasLaterReplacement(String memory, String wording,
+                                               List<Entry> sorted, int start) {
+        for (int i = start; i < sorted.size(); i++) {
+            Entry entry = sorted.get(i);
+            if (entry.count >= PROMOTE_AT && entry.wrong.equals(wording)) {
+                wording = entry.right;
+                if (memory.contains(wording)) return true;
+            }
+        }
+        return false;
     }
 
     void clear(String notebookId) {

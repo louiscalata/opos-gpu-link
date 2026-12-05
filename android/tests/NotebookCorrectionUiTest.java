@@ -89,6 +89,23 @@ public final class NotebookCorrectionUiTest {
             equal(count < promoteAt ? "Sam and Sam" : "Sam Jr. and Sam Jr.", memory.read("2"));
         }
 
+        memory.write("3", "Sam");
+        var first = new NotebookCorrectionUi.Draft("3", "Sam", "Jo");
+        var second = new NotebookCorrectionUi.Draft("3", "Jo", "Alex");
+        for (int count = 1; count <= promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED, first.save(memory, corrections, count));
+        }
+        equal("Jo", memory.read("3"));
+        for (int count = 1; count <= promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED,
+                    second.save(memory, corrections, promoteAt + count));
+        }
+        equal("Alex", memory.read("3"));
+        equal(NotebookCorrectionUi.SaveResult.SAVED,
+                second.save(memory, corrections, 2L * promoteAt + 1));
+        equal("Alex", memory.read("3"));
+        equal(promoteAt + 1, corrections.list("3").get(0).count);
+
         corruptAfterRecord[0] = true;
         equal(NotebookCorrectionUi.SaveResult.NOT_MEASURED, draft.save(memory, corrections, 100));
         equal(null, NotebookCorrectionUi.read(corrections, "1"));
