@@ -13,9 +13,12 @@ class EnrolmentError(ValueError):
 class Enrolment:
     """One selected certificate and connection; send and save are injected callables."""
 
-    def __init__(self, send, save):
+    def __init__(self, send, save, close, *, token_bytes=secrets.token_bytes):
         self.send = send
         self.save = save
+        self.close = close
+        self.token_bytes = token_bytes
+        self.attempt = None
         self.state = "idle"
         self.key = None
         self.nc = None
@@ -23,16 +26,16 @@ class Enrolment:
         self.request_id = None
         self.local_match = False
         self.approved = False
-        self.ready = False
 
-    def start(self, instance_id, cert_fp, label, *, key=None, nc=None):
+    def start(self, instance_id, cert_fp, label):
         if self.state != "idle":
             raise EnrolmentError("attempt active")
         try:
-            pair._check("cert_fp", cert_fp, pair.SECRET_BYTES)
+            if not isinstance(instance_id, str) or not instance_id:
+                raise EnrolmentError("invalid instance ID")
             pair.check_label(label)
-            key = secrets.token_bytes(pair.SECRET_BYTES) if key is None else key
-            nc = secrets.token_bytes(pair.SECRET_BYTES) if nc is None else nc
+            key = self.token_bytes(pair.SECRET_BYTES)
+            nc = self.token_bytes(pair.SECRET_BYTES)
             c = pair.commitment(cert_fp, key, nc, label)
             self.instance_id = instance_id
             self.cert_fp = bytes(cert_fp)
@@ -40,6 +43,7 @@ class Enrolment:
             self.key = bytearray(key)
             self.nc = bytearray(nc)
             self.c = c
+            self.attempt = object()
             self.state = "challenge"
             self.send("commit", (self.label, c))
         except Exception:
@@ -49,8 +53,10 @@ class Enrolment:
     def challenge(self, request_id, np):
         try:
             self._require("challenge")
-            pair._check("request_id", request_id, pair.REQUEST_ID_BYTES)
-            pair._check("np", np, pair.SECRET_BYTES)
+            if not isinstance(request_id, bytes) or len(request_id) != pair.REQUEST_ID_BYTES:
+                raise pair.PairError("request_id")
+            if not isinstance(np, bytes) or len(np) != pair.SECRET_BYTES:
+                raise pair.PairError("np")
             self.request_id = bytes(request_id)
             self.np = bytearray(np)
             self.state = "comparison"
@@ -60,16 +66,22 @@ class Enrolment:
             self.cancel()
             raise
 
-    def codes_match(self):
+    def codes_match(self, attempt):
         try:
-            self._require("comparison")
+            if attempt is not self.attempt or self.state not in ("comparison", "phone-confirm"):
+                raise EnrolmentError("stale confirmation")
+            if self.local_match:
+                return
             self.local_match = True
             self._maybe_confirm()
         except Exception:
-            self.cancel()
+            if attempt is self.attempt:
+                self.cancel()
             raise
 
-    def codes_do_not_match(self):
+    def codes_do_not_match(self, attempt):
+        if attempt is not self.attempt or self.state not in ("comparison", "phone-confirm"):
+            raise EnrolmentError("stale confirmation")
         self.cancel()
 
     def receive(self, step, tag):
@@ -91,7 +103,6 @@ class Enrolment:
                 self.state = "phone-ready"
                 self.send("companion-saved", pair.confirm_tag("companion-saved", *self._tag_args()))
             else:
-                self.ready = True
                 self.state = "complete"
                 self._erase()
         except Exception:
@@ -121,6 +132,9 @@ class Enrolment:
         self.approved = False
 
     def cancel(self):
+        active = self.state not in ("idle", "complete")
         self._erase()
-        self.ready = False
+        self.attempt = None
         self.state = "idle"
+        if active:
+            self.close()
