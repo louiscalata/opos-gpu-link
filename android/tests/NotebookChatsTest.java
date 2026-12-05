@@ -10,6 +10,8 @@ public final class NotebookChatsTest {
         capacity();
         repairMembership();
         removeNotebook();
+        removeOversizedNotebook();
+        removeNotebookWithoutList();
         oversizedList();
         invalidData();
         timeline();
@@ -132,12 +134,35 @@ public final class NotebookChatsTest {
         equal("13", chats.chats("2").get(0).chatId);
     }
 
+    private static void removeOversizedNotebook() {
+        MemoryStore store = new MemoryStore();
+        NotebookChats chats = new NotebookChats(store);
+        store.values.put("notebook_chats_v1_1", oversizedValue());
+        store.values.put("chat_notebook_v1_200", "1");
+        chats.removeNotebook("1");
+        equal(Map.of(), store.values);
+    }
+
+    private static void removeNotebookWithoutList() {
+        MemoryStore store = new MemoryStore();
+        NotebookChats chats = new NotebookChats(store);
+        store.values.put("chat_notebook_v1_10", "1");
+        chats.add("2", "20", 100);
+        Map<String, String> before = Map.copyOf(store.values);
+        chats.removeNotebook("1");
+        equal(before, store.values);
+    }
+
+    private static String oversizedValue() {
+        StringBuilder saved = new StringBuilder("0:0");
+        for (int i = 1; i <= 200; i++) saved.append('\n').append(i).append(":0");
+        return saved.toString();
+    }
+
     private static void oversizedList() {
         MemoryStore store = new MemoryStore();
         NotebookChats chats = new NotebookChats(store);
-        StringBuilder saved = new StringBuilder("0:0");
-        for (int i = 1; i <= NotebookChats.MAX_CHATS; i++) saved.append('\n').append(i).append(":0");
-        store.values.put("notebook_chats_v1_1", saved.toString());
+        store.values.put("notebook_chats_v1_1", oversizedValue());
         equal(List.of(), chats.chats("1"));
         store.expectUpdate(Map.of("notebook_chats_v1_1", "201:100", "chat_notebook_v1_201", "1"),
                 List.of(), () -> chats.add("1", "201", 100));

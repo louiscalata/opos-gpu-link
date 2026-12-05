@@ -10,7 +10,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Saved chats and their notebook membership. */
+/**
+ * Saved chats and their notebook membership. When a notebook is full, the incoming chat
+ * always stays and the oldest other chat is dropped.
+ *
+ * <p>The three-argument {@code add} and one-argument {@code remove} use the reverse key
+ * to find the old notebook. Every membership write keeps the list and reverse key in sync
+ * in the same store update. Pass the source notebook to the overloads to repair a damaged store.
+ */
 final class NotebookChats {
     static final int MAX_CHATS = 200;
     private static final String NOTEBOOK_CHATS_PREFIX = "notebook_chats_v1_";
@@ -103,12 +110,11 @@ final class NotebookChats {
             removals.add(NOTEBOOK_CHATS_PREFIX + notebookId);
             String saved = store.get(NOTEBOOK_CHATS_PREFIX + notebookId);
             if (saved != null) {
-                String[] lines = saved.split("\\n", MAX_CHATS + 1);
                 Set<String> ids = new HashSet<>();
-                for (int i = 0; i < Math.min(lines.length, MAX_CHATS); i++) {
-                    int colon = lines[i].indexOf(':');
+                for (String line : saved.split("\n")) {
+                    int colon = line.indexOf(':');
                     if (colon < 0) continue;
-                    String chatId = lines[i].substring(0, colon);
+                    String chatId = line.substring(0, colon);
                     if (!isId(chatId) || !ids.add(chatId)) continue;
                     String owner = notebookOf(chatId);
                     if (owner.isEmpty() || notebookId.equals(owner)) {
