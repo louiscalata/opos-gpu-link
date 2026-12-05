@@ -1,6 +1,8 @@
 package os.opos.launcher;
 
 import java.net.InetAddress;
+import java.net.Inet6Address;
+import java.net.UnknownHostException;
 import java.util.List;
 
 final class PeerAdmission {
@@ -11,33 +13,79 @@ final class PeerAdmission {
 
     static boolean admit(InetAddress peer, int peerScope, Interface owner, Prefix local,
                          List<Interface> interfaces) {
-        if (peer == null || owner == null || local == null || !owner.up()
-                || owner.kind() != Kind.WIFI && owner.kind() != Kind.USB
-                || !owner.prefixes().contains(local) || !eligible(local.address(), owner.kind())
-                || !eligible(peer, owner.kind()) || !contains(local, peer)
-                || linkLocal(local.address()) && local.scopeId() == 0
-                || linkLocal(peer) && (peerScope == 0 || peerScope != local.scopeId())) return false;
-        return !overlaps(owner, interfaces);
+        Interface current = current(owner, interfaces);
+        if (peer == null || local == null || current == null || !current.up()) return false;
+        if (current.kind() != Kind.WIFI && current.kind() != Kind.USB) return false;
+        if (current.prefixes() == null || !current.prefixes().contains(local)) return false;
+        if (!eligible(local.address(), current.kind()) || !eligible(peer, current.kind())) return false;
+        if (!contains(local, peer) || overlaps(current, interfaces)) return false;
+        if (linkLocal(local.address()) && local.scopeId() == 0) return false;
+        if (linkLocal(peer) && (peerScope == 0 || peerScope != local.scopeId())) return false;
+        if (peer instanceof Inet6Address v6 && linkLocal(peer) && v6.getScopeId() != 0 && v6.getScopeId() != peerScope) return false;
+        if (local.address() instanceof Inet6Address v6 && linkLocal(local.address())
+                && v6.getScopeId() != 0 && v6.getScopeId() != local.scopeId()) return false;
+        for (Interface candidate : interfaces) {
+            if (candidate == null || candidate.prefixes() == null) continue;
+            for (Prefix prefix : candidate.prefixes()) {
+                if (prefix != null && normalized(peer).equals(normalized(prefix.address()))) return false;
+            }
+        }
+        return true;
     }
 
     static boolean closeOnPoll(Interface owner, List<Interface> interfaces) {
-        return owner == null || !owner.up() || overlaps(owner, interfaces);
+        Interface current = current(owner, interfaces);
+        return current == null || !current.up() || current.prefixes() == null
+                || !current.prefixes().equals(owner.prefixes()) || overlaps(current, interfaces);
+    }
+
+    private static Interface current(Interface owner, List<Interface> interfaces) {
+        if (owner == null || owner.name() == null || interfaces == null) return null;
+        Interface found = null;
+        for (Interface candidate : interfaces) {
+            if (candidate != null && owner.name().equals(candidate.name())) {
+                if (found != null) return null;
+                found = candidate;
+            }
+        }
+        return found;
     }
 
     private static boolean overlaps(Interface owner, List<Interface> interfaces) {
-        if (interfaces == null) return true;
+        if (owner.prefixes() == null) return true;
         for (Interface other : interfaces) {
-            if (other == null || other == owner || !other.up() || other.kind() == Kind.LOOPBACK) continue;
+            if (other == null || owner.name().equals(other.name()) || !other.up()
+                    || other.kind() == Kind.LOOPBACK || other.prefixes() == null) continue;
             for (Prefix a : owner.prefixes()) for (Prefix b : other.prefixes()) {
+                if (a == null || b == null || a.address() == null || b.address() == null) continue;
+                if (linkLocal(a.address()) || linkLocal(b.address())) continue;
                 if (contains(a, b.address()) || contains(b, a.address())) return true;
             }
         }
         return false;
     }
 
+    private static InetAddress normalized(InetAddress address) {
+        if (address instanceof Inet6Address) {
+            byte[] b = address.getAddress();
+            boolean mapped = true;
+            for (int i = 0; i < 10; i++) mapped &= b[i] == 0;
+            mapped &= (b[10] & 255) == 255 && (b[11] & 255) == 255;
+            if (mapped) {
+                try {
+                    return InetAddress.getByAddress(new byte[] {b[12], b[13], b[14], b[15]});
+                } catch (UnknownHostException impossible) {
+                    throw new AssertionError(impossible);
+                }
+            }
+        }
+        return address;
+    }
+
     private static boolean contains(Prefix prefix, InetAddress address) {
-        byte[] a = prefix.address().getAddress(), b = address.getAddress();
-        if (a.length != b.length || prefix.length() < 0 || prefix.length() > a.length * 8) return false;
+        if (prefix == null || prefix.address() == null || address == null) return false;
+        byte[] a = normalized(prefix.address()).getAddress(), b = normalized(address).getAddress();
+        if (a.length != b.length || prefix.length() <= 0 || prefix.length() > a.length * 8) return false;
         int bits = prefix.length();
         for (int i = 0; i < a.length && bits > 0; i++, bits -= 8) {
             int mask = bits >= 8 ? 255 : 255 << (8 - bits) & 255;
@@ -47,6 +95,8 @@ final class PeerAdmission {
     }
 
     private static boolean eligible(InetAddress address, Kind kind) {
+        if (address == null) return false;
+        address = normalized(address);
         byte[] b = address.getAddress();
         if (address.isAnyLocalAddress() || address.isMulticastAddress() || address.isLoopbackAddress()) return false;
         if (b.length == 4) {

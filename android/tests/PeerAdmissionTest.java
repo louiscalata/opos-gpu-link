@@ -1,6 +1,7 @@
 package os.opos.launcher;
 
 import java.net.InetAddress;
+import java.net.Inet6Address;
 import java.util.List;
 
 public final class PeerAdmissionTest {
@@ -17,7 +18,7 @@ public final class PeerAdmissionTest {
         check(false, admit("169.254.1.2", 0, wifi, wifiPrefix, List.of(wifi)));
         byte[] mapped = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 255, (byte) 255,
                 (byte) 192, (byte) 168, 1, 3};
-        check(true, PeerAdmission.admit(InetAddress.getByAddress(mapped), 0, wifi, wifiPrefix, List.of(wifi)));
+        check(true, PeerAdmission.admit(Inet6Address.getByAddress(null, mapped, 0), 0, wifi, wifiPrefix, List.of(wifi)));
 
         PeerAdmission.Prefix link = prefix("fe80::1", 64, 4);
         PeerAdmission.Interface tether = iface("usb0", PeerAdmission.Kind.USB, link);
@@ -41,6 +42,44 @@ public final class PeerAdmissionTest {
         check(true, admit("192.168.1.3", 0, wifi, wifiPrefix, List.of(wifi, loopback)));
         PeerAdmission.Interface other = iface("bt-pan", PeerAdmission.Kind.OTHER, prefix("192.168.44.1", 24, 0));
         check(false, admit("192.168.1.3", 0, wifi, wifiPrefix, List.of(wifi, other)));
+        check(false, PeerAdmission.admit(Inet6Address.getByAddress(null, new byte[] {
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 8, 8, 8, 8}, 0),
+                0, wifi, wifiPrefix, List.of(wifi)));
+        PeerAdmission.Interface fresh = iface("wlan0", PeerAdmission.Kind.WIFI, wifiPrefix);
+        check(true, admit("192.168.1.3", 0, wifi, wifiPrefix, List.of(fresh)));
+        check(false, PeerAdmission.closeOnPoll(wifi, List.of(fresh)));
+        check(false, admit("192.168.1.3", 0, wifi, wifiPrefix, List.of()));
+        check(true, PeerAdmission.closeOnPoll(wifi, List.of()));
+        check(true, PeerAdmission.closeOnPoll(wifi, List.of(iface("wlan0", PeerAdmission.Kind.WIFI,
+                prefix("192.168.8.2", 24, 0)))));
+        check(false, admit("192.168.0.2", 0, wifi, wifiPrefix, List.of(wifi)));
+        PeerAdmission.Interface localPeer = iface("usb0", PeerAdmission.Kind.USB,
+                prefix("192.168.1.3", 24, 0));
+        check(false, admit("192.168.1.3", 0, wifi, wifiPrefix, List.of(wifi, localPeer)));
+        check(false, admit("192.168.1.3", 0, wifi, prefix("192.168.9.1", 24, 0), List.of(wifi)));
+        PeerAdmission.Prefix zero = prefix("10.0.0.1", 0, 0);
+        PeerAdmission.Interface zeroOwner = iface("wlan1", PeerAdmission.Kind.WIFI, zero);
+        check(false, admit("192.168.1.3", 0, zeroOwner, zero, List.of(zeroOwner)));
+        check(false, admit("192.168.1.3", 0, wifi, wifiPrefix, null));
+        check(true, PeerAdmission.closeOnPoll(wifi, null));
+        PeerAdmission.Interface down = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI,
+                false, List.of(wifiPrefix));
+        check(false, admit("192.168.1.3", 0, wifi, wifiPrefix, List.of(down)));
+        check(true, PeerAdmission.closeOnPoll(wifi, List.of(down)));
+        check(false, admit("192.168.1.3", 0, other, other.prefixes().get(0), List.of(other)));
+        check(false, admit("192.168.1.3", 0, loopback, loopback.prefixes().get(0), List.of(loopback)));
+        PeerAdmission.Interface downOther = new PeerAdmission.Interface("bt-pan", PeerAdmission.Kind.OTHER,
+                false, List.of(prefix("192.168.44.1", 24, 0)));
+        check(true, admit("192.168.1.3", 0, wifi, wifiPrefix, List.of(wifi, downOther)));
+        PeerAdmission.Prefix wifiLinkPrefix = prefix("fe80::1", 64, 30);
+        PeerAdmission.Interface dualWifi = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI,
+                true, List.of(prefix("192.168.1.2", 24, 0), wifiLinkPrefix));
+        PeerAdmission.Interface cell = new PeerAdmission.Interface("rmnet0", PeerAdmission.Kind.OTHER,
+                true, List.of(prefix("100.64.0.5", 30, 0), prefix("fe80::2", 64, 31)));
+        check(true, admit("192.168.1.3", 0, dualWifi, dualWifi.prefixes().get(0), List.of(dualWifi, cell)));
+        check(false, PeerAdmission.closeOnPoll(dualWifi, List.of(dualWifi, cell)));
+        check(true, admit("fe80::2", 4, tether, link, List.of(tether, dualWifi)));
+        check(false, admit("fe80::2", 4, tether, prefix("fe80::1", 64, 0), List.of(tether)));
         System.out.println("PeerAdmissionTest: OK");
     }
 
