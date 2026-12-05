@@ -2,6 +2,7 @@ package os.opos.launcher;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -9,16 +10,18 @@ final class PlayLinkTickTest {
     private static final class Fake implements PlayLinkTick.Source {
         final List<PlayLinkTick.Computer> computers = new ArrayList<>();
         final List<String> paused = new ArrayList<>();
-        final List<String> checked = new ArrayList<>();
         String fail;
+        String stateFail;
+        String renewed;
 
         @Override public List<PlayLinkTick.Computer> computers() { return computers; }
-        @Override public void pause(String id, String pane, String answer) throws IOException {
+        @Override public void pause(String id, String pane, String answer, PlayLinkTick.Lane expected) throws IOException {
             String call = id + ":" + pane + ":" + answer;
+            if (call.equals(renewed)) return;
             paused.add(call);
             if (call.equals(fail)) throw new IOException("write");
+            if (call.equals(stateFail)) throw new IllegalStateException("ended");
         }
-        @Override public void checkModel(String id) { checked.add(id); }
     }
 
     private static PlayLinkTick.Lane lane(String pane, String model, String state, Double status,
@@ -49,7 +52,6 @@ final class PlayLinkTickTest {
         fake.fail = "a:gpu:a1";
         tick.tick();
         equal(List.of("a:gpu:a1", "a:g2:a3", "a:g3:a4"), fake.paused);
-        equal(List.of("a", "b"), fake.checked);
         now[0] = 11.5;
         tick.tick();
         if (!fake.paused.contains("a:g1:a2") || !fake.paused.contains("b:gpu:b1"))
@@ -66,6 +68,43 @@ final class PlayLinkTickTest {
             throw new AssertionError("fresh status is live");
         if (rows.get(0).status.containsKey("key") || rows.get(0).status.containsKey("lease"))
             throw new AssertionError("snapshot exposes private state");
+        Fake rules = new Fake();
+        PlayLinkTick ruleTick = new PlayLinkTick(() -> 10, rules);
+        rules.computers.add(computer("a", lane("g1", null, "ready", 9.0, null, "skip", "answering"),
+                lane("g2", "m", "ready", 9.0, null, "pause", "answering")));
+        rules.computers.add(computer("b", lane("gpu", "m", "ready", 9.0,
+                new PlayLinkTick.Lease("renewed", "old", 9.0, false), null, null),
+                lane("g1", "m", "ready", 9.0, null, "after", "loading")));
+        rules.renewed = "b:gpu:renewed";
+        rules.stateFail = "a:g2:pause";
+        ruleTick.tick();
+        equal(List.of("a:g2:pause", "b:g1:after"), rules.paused);
+        Map<String, Object> gpu = new LinkedHashMap<>();
+        List<Object> devices = new ArrayList<>(List.of("GPU"));
+        gpu.put("devices", devices);
+        Map<String, Object> status = new LinkedHashMap<>();
+        status.put("gpu", gpu);
+        status.put("key", "secret");
+        status.put("lease", "secret");
+        Fake display = new Fake();
+        display.computers.add(new PlayLinkTick.Computer("c", "computer", List.of(), status));
+        display.computers.add(computer("d", lane("g1", "m", "loading", 9.0, null, null, null),
+                lane("g2", "m", "error", 9.0, null, null, null),
+                lane("g3", null, "ready", 9.0, null, "active", "answering")));
+        List<PlayLinkTick.Row> displayRows = new PlayLinkTick(() -> 10, display).snapshot();
+        equal("computer", displayRows.get(0).label);
+        equal(gpu, displayRows.get(0).status.get("gpu"));
+        if (displayRows.get(0).mainLive || displayRows.get(0).status.containsKey("key")
+                || displayRows.get(0).status.containsKey("lease")) throw new AssertionError("display fields");
+        devices.add("changed");
+        equal(List.of("GPU"), ((Map<?, ?>) displayRows.get(0).status.get("gpu")).get("devices"));
+        try {
+            ((List<?>) ((Map<?, ?>) displayRows.get(0).status.get("gpu")).get("devices")).clear();
+            throw new AssertionError("mutable snapshot");
+        } catch (UnsupportedOperationException expected) { }
+        for (PlayLinkTick.Model model : displayRows.get(1).models)
+            if (model.live) throw new AssertionError("loading, error or unadvertised model is live");
+        equal("", displayRows.get(1).models.get(2).id);
         System.out.println("PlayLinkTickTest: OK");
     }
 }
