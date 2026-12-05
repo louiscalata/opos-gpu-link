@@ -116,8 +116,9 @@ not public API. While the listener runs, the service therefore polls `NetworkInt
 every two seconds (a design parameter, not a measurement) and on every Wi-Fi `NetworkCallback`. An interface
 counts as USB tethering only when all of these hold:
 - its name matches the USB tether allowlist `rndis<n>`, `usb<n>`, or `ncm<n>`;
-- the sticky `ACTION_BATTERY_CHANGED` intent reports `BatteryManager.BATTERY_PLUGGED_USB`, so the phone is
-  connected to a USB host;
+- the sticky `ACTION_BATTERY_CHANGED` intent reports a wired plugged state: `BATTERY_PLUGGED_USB`, or
+  `BATTERY_PLUGGED_AC`, because many phones report AC when a laptop supplies USB-C Power Delivery. Wireless
+  and dock states do not count;
 - it is up, is not on any `Network` the `ConnectivityManager` reports, and carries an eligible private or
   link-local address.
 
@@ -125,6 +126,8 @@ Every other downstream interface is rejected, including Bluetooth tethering (`bt
 (`eth<n>`), Wi-Fi hotspot interfaces, and any name not on the allowlist. A phone whose USB tether interface is
 missing from the allowlist offers Wi-Fi only until the allowlist is extended from a matrix result. Record each
 phone's interface name and charging state in the physical matrix, and bind, rebind, or close on each change.
+If a real USB tether reports no wired plugged state, the matrix records it and that phone offers Wi-Fi only
+until the rule changes.
 The service owns one `_opos-gpulink._tcp` NSD registration. TXT contains only protocol
 version and an instance ID regenerated per registration, never questions, answers, labels, keys, or pins.
 `NsdManager` chooses the interfaces it advertises on, and the design does not assume it advertises on the
@@ -143,8 +146,14 @@ follow the same address and pin rules; neither changes a pin. Test both fallback
 
 When no TLS key pair exists, generate EC P-256 in `AndroidKeyStore` with `PURPOSE_SIGN` and SHA-256 off the UI
 thread; do not require StrongBox, per-use authentication, or unlocked-device-only access. Android creates its
-self-signed certificate. Validate SAN/EKU compatibility, TLS 1.3 server use, and validity on physical phones; expiry
-or key loss requires explicit owner re-pairing, never silent pin rotation. `SSLContext` uses `KeyManagerFactory`
+self-signed certificate. Set its validity explicitly with `setCertificateNotBefore` at 1970-01-01 and
+`setCertificateNotAfter` at 2099-12-31 UTC, so a wrong phone clock or a default end date never invalidates it in
+practice. The companion pins the leaf certificate's SHA-256 fingerprint and ignores its validity dates, so the
+certificate never expires for pairing purposes. The phone never replaces its key on its own. If the Keystore
+key is missing at start (data clear, reinstall, or Keystore loss), the phone creates a new key, drops every
+pairing record, and shows **This phone's link key was replaced. Pair your computers again.** Re-pairing then
+needs a fresh code comparison, never silent pin rotation. Validate SAN/EKU compatibility, TLS 1.3 server use,
+and the validity dates on physical phones. `SSLContext` uses `KeyManagerFactory`
 over `AndroidKeyStore`, so the private key is never exported. Both ends require TLS 1.3; disable server 0-RTT.
 Encrypt HMAC keys, pairing records, questions, and answers at rest with Android-Keystore-backed AEAD; protect
 companion keys and pins with an OS credential-store-backed encrypted record and fail closed if unavailable.
@@ -173,7 +182,8 @@ remain bounded by the pairing-window deadline. This table is normative:
 | Event | Unit charged | Connection | Slot | Window |
 | --- | --- | --- | --- | --- |
 | Commit outside an open window | No | Closed | Unchanged | Stays closed |
-| Commit while the slot is held (an exact retransmission on the holding connection instead gets its cached response) | No | Closed | Unchanged | Open |
+| Commit on a new connection while the slot is held | No | New connection closed | Unchanged | Open |
+| Second Commit, identical or not, on the holding connection | Already charged | Holding connection closed (abort) | Freed | Open if units remain, else closed |
 | Commit after three units are charged | No | Closed | Unchanged | Open until the current attempt ends |
 | Malformed Commit (length or label) | No | Closed | Unchanged | Open |
 | Accepted Commit | Yes, before `Np` | Open | Held | Open |
@@ -220,9 +230,10 @@ leading-zero code, a code vector with `H[0] >= 0x80` (so Java must use `Long.rem
 all six confirmation tags, and wrong-length and bad-label rejections before either endpoint implements this exchange.
 
 The phone rejects an altered reveal, label, request ID, or expired window. The companion rejects any changed
-challenge, especially after Reveal. Exact duplicate messages on the same connection may replay only their
-cached response without issuing another `Np`, changing the code or request, extending a deadline, or saving
-twice. Conflicting, late, and out-of-order messages fail closed. Both endpoints erase pending secrets and
+challenge, especially after Reveal. TLS over TCP already delivers each message once and in order, so there is
+no application-level retransmission: any repeated, conflicting, late, or out-of-order message on the holding
+connection is an abort under the table above. It never issues another `Np`, changes the code or request,
+extends a deadline, or saves twice. Both endpoints erase pending secrets and
 request state on owner decline, cancellation, failed reveal, window expiry, reconnect, listener stop, or
 process restart. A displayed decline sends a `phone-declined` tag on the same connection when possible,
 then closes it. The sideload code lacks this exchange and receives its enrolment key through the trusted
@@ -315,7 +326,7 @@ never by an `adb` serial. Each side saves locally as one record. A crash before 
 state; a restart after both saves uses the pinned signed status gate. A corrupt or one-sided save refuses
 signed work and requires owner recovery. **Forget this computer** revokes the phone's key; companion
 Forget removes its matching pin record. For a selected saved phone, a different certificate after reinstall,
-data clear, certificate expiry, or key loss is a mismatch: the companion refuses the changed pin, asks the owner to Forget and pair again, and
+data clear, or Keystore key loss is a mismatch: the companion refuses the changed pin, asks the owner to Forget and pair again, and
 never silently re-pins. DNS-SD names, instance IDs, and addresses remain hints. The sideload store is keyed by
 `adb` serial and stores only the key. [KeyStore L481-L526](../companion/opos_gpu_link.py#L481-L526),
 [MainActivity.java L8045-L8066](../android/app/src/main/java/os/opos/launcher/MainActivity.java#L8045-L8066).
@@ -331,7 +342,15 @@ Obtain an external security review of the revised enrolment protocol before rele
 
 The listener has a bounded accept queue, capped concurrent TLS handshakes and pre-HTTP buffering, a per-peer
 admission limit, one owner-evictable pending enrolment slot with the absolute reveal deadline, and an absolute
-handshake deadline. It closes `accept()`
+handshake deadline. Right after each `accept()` and before the TLS handshake, the listener checks the peer:
+the remote address must be inside the on-link prefix of the interface that owns the socket's local address
+(from `NetworkInterface.getInterfaceAddresses()` and its prefix length), and a link-local peer must have the
+same scope ID as the local address. Otherwise it closes the connection without reading from it. Binding to
+eligible addresses alone is not enough, because Linux accepts a packet for any local address whichever
+interface it arrives on, so a hotspot, Bluetooth, or Ethernet tethering client could otherwise reach the
+socket bound to the Wi-Fi address. A spoofed in-prefix source from another interface cannot finish the TCP
+handshake, because replies leave through the owning interface. PR 5 host tests cover in-prefix, out-of-prefix,
+wrong-scope, and IPv4-mapped IPv6 peers. It closes `accept()`
 and all active sockets on stop. Only then do request-line, header, body, deadline, and connection caps apply.
 Require exactly one `Host` header: an IPv4 literal or bracketed IPv6 literal with an explicit port, matching
 the socket's local bound address and port; verify link-local scope from the socket. Reject names, `.local`,
@@ -359,8 +378,8 @@ another path. [gpu_link_worker.py L939-L944](../companion/gpu_link_worker.py#L93
 
 Visibility follows activity `onStart`/`onStop`, including multi-window; reject obscured touches on pairing
 approval. The visible activity starts the `connectedDevice` service when pairing opens or before sending a turn.
-The Play manifest declares `FOREGROUND_SERVICE_CONNECTED_DEVICE`, the `connectedDevice` service type, and
-`CHANGE_WIFI_MULTICAST_STATE`, which [Android lists as a qualifying prerequisite](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device).
+The Play manifest declares `FOREGROUND_SERVICE_CONNECTED_DEVICE`, the `connectedDevice` service type,
+`ACCESS_NETWORK_STATE` (for `ConnectivityManager` callbacks), and `CHANGE_WIFI_MULTICAST_STATE`, which [Android lists as a qualifying prerequisite](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device).
 The service calls `startForeground` while foreground-start eligible, before the turn is sent. If that fails,
 the listener stays closed, the turn is not sent, and the UI says **The computer link could not start. Keep
 this app open and try again.** with a **Try again** action that repeats the start from the visible activity.
@@ -426,18 +445,19 @@ working guide, reviewer setup, and steps to get an answer. If that path cannot b
 The phone shows **A computer is requesting pairing.** and **Cancel pairing request** for an unrevealed
 candidate holding the slot; after cancellation it shows **Allow pairing again** to open a fresh window.
 For listener failures and recovery, phone copy is **The computer link cannot use port 8767. Close other apps
-that connect computers to this phone, then try again.**, **Wi-Fi address: %1$s, port %2$d.**,
-**USB tethering address: %1$s, port %2$d.**, **Computer discovery could not start. Use the address shown here
+that connect computers to this phone, then try again.**, **Wi-Fi address: %1$s, port %2$s.**,
+**USB tethering address: %1$s, port %2$s.**, **Computer discovery could not start. Use the address shown here
 or try again.** with **Try discovery again**, **Unlock this phone, then tap Allow pairing again.**, and **Pairing
 request expired. Allow pairing again.** Show the bound Wi-Fi address/port when discovery fails. Format
-`%1$s` as the detected IP literal, including brackets for IPv6. Put all phone copy, including notification,
+`%1$s` as the detected IP literal, including brackets for IPv6, and pass `%2$s` as the port formatted with
+`Locale.ROOT`, so the phone always shows the ASCII digits the computer expects. Put all phone copy, including notification,
 report, and accessibility text, in `strings.xml`.
 
 The computer companion shows **Enter the IP address and port shown on your phone** for manual connection,
 **This Wi-Fi network may block device connections. Try USB tethering.** when peer traffic fails, and the
 local confirmation actions **Codes match** and **Codes do not match** for the frozen candidate/request. On a saved pin mismatch it says
-**The phone certificate changed. This happens when GPU Link is reinstalled, its data is cleared, or its
-certificate expires or its key is lost on the phone. If none of these happened, do not pair again.** It also says **A changed certificate can mean someone is
+**The phone certificate changed. If the phone shows "This phone's link key was replaced", Forget this pairing
+and pair again. If it does not, do not pair again.** It also says **A changed certificate can mean someone is
 intercepting the connection.** These
 computer strings belong to the companion, not Android `strings.xml`.
 
@@ -445,7 +465,7 @@ Owner decision (December 5, 2026): answer reports go to a developer email throug
 with no server and no account. The address is one build constant, `ReportEmail.DEVELOPER_EMAIL`, blank until the
 owner supplies it; the Info page then says **Report email: not set. Reports stay on this phone.** and
 **Email all saved reports to the developer** stays disabled. #336 implements this. The **Report** action
-saves a report on the phone and hides that answer. Each report contains exactly the saved answer text (up to
+saves a report on the phone and hides that answer. Each emailed report contains exactly the saved answer text (up to
 4,000 characters), the model name shown on the answer, the owner-selected reason, an optional note of up to 500
 characters, and the report date and time. It includes no question, other answers, keys, device identifiers,
 network addresses, or logs. Before the email app opens, a confirmation names the address and the fields, and
@@ -506,7 +526,7 @@ the supported companion systems are macOS, Windows, and Linux. [build.gradle L10
 
 | Device / OS combination | Pass criterion | Status |
 | --- | --- | --- |
-| API 29 and highest supported phones | Generate Keystore key; TLS 1.3 handshake succeeds while locked; fingerprint and certificate validity survive app/service restart; TLS 1.2 and 0-RTT are refused. | NOT RUN |
+| API 29 and highest supported phones | Generate Keystore key; certificate dates are 1970-01-01 to 2099-12-31 UTC; TLS 1.3 handshake succeeds while locked; fingerprint survives app/service restart; after data clear the replaced-key notice shows and old pairings are gone; TLS 1.2 and 0-RTT are refused. | NOT RUN |
 | Android 14/15/16 and highest supported phones | `connectedDevice` prerequisite and foreground start succeed from visible activity; notification denial is handled; failed `startForeground` sends no turn and shows the link error. | NOT RUN |
 | API 29, Android 14, highest supported × macOS, Windows, Linux on Wi-Fi | Owner-opened window, comparison, pinned reconnect, signed question/status/text and answer succeed on IPv6-only and dual-stack private Wi-Fi without USB debugging; cellular/VPN/public IPv6 cannot reach listener. | NOT RUN |
 | API 29, Android 14, highest supported × macOS, Windows, Linux on USB tether | With Developer Options disabled, IPv4/IPv6 where offered, the gateway address and an owner-typed address each reach the same pinned service and answer exchange. Record the tether interface name, the USB charging state, and whether NSD discovery worked over tethering; NSD is not a pass condition. | NOT RUN |
@@ -514,8 +534,8 @@ the supported companion systems are macOS, Windows, and Linux. [build.gradle L10
 | Android 14 and highest supported on client-isolated Wi-Fi | Discovery or connection failure is shown; no key or answer leaks, and owner-typed/tether fallback never replaces pin. | NOT RUN |
 | Target-36 local-network opt-in and target-37 candidate on highest supported phone | Denial and revocation stop discovery/listener acceptance; grant restores only eligible operation. | NOT RUN |
 | API 29, Android 14, highest supported phones in multi-window/cover mode | Lock after prompt render or change current request before Allow; both swipe-only and secure locks fail at durable commit; obscured taps fail; `onStart`/`onStop` visibility works; TalkBack speaks all six digits, including leading zeros, at 1.5 font scale and controls meet 48dp. | NOT RUN |
-| Android 14 phone with hostile LAN client and local app | Outside-window enrolment spends no challenge unit; each accepted Commit across peers consumes one of three challenge units before `Np`, even if it aborts, has an invalid reveal, or times out; after a first or second failed attempt the intended companion retries in the same window, and the window closes once the third charged attempt ends; a Commit while the slot is held is refused without a charge; the owner cancels an unrevealed slot and opens a fresh window; NotificationListener sees no code; an unpaired app reads no question/answer. | NOT RUN |
-| Android 14 phone with active middle machine | Certificate substitution or reconnect between Commit, Reveal, Approval, and Confirm clears both pending states; altered challenges and duplicate messages cannot change `Np`, code, deadline, or pin; pre-display trials cannot exceed three per window; an aborted or invalid reveal closes the connection and frees the slot without a refund, and the window closes after the third charged attempt. | NOT RUN |
+| Android 14 phone with hostile LAN client and local app | Outside-window enrolment spends no challenge unit; each accepted Commit across peers consumes one of three challenge units before `Np`, even if it aborts, has an invalid reveal, or times out; after a first or second failed attempt the intended companion retries in the same window, and the window closes once the third charged attempt ends; a Commit on a new connection while the slot is held is refused without a charge, and a second Commit on the holding connection aborts that attempt; the owner cancels an unrevealed slot and opens a fresh window; NotificationListener sees no code; an unpaired app reads no question/answer. | NOT RUN |
+| Android 14 phone with active middle machine | Certificate substitution or reconnect between Commit, Reveal, Approval, and Confirm clears both pending states; altered challenges and repeated messages abort the attempt and cannot change `Np`, code, deadline, or pin; pre-display trials cannot exceed three per window; an aborted or invalid reveal closes the connection and frees the slot without a refund, and the window closes after the third charged attempt. | NOT RUN |
 | Android 14 phone and macOS/Windows/Linux companion with rogue endpoint | A forged `phone-approved` while the real phone has never approved or has declined cannot cause companion trust or work without local **Codes match** on the frozen candidate/request; stale confirmation for another candidate, altered confirmation MACs, and one-sided saves fail closed. | NOT RUN |
 | Android 14 phone, rogue and multiple NSD responders | Reject loopback/public/link-local-off-tether/malformed TXT; spoofed instance ID cannot change pin; each certificate needs fresh key and owner selection. | NOT RUN |
 | API 29 and highest supported phones under stalled/flooded TLS | Accept queue, per-peer slots, handshake count/buffer/deadline stay bounded; stop closes accept and active sockets. | NOT RUN |
