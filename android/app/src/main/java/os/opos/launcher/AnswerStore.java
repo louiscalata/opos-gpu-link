@@ -36,9 +36,7 @@ final class AnswerStore {
             "queued", "waiting", "loading", "answering", "paused", "done", "failed", "cancelled"));
     static final List<String> FINAL = Collections.unmodifiableList(Arrays.asList("done", "failed", "cancelled"));
     static final int MAX_ANSWERS = 50;
-    static final String UNREADABLE_NOTICE =
-            "The phone could not read a saved answer. Restore access and restart AI mode.";
-    static final String DAMAGED_NOTICE = "A saved answer was damaged and moved aside. Restart AI mode to continue.";
+    static final List<String> LANE_PANES = Collections.unmodifiableList(Arrays.asList("m1", "m2", "m3", "m4"));
     private static final Pattern ERROR = Pattern.compile("[a-z0-9_-]{1,32}");
     private static final Pattern ID = Pattern.compile("[0-9a-f]{12}");
 
@@ -72,6 +70,32 @@ final class AnswerStore {
 
         static Saved unreadable(String id) {
             return new Saved(id, null, true);
+        }
+    }
+
+    /**
+     * Why start-up blocks new computer questions. The shown text lives in {@code strings.xml}; the Python
+     * service words the same two cases for its own setup.
+     */
+    enum Notice {
+        NONE(0),
+        UNREADABLE(R.string.answer_store_unreadable),
+        DAMAGED(R.string.answer_store_damaged);
+
+        final int resource;
+
+        Notice(int resource) {
+            this.resource = resource;
+        }
+    }
+
+    /** A computer question refused because start-up left a {@link Notice}. */
+    static final class NoticeException extends IOException {
+        final Notice notice;
+
+        NoticeException(Notice notice) {
+            super("answer store notice " + notice);
+            this.notice = notice;
         }
     }
 
@@ -197,10 +221,15 @@ final class AnswerStore {
     private final Supplier<String> ids;
     private final LinkedHashMap<String, Record> records = new LinkedHashMap<>();
     private final LinkedHashSet<String> recoveries = new LinkedHashSet<>();
-    /** Ids of unreadable saves: storage still holds them, so a new answer must not reuse one. */
-    private final LinkedHashSet<String> unreadable = new LinkedHashSet<>();
+    /**
+     * Ids storage may still hold: unreadable saves, and answers this store dropped from its history. A new
+     * answer never reuses one, so a later file removal cannot delete it.
+     */
+    private final LinkedHashSet<String> held = new LinkedHashSet<>();
+    /** Ids whose saves the scan refused; storage moves them aside so the next scan is clean. */
+    private final List<String> refused = new ArrayList<>();
     private long rev;
-    private String startupNotice = "";
+    private Notice startupNotice = Notice.NONE;
 
     /** An empty store. */
     AnswerStore(Sink sink, LongSupplier clockMillis, Supplier<String> ids) {
@@ -212,7 +241,9 @@ final class AnswerStore {
     /**
      * The start-up scan over every saved answer storage found. Names that are not answer ids are skipped.
      * An unreadable save or an invalid or damaged record sets {@link #startupNotice}, which blocks new
-     * computer questions for this store's life. Interrupted computer answers become paused (one open answer
+     * computer questions for this store's life. Storage must move every id in {@link #refused} aside, as
+     * Python's Store does while reading, or the next scan finds it again. Unlike Python, which reports
+     * damage once per file name per process, every scan that finds damage reports it. Interrupted computer answers become paused (one open answer
      * per pane; the rest queue), and interrupted phone and model-lane answers fail with {@code restart}.
      * Recovery is one revision. A recovery write that fails is retried after each later successful save.
      */
@@ -228,9 +259,19 @@ final class AnswerStore {
         return rev;
     }
 
-    /** A start-up read fault or damage notice, kept until a fresh scan; empty when there is none. */
-    synchronized String startupNotice() {
+    /** A start-up read fault or damage notice, kept until a fresh scan. */
+    synchronized Notice startupNotice() {
         return startupNotice;
+    }
+
+    /** Ids of damaged or invalid saves found by the scan, in scan order, for storage to move aside. */
+    synchronized List<String> refused() {
+        return new ArrayList<>(refused);
+    }
+
+    /** Recovery writes still waiting for a successful save; for tests. */
+    synchronized int pendingRecoveries() {
+        return recoveries.size();
     }
 
     private void scan(List<Saved> saved) {
@@ -238,12 +279,13 @@ final class AnswerStore {
         for (Saved item : saved) {
             if (item.id == null || !ID.matcher(item.id).matches()) continue;
             if (item.unreadable) {
-                startupNotice = UNREADABLE_NOTICE;
-                unreadable.add(item.id);
+                startupNotice = Notice.UNREADABLE;
+                held.add(item.id);
                 continue;
             }
             if (item.record == null || !valid(item.record, item.id)) {
-                if (startupNotice.isEmpty()) startupNotice = DAMAGED_NOTICE;
+                if (startupNotice == Notice.NONE) startupNotice = Notice.DAMAGED;
+                refused.add(item.id);
                 continue;
             }
             Record record = item.record.copy();
@@ -263,7 +305,7 @@ final class AnswerStore {
         for (Map.Entry<String, Record> entry : recovered.entrySet()) {
             Answer answer = entry.getValue().answer;
             boolean pc = PC_PANES.contains(answer.pane);
-            boolean lane = answer.pane.startsWith("m");
+            boolean lane = LANE_PANES.contains(answer.pane);
             if (answer.state.equals("loading") || answer.state.equals("answering")
                     || (answer.pane.equals("phone") && answer.state.equals("queued"))
                     || (lane && (answer.state.equals("queued") || answer.state.equals("paused")))) {
@@ -446,7 +488,7 @@ final class AnswerStore {
 
     synchronized Answer ask(String pane, String question, String model, String requestId) throws IOException {
         if (!PANES.contains(pane)) throw error("ValueError", "pane");
-        if (PC_PANES.contains(pane) && !startupNotice.isEmpty()) throw new IOException(startupNotice);
+        if (PC_PANES.contains(pane) && startupNotice != Notice.NONE) throw new NoticeException(startupNotice);
         question(question);
         if (requestId != null && !AnswerText.validRequestId(requestId)) throw error("ValueError", "request_id");
         if (!label(model)) throw error("ValueError", "model");
@@ -458,7 +500,7 @@ final class AnswerStore {
         }
         if (open >= MAX_ANSWERS) throw error("FullError", "full");
         String ident = ids.get();
-        while (records.containsKey(ident) || unreadable.contains(ident)) ident = ids.get();
+        while (records.containsKey(ident) || held.contains(ident)) ident = ids.get();
         Answer answer = new Answer();
         answer.id = ident;
         answer.pane = pane;
@@ -482,6 +524,7 @@ final class AnswerStore {
             }
             if (oldest == null) break;
             records.remove(oldest);
+            held.add(oldest);
         }
         return view(record);
     }

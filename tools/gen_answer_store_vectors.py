@@ -139,6 +139,25 @@ def rec(ident, pane, state, *, text="", seq=1, rev=1, finish=None, final_offset=
 ID5, ID6, ID7, ID8 = (f"{n:012x}" for n in range(0xA1, 0xA5))
 DONE_HI = dict(text="Hi.", finish="stop", final_offset=3)
 
+BAD = [  # one refused field each, all representable in Java's typed record
+    dict(seq=-1), dict(rev=-1), dict(asked=-1), dict(pane="pc"), dict(state="lost"), dict(text="a\x07"),
+    dict(text="y" * (a.MAX_ANSWER_BYTES + 1)), dict(model="m" * 65), dict(where="w" * 65), dict(tokens=-1),
+    dict(tps=100_001), dict(tps=-0.5), dict(finish="eos"), dict(final_offset=0), dict(question=""),
+    dict(question="q" * (a.MAX_QUESTION_BYTES + 1)), dict(state="done", text="Hi.", finish="stop", final_offset=4),
+    dict(state="done", text="Hi.", finish="stop", final_offset=-1),
+]
+
+
+def bad_records() -> list:
+    rows = []
+    for n, change in enumerate(BAD):
+        ident = f"{0x100 + n:012x}"
+        fields = {"state": "queued", "seq": 10 + n, **change}
+        state = fields.pop("state")
+        rows.append(("saved", ident, rec(ident, fields.pop("pane", "gpu"), state, **fields)))
+    return rows
+
+
 LOAD_SCENARIOS = {
     "load_empty": [("load",), ("rev",), ask("gpu"), ("rev",)],
     "load_recovery": [
@@ -179,6 +198,18 @@ LOAD_SCENARIOS = {
         ("fail_write",), ask("phone"), ("rev",),
         ask("phone", "Next question"), ("rev",),
         ("load",), ("rev",), ("snapshot",),
+    ],
+    "load_validation": [
+        ("saved", ID1, rec(ID1, "g1", "queued", seq=1, rev=1)), *bad_records(), ("load",), ("rev",), ("snapshot",),
+        ("load",), ("snapshot",),
+    ],
+    "load_recovery_more": [
+        ("saved", ID1, rec(ID1, "m3", "queued", seq=1, rev=1)),
+        ("saved", ID2, rec(ID2, "phone", "paused", text="Wait", seq=2, rev=2)),
+        ("saved", ID3, rec(ID3, "gpu", "paused", seq=4, rev=3)),
+        ("saved", ID4, rec(ID4, "gpu", "paused", seq=4, rev=4)),
+        ("saved", ID5, rec(ID5, "g2", "done", seq=3, rev=5, ended_ms=-5, **DONE_HI)),
+        ("load",), ("rev",), ("current", "gpu"), ("current", "phone"), ("snapshot",),
     ],
     "load_retry_noop": [
         ("saved", ID1, rec(ID1, "gpu", "loading", seq=1, rev=2)),
@@ -274,7 +305,7 @@ def call(store, kind: str, args: list):
 def saved_line(step: int, ident: str, what) -> str:
     if isinstance(what, str):
         shown = what
-    elif all(type(what["answer"].get(key)) is not str for key in ("bytes",)):
+    elif type(what["answer"]["bytes"]) is not str:
         shown = "record:" + written(what)
     else:
         shown = "damaged"  # a decoder with typed fields refuses it, as Python's check does

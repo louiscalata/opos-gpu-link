@@ -20,7 +20,7 @@ final class AnswerStoreTest {
         int ids;
         boolean failNext;
         int writes;
-        AnswerStore.Record lastWrite;
+        final List<AnswerStore.Record> opRecords = new ArrayList<>();
         final List<String> written = new ArrayList<>();
         /** What storage holds, by answer id, for the next start-up scan. */
         final Map<String, AnswerStore.Saved> disk = new LinkedHashMap<>();
@@ -30,7 +30,7 @@ final class AnswerStoreTest {
                 throw new IOException("simulated write failure");
             }
             writes++;
-            lastWrite = record;
+            opRecords.add(record);
             written.add(record(record));
             AnswerStore.Saved before = disk.get(record.answer.id);
             if (before == null || !before.unreadable) {
@@ -42,17 +42,13 @@ final class AnswerStoreTest {
         AnswerStore store = new AnswerStore(sink, clock, idSource);
 
         /** A fresh scan; storage then moves aside what the scan refused, as Python's Store does. */
-        boolean loaded;
-
         void load() {
-            loaded = true;
             store = AnswerStore.load(sink, clock, idSource, new ArrayList<>(disk.values()));
-            disk.values().removeIf(saved -> saved.id.matches("[0-9a-f]{12}") && !saved.unreadable
-                    && store.get(saved.id) == null);
+            for (String id : store.refused()) disk.remove(id);
         }
     }
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws Exception {
         List<String> lines = Files.readAllLines(Path.of("tests/fixtures/answer-store-vectors.tsv"),
                 StandardCharsets.UTF_8);
         Harness harness = null;
@@ -75,22 +71,25 @@ final class AnswerStoreTest {
             harness.step = Long.parseLong(f[1]);
             long revBefore = harness.store.rev();
             int writesBefore = harness.writes;
+            int pendingBefore = harness.store.pendingRecoveries();
             harness.written.clear();
+            harness.opRecords.clear();
             String actual = run(harness, f[0], a);
             if (!actual.equals(expected)) {
                 throw new AssertionError("line mismatch: " + line + "\n  got " + actual);
             }
-            checkWrites(harness, line, revBefore, writesBefore);
+            if (!f[0].equals("load")) checkWrites(harness, line, revBefore, writesBefore, pendingBefore);
             String actualWrites = String.join("|", harness.written);
             if (!actualWrites.equals(expectedWrites)) {
                 throw new AssertionError("written records mismatch: " + line + "\n  got " + actualWrites);
             }
             ops++;
         }
-        if (scenarios < 16 || ops < 260) throw new AssertionError("fixture too small: " + scenarios + "/" + ops);
+        if (scenarios < 18 || ops < 300) throw new AssertionError("fixture too small: " + scenarios + "/" + ops);
         failedWriteLeavesMemoryUnchanged();
         failedAppendAndNoteLeaveMemoryUnchanged();
         mutableSpeedIsRefused();
+        noticeStrings();
         if (new Harness().store.hasRequestId(null)) throw new AssertionError("a null request id matched");
         System.out.println("AnswerStoreTest OK (" + scenarios + " scenarios, " + ops + " operations)");
     }
@@ -114,19 +113,19 @@ final class AnswerStoreTest {
     }
 
     /**
-     * Before any scan: one Sink write per revision, none for reads or no-op changes, and the write is what
-     * memory now holds.
+     * One Sink write per revision plus one per recovery write that stopped pending, none for reads or no-op
+     * changes, and a revision's own write comes first and is what memory now holds.
      */
-    private static void checkWrites(Harness h, String line, long revBefore, int writesBefore) {
-        // After a scan, saves also retry pending recovery writes, so only the exact record list applies.
-        if (h.loaded) return;
+    private static void checkWrites(Harness h, String line, long revBefore, int writesBefore, int pendingBefore) {
         long revs = h.store.rev() - revBefore;
+        int retried = pendingBefore - h.store.pendingRecoveries();
         int writes = h.writes - writesBefore;
-        if (writes != revs) {
-            throw new AssertionError("writes " + writes + " != revisions " + revs + ": " + line);
+        if (retried < 0 || writes != revs + retried) {
+            throw new AssertionError("writes " + writes + " != revisions " + revs + " + retries " + retried + ": "
+                    + line);
         }
-        if (writes == 0) return;
-        AnswerStore.Answer written = h.lastWrite.answer;
+        if (revs == 0) return;
+        AnswerStore.Answer written = h.opRecords.get(0).answer;
         if (written.rev != h.store.rev()) throw new AssertionError("last write is not the newest revision: " + line);
         for (AnswerStore.Answer kept : h.store.snapshot().answers) {
             if (kept.id.equals(written.id) && kept.rev == written.rev) return; // shown state may differ: queued shows as waiting
@@ -219,7 +218,7 @@ final class AnswerStoreTest {
                 }
                 case "load":
                     h.load();
-                    return "loaded:" + scalar(h.store.startupNotice()) + ":" + snapshot(h.store.snapshot());
+                    return "loaded:" + scalar(pythonNotice(h.store.startupNotice())) + ":" + snapshot(h.store.snapshot());
                 case "ask":
                     return show(s.ask(str(a.get(0)), str(a.get(1)), str(a.get(2)), str(a.get(3))));
                 case "begin":
@@ -255,6 +254,35 @@ final class AnswerStoreTest {
             return "error:" + e.kind + ":" + e.detail;
         } catch (IOException e) {
             return "error:OSError:";
+        }
+    }
+
+    /** The Python service's wording of each notice, as the vectors record it. */
+    private static String pythonNotice(AnswerStore.Notice notice) {
+        switch (notice) {
+            case UNREADABLE:
+                return "The phone could not read a saved answer. Restore access and restart AI mode.";
+            case DAMAGED:
+                return "A saved answer was damaged and moved aside. Restart AI mode to continue.";
+            default:
+                return "";
+        }
+    }
+
+    /** The Play wording lives in strings.xml, one resource per notice. */
+    private static void noticeStrings() throws Exception {
+        if (AnswerStore.Notice.UNREADABLE.resource != R.string.answer_store_unreadable
+                || AnswerStore.Notice.DAMAGED.resource != R.string.answer_store_damaged
+                || AnswerStore.Notice.NONE.resource != 0) {
+            throw new AssertionError("notice resources");
+        }
+        String unreadable = TestStrings.string("answer_store_unreadable");
+        String damaged = TestStrings.string("answer_store_damaged");
+        if (!unreadable.equals("Could not read a saved answer. Computer questions are paused. "
+                + "Close and reopen the app to try again.")
+                || !damaged.equals("A saved answer could not be used. Computer questions are paused. "
+                + "Close and reopen the app to continue.")) {
+            throw new AssertionError("notice strings: " + unreadable + " / " + damaged);
         }
     }
 

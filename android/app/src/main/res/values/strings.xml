@@ -231,6 +231,8 @@
     <string name="lane_retry_stopped">↻ Retry</string>
     <string name="lane_retry_stuck">Taking too long · Retry</string>
     <string name="answer_garbled">Could not read answer · Retry</string>
+    <string name="answer_store_unreadable">Could not read a saved answer. Computer questions are paused. Close and reopen the app to try again.</string>
+    <string name="answer_store_damaged">A saved answer could not be used. Computer questions are paused. Close and reopen the app to continue.</string>
     <string name="lane_retry_description">Retry %1$s with the same question</string>
     <string name="lane_retry_description_garbled">Could not read the answer. Retry %1$s with the same question</string>
     <string name="lane_retry_description_stuck">Taking too long. Retry %1$s with the same question</string>
