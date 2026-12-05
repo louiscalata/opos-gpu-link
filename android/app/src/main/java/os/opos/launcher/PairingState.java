@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -16,14 +18,15 @@ import java.util.function.IntFunction;
 import java.util.function.LongSupplier;
 
 /**
- * The phone side of owner-opened pairing in the Play app, as the event table under "Owner-opened pairing"
- * in the Play flavor design (docs/PLAY-FLAVOR.md) sets it out. Connections are opaque tokens from the listener.
- * The state freezes each attempt's transcript and walks its steps: Commit, Reveal, the
- * owner's Allow, {@code companion-confirm}, then {@code companion-saved}, when the computer is saved. Hashes
- * and tags are checked through {@link Checks}; the record is written through {@link Saver}. A message out
- * of order on the holding connection ends the attempt, and a connection whose attempt ended is refused from
- * then on, in later windows too; the listener closes it. Ended tokens are kept for the life of the process,
- * up to three per window opened, so tokens should be small objects rather than sockets. Pending state is never
+ * The phone side of owner-opened pairing in the Play app, as the event table under
+ * "Owner-opened pairing" in the Play flavor design (docs/PLAY-FLAVOR.md) sets it out. Connections
+ * are opaque tokens from the listener. The state freezes each attempt's transcript and walks its
+ * steps: Commit, Reveal, the owner's Allow, {@code companion-confirm}, then
+ * {@code companion-saved}, when a computer is added to the saved computers. Hashes and tags are checked through
+ * {@link Checks}; the record is written through {@link Saver}. A message out of order on the holding
+ * connection ends the attempt, and a connection whose attempt ended is refused from then on, in later
+ * windows too; the listener closes it. Ended tokens are kept for the life of the process, up to three
+ * per window opened, so tokens should be small objects rather than sockets. Pending state is never
  * saved, so after a restart the window is closed and the slot is free.
  */
 final class PairingState {
@@ -64,7 +67,7 @@ final class PairingState {
         UNKNOWN
     }
 
-    enum Open { OPENED, ALREADY_OPEN, COMPUTER_SAVED, LOCKED }
+    enum Open { OPENED, ALREADY_OPEN, LOCKED }
 
     enum Slot { FREE, AWAITING_REVEAL, SHOWING_CODE, APPROVED, CONFIRMED }
 
@@ -73,6 +76,8 @@ final class PairingState {
 
     interface Saver {
         void save(Computer computer) throws IOException;
+
+        void forget(String id) throws IOException;
 
         void clear() throws IOException;
     }
@@ -204,16 +209,25 @@ final class PairingState {
         final String code;
         final String reportedLabel;
         private final byte[] requestId;
-        /** Null when no computer is saved. */
-        final String computerLabel;
-        final String computerId;
+        /** Saved IDs and reported labels in save order; contains no keys. */
+        final List<SavedComputer> computers;
+
+        static final class SavedComputer {
+            final String id;
+            final String label;
+
+            SavedComputer(Computer computer) {
+                id = computer.id();
+                label = computer.label;
+            }
+        }
 
         byte[] requestId() {
             return requestId == null ? null : requestId.clone();
         }
 
         View(boolean windowOpen, Closed closed, int unitsCharged, Slot slot, String code, String reportedLabel,
-             byte[] requestId, Computer computer) {
+             byte[] requestId, Collection<Computer> saved) {
             this.windowOpen = windowOpen;
             this.closed = closed;
             this.unitsCharged = unitsCharged;
@@ -221,8 +235,9 @@ final class PairingState {
             this.code = code;
             this.reportedLabel = reportedLabel;
             this.requestId = requestId == null ? null : requestId.clone();
-            this.computerLabel = computer == null ? null : computer.label;
-            this.computerId = computer == null ? null : computer.id();
+            List<SavedComputer> copies = new ArrayList<>();
+            for (Computer computer : saved) copies.add(new SavedComputer(computer));
+            this.computers = Collections.unmodifiableList(copies);
         }
     }
 
@@ -233,7 +248,7 @@ final class PairingState {
     private final Checks checks;
     private final Saver saver;
 
-    private Computer computer;
+    private final LinkedHashMap<String, Computer> computers = new LinkedHashMap<>();
     private Closed closed = Closed.NEVER_OPENED;
     private long windowEnd;
     private int units;
@@ -253,10 +268,15 @@ final class PairingState {
      * @param random fresh random bytes of the given length, from {@code SecureRandom} in the app
      * @param unlocked true only when neither the keyguard is showing nor the device needs authentication
      */
-    PairingState(Computer saved, long windowMillis, LongSupplier clockMillis, IntFunction<byte[]> random,
+    PairingState(Collection<Computer> saved, long windowMillis, LongSupplier clockMillis, IntFunction<byte[]> random,
                  BooleanSupplier unlocked, Checks checks, Saver saver) {
         if (windowMillis <= 0) throw new IllegalArgumentException("windowMillis");
-        this.computer = saved;
+        if (saved == null) throw new IllegalArgumentException("saved");
+        for (Computer computer : saved) {
+            if (computer == null || computers.putIfAbsent(computer.id(), new Computer(computer.label, computer.key())) != null) {
+                throw new IllegalArgumentException("duplicate saved computer");
+            }
+        }
         this.windowMillis = windowMillis;
         this.clockMillis = clockMillis;
         this.random = random;
@@ -267,12 +287,10 @@ final class PairingState {
 
     /**
      * Pair a computer, or Allow pairing again: open a fresh window with no units charged. Refused while a
-     * window is open, so units are never reset mid-window, and while a computer is saved: the app keeps
-     * one computer, as the phone service refuses enrolment once enrolled, so Forget comes first.
+     * window is open, so units are never reset mid-window.
      */
     synchronized Open openWindow() {
         expire();
-        if (computer != null) return Open.COMPUTER_SAVED;
         if (!unlocked.getAsBoolean()) return Open.LOCKED;
         if (closed == null) return Open.ALREADY_OPEN;
         closed = null;
@@ -382,13 +400,14 @@ final class PairingState {
         byte[] replyTag = phoneTag("phone-ready");
         if (replyTag == null) return new Reply(endHeld(), null, null);
         Computer paired = new Computer(attempt.label, attempt.key);
+        if (computers.containsKey(paired.id())) return new Reply(endHeld(), null, null);
         try {
             saver.save(paired);
         } catch (IOException | RuntimeException e) {
             endHeld();
             throw e;
         }
-        computer = paired;
+        computers.put(paired.id(), paired);
         closeWith(Closed.PAIRED);
         return new Reply(Step.OK, connection, replyTag);
     }
@@ -433,11 +452,11 @@ final class PairingState {
         return closeWith(Closed.STOPPED);
     }
 
-    /** Forget this computer, if it is still the one the owner saw. The record is cleared before memory. */
+    /** Forget only the computer the owner saw. Its record is removed before memory. */
     synchronized boolean forget(String expectedId) throws IOException {
-        if (computer == null || expectedId == null || !computer.id().equals(expectedId)) return false;
-        saver.clear();
-        computer = null;
+        if (expectedId == null || !computers.containsKey(expectedId)) return false;
+        saver.forget(expectedId);
+        computers.remove(expectedId);
         return true;
     }
 
@@ -456,11 +475,12 @@ final class PairingState {
         expire();
         boolean shown = slot != Slot.FREE && slot != Slot.AWAITING_REVEAL;
         return new View(closed == null, closed, units, slot, shown ? code : null, shown ? attempt.label : null,
-                shown ? attempt.requestId : null, computer);
+                shown ? attempt.requestId : null, computers.values());
     }
 
-    synchronized Computer computer() {
-        return computer;
+    synchronized Computer computer(String id) {
+        Computer computer = computers.get(id);
+        return computer == null ? null : new Computer(computer.label, computer.key());
     }
 
     /** OK if this connection holds the slot in {@code expected}; otherwise ends a held attempt. */
