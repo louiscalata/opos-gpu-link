@@ -12,9 +12,29 @@ final class NoteActions {
 
     private NoteActions() {}
 
+    enum Edit { APPEND, TAG }
+
+    record EditDraft(Edit action, String noteId, String text) {
+        static EditDraft restore(String action, String noteId, String text, String activeNoteId) {
+            if (action == null || noteId == null || !noteId.matches("[0-9]{1,19}")
+                    || !noteId.equals(activeNoteId) || text == null) return null;
+            try {
+                return new EditDraft(Edit.valueOf(action), noteId, text);
+            } catch (IllegalArgumentException invalid) {
+                return null;
+            }
+        }
+    }
+
     static NotebookStore.Note append(NotebookStore.Note note, String addition) {
-        String text = NotesDrop.append(note.text, addition);
-        return text.equals(note.text) ? note : copy(note, text, note.tags, note.linkIds);
+        return append(note, note.title, note.text, addition);
+    }
+
+    static NotebookStore.Note append(NotebookStore.Note note, String title, String body,
+                                     String addition) {
+        if (note == null || addition == null || addition.trim().isEmpty()) return note;
+        return new NotebookStore.Note(note.id, note.notebookId, note.createdAtMs, title.trim(),
+                NotesDrop.append(body, addition), note.tags, note.linkIds);
     }
 
     /** Adding a tag the note already has, in any letter case, changes nothing. */
@@ -40,7 +60,8 @@ final class NoteActions {
                          String model, String question,
                          String answer, String timestamp) {
         return new NotebookStore.Note(noteId, notebookId, System.currentTimeMillis(),
-                NotesDrop.format(model, question, answer, timestamp),
+                NotebookMemory.prefixWithinBytes(NotesDrop.format(model, question, answer, timestamp),
+                        NotebookStore.MAX_TEXT_BYTES),
                 Collections.emptyList(), Collections.singletonList(issueId));
     }
 

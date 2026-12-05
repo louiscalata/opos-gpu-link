@@ -440,6 +440,9 @@ public final class MainActivity extends Activity {
     private NotebookTabs.Tab notebookTab = NotebookTabs.Tab.NOTES;
     private LinearLayout notebookTabRow;
     private AlertDialog notebookMemoryDialog;
+    private AlertDialog noteActionDialog;
+    private NoteActions.EditDraft noteActionDraft;
+    private EditText noteActionInput;
     private EditText notebookMemoryEditor;
     private String notebookMemoryEditorId;
     private NotebookStore notebookStore;
@@ -860,6 +863,10 @@ public final class MainActivity extends Activity {
                     .setPositiveButton(android.R.string.ok, null));
         }
         if (state != null) {
+            NoteActions.EditDraft edit = NoteActions.EditDraft.restore(
+                    state.getString("note_action"), state.getString("note_action_id"),
+                    state.getString("note_action_text"), notesPageEditor ? activeNoteId : "");
+            if (edit != null) editNoteAction(edit);
             NotebookTabs.MemoryDraft draft = NotebookTabs.MemoryDraft.restore(
                     state.getString("notebook_memory_editor_id"),
                     state.getString("notebook_memory_draft"));
@@ -2894,7 +2901,7 @@ public final class MainActivity extends Activity {
             notebookList.addView(bodyText(getString(R.string.notebook_chats_empty)), touchParams());
         }
         for (NotebookTabs.ChatRow row : rows) {
-            String question = measuredNoteValue(row.question);
+            String question = notebookChatQuestion(row.question);
             String date = notebookChatDate(row.atMs);
             Button open = outlineButton(getString(R.string.notebook_chat_row, question, date));
             open.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -2904,7 +2911,7 @@ public final class MainActivity extends Activity {
             Button save = outlineButton(getString(R.string.notebook_chat_save));
             save.setContentDescription(getString(R.string.notebook_chat_save_description,
                     question, date));
-            save.setOnClickListener(view -> saveNotebookChat(notebookId, issuesById.get(row.chatId)));
+            save.setOnClickListener(view -> saveNotebookChat(notebookId, row.chatId));
             notebookList.addView(save, touchParams());
         }
         int missing = NotebookTabs.missingChats(chats, issuesById);
@@ -3069,7 +3076,10 @@ public final class MainActivity extends Activity {
             actions.add(getString(label));
         }
         if (coverMode) actions.add(getString(R.string.notes_read_preview));
-        showNoteChoices(R.string.notes_editor_menu_title, actions, which -> {
+        boolean savedNote = noteForAction(activeNotebookId, activeNoteId) != null;
+        showNoteChoices(R.string.notes_editor_menu_title, actions, savedNote ? 0
+                : R.string.notes_actions_save_first, which -> savedNote || which < 2 || which > 4,
+                which -> {
             switch (which) {
                 case 0 -> moveNoteToNotebook();
                 case 1 -> {
@@ -3078,8 +3088,8 @@ public final class MainActivity extends Activity {
                     activeNoteId = "";
                     leaveNoteEditor();
                 }
-                case 2 -> editNoteAction(R.string.notes_append_text, true);
-                case 3 -> editNoteAction(R.string.notes_add_tag, false);
+                case 2 -> editNoteAction(new NoteActions.EditDraft(NoteActions.Edit.APPEND, activeNoteId, ""));
+                case 3 -> editNoteAction(new NoteActions.EditDraft(NoteActions.Edit.TAG, activeNoteId, ""));
                 case 4 -> linkNotebookNote();
                 case 5 -> summarizeNotebookNotes();
                 case 6 -> chooseNotebookChat();
@@ -3089,7 +3099,19 @@ public final class MainActivity extends Activity {
     }
 
     private AlertDialog showNoteActionDialog(AlertDialog.Builder builder) {
+        if (noteActionDialog != null) noteActionDialog.dismiss();
+        noteActionDraft = null;
+        noteActionInput = null;
         AlertDialog dialog = showAlert(builder);
+        noteActionDialog = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            openAlerts.remove(dialog);
+            if (noteActionDialog == dialog) {
+                noteActionDialog = null;
+                noteActionDraft = null;
+                noteActionInput = null;
+            }
+        });
         for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE}) {
             Button button = dialog.getButton(which);
             if (button != null) {
@@ -3101,23 +3123,41 @@ public final class MainActivity extends Activity {
     }
 
     private void showNoteChoices(int title, List<String> labels, java.util.function.IntConsumer pick) {
-        LinearLayout choices = new LinearLayout(this);
-        choices.setOrientation(LinearLayout.VERTICAL);
-        choices.setPadding(dp(16), dp(8), dp(16), dp(8));
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(choices);
-        AlertDialog dialog = showNoteActionDialog(new AlertDialog.Builder(this).setTitle(title)
-                .setView(scroll).setNegativeButton(R.string.cancel, null));
-        for (int i = 0; i < labels.size(); i++) {
-            int index = i;
-            Button choice = outlineButton(labels.get(i));
-            choice.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            choice.setOnClickListener(view -> {
-                dialog.dismiss();
-                pick.accept(index);
-            });
-            choices.addView(choice, touchParams());
+        showNoteChoices(title, labels, 0, index -> true, pick);
+    }
+
+    private void showNoteChoices(int title, List<String> labels, int message,
+                                 java.util.function.IntPredicate enabled,
+                                 java.util.function.IntConsumer pick) {
+        android.widget.ListView choices = new android.widget.ListView(this);
+        if (message != 0) {
+            TextView explanation = bodyText(getString(message));
+            explanation.setPadding(dp(16), dp(8), dp(16), dp(8));
+            choices.addHeaderView(explanation, null, false);
         }
+        choices.setAdapter(new android.widget.ArrayAdapter<String>(this,
+                android.R.layout.simple_list_item_1, labels) {
+            @Override public boolean areAllItemsEnabled() { return false; }
+
+            @Override public boolean isEnabled(int position) { return enabled.test(position); }
+
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                TextView row = convertView instanceof TextView ? (TextView) convertView : bodyText("");
+                row.setText(getItem(position));
+                row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                row.setPadding(dp(16), dp(8), dp(16), dp(8));
+                row.setMinHeight(dp(48));
+                row.setEnabled(isEnabled(position));
+                row.setAlpha(row.isEnabled() ? 1f : 0.65f);
+                return row;
+            }
+        });
+        AlertDialog dialog = showNoteActionDialog(new AlertDialog.Builder(this).setTitle(title)
+                .setView(choices).setNegativeButton(R.string.cancel, null));
+        choices.setOnItemClickListener((parent, view, position, id) -> {
+            dialog.dismiss();
+            pick.accept(position - choices.getHeaderViewsCount());
+        });
     }
 
     private List<NotebookStore.Note> notebookActionNotes(String notebookId) {
@@ -3130,26 +3170,45 @@ public final class MainActivity extends Activity {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
-    private NotebookStore.Note noteForAction(List<NotebookStore.Note> rows) {
-        for (NotebookStore.Note row : rows) {
-            if (row.id.equals(activeNoteId)) return row;
+    private NotebookStore.Note noteForAction(String notebookId, String noteId) {
+        return findActionNote(notebookActionNotes(notebookId), noteId);
+    }
+
+    private NotebookStore.Note findActionNote(List<NotebookStore.Note> rows, String noteId) {
+        if (rows != null) {
+            for (NotebookStore.Note row : rows) {
+                if (row.id.equals(noteId)) return row;
+            }
         }
-        return new NotebookStore.Note(activeNoteId, activeNotebookId, System.currentTimeMillis(),
-                noteTitleInput.getText().toString().trim(), notes.getText().toString(),
-                java.util.Collections.emptyList(), java.util.Collections.emptyList());
+        return null;
     }
 
     private void upsertNoteAction(NotebookStore.Note note) {
         notebookStore.upsert(note);
+        refreshNoteActionRow(note);
+    }
+
+    private void refreshNoteActionRow(NotebookStore.Note note) {
         noteCache.put(note.id, note);
         updateNoteRow(note);
     }
 
-    private void editNoteAction(int title, boolean multiline) {
+    private void editNoteAction(NoteActions.EditDraft draft) {
+        String notebookId = activeNotebookId;
+        if (noteForAction(notebookId, draft.noteId()) == null) {
+            noteActionMessage(R.string.notes_actions_save_first);
+            return;
+        }
+        boolean multiline = draft.action() == NoteActions.Edit.APPEND;
+        int title = multiline ? R.string.notes_append_text : R.string.notes_add_tag;
         EditText input = new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | (multiline ? android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
         input.setSingleLine(!multiline);
+        input.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(NotebookStore.MAX_TEXT_BYTES)});
+        input.setText(draft.text());
+        input.setSelection(input.length());
         if (multiline) {
             input.setGravity(Gravity.TOP | Gravity.START);
             input.setMinLines(3);
@@ -3169,67 +3228,87 @@ public final class MainActivity extends Activity {
         AlertDialog dialog = showNoteActionDialog(new AlertDialog.Builder(this).setTitle(title)
                 .setView(form).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.notes_save, null));
+        noteActionDraft = draft;
+        noteActionInput = input;
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String value = input.getText().toString();
             if (value.trim().isEmpty()) {
                 dialog.dismiss();
                 return;
             }
-            List<NotebookStore.Note> rows = notebookActionNotes(activeNotebookId);
-            if (rows == null) {
-                input.setError(getString(R.string.notebook_not_measured));
-                return;
-            }
             try {
-                NotebookStore.Note note = noteForAction(rows);
-                NotebookStore.Note updated = multiline ? NoteActions.append(note, value)
+                NotebookStore.Note note = noteForAction(notebookId, draft.noteId());
+                if (note == null) {
+                    input.setError(getString(R.string.notes_actions_save_first));
+                    return;
+                }
+                boolean editing = notesPageEditor && note.id.equals(activeNoteId);
+                NotebookStore.Note updated = multiline
+                        ? NoteActions.append(note, editing ? noteTitleInput.getText().toString() : note.title,
+                                editing ? notes.getText().toString() : note.text, value)
                         : NoteActions.tag(note, value);
                 if (updated != note) {
-                    String editorText = multiline
-                            ? NotesDrop.append(notes.getText().toString(), value) : "";
-                    if (multiline && !SavedDraft.fits(editorText, NotebookStore.MAX_TEXT_BYTES)) {
-                        input.setError(getString(R.string.notes_editor_save_failed));
-                        return;
-                    }
                     upsertNoteAction(updated);
-                    if (multiline) {
+                    if (multiline && note.id.equals(activeNoteId)) {
                         noteTextRevision++;
                         clearNoteEditorError();
-                        setNoteTextFromStore(editorText);
+                        if (editing) noteTitleInput.setText(updated.title);
+                        setNoteTextFromStore(updated.text);
                     }
                 }
                 dialog.dismiss();
-            } catch (IllegalArgumentException failure) {
+                if (!multiline) noteActionMessage(updated == note
+                        ? R.string.notes_tag_exists : R.string.notes_tag_added);
+            } catch (IllegalArgumentException | ClassCastException failure) {
                 input.setError(getString(R.string.notes_editor_save_failed));
             }
         });
     }
 
     private void linkNotebookNote() {
-        List<NotebookStore.Note> rows = notebookActionNotes(activeNotebookId);
+        String notebookId = activeNotebookId;
+        String noteId = activeNoteId;
+        List<NotebookStore.Note> rows = notebookActionNotes(notebookId);
         if (rows == null) {
             noteActionMessage(R.string.notebook_not_measured);
             return;
         }
-        List<NotebookStore.Note> others = new ArrayList<>();
+        if (findActionNote(rows, noteId) == null) {
+            noteActionMessage(R.string.notes_actions_save_first);
+            return;
+        }
+        List<String> otherIds = new ArrayList<>();
         List<String> titles = new ArrayList<>();
         for (NotebookStore.Note note : rows) {
-            if (note.id.equals(activeNoteId)) continue;
-            others.add(note);
-            titles.add(noteTitle(note));
+            if (note.id.equals(noteId)) continue;
+            otherIds.add(note.id);
+            titles.add(getString(R.string.notes_link_choice, otherIds.size(), noteTitle(note),
+                    issueDate(note.createdAtMs)));
         }
-        if (others.isEmpty()) {
+        if (otherIds.isEmpty()) {
             noteActionMessage(R.string.notes_link_empty);
             return;
         }
         showNoteChoices(R.string.notes_link_note, titles, which -> {
             try {
-                NotebookStore.Note note = noteForAction(rows);
-                NotebookStore.Note other = others.get(which);
+                List<NotebookStore.Note> current = notebookActionNotes(notebookId);
+                NotebookStore.Note note = findActionNote(current, noteId);
+                NotebookStore.Note other = findActionNote(current, otherIds.get(which));
+                if (note == null || other == null) {
+                    noteActionMessage(R.string.notes_link_unavailable);
+                    return;
+                }
                 List<NotebookStore.Note> linked = NoteActions.link(note, other);
-                if (linked.get(0) != note) upsertNoteAction(linked.get(0));
-                if (linked.get(1) != other) upsertNoteAction(linked.get(1));
-            } catch (IllegalArgumentException failure) {
+                if (linked.get(0) != note || linked.get(1) != other) {
+                    notebookStore.upsertNotes(linked);
+                    linked.forEach(this::refreshNoteActionRow);
+                    Toast.makeText(this, getString(R.string.notes_link_added, noteTitle(other)),
+                            Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, getString(R.string.notes_link_exists, noteTitle(other)),
+                            Toast.LENGTH_SHORT).show();
+                }
+            } catch (IllegalArgumentException | ClassCastException failure) {
                 noteActionMessage(R.string.notes_editor_save_failed);
             }
         });
@@ -3257,6 +3336,7 @@ public final class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(8), dp(16), dp(8));
         content.addView(heading, touchParams());
+        content.addView(bodyText(getString(R.string.notes_summary_scope)), touchParams());
         content.addView(body, touchParams());
         content.addView(bodyText(getString(R.string.notes_summary_status,
                 getString(R.string.notebook_not_measured))), touchParams());
@@ -3284,31 +3364,36 @@ public final class MainActivity extends Activity {
         List<String> labels = new ArrayList<>();
         for (NotebookTabs.ChatRow row : rows) {
             labels.add(getString(R.string.notebook_chat_row,
-                    measuredNoteValue(row.question), notebookChatDate(row.atMs)));
+                    notebookChatQuestion(row.question), notebookChatDate(row.atMs)));
         }
         showNoteChoices(R.string.notes_save_chat, labels,
-                which -> saveNotebookChat(notebookId, history.get(rows.get(which).chatId)));
+                which -> saveNotebookChat(notebookId, rows.get(which).chatId));
     }
 
-    private String measuredNoteValue(String value) {
-        return value.isEmpty() ? getString(R.string.notebook_not_measured) : value;
+    private String notebookChatQuestion(String value) {
+        return value.isEmpty() ? getString(R.string.notebook_chat_no_question) : value;
     }
 
     private String notebookChatDate(long atMs) {
         return atMs > 0 ? issueDate(atMs) : getString(R.string.notebook_not_measured);
     }
 
-    private void saveNotebookChat(String notebookId, HistoryStore.Issue issue) {
-        if (issue == null || notebookActionNotes(notebookId) == null) {
+    private void saveNotebookChat(String notebookId, String chatId) {
+        if (notebookStore == null) {
             noteActionMessage(R.string.notebook_not_measured);
             return;
         }
         confirmNoteNavigation(() -> {
-            NotebookTabs.ChatNoteFields fields = NotebookTabs.chatNoteFields(issue);
             try {
+                Map<String, HistoryStore.Issue> history = NotebookTabs.chatHistory(historyStore);
+                HistoryStore.Issue issue = history == null ? null : history.get(chatId);
+                if (issue == null) {
+                    noteActionMessage(R.string.notebook_not_measured);
+                    return;
+                }
+                NotebookTabs.ChatNoteFields fields = NotebookTabs.chatNoteFields(issue);
                 NotebookStore.Note note = NoteActions.saveChat(nextNoteId(), notebookId, issue.id,
-                        measuredNoteValue(fields.model()), measuredNoteValue(issue.question.trim()),
-                        measuredNoteValue(fields.answer()), measuredNoteValue(fields.timestamp()));
+                        fields.model(), fields.question(), fields.answer(), fields.timestamp());
                 upsertNoteAction(note);
                 openNote(note);
             } catch (IllegalArgumentException failure) {
@@ -3342,7 +3427,13 @@ public final class MainActivity extends Activity {
             destination.run();
             return;
         }
-        NotebookStore.Note prior = activeNote();
+        NotebookStore.Note prior;
+        try {
+            prior = activeNote();
+        } catch (ClassCastException unreadable) {
+            noteActionMessage(R.string.notebook_not_measured);
+            return;
+        }
         String title = noteTitleInput.getText().toString();
         String body = notes.getText().toString();
         if ((prior == null ? "" : prior.title).equals(title)
@@ -3368,7 +3459,7 @@ public final class MainActivity extends Activity {
         if (note == null || books.size() < 2) return;
         String[] choices = new String[books.size()];
         for (int i = 0; i < books.size(); i++) choices[i] = books.get(i).title;
-        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_move_notebook_title)
+        showNoteActionDialog(new AlertDialog.Builder(this).setTitle(R.string.notes_move_notebook_title)
                 .setItems(choices, (dialog, which) -> {
                     NotebookStore.Notebook target = books.get(which);
                     if (target.id.equals(activeNotebookId)) return;
@@ -4871,6 +4962,11 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         state.putString("notebook_tab", notebookTab.name());
+        if (noteActionDialog != null && noteActionDialog.isShowing() && noteActionDraft != null) {
+            state.putString("note_action", noteActionDraft.action().name());
+            state.putString("note_action_id", noteActionDraft.noteId());
+            state.putString("note_action_text", noteActionInput.getText().toString());
+        }
         if (notebookMemoryDialog != null && notebookMemoryDialog.isShowing()) {
             state.putString("notebook_memory_editor_id", notebookMemoryEditorId);
             state.putString("notebook_memory_draft", notebookMemoryEditor.getText().toString());
@@ -11858,7 +11954,7 @@ public final class MainActivity extends Activity {
             Button menu = outlineButton(getString(R.string.notes_editor_menu_title));
             menu.setId(R.id.notes_rewrite);
             menu.setMinWidth(dp(48));
-            menu.setContentDescription(getString(R.string.notes_editor_menu_description));
+            menu.setMinHeight(dp(48));
             menu.setOnClickListener(view -> showNoteMenu());
             notesPageHeader.addView(menu, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));

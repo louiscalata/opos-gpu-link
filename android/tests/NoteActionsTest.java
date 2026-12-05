@@ -3,7 +3,9 @@ package os.opos.launcher;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class NoteActionsTest {
     public static void main(String[] args) {
@@ -13,6 +15,7 @@ public final class NoteActionsTest {
         equal("First line\n\nSecond line", NoteActions.append(note, "Second line").text);
         equal("Title", NoteActions.append(note, "Second line").title);
         check(NoteActions.append(note, "  ") == note);
+        appendAndRestore(note);
 
         NotebookStore.Note tagged = NoteActions.tag(note, " GPU ");
         equal(Collections.singletonList("GPU"), tagged.tags);
@@ -40,6 +43,15 @@ public final class NoteActionsTest {
                 "A graphics processor.", "Wednesday, November 25, 2026, 6:40 PM"), chat.text);
         equal(Collections.singletonList("42"), chat.linkIds);
         check(chat.tags.isEmpty());
+        String prefix = "x".repeat(NotebookStore.MAX_TEXT_BYTES - 5);
+        NotebookStore.Note largeChat = NoteActions.saveChat("3", "1", "42", "", null,
+                prefix + "😀😀", "");
+        equal(prefix + "😀", largeChat.text);
+        equal(NotebookStore.MAX_TEXT_BYTES - 1, NotebookMemory.bytes(largeChat.text));
+        NotebookStore.Note exactChat = NoteActions.saveChat("3", "1", "42", "", "",
+                "x" + prefix + "😀", "");
+        equal(NotebookStore.MAX_TEXT_BYTES, NotebookMemory.bytes(exactChat.text));
+        equal("", NoteActions.saveChat("3", "1", "42", null, null, null, null).text);
 
         String memory = "- Lives in Lisbon\n- Uses a Mac";
         equal("- Lives in Porto\n- Uses a Mac", NoteActions.correct(memory, "Lives in Lisbon", "Lives in Porto"));
@@ -61,8 +73,55 @@ public final class NoteActionsTest {
         check(!question.contains("n6 "));
         check(question.endsWith("x"));
 
+        String prompt = "Make a short list";
+        String atLimit = "é".repeat(100) + "x".repeat(
+                NoteActions.MAX_QUESTION_BYTES - NotebookMemory.bytes(prompt) - 202);
+        equal(prompt + "\n\n" + atLimit, NoteActions.summaryQuestion(
+                List.of(note("1", " "), note("2", atLimit), other), prompt));
+        equal("", NoteActions.summaryQuestion(List.of(note("2", atLimit + "x"), other), prompt));
+        equal("", NoteActions.summaryQuestion(List.of(note("1", " ")), prompt));
+
         refused(() -> note("note", "x"));
         System.out.println("NoteActionsTest: OK");
+    }
+
+    private static void appendAndRestore(NotebookStore.Note original) {
+        Map<String, String> data = new HashMap<>();
+        NotebookStore store = new NotebookStore(new HistoryStore.Store() {
+            @Override public String get(String key) { return data.get(key); }
+
+            @Override public void update(Map<String, String> writes, List<String> removals) {
+                removals.forEach(data::remove);
+                data.putAll(writes);
+            }
+        });
+        store.upsert(new NotebookStore.Notebook("1", 1, "Notebook"));
+        store.upsert(original);
+
+        var draft = new NoteActions.EditDraft(NoteActions.Edit.APPEND, original.id, "  Addition  ");
+        var restored = NoteActions.EditDraft.restore(draft.action().name(), draft.noteId(),
+                draft.text(), original.id);
+        equal(draft, restored);
+        equal(original.text, store.notes("1").get(0).text);
+        NotebookStore.Note editorUpdate = NoteActions.append(store.notes("1").get(0),
+                "Edited title", "Unsaved editor body", restored.text());
+        store.upsert(editorUpdate);
+        NotebookStore.Note saved = store.notes("1").get(0);
+        equal("Unsaved editor body\n\nAddition", editorUpdate.text);
+        equal(editorUpdate.text, saved.text);
+        equal("Edited title", saved.title);
+
+        equal(null, NoteActions.append(null, "New title", "Unsaved note", restored.text()));
+        refused(() -> NoteActions.append(saved, saved.title, "x".repeat(NotebookStore.MAX_TEXT_BYTES),
+                restored.text()));
+        equal(editorUpdate.text, store.notes("1").get(0).text);
+
+        equal(new NoteActions.EditDraft(NoteActions.Edit.TAG, "1", "GPU "),
+                NoteActions.EditDraft.restore("TAG", "1", "GPU ", "1"));
+        equal(null, NoteActions.EditDraft.restore("TAG", "1", "GPU", "2"));
+        equal(null, NoteActions.EditDraft.restore("LINK", "1", "", "1"));
+        equal(null, NoteActions.EditDraft.restore("APPEND", "", "Addition", ""));
+        equal(null, NoteActions.EditDraft.restore("APPEND", "1", null, "1"));
     }
 
     private static NotebookStore.Note note(String id, String text) {

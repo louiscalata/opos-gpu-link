@@ -61,10 +61,10 @@ final class NotebookTabs {
         }
     }
 
-    record ChatNoteFields(String model, String answer, String timestamp) {}
+    record ChatNoteFields(String model, String question, String answer, String timestamp) {}
 
     static ChatNoteFields chatNoteFields(HistoryStore.Issue issue) {
-        if (issue == null) return new ChatNoteFields("", "", "");
+        if (issue == null) return new ChatNoteFields("", "", "", "");
         String model = "";
         String answer = "";
         if (issue.lanes != null) {
@@ -83,7 +83,7 @@ final class NotebookTabs {
         String timestamp = issue.askedAtMs <= 0 ? ""
                 : DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
                         .format(new Date(issue.askedAtMs));
-        return new ChatNoteFields(model, answer, timestamp);
+        return new ChatNoteFields(model, trimmed(issue.question), answer, timestamp);
     }
 
     private static String trimmed(String value) {
