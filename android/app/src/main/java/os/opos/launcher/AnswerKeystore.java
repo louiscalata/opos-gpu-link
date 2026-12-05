@@ -26,17 +26,17 @@ final class AnswerKeystore {
 
     static AnswerFiles files(Context context) throws IOException {
         return new AnswerFiles(new java.io.File(context.getNoBackupFilesDir(), "answers").toPath(),
-                new GcmAead(key()), System::currentTimeMillis, AnswerKeystore::fsyncDir);
+                new GcmAead(key(ALIAS)), System::currentTimeMillis, AnswerKeystore::fsyncDir);
     }
 
-    private static Key key() throws IOException {
+    static Key key(String alias) throws IOException {
         try {
             KeyStore store = KeyStore.getInstance("AndroidKeyStore");
             store.load(null);
-            Key existing = store.getKey(ALIAS, null);
+            Key existing = store.getKey(alias, null);
             if (existing != null) return existing;
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder(ALIAS,
+            generator.init(new KeyGenParameterSpec.Builder(alias,
                     KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -50,7 +50,7 @@ final class AnswerKeystore {
         }
     }
 
-    private static void fsyncDir(java.nio.file.Path dir) throws IOException {
+    static void fsyncDir(java.nio.file.Path dir) throws IOException {
         try {
             FileDescriptor fd = Os.open(dir.toString(), OsConstants.O_RDONLY, 0);
             try {
