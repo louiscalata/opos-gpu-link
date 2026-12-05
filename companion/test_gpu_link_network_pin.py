@@ -160,8 +160,9 @@ class NetworkPinTest(unittest.TestCase):
                 self.assertGreater(Path(source).stat().st_size, 0)
                 return original_link(source, target)
 
-            with patch("gpu_link_network_pin.os.link", side_effect=inspect_link):
+            with patch("gpu_link_network_pin.os.link", side_effect=inspect_link) as link:
                 store.save(record)
+            link.assert_called_once()
             self.assertEqual(store.load(record.pin), record)
             with self.assertRaises(PairingStoreError):
                 store.save(record)
@@ -171,7 +172,12 @@ class NetworkPinTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
             record = self.record(b"one")
-            with patch("gpu_link_network_pin.os.fsync", side_effect=OSError("interrupted")):
+            def interrupt_sync(_fd):
+                self.assertFalse(store._record_path(record.pin).exists())
+                self.assertIsNone(store.load(record.pin))
+                raise OSError("interrupted")
+
+            with patch("gpu_link_network_pin.os.fsync", side_effect=interrupt_sync):
                 with self.assertRaises(PairingStoreError):
                     store.save(record)
             self.assertIsNone(store.load(record.pin))
