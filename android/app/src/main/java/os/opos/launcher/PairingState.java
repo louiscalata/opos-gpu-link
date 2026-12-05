@@ -5,23 +5,26 @@ import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 import java.util.function.LongSupplier;
 
 /**
  * The phone side of owner-opened pairing in the Play app, as the event table under "Owner-opened pairing"
- * in the Play flavor design (docs/PLAY-FLAVOR.md, revision 9) sets it out. Connections are opaque tokens
+ * in the Play flavor design (docs/PLAY-FLAVOR.md) sets it out. Connections are opaque tokens
  * from the listener. The state freezes each attempt's transcript and walks its steps: Commit, Reveal, the
  * owner's Allow, {@code companion-confirm}, then {@code companion-saved}, when the computer is saved. Hashes
  * and tags are checked through {@link Checks}; the record is written through {@link Saver}. A message out
  * of order on the holding connection ends the attempt, and a connection whose attempt ended is refused from
  * then on, in later windows too; the listener closes it, and at most three are kept per window, so tokens
- * should be small objects rather than sockets. Pending state is never saved, so after a restart the window is closed and the slot is free.
+ * should be small objects rather than sockets. Pending state is never saved, so after a restart the window
+ * is closed and the slot is free.
  */
 final class PairingState {
     static final int MAX_CHALLENGES_PER_WINDOW = 3;
@@ -59,7 +62,7 @@ final class PairingState {
         UNKNOWN
     }
 
-    enum Open { OPENED, ALREADY_OPEN, COMPUTER_SAVED }
+    enum Open { OPENED, ALREADY_OPEN, COMPUTER_SAVED, LOCKED }
 
     enum Slot { FREE, AWAITING_REVEAL, SHOWING_CODE, APPROVED, CONFIRMED }
 
@@ -79,6 +82,8 @@ final class PairingState {
 
         /** Whether {@code tag} is the computer's tag for {@code step} over the revealed attempt. */
         boolean tag(Attempt attempt, String step, byte[] tag);
+
+        byte[] phoneTag(Attempt attempt, String step);
     }
 
     /** One attempt's frozen transcript. Values are copied out. */
@@ -161,6 +166,18 @@ final class PairingState {
         }
     }
 
+    static final class Reply {
+        final Step step;
+        final Object connection;
+        final byte[] tag;
+
+        Reply(Step step, Object connection, byte[] tag) {
+            this.step = step;
+            this.connection = connection;
+            this.tag = tag == null ? null : tag.clone();
+        }
+    }
+
     /** What the phone shows. */
     static final class View {
         final boolean windowOpen;
@@ -171,18 +188,24 @@ final class PairingState {
         /** The six digits and the label the computer reports, while the code is shown; else null. */
         final String code;
         final String reportedLabel;
+        private final byte[] requestId;
+
+        byte[] requestId() {
+            return requestId == null ? null : requestId.clone();
+        }
         /** Null when no computer is saved. */
         final String computerLabel;
         final String computerId;
 
         View(boolean windowOpen, Closed closed, int unitsCharged, Slot slot, String code, String reportedLabel,
-             Computer computer) {
+             byte[] requestId, Computer computer) {
             this.windowOpen = windowOpen;
             this.closed = closed;
             this.unitsCharged = unitsCharged;
             this.slot = slot;
             this.code = code;
             this.reportedLabel = reportedLabel;
+            this.requestId = requestId == null ? null : requestId.clone();
             this.computerLabel = computer == null ? null : computer.label;
             this.computerId = computer == null ? null : computer.id();
         }
@@ -191,6 +214,7 @@ final class PairingState {
     private final long windowMillis;
     private final LongSupplier clockMillis;
     private final IntFunction<byte[]> random;
+    private final BooleanSupplier unlocked;
     private final Checks checks;
     private final Saver saver;
 
@@ -212,14 +236,16 @@ final class PairingState {
      * @param clockMillis a monotonic clock ({@code SystemClock.elapsedRealtime} in the app), so a change
      *     to the wall clock cannot stretch or cut a deadline
      * @param random fresh random bytes of the given length, from {@code SecureRandom} in the app
+     * @param unlocked true only when neither the keyguard is showing nor the device needs authentication
      */
     PairingState(Computer saved, long windowMillis, LongSupplier clockMillis, IntFunction<byte[]> random,
-                 Checks checks, Saver saver) {
+                 BooleanSupplier unlocked, Checks checks, Saver saver) {
         if (windowMillis <= 0) throw new IllegalArgumentException("windowMillis");
         this.computer = saved;
         this.windowMillis = windowMillis;
         this.clockMillis = clockMillis;
         this.random = random;
+        this.unlocked = unlocked;
         this.checks = checks;
         this.saver = saver;
     }
@@ -232,6 +258,7 @@ final class PairingState {
     synchronized Open openWindow() {
         expire();
         if (computer != null) return Open.COMPUTER_SAVED;
+        if (!unlocked.getAsBoolean()) return Open.LOCKED;
         if (closed == null) return Open.ALREADY_OPEN;
         closed = null;
         windowEnd = clockMillis.getAsLong() + windowMillis;
@@ -256,8 +283,14 @@ final class PairingState {
         if (label == null || label.isEmpty() || commitment == null || commitment.length != SECRET_BYTES) {
             return refused(Commit.MALFORMED);
         }
-        byte[] requestId = bytes(REQUEST_ID_BYTES);
-        byte[] np = bytes(SECRET_BYTES);
+        byte[] requestId;
+        byte[] np;
+        try {
+            requestId = bytes(REQUEST_ID_BYTES);
+            np = bytes(SECRET_BYTES);
+        } catch (RuntimeException e) {
+            return refused(Commit.MALFORMED);
+        }
         units++;
         slot = Slot.AWAITING_REVEAL;
         holder = connection;
@@ -281,32 +314,40 @@ final class PairingState {
     }
 
     /** Allow this computer, for the request whose code is shown. The caller then sends {@code phone-approved}. */
-    synchronized boolean approve(byte[] request) {
+    synchronized Reply approve(byte[] request) {
         expire();
-        if (slot != Slot.SHOWING_CODE || !sameRequest(request)) return false;
+        if (slot != Slot.SHOWING_CODE || !sameRequest(request) || !unlocked.getAsBoolean()) return null;
+        byte[] tag = checks.phoneTag(attempt, "phone-approved");
         slot = Slot.APPROVED;
-        return true;
+        return new Reply(Step.OK, holder, tag);
     }
 
     /** A {@code companion-confirm}, valid only after Allow. The caller then sends {@code phone-confirm}. */
-    synchronized Step companionConfirm(Object connection, byte[] tag) {
+    synchronized Reply companionConfirm(Object connection, byte[] tag) {
         Step held = held(connection, Slot.APPROVED);
-        if (held != Step.OK) return held;
-        if (!checks.tag(attempt, "companion-confirm", tag)) return endHeld();
+        if (held != Step.OK) return new Reply(held, null, null);
+        if (!validTag(tag) || !checks.tag(attempt, "companion-confirm", tag)) {
+            return new Reply(endHeld(), null, null);
+        }
+        byte[] replyTag = checks.phoneTag(attempt, "phone-confirm");
         slot = Slot.CONFIRMED;
-        return Step.OK;
+        return new Reply(Step.OK, connection, replyTag);
     }
 
     /**
      * A {@code companion-saved}, valid only after {@code companion-confirm}, while the window is open: save
      * the frozen label and key, free the slot and close the window. The caller then sends
      * {@code phone-ready}. The write runs under the lock; it is one small record. A failed save keeps no
-     * computer, ends the attempt, and is thrown.
+     * computer, ends the attempt, and is thrown. After a successful save, the connection stays open for
+     * the status gate; further pairing messages on it are refused.
      */
-    synchronized Step companionSaved(Object connection, byte[] tag) throws IOException {
+    synchronized Reply companionSaved(Object connection, byte[] tag) throws IOException {
         Step held = held(connection, Slot.CONFIRMED);
-        if (held != Step.OK) return held;
-        if (!checks.tag(attempt, "companion-saved", tag)) return endHeld();
+        if (held != Step.OK) return new Reply(held, null, null);
+        if (!validTag(tag) || !checks.tag(attempt, "companion-saved", tag) || !unlocked.getAsBoolean()) {
+            return new Reply(endHeld(), null, null);
+        }
+        byte[] replyTag = checks.phoneTag(attempt, "phone-ready");
         Computer paired = new Computer(attempt.label, attempt.key);
         try {
             saver.save(paired);
@@ -316,7 +357,7 @@ final class PairingState {
         }
         computer = paired;
         closeWith(Closed.PAIRED);
-        return Step.OK;
+        return new Reply(Step.OK, connection, replyTag);
     }
 
     /**
@@ -332,10 +373,13 @@ final class PairingState {
      * Decline pairing on a shown code: ends the attempt and closes the window. Returns the connection to
      * send {@code phone-declined} on and close, or null if that request is not shown.
      */
-    synchronized Object decline(byte[] request) {
+    synchronized Reply decline(byte[] request) {
         expire();
         if (slot == Slot.FREE || slot == Slot.AWAITING_REVEAL || !sameRequest(request)) return null;
-        return closeWith(Closed.DECLINED);
+        Object connection = holder;
+        byte[] tag = checks.phoneTag(attempt, "phone-declined");
+        closeWith(Closed.DECLINED);
+        return new Reply(Step.OK, connection, tag);
     }
 
     /**
@@ -378,7 +422,7 @@ final class PairingState {
         expire();
         boolean shown = slot != Slot.FREE && slot != Slot.AWAITING_REVEAL;
         return new View(closed == null, closed, units, slot, shown ? code : null, shown ? attempt.label : null,
-                computer);
+                shown ? attempt.requestId : null, computer);
     }
 
     synchronized Computer computer() {
@@ -425,6 +469,13 @@ final class PairingState {
 
     private void freeSlot() {
         if (holder != null) ended.add(holder);
+        if (attempt != null) {
+            Arrays.fill(attempt.requestId, (byte) 0);
+            Arrays.fill(attempt.np, (byte) 0);
+            Arrays.fill(attempt.commitment, (byte) 0);
+            if (attempt.key != null) Arrays.fill(attempt.key, (byte) 0);
+            if (attempt.nc != null) Arrays.fill(attempt.nc, (byte) 0);
+        }
         slot = Slot.FREE;
         holder = null;
         attempt = null;
@@ -443,6 +494,10 @@ final class PairingState {
         byte[] value = random.apply(length);
         if (value == null || value.length != length) throw new IllegalStateException("random bytes");
         return value.clone();
+    }
+
+    private static boolean validTag(byte[] tag) {
+        return tag != null && tag.length == SECRET_BYTES;
     }
 
     private static boolean sixDigits(String code) {

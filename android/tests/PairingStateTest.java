@@ -23,11 +23,14 @@ final class PairingStateTest {
         secondCommitOnTheHoldingConnection();
         commitAfterThreeUnits();
         malformedCommit();
+        randomFailure();
         acceptedCommit();
+        lockedPhone();
         failedRevealsAndAborts();
         revealDeadline();
         endedConnectionsStayEnded();
         outOfOrderStepsEndTheAttempt();
+        invalidTagLengths();
         displayedDecline();
         cancelPairingRequest();
         listenerStop();
@@ -47,6 +50,7 @@ final class PairingStateTest {
         final List<String> saves = new ArrayList<>();
         final List<String> tagsChecked = new ArrayList<>();
         boolean failSave;
+        boolean unlocked = true;
         boolean failClear;
         final PairingState state;
 
@@ -55,10 +59,15 @@ final class PairingStateTest {
                 byte[] out = new byte[length];
                 Arrays.fill(out, (byte) ++counter);
                 return out;
-            }, new PairingState.Checks() {
+            }, () -> unlocked, new PairingState.Checks() {
                 @Override
                 public String code(PairingState.Attempt attempt, byte[] key, byte[] nc) {
                     return key[0] == attempt.commitment()[0] ? CODE : null;
+                }
+
+                @Override
+                public byte[] phoneTag(PairingState.Attempt attempt, String step) {
+                    return tagFor(step);
                 }
 
                 @Override
@@ -104,7 +113,7 @@ final class PairingStateTest {
 
         PairingState.Attempt confirmed(Object connection) {
             PairingState.Attempt attempt = shown(connection);
-            check(state.approve(attempt.requestId()), "the owner allows");
+            check(state.approve(view().requestId()) != null, "the owner allows");
             step(state.companionConfirm(connection, tagFor("companion-confirm")), PairingState.Step.OK,
                     "companion-confirm");
             return attempt;
@@ -136,7 +145,7 @@ final class PairingStateTest {
         check(v.windowOpen && v.unitsCharged == 1 && v.slot == PairingState.Slot.AWAITING_REVEAL,
                 "the new connection is refused without a charge and the slot is unchanged");
         step(f.state.reveal("a", KEY, NC), PairingState.Step.OK, "the holder keeps its attempt");
-        check(f.state.approve(held.requestId()), "the holder's request is still the one shown");
+        check(f.state.approve(f.view().requestId()) != null, "the holder's request is still the one shown");
     }
 
     private static void secondCommitOnTheHoldingConnection() {
@@ -183,6 +192,48 @@ final class PairingStateTest {
         f.accept("a");
     }
 
+    private static void randomFailure() {
+        for (boolean throwsError : new boolean[] {true, false}) {
+            PairingState state = new PairingState(null, WINDOW, () -> 0L, length -> {
+                if (throwsError) throw new IllegalStateException("random failed");
+                return new byte[length - 1];
+            }, () -> true, null, null);
+            check(state.openWindow() == PairingState.Open.OPENED, "window opens");
+            expect(state.commit("a", LABEL, C), PairingState.Commit.MALFORMED);
+            check(state.view().unitsCharged == 0 && state.view().slot == PairingState.Slot.FREE,
+                    "random failure leaves the unit and slot untouched");
+        }
+    }
+
+    private static void lockedPhone() throws Exception {
+        Fixture f = new Fixture();
+        f.unlocked = false;
+        check(f.state.openWindow() == PairingState.Open.LOCKED, "locked phone refuses a window");
+        check(f.view().closed == PairingState.Closed.NEVER_OPENED, "locked open changes nothing");
+        f.unlocked = true;
+        f.opened();
+        PairingState.Attempt first = f.shown("a");
+        byte[] rendered = f.view().requestId();
+        rendered[0] ^= 1;
+        check(!Arrays.equals(rendered, f.view().requestId()), "view copies the request ID");
+        f.unlocked = false;
+        check(f.state.approve(f.view().requestId()) == null, "locked Allow is refused");
+        check(f.view().slot == PairingState.Slot.SHOWING_CODE, "locked Allow keeps the attempt");
+        f.unlocked = true;
+        PairingState.Reply approved = f.state.approve(f.view().requestId());
+        check(approved.step == PairingState.Step.OK && "a".equals(approved.connection)
+                && Arrays.equals(approved.tag, tagFor("phone-approved")), "approved reply has its tag");
+        PairingState.Reply confirmed = f.state.companionConfirm("a", tagFor("companion-confirm"));
+        check(confirmed.step == PairingState.Step.OK
+                && Arrays.equals(confirmed.tag, tagFor("phone-confirm")), "confirm reply has its tag");
+        f.unlocked = false;
+        step(f.state.companionSaved("a", tagFor("companion-saved")), PairingState.Step.ENDED,
+                "locked durable commit ends the attempt");
+        check(f.saves.isEmpty() && f.view().slot == PairingState.Slot.FREE, "locked commit saves nothing");
+        check(Arrays.equals(first.requestId(), new byte[16]) && Arrays.equals(first.key(), new byte[32]),
+                "freed attempt secrets are zeroed");
+    }
+
     private static void acceptedCommit() {
         Fixture f = new Fixture().opened();
         byte[] sent = C.clone();
@@ -200,7 +251,7 @@ final class PairingStateTest {
         check(!Arrays.equals(first.requestId(), second.requestId()) && !Arrays.equals(first.np(), second.np()),
                 "each attempt gets fresh values");
         step(f.state.reveal("b", KEY, NC), PairingState.Step.OK, "Reveal");
-        check(!f.state.approve(first.requestId()) && f.state.approve(second.requestId()),
+        check(f.state.approve(first.requestId()) == null && f.state.approve(f.view().requestId()) != null,
                 "only the current request counts");
     }
 
@@ -265,7 +316,7 @@ final class PairingStateTest {
         f.state.commit("b", LABEL, C);
         step(f.state.companionConfirm("b", tagFor("companion-confirm")), PairingState.Step.ENDED,
                 "an aborted connection's later messages are refused");
-        check(!f.state.approve(b.requestId()), "and its request cannot be allowed");
+        check(f.state.approve(f.view().requestId()) == null, "and its request cannot be allowed");
         f.state.cancel();
         check(f.state.openWindow() == PairingState.Open.OPENED, "a fresh window");
         expect(f.state.commit("a", LABEL, C), PairingState.Commit.ENDED);
@@ -280,13 +331,13 @@ final class PairingStateTest {
         f.shown("b");
         step(f.state.reveal("b", KEY, NC), PairingState.Step.ENDED, "a repeated Reveal");
         PairingState.Attempt c = f.shown("c");
-        f.state.approve(c.requestId());
+        f.state.approve(f.view().requestId());
         step(f.state.companionSaved("c", tagFor("companion-saved")), PairingState.Step.ENDED,
                 "companion-saved before companion-confirm");
         check(!f.view().windowOpen, "three ended attempts close the window");
         f.opened();
         PairingState.Attempt d = f.shown("d");
-        f.state.approve(d.requestId());
+        f.state.approve(f.view().requestId());
         step(f.state.companionConfirm("d", tagFor("companion-saved")), PairingState.Step.ENDED,
                 "a companion-confirm with the wrong tag");
         f.confirmed("e");
@@ -300,24 +351,41 @@ final class PairingStateTest {
     private static void displayedDecline() {
         Fixture f = new Fixture().opened();
         PairingState.Attempt a = f.accept("a");
-        check(f.state.decline(a.requestId()) == null, "nothing to decline before the code shows");
+        check(f.state.decline(f.view().requestId()) == null, "nothing to decline before the code shows");
         f.state.reveal("a", KEY, NC);
-        byte[] other = a.requestId();
+        byte[] other = f.view().requestId();
         other[15] ^= 1;
         check(f.state.decline(other) == null && f.view().slot == PairingState.Slot.SHOWING_CODE,
                 "a decline for another request changes nothing");
-        check("a".equals(f.state.decline(a.requestId())), "the holding connection is named");
+        PairingState.Reply declined = f.state.decline(f.view().requestId());
+        check("a".equals(declined.connection) && Arrays.equals(declined.tag, tagFor("phone-declined")),
+                "the decline names the connection and carries its tag");
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.DECLINED && v.unitsCharged == 1
                 && v.slot == PairingState.Slot.FREE, "a displayed decline frees the slot and closes the window");
         f.opened();
         PairingState.Attempt b = f.shown("b");
-        f.state.approve(b.requestId());
-        check("b".equals(f.state.decline(b.requestId())), "decline works after Allow too");
+        f.state.approve(f.view().requestId());
+        check("b".equals(f.state.decline(f.view().requestId()).connection), "decline works after Allow too");
         f.opened();
         PairingState.Attempt c = f.confirmed("c");
-        check("c".equals(f.state.decline(c.requestId())) && f.view().closed == PairingState.Closed.DECLINED,
+        check("c".equals(f.state.decline(f.view().requestId()).connection)
+                && f.view().closed == PairingState.Closed.DECLINED,
                 "and after companion-confirm");
+    }
+
+    private static void invalidTagLengths() throws Exception {
+        for (byte[] bad : new byte[][] {null, new byte[31], new byte[33]}) {
+            Fixture f = new Fixture().opened();
+            f.shown("a");
+            f.state.approve(f.view().requestId());
+            step(f.state.companionConfirm("a", bad), PairingState.Step.ENDED, "invalid confirm length");
+            check(f.tagsChecked.isEmpty(), "invalid confirm is rejected before Checks.tag");
+            f.confirmed("b");
+            step(f.state.companionSaved("b", bad), PairingState.Step.ENDED, "invalid saved length");
+            check(f.tagsChecked.equals(Collections.singletonList("companion-confirm")),
+                    "invalid saved is rejected before Checks.tag");
+        }
     }
 
     private static void cancelPairingRequest() {
@@ -360,7 +428,10 @@ final class PairingStateTest {
         step(f.state.companionSaved("b", tagFor("companion-saved")), PairingState.Step.UNKNOWN,
                 "companion-saved from another connection");
         check(f.saves.isEmpty(), "nothing saved yet");
-        step(f.state.companionSaved("a", tagFor("companion-saved")), PairingState.Step.OK, "companion-saved");
+        PairingState.Reply ready = f.state.companionSaved("a", tagFor("companion-saved"));
+        step(ready, PairingState.Step.OK, "companion-saved");
+        check("a".equals(ready.connection) && Arrays.equals(ready.tag, tagFor("phone-ready")),
+                "ready reply keeps the connection and tag after freeing the slot");
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.PAIRED && v.slot == PairingState.Slot.FREE
                 && LABEL.equals(v.computerLabel) && KEY_ID.equals(v.computerId),
@@ -368,7 +439,7 @@ final class PairingStateTest {
         check(f.saves.equals(Collections.singletonList("save " + LABEL + " " + KEY_ID)), "saved once");
         check(f.tagsChecked.equals(Arrays.asList("companion-confirm", "companion-saved")), "both tags checked");
         step(f.state.companionSaved("a", tagFor("companion-saved")), PairingState.Step.ENDED, "never saved twice");
-        check(!f.state.approve(a.requestId()), "the request is gone");
+        check(f.state.approve(a.requestId()) == null, "the request is gone");
         check(f.state.openWindow() == PairingState.Open.COMPUTER_SAVED, "Forget comes before a new window");
         expect(f.state.commit("c", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
     }
@@ -405,7 +476,7 @@ final class PairingStateTest {
         f.now += WINDOW - 1;
         f.slot(PairingState.Slot.SHOWING_CODE, "a shown code outlives the reveal deadline");
         f.now += 1;
-        check(!f.state.approve(b.requestId()) && f.view().closed == PairingState.Closed.EXPIRED,
+        check(f.state.approve(f.view().requestId()) == null && f.view().closed == PairingState.Closed.EXPIRED,
                 "but not the window: Allow after it ends is refused");
 
         f.opened();
@@ -473,7 +544,7 @@ final class PairingStateTest {
         check(!v.windowOpen && v.closed == PairingState.Closed.NEVER_OPENED && v.slot == PairingState.Slot.FREE
                 && v.unitsCharged == 0 && KEY_ID.equals(v.computerId), "only the saved computer survives a restart");
         try {
-            new PairingState(null, 0, () -> 0L, byte[]::new, null, null);
+            new PairingState(null, 0, () -> 0L, byte[]::new, () -> true, null, null);
             throw new AssertionError("the window needs a length");
         } catch (IllegalArgumentException expected) {
         }
@@ -494,6 +565,10 @@ final class PairingStateTest {
     private static void expect(PairingState.CommitResult result, PairingState.Commit outcome) {
         check(result.outcome == outcome, "expected " + outcome + ", got " + result.outcome);
         check(result.attempt == null, "a refused Commit gets no challenge");
+    }
+
+    private static void step(PairingState.Reply got, PairingState.Step expected, String message) {
+        step(got.step, expected, message);
     }
 
     private static void step(PairingState.Step got, PairingState.Step expected, String message) {
