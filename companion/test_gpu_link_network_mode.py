@@ -3,6 +3,7 @@ import http.client
 import io
 import struct
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -103,8 +104,10 @@ class Phone:
         self.pending_key = self.key = None
         self.epoch = bytes(proto.EPOCH_BYTES)
         self.approval = "phone-approved"
+        self.approval_delay = 0
         self.real_approval = False
         self.bad_status = False
+        self.status_override = None
         self.text = None
         self.nonces = set()
 
@@ -128,6 +131,9 @@ class Phone:
         return 200, b"".join(map(pair.frame, (pair.VERSION, step.encode(), *fields))), None
 
     def approval_reply(self):
+        if self.approval_delay:
+            time.sleep(self.approval_delay)
+            self.real_approval = True
         return self.pair_reply(self.approval, pair.confirm_tag(self.approval, *self.transcript))
 
     def pair_response(self, sock, body):
@@ -177,6 +183,8 @@ class Phone:
     def work_response(self, route, body):
         if route in {"status", "lane_status"}:
             proto.parse_status(body)
+            if self.status_override is not None:
+                return self.status_override
             return (503, {"error": "state"}) if self.bad_status else (200, {"cancel": None, "proto": proto.PROTO})
         if route == "work":
             return 200, {"lease": LEASE, "model_sha256": "00" * 32, "question": "Hi", "partial": ""}
@@ -225,7 +233,7 @@ class NetworkModeTests(unittest.TestCase):
         self.assertIsNone(self.saver.load(PIN, ADDRESS, PORT))
         self.assertEqual(code, self.phone.code)
         self.phone.real_approval = True
-        self.assertEqual(candidate.receive(), "phone-approved")
+        self.assertEqual(candidate.receive(time.monotonic() + 3 * mode.REQUEST_LIMIT), "phone-approved")
         candidate.codes_match(attempt)
         self.assertEqual(candidate.receive(), "phone-confirm")
         self.assertEqual(candidate.receive(), "phone-ready")
@@ -272,9 +280,9 @@ class NetworkModeTests(unittest.TestCase):
                 _, attempt = candidate.enrol(self.saver, LABEL.encode())
                 if step == "phone-confirm":
                     with self.assertRaises(enrolment.EnrolmentError):
-                        candidate.receive()
+                        candidate.receive(time.monotonic() + 3 * mode.REQUEST_LIMIT)
                 else:
-                    self.assertEqual(candidate.receive(), step)
+                    self.assertEqual(candidate.receive(time.monotonic() + 3 * mode.REQUEST_LIMIT), step)
                     if step == "phone-approved":
                         candidate.codes_do_not_match(attempt)
                 self.assertTrue(self.phone.connections[-1].closed)
@@ -290,9 +298,34 @@ class NetworkModeTests(unittest.TestCase):
         self.assertEqual(len(self.phone.calls), 2)
         self.assertIsNone(self.saver.load(PIN, ADDRESS, PORT))
         self.phone.real_approval = True
-        self.assertEqual(candidate.receive(), "phone-approved")
+        self.assertEqual(candidate.receive(time.monotonic() + 3 * mode.REQUEST_LIMIT), "phone-approved")
         self.assertEqual(candidate.receive(), "phone-confirm")
         self.assertEqual(candidate.receive(), "phone-ready")
+
+    def test_delayed_owner_approval_in_both_confirmation_orders(self):
+        for local_first in (False, True):
+            with self.subTest(local_first=local_first):
+                candidate = self.candidate()
+                _, attempt = candidate.enrol(self.saver, LABEL.encode())
+                if local_first:
+                    candidate.codes_match(attempt)
+                self.phone.approval_delay = mode.REQUEST_LIMIT + 0.05
+                self.assertEqual(candidate.receive(time.monotonic() + 3 * mode.REQUEST_LIMIT), "phone-approved")
+                self.phone.approval_delay = 0
+                if not local_first:
+                    with self.assertRaisesRegex(enrolment.EnrolmentError, "no pending"):
+                        candidate.receive()
+                    candidate.codes_match(attempt)
+                self.assertEqual(candidate.receive(), "phone-confirm")
+                self.assertEqual(candidate.receive(), "phone-ready")
+                self.assertTrue(self.saver.forget(PIN))
+
+    def test_pre_enrolment_actions_raise_enrolment_error(self):
+        candidate = self.candidate()
+        for action in (lambda: candidate.receive(), lambda: candidate.codes_match(object()),
+                       lambda: candidate.codes_do_not_match(object())):
+            with self.assertRaises(enrolment.EnrolmentError):
+                action()
 
     def test_atomic_save_has_no_partial_record_on_link_failure(self):
         record = mode.NetworkPairing(PIN, ADDRESS, PORT, PIN, proto.pc_id(bytes(32)), PIN)
@@ -317,13 +350,40 @@ class NetworkModeTests(unittest.TestCase):
         self.approve(self.candidate())
         pc = self.reconnect()
         self.phone.bad_status = True
-        with self.assertRaisesRegex(worker.ToolError, "confirmation failed"):
+        with self.assertRaisesRegex(worker.RetryError, "confirmation unavailable"):
             pc.hello()
         self.assertIsNone(pc.epoch)
         for method, target in (("GET", "/v1/work?wait=0"), ("POST", f"/v1/runs/{LEASE}/text")):
             with self.assertRaisesRegex(worker.ToolError, "confirmation required"):
                 pc.send(method, target)
         self.assertEqual([path for _, path, _ in self.phone.calls[-2:]], ["/v1/hello", "/v1/status"])
+
+    def test_worker_recovers_after_transient_status_confirmation(self):
+        self.approve(self.candidate())
+        pc = self.reconnect()
+        answer_worker = worker.AnswerWorker(pc, lambda job: Answer(), emit=lambda line: None)
+        self.phone.bad_status = True
+        answer_worker.step()
+        self.assertIsNone(pc.epoch)
+        self.assertIsNone(self.phone.text)
+        self.phone.bad_status = False
+        answer_worker.retry_at = 0
+        answer_worker.step()
+        self.assertEqual(self.phone.text, {"offset": 0, "data": b"OK", "done": True, "finish": "stop"})
+
+    def test_transient_status_classes_keep_work_gate_closed(self):
+        self.approve(self.candidate())
+        for status, value in ((429, {"error": "busy"}), (500, {"error": "busy"}),
+                              (400, {"error": "state"})):
+            with self.subTest(status=status):
+                self.phone.status_override = status, value
+                pc = self.reconnect()
+                with self.assertRaises(worker.RetryError):
+                    pc.hello()
+                self.assertIsNone(pc.epoch)
+                with self.assertRaisesRegex(worker.ToolError, "confirmation required"):
+                    pc.send("GET", "/v1/work?wait=0")
+        self.phone.status_override = None
 
     def test_epoch_rollover_confirms_before_worker_retry(self):
         self.approve(self.candidate())

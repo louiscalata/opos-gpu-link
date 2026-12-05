@@ -121,11 +121,16 @@ class SelectedCandidate:
             "Accept-Encoding": "identity",
         })
 
-    def _receive(self, steps, sizes):
+    def _receive(self, steps, sizes, deadline=None):
         # F(x) uses a u32 length. Limit the body to the largest expected transcript.
         header_size = struct.calcsize(">I")
         limit = sum(header_size + size for size in (len(pair.VERSION), max(map(len, steps)), *sizes))
-        deadline = time.monotonic() + REQUEST_LIMIT
+        if deadline is None:
+            deadline = time.monotonic() + REQUEST_LIMIT
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise enrolment.EnrolmentError("pairing deadline expired")
+        self._connection.sock.settimeout(remaining)
         self._connection.response_class = lambda sock, **kw: worker.BoundedResponse(sock, deadline=deadline, **kw)
         with self._connection.getresponse() as response:
             closes = response.will_close
@@ -172,13 +177,21 @@ class SelectedCandidate:
             raise
 
     def codes_match(self, attempt):
+        if self._client is None:
+            raise enrolment.EnrolmentError("no enrolment attempt")
         self._client.codes_match(attempt)
 
     def codes_do_not_match(self, attempt):
+        if self._client is None:
+            raise enrolment.EnrolmentError("no enrolment attempt")
         self._client.codes_do_not_match(attempt)
 
-    def receive(self):
+    def receive(self, pairing_deadline=None):
         """Read the response to the pending POST after its corresponding phone action."""
+        if self._client is None:
+            raise enrolment.EnrolmentError("no enrolment attempt")
+        if self._client.state == "comparison" and self._client.approved:
+            raise enrolment.EnrolmentError("no pending enrolment response")
         try:
             steps = {
                 "comparison": (b"phone-approved", b"phone-declined"),
@@ -187,7 +200,9 @@ class SelectedCandidate:
             }.get(self._client.state)
             if not steps:
                 raise enrolment.EnrolmentError("no pending enrolment response")
-            step, (tag,) = self._receive(steps, (pair.SECRET_BYTES,))
+            if self._client.state == "comparison" and pairing_deadline is None:
+                raise enrolment.EnrolmentError("pairing deadline required")
+            step, (tag,) = self._receive(steps, (pair.SECRET_BYTES,), pairing_deadline)
             self._client.receive(step, tag)
             if self._client.state == "complete":
                 self._connection.close()
@@ -300,7 +315,9 @@ class NetworkPC(worker.PC):
         confirmed = False
         try:
             super().hello()
-            status, _ = self.status()
+            status, value = self.status()
+            if status == 429 or status >= 500 or status == 400 and value.get("error") == "state":
+                raise worker.RetryError("signed status confirmation unavailable")
             if status != 200 or self.label_epoch != self.epoch:
                 raise worker.ToolError("signed status confirmation failed")
             if previous is not None and previous != self.epoch and notify is not None:
