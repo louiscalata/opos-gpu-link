@@ -10,6 +10,7 @@ import os
 import re
 import ssl
 import stat
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -97,7 +98,7 @@ class PinKeyStore:
 
     @staticmethod
     def _check(info: os.stat_result) -> None:
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+        if not stat.S_ISREG(info.st_mode):
             raise CorruptPairingError("Saved pairing is not a regular key file")
         if os.name != "nt" and (stat.S_IMODE(info.st_mode) != 0o600 or info.st_uid != os.getuid()):
             raise CorruptPairingError("Saved pairing has unsafe permissions")
@@ -124,6 +125,8 @@ class PinKeyStore:
             with os.fdopen(fd, "rb") as handle:
                 info = os.fstat(handle.fileno())
                 self._check(info)
+                if info.st_size > 4096:  # companion/opos_gpu_link.py KeyStore.load.
+                    raise CorruptPairingError("Saved pairing is too large")
                 sealed = handle.read(4097)  # companion/opos_gpu_link.py KeyStore.load.
             if len(sealed) > 4096:
                 raise CorruptPairingError("Saved pairing is too large")
@@ -141,7 +144,7 @@ class PinKeyStore:
             if pin != record.pin:
                 raise ValueError("Pin does not match record")
             return record
-        except (ValueError, TypeError, UnicodeError, CorruptPairingError) as error:
+        except (ValueError, TypeError, UnicodeError, RecursionError, CorruptPairingError) as error:
             raise CorruptPairingError("Saved pairing is corrupt; Forget this pairing and pair again") from error
 
     def list_records(self) -> tuple[dict[str, PairingRecord], list[Path]]:
@@ -152,9 +155,12 @@ class PinKeyStore:
             return records, unreadable
         for path in self.path.glob("*.key"):
             try:
-                fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
                 with os.fdopen(fd, "rb") as handle:
-                    self._check(os.fstat(handle.fileno()))
+                    info = os.fstat(handle.fileno())
+                    self._check(info)
+                    if info.st_size > 4096:  # companion/opos_gpu_link.py KeyStore.load.
+                        raise CorruptPairingError("Saved pairing is too large")
                     data = json.loads(self._protector().open(handle.read(4097)),
                                       object_pairs_hook=self._unique_pairs)
                 pin = data["pin"]
@@ -164,7 +170,7 @@ class PinKeyStore:
                 if record is None:
                     raise ValueError("Record disappeared")
                 records[pin] = record
-            except (OSError, ValueError, TypeError, KeyError, PairingStoreError):
+            except (OSError, ValueError, TypeError, KeyError, RecursionError, PairingStoreError):
                 unreadable.append(path)
         return records, unreadable
 
@@ -177,22 +183,26 @@ class PinKeyStore:
         if len(sealed) > 4096:  # companion/opos_gpu_link.py KeyStore.load.
             raise PairingStoreError("Saved pairing is too large")
         self.path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temporary = None
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
-        except FileExistsError as error:
-            raise PairingStoreError("Saved pairing already exists") from error
-        except OSError as error:
-            raise PairingStoreError("Could not save pairing") from error
-        try:
+            fd, temporary = tempfile.mkstemp(dir=self.path, prefix=".pairing-", suffix=".tmp")
             with os.fdopen(fd, "wb") as handle:
                 if os.name != "nt":
                     os.fchmod(handle.fileno(), 0o600)
                 handle.write(sealed)
                 handle.flush()
                 os.fsync(handle.fileno())
+            os.link(temporary, path)
+        except FileExistsError as error:
+            raise PairingStoreError("Saved pairing already exists") from error
         except OSError as error:
-            path.unlink(missing_ok=True)
             raise PairingStoreError("Could not save pairing") from error
+        finally:
+            if temporary is not None:
+                try:
+                    Path(temporary).unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def forget(self, pin: str) -> bool:
         path = self._record_path(pin)

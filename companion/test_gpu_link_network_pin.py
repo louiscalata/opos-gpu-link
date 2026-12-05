@@ -47,7 +47,7 @@ class NetworkPinTest(unittest.TestCase):
         self.assertEqual(context.verify_mode, ssl.CERT_NONE)
         verify_leaf(FakeConnection(), hashlib.sha256(b"certificate").hexdigest())
 
-    def test_changed_pin_is_distinct_and_never_replaced(self):
+    def test_changed_pin_warns_about_interception(self):
         with self.assertRaisesRegex(PinMismatchError, "Otherwise, do not pair again.*intercepting"):
             verify_leaf(FakeConnection(b"new certificate"), hashlib.sha256(b"certificate").hexdigest())
 
@@ -124,6 +124,58 @@ class NetworkPinTest(unittest.TestCase):
             store._record_path(record.pin).write_bytes(b"x" * 4097)
             with self.assertRaises(CorruptPairingError):
                 store.load(record.pin)
+            self.assertTrue(store.forget(record.pin))
+            self.assertIsNone(store.load(record.pin))
+
+    def test_oversized_forget_preserves_other_pairing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
+            first, second = self.record(b"one"), self.record(b"two")
+            store.save(first)
+            store.save(second)
+            store._record_path(first.pin).write_bytes(b"x" * 4097)
+            self.assertTrue(store.forget(first.pin))
+            self.assertEqual(store.load(second.pin), second)
+
+    def test_copied_record_name_is_unreadable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
+            record = self.record(b"one")
+            store.save(record)
+            copied = store.path / ("f" * 24 + ".key")
+            copied.write_bytes(store._record_path(record.pin).read_bytes())
+            os.chmod(copied, 0o600)
+            records, unreadable = store.list_records()
+            self.assertEqual(records, {record.pin: record})
+            self.assertEqual(unreadable, [copied])
+
+    def test_save_publishes_complete_record_and_preserves_existing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
+            record = self.record(b"one")
+            original_link = os.link
+
+            def inspect_link(source, target):
+                self.assertFalse(target.exists())
+                self.assertGreater(Path(source).stat().st_size, 0)
+                return original_link(source, target)
+
+            with patch("gpu_link_network_pin.os.link", side_effect=inspect_link):
+                store.save(record)
+            self.assertEqual(store.load(record.pin), record)
+            with self.assertRaises(PairingStoreError):
+                store.save(record)
+            self.assertEqual(store.load(record.pin), record)
+
+    def test_interrupted_save_does_not_publish_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
+            record = self.record(b"one")
+            with patch("gpu_link_network_pin.os.fsync", side_effect=OSError("interrupted")):
+                with self.assertRaises(PairingStoreError):
+                    store.save(record)
+            self.assertIsNone(store.load(record.pin))
+            self.assertEqual(list(store.path.iterdir()), [])
 
     def test_read_failure_is_distinct(self):
         with tempfile.TemporaryDirectory() as directory:
