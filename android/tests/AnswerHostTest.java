@@ -4,9 +4,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
-/** The recovery step for the two start-up notices, and a failed open that is retried. */
+/** The recovery step for the two start-up notices, the lanes it stops, and a failed open that is retried. */
 final class AnswerHostTest {
     public static void main(String[] args) throws Exception {
         Path dir = Files.createTempDirectory("answer-host");
@@ -15,6 +17,9 @@ final class AnswerHostTest {
             checkAgainClearsANotice(dir.resolve("check"));
             failedCheckKeepsTheNotice(dir.resolve("fail"));
             unreadableClearsWhenAccessReturns(dir.resolve("unreadable"));
+            lanesStopBeforeTheScan(dir.resolve("lanes"));
+            lanesResumeAfterAFailure(dir.resolve("resume"));
+            clearStoreLeavesTheLanesAlone(dir.resolve("clear"));
         } finally {
             try (var walk = Files.walk(dir)) {
                 for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
@@ -104,6 +109,130 @@ final class AnswerHostTest {
         if (!host.checkAgain() || host.store().get(id) == null) {
             throw new AssertionError("the kept answer should come back once the key works");
         }
+    }
+
+    /**
+     * Check again stops the lanes before it scans, and a lane can still read the store while it stops.
+     * The phone answer a lane was running comes back failed with "restart".
+     */
+    private static void lanesStopBeforeTheScan(Path dir) throws Exception {
+        javax.crypto.SecretKey key = aes();
+        int[] next = {0};
+        AnswerStore first = files(dir, key).load(System::currentTimeMillis,
+                () -> String.format(java.util.Locale.ROOT, "0000000000e%d", ++next[0]));
+        String phone = first.ask("phone", "Local?", "Model", null).id;
+        first.begin(phone, null);
+        String gpu = first.ask("gpu", "One", "Model", null).id;
+        Files.write(dir.resolve(AnswerFiles.fileName(gpu)), new byte[] {'X'});
+        List<String> events = Collections.synchronizedList(new ArrayList<>());
+        AnswerHost[] host = new AnswerHost[1];
+        AnswerHost.Lanes lanes = new AnswerHost.Lanes() {
+            @Override
+            public void stop() throws IOException {
+                events.add("stop");
+                Thread lane = new Thread(() -> {
+                    try {
+                        host[0].store();
+                        events.add("lane read");
+                    } catch (IOException e) {
+                        events.add("lane failed");
+                    }
+                });
+                lane.start();
+                try {
+                    lane.join(5000);
+                } catch (InterruptedException e) {
+                    throw new IOException(e);
+                }
+                if (lane.isAlive()) throw new IOException("the lane could not read the store");
+            }
+
+            @Override
+            public void resume() {
+                events.add("resume");
+            }
+        };
+        host[0] = new AnswerHost(() -> {
+            events.add("open");
+            return files(dir, key).load(System::currentTimeMillis, () -> "0000000000e9");
+        }, lanes);
+        if (host[0].store().startupNotice() != AnswerStore.Notice.DAMAGED) {
+            throw new AssertionError("expected a damaged notice");
+        }
+        boolean[] clear = new boolean[1];
+        Thread check = new Thread(() -> clear[0] = host[0].checkAgain());
+        check.start();
+        check.join(10000);
+        if (check.isAlive()) throw new AssertionError("check again blocked a lane that read the store");
+        if (!clear[0] || !events.equals(Arrays.asList("open", "stop", "lane read", "open", "resume"))) {
+            throw new AssertionError("lanes must stop before the scan and resume after it: " + events);
+        }
+        AnswerStore.Answer recovered = host[0].store().get(phone);
+        if (!"failed".equals(recovered.state) || !"restart".equals(recovered.error)) {
+            throw new AssertionError("the running phone answer should fail with restart: " + recovered.state);
+        }
+    }
+
+    /** A failed stop leaves the store alone; a failed scan keeps it too. Both resume the lanes. */
+    private static void lanesResumeAfterAFailure(Path dir) throws Exception {
+        javax.crypto.SecretKey key = aes();
+        String id = files(dir, key).load(System::currentTimeMillis, () -> "0000000000f1")
+                .ask("gpu", "One", "Model", null).id;
+        Files.write(dir.resolve(AnswerFiles.fileName(id)), new byte[] {'X'});
+        List<String> events = new ArrayList<>();
+        boolean[] stopFails = {true};
+        boolean[] openFails = {false};
+        AnswerHost host = new AnswerHost(() -> {
+            events.add("open");
+            if (openFails[0]) throw new IOException("keystore busy");
+            return files(dir, key).load(System::currentTimeMillis, () -> "0000000000f2");
+        }, new AnswerHost.Lanes() {
+            @Override
+            public void stop() throws IOException {
+                events.add("stop");
+                if (stopFails[0]) throw new IOException("a lane did not stop");
+            }
+
+            @Override
+            public void resume() {
+                events.add("resume");
+            }
+        });
+        AnswerStore blocked = host.store();
+        if (host.checkAgain() || host.store() != blocked
+                || !events.equals(Arrays.asList("open", "stop", "resume"))) {
+            throw new AssertionError("a failed stop must not scan or replace the store: " + events);
+        }
+        stopFails[0] = false;
+        openFails[0] = true;
+        events.clear();
+        if (host.checkAgain() || host.store() != blocked
+                || !events.equals(Arrays.asList("stop", "open", "resume"))) {
+            throw new AssertionError("a failed scan must keep the store and resume the lanes: " + events);
+        }
+    }
+
+    private static void clearStoreLeavesTheLanesAlone(Path dir) throws Exception {
+        List<String> events = new ArrayList<>();
+        AnswerHost host = new AnswerHost(() -> files(dir).load(System::currentTimeMillis, () -> "0000000000a2"),
+                new AnswerHost.Lanes() {
+                    @Override
+                    public void stop() {
+                        events.add("stop");
+                    }
+
+                    @Override
+                    public void resume() {
+                        events.add("resume");
+                    }
+                });
+        if (!host.checkAgain() || !events.isEmpty()) {
+            throw new AssertionError("a clear store needs no scan and no lane stop: " + events);
+        }
+    }
+
+    private static AnswerFiles files(Path dir, javax.crypto.SecretKey key) {
+        return new AnswerFiles(dir, new GcmAead(key), System::currentTimeMillis, AnswerFiles.CHANNEL_SYNC);
     }
 
     private static AnswerFiles files(Path dir) throws IOException {
