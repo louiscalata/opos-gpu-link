@@ -5,13 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>Design | OPOS GPU Link</title>
-  <meta name="description" content="Explore the layout, typography, color and motion of OPOS GPU Link.">
+  <meta name="description" content="Explore the layout, typography, color, motion and accessibility choices behind OPOS GPU Link.">
+  <meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101110" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/design.html">
   <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/design.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OPOS GPU Link">
   <meta property="og:title" content="Design | OPOS GPU Link">
-  <meta property="og:description" content="Explore the layout, typography, color and motion of OPOS GPU Link.">
+  <meta property="og:description" content="Explore the layout, typography, color, motion and accessibility choices behind OPOS GPU Link.">
   <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
@@ -21,6 +23,7 @@
   <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/site.css">
   <script defer src="assets/site.js"></script>
 </head>
@@ -49,7 +52,7 @@
     <header class="intro">
       <p class="kicker">Instrument Panel</p>
       <h1>Design</h1>
-      <p class="lede">How OPOS GPU Link organizes devices, answers and the states in between.</p>
+      <p class="lede">The layout, typography, color and motion of the app and this site.</p>
     </header>
 
     <div class="guide">
@@ -62,13 +65,13 @@
           <li><a href="#layout">Android layouts</a></li>
           <li><a href="#notebook">Notebook</a></li>
           <li><a href="#motion">Motion</a></li>
-          <li><a href="#accessibility">Accessibility</a></li>
+          <li><a href="#accessibility">Accessibility notes</a></li>
         </ul>
       </details>
       <div class="guide-body">
     <section aria-labelledby="principles">
       <h2 id="principles">The Instrument Panel</h2>
-      <p>Follow the <a href="index.html#trace-title">cable trace</a> to see how the devices pair, where the question goes, and what happens when you unplug.</p>
+      <p>Follow the <a href="index.html#trace-title">Signal path</a> to see how the devices pair, where the question goes, and what happens when you unplug.</p>
       <p>Frames group instruments and results. Small dots and written labels identify state. The trace moves when motion can show direction.</p>
       <h3>Read the connection in order</h3>
       <p id="wordmark">The Two-Part Check wordmark uses two separate bars for the phone and computer.</p>
@@ -85,8 +88,8 @@
         <div>
           <h3>Type scale</h3>
           <p>Inter scales body text from 1rem to 1.0625rem. Prose uses a 1.6 line height and a measure of up to 66ch. Navigation and action buttons use Inter.</p>
-          <p>OPOS Serif is the site’s local semibold cut derived from Source Serif 4. Page titles scale from 2.5rem to 4rem, section headings from 1.5rem to 2rem, and subheadings from 1.1875rem to 1.4rem. Headings use a 1.15 line height, with 1.1 for page titles.</p>
-          <p>JetBrains Mono sets code, status labels and readouts. Status labels use .8125rem type, a 1.4 line height and tabular, slashed-zero numerals so digits align. Newsreader is part of the Android app’s font bundle.</p>
+          <p>OPOS Serif is the site’s local semibold cut derived from Source Serif 4. Page titles scale from 2.5rem to 4rem. On screens 340px wide or narrower, the home title uses 2.25rem and the credits title uses 2.0625rem in both standard and Reader modes. Section headings scale from 1.5rem to 2rem and subheadings from 1.1875rem to 1.4rem. Headings use a 1.15 line height, with 1.1 for page titles.</p>
+          <p>JetBrains Mono sets code, status labels and readouts. Status labels use .8125rem type, a 1.4 line height, and tabular slashed-zero numerals so digits align.</p>
           <dl class="design-specimens">
             <div><dt>OPOS Serif · Page title</dt><dd class="design-display">Front Page</dd></div>
             <div><dt>OPOS Serif · Section heading</dt><dd class="design-headline">Read the full answer</dd></div>
@@ -94,7 +97,7 @@
             <div><dt>JetBrains Mono · .8125rem / 1.4</dt><dd class="design-data">0.8s · 17 words<br>1.2s · 24 words</dd></div>
             <div><dt>Atkinson Hyperlegible · 1.125rem / 1.75</dt><dd class="design-reading">Each answer has its own row.</dd></div>
           </dl>
-          <p class="note">The four website families load from local WOFF2 files under the SIL Open Font License 1.1. <a href="credits.html">Font credits and full licenses</a></p>
+          <p class="note">Newsreader is part of the Android app’s font bundle. The four website families load from local WOFF2 files under the SIL Open Font License 1.1. <a href="credits.html">Font credits and full licenses</a></p>
         </div>
         <div>
           <h3>Reader mode</h3>
@@ -108,7 +111,7 @@
     <section class="block" aria-labelledby="colour">
       <h2 id="colour">Color</h2>
       <p>The Android interface uses white type on black and charcoal surfaces, green for live or successful states, and red for errors. Cool and warm use plain ink in the heat meter. Hot and higher use paper text on an ink chip. The light and dark swatches below show how this website adapts the design.</p>
-      <p>Ratios use WCAG relative luminance and compare each token with the card surface. Surface is measured against the page. Hairlines are decorative. Control edges have at least 3:1 contrast.</p>
+      <p>Ratios use Web Content Accessibility Guidelines (WCAG) relative luminance and compare each token with the card surface. Surface is measured against the page. Hairlines are decorative. Control edges have at least 3:1 contrast.</p>
       <div class="edition-grid paired">
         <div class="design-palette palette-dark">
           <h3>Dark</h3>
@@ -140,7 +143,7 @@
         </div>
       </div>
       <h3>Print</h3>
-      <p>The print page (#F6F3EC) and surface (#FFFDF8) differ by 1.09:1. On the surface, ink (#16150F) is 17.99:1, muted ink (#5A574E) is 7.10:1, live (#0B6B3A) is 6.50:1, working (#8A5A00) is 5.83:1 and errors (#A3271B) are 7.21:1. The decorative rule (#D8D3C6) is 1.47:1. Browsers can omit background colors when printing.</p>
+      <p>The print page and surface are white (#FFFFFF). On white, ink (#16150F) is 18.29:1, muted ink (#5A574E) is 7.22:1, live (#0B6B3A) is 6.61:1, working (#8A5A00) is 5.93:1 and errors (#A3271B) are 7.33:1. The decorative rule (#D8D3C6) is 1.49:1. Browsers can omit background colors when printing.</p>
       <h3>Forced colors</h3>
       <p>The browser supplies Canvas and CanvasText for the page, ButtonFace and ButtonText for controls, and Highlight and HighlightText for selection. Focus uses Highlight. In Chrome’s forced-colors emulation, CanvasText and Canvas were black and white in light mode and reversed in dark mode, giving 21:1 in both. Actual ratios depend on the active system palette. Text labels and outlines still identify state and selection.</p>
       <ul class="lanes design-states" aria-label="Example state marks">
@@ -156,12 +159,12 @@
     </section>
 
     <section class="block" aria-labelledby="layout">
-      <h2 id="layout">Layout</h2>
+      <h2 id="layout">Android layouts</h2>
       <div class="edition-grid">
         <article class="frame">
           <h3>Front Page</h3>
           <div class="design-map" aria-hidden="true"><i></i><i></i><i></i></div>
-          <p>On a narrow screen, the lead and ledger stack in one column. On a wide screen, the index and selected answer can sit side by side.</p>
+          <p>On narrow screens, the lead answer and row list stack. On the Fold 8, Front Page can place the row list beside the full answer when the app selects its two-pane layout.</p>
         </article>
         <article class="frame">
           <h3>Mixed</h3>
@@ -175,14 +178,14 @@
         </article>
       </div>
       <figure class="board design-ledger">
-        <h3>Inside a lane</h3>
+        <h3>Inside a row</h3>
         <div class="lane design-recovery">
           <span class="retry">Retry</span>
           <span class="lane-id">Local model <small>Phone</small></span>
           <span class="state status-mark">Stopped</span>
           <p>Many pixels can be processed in parallel.</p>
         </div>
-        <figcaption>The frame groups model, device and state. Finished lanes can show timing and word count. Use Retry on a stopped or failed row when the action is available.</figcaption>
+        <figcaption>The frame groups model, device and state. Finished rows can show timing and word count. Use Retry on a stopped or failed row when the action is available.</figcaption>
       </figure>
     </section>
 
@@ -197,15 +200,15 @@
       <div>
         <section aria-labelledby="motion">
           <h2 id="motion">Motion</h2>
-          <p>In the app, the perimeter of an answering lane breathes while its label stays still. The preparation glyph pulses once and the answer pane slides into view. Reduced motion removes those effects and state changes remain immediate.</p>
-          <p>On this site, selecting Stream sends a pulse along the cable trace. With reduced motion, the trace stays still and stage changes are immediate.</p>
+          <p>In the app, the row border pulses while a model answers and its label stays still. The preparation glyph pulses once and the answer pane slides into view. Reduced motion removes those effects and state changes remain immediate.</p>
+          <p>On the home page, selecting Stream sends a pulse along the Signal path. With reduced motion, stage changes are immediate.</p>
         </section>
       </div>
       <div>
         <section aria-labelledby="accessibility">
           <h2 id="accessibility">Accessibility notes</h2>
           <p><a href="accessibility.html#app-controls">Read about app controls and accessibility</a>.</p>
-          <p>This site offers a keyboard skip link, visible focus, system-aware themes and reflow from a single column to two columns and then a 12-column grid. With JavaScript enabled, the header offers Theme and Reader mode controls. Toggling Reader mode keeps focus on the button and announces the change. The cable illustrations have written captions that remain available in Reader mode.</p>
+          <p>This site offers a keyboard skip link, visible focus, system-aware themes and reflow from a single column to two columns and then a 12-column grid. With JavaScript enabled, the header offers Theme and Reader mode controls. Toggling Reader mode keeps focus on the button and provides a status message for screen readers. The cable illustrations have written captions that remain available in Reader mode.</p>
         </section>
       </div>
     </div>
@@ -227,6 +230,7 @@
       </div>
       <div><p class="panel-label">Reference</p>
         <a href="security.html">Security</a>
+        <a href="privacy.html">Privacy policy</a>
         <a href="design.html" aria-current="page">Design</a>
         <a href="accessibility.html">Accessibility</a>
         <a href="changelog.html">Changelog</a>
