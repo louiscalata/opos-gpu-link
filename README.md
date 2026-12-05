@@ -7,7 +7,7 @@
 
 Compare answers from a local phone model and an optional computer model over USB-C. Multiple phone models require the separate OPOS host app and local model files.
 
-[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (build 68352ae)](site/assets/flip6-68352ae-done.png) · [Waiting after Stop](site/assets/flip6-68352ae-waiting.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
+[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (build 68352ae)](docs/captures/flip6-68352ae-done.png) · [Waiting after Stop](docs/captures/flip6-68352ae-waiting.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
 ![The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.](docs/diagrams/system.svg)
 
@@ -15,7 +15,7 @@ The Android app shows each answer in its own row.
 
 ## Final build and measured speeds
 
-Build [68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) is the final demo build from `polish/band-rows` ([draft PR #318](https://github.com/louiscalata/opos-gpu-link/pull/318)). Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.
+Build [68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) is the final build. Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.
 
 Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 
@@ -27,7 +27,7 @@ Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 
 Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate. Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.
 
-Source: SPEEDFLIP measurements and decode logs; BANDFLIP install and rehearsal receipt. [Facts and source references](docs/facts/gpu-link-facts.json).
+Source: Flip6 USB-C decode measurements, logs, and install and rehearsal receipt. [Facts and source references](docs/facts/gpu-link-facts.json).
 
 Installed APK SHA-256: `c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701`.
 
@@ -47,7 +47,7 @@ The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
 
-The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
+In the earlier 3 December 2026 rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
 
 The NVIDIA presentation lineup replaces the primary computer lane with NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0. Bolt remains the second computer model. The phone lead is NVIDIA AceInstruct 1.5B and the phone pool contains NVIDIA Nemotron Mini 4B. See the [deployment runbook](docs/demo-runbook.md).
 
@@ -67,7 +67,7 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 ## What you will see
 
-Build 68352ae uses these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. Dark captures show build 68352ae on the Galaxy Z Flip6 main screen. The supplied captures mask the phone owner label; all other pixels are preserved.
+Build 68352ae uses these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Images are proportionally resized; full-size captures are linked.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |

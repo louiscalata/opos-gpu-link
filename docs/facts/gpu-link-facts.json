@@ -24,9 +24,9 @@
     "value": "Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook",
     "source": "FINALPASS-brief.md:7",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "docs/studio/gpu-link-page-draft.md": "In the earlier rehearsals on 67d8855, the two computer lanes used {value}",
       "site/compatibility.html": "{value}",
-      "README.md": "{value}",
+      "README.md": "In the earlier 3 December 2026 rehearsals on 67d8855, the two computer lanes used {value}",
       "companion/SETUP.md": "{value}"
     }
   },
@@ -46,7 +46,6 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
@@ -371,7 +370,6 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
@@ -385,7 +383,6 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
@@ -567,7 +564,7 @@
     }
   },
   "final_captures": {
-    "value": "Dark captures show build 68352ae on the Galaxy Z Flip6 main screen. The supplied captures mask the phone owner label; all other pixels are preserved.",
+    "value": "Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Images are proportionally resized; full-size captures are linked.",
     "source": "BANDFLIP-result.md:14,36; SWEEP-evidence/band/flip-main-all-done-dark-1.0.png; SWEEP-evidence/band/flip-main-band-waiting-dark-1.0.png",
     "checks": {
       "README.md": "{value}",
