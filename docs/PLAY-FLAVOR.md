@@ -253,7 +253,9 @@ Zl, Zp). These rejections close the attempt and count against the challenge cap.
 The owner may press **Codes match** on the computer before or after tapping **Allow this computer** on the
 phone. Pressing it first latches the local confirmation in memory on the frozen attempt; it is not an
 out-of-order message. The companion transmits `companion-confirm` only once both a verified `phone-approved`
-and its latched local confirmation exist, and **Codes do not match** on the computer cancels the attempt and
+and its latched local confirmation exist. A `phone-approved` that arrives first is held in memory on the
+frozen attempt until the owner presses **Codes match** or the attempt ends; it never causes `companion-confirm`,
+a save, or work by itself. **Codes do not match** on the computer cancels the attempt and
 closes the connection. The companion then verifies `phone-confirm`,
 then saves its record and sends `companion-saved`. The phone verifies that message, repeats the unlocked and
 request checks at commit, saves its record, and sends `phone-ready`. Neither side saves before the two-way
