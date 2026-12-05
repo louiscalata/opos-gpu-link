@@ -65,7 +65,13 @@ public final class FlipLedgerPolicyTest {
                 .findFirst().orElseThrow();
         List<ScoreboardLedger.Row> failedFirst = FlipLedgerPolicy.coverRows(List.of(
                 flipRows.get(0), failedRow), 2);
-        eq("Failed", FlipLedgerPolicy.coverScoreboardRows(failedFirst).get(0).model);
+        eq("Done", FlipLedgerPolicy.coverScoreboardRows(failedFirst).get(0).model);
+        check(FlipLedgerPolicy.coverScoreboardRows(List.of(failedRow)).isEmpty());
+        ScoreboardLedger.Row stoppedRow = ScoreboardLedger.rows(List.of(
+                lane("Stopped", "Stopped", "phone")), true).get(0);
+        eq("Done", FlipLedgerPolicy.coverScoreboardRows(List.of(
+                stoppedRow, flipRows.get(0))).get(0).model);
+        check(FlipLedgerPolicy.coverScoreboardRows(List.of(stoppedRow)).isEmpty());
         eq("Link offline", FlipLedgerPolicy.coverBody(true,
                 "Link offline", null, "Ready to ask", ""));
         eq("0 words · Not measured · Done\nMeasured answer", FlipLedgerPolicy.coverBody(true,

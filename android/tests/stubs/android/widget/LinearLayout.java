@@ -18,7 +18,10 @@ public class LinearLayout extends ViewGroup {
         for (int i = 0; i < getChildCount(); i++) {
             android.view.View child = getChildAt(i);
             if (child.getVisibility() == GONE) continue;
-            child.measure(android.view.View.MeasureSpec.makeMeasureSpec(innerWidth,
+            int horizontalMargins = child.getLayoutParams() instanceof LayoutParams params
+                    ? params.leftMargin + params.rightMargin : 0;
+            child.measure(android.view.View.MeasureSpec.makeMeasureSpec(
+                            Math.max(0, innerWidth - horizontalMargins),
                             android.view.View.MeasureSpec.AT_MOST),
                     android.view.View.MeasureSpec.makeMeasureSpec(0,
                             android.view.View.MeasureSpec.UNSPECIFIED));
@@ -30,12 +33,11 @@ public class LinearLayout extends ViewGroup {
         if (orientation == HORIZONTAL) height += maxHeight;
         setMeasuredDimension(width, Math.max(getMinimumHeight(), height));
     }
-    public static class LayoutParams extends ViewGroup.LayoutParams {
+    public static class LayoutParams extends ViewGroup.MarginLayoutParams {
         public final int width;
-        public int leftMargin, topMargin;
         public static final int MATCH_PARENT = -1;
         public static final int WRAP_CONTENT = -2;
-        public LayoutParams(int width, int height) { this.width = width; }
+        public LayoutParams(int width, int height) { super(width, height); this.width = width; }
         public LayoutParams(int width, int height, float weight) { this(width, height); }
     }
 }

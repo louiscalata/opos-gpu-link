@@ -336,6 +336,7 @@ public final class MainActivity extends Activity {
     private Button flipCoverRetry;
     private String flipCoverFullBody = "";
     private FlipLedgerPolicy.CoverBudget flipCoverBudget;
+    private boolean deferFlipCoverLedger;
     private String flipCoverPane = "";
     private LayoutPreference layoutPreference;
     private DisplayLayoutSlot displayLayoutSlot;
@@ -2020,11 +2021,12 @@ public final class MainActivity extends Activity {
         View askView = findViewById(R.id.question_label);
         TextView askLabel = askView instanceof TextView ? (TextView) askView : null;
         float density = getResources().getDisplayMetrics().density;
-        int width = resultsContent.getWidth() > 0 ? resultsContent.getWidth()
+        int outerWidth = frontMasthead.getWidth() > 0 ? frontMasthead.getWidth()
                 : dp(getResources().getConfiguration().screenWidthDp);
+        int width = FlipLedgerPageBuilder.contentWidth(resultsContent, outerWidth);
         flipCoverBudget = FlipLedgerPageBuilder.measuredCoverBudget(frontMasthead,
                 composerView(), frontThumbBar, askLabel, flipCoverPanel, flipCoverBody,
-                frontScoreboard, candidate, body, width,
+                frontScoreboard, busSpine, candidate, body, outerWidth, width,
                 dp(formFactor.availableHeightDp), density);
         boolean canOpen = !offline && row != null && displayableFoldAnswer(row.pane);
         flipCoverPanel.setEnabled(canOpen);
@@ -2389,9 +2391,9 @@ public final class MainActivity extends Activity {
         boolean flipLedger = FormFactorLayoutPolicy.flipLedgerCover(panel)
                 || FormFactorLayoutPolicy.flipLedgerInner(panel);
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes, flipLedger);
-        if (FormFactorLayoutPolicy.flipLedgerCover(panel)) {
+        if (FormFactorLayoutPolicy.flipLedgerCover(panel) && !deferFlipCoverLedger) {
             updateFlipCoverLedger(rows);
-        } else {
+        } else if (!FormFactorLayoutPolicy.flipLedgerCover(panel)) {
             frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode));
         }
         frontScoreboard.setPhoneLaneQueued(FormFactorLayoutPolicy.flipLedgerCover(panel) ? false
@@ -5119,9 +5121,18 @@ public final class MainActivity extends Activity {
         if (newCoverQuestion) {
             coverExcerptPane = "";
         }
-        renderAnswers(!newCoverQuestion);
+        deferFlipCoverLedger = true;
+        try {
+            renderAnswers(!newCoverQuestion);
+        } finally {
+            deferFlipCoverLedger = false;
+        }
         updateModelSelectionRows();
         updateLaneRetry(data);
+        if (flipCoverPanel != null) {
+            updateFlipCoverLedger(ScoreboardLedger.rows(timingLanes == null
+                    ? Collections.emptyList() : timingLanes, true));
+        }
         restoreExpandedReader();
         if (continuity == null && (revealQuestion || newCoverQuestion)) revealCoverQuestion();
         archiveCompletedQuestion();
@@ -7854,10 +7865,6 @@ public final class MainActivity extends Activity {
             }
         }
         syncLedgerRetries();
-        if (flipCoverPanel != null) {
-            updateFlipCoverLedger(ScoreboardLedger.rows(timingLanes == null
-                    ? Collections.emptyList() : timingLanes, true));
-        }
         boolean cancelledAnswerChanged = !cancelledCoverAnswer.equals(coverCancelledAnswerId);
         coverCancelledAnswerId = cancelledCoverAnswer;
         if (cancelledAnswerChanged) {

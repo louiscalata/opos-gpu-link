@@ -22,11 +22,6 @@ final class FlipLedgerPolicy {
     }
 
     static List<ScoreboardLedger.Row> coverScoreboardRows(List<ScoreboardLedger.Row> ranked) {
-        if (ranked.isEmpty()) return Collections.emptyList();
-        ScoreboardLedger.State state = ranked.get(0).state;
-        if (state == ScoreboardLedger.State.FAILED || state == ScoreboardLedger.State.STOPPED) {
-            return ranked.subList(0, 1);
-        }
         return ranked.size() <= 1 ? Collections.emptyList() : ranked.subList(1, 2);
     }
 

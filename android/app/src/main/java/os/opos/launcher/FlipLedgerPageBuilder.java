@@ -3,6 +3,7 @@ package os.opos.launcher;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -62,9 +63,10 @@ final class FlipLedgerPageBuilder {
 
     static FlipLedgerPolicy.CoverBudget measuredCoverBudget(View masthead, View composer,
             View thumbBar, TextView askLabel, LinearLayout panel, TextView body,
-            ScoreboardView scoreboard, List<ScoreboardLedger.Row> candidateRows,
-            String fullBody, int widthPx, int heightPx, float density) {
-        int width = Math.max(1, widthPx);
+            ScoreboardView scoreboard, View bus, List<ScoreboardLedger.Row> candidateRows,
+            String fullBody, int outerWidthPx, int contentWidthPx, int heightPx, float density) {
+        int outerWidth = Math.max(1, outerWidthPx);
+        int width = Math.max(1, contentWidthPx);
         int height = Math.max(1, heightPx);
         for (int lines = FlipLedgerPolicy.COVER_BODY_LINES; lines >= 1; lines--) {
             for (int rows = Math.min(1, candidateRows.size()); rows >= 0; rows--) {
@@ -75,11 +77,14 @@ final class FlipLedgerPageBuilder {
                             width - panel.getPaddingLeft() - panel.getPaddingRight()));
                     configureScoreboard(scoreboard, rows, density);
                     scoreboard.setRows(ScoreboardLedger.display(candidateRows.subList(0, rows), true));
+                    View surface = bus != null && bus.getVisibility() == View.VISIBLE
+                            ? bus : scoreboard;
                     int stack = Math.round(Space.S * density)
-                            + measuredHeight(masthead, width) + measuredHeight(composer, width)
-                            + measuredHeight(thumbBar, width) + measuredHeight(panel, width)
-                            + marginTop(panel) + marginTop(scoreboard)
-                            + measuredHeight(scoreboard, width, true);
+                            + measuredHeight(masthead, outerWidth)
+                            + measuredHeight(composer, outerWidth)
+                            + measuredHeight(thumbBar, outerWidth) + measuredHeight(panel, width)
+                            + marginTop(panel) + marginTop(surface)
+                            + measuredHeight(surface, width);
                     if (stack <= height) {
                         return new FlipLedgerPolicy.CoverBudget(showAsk, lines, rows,
                                 Math.round(stack / density));
@@ -93,20 +98,32 @@ final class FlipLedgerPageBuilder {
                 width - panel.getPaddingLeft() - panel.getPaddingRight()));
         configureScoreboard(scoreboard, 0, density);
         scoreboard.setRows(ScoreboardLedger.display(Collections.emptyList(), true));
-        int stack = Math.round(Space.S * density) + measuredHeight(masthead, width)
-                + measuredHeight(composer, width) + measuredHeight(thumbBar, width)
-                + measuredHeight(panel, width) + marginTop(panel) + marginTop(scoreboard)
-                + measuredHeight(scoreboard, width, true);
+        View surface = bus != null && bus.getVisibility() == View.VISIBLE
+                ? bus : scoreboard;
+        int stack = Math.round(Space.S * density) + measuredHeight(masthead, outerWidth)
+                + measuredHeight(composer, outerWidth) + measuredHeight(thumbBar, outerWidth)
+                + measuredHeight(panel, width) + marginTop(panel) + marginTop(surface)
+                + measuredHeight(surface, width);
         return new FlipLedgerPolicy.CoverBudget(false, 1, 0, Math.round(stack / density));
     }
 
-    private static int measuredHeight(View view, int width) {
-        return measuredHeight(view, width, false);
+    static int contentWidth(LinearLayout content, int fallbackWidth) {
+        int width = content.getWidth();
+        if (width <= 0) {
+            width = fallbackWidth;
+            if (content.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params) {
+                width -= params.leftMargin + params.rightMargin;
+            }
+        }
+        return Math.max(1, width - content.getPaddingLeft() - content.getPaddingRight());
     }
 
-    private static int measuredHeight(View view, int width, boolean includeHidden) {
-        if (view == null || !includeHidden && view.getVisibility() == View.GONE) return 0;
-        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+    private static int measuredHeight(View view, int width) {
+        if (view == null || view.getVisibility() == View.GONE) return 0;
+        int horizontalMargins = view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params
+                ? params.leftMargin + params.rightMargin : 0;
+        view.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, width - horizontalMargins),
+                        View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         return view.getMeasuredHeight();
     }

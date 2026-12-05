@@ -10,6 +10,10 @@ public class ViewGroup extends View {
         public LayoutParams() {}
         public LayoutParams(int width, int height) {}
     }
+    public static class MarginLayoutParams extends LayoutParams {
+        public int leftMargin, topMargin, rightMargin, bottomMargin;
+        public MarginLayoutParams(int width, int height) { super(width, height); }
+    }
     protected void dispatchDraw(android.graphics.Canvas canvas) {}
     private final List<View> children = new ArrayList<>();
     public ViewGroup(Context context) { super(context); }

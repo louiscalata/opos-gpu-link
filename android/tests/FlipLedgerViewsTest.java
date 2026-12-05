@@ -113,6 +113,17 @@ public final class FlipLedgerViewsTest {
     private static void measuredPage(Context context, LinearLayout panel, Button panelRetry,
                                      TextView body, ScoreboardView scoreboard) {
         DesignTokens.active = DesignTokens.OPTION_C;
+        LinearLayout content = (LinearLayout) panel.getParent();
+        content.setPadding(12, 0, 12, 0);
+        LinearLayout.LayoutParams panelParams = (LinearLayout.LayoutParams) panel.getLayoutParams();
+        panelParams.leftMargin = 4;
+        panelParams.rightMargin = 4;
+        panel.setLayoutParams(panelParams);
+        LinearLayout.LayoutParams contentParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        contentParams.leftMargin = 6;
+        contentParams.rightMargin = 6;
+        content.setLayoutParams(contentParams);
         for (float scale : new float[]{1f, 1.5f}) {
             context.getResources().getDisplayMetrics().scaledDensity = scale;
             body.setTextSize(16);
@@ -160,14 +171,18 @@ public final class FlipLedgerViewsTest {
                         new ScoreboardView.RowRetry("Retry this model", true)) : Map.of());
                 FlipLedgerPolicy.CoverBudget fitted = FlipLedgerPageBuilder.measuredCoverBudget(
                         masthead, composer, thumbBar, budgetAskLabel, panel, body, scoreboard,
-                        List.of(row), "A long status with complete words across the panel",
-                        374, 360, 1);
+                        null, List.of(row), "A long status with complete words across the panel",
+                        374, FlipLedgerPageBuilder.contentWidth(content, 374), 360, 1);
+                if (FlipLedgerPageBuilder.contentWidth(content, 374) != 338
+                        || panel.getMeasuredWidth() != 330) {
+                    throw new AssertionError("Cover measurement ignored container padding or margins");
+                }
                 LinearLayout page = new LinearLayout(context);
                 page.setPadding(0, Space.S, 0, 0);
                 page.addView(masthead);
                 page.addView(composer);
                 page.addView(thumbBar);
-                page.addView((LinearLayout) panel.getParent());
+                page.addView(content);
                 page.measure(View.MeasureSpec.makeMeasureSpec(374, View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
                 if (fitted.stackDp() > 360 || page.getMeasuredHeight() > 360
@@ -195,11 +210,30 @@ public final class FlipLedgerViewsTest {
                 }; }
             });
             View bus = new View(context);
+            bus.setMinimumHeight(64);
+            LinearLayout.LayoutParams busParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            busParams.topMargin = Space.S;
+            content.addView(bus, busParams);
             DisplayLayoutSlot slot = new DisplayLayoutSlot(preference, scoreboard, bus);
             for (LayoutChoice choice : new LayoutChoice[]{LayoutChoice.BUS, LayoutChoice.MIXED}) {
                 slot.select(choice);
-                FlipLedgerPageBuilder.measuredCoverBudget(masthead, composer, thumbBar,
-                        budgetAskLabel, panel, body, scoreboard, List.of(failed), "Status", 374, 360, 1);
+                FlipLedgerPolicy.CoverBudget busBudget = FlipLedgerPageBuilder.measuredCoverBudget(
+                        masthead, composer, thumbBar, budgetAskLabel, panel, body,
+                        scoreboard, bus, List.of(failed), "Status", 374,
+                        FlipLedgerPageBuilder.contentWidth(content, 374), 360, 1);
+                LinearLayout page = new LinearLayout(context);
+                page.setPadding(0, Space.S, 0, 0);
+                page.addView(masthead);
+                page.addView(composer);
+                page.addView(thumbBar);
+                page.addView(content);
+                page.measure(View.MeasureSpec.makeMeasureSpec(374, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                if (page.getMeasuredHeight() != busBudget.stackDp()) {
+                    throw new AssertionError("Bus cover budget omitted the visible surface");
+                }
+                page.removeAllViews();
                 if (scoreboard.getVisibility() != View.GONE || bus.getVisibility() != View.VISIBLE) {
                     throw new AssertionError("Cover update overrode display layout");
                 }
