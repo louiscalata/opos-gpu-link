@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Bounded demo defaults for launcher-owned llama-server instances.
+"""Bounded generation defaults for launcher-owned llama-server instances.
 
 These are conservative starting points, not measured quality guarantees.
 Chat templates and end-of-generation tokens stay with the GGUF metadata.
@@ -30,7 +30,7 @@ class GenerationProfile:
     n_predict: int = 1024
 
 
-# Intentionally modest demo presets, rather than vendor benchmark settings.
+# Intentionally modest generation presets, rather than vendor benchmark settings.
 GENERATION_PROFILES = {
     "generic": GenerationProfile("generic"),
     "gemma3": GenerationProfile("gemma3", temp=0.5),
