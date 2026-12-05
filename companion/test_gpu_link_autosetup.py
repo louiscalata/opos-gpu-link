@@ -1109,6 +1109,66 @@ class ExtraLanes(unittest.TestCase):
         self.assertTrue(args.no_extras)
         self.assertEqual(a.arguments(["--extras", "1"]).extras, 1)
 
+    def test_own_server_with_extras_disabled_checks_only_the_lead_port(self):
+        gpu = {"name": "Apple GPU", "vendor": "Apple", "backend": "metal", "budget_mb": 8000}
+        allocate_port = a.choose_port
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            lead = root / "nvidia_Llama-3.1-Nemotron-Nano-4B-v1.1-Q4_0.gguf"
+            bolt = root / "NVIDIA-Nemotron-3.5-Bolt.gguf"
+            for model in (lead, bolt):
+                with model.open("wb") as file:
+                    file.truncate(200 * 1024**2)
+            for flags in (["--extras", "0"], ["--no-extras"]):
+                with self.subTest(flags=flags), patch.dict(os.environ), contextlib.ExitStack() as stack:
+                    args = a.arguments(["--own-server", "--offline", "--port", "38510",
+                                        "--model-path", str(lead), *flags])
+                    binary = root / "llama-server"
+                    server = a.LaunchedServer(Mock(), 38510, root / "server.log")
+                    free = Mock(side_effect=lambda port: port == 38510)
+                    for name, replacement in {
+                        "detect_gpu": Mock(return_value=gpu.copy()),
+                        "find_llama_server": Mock(return_value=binary),
+                        "scan_roots": Mock(return_value=[root]),
+                        "ensure_llama_server": Mock(return_value=binary),
+                        "runtime_env": Mock(return_value={}),
+                        "probe_binary": Mock(return_value=(True, "")),
+                        "list_devices": Mock(return_value=["Metal: Apple GPU"]),
+                        "vram_used_mb": Mock(return_value=None),
+                        "verify_gpu": Mock(return_value=(True, [])),
+                        "check_lane_output": Mock(return_value=(True, "")),
+                        "choose_port": Mock(side_effect=lambda start, taken, free=free:
+                                            allocate_port(start, free=free, taken=taken)),
+                        "launch_llama_server": Mock(return_value=server),
+                        "wait_healthy": Mock(return_value=True),
+                        "new_key": Mock(return_value="fixture"),
+                        "write_key_file": Mock(return_value=None),
+                        "say": Mock(),
+                    }.items():
+                        stack.enter_context(patch.object(a, name, replacement))
+                    info = a.plan(args)
+                    self.assertEqual(info["model"]["path"], str(lead))
+                    self.assertEqual(info["extras"], [])
+                    args.extra_model_path = str(bolt)
+                    self.assertEqual(a.choose_models(args, gpu, None), (info["model"], []))
+
+                    # A caller can also supply a plan made before disabling extras.
+                    info["extras"] = [dict(info["model"], path=str(bolt), name=bolt.name)]
+                    runtime = a.start_runtime(args, info)
+                    self.assertEqual([(lane["id"], lane["port"]) for lane in runtime.lanes],
+                                     [(a.ALIAS, 38510)])
+                    free.assert_called_once_with(38510)
+
+    def test_extra_model_path_requires_extra_lanes(self):
+        pinned = ["--own-server", "--model-path", "lead.gguf", "--extra-model-path", "bolt.gguf"]
+        for flags in (["--extras", "0"], ["--no-extras"]):
+            with self.subTest(flags=flags), contextlib.redirect_stderr(io.StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as error:
+                    a.arguments([*pinned, *flags])
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn("--extra-model-path requires", stderr.getvalue())
+                self.assertIn("extra lanes enabled", stderr.getvalue())
+
     def test_companion_args_carry_lanes_and_parse(self):
         import opos_gpu_link as link
         rt = a.Runtime()
