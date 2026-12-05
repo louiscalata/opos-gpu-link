@@ -8,7 +8,7 @@ import argparse
 import os
 import re
 import subprocess
-from typing import Callable, Optional, Sequence
+from collections.abc import Callable, Sequence
 
 # The only argv shapes this module may send to its runner. Values substituted
 # for {adb} and {serial} remain single argv elements; no shell is involved.
@@ -21,7 +21,7 @@ ALLOWED_ARGV_PATTERNS = (
 )
 
 
-def allowed_argv(argv: Sequence[str], adb: str, serial: Optional[str]) -> bool:
+def allowed_argv(argv: Sequence[str], adb: str, serial: str | None) -> bool:
     for pattern in ALLOWED_ARGV_PATTERNS:
         if "{serial}" in pattern and serial is None:
             continue
@@ -32,8 +32,8 @@ def allowed_argv(argv: Sequence[str], adb: str, serial: Optional[str]) -> bool:
     return False
 
 
-def read_adb(argv: Sequence[str], adb: str, serial: Optional[str],
-             runner: Callable[..., subprocess.CompletedProcess]) -> Optional[str]:
+def read_adb(argv: Sequence[str], adb: str, serial: str | None,
+             runner: Callable[..., subprocess.CompletedProcess]) -> str | None:
     if not allowed_argv(argv, adb, serial):
         raise ValueError("adb command is outside the read-only allowlist")
     try:
@@ -61,7 +61,7 @@ def usb_serial(serial: str) -> bool:
                 "._tcp" in serial or re.search(r":\d+\Z", serial))
 
 
-def flag(output: str, names: Sequence[str]) -> Optional[bool]:
+def flag(output: str, names: Sequence[str]) -> bool | None:
     for name in names:
         match = re.search(r"\b" + re.escape(name) + r"\s*[=:]\s*(true|false)\b",
                           output, re.IGNORECASE)
@@ -70,7 +70,7 @@ def flag(output: str, names: Sequence[str]) -> Optional[bool]:
     return None
 
 
-def delegate_states(output: str) -> tuple[Optional[bool], Optional[bool]]:
+def delegate_states(output: str) -> tuple[bool | None, bool | None]:
     """Return screen and lock state only from one complete delegate block."""
     lines = output.splitlines()
     blocks = []
@@ -92,7 +92,7 @@ def delegate_states(output: str) -> tuple[Optional[bool], Optional[bool]]:
     if len(blocks) != 1:
         return None, None
 
-    def one_value(name: str, valid_value: str) -> Optional[str]:
+    def one_value(name: str, valid_value: str) -> str | None:
         found = re.findall(r"(?<!\w)" + re.escape(name) + r"[ \t]*=[ \t]*([^\s,;}]*)",
                            blocks[0], re.IGNORECASE)
         if len(found) != 1 or not re.fullmatch(valid_value, found[0], re.IGNORECASE):
@@ -109,7 +109,7 @@ def delegate_states(output: str) -> tuple[Optional[bool], Optional[bool]]:
     return screen, locked
 
 
-def state_text(state: Optional[bool], legacy: Optional[bool],
+def state_text(state: bool | None, legacy: bool | None,
                true_text: str, false_text: str) -> str:
     if state is not None:
         return true_text if state else false_text
@@ -118,7 +118,7 @@ def state_text(state: Optional[bool], legacy: Optional[bool],
     return "unknown"
 
 
-def run_preflight(adb: str, serial: Optional[str],
+def run_preflight(adb: str, serial: str | None,
                   runner: Callable[..., subprocess.CompletedProcess],
                   emit: Callable[[str], None]) -> int:
     listing = read_adb([adb, "devices", "-l"], adb, serial, runner)
@@ -147,7 +147,7 @@ def run_preflight(adb: str, serial: Optional[str],
     serial = chosen[0]
     emit(f"PASS device: {serial}")
 
-    def dump(*parts: str) -> Optional[str]:
+    def dump(*parts: str) -> str | None:
         return read_adb([adb, "-s", serial, "shell", "dumpsys", *parts], adb, serial, runner)
 
     failed = False
@@ -213,7 +213,7 @@ def run_preflight(adb: str, serial: Optional[str],
     return int(failed)
 
 
-def main(argv: Optional[Sequence[str]] = None,
+def main(argv: Sequence[str] | None = None,
          runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
          emit: Callable[[str], None] = print) -> int:
     parser = argparse.ArgumentParser(description=__doc__)

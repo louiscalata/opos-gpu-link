@@ -138,7 +138,7 @@ class PhoneModel:
                 connection.close()
             return self._probe_ready
 
-    def stream(self, question: str, call: "PhoneCall", timeout: float = 120.0,
+    def stream(self, question: str, call: PhoneCall, timeout: float = 120.0,
                safe_seed: int | None = None):
         """Yield text pieces from a streamed chat completion and return its finish reason.
 
@@ -206,7 +206,7 @@ class PhoneModel:
             if finish is None:
                 raise StreamError()  # the server stopped before saying it was done
             return finish
-        except (ConnectionError, socket.timeout, TimeoutError, http.client.HTTPException, OSError) as err:
+        except (ConnectionError, TimeoutError, http.client.HTTPException, OSError) as err:
             if call.is_cancelled():
                 return "cancelled"
             raise StreamError() from err
@@ -692,7 +692,7 @@ _PAGE = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server: "AppServer"
+    server: AppServer
     protocol_version = "HTTP/1.1"
     timeout = 10  # idle keep-alive connections do not hold a thread for long
     server_version = "OPOS-GPU-Link"
