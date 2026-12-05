@@ -37,8 +37,12 @@ final class AndroidNsdPort implements NsdRegistrationState.Port {
             manager.unregisterService(current);
         } catch (IllegalArgumentException missing) {
             current.withdrawal = null;
-            if (listener == current) listener = null;
-            owner.post(callback::success);
+            if (current.registrationFailed) {
+                if (listener == current) listener = null;
+                owner.post(callback::success);
+            } else {
+                owner.post(callback::failure);
+            }
         } catch (RuntimeException failure) {
             current.withdrawal = null;
             owner.post(callback::failure);
@@ -47,10 +51,12 @@ final class AndroidNsdPort implements NsdRegistrationState.Port {
 
     private final class Registration implements NsdManager.RegistrationListener {
         final NsdRegistrationState.Callback registration;
+        volatile boolean registrationFailed;
         NsdRegistrationState.Callback withdrawal;
         Registration(NsdRegistrationState.Callback registration) { this.registration = registration; }
         public void onServiceRegistered(NsdServiceInfo service) { owner.post(registration::success); }
         public void onRegistrationFailed(NsdServiceInfo service, int error) {
+            registrationFailed = true;
             owner.post(() -> {
                 if (listener == this) listener = null;
                 if (withdrawal != null) {

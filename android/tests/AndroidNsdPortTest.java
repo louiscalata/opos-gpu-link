@@ -16,6 +16,7 @@ public final class AndroidNsdPortTest {
         final List<RegistrationListener> registrations = new ArrayList<>();
         final List<RegistrationListener> withdrawals = new ArrayList<>();
         final List<NsdServiceInfo> infos = new ArrayList<>();
+        final List<RegistrationListener> removed = new ArrayList<>();
         RuntimeException registerError;
         RuntimeException unregisterError;
         public void registerService(NsdServiceInfo info, int protocol, RegistrationListener listener) {
@@ -26,6 +27,12 @@ public final class AndroidNsdPortTest {
         public void unregisterService(RegistrationListener listener) {
             withdrawals.add(listener);
             if (unregisterError != null) throw unregisterError;
+            if (removed.contains(listener)) throw new IllegalArgumentException("listener not registered");
+        }
+        void failWithdrawal(int index) {
+            RegistrationListener listener = withdrawals.get(index);
+            removed.add(listener);
+            listener.onUnregistrationFailed(infos.get(0), 1);
         }
     }
     private static final class Callback implements NsdRegistrationState.Callback {
@@ -84,16 +91,16 @@ public final class AndroidNsdPortTest {
         manager.registrations.get(0).onServiceRegistered(manager.infos.get(0));
         handler.drain();
         state.apply(replace);
-        manager.withdrawals.get(0).onUnregistrationFailed(manager.infos.get(0), 1);
+        manager.failWithdrawal(0);
         check(!state.failed() && manager.registrations.size() == 1);
         handler.drain();
         check(state.failed() && manager.registrations.size() == 1);
         state.retry();
         check(manager.withdrawals.get(1) == manager.withdrawals.get(0));
         check(manager.registrations.size() == 1);
-        manager.withdrawals.get(1).onServiceUnregistered(manager.infos.get(0));
+        check(!state.failed());
         handler.drain();
-        check(manager.registrations.size() == 2 && !state.failed());
+        check(manager.registrations.size() == 1 && state.failed());
     }
     private static void thrownFailures() {
         Manager manager = new Manager();
@@ -114,8 +121,12 @@ public final class AndroidNsdPortTest {
         handler.drain();
         check(withdrawal.failure == 1);
         manager.unregisterError = null;
-        port.unregister(new Callback());
+        Callback pending = new Callback();
+        port.unregister(pending);
         check(manager.withdrawals.get(0) == manager.withdrawals.get(1));
+        manager.registrations.get(0).onServiceUnregistered(manager.infos.get(0));
+        handler.drain();
+        check(pending.success == 1);
         manager.unregisterError = new IllegalArgumentException("listener not registered");
         manager.registrations.get(0).onRegistrationFailed(manager.infos.get(0), 1);
         Callback missing = new Callback();
@@ -126,7 +137,7 @@ public final class AndroidNsdPortTest {
         manager.unregisterError = null;
         port.register(new Callback());
         port.unregister(new Callback());
-        check(manager.withdrawals.get(3) == manager.registrations.get(1));
+        check(manager.withdrawals.get(2) == manager.registrations.get(1));
     }
     private static void check(boolean value) { if (!value) throw new AssertionError(); }
 }
