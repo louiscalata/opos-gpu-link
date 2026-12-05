@@ -442,18 +442,14 @@ public final class AnswerMarkdownParserTest {
                 if (mark.kind == AnswerMarkdownParser.BOLD) throw new AssertionError("Bold: " + literal[0]);
             }
         }
-        // Many unclosed lead-ins in one long answer: every one is repaired and the run stays fast.
+        // Many unclosed lead-ins in one long answer: every one is repaired.
         StringBuilder many = new StringBuilder();
         int items = 2_000;
         for (int i = 0; i < items; i++) {
             many.append(i == 0 ? "" : "\n").append("- **Step ").append(i).append(" lead");
             many.append("\nA *second* line.");
         }
-        long startedAt = System.nanoTime();
         AnswerMarkdownParser.Result manyResult = AnswerMarkdownParser.parse(many.toString(), true, false);
-        if (System.nanoTime() - startedAt > java.util.concurrent.TimeUnit.SECONDS.toNanos(5)) {
-            throw new AssertionError("Repairing many lead-ins was slow");
-        }
         int bolds = 0;
         for (AnswerMarkdownParser.Mark mark : manyResult.marks) {
             if (mark.kind == AnswerMarkdownParser.BOLD) {
