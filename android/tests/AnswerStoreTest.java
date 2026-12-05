@@ -17,12 +17,14 @@ final class AnswerStoreTest {
         int ids;
         boolean failNext;
         int writes;
+        AnswerStore.Record lastWrite;
         final AnswerStore store = new AnswerStore(record -> {
             if (failNext) {
                 failNext = false;
                 throw new IOException("simulated write failure");
             }
             writes++;
+            lastWrite = record;
         }, () -> 1_800_000_000_000L + step * 1250L, () -> String.format("%012x", ++ids));
     }
 
@@ -45,14 +47,19 @@ final class AnswerStoreTest {
             List<String> a = new ArrayList<>();
             for (int i = 2; i < arrow; i++) a.add(f[i]);
             harness.step = Long.parseLong(f[1]);
+            long revBefore = harness.store.rev();
+            int writesBefore = harness.writes;
             String actual = run(harness, f[0], a);
             if (!actual.equals(expected)) {
                 throw new AssertionError("line mismatch: " + line + "\n  got " + actual);
             }
+            checkWrites(harness, line, revBefore, writesBefore);
             ops++;
         }
         if (scenarios < 9 || ops < 180) throw new AssertionError("fixture too small: " + scenarios + "/" + ops);
         failedWriteLeavesMemoryUnchanged();
+        failedAppendAndNoteLeaveMemoryUnchanged();
+        mutableSpeedIsRefused();
         System.out.println("AnswerStoreTest OK (" + scenarios + " scenarios, " + ops + " operations)");
     }
 
@@ -72,6 +79,60 @@ final class AnswerStoreTest {
         }
         h.store.get(asked.id).text = "changed outside";
         if (!h.store.get(asked.id).text.isEmpty()) throw new AssertionError("returned answer is not a copy");
+    }
+
+    /** One Sink write per revision, none for reads or no-op changes, and the write is what memory now holds. */
+    private static void checkWrites(Harness h, String line, long revBefore, int writesBefore) {
+        long revs = h.store.rev() - revBefore;
+        int writes = h.writes - writesBefore;
+        if (writes != revs) {
+            throw new AssertionError("writes " + writes + " != revisions " + revs + ": " + line);
+        }
+        if (writes == 0) return;
+        AnswerStore.Answer written = h.lastWrite.answer;
+        if (written.rev != h.store.rev()) throw new AssertionError("last write is not the newest revision: " + line);
+        for (AnswerStore.Answer kept : h.store.snapshot().answers) {
+            if (kept.id.equals(written.id) && kept.rev == written.rev && kept.state.equals(written.state)) return;
+        }
+        throw new AssertionError("last write is not in memory: " + line);
+    }
+
+    private static void failedAppendAndNoteLeaveMemoryUnchanged() throws IOException {
+        Harness h = new Harness();
+        AnswerStore.Answer asked = h.store.ask("gpu", "Question", "Model", null);
+        h.store.begin(asked.id, null);
+        h.store.append(asked.id, 0, "Hello. ".getBytes(StandardCharsets.UTF_8), false, null);
+        AnswerStore.Snapshot before = h.store.snapshot();
+        int writes = h.writes;
+        h.failNext = true;
+        try {
+            h.store.append(asked.id, 7, "More.".getBytes(StandardCharsets.UTF_8), true, "stop");
+            throw new AssertionError("append write failure did not propagate");
+        } catch (IOException expected) {
+            // The store must not change.
+        }
+        h.failNext = true;
+        try {
+            h.store.note(asked.id, "Other", "here", 5L, 2.5);
+            throw new AssertionError("note write failure did not propagate");
+        } catch (IOException expected) {
+            // The store must not change.
+        }
+        AnswerStore.Snapshot after = h.store.snapshot();
+        if (after.rev != before.rev || !after.answers.equals(before.answers) || h.writes != writes) {
+            throw new AssertionError("failed append or note changed memory");
+        }
+    }
+
+    private static void mutableSpeedIsRefused() throws IOException {
+        Harness h = new Harness();
+        AnswerStore.Answer asked = h.store.ask("gpu", "Question", "Model", null);
+        try {
+            h.store.note(asked.id, null, null, null, new java.util.concurrent.atomic.AtomicLong(3));
+            throw new AssertionError("mutable tps was accepted");
+        } catch (AnswerStore.AnswerException expected) {
+            if (!expected.kind.equals("ValueError")) throw new AssertionError("wrong error " + expected.kind);
+        }
     }
 
     private static int indexOf(String[] f, String value) {

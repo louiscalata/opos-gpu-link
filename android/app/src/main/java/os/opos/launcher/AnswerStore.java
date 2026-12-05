@@ -430,12 +430,19 @@ final class AnswerStore {
         return save(record);
     }
 
-    /** Update supplied display metadata in any state; null leaves a field alone. */
+    /**
+     * Update supplied display metadata in any state; null leaves a field alone. {@code tps} must be a
+     * {@code Long} or a {@code Double}.
+     */
     synchronized Answer note(String answerId, String model, String where, Long tokens, Number tps)
             throws IOException {
         Record record = find(answerId);
         if ((model != null && !label(model)) || (where != null && !label(where))
                 || (tokens != null && tokens < 0) || (tps != null && !speed(tps))) {
+            throw error("ValueError", "metadata");
+        }
+        // Only immutable boxes are kept, so a caller cannot change stored metadata after the write.
+        if (tps != null && !(tps instanceof Long) && !(tps instanceof Double)) {
             throw error("ValueError", "metadata");
         }
         if (model != null) record.answer.model = model;
