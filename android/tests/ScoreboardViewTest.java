@@ -112,15 +112,37 @@ public final class ScoreboardViewTest {
                 || fastest.getHeight() <= 0 || longest.getHeight() <= 0) {
             throw new AssertionError("Missing comparison summary targets");
         }
-        int fullHeight = ledger.getMeasuredHeight();
         ledger.setCompact(true);
         ledger.onMeasure(width, height);
+        ledger.onLayout(true, 0, 0, 360, ledger.getMeasuredHeight());
+        List<String> summaryClicks = new ArrayList<>();
+        ledger.setRowClickListener(summaryClicks::add);
+        fastest.performClick();
+        longest.performClick();
         if (!"FASTEST · Quick · 1.0 s".contentEquals(fastest.getContentDescription())
                 || !"MOST WORDS · Verbose · 3 words".contentEquals(longest.getContentDescription())
-                || ledger.getMeasuredHeight() >= fullHeight
-                || ledger.getChildAt(1).getMeasuredHeight() < 48) {
-            throw new AssertionError("Compact scoreboard did not preserve row targets");
+                || ledger.getChildAt(1).getMeasuredHeight() < 48
+                || fastest.getHeight() < 48 || longest.getHeight() < 48
+                || !summaryClicks.equals(List.of("gpu", "phone"))) {
+            throw new AssertionError("Compact scoreboard did not preserve touch targets");
         }
+
+        DesignTokens.active = DesignTokens.OPTION_C;
+        ledger.setCompact(false);
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("Granite reasoning model", "Done", "gpu", 1000L, 4),
+                lane("Ace instruct model", "Done", "phone", 2000L, 8),
+                lane("Nemotron compact model", "Done", "m1", 3000L, 12),
+                lane("Qwen response model", "Done", "m2", 4000L, 16))), false));
+        ledger.onMeasure(width, height);
+        int fourRowFullHeight = ledger.getMeasuredHeight();
+        ledger.setCompact(true);
+        ledger.onMeasure(width, height);
+        if (ledger.getMeasuredHeight() >= fourRowFullHeight) {
+            throw new AssertionError("Compact four-row scoreboard was not shorter");
+        }
+
+        DesignTokens.active = null;
         show(ledger, gpu, phone);
         ledger.onMeasure(width, height);
         int touchingHeight = ledger.getMeasuredHeight();
@@ -146,5 +168,11 @@ public final class ScoreboardViewTest {
     private static NewspaperSummary.Lane lane(String name, String state, String pane) {
         return new NewspaperSummary.Lane(name, "answer", state, null, null,
                 true, 1, "Working".equals(state), null, false, pane);
+    }
+
+    private static NewspaperSummary.Lane lane(String name, String state, String pane,
+                                               Long elapsed, int words) {
+        return new NewspaperSummary.Lane(name, "answer", state, elapsed, elapsed,
+                true, words, false, null, false, pane);
     }
 }

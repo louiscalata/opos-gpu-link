@@ -108,7 +108,14 @@ public class View implements ViewParent {
     public void setBackground(android.graphics.drawable.Drawable drawable) {}
     public void setBackgroundColor(int color) {}
     public void setMinimumHeight(int height) {}
-    public void setElevation(float elevation) {}
+    private float elevation, translationZ;
+    private Object stateListAnimator = new Object();
+    public void setElevation(float elevation) { this.elevation = elevation; }
+    public float getElevation() { return elevation; }
+    public void setTranslationZ(float translationZ) { this.translationZ = translationZ; }
+    public float getTranslationZ() { return translationZ; }
+    public void setStateListAnimator(Object animator) { stateListAnimator = animator; }
+    public Object getStateListAnimator() { return stateListAnimator; }
     public void setSelected(boolean selected) { this.selected = selected; }
     public boolean isSelected() { return selected; }
     public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}

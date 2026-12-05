@@ -106,7 +106,7 @@ final class ScoreboardLedger {
             }
         }
         return new DisplayRows(rows, timed >= 2 ? fastest : null,
-                counted >= 2 && variedWordCounts ? longest : null);
+                counted >= 2 && (DesignTokens.active == null || variedWordCounts) ? longest : null);
     }
 
     static boolean phoneLaneQueued(List<Row> rows) {
@@ -160,6 +160,7 @@ final class ScoreboardLedger {
     }
 
     private static String computerWhere() {
+        if (DesignTokens.active == null) return UiStrings.whereComputer;
         String kind = ComputerWords.current();
         return ComputerWords.COMPUTER.equals(kind) ? UiStrings.whereComputer
                 : ComputerWords.title(kind);

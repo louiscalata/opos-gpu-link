@@ -24,6 +24,7 @@ public final class StaticLayout {
         private final CharSequence text;
         private final Paint paint;
         private float extra;
+        private int maxLines = Integer.MAX_VALUE;
         private Builder(int lines, CharSequence text, Paint paint) {
             this.lines = lines;
             this.text = text;
@@ -38,6 +39,11 @@ public final class StaticLayout {
         }
         public Builder setBreakStrategy(int strategy) { return this; }
         public Builder setHyphenationFrequency(int frequency) { return this; }
-        public StaticLayout build() { return new StaticLayout(lines, text, paint, extra); }
+        public Builder setMaxLines(int lines) { maxLines = lines; return this; }
+        public Builder setEllipsize(TextUtils.TruncateAt where) { return this; }
+        public Builder setEllipsizedWidth(int width) { return this; }
+        public StaticLayout build() {
+            return new StaticLayout(Math.min(lines, maxLines), text, paint, extra);
+        }
     }
 }

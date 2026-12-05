@@ -7,6 +7,8 @@ final class FlatButtonStyle {
     private FlatButtonStyle() {}
 
     static void apply(Button button) {
+        button.setStateListAnimator(null);
         button.setElevation(0);
+        button.setTranslationZ(0);
     }
 }
