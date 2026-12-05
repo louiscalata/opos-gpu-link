@@ -44,7 +44,8 @@ final class AnswerKeystore {
                     .setRandomizedEncryptionRequired(true)
                     .build());
             return generator.generateKey();
-        } catch (GeneralSecurityException e) {
+        } catch (GeneralSecurityException | java.security.ProviderException e) {
+            // ProviderException (unchecked) covers an unreachable keystore service.
             throw new IOException("answer key", e);
         }
     }

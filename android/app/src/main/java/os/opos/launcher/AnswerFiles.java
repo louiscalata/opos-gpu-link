@@ -108,7 +108,13 @@ final class AnswerFiles implements AnswerStore.Sink {
     public void write(AnswerStore.Record record) throws IOException {
         String name = fileName(record.answer.id);
         if (!NAME.matcher(name).matches()) throw new IOException("answer id");
-        byte[] sealed = aead.seal(aad(name), AnswerRecordCodec.encode(record));
+        byte[] sealed;
+        try {
+            sealed = aead.seal(aad(name), AnswerRecordCodec.encode(record));
+        } catch (RuntimeException keystore) {
+            // Keystore can fail unchecked (ProviderException); it is a write fault like any other.
+            throw new IOException("seal", keystore);
+        }
         byte[] body = Arrays.copyOf(MAGIC, MAGIC.length + sealed.length);
         System.arraycopy(sealed, 0, body, MAGIC.length, sealed.length);
         Files.createDirectories(dir);
@@ -214,7 +220,8 @@ final class AnswerFiles implements AnswerStore.Sink {
             plain = aead.open(aad(path.getFileName().toString()), Arrays.copyOfRange(body, MAGIC.length, body.length));
         } catch (AuthException forged) {
             return damaged(id, path);
-        } catch (IOException keyFault) {
+        } catch (IOException | RuntimeException keyFault) {
+            // A key fault (including an unchecked ProviderException) keeps the file in place.
             return AnswerStore.Saved.unreadable(id);
         }
         AnswerStore.Record record = AnswerRecordCodec.decode(plain);
@@ -250,13 +257,19 @@ final class AnswerFiles implements AnswerStore.Sink {
             }
             if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true;
             Files.move(path, aside, StandardCopyOption.ATOMIC_MOVE);
-            dirSync.sync(dir);
-            return true;
         } catch (NoSuchFileException gone) {
             return true;
         } catch (IOException fault) {
             return false;
         }
+        // The file is already aside, so it is reported as damaged; syncing the directory is best effort.
+        // If the rename is lost in a crash, the next scan finds the damaged file and moves it aside again.
+        try {
+            dirSync.sync(dir);
+        } catch (IOException ignored) {
+            // See above.
+        }
+        return true;
     }
 
     private static byte[] aad(String name) {

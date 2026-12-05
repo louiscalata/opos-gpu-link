@@ -29,10 +29,13 @@ final class AnswerFilesTest {
             failedWritesLeaveMemory(root.resolve("writes"), key);
             refusedRecordsAreMovedAside(root.resolve("refused"), key);
             removalsAreRetried(root.resolve("removals"), key);
+            failedWritesKeepThePreviousFile(root.resolve("previous"), key);
+            uncheckedKeystoreFaults(root.resolve("unchecked"), key);
+            movedAsideDespiteDirSyncFailure(root.resolve("asidesync"), key);
             if (posixDenies(root.resolve("probe"))) {
                 stuckQuarantineHoldsTheId(root.resolve("stuck"), key);
                 sweepIsRetriedAfterWrites(root.resolve("sweep"), key);
-                failedWritesKeepThePreviousFile(root.resolve("previous"), key);
+                temporaryFileFailureKeepsThePreviousFile(root.resolve("readonly"), key);
             } else {
                 System.out.println("AnswerFilesTest: permissions are not enforced here; directory fault checks skipped");
             }
@@ -355,12 +358,6 @@ final class AnswerFilesTest {
         failSeal[0] = true;
         expectUnchanged(store, id, file, before, dir, "seal failure");
         failSeal[0] = false;
-        readOnly(dir, true);
-        try {
-            expectUnchanged(store, id, file, before, dir, "temporary file failure");
-        } finally {
-            readOnly(dir, false);
-        }
         for (String step : new String[] {"write", "sync", "rename"}) {
             files.faults = at -> {
                 if (at.equals(step)) throw new IOException(step + " failed");
@@ -389,6 +386,61 @@ final class AnswerFilesTest {
         files.faults = at -> { };
         store.begin(id, null);
         for (String name : names(dir)) if (name.endsWith(".tmp")) throw new AssertionError("cleanup not retried: " + name);
+    }
+
+    private static void temporaryFileFailureKeepsThePreviousFile(Path dir, SecretKey key) throws IOException {
+        AnswerStore store = files(dir, key).load(() -> clock, AnswerFilesTest::nextId);
+        String id = store.ask("gpu", "One", "Model", null).id;
+        Path file = dir.resolve(AnswerFiles.fileName(id));
+        byte[] before = Files.readAllBytes(file);
+        readOnly(dir, true);
+        try {
+            expectUnchanged(store, id, file, before, dir, "temporary file failure");
+        } finally {
+            readOnly(dir, false);
+        }
+    }
+
+    /** Keystore can fail with an unchecked ProviderException; it must act like any other key fault. */
+    private static void uncheckedKeystoreFaults(Path dir, SecretKey key) throws IOException {
+        boolean[] fail = {false};
+        GcmAead real = new GcmAead(key);
+        AnswerFiles.Aead provider = new AnswerFiles.Aead() {
+            public byte[] seal(byte[] aad, byte[] plaintext) throws IOException {
+                if (fail[0]) throw new java.security.ProviderException("keystore service unreachable");
+                return real.seal(aad, plaintext);
+            }
+
+            public byte[] open(byte[] aad, byte[] sealed) throws IOException {
+                if (fail[0]) throw new java.security.ProviderException("keystore service unreachable");
+                return real.open(aad, sealed);
+            }
+        };
+        AnswerStore store = new AnswerFiles(dir, provider, () -> clock, AnswerFiles.CHANNEL_SYNC)
+                .load(() -> clock, AnswerFilesTest::nextId);
+        String id = store.ask("gpu", "One", "Model", null).id;
+        Path file = dir.resolve(AnswerFiles.fileName(id));
+        byte[] before = Files.readAllBytes(file);
+        fail[0] = true;
+        expectUnchanged(store, id, file, before, dir, "unchecked seal failure");
+        AnswerStore blocked = new AnswerFiles(dir, provider, () -> clock, AnswerFiles.CHANNEL_SYNC)
+                .load(() -> clock, AnswerFilesTest::nextId);
+        if (blocked.startupNotice() != AnswerStore.Notice.UNREADABLE || !Files.exists(file)) {
+            throw new AssertionError("an unchecked key fault did not keep the file as unreadable");
+        }
+    }
+
+    /** A damaged file that was moved aside is damaged, even if the directory sync then fails. */
+    private static void movedAsideDespiteDirSyncFailure(Path dir, SecretKey key) throws IOException {
+        Files.createDirectories(dir);
+        String name = AnswerFiles.fileName("0000000000d1");
+        Files.write(dir.resolve(name), new byte[] {'X'});
+        AnswerStore store = new AnswerFiles(dir, new GcmAead(key), () -> clock, d -> {
+            throw new IOException("directory sync failed");
+        }).load(() -> clock, AnswerFilesTest::nextId);
+        if (store.startupNotice() != AnswerStore.Notice.DAMAGED || Files.exists(dir.resolve(name))) {
+            throw new AssertionError("a moved-aside file was not reported as damaged: " + store.startupNotice());
+        }
     }
 
     private static void expectUnchanged(AnswerStore store, String id, Path file, byte[] before, Path dir, String what)
