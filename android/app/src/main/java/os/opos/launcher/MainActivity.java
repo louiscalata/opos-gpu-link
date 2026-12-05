@@ -1986,6 +1986,8 @@ public final class MainActivity extends Activity {
         flipCoverPanel = FlipLedgerPageBuilder.buildCoverPage(this, resultsContent, question,
                 flipCoverLabel, flipCoverBody, flipCoverRetry, frontScoreboard,
                 panelDrawable(palette.stroke()), getResources().getDisplayMetrics().density);
+        resultsContent.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> hideFlipCoverOverflow());
         flipCoverBody.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right - left != oldRight - oldLeft && !flipCoverFullBody.isEmpty()) {
@@ -2033,11 +2035,21 @@ public final class MainActivity extends Activity {
                 composerView(), frontThumbBar, askLabel, resultsContent, flipCoverPanel,
                 flipCoverBody, frontScoreboard, showBus ? busSpine : frontScoreboard,
                 candidate, body, outerWidth, width,
-                dp(formFactor.availableHeightDp), density);
+                dp(formFactor.availableHeightDp),
+                resultsScroll == null ? 0 : resultsScroll.getHeight(), collapsedDockReserve(),
+                density);
         boolean canOpen = !offline && row != null && displayableFoldAnswer(row.pane);
         flipCoverPanel.setEnabled(canOpen);
         flipCoverPanel.setContentDescription(flipCoverLabel.getText() + ". " + flipCoverFullBody
                 + (canOpen ? ". " + getString(R.string.ledger_cover_open_answer) : ""));
+    }
+
+    private void hideFlipCoverOverflow() {
+        if (DesignTokens.active == null || flipCoverPanel == null || resultsScroll == null) return;
+        View surface = displayLayoutSlot != null && displayLayoutSlot.showsBus()
+                ? busSpine : frontScoreboard;
+        FlipLedgerPageBuilder.hideOverflowingSurface(resultsContent, surface,
+                resultsScroll.getHeight());
     }
 
     private Button busInspectorRetry;

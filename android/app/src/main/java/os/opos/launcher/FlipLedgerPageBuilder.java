@@ -65,7 +65,8 @@ final class FlipLedgerPageBuilder {
             View thumbBar, TextView askLabel, LinearLayout content, LinearLayout panel,
             TextView body, ScoreboardView scoreboard, View surface,
             List<ScoreboardLedger.Row> candidateRows,
-            String fullBody, int outerWidthPx, int contentWidthPx, int heightPx, float density) {
+            String fullBody, int outerWidthPx, int contentWidthPx, int heightPx,
+            int resultsViewportPx, int dockReservePx, float density) {
         int outerWidth = Math.max(1, outerWidthPx);
         int width = Math.max(1, contentWidthPx);
         int height = Math.max(1, heightPx);
@@ -87,7 +88,9 @@ final class FlipLedgerPageBuilder {
                     surface.setVisibility(rows > 0 ? View.VISIBLE : View.GONE);
                     int stack = measuredStack(masthead, composer, thumbBar, content, outerWidth,
                             density);
-                    if (stack <= height) {
+                    if (stack <= height && fitsAboveDock(masthead, composer, thumbBar,
+                            content, outerWidth, height, resultsViewportPx, dockReservePx,
+                            density)) {
                         return new FlipLedgerPolicy.CoverBudget(showAsk, lines, rows,
                                 Math.round(stack / density));
                     }
@@ -107,7 +110,8 @@ final class FlipLedgerPageBuilder {
             body.setVisibility(View.GONE);
             stack = measuredStack(masthead, composer, thumbBar, content, outerWidth, density);
         }
-        if (stack <= height) {
+        if (stack <= height && fitsAboveDock(masthead, composer, thumbBar, content,
+                outerWidth, height, resultsViewportPx, dockReservePx, density)) {
             return new FlipLedgerPolicy.CoverBudget(false, body.getVisibility() == View.GONE
                     ? 0 : 1, 0, Math.round(stack / density));
         }
@@ -123,6 +127,28 @@ final class FlipLedgerPageBuilder {
                 + measuredHeight(composer, width) + verticalMargins(composer)
                 + measuredHeight(thumbBar, width) + verticalMargins(thumbBar)
                 + measuredHeight(content, width) + verticalMargins(content);
+    }
+
+    private static boolean fitsAboveDock(View masthead, View composer, View thumbBar,
+            LinearLayout content, int width, int height, int resultsViewportPx,
+            int dockReservePx, float density) {
+        int dockHeight = measuredHeight(composer, width) + verticalMargins(composer)
+                + measuredHeight(thumbBar, width) + verticalMargins(thumbBar);
+        int available = height - Math.max(dockHeight, dockReservePx)
+                - measuredHeight(masthead, width) - verticalMargins(masthead)
+                - Math.round(Space.S * density);
+        if (resultsViewportPx > 0) available = Math.min(available, resultsViewportPx);
+        return measuredHeight(content, width) + verticalMargins(content) <= available;
+    }
+
+    static boolean hideOverflowingSurface(LinearLayout content, View surface,
+            int resultsViewportPx) {
+        if (DesignTokens.active == null || resultsViewportPx <= 0
+                || surface.getVisibility() != View.VISIBLE
+                || content.getHeight() <= resultsViewportPx) return false;
+        if (surface instanceof BusSpineLayout bus) bus.limitCoverRows(0);
+        surface.setVisibility(View.GONE);
+        return true;
     }
 
     static int contentWidth(LinearLayout content, int fallbackWidth) {
