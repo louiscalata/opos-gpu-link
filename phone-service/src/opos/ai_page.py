@@ -25,14 +25,11 @@ except ImportError:
     gpu_link_server = None
 
 try:
-    from opos.gpu_link import answer_noun, computer_noun, computer_title
+    from opos.gpu_link import answer_noun, computer_title
     from opos.gpu_link import display_label as _pc_display
 except ImportError:
     def _pc_display(label: Any) -> Any:
         return label
-
-    def computer_noun(pc_label: Any) -> str:
-        return "computer"
 
     def computer_title(noun: str) -> str:
         return noun[:1].upper() + noun[1:] if noun else "Computer"
@@ -464,7 +461,6 @@ class PageState:
             # Reuse the app's model-details text. Never relabel a finished answer
             # or one belonging to an earlier PC with this PC's active model.
             lead_label = (pc or {}).get("lead_label")
-            noun = computer_noun((pc or {}).get("label"))
             same_pc = bool(pc and (not gpu or
                            gpu["state"] not in ai_answers.FINAL and
                            (not gpu["where"] or _pc_display(gpu["where"]) == pc["label"])))
