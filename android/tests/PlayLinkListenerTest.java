@@ -29,9 +29,8 @@ public final class PlayLinkListenerTest {
         List<String> received = new ArrayList<>();
         PlayLinkListener.PendingEnrolment pending = new PlayLinkListener.PendingEnrolment() {
             PlayLinkListener.SocketPort holder;
-            public boolean claim(PlayLinkListener.SocketPort socket, long deadline) {
+            public boolean claim(PlayLinkListener.SocketPort socket) {
                 if (holder != null) return false;
-                check(deadline == now[0] + PlayLinkListener.REVEAL_MS);
                 holder = socket;
                 return true;
             }
@@ -46,7 +45,7 @@ public final class PlayLinkListenerTest {
                 (socket, protocols, callback) -> {
                     check(protocols.length == 1 && protocols[0].equals("TLSv1.3"));
                     handshakes.add(callback);
-                }, (socket, method, target, headers, body) -> received.add(method + " " + target), owner, prefix, pending);
+                }, (socket, method, target, headers, body) -> { received.add(method + " " + target); return target.equals("/v1/enrol"); }, owner, prefix, pending);
 
         Socket outside = new Socket("192.168.2.4");
         listener.accepted(outside, interfaces);
@@ -62,7 +61,7 @@ public final class PlayLinkListenerTest {
 
         List<Socket> flood = new ArrayList<>();
         for (int i = 0; i < PlayLinkListener.MAX_HANDSHAKES; i++) {
-            Socket socket = new Socket("192.168.1.4");
+            Socket socket = new Socket("192.168.1." + (4 + i));
             flood.add(socket);
             listener.accepted(socket, interfaces);
         }
@@ -73,7 +72,7 @@ public final class PlayLinkListenerTest {
         for (int i = 0; i < flood.size(); i++) handshakes.get(i + 1).complete(true);
         Socket samePeer = new Socket("192.168.1.4");
         listener.accepted(samePeer, interfaces);
-        check(samePeer.closed && listener.activeCount() == PlayLinkListener.MAX_PER_PEER);
+        check(!samePeer.closed && listener.activeCount() == PlayLinkListener.MAX_HANDSHAKES + 1);
 
         var overlap = new PeerAdmission.Interface("bt0", PeerAdmission.Kind.OTHER, true,
                 List.of(new PeerAdmission.Prefix(InetAddress.getByName("192.168.1.9"), 24, 0)));
@@ -103,12 +102,50 @@ public final class PlayLinkListenerTest {
         handshakes.get(handshakes.size() - 1).complete(true);
         listener.read(enrol, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
                 + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
-        check(enrol.closed && received.size() == 2);
+        check(!enrol.closed && received.size() == 2);
+        Socket contender = new Socket("192.168.1.8");
+        listener.accepted(contender, interfaces);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        listener.read(contender, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        check(contender.closed && !enrol.closed);
+        listener.npIssued(enrol);
+        now[0] += PlayLinkListener.REVEAL_MS;
+        listener.poll(interfaces);
+        check(enrol.closed);
+
+        Socket evicted = new Socket("192.168.1.4");
+        listener.accepted(evicted, interfaces);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        listener.read(evicted, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        listener.ownerEvict();
+        check(evicted.closed);
 
         Socket open = new Socket("192.168.1.4");
         listener.accepted(open, interfaces);
         listener.stop();
         check(open.closed && acceptClosed[0] && listener.activeCount() == 0);
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch resume = new java.util.concurrent.CountDownLatch(1);
+        PlayLinkListener blocking = new PlayLinkListener(() -> now[0], () -> { },
+                (socket, protocols, callback) -> callback.complete(true),
+                (socket, method, target, headers, body) -> {
+                    entered.countDown();
+                    try { resume.await(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                    return false;
+                }, owner, prefix, pending);
+        Socket blocked = new Socket("192.168.1.4");
+        blocking.accepted(blocked, interfaces);
+        Thread reader = new Thread(() -> blocking.read(blocked,
+                "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n".getBytes()));
+        reader.start();
+        check(entered.await(2, java.util.concurrent.TimeUnit.SECONDS));
+        blocking.stop();
+        check(blocked.closed && blocking.activeCount() == 0);
+        resume.countDown();
+        reader.join(2_000);
+        check(!reader.isAlive());
         System.out.println("PlayLinkListenerTest: OK");
     }
 }

@@ -22,6 +22,19 @@ public final class NsdRegistrationStateTest {
         now[0] = NsdRegistrationState.RETRY_BACKOFF_MS[0];
         timedState.retryDue();
         check(timed.registrations.size() == 2);
+        for (int i = 1; i < 6; i++) {
+            timed.registrations.get(i).failure();
+            long delay = NsdRegistrationState.RETRY_BACKOFF_MS[
+                    Math.min(i, NsdRegistrationState.RETRY_BACKOFF_MS.length - 1)];
+            now[0] += delay - 1;
+            timedState.retryDue();
+            check(timed.registrations.size() == i + 1);
+            now[0]++;
+            timedState.retryDue();
+            check(timed.registrations.size() == i + 2);
+        }
+        timed.registrations.get(6).success();
+        check(timedState.retryDelayMs() == NsdRegistrationState.RETRY_BACKOFF_MS[0]);
         Fake fake = new Fake();
         NsdRegistrationState state = new NsdRegistrationState(fake);
         var start = new InterfacePollState.Decision(List.of(), false, true, false);

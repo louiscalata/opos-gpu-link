@@ -24,7 +24,8 @@ final class PlayLinkListener {
     static final int MAX_BODY = 8_192;
     // Chosen defaults where the design gives no numeric cap; bounded by the reference's 12 connections.
     static final int MAX_HANDSHAKES = 3;
-    static final int MAX_PER_PEER = 3;
+    // gpu_link_server.py:37 reserves four lane polls plus concurrent status/text requests.
+    static final int MAX_PER_PEER = 5;
     // .design.md, Owner-opened pairing: five seconds from Np issuance.
     static final long REVEAL_MS = 5_000;
 
@@ -40,10 +41,10 @@ final class PlayLinkListener {
         void begin(SocketPort socket, String[] protocols, Callback callback);
         interface Callback { void complete(boolean success); }
     }
-    interface Requests { void received(SocketPort socket, String method, String target,
-                                       Map<String, String> headers, byte[] body); }
+    interface Requests { boolean received(SocketPort socket, String method, String target,
+                                          Map<String, String> headers, byte[] body); }
     interface PendingEnrolment {
-        boolean claim(SocketPort socket, long revealDeadline);
+        boolean claim(SocketPort socket);
         void release(SocketPort socket);
         void evict();
         void stop();
@@ -58,6 +59,8 @@ final class PlayLinkListener {
     private final PendingEnrolment pending;
     private final Map<SocketPort, Connection> active = new HashMap<>();
     private boolean stopped;
+    private SocketPort pendingSocket;
+    private long revealDeadline = Long.MAX_VALUE;
 
     PlayLinkListener(Clock clock, AcceptPort acceptPort, TlsPort tls, Requests requests,
                      PeerAdmission.Interface owner, PeerAdmission.Prefix local,
@@ -98,25 +101,40 @@ final class PlayLinkListener {
         }
     }
 
-    synchronized void read(SocketPort socket, byte[] bytes) {
+    void read(SocketPort socket, byte[] bytes) {
+        Request request;
+        synchronized (this) { request = readLocked(socket, bytes); }
+        if (request == null) return;
+        boolean retained = false;
+        try { retained = requests.received(socket, request.method, request.target, request.headers, request.body); }
+        finally {
+            synchronized (this) {
+                if (!retained || !request.enrol) close(socket);
+            }
+        }
+    }
+
+    private Request readLocked(SocketPort socket, byte[] bytes) {
         Connection connection = active.get(socket);
         if (connection == null || !connection.ready || bytes == null || expired(connection)) {
             close(socket);
-            return;
+            return null;
         }
+        if (connection.handedOff) { close(socket); return null; }
         if (bytes.length > MAX_LINE + MAX_HEADERS + MAX_BODY - connection.buffer.length) {
             close(socket);
-            return;
+            return null;
         }
         byte[] joined = Arrays.copyOf(connection.buffer, connection.buffer.length + bytes.length);
         System.arraycopy(bytes, 0, joined, connection.buffer.length, bytes.length);
         connection.buffer = joined;
-        parse(connection);
+        return parse(connection);
     }
 
     synchronized void poll(List<PeerAdmission.Interface> interfaces) {
         for (Connection connection : new ArrayList<>(active.values())) {
-            if (PeerAdmission.closeOnPoll(owner, local, interfaces) || expired(connection))
+            if (PeerAdmission.closeOnPoll(owner, local, interfaces) || expired(connection)
+                    || connection.socket == pendingSocket && clock.now() >= revealDeadline)
                 close(connection.socket);
         }
     }
@@ -129,7 +147,23 @@ final class PlayLinkListener {
         pending.stop();
     }
 
-    synchronized void ownerEvict() { pending.evict(); }
+    synchronized void ownerEvict() {
+        pending.evict();
+        if (pendingSocket != null) close(pendingSocket);
+    }
+
+    synchronized void npIssued(SocketPort socket) {
+        if (socket == pendingSocket) revealDeadline = clock.now() + REVEAL_MS;
+    }
+
+    synchronized void revealReceived(SocketPort socket) {
+        if (socket == pendingSocket) revealDeadline = Long.MAX_VALUE;
+    }
+
+    synchronized boolean handedOff(SocketPort socket) {
+        Connection connection = active.get(socket);
+        return connection != null && connection.handedOff;
+    }
 
     private int handshakes() {
         int count = 0;
@@ -153,72 +187,72 @@ final class PlayLinkListener {
                 : now >= connection.requestDeadline || !connection.headersDone && now >= connection.headerDeadline;
     }
 
-    private void parse(Connection connection) {
+    private Request parse(Connection connection) {
         byte[] buffer = connection.buffer;
         int lineEnd = findCrlf(buffer, 0);
         if (lineEnd < 0) {
             if (buffer.length >= MAX_LINE || hasBareLf(buffer, 0)) close(connection.socket);
-            return;
+            return null;
         }
-        if (lineEnd + 2 > MAX_LINE) { close(connection.socket); return; }
+        if (lineEnd + 2 > MAX_LINE) { close(connection.socket); return null; }
         String line = ascii(buffer, 0, lineEnd);
-        if (line == null) { close(connection.socket); return; }
+        if (line == null) { close(connection.socket); return null; }
         String[] parts = line.split(" ", -1);
         if (parts.length != 3 || !(parts[0].equals("GET") || parts[0].equals("POST"))
                 || !parts[1].startsWith("/") || !parts[2].equals("HTTP/1.1")) {
-            close(connection.socket); return;
+            close(connection.socket); return null;
         }
         int pos = lineEnd + 2;
         Map<String, String> headers = new HashMap<>();
         List<String> hosts = new ArrayList<>();
         while (true) {
-            if (pos - lineEnd - 2 > MAX_HEADERS) { close(connection.socket); return; }
+            if (pos - lineEnd - 2 > MAX_HEADERS) { close(connection.socket); return null; }
             int end = findCrlf(buffer, pos);
             if (end < 0) {
                 if (buffer.length - lineEnd - 2 >= MAX_HEADERS || hasBareLf(buffer, pos)) close(connection.socket);
-                return;
+                return null;
             }
-            if (end + 2 - lineEnd - 2 > MAX_HEADERS) { close(connection.socket); return; }
+            if (end + 2 - lineEnd - 2 > MAX_HEADERS) { close(connection.socket); return null; }
             if (end == pos) { pos += 2; break; }
-            if (headers.size() >= MAX_FIELDS) { close(connection.socket); return; }
+            if (headers.size() >= MAX_FIELDS) { close(connection.socket); return null; }
             String field = ascii(buffer, pos, end);
-            if (field == null) { close(connection.socket); return; }
+            if (field == null) { close(connection.socket); return null; }
             int colon = field.indexOf(':');
             if (colon <= 0 || !field.substring(0, colon).matches("[!#$%&'*+.^_`|~0-9A-Za-z-]+")) {
-                close(connection.socket); return;
+                close(connection.socket); return null;
             }
             String name = field.substring(0, colon).toLowerCase(java.util.Locale.ROOT);
-            String value = field.substring(colon + 1).replaceFirst("^ +", "");
-            if (headers.putIfAbsent(name, value) != null) { close(connection.socket); return; }
+            String value = field.substring(colon + 1).trim();
+            if (headers.putIfAbsent(name, value) != null) { close(connection.socket); return null; }
             if (name.equals("host")) hosts.add(value);
             pos = end + 2;
         }
         connection.headersDone = true;
         if (HostHeaderValidator.validate(hosts, connection.socket.local()) != HostHeaderValidator.Reason.ACCEPTED
-                || headers.containsKey("transfer-encoding")) { close(connection.socket); return; }
+                || headers.containsKey("transfer-encoding") || headers.containsKey("range")) { close(connection.socket); return null; }
         String length = headers.get("content-length");
         if (parts[0].equals("POST") && length == null || length != null && !length.matches("0|[1-9][0-9]{0,8}")) {
-            close(connection.socket); return;
+            close(connection.socket); return null;
         }
         int size = length == null ? 0 : Integer.parseInt(length);
         // phone-service/src/opos/gpu_link.py body_limit(): enrol 1024,
         // status/advertise/lane status 2048, text 8192, GET and unknown zero.
         int routeLimit = bodyLimit(parts[0], parts[1]);
         if (size > routeLimit || parts[0].equals("GET") && size != 0
-                || buffer.length - pos > size) { close(connection.socket); return; }
-        if (buffer.length - pos < size) return;
+                || buffer.length - pos > size) { close(connection.socket); return null; }
+        if (buffer.length - pos < size) return null;
         if (parts[0].equals("POST") && parts[1].equals("/v1/enrol")) {
             if (!"application/json".equals(headers.get("content-type"))
-                    || !pending.claim(connection.socket, clock.now() + REVEAL_MS)) {
-                close(connection.socket); return;
+                    || !pending.claim(connection.socket)) {
+                close(connection.socket); return null;
             }
         }
+        boolean enrol = parts[0].equals("POST") && parts[1].equals("/v1/enrol");
+        if (enrol) pendingSocket = connection.socket;
+        connection.handedOff = true;
+        if (enrol) connection.requestDeadline = Long.MAX_VALUE;
         byte[] body = Arrays.copyOfRange(buffer, pos, pos + size);
-        try {
-            requests.received(connection.socket, parts[0], parts[1], headers, body);
-        } finally {
-            close(connection.socket);
-        }
+        return new Request(parts[0], parts[1], headers, body, enrol);
     }
 
     private static int findCrlf(byte[] data, int from) {
@@ -249,8 +283,22 @@ final class PlayLinkListener {
 
     private void close(SocketPort socket) {
         if (active.remove(socket) != null) {
+            if (socket == pendingSocket) {
+                pendingSocket = null;
+                revealDeadline = Long.MAX_VALUE;
+            }
             pending.release(socket);
             socket.close();
+        }
+    }
+
+    private static final class Request {
+        final String method, target;
+        final Map<String, String> headers;
+        final byte[] body;
+        final boolean enrol;
+        Request(String method, String target, Map<String, String> headers, byte[] body, boolean enrol) {
+            this.method = method; this.target = target; this.headers = headers; this.body = body; this.enrol = enrol;
         }
     }
 
@@ -260,6 +308,7 @@ final class PlayLinkListener {
         long headerDeadline;
         long requestDeadline;
         boolean ready;
+        boolean handedOff;
         boolean headersDone;
         byte[] buffer = new byte[0];
         Connection(SocketPort socket, long now) {

@@ -25,7 +25,7 @@ final class NsdRegistrationState {
     private int retryFailures;
     private long retryAfter;
 
-    NsdRegistrationState(Port port) { this(port, System::currentTimeMillis); }
+    NsdRegistrationState(Port port) { this(port, () -> System.nanoTime() / 1_000_000); }
     NsdRegistrationState(Port port, java.util.function.LongSupplier clock) {
         this.port = port;
         this.clock = clock;

@@ -83,7 +83,7 @@ final class PlayTlsIdentity {
                 .createServerSocket();
         server.setEnabledProtocols(PlayTlsPolicy.PROTOCOLS.clone());
         // gpu_link_server.py MAX_CONNECTIONS bounds the kernel accept backlog.
-        server.bind(new InetSocketAddress(address, port), 12);
+        server.bind(new InetSocketAddress(address, port), PlayLinkListener.MAX_CONNECTIONS);
         return server;
     }
 
