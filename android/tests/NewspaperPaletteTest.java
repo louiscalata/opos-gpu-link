@@ -16,7 +16,7 @@ public final class NewspaperPaletteTest {
     public static void main(String[] args) throws Exception {
         Document colors = xml("values/colors.xml");
         NodeList definitions = colors.getElementsByTagName("color");
-        equal(12, definitions.getLength(), "black, white, grays, and red/green for both themes");
+        equal(15, definitions.getLength(), "black, white, grays, red/green for both themes, and the icon");
         equal("#000000", named(definitions, "newspaper_paper").getTextContent().trim(),
                 "black page");
         equal("#FFFFFF", named(definitions, "newspaper_ink").getTextContent().trim(),
