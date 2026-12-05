@@ -42,6 +42,7 @@ final class PairingStateTest {
         windowsDoNotReset();
         forgetChecksTheComputer();
         severalComputersAndCollision();
+        fullStoreRefusesCommit();
         computerIdMatchesThePhoneService();
         restartStartsClosed();
         savedComputerContract();
@@ -644,6 +645,21 @@ final class PairingStateTest {
 
     private static String id(PairingState.View view) {
         return view.computers.isEmpty() ? null : view.computers.get(0).id;
+    }
+
+    private static void fullStoreRefusesCommit() throws IOException {
+        List<PairingState.Computer> saved = new ArrayList<>();
+        for (int i = 0; i < PairingFiles.FORMAT_LIMIT; i++) {
+            byte[] key = new byte[32];
+            key[0] = (byte) i;
+            saved.add(new PairingState.Computer("Computer " + i, key));
+        }
+        Fixture full = new Fixture(saved).opened();
+        expect(full.state.commit("new", LABEL, C), PairingState.Commit.UNAVAILABLE);
+        check(full.view().unitsCharged == 0 && full.saves.isEmpty(), "full store refuses before exchange");
+        check(full.state.forget(saved.get(0).id()), "forget frees capacity");
+        check(full.state.commit("new", LABEL, C).outcome == PairingState.Commit.ACCEPTED,
+                "commit accepted after forget");
     }
 
     private static void severalComputersAndCollision() throws Exception {

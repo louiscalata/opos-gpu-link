@@ -26,31 +26,46 @@ final class AnswerKeystore {
 
     static AnswerFiles files(Context context) throws IOException {
         return new AnswerFiles(new java.io.File(context.getNoBackupFilesDir(), "answers").toPath(),
-                new GcmAead(key()), System::currentTimeMillis, AnswerKeystore::fsyncDir);
+                new GcmAead(key(ALIAS)), System::currentTimeMillis, AnswerKeystore::fsyncDir);
     }
 
-    private static Key key() throws IOException {
+    static final class KeyResult {
+        final Key key;
+        final boolean created;
+        KeyResult(Key key, boolean created) { this.key = key; this.created = created; }
+    }
+
+    static KeyResult keyResult(String alias) throws IOException {
+        return keyResult(alias, () -> { });
+    }
+
+    interface BeforeCreate { void run() throws IOException; }
+
+    static KeyResult keyResult(String alias, BeforeCreate beforeCreate) throws IOException {
         try {
             KeyStore store = KeyStore.getInstance("AndroidKeyStore");
             store.load(null);
-            Key existing = store.getKey(ALIAS, null);
-            if (existing != null) return existing;
+            Key existing = store.getKey(alias, null);
+            if (existing != null) return new KeyResult(existing, false);
+            beforeCreate.run();
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder(ALIAS,
+            generator.init(new KeyGenParameterSpec.Builder(alias,
                     KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                     .setKeySize(256)
                     .setRandomizedEncryptionRequired(true)
                     .build());
-            return generator.generateKey();
+            return new KeyResult(generator.generateKey(), true);
         } catch (GeneralSecurityException | java.security.ProviderException e) {
             // ProviderException (unchecked) covers an unreachable keystore service.
-            throw new IOException("answer key", e);
+            throw new IOException("key " + alias, e);
         }
     }
 
-    private static void fsyncDir(java.nio.file.Path dir) throws IOException {
+    static Key key(String alias) throws IOException { return keyResult(alias).key; }
+
+    static void fsyncDir(java.nio.file.Path dir) throws IOException {
         try {
             FileDescriptor fd = Os.open(dir.toString(), OsConstants.O_RDONLY, 0);
             try {
