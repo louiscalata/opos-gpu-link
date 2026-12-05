@@ -189,7 +189,7 @@ class ModelCopyTests(unittest.TestCase):
                                always_allow=False, data_dir=self.data, models_dir=self.models)
         with patch.object(link, "_dialog_fonts", return_value={
             "title": "H5", "small": "S5", "body": "B5"}):
-            app = link.Companion(args, root, tk)
+            link.Companion(args, root, tk)
         self.assertIn("Remove model copies", tk.buttons)
         with patch.object(link, "_confirm_remove_model_copies", return_value=False):
             tk.buttons["Remove model copies"]()
@@ -268,7 +268,7 @@ class ModelCopyTests(unittest.TestCase):
                                always_allow=False, data_dir=self.data, models_dir=outside)
         with patch.object(link, "_dialog_fonts", return_value={
             "title": "H5", "small": "S5", "body": "B5"}):
-            app = link.Companion(args, root, tk)
+            link.Companion(args, root, tk)
         with patch.object(link, "_confirm_remove_model_copies") as confirm,                 patch("builtins.print") as printed:
             tk.buttons["Remove model copies"]()
         confirm.assert_not_called()
@@ -284,7 +284,7 @@ class ModelCopyTests(unittest.TestCase):
                                always_allow=False, data_dir=self.data, models_dir=self.models)
         with patch.object(link, "_dialog_fonts", return_value={
             "title": "H5", "small": "S5", "body": "B5"}):
-            app = link.Companion(args, root, tk)
+            link.Companion(args, root, tk)
         failure = RuntimeError(f"Removed 1 model copy from {self.models}; cleanup could not be completed")
         with patch.object(link, "_confirm_remove_model_copies", return_value=True),                 patch.object(setup, "remove_model_copies", side_effect=failure),                 patch("builtins.print") as printed:
             tk.buttons["Remove model copies"]()
