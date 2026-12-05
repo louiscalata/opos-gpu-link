@@ -25,13 +25,13 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import run_link  # noqa: E402
-import opos  # noqa: E402
-from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, link_api  # noqa: E402
-from opos.ai_answers import AnswerStore  # noqa: E402
-from opos.gpu_link import LinkService  # noqa: E402
-from opos.store import Store  # noqa: E402
-from tests.gpu_link_fake_pc import REOPEN_NO_CHANGE, Clock, FakePC, RandomBytes  # noqa: E402
+import run_link
+import opos
+from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, link_api
+from opos.ai_answers import AnswerStore
+from opos.gpu_link import LinkService
+from opos.store import Store
+from tests.gpu_link_fake_pc import REOPEN_NO_CHANGE, Clock, FakePC, RandomBytes
 
 TOKEN_RE = re.compile(r'<meta\s+name="opos-token"\s+content="([A-Za-z0-9_-]+)"')  # as AiClient.java
 
