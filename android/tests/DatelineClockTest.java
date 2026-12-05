@@ -30,6 +30,14 @@ public final class DatelineClockTest {
         straddle.redrawn(saturday);
         check(!straddle.stale(saturday), "one redraw settles both lines");
 
+        // The clock set back between two lines leaves them disagreeing, even on the older day.
+        DatelineClock backward = new DatelineClock();
+        backward.drawn(saturday);
+        backward.drawn(friday);
+        check(backward.stale(friday), "lines drawn on different days stay stale");
+        backward.redrawn(friday);
+        check(!backward.stale(friday), "a redraw settles lines that disagreed");
+
         equal("android.intent.action.DATE_CHANGED,android.intent.action.TIME_SET,"
                 + "android.intent.action.TIMEZONE_CHANGED", String.join(",", DatelineClock.CHANGE_ACTIONS));
         System.out.println("DatelineClockTest: OK");

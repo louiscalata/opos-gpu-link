@@ -12,19 +12,22 @@ final class DatelineClock {
     };
 
     private LocalDate shown;
+    private boolean mixed;
 
-    /** Records a drawn edition line. With several lines drawn separately the oldest day is kept. */
+    /** Records a drawn edition line. Lines drawn separately that disagree stay stale until redrawn. */
     void drawn(LocalDate day) {
+        if (shown != null && !shown.equals(day)) mixed = true;
         if (shown == null || day.isBefore(shown)) shown = day;
     }
 
     /** Records that every edition line was redrawn for this day. */
     void redrawn(LocalDate day) {
         shown = day;
+        mixed = false;
     }
 
-    /** True when the device day differs from the day drawn, in either direction. */
+    /** True when the device day differs from the day drawn, in either direction, or lines disagree. */
     boolean stale(LocalDate day) {
-        return shown != null && !shown.equals(day);
+        return mixed || (shown != null && !shown.equals(day));
     }
 }
