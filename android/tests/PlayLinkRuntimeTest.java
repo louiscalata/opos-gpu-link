@@ -182,9 +182,25 @@ final class PlayLinkRuntimeTest {
         check(a.id.equals(phone.store.get(waiting.id).computerId), "failed release stays unavailable");
         phone.failRelease = false;
         phone.runtime.core.tick();
-        check("paused".equals(phone.store.get(waiting.id).state)
-                && "partial".equals(phone.store.get(waiting.id).text)
-                && a.id.equals(phone.store.get(waiting.id).computerId), "Forget retains interrupted answer");
+        AnswerStore.Answer forgotten = phone.store.get(waiting.id);
+        check("paused".equals(forgotten.state) && "interrupted".equals(forgotten.error)
+                && "partial".equals(forgotten.text) && a.id.equals(forgotten.computerId),
+                "Forget retains interrupted answer");
+        check(PcPausePolicy.dateline(forgotten.pane, forgotten.state, forgotten.error)
+                == R.string.gpu_interrupted, "forgotten answer displays interruption");
+        check(PcPausePolicy.recoveryPrompt(forgotten.pane, forgotten.state, forgotten.error, false)
+                == R.string.lane_resume_prompt, "forgotten answer points to Retry with the cable out");
+        check(PcPausePolicy.recoveryPrompt(forgotten.pane, forgotten.state, null, false)
+                == R.string.lane_reconnect_prompt, "ordinary cable pause still asks to reconnect");
+        LaneHealth health = new LaneHealth();
+        health.observeCable(true, 0);
+        long pastRetryDelay = LaneHealth.PAUSED_WITH_CABLE_MS + LaneHealth.AUTO_AFTER_STUCK_MS;
+        for (long now : new long[] {0, pastRetryDelay}) {
+            LaneHealth.Verdict verdict = health.observe(forgotten.pane, forgotten.id, forgotten.state,
+                    forgotten.error, forgotten.bytes, forgotten.text, forgotten.question, true, now);
+            check(verdict.status == LaneHealth.Status.PAUSED && verdict.retryVisible
+                    && !verdict.autoRetryDue, "forgotten answer requires manual Retry");
+        }
         b.send(phone, "GET", WORK, EMPTY, 204);
         check(phone.ui.post(retry).status == 200, "explicit Retry releases interrupted turn");
         String retriedId = phone.store.current("g1").id;

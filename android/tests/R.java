@@ -98,6 +98,8 @@ final class R {
                 info_credits_software=48, info_credits_software_value=49, info_font_licenses=50,
                 info_credits_app=51, info_credits_app_value=52,
                 info_credits_licenses=53, info_credits_licenses_value=54;
+        static final int gpu_paused = 59, gpu_interrupted = 60, lane_paused = 61,
+                lane_reconnect_prompt = 62, lane_resume_prompt = 63;
         static final int answer_store_unreadable = 55, answer_store_damaged = 56, answer_store_check = 57, answer_store_still_blocked = 58;
     }
 }

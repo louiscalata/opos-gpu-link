@@ -31,6 +31,10 @@ public final class AnswerFailureLabelTest {
         equal("Could not finish on this phone. Try again.", string(strings, "phone_failed"));
         equal("Could not finish on the computer. Try again.", string(strings, "gpu_failed"));
         equal("Paused. Resumes when the computer is back.", string(strings, "gpu_paused"));
+        String interruption = string(strings, "gpu_interrupted");
+        equal("Interrupted. Tap Retry to ask again.", interruption);
+        equal(UiPalette.Tone.PAUSED, UiPalette.tone(interruption));
+        equal("Use Retry to restart", string(strings, "lane_resume_prompt"));
         equal("Could not read answer · Retry", string(strings, "answer_garbled"));
         // These two stay neutral for every computer: a legacy Mac label such as "M5 Pro PC"
         // classifies as PC, so the template must never be able to put "PC" on a Mac's card.

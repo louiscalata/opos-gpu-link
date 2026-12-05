@@ -7,6 +7,18 @@ import java.util.List;
 final class PcPausePolicy {
     private PcPausePolicy() {}
 
+    static int dateline(String pane, String state, String error) {
+        if (!PaneKeys.pc(pane)) return R.string.lane_paused;
+        return "paused".equals(state) && "interrupted".equals(error)
+                ? R.string.gpu_interrupted : R.string.gpu_paused;
+    }
+
+    static int recoveryPrompt(String pane, String state, String error, Boolean cableConnected) {
+        return dateline(pane, state, error) != R.string.gpu_interrupted
+                && PaneKeys.pc(pane) && !Boolean.TRUE.equals(cableConnected)
+                ? R.string.lane_reconnect_prompt : R.string.lane_resume_prompt;
+    }
+
     static boolean openState(String state) {
         return "queued".equals(state) || "waiting".equals(state)
                 || "loading".equals(state) || "answering".equals(state)

@@ -2072,8 +2072,11 @@ public final class MainActivity extends Activity {
     }
 
     private String pausePrompt(String pane) {
-        return getString(PaneKeys.pc(pane) && !Boolean.TRUE.equals(cableConnected)
-                ? R.string.lane_reconnect_prompt : R.string.lane_resume_prompt);
+        JSONObject answer = answerOf(snapshot, pane);
+        return getString(PcPausePolicy.recoveryPrompt(pane,
+                answer == null ? "" : answer.optString("state"),
+                answer == null ? "" : answer.optString("error", answer.optString("code")),
+                cableConnected));
     }
 
     private boolean retriedLane(String pane) {
@@ -6171,7 +6174,7 @@ public final class MainActivity extends Activity {
                 ? "Paused".equals(projection.lane)
                 : PcPausePolicy.paused(paneName, state, cableConnected);
         if (pcPaused) {
-            stateWords = pcWords(R.string.gpu_paused);
+            stateWords = pcWords(PcPausePolicy.dateline(paneName, state, failureCode));
         } else if (isGpu && awaitingReplugSnapshot && open(answer)) {
             stateWords = pcWords(R.string.cable_checking);
         } else if (PaneKeys.pc(paneName) && "Working".equals(projection.lane)
@@ -6227,9 +6230,7 @@ public final class MainActivity extends Activity {
                 return getString(R.string.streaming);
             case "paused":
                 // A phone lane pauses for a backend restart, not for the cable or the computer.
-                return isGpu && "interrupted".equals(errorCode)
-                        ? getString(R.string.gpu_interrupted)
-                        : isGpu ? pcWords(R.string.gpu_paused) : getString(R.string.lane_paused);
+                return pcWords(PcPausePolicy.dateline(pane, state, errorCode));
             case "done":
                 Long duration = answerDurations.get(id);
                 boolean interrupted = isGpu && answerTiming.interrupted(id);
@@ -6283,8 +6284,11 @@ public final class MainActivity extends Activity {
                     && latestRequestIds.get(pane) == null && !missingIdExpired(pane))
                     || currentId && open(answer));
             String stateText = article.state.getText().toString();
-            String marker = included && currentId
-                    ? AnswerTimingPolicy.rowMarker(stateText, interrupted, pauseMeasured) : null;
+            String marker = null;
+            if (included && currentId) {
+                marker = getString(R.string.gpu_interrupted).equals(stateText) ? "paused"
+                        : AnswerTimingPolicy.rowMarker(stateText, interrupted, pauseMeasured);
+            }
             if (marker == null && included && currentId && duration == null && !pending) {
                 if (ErrorCopy.errorLine(stateText)) marker = "failed";
                 else if (stateText.startsWith("Done")) marker = "unmeasured";
@@ -7541,10 +7545,9 @@ public final class MainActivity extends Activity {
                 laneSelection.selected(paneNames(snapshot), readyPanes(snapshot)), failed)) {
             JSONObject view = paneOf(snapshot, pane);
             retryable = true;
-            if (PaneKeys.pc(pane) ? (AppFlavor.PLAY || !Boolean.FALSE.equals(cableConnected))
-                    && ("gpu".equals(pane) ? gpuCanQueue(view)
-                    : view != null && view.optBoolean("ready"))
-                    : view != null && view.optBoolean("ready")) retryReady = true;
+            boolean laneReady = "gpu".equals(pane) ? gpuCanQueue(view)
+                    : view != null && view.optBoolean("ready");
+            if (RetryControls.ready(pane, AppFlavor.PLAY, cableConnected, laneReady)) retryReady = true;
         }
         retry.setVisibility(retryable ? View.VISIBLE : View.GONE);
         retry.setEnabled(reachable && !isBusy() && !quitting && !running && retryReady);
@@ -7552,7 +7555,7 @@ public final class MainActivity extends Activity {
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
             Button laneRetry = entry.getValue();
             laneRetry.setEnabled(laneRetry.getVisibility() == View.VISIBLE
-                    && RetryControls.laneEnabled(entry.getKey(), AppFlavor.PLAY ? null : cableConnected,
+                    && RetryControls.laneEnabled(entry.getKey(), AppFlavor.PLAY, cableConnected,
                     Boolean.TRUE.equals(laneRetryReady.get(entry.getKey())),
                     reachable, isBusy(), quitting));
         }
@@ -7739,8 +7742,8 @@ public final class MainActivity extends Activity {
                     : R.string.lane_retry_description;
             button.setContentDescription(getString(description, model));
             styleLaneRetry(button, verdict);
-            boolean enabled = RetryControls.laneEnabled(pane, AppFlavor.PLAY ? null : cableConnected, laneReady,
-                    reachable, isBusy(), quitting);
+            boolean enabled = RetryControls.laneEnabled(pane, AppFlavor.PLAY, cableConnected,
+                    laneReady, reachable, isBusy(), quitting);
             button.setEnabled(enabled);
             if (verdict.autoRetryDue && enabled && autoPane == null
                     && !FollowUpPolicy.bareFollowUp(FollowUpPolicy.originalQuestion(

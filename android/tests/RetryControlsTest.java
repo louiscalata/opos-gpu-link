@@ -7,15 +7,16 @@ import java.util.Map;
 
 public final class RetryControlsTest {
     public static void main(String[] args) {
-        check(RetryControls.laneEnabled("phone", false, true, true, false, false));
-        check(RetryControls.laneEnabled("m1", false, true, true, false, false));
-        check(!RetryControls.laneEnabled("gpu", false, true, true, false, false));
-        check(RetryControls.laneEnabled("gpu", null, true, true, false, false));
-        check(!RetryControls.laneEnabled("gpu", false, false, true, false, false));
-        check(RetryControls.laneEnabled("gpu", true, true, true, false, false));
-        check(!RetryControls.laneEnabled("phone", false, true, false, false, false));
-        check(!RetryControls.laneEnabled("phone", false, true, true, true, false));
-        check(!RetryControls.laneEnabled("phone", false, true, true, false, true));
+        check(RetryControls.laneEnabled("phone", false, false, true, true, false, false));
+        check(RetryControls.laneEnabled("m1", false, false, true, true, false, false));
+        check(!RetryControls.laneEnabled("gpu", false, false, true, true, false, false));
+        check(RetryControls.laneEnabled("gpu", true, false, true, true, false, false));
+        check(!RetryControls.laneEnabled("gpu", true, false, false, true, false, false));
+        check(!RetryControls.laneEnabled("gpu", false, false, false, true, false, false));
+        check(RetryControls.laneEnabled("gpu", false, true, true, true, false, false));
+        check(!RetryControls.laneEnabled("phone", false, false, true, false, false, false));
+        check(!RetryControls.laneEnabled("phone", false, false, true, true, true, false));
+        check(!RetryControls.laneEnabled("phone", false, false, true, true, false, true));
         android.widget.Button inspector = new android.widget.Button(new android.content.Context());
         android.widget.Button lane = new android.widget.Button(inspector.getContext());
         lane.setText("Retry");
