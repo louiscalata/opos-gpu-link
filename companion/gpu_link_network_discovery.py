@@ -36,6 +36,10 @@ class Responder:
     interface: str
 
 
+def _scope_matches(scope: str | None, local: LocalSubnet) -> bool:
+    return scope == local.interface or (local.index is not None and scope == str(local.index))
+
+
 def eligible_address(value: str, subnets: tuple[LocalSubnet, ...]) -> str | None:
     """Return the matching local interface, or refuse the resolved address."""
     try:
@@ -55,14 +59,14 @@ def eligible_address(value: str, subnets: tuple[LocalSubnet, ...]) -> str | None
             continue
         if address.version != network.version or address not in network:
             continue
+        if address.is_link_local and not _scope_matches(scope, local):
+            continue
         matches.append(local)
     if len({local.interface for local in matches}) != 1:
         return None
     for local in matches:
         if address.is_link_local:
-            if (local.transport == "usb_tether"
-                    and scope in (local.interface, str(local.index) if local.index is not None else None)
-                    and scope is not None):
+            if local.transport == "usb_tether":
                 return local.interface
         elif scope is None and local.transport in ("wifi", "usb_tether"):
             if ((address.version == 4 and any(address in block for block in PRIVATE_IPV4))
@@ -82,7 +86,7 @@ def filter_responders(results: tuple[BrowseResult, ...], subnets: tuple[LocalSub
         instance_id = result.txt.get(instance_key)
         if (version != expected_version or not isinstance(instance_id, bytes)
                 or not instance_id or len(instance_id) > 255
-                or not isinstance(result.port, int) or not 1 <= result.port <= 65535):
+                or type(result.port) is not int or not 1 <= result.port <= 65535):
             continue
         for address in result.addresses:
             interface = eligible_address(address, subnets)

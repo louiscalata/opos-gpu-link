@@ -28,11 +28,12 @@ class NetworkDiscoveryTests(unittest.TestCase):
                     LocalSubnet("::/0", "en1", "wifi"))))
 
     def test_link_local_requires_usb_interface_scope(self):
-        self.assertEqual(eligible_address("fe80::8%usb0", SUBNETS), "usb0")
-        self.assertEqual(eligible_address("fe80::8%5", SUBNETS), "usb0")
-        for address in ("fe80::8", "fe80::8%en0", "fe80::8%6", "169.254.1.2"):
+        overlapping = SUBNETS + (LocalSubnet("fe80::/64", "en0", "wifi", 3),)
+        self.assertEqual(eligible_address("fe80::8%usb0", overlapping), "usb0")
+        self.assertEqual(eligible_address("fe80::8%5", overlapping), "usb0")
+        for address in ("fe80::8", "fe80::8%en0", "fe80::8%3", "fe80::8%6", "169.254.1.2"):
             with self.subTest(address=address):
-                self.assertIsNone(eligible_address(address, SUBNETS))
+                self.assertIsNone(eligible_address(address, overlapping))
 
     def test_disallowed_transports_scopes_and_overlaps(self):
         self.assertIsNone(eligible_address("fe80::8%en0", (
@@ -63,7 +64,8 @@ class NetworkDiscoveryTests(unittest.TestCase):
                    BrowseResult("g", {b"v": b"1", b"id": "x"}, ("192.168.4.8",), 8767),
                    BrowseResult("h", {b"v": b"1", b"id": None}, ("192.168.4.8",), 8767),
                    BrowseResult("i", {b"v": b"1", b"id": b"x"}, ("192.168.4.8",), 65536),
-                   BrowseResult("j", {b"v": b"1", b"id": b"x"}, ("192.168.4.8",), "8767"))
+                   BrowseResult("j", {b"v": b"1", b"id": b"x"}, ("192.168.4.8",), "8767"),
+                   BrowseResult("k", {b"v": b"1", b"id": b"x"}, ("192.168.4.8",), True))
         self.assertEqual(filter_responders(records, SUBNETS, version_key=b"v",
                                            instance_key=b"id", expected_version=b"1"), [])
 
