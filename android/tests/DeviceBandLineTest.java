@@ -306,7 +306,6 @@ public final class DeviceBandLineTest {
             String label = context.getString(DeviceBandLinePolicy.statusLabel(state)).replace('\n', ' ');
             equal(computerName + ", " + label + ", " + phoneName, band.getContentDescription());
         }
-        System.out.printf("%s %.1f: %d rows, %d px%n", screen, scale, rows, height);
     }
 
     private static void measure(DeviceBandLine band, int width) {
