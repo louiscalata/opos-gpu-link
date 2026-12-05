@@ -73,9 +73,10 @@ final class PlayLinkServiceCore {
         return value.clone();
     }
 
+    // Revoke the key in Keys before calling forget.
     synchronized void forget(String computerId) {
-        if (computers.remove(computerId) == null) return;
         generation++;
+        if (computers.remove(computerId) == null) return;
         epoch = freshEpoch();
         for (Computer computer : computers.values()) computer.nonces.clear();
     }
@@ -139,22 +140,25 @@ final class PlayLinkServiceCore {
     Reply handle(String method, String target, Map<String, String> headers, byte[] body) {
         long observedGeneration = generation;
         byte[] found = null;
+        Map<String, String> names = null;
+        if (headers != null) {
+            names = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (Map.Entry<String, String> header : headers.entrySet()) {
+                if (header.getKey() == null) return new Reply(401, new byte[0], null);
+                names.put(header.getKey(), header.getValue());
+            }
+        }
         if (method != null && target != null && headers != null && !unsigned(method, target)) {
-            Map<String, String> names = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-            names.putAll(headers);
             String id = names.get("X-Link-Pc");
             if (LinkProto.unhex(id, LinkProto.PC_ID_BYTES) != null) found = keys.find(id);
         }
-        return handleLocked(method, target, headers, body, found, observedGeneration);
+        return handleLocked(method, target, names, body, found, observedGeneration);
     }
 
     private synchronized Reply handleLocked(String method, String target, Map<String, String> headers,
                                             byte[] body, byte[] found, long observedGeneration) {
         if (method == null || target == null || headers == null) return new Reply(401, new byte[0], null);
         if (observedGeneration != generation) return new Reply(401, new byte[0], null);
-        Map<String, String> normalized = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        normalized.putAll(headers);
-        headers = normalized;
         boolean publicRoute = unsigned(method, target);
         boolean modelRoute = method.equals("GET") && (target.equals("/v1/models")
                 || target.matches("/v1/models/[0-9a-f]{64}"));
@@ -210,7 +214,7 @@ final class PlayLinkServiceCore {
                                 String.valueOf(LinkProto.PROTO).equals(headers.get("X-Link-Proto"))
                                         ? LinkProto.PROTO : LinkProto.LEGACY_PROTO), null)
                         : error(429, "rate");
-            } else if (route.equals("model") || modelRoute) {
+            } else if (route.equals("model")) {
                 reply = error(404, "model");
             } else if (route.equals("enrol")) {
                 // Play enrolment is the owner-approved play-pair-v1 exchange, not the legacy JSON POST.

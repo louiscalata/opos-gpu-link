@@ -29,6 +29,7 @@ final class PlayLinkServiceCoreTest {
         rateAndHistory();
         refusals();
         forgetAndReplay();
+        forgetDuringFirstLookup();
         helloAndFraming();
         System.out.println("PlayLinkServiceCoreTest: OK");
     }
@@ -43,6 +44,11 @@ final class PlayLinkServiceCoreTest {
 
     private static Map<String, String> headers(byte[] key, int number, String method, String target,
                                                 byte[] body, String range) {
+        return headers(key, core.epoch(), number, method, target, body, range);
+    }
+
+    private static Map<String, String> headers(byte[] key, byte[] epoch, int number, String method,
+                                                String target, byte[] body, String range) {
         byte[] nonce = new byte[12];
         nonce[0] = (byte) (number >>> 24);
         nonce[1] = (byte) (number >>> 16);
@@ -51,7 +57,7 @@ final class PlayLinkServiceCoreTest {
         Map<String, String> h = new HashMap<>();
         h.put("X-Link-Pc", LinkProto.pc_id(key));
         h.put("X-Link-Nonce", hex(nonce));
-        h.put("X-Link-Mac", LinkProto.request_mac(key, core.epoch(), method, target,
+        h.put("X-Link-Mac", LinkProto.request_mac(key, epoch, method, target,
                 range == null ? "" : range, nonce, body));
         if (range != null) h.put("Range", range);
         if (method.equals("POST")) h.put("Content-Length", Integer.toString(body.length));
@@ -107,6 +113,16 @@ final class PlayLinkServiceCoreTest {
         for (int i = 0; i <= 64; i++) core.remember(LinkProto.pc_id(KEY), "lease" + i, POST, i);
         check(core.replay(LinkProto.pc_id(KEY), "lease0", POST) == null);
         check(core.replay(LinkProto.pc_id(KEY), "lease64", POST) != null);
+        check(Arrays.equals(core.replay(LinkProto.pc_id(KEY), "lease64", POST), LinkProto.text_reply(64)));
+        for (String changed : new String[] {
+                "{\"offset\":1,\"text\":\"ok\",\"done\":true,\"finish\":\"stop\"}",
+                "{\"offset\":0,\"text\":\"no\",\"done\":true,\"finish\":\"stop\"}",
+                "{\"offset\":0,\"text\":\"ok\",\"done\":false,\"finish\":\"stop\"}",
+                "{\"offset\":0,\"text\":\"ok\",\"done\":true,\"finish\":\"length\"}"
+        }) check(core.replay(LinkProto.pc_id(KEY), "lease64", changed.getBytes(StandardCharsets.UTF_8)) == null);
+        byte[] equivalent = "{\"done\":true,\"finish\":\"stop\",\"text\":\"ok\",\"offset\":0}"
+                .getBytes(StandardCharsets.UTF_8);
+        check(Arrays.equals(core.replay(LinkProto.pc_id(KEY), "lease64", equivalent), LinkProto.text_reply(64)));
         check(core.replay(LinkProto.pc_id(KEY), "lease64", EMPTY) == null);
         check(core.replay(LinkProto.pc_id(OTHER), "lease64", POST) == null);
     }
@@ -162,11 +178,25 @@ final class PlayLinkServiceCoreTest {
         check(core.handle("GET", MODEL, headers(KEY, 6300, "GET", MODEL, EMPTY, null), EMPTY).status == 404);
     }
 
+    private static void forgetDuringFirstLookup() {
+        PlayLinkServiceCore[] holder = new PlayLinkServiceCore[1];
+        holder[0] = new PlayLinkServiceCore(id -> {
+            holder[0].forget(id);
+            return KEY;
+        }, () -> 0, length -> new byte[length], "OPOS phone");
+        Map<String, String> request = headers(KEY, holder[0].epoch(), 1, "GET", MODEL, EMPTY, null);
+        check(unauthorized(holder[0].handle("GET", MODEL, request, EMPTY)));
+    }
+
     private static void helloAndFraming() {
         PlayLinkServiceCore local = new PlayLinkServiceCore(id -> OTHER, () -> 0,
                 length -> new byte[length], "OPOS phone");
-        Map<String, String> mismatch = headers(KEY, 6400, "GET", MODEL, EMPTY, null);
+        Map<String, String> mismatch = headers(OTHER, local.epoch(), 6400, "GET", MODEL, EMPTY, null);
+        mismatch.put("X-Link-Pc", LinkProto.pc_id(KEY));
         check(unauthorized(local.handle("GET", MODEL, mismatch, EMPTY)));
+        Map<String, String> nullName = new HashMap<>();
+        nullName.put(null, "value");
+        check(unauthorized(local.handle("GET", MODEL, nullName, EMPTY)));
         for (int i = 0; i < 10; i++) {
             PlayLinkServiceCore.Reply hello = local.handle("GET", "/v1/hello",
                     Map.of("X-Link-Proto", String.valueOf(LinkProto.PROTO)), EMPTY);
