@@ -6801,7 +6801,7 @@ public final class MainActivity extends Activity {
         content.addView(title);
         if (deviceLinkState != DeviceLayoutPolicy.LinkState.WAITING) {
             String link = getString(DeviceLayoutPolicy.linkLabel(deviceLinkState));
-            content.addView(bodyText(link.replace('\n', ' ')));
+            content.addView(bodyText(DeviceLayoutPolicy.oneLine(link)));
         }
         content.addView(bodyText(getString(R.string.connection_help_steps)));
         if (coverMode) content.addView(bodyText(getString(R.string.welcome_open_phone)));

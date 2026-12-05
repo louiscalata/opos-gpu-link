@@ -116,7 +116,7 @@ final class SpanStatsView extends ScrollView {
             heat.setBackgroundColor(chip == null ? Color.TRANSPARENT : Color.parseColor(chip));
         }
         String linkText = getContext().getString(DeviceLayoutPolicy.linkLabel(model.linkState()));
-        link.setText(linkText.replace('\n', ' ').trim());
+        link.setText(DeviceLayoutPolicy.oneLine(linkText));
         link.setTextColor(Color.parseColor(DeviceLayoutPolicy.linkColor(model.linkState(), palette)));
         while (rows.size() > model.lanes().size()) {
             column.removeView(rows.remove(rows.size() - 1).section());
