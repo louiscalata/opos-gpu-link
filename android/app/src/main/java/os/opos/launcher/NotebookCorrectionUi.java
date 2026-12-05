@@ -21,6 +21,15 @@ final class NotebookCorrectionUi {
     }
 
     record Draft(String notebookId, String wrong, String right) {
+        Draft {
+            wrong = singleLine(wrong);
+            right = singleLine(right);
+        }
+
+        private static String singleLine(String wording) {
+            return wording.replaceAll("\\R", " ");
+        }
+
         static Draft restore(String notebookId, String wrong, String right) {
             if (notebookId == null || !notebookId.matches("[0-9]{1,19}")
                     || wrong == null || right == null) return null;
@@ -30,12 +39,20 @@ final class NotebookCorrectionUi {
         SaveResult save(NotebookMemory memory, NotebookCorrections corrections, long now) {
             if (right.trim().isEmpty()) return SaveResult.MISSING_RIGHT;
             String current = NotebookTabs.readOrUnknown(() -> memory.read(notebookId));
-            if (!enabled(current, read(corrections, notebookId))) return SaveResult.NOT_MEASURED;
+            if (current == null) return SaveResult.NOT_MEASURED;
 
-            int count = corrections.record(notebookId, wrong, right, now);
-            if (count == 0) return SaveResult.SAME_WORDING;
-            if (count >= NotebookCorrections.PROMOTE_AT) {
-                memory.write(notebookId, NotebookCorrections.improve(current, corrections.list(notebookId)));
+            try {
+                int count = corrections.record(notebookId, wrong, right, now);
+                if (count == NotebookCorrections.UNREADABLE) return SaveResult.NOT_MEASURED;
+                if (count == 0) return SaveResult.SAME_WORDING;
+                if (count >= NotebookCorrections.PROMOTE_AT) {
+                    List<NotebookCorrections.Entry> entries = corrections.measuredList(notebookId);
+                    if (entries == null) return SaveResult.NOT_MEASURED;
+                    String improved = NotebookCorrections.improve(current, entries);
+                    if (!improved.equals(current)) memory.write(notebookId, improved);
+                }
+            } catch (RuntimeException storageFailure) {
+                return SaveResult.NOT_MEASURED;
             }
             return SaveResult.SAVED;
         }

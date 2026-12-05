@@ -35,17 +35,17 @@ public final class NotebookCorrectionsTest {
         }
 
         equal(0, corrections.list("2").size());
-        for (int i = 0; i <= 64; i++) {
+        for (int i = 0; i <= NotebookCorrections.MAX_ENTRIES; i++) {
             corrections.record("2", "wrong", "right " + i, i);
         }
-        corrections.record("2", "WRONG", "RIGHT 1", 65);
+        corrections.record("2", "WRONG", "RIGHT 1", NotebookCorrections.MAX_ENTRIES + 1);
         corrections.record("2", "too old", "discarded", -1);
         entries = corrections.list("2");
-        equal(64, entries.size());
+        equal(NotebookCorrections.MAX_ENTRIES, entries.size());
         equal("right 1", entries.get(0).right);
         equal(2, entries.get(0).count);
-        equal(65L, entries.get(0).lastAtMs);
-        equal("right 2", entries.get(63).right);
+        equal(NotebookCorrections.MAX_ENTRIES + 1L, entries.get(0).lastAtMs);
+        equal("right 2", entries.get(NotebookCorrections.MAX_ENTRIES - 1).right);
 
         String emoji = "😀".repeat(63);
         corrections.record("3", "a" + emoji + "😀", emoji + "😀extra", 1);
@@ -54,20 +54,28 @@ public final class NotebookCorrectionsTest {
         equal(emoji + "😀", capped.right);
         equal(256, NotebookMemory.bytes(capped.right));
 
+        String sharedPrefix = "x".repeat(NotebookCorrections.MAX_TEXT_BYTES);
+        equal(0, corrections.record("4", sharedPrefix + "a", sharedPrefix + "b", 1));
+        equal(0, corrections.list("4").size());
+
         String key = "notebook_corrections_v1_1";
         String encoded = values.get(key);
         values.put(key, encoded.substring(0, 8));
         equal(0, corrections.list("1").size());
         values.put(key, "invalid!");
+        equal(NotebookCorrections.UNREADABLE, corrections.record("1", "Sam", "Jo", 5000));
+        equal("invalid!", values.get(key));
+        equal(null, corrections.measuredList("1"));
         equal(0, corrections.list("1").size());
         corrections.clear("1");
         check(!values.containsKey(key));
-        equal(64, corrections.list("2").size());
+        equal(NotebookCorrections.MAX_ENTRIES, corrections.list("2").size());
 
-        NotebookCorrections.Entry first = new NotebookCorrections.Entry("wrong", "right", 2, 10);
-        NotebookCorrections.Entry next = new NotebookCorrections.Entry("right", "better", 2, 20);
-        NotebookCorrections.Entry append = new NotebookCorrections.Entry("", "😀", 2, 30);
-        NotebookCorrections.Entry pending = new NotebookCorrections.Entry("better", "ignored", 1, 40);
+        int promoteAt = NotebookCorrections.PROMOTE_AT;
+        NotebookCorrections.Entry first = new NotebookCorrections.Entry("wrong", "right", promoteAt, 10);
+        NotebookCorrections.Entry next = new NotebookCorrections.Entry("right", "better", promoteAt, 20);
+        NotebookCorrections.Entry append = new NotebookCorrections.Entry("", "😀", promoteAt, 30);
+        NotebookCorrections.Entry pending = new NotebookCorrections.Entry("better", "ignored", promoteAt - 1, 40);
         entries = List.of(next, pending, first, append);
         String newest = "- Say \"😀\".\n";
         String second = "- Say \"better\", not \"right\".\n";

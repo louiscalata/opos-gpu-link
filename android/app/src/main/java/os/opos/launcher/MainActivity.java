@@ -879,12 +879,14 @@ public final class MainActivity extends Activity {
                     state.getString("notebook_correction_id"),
                     state.getString("notebook_correction_wrong"),
                     state.getString("notebook_correction_right"));
-            if (correction != null) {
-                if (notebookTabRow == null) {
+            if (correction != null && notebookStore.hasNotebookId(correction.notebookId())) {
+                notebookTab = NotebookTabs.Tab.MEMORY;
+                if (!correction.notebookId().equals(activeNotebookId)) {
                     activeNotebookId = correction.notebookId();
                     activeNoteId = "";
-                    openNotesPage();
                 }
+                if (notebookTabRow == null) openNotesPage();
+                else renderNotebookList();
                 correctNotebookMemory(correction);
             }
         }
@@ -3018,6 +3020,7 @@ public final class MainActivity extends Activity {
     }
 
     private void correctNotebookMemory(NotebookCorrectionUi.Draft draft) {
+        if (correctionEditor != null && correctionEditor.dialog().isShowing()) return;
         EditText wrong = correctionField(R.string.notebook_correction_wrong, draft.wrong());
         EditText right = correctionField(R.string.notebook_correction_right, draft.right());
         LinearLayout fields = new LinearLayout(this);
@@ -3025,6 +3028,20 @@ public final class MainActivity extends Activity {
         fields.setPadding(dp(24), 0, dp(24), 0);
         fields.addView(wrong, touchParams());
         fields.addView(right, touchParams());
+        TextView message = bodyText("");
+        message.setVisibility(View.GONE);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        fields.addView(message, touchParams());
+        TextWatcher clearErrors = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                right.setError(null);
+                message.setVisibility(View.GONE);
+            }
+            @Override public void afterTextChanged(Editable text) {}
+        };
+        wrong.addTextChangedListener(clearErrors);
+        right.addTextChangedListener(clearErrors);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
         AlertDialog dialog = showAlert(new AlertDialog.Builder(this)
@@ -3055,6 +3072,13 @@ public final class MainActivity extends Activity {
                 case SAME_WORDING -> R.string.notebook_correction_same_wording;
                 case NOT_MEASURED -> R.string.notebook_not_measured;
             };
+            if (error == R.string.notebook_not_measured) {
+                right.setError(null);
+                message.setVisibility(View.VISIBLE);
+                message.setText(R.string.notebook_not_measured);
+                return;
+            }
+            message.setVisibility(View.GONE);
             if (error != 0) {
                 right.setError(getString(error));
                 right.requestFocus();
@@ -3067,12 +3091,14 @@ public final class MainActivity extends Activity {
 
     private EditText correctionField(int hint, String value) {
         EditText field = new EditText(this);
-        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        field.setMaxLines(4);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        field.setSingleLine(true);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setFilters(new android.text.InputFilter[] {
+                new android.text.InputFilter.LengthFilter(NotebookCorrections.MAX_TEXT_BYTES)
+        });
         field.setMinimumHeight(dp(48));
         field.setHint(hint);
-        field.setHintTextColor(themeColor(R.color.you_asked_label));
         field.setText(value);
         typography.body(field, typography.bodySp());
         return field;

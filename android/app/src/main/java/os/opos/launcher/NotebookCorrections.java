@@ -16,6 +16,7 @@ final class NotebookCorrections {
     static final int MAX_TEXT_BYTES = 256;
     static final int MAX_ENTRIES = 64;
     static final int PROMOTE_AT = 2;
+    static final int UNREADABLE = -1;
     private static final String PREFIX = "notebook_corrections_v1_";
     private static final Comparator<Entry> OLDEST_FIRST = Comparator.comparingLong(e -> e.lastAtMs);
 
@@ -36,7 +37,7 @@ final class NotebookCorrections {
 
     NotebookCorrections(HistoryStore.Store store) { this.store = store; }
 
-    /** Returns the saved pair count, or zero for ignored wording. */
+    /** Returns the saved pair count, zero for ignored wording, or UNREADABLE for corrupt data. */
     int record(String notebookId, String wrong, String right, long atMs) {
         String key = key(notebookId);
         wrong = wrong == null ? "" : wrong.trim();
@@ -48,7 +49,7 @@ final class NotebookCorrections {
 
         synchronized (store) {
             List<Entry> entries = decode(store.get(key));
-            if (entries == null) entries = new ArrayList<>();
+            if (entries == null) return UNREADABLE;
             for (int i = 0; i < entries.size(); i++) {
                 Entry entry = entries.get(i);
                 if (entry.wrong.equalsIgnoreCase(wrong) && entry.right.equalsIgnoreCase(right)) {
@@ -98,8 +99,18 @@ final class NotebookCorrections {
         List<Entry> sorted = new ArrayList<>(entries);
         sorted.sort(OLDEST_FIRST);
         for (Entry entry : sorted) {
-            if (entry.count >= PROMOTE_AT) {
+            if (entry.count < PROMOTE_AT) continue;
+            if (memory == null || !memory.contains(entry.right)) {
                 memory = NoteActions.correct(memory, entry.wrong, entry.right);
+            } else if (!entry.wrong.isEmpty() && !entry.right.contains(entry.wrong)) {
+                memory = memory.replace(entry.wrong, entry.right);
+            } else if (!entry.wrong.isEmpty()) {
+                // Leave already corrected occurrences alone when the right wording includes the wrong wording.
+                String[] parts = memory.split(java.util.regex.Pattern.quote(entry.right), -1);
+                for (int i = 0; i < parts.length; i++) {
+                    parts[i] = parts[i].replace(entry.wrong, entry.right);
+                }
+                memory = String.join(entry.right, parts);
             }
         }
         return NotebookMemory.fit(memory, NotebookMemory.MAX_BYTES);
