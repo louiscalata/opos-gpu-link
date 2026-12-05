@@ -428,6 +428,7 @@ public final class MainActivity extends Activity {
     private float lastCollapseFraction = -1f;
     private JSONObject snapshot;
     private Dialog infoDialog;
+    private LinearLayout infoPlayComputers;
     private Connection infoPcConnection = Connection.UNKNOWN;
     private Dialog modelSelectionDialog, historyDialog, backIssueDialog;
     private Dialog quitProgressDialog;
@@ -6891,6 +6892,10 @@ public final class MainActivity extends Activity {
 
     private void updateInfoPcRows(Dialog dialog, JSONObject gpu, Connection connection) {
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
+        if (AppFlavor.PLAY) {
+            updatePlayComputerRows(dialog, link == null ? null : link.optJSONArray("computers"));
+            return;
+        }
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         SettingsPcState rows = SettingsPcState.from(link != null, pc != null,
                 link != null && link.optJSONObject("pending") != null,
@@ -6913,6 +6918,55 @@ public final class MainActivity extends Activity {
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
         forgetPc.setVisibility(rows.canForget ? View.VISIBLE : View.GONE);
         forgetPc.setEnabled(rows.canForget && !isBusy());
+    }
+
+    private void updatePlayComputerRows(Dialog dialog, JSONArray computers) {
+        if (infoPlayComputers == null) return;
+        List<String> content = new ArrayList<>();
+        boolean enabled = reachable && !isBusy();
+        content.add(Boolean.toString(enabled));
+        for (int i = 0; computers != null && i < computers.length(); i++) {
+            JSONObject computer = computers.optJSONObject(i);
+            if (computer == null) continue;
+            content.add(computer.optString("id"));
+            content.add(computer.optString("label"));
+            content.add(Boolean.toString(computer.optBoolean("live")));
+        }
+        if (content.equals(infoPlayComputers.getTag())) return;
+        infoPlayComputers.setTag(content);
+        infoPlayComputers.removeAllViews();
+        for (int i = 0; computers != null && i < computers.length(); i++) {
+            JSONObject computer = computers.optJSONObject(i);
+            if (computer == null) continue;
+            String id = computer.optString("id");
+            String label = computer.optString("label");
+            TextView name = new TextView(this);
+            name.setText(getString(R.string.play_reported_computer_name, label));
+            typography.body(name, typography.bodySp());
+            applyTone(name);
+            infoPlayComputers.addView(name);
+            TextView status = new TextView(this);
+            status.setText(computer.optBoolean("live") ? R.string.info_pc_connected : R.string.info_pc_disconnected);
+            typography.body(status, typography.bodySp());
+            applyTone(status);
+            infoPlayComputers.addView(status);
+            Button forget = new Button(this);
+            forget.setText(R.string.forget_saved_pairing);
+            forget.setContentDescription(getString(R.string.play_forget_reported_computer, label, id));
+            forget.setMinimumHeight(dp(48));
+            forget.setAllCaps(false);
+            forget.setEnabled(enabled);
+            forget.setFilterTouchesWhenObscured(true);
+            typography.retry(forget);
+            applyTone(forget);
+            forget.setOnClickListener(view -> filterObscuredPositive(showAlert(
+                    new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                            .setTitle(R.string.forget_saved_pairing_title)
+                            .setMessage(getString(R.string.forget_pairing_message, label) + "\n" + id)
+                            .setNegativeButton(R.string.cancel, null)
+                            .setPositiveButton(R.string.forget_saved_pairing, (ignored, which) -> postForget(dialog, id)))));
+            infoPlayComputers.addView(forget);
+        }
     }
 
     private void fillTimingRows(LinearLayout container, String timing) {
@@ -7445,6 +7499,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean gpuCanQueue(JSONObject gpu) {
+        if (AppFlavor.PLAY) return gpu != null && gpu.optBoolean("ready");
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
         return link != null && link.optJSONObject("pc") != null;
     }
@@ -8148,6 +8203,7 @@ public final class MainActivity extends Activity {
      */
     private JSONObject postControl(String action, String arg, ControlBody body, JSONObject latest)
             throws IOException, JSONException {
+        if (AppFlavor.PLAY) return client.post(body.build(null));
         byte[] key = AppControl.readKey(getFilesDir());
         JSONObject current = latest == null ? client.getSnapshot() : latest;
         for (int attempt = 0; ; attempt++) {
@@ -10130,7 +10186,10 @@ public final class MainActivity extends Activity {
         infoDialog = dialog;
         infoPcConnection = Connection.UNKNOWN;
         dialog.setOnDismissListener(ignored -> {
-            if (infoDialog == dialog) infoDialog = null;
+            if (infoDialog == dialog) {
+                infoDialog = null;
+                if (AppFlavor.PLAY) infoPlayComputers = null;
+            }
             if (frontThumbBar != null) {
                 frontThumbBar.setSelectedDestination(ThumbBarPolicy.Destination.ASK);
             }
@@ -10225,6 +10284,17 @@ public final class MainActivity extends Activity {
         pairingRows.addView(forgetError, pairingRows.indexOfChild(forgetPc) + 1);
         forgetPc.setFilterTouchesWhenObscured(true);
         forgetPc.setOnClickListener(view -> showForgetConfirmation(dialog));
+        if (AppFlavor.PLAY) {
+            for (int id : new int[] {R.id.info_pc, R.id.info_pc_id, R.id.info_pc_status, R.id.info_pairing}) {
+                View row = dialog.findViewById(id);
+                ((View) row.getParent()).setVisibility(View.GONE);
+            }
+            forgetPc.setVisibility(View.GONE);
+            infoPlayComputers = new LinearLayout(this);
+            infoPlayComputers.setOrientation(LinearLayout.VERTICAL);
+            pairingRows.addView(infoPlayComputers, pairingRows.indexOfChild(forgetPc));
+        }
+
         View pairAgain = dialog.findViewById(R.id.info_pair_again);
         pairAgain.setFilterTouchesWhenObscured(true);
         pairAgain.setOnClickListener(view -> {

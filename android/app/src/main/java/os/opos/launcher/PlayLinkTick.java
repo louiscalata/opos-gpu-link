@@ -23,12 +23,18 @@ final class PlayLinkTick {
     }
 
     static final class Lease {
+        final LinkLanes.Lease identity;
         final String answerId;
         final String modelId;
         final Double sent;
         final boolean failed;
 
         Lease(String answerId, String modelId, Double sent, boolean failed) {
+            this(answerId, modelId, sent, failed, null);
+        }
+
+        Lease(String answerId, String modelId, Double sent, boolean failed, LinkLanes.Lease identity) {
+            this.identity = identity;
             this.answerId = answerId;
             this.modelId = modelId;
             this.sent = sent;
@@ -137,7 +143,8 @@ final class PlayLinkTick {
                 if (lease != null) {
                     Double last = lease.sent;
                     if (last != null && lane.lastStatus != null) last = Math.max(last, lane.lastStatus);
-                    boolean stale = lane.modelId != null && !lane.modelId.equals(lease.modelId);
+                    boolean stale = !pane.equals("gpu") && lane.modelId == null
+                            || lane.modelId != null && !lane.modelId.equals(lease.modelId);
                     if (lease.failed || stale || last != null && now - last >= LINK_SECONDS) {
                         pause(computer.id, pane, lease.answerId, lane);
                     }

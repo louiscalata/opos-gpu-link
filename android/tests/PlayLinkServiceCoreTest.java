@@ -32,6 +32,8 @@ final class PlayLinkServiceCoreTest {
         forgetDuringFirstLookup();
         helloAndFraming();
         linkedRoutes();
+        overlappingDeliveries(true);
+        overlappingDeliveries(false);
         System.out.println("PlayLinkServiceCoreTest: OK");
     }
 
@@ -95,13 +97,94 @@ final class PlayLinkServiceCoreTest {
         Map<String, String> ht = signedHeaders(wired, KEY, 8003, "POST", postRoute, POST);
         check(wired.handle("POST", postRoute, ht, POST).status == 200);
         byte[] bEpoch = wired.epoch(b);
+        byte[] oldEpoch = wired.epoch(a);
         saved.remove(a);
         wired.forget(a);
         check(Arrays.equals(bEpoch, wired.epoch(b)));
-        Map<String, String> afterForget = signedHeaders(wired, KEY, 8009, "GET", route, EMPTY);
+        Map<String, String> afterForget = headers(KEY, oldEpoch, 8009, "GET", route, EMPTY, null);
         check(unauthorized(wired.handle("GET", route, afterForget, EMPTY)));
         Map<String, String> kept = signedHeaders(wired, OTHER, 8010, "GET", route, EMPTY);
         check(wired.handle("GET", route, kept, EMPTY).status == 204);
+    }
+
+    private static void overlappingDeliveries(boolean replace) throws Exception {
+        var preparing = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var lookups = new java.util.concurrent.atomic.AtomicInteger();
+        var ids = new java.util.concurrent.atomic.AtomicInteger();
+        String a = LinkProto.pc_id(KEY);
+        String b = LinkProto.pc_id(OTHER);
+        Map<String, byte[]> keys = new java.util.concurrent.ConcurrentHashMap<>();
+        keys.put(a, KEY);
+        keys.put(b, OTHER);
+        AnswerStore store = new AnswerStore(record -> {}, () -> 0, () -> String.format("%012x", ids.incrementAndGet()));
+        LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ids.incrementAndGet()));
+        AnswerHost host = new AnswerHost(() -> store, lanes);
+        PlayLinkWork work = new PlayLinkWork(host, new PlayLinkWork.Source() {
+            public boolean known(String id) { return keys.containsKey(id); }
+            public String model(String id, String pane) { return "0".repeat(64); }
+            public AnswerStore.Answer current(String id, String pane, AnswerStore answers) {
+                return b.equals(id) ? answers.current(pane) : null;
+            }
+        }, lanes, () -> now);
+        PlayLinkServiceCore service = new PlayLinkServiceCore(new PlayLinkServiceCore.Keys() {
+            public byte[] find(String id) { return keys.get(id); }
+            public String label(String id) {
+                if (lookups.getAndIncrement() == 0) {
+                    preparing.countDown();
+                    await(release);
+                }
+                return "Computer";
+            }
+        }, () -> now, length -> new byte[length], "OPOS phone", work, new PlayLinkText(host, lanes, () -> now), null);
+        store.ask("gpu", "Question", "Model", null);
+        String route = "/v1/work?wait=0";
+        var pending = new java.util.concurrent.FutureTask<>(() -> service.handle("GET", route,
+                signedHeaders(service, OTHER, 1, "GET", route, EMPTY), EMPTY));
+        Thread request = new Thread(pending);
+        request.start();
+        try {
+            await(preparing);
+            String superseded = lanes.lease(b, "gpu").id;
+            keys.remove(a);
+            service.forget(a);
+            PlayLinkServiceCore.Reply newer;
+            if (replace) {
+                Map<String, String> headers = signedHeaders(service, OTHER, 2, "GET", route, EMPTY);
+                newer = service.handle("GET", route, headers, EMPTY);
+                check(newer.status == 200);
+                signed(newer, OTHER, headers);
+            } else {
+                release.countDown();
+                newer = pending.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                check(newer.status == 200 && newer.mac != null);
+            }
+            String lease = (String) LinkProto.loads(newer.body, LinkProto.WORK_REPLY_LIMIT).get("lease");
+            check(superseded.equals(lease) != replace && lease.equals(lanes.lease(b, "gpu").id));
+            if (replace) {
+                release.countDown();
+                PlayLinkServiceCore.Reply stale = pending.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                check(stale.status == 404 && stale.mac != null);
+                String old = "/v1/runs/" + superseded + "/text";
+                check(service.handle("POST", old, signedHeaders(service, OTHER, 3, "POST", old, POST),
+                        POST).status == 404);
+            }
+            String postRoute = "/v1/runs/" + lease + "/text";
+            check(service.handle("POST", postRoute, signedHeaders(service, OTHER, 4, "POST", postRoute, POST),
+                    POST).status == 200);
+        } finally {
+            release.countDown();
+            request.join(5000);
+        }
+    }
+
+    private static void await(java.util.concurrent.CountDownLatch latch) {
+        try {
+            check(latch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(failure);
+        }
     }
 
     private static Map<String, String> signedHeaders(PlayLinkServiceCore target, byte[] key, int number,
@@ -259,11 +342,16 @@ final class PlayLinkServiceCoreTest {
 
     private static void forgetDuringFirstLookup() {
         PlayLinkServiceCore[] holder = new PlayLinkServiceCore[1];
+        boolean[] revoked = {false};
         holder[0] = new PlayLinkServiceCore(id -> {
-            holder[0].forget(id);
-            return KEY;
+            if (!revoked[0]) {
+                revoked[0] = true;
+                holder[0].forget(id);
+                return KEY; // The lookup started before the saved record was removed.
+            }
+            return null;
         }, () -> 0, length -> new byte[length], "OPOS phone");
-        Map<String, String> request = headers(KEY, holder[0].epoch(LinkProto.pc_id(KEY)), 1, "GET", MODEL, EMPTY, null);
+        Map<String, String> request = headers(KEY, new byte[LinkProto.EPOCH_BYTES], 1, "GET", MODEL, EMPTY, null);
         check(unauthorized(holder[0].handle("GET", MODEL, request, EMPTY)));
     }
 

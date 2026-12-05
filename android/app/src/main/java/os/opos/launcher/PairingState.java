@@ -68,7 +68,7 @@ final class PairingState {
         UNKNOWN
     }
 
-    enum Open { OPENED, ALREADY_OPEN, LOCKED }
+    enum Open { OPENED, ALREADY_OPEN, LOCKED, UNAVAILABLE }
 
     enum Slot { FREE, AWAITING_REVEAL, SHOWING_CODE, APPROVED, CONFIRMED }
 
@@ -273,7 +273,17 @@ final class PairingState {
      */
     PairingState(Collection<Computer> saved, long windowMillis, LongSupplier clockMillis,
                  IntFunction<byte[]> random, BooleanSupplier unlocked, Checks checks, Saver saver) {
-        if (windowMillis <= 0) throw new IllegalArgumentException("windowMillis");
+        this(saved, windowMillis, clockMillis, random, unlocked, checks, saver, true);
+    }
+
+    static PairingState savedOnly(Collection<Computer> saved, Saver saver) {
+        return new PairingState(saved, 0, () -> 0, null, () -> false, null, saver, false);
+    }
+
+    private PairingState(Collection<Computer> saved, long windowMillis, LongSupplier clockMillis,
+                         IntFunction<byte[]> random, BooleanSupplier unlocked, Checks checks, Saver saver,
+                         boolean enrolmentEnabled) {
+        if (enrolmentEnabled && windowMillis <= 0) throw new IllegalArgumentException("windowMillis");
         if (saved == null) throw new IllegalArgumentException("saved");
         for (Computer computer : saved) {
             if (computer == null) throw new IllegalArgumentException("saved computer");
@@ -294,6 +304,7 @@ final class PairingState {
      */
     synchronized Open openWindow() {
         expire();
+        if (windowMillis == 0) return Open.UNAVAILABLE;
         if (!unlocked.getAsBoolean()) return Open.LOCKED;
         if (closed == null) return Open.ALREADY_OPEN;
         closed = null;

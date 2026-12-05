@@ -132,6 +132,7 @@ final class AnswerStore {
         long rev;
         String requestId;
         Long endedMs;
+        String computerId;
 
         Answer copy() {
             Answer out = new Answer();
@@ -151,6 +152,7 @@ final class AnswerStore {
             out.rev = rev;
             out.requestId = requestId;
             out.endedMs = endedMs;
+            out.computerId = computerId;
             return out;
         }
 
@@ -164,7 +166,7 @@ final class AnswerStore {
                     && Objects.equals(model, o.model) && Objects.equals(where, o.where)
                     && Objects.equals(tokens, o.tokens) && sameNumber(tps, o.tps)
                     && Objects.equals(finish, o.finish) && Objects.equals(error, o.error)
-                    && Objects.equals(requestId, o.requestId) && Objects.equals(endedMs, o.endedMs);
+                    && Objects.equals(computerId, o.computerId) && Objects.equals(requestId, o.requestId) && Objects.equals(endedMs, o.endedMs);
         }
 
         @Override
@@ -379,7 +381,9 @@ final class AnswerStore {
                 && (a.tokens == null || a.tokens >= 0)
                 && (a.tps == null || ((a.tps instanceof Long || a.tps instanceof Double) && speed(a.tps)))
                 && (a.finish == null || a.finish.equals("stop") || a.finish.equals("length"))
-                && (a.error == null || ERROR.matcher(a.error).matches());
+                && (a.error == null || ERROR.matcher(a.error).matches())
+                && (a.computerId == null || PC_PANES.contains(a.pane)
+                        && LinkProto.unhex(a.computerId, LinkProto.PC_ID_BYTES) != null);
         if (a.state.equals("done")) {
             return ok && a.finish != null && record.finalOffset != null && record.finalOffset >= 0
                     && record.finalOffset <= raw.length;
@@ -599,7 +603,13 @@ final class AnswerStore {
 
     /** Start an answer, or fail an extra partial whose saved model does not match. */
     synchronized Answer begin(String answerId, String extraModelId) throws IOException {
+        return begin(answerId, extraModelId, null);
+    }
+
+    synchronized Answer begin(String answerId, String extraModelId, String computerId) throws IOException {
         Record record = find(answerId);
+        if (record.answer.computerId != null && !record.answer.computerId.equals(computerId))
+            throw error("StateError", "lease");
         String shown = view(record).state;
         if (!shown.equals("waiting") && !shown.equals("paused")) throw error("StateError", "begin");
         if (extraModelId != null) {
@@ -608,6 +618,7 @@ final class AnswerStore {
             }
             record.extraModelId = extraModelId;
         }
+        record.answer.computerId = computerId;
         record.answer.state = "loading";
         return save(record);
     }
@@ -662,6 +673,24 @@ final class AnswerStore {
         }
         record.answer.state = "paused";
         return save(record);
+    }
+
+    synchronized void releaseComputer(String computerId) throws IOException {
+        for (Record saved : new ArrayList<>(records.values())) {
+            if (!computerId.equals(saved.answer.computerId) || isFinal(saved.answer.state)) continue;
+            Record record = saved.copy();
+            Answer answer = record.answer;
+            answer.computerId = null;
+            answer.state = "paused";
+            answer.text = "";
+            answer.bytes = 0;
+            answer.where = "";
+            answer.model = "";
+            answer.tokens = null;
+            answer.tps = null;
+            record.extraModelId = null;
+            save(record);
+        }
     }
 
     synchronized Answer cancel(String answerId) throws IOException {

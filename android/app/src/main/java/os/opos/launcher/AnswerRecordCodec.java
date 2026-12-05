@@ -17,7 +17,8 @@ import java.nio.charset.StandardCharsets;
  * and trailing bytes. Value checks stay in the store's start-up scan.
  */
 final class AnswerRecordCodec {
-    static final int VERSION = 1;
+    private static final int LEGACY_VERSION = 1;
+    static final int VERSION = 2;
     /** Far above the largest valid record (a 4 KiB question and a 12 KiB answer). */
     static final int MAX_BYTES = 64 * 1024;
 
@@ -27,7 +28,7 @@ final class AnswerRecordCodec {
         AnswerStore.Answer a = record.answer;
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeByte(VERSION);
+        out.writeByte(a.computerId == null ? LEGACY_VERSION : VERSION);
         out.writeLong(record.seq);
         optionalLong(out, record.finalOffset);
         optionalString(out, record.extraModelId);
@@ -57,17 +58,19 @@ final class AnswerRecordCodec {
         out.writeLong(a.rev);
         optionalString(out, a.requestId);
         optionalLong(out, a.endedMs);
+        if (a.computerId != null) string(out, a.computerId);
         out.flush();
         if (bytes.size() > MAX_BYTES) throw new IOException("record too large");
         return bytes.toByteArray();
     }
 
-    /** The record, or null when the bytes are not exactly one version-1 record. */
+    /** The record, or null when the bytes are not exactly one supported record. */
     static AnswerStore.Record decode(byte[] data) {
         if (data == null || data.length > MAX_BYTES) return null;
         Reader in = new Reader(data);
         try {
-            if (in.u8() != VERSION) return null;
+            int version = in.u8();
+            if (version != LEGACY_VERSION && version != VERSION) return null;
             AnswerStore.Record record = new AnswerStore.Record();
             AnswerStore.Answer a = new AnswerStore.Answer();
             record.answer = a;
@@ -97,6 +100,7 @@ final class AnswerRecordCodec {
             a.rev = in.i64();
             a.requestId = in.optionalString();
             a.endedMs = in.optionalLong();
+            if (version == VERSION) a.computerId = in.string();
             return in.done() ? record : null;
         } catch (IOException refused) {
             return null;

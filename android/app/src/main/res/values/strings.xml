@@ -65,6 +65,8 @@
     <string name="allow_pc">Allow this PC</string>
     <string name="reopen_pc">Allow pairing again</string>
     <string name="play_pair_a_computer">Pair a computer</string>
+    <string name="play_reported_computer_name">Name this computer reports: %1$s</string>
+    <string name="play_forget_reported_computer">Forget this computer: %1$s, %2$s</string>
     <string name="play_allow_this_computer">Allow this computer</string>
     <string name="play_decline_pairing">Decline pairing</string>
     <string name="play_cancel_pairing_request">Cancel pairing request</string>
