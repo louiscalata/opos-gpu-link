@@ -34,10 +34,19 @@ final class ReportEmail {
 
     static boolean canSend(int saved, String address) { return saved > 0 && isSet(address); }
 
-    static boolean explanationHasEmail(String address) { return isSet(address); }
-
     static void writeAttachment(File file, String text) throws IOException {
         Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static void clearAttachments(File directory) throws IOException {
+        if (!directory.exists()) return;
+        File[] files = directory.listFiles();
+        if (files == null) throw new IOException("Cannot list report attachments");
+        for (File file : files) {
+            if (!file.isFile() || !file.delete()) {
+                throw new IOException("Cannot delete report attachment");
+            }
+        }
     }
 
     /** The mailto URI that limits the share sheet to email apps. */

@@ -7,8 +7,6 @@ final class ReportEmailTest {
         check(ReportEmail.canSend(1, ReportEmail.DEVELOPER_EMAIL));
         check(!ReportEmail.canSend(0, ReportEmail.DEVELOPER_EMAIL));
         check(!ReportEmail.canSend(1, ""));
-        check(ReportEmail.explanationHasEmail(ReportEmail.DEVELOPER_EMAIL));
-        check(!ReportEmail.explanationHasEmail(""));
         check(!ReportEmail.isSet(""));
         check(!ReportEmail.isSet(null));
         check(ReportEmail.isSet("reports@example.com"));
@@ -39,6 +37,33 @@ final class ReportEmailTest {
             check(maximumAnswers.equals(java.nio.file.Files.readString(attachment.toPath())));
         } finally {
             attachment.delete();
+        }
+        java.io.File directory = java.nio.file.Files.createTempDirectory("report-attachments-").toFile();
+        try {
+            java.io.File exported = new java.io.File(directory,
+                    "report-" + java.util.UUID.randomUUID() + ".txt");
+            ReportEmail.writeAttachment(exported, "saved answer");
+            check(exported.isFile());
+            ReportEmail.clearAttachments(directory);
+            check(!exported.exists());
+            ReportEmail.clearAttachments(directory);
+            java.io.File nested = new java.io.File(directory, "cannot-delete");
+            check(nested.mkdir());
+            try {
+                ReportEmail.writeAttachment(nested, "saved answer");
+                throw new AssertionError("attachment write failure must be reported");
+            } catch (java.io.IOException expected) {
+                check(nested.isDirectory());
+            }
+            try {
+                ReportEmail.clearAttachments(directory);
+                throw new AssertionError("cleanup failure must be reported");
+            } catch (java.io.IOException expected) {
+                check(nested.exists());
+            }
+            check(nested.delete());
+        } finally {
+            directory.delete();
         }
         System.out.println("ReportEmailTest OK");
     }

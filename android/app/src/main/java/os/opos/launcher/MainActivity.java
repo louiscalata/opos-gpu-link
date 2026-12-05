@@ -4308,7 +4308,7 @@ public final class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(8));
-        TextView explanation = bodyText(getString(ReportEmail.explanationHasEmail(ReportEmail.DEVELOPER_EMAIL)
+        TextView explanation = bodyText(getString(ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL)
                 ? R.string.report_answer_explanation : R.string.report_answer_explanation_email_not_set));
         explanation.setPadding(0, 0, 0, dp(8));
         form.addView(explanation);
@@ -10346,15 +10346,21 @@ public final class MainActivity extends Activity {
                     time, report.model, report.reason, note, report.answer));
         }
         File directory = new File(getCacheDir(), "report-attachments");
-        if (!directory.isDirectory() && !directory.mkdirs()) {
-            showReportEmailUnavailable();
+        try {
+            ReportEmail.clearAttachments(directory);
+        } catch (IOException failed) {
+            showReportAttachmentFailed();
             return;
         }
-        File attachment = new File(directory, "report-" + java.util.UUID.randomUUID() + ".txt");
+        if (!directory.isDirectory() && !directory.mkdirs()) {
+            showReportAttachmentFailed();
+            return;
+        }
+        File attachment = new File(directory, "report-" + UUID.randomUUID() + ".txt");
         try {
             ReportEmail.writeAttachment(attachment, summary.toString());
         } catch (IOException failed) {
-            showReportEmailUnavailable();
+            showReportAttachmentFailed();
             return;
         }
         android.net.Uri uri = new android.net.Uri.Builder().scheme("content")
@@ -10383,6 +10389,12 @@ public final class MainActivity extends Activity {
                 .setPositiveButton(R.string.close, null));
     }
 
+    private void showReportAttachmentFailed() {
+        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setMessage(R.string.report_attachment_failed)
+                .setPositiveButton(R.string.close, null));
+    }
+
     private void confirmDeleteReports(Dialog info) {
         if (answerReports == null || answerReports.list().isEmpty()) return;
         showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
@@ -10391,6 +10403,7 @@ public final class MainActivity extends Activity {
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.delete_reports, (confirmed, which) -> {
                     try {
+                        ReportEmail.clearAttachments(new File(getCacheDir(), "report-attachments"));
                         answerReports.clear();
                         for (PaneViews article : paneViews.values()) updateReportViews(article);
                         updateReportInfo(info);

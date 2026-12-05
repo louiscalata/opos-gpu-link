@@ -162,6 +162,7 @@
     <string name="delete_reports_message">This deletes all reports saved on this phone and shows any answers hidden by those reports. Copies in email apps, including drafts and sent messages, are not deleted. This cannot be undone.</string>
     <string name="report_delete_failed">Could not delete the reports.</string>
     <string name="report_share_unavailable">No email app is available to send these reports.</string>
+    <string name="report_attachment_failed">Could not prepare the report attachment.</string>
     <string name="report_share_header">Saved answer reports (%1$d)</string>
     <string name="report_share_entry">%1$s\nModel: %2$s\nReason: %3$s\n%4$sSaved answer text:\n%5$s</string>
     <string name="report_share_note">Note: %1$s\n</string>
