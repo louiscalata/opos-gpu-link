@@ -16,7 +16,9 @@ public final class FlipCoverUpdateGateTest {
             if (++steps[0] != 3) throw new AssertionError("Status was not applied");
             refresh.run();
         }, () -> {
-            if (steps[0] != 3) throw new AssertionError("Cover updated before status");
+            if (++steps[0] != 4) throw new AssertionError("Controls updated before status");
+        }, () -> {
+            if (steps[0] != 4) throw new AssertionError("Cover updated before controls");
             refresh.run();
         });
         if (budgets[0] != 1) throw new AssertionError("Cover budgeted " + budgets[0] + " times");

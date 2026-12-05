@@ -264,6 +264,35 @@ public final class FlipLedgerViewsTest {
                 }
                 page.removeAllViews();
             }
+            FlipLedgerPageBuilder.updateCoverRetry(panelRetry, working, laneRetry, false, null);
+            sendAction.setText("Stop");
+            prompt.setText("A streaming question above the working results");
+            composer.setPadding(0, 55, 0, 0);
+            FlipLedgerPolicy.CoverBudget streaming = FlipLedgerPageBuilder.measuredCoverBudget(
+                    masthead, composer, thumbBar, budgetAskLabel, content, panel, body,
+                    scoreboard, scoreboard, List.of(failed),
+                    FlipLedgerPolicy.coverBody(false, "", working, "", ""),
+                    748, FlipLedgerPageBuilder.contentWidth(content, 748), 720, 2);
+            LinearLayout streamingPage = new LinearLayout(context);
+            streamingPage.setPadding(0, 2 * Space.S, 0, 0);
+            streamingPage.addView(masthead);
+            streamingPage.addView(composer);
+            streamingPage.addView(thumbBar);
+            streamingPage.addView(content);
+            streamingPage.measure(View.MeasureSpec.makeMeasureSpec(748, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            if (streaming.scoreboardRows() != 0 || scoreboard.getVisibility() != View.GONE
+                    || panel.getVisibility() != View.VISIBLE
+                    || streamingPage.getMeasuredHeight() > 720) {
+                throw new AssertionError("Streaming cover left a partial scoreboard row: "
+                        + streaming + ", measured " + streamingPage.getMeasuredHeight());
+            }
+            streamingPage.removeAllViews();
+            sendAction.setText("Send");
+            prompt.setText("Question");
+            composer.setPadding(0, 0, 0, 0);
+            FlipLedgerPageBuilder.updateCoverRetry(panelRetry, failed, laneRetry, false,
+                    view -> tapped[0] = true);
             LayoutPreference preference = new LayoutPreference(new SharedPreferences() {
                 private String value = LayoutChoice.FRONT_PAGE.id;
                 public String getString(String key, String fallback) { return value; }
@@ -273,11 +302,12 @@ public final class FlipLedgerViewsTest {
                 }; }
             });
             BusSpineLayout bus = new BusSpineLayout(context, true, stop -> {});
-            bus.setStops(List.of(
+            List<BusSpineModel.Stop> busStops = List.of(
                     new BusSpineModel.Stop(BusSpineModel.Kind.MAC_MODEL, "Nemotron Bolt",
                             "Working", "—", 0, "", false, FrameStatePolicy.State.ANSWERING),
                     new BusSpineModel.Stop(BusSpineModel.Kind.PHONE_MODEL, "Phone model",
-                            "Working", "—", 0, "", false, FrameStatePolicy.State.ANSWERING)),
+                            "Working", "—", 0, "", false, FrameStatePolicy.State.ANSWERING));
+            bus.setStops(busStops,
                     0, 0, 0, 0, scale, 16, 12);
             LinearLayout.LayoutParams busParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -286,6 +316,8 @@ public final class FlipLedgerViewsTest {
             DisplayLayoutSlot slot = new DisplayLayoutSlot(preference, scoreboard, bus);
             for (LayoutChoice choice : new LayoutChoice[]{LayoutChoice.BUS, LayoutChoice.MIXED}) {
                 slot.select(choice);
+                bus.setMixed(choice == LayoutChoice.MIXED, false);
+                bus.setStops(busStops, 0, 0, 0, 0, scale, 16, 12);
                 FlipLedgerPolicy.CoverBudget busBudget = FlipLedgerPageBuilder.measuredCoverBudget(
                         masthead, composer, thumbBar, budgetAskLabel, content, panel, body,
                         scoreboard, bus, List.of(failed), "Status", 748,
@@ -305,10 +337,14 @@ public final class FlipLedgerViewsTest {
                             + page.getMeasuredHeight() + " px, " + busBudget
                             + ", visibility " + bus.getVisibility());
                 }
+                View firstRow = choice == LayoutChoice.BUS ? bus.getChildAt(0)
+                        : ((LinearLayout) bus.getChildAt(0)).getChildAt(1);
+                View secondRow = choice == LayoutChoice.BUS ? bus.getChildAt(1)
+                        : ((LinearLayout) bus.getChildAt(1)).getChildAt(1);
                 if (busBudget.scoreboardRows() > 0
-                        && (bus.getChildAt(0).getVisibility() != View.VISIBLE
-                        || bus.getChildAt(1).getVisibility() != View.GONE)) {
-                    throw new AssertionError("Second Bus row remained visible");
+                        && (firstRow.getVisibility() != View.VISIBLE
+                        || secondRow.getVisibility() != View.GONE)) {
+                    throw new AssertionError("Bus rows did not follow the cover budget");
                 }
                 page.removeAllViews();
                 if (scoreboard.getVisibility() != View.GONE) {
@@ -372,6 +408,13 @@ public final class FlipLedgerViewsTest {
                     view -> tapped[0] = true);
             if (panelRetry.isEnabled()) {
                 throw new AssertionError("Cover Retry stayed enabled offline");
+            }
+            FlipLedgerPageBuilder.updateCoverRetry(panelRetry, stopped, laneRetry, false,
+                    view -> tapped[0] = true);
+            laneRetry.setEnabled(false);
+            FlipLedgerPageBuilder.syncCoverRetry(panelRetry, laneRetry, false);
+            if (panelRetry.isEnabled()) {
+                throw new AssertionError("Cover Retry stayed enabled after the lane Retry changed");
             }
         }
         DesignTokens.active = null;

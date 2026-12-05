@@ -6,13 +6,14 @@ final class FlipCoverUpdateGate {
 
     boolean allowsRefresh() { return !applyingSnapshot; }
 
-    void applySnapshot(Runnable apply, Runnable updateCover) {
+    void applySnapshot(Runnable apply, Runnable updateControls, Runnable updateCover) {
         applyingSnapshot = true;
         try {
             apply.run();
         } finally {
             applyingSnapshot = false;
         }
+        updateControls.run();
         updateCover.run();
     }
 }

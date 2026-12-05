@@ -176,6 +176,13 @@ final class FlipLedgerPageBuilder {
         retry.setOnClickListener(retry.getVisibility() == View.VISIBLE ? action : null);
     }
 
+    static void syncCoverRetry(Button retry, Button laneRetry, boolean offline) {
+        if (DesignTokens.active != null && retry != null
+                && retry.getVisibility() == View.VISIBLE) {
+            RetryControls.mirrorLaneRetry(retry, laneRetry, offline);
+        }
+    }
+
     static void innerHeading(TextView heading, String title, boolean inner) {
         if (inner) heading.setText(title);
         FlipLedgerViews.heading(heading, inner);

@@ -988,6 +988,10 @@ public final class MainActivity extends Activity {
         if (frontPageEnabled) setupFrontPageChrome();
         arrangeArticles();
         setupNotesDock();
+        if (FormFactorLayoutPolicy.flipLedgerCover(panel) && flipCoverPanel != null) {
+            updateFlipCoverLedger(ScoreboardLedger.rows(timingLanes == null
+                    ? Collections.emptyList() : timingLanes, true));
+        }
     }
 
     /** On a short inner screen, the input and device band share a row above the answer columns. */
@@ -5137,13 +5141,12 @@ public final class MainActivity extends Activity {
             archiveCompletedQuestion();
             restoreFailedDraftIfUntouched();
             renderStatus();
-        }, () -> {
+        }, this::updateButtons, () -> {
             if (flipCoverPanel != null) {
                 updateFlipCoverLedger(ScoreboardLedger.rows(timingLanes == null
                         ? Collections.emptyList() : timingLanes, true));
             }
         });
-        updateButtons();
     }
 
     private String answerProblem() {
@@ -7889,6 +7892,8 @@ public final class MainActivity extends Activity {
 
     private void syncLedgerRetries() {
         syncInspectorRetry();
+        FlipLedgerPageBuilder.syncCoverRetry(flipCoverRetry,
+                laneRetryButtons.get(flipCoverPane), offline);
         if (frontScoreboard == null) return;
         Map<String, ScoreboardView.RowRetry> retries = new HashMap<>();
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {

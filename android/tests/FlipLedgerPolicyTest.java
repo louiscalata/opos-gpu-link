@@ -63,6 +63,9 @@ public final class FlipLedgerPolicyTest {
         ScoreboardLedger.Row failedRow = flipRows.stream()
                 .filter(candidate -> candidate.state == ScoreboardLedger.State.FAILED)
                 .findFirst().orElseThrow();
+        ScoreboardLedger.Row workingRow = flipRows.stream()
+                .filter(candidate -> candidate.state == ScoreboardLedger.State.WORKING)
+                .findFirst().orElseThrow();
         List<ScoreboardLedger.Row> failedFirst = FlipLedgerPolicy.coverRows(List.of(
                 flipRows.get(0), failedRow), 2);
         eq("Done", FlipLedgerPolicy.coverScoreboardRows(failedFirst).get(0).model);
@@ -84,9 +87,9 @@ public final class FlipLedgerPolicyTest {
         eq("Ready to ask", FlipLedgerPolicy.coverBody(false,
                 "Link offline", null, "Ready to ask", ""));
         eq("Working · Working", FlipLedgerPolicy.coverBody(false, "offline",
-                flipRows.get(1), "Connecting", ""));
+                workingRow, "Connecting", ""));
         eq("Link offline", FlipLedgerPolicy.coverBody(true, "Link offline",
-                flipRows.get(2), "Connecting", ""));
+                workingRow, "Connecting", ""));
         DesignTokens.active = null;
         eq("—", rows.get(0).elapsedText());
         ScoreboardLedger.Row defaultRow = ScoreboardLedger.rows(List.of(
