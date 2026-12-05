@@ -22,7 +22,6 @@
 //   prevents one layout measurement preserves findings from the other.
 // - Physical PDF pagination (print uses emulated media).
 // - Widths and themes outside the test matrix.
-// - The optional --large-text matrix in CI.
 
 const fs = require('node:fs/promises');
 const http = require('node:http');

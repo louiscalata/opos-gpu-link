@@ -60,6 +60,8 @@ jobs:
         run: node tools/site-layout/check.js --self-test
       - name: Check the rendered site
         run: node tools/site-layout/check.js
+      - name: Check the rendered site at larger text
+        run: node tools/site-layout/check.js --large-text
 
   deploy:
     if: github.ref == 'refs/heads/main'
