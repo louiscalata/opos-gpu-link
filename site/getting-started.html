@@ -1,119 +1,119 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark light">
-  <title>Getting started | OPOS GPU Link</title>
-  <meta name="description" content="Build the Android app and prepare the phone service, local models and optional computer link.">
-  <meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101110" media="(prefers-color-scheme: dark)">
-  <link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
-  <meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="OPOS GPU Link">
-  <meta property="og:title" content="Getting started | OPOS GPU Link">
-  <meta property="og:description" content="Build the Android app and prepare the phone service, local models and optional computer link.">
-  <meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
-  <meta property="og:image:width" content="1280">
-  <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
-  <link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="assets/site.css">
-  <script defer src="assets/site.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Getting started | OPOS GPU Link</title>
+<meta name="description" content="Build the Android app and prepare the phone service, local models and optional computer link.">
+<meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101110" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
+<meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/getting-started.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OPOS GPU Link">
+<meta property="og:title" content="Getting started | OPOS GPU Link">
+<meta property="og:description" content="Build the Android app and prepare the phone service, local models and optional computer link.">
+<meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css">
+<script defer src="assets/site.js"></script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead"><div class="wrap mast-inner">
-    <a class="brand" href="index.html"><img src="assets/wordmark.svg" width="228" height="32" alt="OPOS GPU Link"></a>
-    <nav class="primary-nav" id="site-nav" aria-label="Primary">
-        <a href="index.html">Home</a>
-        <a href="how-it-works.html">How it works</a>
-        <a href="getting-started.html" aria-current="page">Getting started</a>
-        <a href="compatibility.html">Compatibility</a>
-        <a href="design.html">Design</a>
-    </nav>
-      <div class="settings mast-settings" hidden>
-        <button class="action" type="button" data-theme-control hidden>Theme: System</button>
-        <button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
-        <div class="reader-size" hidden>
-          <button class="action" type="button" data-reader-size="-1" aria-label="Decrease reading text size">A−</button>
-          <button class="action" type="button" data-reader-size="1" aria-label="Increase reading text size">A+</button>
-        </div>
-        <span class="sr-only" role="status" data-reader-status></span>
-      </div>
-  </div></header>
-  <main class="wrap" id="main" tabindex="-1">
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead"><div class="wrap mast-inner">
+<a class="brand" href="index.html"><img src="assets/wordmark.svg" width="228" height="32" alt="OPOS GPU Link"></a>
+<nav class="primary-nav" id="site-nav" aria-label="Primary">
+<a href="index.html">Home</a>
+<a href="how-it-works.html">How it works</a>
+<a href="getting-started.html" aria-current="page">Getting started</a>
+<a href="compatibility.html">Compatibility</a>
+<a href="design.html">Design</a>
+</nav>
+<div class="settings mast-settings" hidden>
+<button class="action" type="button" data-theme-control hidden>Theme: System</button>
+<button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+<div class="reader-size" hidden>
+<button class="action" type="button" data-reader-size="-1" aria-label="Decrease reading text size">A−</button>
+<button class="action" type="button" data-reader-size="1" aria-label="Increase reading text size">A+</button>
+</div>
+<span class="sr-only" role="status" data-reader-status></span>
+</div>
+</div></header>
+<main class="wrap" id="main" tabindex="-1">
 <header class="intro"><p class="kicker">Source setup</p><h1>Getting started</h1><p class="lede">Build the Android app from source and prepare the local runtimes before pairing.</p></header>
 <div class="guide">
-  <details class="contents">
-    <summary>On this page</summary>
-    <nav aria-label="On this page">
-      <ul>
-      <li><a href="#requirements">What you need</a></li>
-      <li><a href="#source">Get the source</a></li>
-      <li><a href="#phone">Set up the phone</a></li>
-      <li><a href="#computer">Add a computer model with llama.cpp</a></li>
-      <li><a href="#troubleshooting">Troubleshooting</a></li>
-      <li><a href="#mlx">Earlier Nemotron setup with MLX</a></li>
-      <li><a href="#notes">Save an answer to Notes (optional)</a></li>
-      <li><a href="#reboot">Start the service after reboot (optional)</a></li>
-      </ul>
-    </nav>
-  </details>
-  <div class="guide-body prose">
+<details class="contents">
+<summary>On this page</summary>
+<nav aria-label="On this page">
+<ul>
+<li><a href="#requirements">What you need</a></li>
+<li><a href="#source">Get the source</a></li>
+<li><a href="#phone">Set up the phone</a></li>
+<li><a href="#computer">Add a computer model with llama.cpp</a></li>
+<li><a href="#troubleshooting">Troubleshooting</a></li>
+<li><a href="#mlx">Earlier Nemotron setup with MLX</a></li>
+<li><a href="#notes">Save an answer to Notes (optional)</a></li>
+<li><a href="#reboot">Start the service after reboot (optional)</a></li>
+</ul>
+</nav>
+</details>
+<div class="guide-body prose">
 <section class="board">
-  <h2>What a source build includes</h2>
-  <p>A debug Android app package (APK) built from current source includes the scoreboard.</p>
-  <p>The phone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which queues models and is maintained outside this repository.</p>
-  <p>The <code>v0.1.0-demo</code> tag is a historical debug-signed prerelease from <span class="keep-together">26 November 2026</span>. It predates the behavior described here, including the current scoreboard and pairing controls. Use a build from current source for the steps below.</p>
+<h2>What a source build includes</h2>
+<p>A debug Android app package (APK) built from current source includes the scoreboard.</p>
+<p>The phone service runs on the phone and supports one configured phone model. A paired computer can add an answer. Running several models on the phone requires local model files and the separate OPOS host app, which queues models and is maintained outside this repository.</p>
+<p>The <code>v0.1.0-demo</code> tag is a historical debug-signed prerelease from <span class="keep-together">26 November 2026</span>. It predates the behavior described here, including the current scoreboard and pairing controls. Use a build from current source for the steps below.</p>
 </section>
 <section>
-  <h2 id="requirements">What you need</h2>
-  <dl class="facts">
-    <div><dt>Phone</dt><dd>Android 10 or later. <a href="compatibility.html">See tested devices</a>.</dd></div>
-    <div><dt>Android build tools</dt><dd>JDK 17, Android SDK platform <code>android-37.0</code>, build-tools <code>37.0.0</code> and a debug keystore.</dd></div>
-    <div><dt>Phone runtime and weights</dt><dd>Termux with Python 3.11 or later for the phone service, plus a compatible local model server and weights for an on-device answer.</dd></div>
-    <div><dt>Optional computer link</dt><dd>Python 3.10 or later, a USB-C data cable and <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> for the computer setup.</dd></div>
-  </dl>
+<h2 id="requirements">What you need</h2>
+<dl class="facts">
+<div><dt>Phone</dt><dd>Android 10 or later. <a href="compatibility.html">See tested devices</a>.</dd></div>
+<div><dt>Android build tools</dt><dd>JDK 17, Android SDK platform <code>android-37.0</code>, build-tools <code>37.0.0</code> and a debug keystore.</dd></div>
+<div><dt>Phone runtime and weights</dt><dd>Termux with Python 3.11 or later for the phone service, plus a compatible local model server and weights for an on-device answer.</dd></div>
+<div><dt>Optional computer link</dt><dd>Python 3.10 or later, a USB-C data cable and <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> for the computer setup.</dd></div>
+</dl>
 </section>
 <section>
-  <h2 id="source">Get the source</h2>
-  <p>Clone the public repository on your build computer and enter the checkout.</p>
+<h2 id="source">Get the source</h2>
+<p>Clone the public repository on your build computer and enter the checkout.</p>
 <p class="scroll-hint" id="command-hint">If a command is cut off, scroll sideways to see the rest.</p>
 <pre class="code-scroll" role="region" aria-label="Clone the source" aria-describedby="command-hint" tabindex="0"><code>git clone https://github.com/louiscalata/opos-gpu-link.git
 cd opos-gpu-link</code></pre>
 </section>
 <section>
-  <h2 id="phone">Set up the phone</h2>
-  <ol class="setup-steps">
-    <li><strong>Build and install the Android app.</strong> On your build computer, set <code>JAVA_HOME</code> and <code>ANDROID_SDK_ROOT</code>, then run this from the checkout root.
+<h2 id="phone">Set up the phone</h2>
+<ol class="setup-steps">
+<li><strong>Build and install the Android app.</strong> On your build computer, set <code>JAVA_HOME</code> and <code>ANDROID_SDK_ROOT</code>, then run this from the checkout root.
 <pre class="code-scroll" role="region" aria-label="Build the Android app" aria-describedby="command-hint" tabindex="0"><code>android/scripts/build-debug-apk.sh</code></pre>
-    <p>Check that the script produces <code>app-debug.apk</code>. Find it under <code class="path-code">android/<wbr>app/<wbr>build/<wbr>outputs/<wbr>apk/<wbr>debug/</code>. Transfer it to the phone and open the APK to install it. If Android prompts you, allow installation from the app you used to open the file. Open GPU Link from your app list after installation.</p></li>
-    <li><strong>Start the phone model server.</strong> Load one local model in an OpenAI-compatible server on the phone. Check that the server is running and has loaded the configured model.</li>
-    <li><strong>Start the phone service.</strong> Copy the <code>phone-service</code> directory to the phone. In Termux, change into the copied directory. Set <code>PHONE_MODEL_URL</code> to your phone model server’s OpenAI-compatible base URL ending in <code>/v1</code>. For example, use <code>http://127.0.0.1:8080/v1</code>. Set <code>PHONE_MODEL_NAME</code> to the configured model name. Then run the service:
+<p>Check that the script produces <code>app-debug.apk</code>. Find it under <code class="path-code">android/<wbr>app/<wbr>build/<wbr>outputs/<wbr>apk/<wbr>debug/</code>. Transfer it to the phone and open the APK to install it. If Android prompts you, allow installation from the app you used to open the file. Open GPU Link from your app list after installation.</p></li>
+<li><strong>Start the phone model server.</strong> Load one local model in an OpenAI-compatible server on the phone. Check that the server is running and has loaded the configured model.</li>
+<li><strong>Start the phone service.</strong> Copy the <code>phone-service</code> directory to the phone. In Termux, change into the copied directory. Set <code>PHONE_MODEL_URL</code> to your phone model server’s OpenAI-compatible base URL ending in <code>/v1</code>. For example, use <code>http://127.0.0.1:8080/v1</code>. Set <code>PHONE_MODEL_NAME</code> to the configured model name. Then run the service:
 <pre class="code-scroll" role="region" aria-label="Start the phone service" aria-describedby="command-hint" tabindex="0"><code>python3 -B run_link.py \
   --phone-url "$PHONE_MODEL_URL" \
   --phone-model "$PHONE_MODEL_NAME"</code></pre>
-    <p>Open Ask, send a question, and check that you can open the completed phone answer. You can then <a href="#computer">add the computer’s GPU model</a>.</p></li>
-  </ol>
+<p>Open Ask, send a question, and check that you can open the completed phone answer. You can then <a href="#computer">add the computer’s GPU model</a>.</p></li>
+</ol>
 </section>
 <section>
-  <h2 id="computer">Add a computer model with llama.cpp</h2>
-  <p>Start with one computer model. The managed companion defaults to llama.cpp. The NVIDIA presentation setup uses NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) through llama.cpp Metal on an M5 Pro MacBook.</p>
-  <ol class="setup-steps">
-    <li><p><strong>Prepare the model.</strong> Download <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB"><code>Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf</code></a> (6.18 GB) and compare the downloaded file’s SHA-256 with the recorded value below. If they match, set <code>BOLT_GGUF</code> to its full path. If they differ, download the file again.</p><p><span class="checksum-label" id="checksum-label" aria-hidden="true">Recorded SHA-256</span><span class="scroll-hint" id="checksum-hint" aria-hidden="true"> (64 characters. Scroll sideways if needed.)</span> <code class="code-scroll" role="region" aria-labelledby="checksum-label" aria-describedby="checksum-hint" tabindex="0">c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612</code></p><p>See the <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">Companion setup</a> for platform launchers and runtime setup. The file size is the disk requirement for the weights alone. Memory use depends on the server, context size and offload settings.</p></li>
-    <li><strong>Authorize USB debugging.</strong> Connect an unlocked phone with a USB-C data cable. Enable USB debugging in Developer options and <a href="security.html">approve only computers you control</a>. Confirm the phone appears in <code>adb devices</code>.</li>
-    <li><strong>Start the companion and pair.</strong> Run from the checkout root with the phone service running and the llama.cpp runtime installed.
+<h2 id="computer">Add a computer model with llama.cpp</h2>
+<p>Start with one computer model. The managed companion defaults to llama.cpp. The NVIDIA presentation setup uses NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) through llama.cpp Metal on an M5 Pro MacBook.</p>
+<ol class="setup-steps">
+<li><p><strong>Prepare the model.</strong> Download <a href="https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB"><code>Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf</code></a> (6.18 GB) and compare the downloaded file’s SHA-256 with the recorded value below. If they match, set <code>BOLT_GGUF</code> to its full path. If they differ, download the file again.</p><p><span class="checksum-label" id="checksum-label" aria-hidden="true">Recorded SHA-256</span><span class="scroll-hint" id="checksum-hint" aria-hidden="true"> (64 characters. Scroll sideways if needed.)</span> <code class="code-scroll" role="region" aria-labelledby="checksum-label" aria-describedby="checksum-hint" tabindex="0">c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612</code></p><p>See the <a href="https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md#start-the-companion">Companion setup</a> for platform launchers and runtime setup. The file size is the disk requirement for the weights alone. Memory use depends on the server, context size and offload settings.</p></li>
+<li><strong>Authorize USB debugging.</strong> Connect an unlocked phone with a USB-C data cable. Enable USB debugging in Developer options and <a href="security.html">approve only computers you control</a>. Confirm the phone appears in <code>adb devices</code>.</li>
+<li><strong>Start the companion and pair.</strong> Run from the checkout root with the phone service running and the llama.cpp runtime installed.
 <pre class="code-scroll" role="region" aria-label="Start the llama.cpp companion" aria-describedby="command-hint" tabindex="0"><code>python3 companion/gpu_link_autosetup.py \
   --model-path "$BOLT_GGUF" --offline --own-server --no-extras</code></pre>
-    <p><code>--offline</code> uses runtimes and weights already on disk. <code>--own-server</code> starts a local model server. <code>--no-extras</code> skips extra computer lanes.</p>
+<p><code>--offline</code> uses runtimes and weights already on disk. <code>--own-server</code> starts a local model server. <code>--no-extras</code> skips extra computer lanes.</p>
 
-    <p>Compare the six-digit code in your terminal (or the windowed companion’s Pairing code dialog) with the phone’s “Pair with …?” prompt, then tap <strong>Allow</strong> on the phone if they match. Send a question and check that the computer row completes.</p>
+<p>Compare the six-digit code in your terminal (or the windowed companion’s Pairing code dialog) with the phone’s “Pair with …?” prompt, then tap <strong>Allow</strong> on the phone if they match. Send a question and check that the computer row completes.</p>
 <figure class="topology diagram">
 <svg viewBox="0 0 320 174" aria-hidden="true" focusable="false">
 <rect x="12" y="8" width="296" height="38"/>
@@ -128,52 +128,53 @@ cd opos-gpu-link</code></pre>
 </svg>
 <figcaption>The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.</figcaption>
 </figure></li>
-  </ol>
+</ol>
 </section>
 <section>
-  <h2 id="troubleshooting">Troubleshooting</h2>
-  <p>If no code appears, unlock the phone, confirm USB debugging is authorized in <code>adb devices</code>, and check that the phone service is running. If the computer row is missing after pairing, check the companion output and confirm that the local model server loaded the selected GGUF.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<p>If no code appears, unlock the phone, confirm USB debugging is authorized in <code>adb devices</code>, and check that the phone service is running. If the computer row is missing after pairing, check the companion output and confirm that the local model server loaded the selected GGUF.</p>
 </section>
 <section>
-  <h2 id="mlx">Earlier Nemotron setup with MLX</h2>
-  <p>On Apple silicon, set <code>MLX_PYTHON</code> to a native Python executable with <code>mlx-lm</code> installed and <code>MLX_MODEL</code> to the local Bolt MLX model directory. Follow the same USB and pairing steps with this launcher command.</p>
+<h2 id="mlx">Earlier Nemotron setup with MLX</h2>
+<p>On Apple silicon, set <code>MLX_PYTHON</code> to a native Python executable with <code>mlx-lm</code> installed and <code>MLX_MODEL</code> to the local Bolt MLX model directory. Follow the same USB and pairing steps with this launcher command.</p>
 <pre class="code-scroll" role="region" aria-label="Start the MLX companion" aria-describedby="command-hint" tabindex="0"><code>python3 companion/gpu_link_autosetup.py \
   --backend mlx --mlx-python "$MLX_PYTHON" \
   --mlx-model "$MLX_MODEL" --offline --own-server --no-extras</code></pre>
 </section>
 <section>
-  <h2 id="notes">Save an answer to Notes (optional)</h2>
-  <p>From the open answer, choose <strong>Save to Notes</strong>, select a notebook, and tap <strong>Save</strong>. Open Notes to find the copy. To try Rewrite, make the on-phone model server available at <code class="path-code">http://<wbr>127.0.0.1:8080/<wbr>v1/<wbr>chat/<wbr>completions</code>. <a href="how-it-works.html#notebook">See the Notebook flow</a>.</p>
+<h2 id="notes">Save an answer to Notes (optional)</h2>
+<p>From the open answer, choose <strong>Save to Notes</strong>, select a notebook, and tap <strong>Save</strong>. Open Notes to find the copy. To try Rewrite, make the on-phone model server available at <code class="path-code">http://<wbr>127.0.0.1:8080/<wbr>v1/<wbr>chat/<wbr>completions</code>. <a href="how-it-works.html#notebook">See the Notebook flow</a>.</p>
 </section>
 <section>
-  <h2 id="reboot">Start the service after reboot (optional)</h2>
-  <p>With Termux:Boot and an executable startup script, Termux can start the phone model server and phone service after a reboot. Install <a href="https://github.com/termux/termux-boot">Termux:Boot</a> from the same source as Termux and open it once. Add an executable script in <code>$HOME/.termux/boot/</code> that starts the phone model server, waits for it to be ready, then starts the phone service with the arguments above. Reboot and unlock the phone, then check for a phone answer in Ask.</p>
+<h2 id="reboot">Start the service after reboot (optional)</h2>
+<p>With Termux:Boot and an executable startup script, Termux can start the phone model server and phone service after a reboot. Install <a href="https://github.com/termux/termux-boot">Termux:Boot</a> from the same source as Termux and open it once. Add an executable script in <code>$HOME/.termux/boot/</code> that starts the phone model server, waits for it to be ready, then starts the phone service with the arguments above. Reboot and unlock the phone, then check for a phone answer in Ask.</p>
 </section>
 <p class="next">Try asking “In one sentence, name the planet closest to the Sun.” <a href="use-cases.html">More example prompts</a></p>
 </div>
 </div>
-  </main>
-  <footer class="footer wrap">
-    <nav class="footer-nav" aria-label="Site directory">
-      <div><p class="panel-label">Start here</p>
-        <a href="index.html">Home</a>
-        <a href="how-it-works.html">How it works</a>
-        <a href="getting-started.html" aria-current="page">Getting started</a>
-        <a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
-      </div>
-      <div><p class="panel-label">Usage</p>
-        <a href="compatibility.html">Compatibility</a>
-        <a href="use-cases.html">Use cases</a>
-        <a href="faq.html">FAQ</a>
-      </div>
-      <div><p class="panel-label">Reference</p>
-        <a href="security.html">Security</a>
-        <a href="design.html">Design</a>
-        <a href="accessibility.html">Accessibility</a>
-        <a href="changelog.html">Changelog</a>
-        <a href="credits.html">Credits</a>
-      </div>
-    </nav>
-  </footer>
+</main>
+<footer class="footer wrap">
+<nav class="footer-nav" aria-label="Site directory">
+<div><p class="panel-label">Start here</p>
+<a href="index.html">Home</a>
+<a href="how-it-works.html">How it works</a>
+<a href="getting-started.html" aria-current="page">Getting started</a>
+<a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
+</div>
+<div><p class="panel-label">Usage</p>
+<a href="compatibility.html">Compatibility</a>
+<a href="use-cases.html">Use cases</a>
+<a href="faq.html">FAQ</a>
+</div>
+<div><p class="panel-label">Reference</p>
+<a href="security.html">Security</a>
+<a href="privacy.html">Privacy policy</a>
+<a href="design.html">Design</a>
+<a href="accessibility.html">Accessibility</a>
+<a href="changelog.html">Changelog</a>
+<a href="credits.html">Credits</a>
+</div>
+</nav>
+</footer>
 </body>
 </html>

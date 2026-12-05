@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Privacy policy | OPOS GPU Link</title>
+<meta name="description" content="How OPOS GPU Link handles questions, answers, notes, pairing and local logs.">
+<meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101110" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://louiscalata.github.io/opos-gpu-link/privacy.html">
+<meta property="og:url" content="https://louiscalata.github.io/opos-gpu-link/privacy.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OPOS GPU Link">
+<meta property="og:title" content="Privacy policy | OPOS GPU Link">
+<meta property="og:description" content="How OPOS GPU Link handles questions, answers, notes, pairing and local logs.">
+<meta property="og:image" content="https://louiscalata.github.io/opos-gpu-link/assets/gpu-link-share.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="OPOS GPU Link wordmark with a two-part check.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/source_serif_subhead_semibold.woff2">
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css">
+<script defer src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead"><div class="wrap mast-inner">
+<a class="brand" href="index.html"><img src="assets/wordmark.svg" width="228" height="32" alt="OPOS GPU Link"></a>
+<nav class="primary-nav" id="site-nav" aria-label="Primary">
+<a href="index.html">Home</a>
+<a href="how-it-works.html">How it works</a>
+<a href="getting-started.html">Getting started</a>
+<a href="compatibility.html">Compatibility</a>
+<a href="design.html">Design</a>
+</nav>
+<div class="settings mast-settings" hidden>
+<button class="action" type="button" data-theme-control hidden>Theme: System</button>
+<button class="action" type="button" data-reader-control aria-pressed="false" hidden>Reader mode</button>
+<div class="reader-size" hidden>
+<button class="action" type="button" data-reader-size="-1" aria-label="Decrease reading text size">A−</button>
+<button class="action" type="button" data-reader-size="1" aria-label="Increase reading text size">A+</button>
+</div>
+<span class="sr-only" role="status" data-reader-status></span>
+</div>
+</div></header>
+<main class="wrap" id="main" tabindex="-1">
+<header class="intro"><p class="kicker">Your data</p><h1>Privacy policy</h1><p>Last updated: 5 December 2026</p><p>This policy covers Louis Calata’s OPOS GPU Link Android app (<code>os.opos.launcher</code>), its phone service in Termux and its desktop companion, as implemented in build <code>68352ae</code>.</p></header>
+<div class="guide-body prose">
+<section class="report"><h2>At a glance</h2><p>Questions run on your phone or, when paired, your computer. GPU Link has no ads, analytics or automatic crash reporting, and does not send your questions to the developer. Notes are saved on the phone. Questions and answers also persist in the separate Termux service. Other apps on the phone can access that service.</p></section>
+<section><h2>Questions, answers and Notes</h2><p>The Android app keeps question-and-answer history, saved notes and settings in its private preferences. The phone service saves questions, answers, model names, timing and progress in local JSON files. A paired computer receives the questions assigned to its models and returns answers over USB through Android Debug Bridge (ADB); its model server processes that text locally.</p><p>Saved Notes stay on the phone. Rewrite sends the open note’s body, including unsaved edits, and instructions to the phone’s local model server. Long notes can be sent in chunks, with intermediate drafts processed again.</p></section>
+<section><h2>Pairing and permissions</h2><p>Pairing stores a computer label and key in the phone service, a control key in the Android app, and a per-phone key on the computer. These let an approved computer reconnect. The app monitors USB cable and pairing state, uses notifications and a foreground service, and starts that watcher after boot. A pairing screen can appear over the lock screen and wake the display.</p><p>The app does not request contacts, location, photos, SMS or access to a list of installed apps. Its network requests use <code>127.0.0.1</code> on the phone. Android cloud backup is disabled and device-transfer exclusions cover its app data; those settings do not cover Termux or computer files.</p></section>
+<section><h2>Network access and sharing</h2><p>GPU Link has no developer service that collects, sells or uses your prompts and answers for advertising. Model inference uses local endpoints. Outside offline mode, companion setup can download models and tools from Hugging Face, GitHub and Google; those hosts receive download requests, not your model questions. Offline mode disables those downloads.</p><p>Third-party model files, model servers and the separate Termux app have their own terms and privacy practices. Files or diagnostic output you choose to share are outside this local processing path.</p></section>
+<section><h2>Security limits</h2><p>Pairing asks you to compare and approve a code. Work requests and replies are signed; signing does not encrypt their contents. The local HTTP and USB-forwarded link does not add transport encryption. The app’s network policy permits cleartext only to <code>127.0.0.1</code> and has no public HTTPS trust anchors.</p><p>Other apps on the phone can read questions and answers, submit or stop questions and, during default first pairing, approve their own computer. Use devices you control. GPU Link has not been independently audited. See <a href="security.html">Security</a>
+<a href="privacy.html" aria-current="page">Privacy policy</a> for the limits and recovery steps.</p></section>
+<section><h2>Retention and deletion</h2><p>Clear GPU Link’s Android app storage or uninstall it to remove its notes, history, settings and control key. This does not delete Termux data or computer files. Forget in Info revokes the phone service’s saved computer pairing when the app has its control key; it does not erase answer history. See <a href="security.html#recovery">pairing recovery</a> if Forget is unavailable.</p><p>The Termux service keeps plain-text questions and answers in <code>ai-answer-*.json</code> under <code>~/.local/state/opos</code>, or <code>opos</code> under your configured <code>XDG_STATE_HOME</code> or <code>--state-dir</code>. It normally retains up to 50 answers, removing older finished records as new ones arrive; damaged files can remain as <code>.bad-*</code> copies. To erase this history, stop the service and delete its answer files, including damaged copies. To erase all its state, delete that service state directory; this also resets pairing.</p><p>The app separately bounds its history to 50 entries. Notes remain until deleted or app storage is cleared. To remove the computer’s pairing keys, stop the companion and remove its <code>--key-dir</code>: by default <code>~/.config/opos-gpu-link</code>, or <code>%LOCALAPPDATA%/OPOS/GPU Link</code> on Windows.</p></section>
+<section><h2>Local logs</h2><p>The standard companion workers suppress question and answer text in their status output, and the phone service suppresses HTTP request logs. A worker configured with <code>show_text</code> emits questions and answer chunks. Model-server output is saved locally and may contain text depending on the server and its logging settings; the managed llama.cpp launch uses a level that does not log prompts.</p><p>Stop the companion and model servers before deleting logs. Server logs are in <code>--log-dir</code>, normally <code>logs</code> inside the companion data directory: beside the source scripts, or for packaged apps <code>~/Library/Application Support/OPOS GPU Link</code> on Mac, <code>%LOCALAPPDATA%/OPOS/GPU Link</code> on Windows, and <code>~/.local/share/opos-gpu-link</code> on Linux. <code>OPOS_GPU_LINK_HOME</code> or <code>--data-dir</code> can override this; Linux also honors <code>XDG_DATA_HOME</code>.</p><p>The optional Mac login agent also saves output in <code>~/Library/Logs/OPOS GPU Link/companion.out.log</code> and <code>companion.err.log</code>, with rotated copies. Delete those copies too, and any output you redirected yourself. Separately started model servers use their own log locations and retention settings.</p></section>
+<section><h2>Children</h2><p>OPOS GPU Link is not directed at children under 13.</p></section>
+<section><h2>Changes and contact</h2><p>Changes to this policy will carry a new date above. For privacy questions, <a href="https://github.com/louiscalata/opos-gpu-link/issues/new">open a GitHub issue</a>. Issues are public: leave out private text and request a private channel when needed, as described in our <a href="security.html#report">security reporting instructions</a>.</p></section>
+</div>
+</main>
+<footer class="footer wrap">
+<nav class="footer-nav" aria-label="Site directory">
+<div><p class="panel-label">Start here</p>
+<a href="index.html">Home</a>
+<a href="how-it-works.html">How it works</a>
+<a href="getting-started.html">Getting started</a>
+<a href="https://github.com/louiscalata/opos-gpu-link">GitHub repository</a>
+</div>
+<div><p class="panel-label">Usage</p>
+<a href="compatibility.html">Compatibility</a>
+<a href="use-cases.html">Use cases</a>
+<a href="faq.html">FAQ</a>
+</div>
+<div><p class="panel-label">Reference</p>
+<a href="security.html">Security</a>
+<a href="privacy.html" aria-current="page">Privacy policy</a>
+<a href="design.html">Design</a>
+<a href="accessibility.html">Accessibility</a>
+<a href="changelog.html">Changelog</a>
+<a href="credits.html">Credits</a>
+</div>
+</nav>
+</footer>
+</body>
+</html>
