@@ -3659,7 +3659,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                int requiredWidth = 0;
+                int[] widths = new int[getChildCount()];
+                boolean[] visible = new boolean[getChildCount()];
                 for (int i = 0; i < getChildCount(); i++) {
                     Button button = (Button) getChildAt(i);
                     LayoutParams params = (LayoutParams) button.getLayoutParams();
@@ -3669,8 +3670,10 @@ public final class MainActivity extends Activity {
                             button.getCompoundPaddingLeft() + button.getCompoundPaddingRight(),
                             dp(48));
                     params.weight = coverMode && i == 0 ? 0f : 1f;
-                    requiredWidth += params.width;
+                    widths[i] = params.width;
+                    visible[i] = button.getVisibility() != View.GONE;
                 }
+                int requiredWidth = NotesPageLayout.visibleActionWidth(widths, visible);
                 boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
                         && NotesPageLayout.stackActions(MeasureSpec.getSize(widthSpec), requiredWidth);
                 setOrientation(stack ? VERTICAL : HORIZONTAL);
@@ -4634,8 +4637,7 @@ public final class MainActivity extends Activity {
             }
         }
         List<String> ordered = PaneKeys.orderedPanes(modelsInOrder);
-        ordered.removeIf(pane -> !PlayUiScope.showsLane(AppFlavor.PLAY, pane));
-        return ordered;
+        return PlayUiScope.visiblePanes(AppFlavor.PLAY, ordered);
     }
 
     private static JSONObject paneOf(JSONObject data, String pane) {
@@ -5140,21 +5142,18 @@ public final class MainActivity extends Activity {
             if (!paneViews.containsKey(pane)) paneViews.put(pane, createExtraArticle(pane));
         }
         List<String> available = paneNames(data);
-        List<String> chosen = displayPinned && !displayedPanes.isEmpty()
+        List<String> chosen = PlayUiScope.visiblePanes(AppFlavor.PLAY, displayPinned && !displayedPanes.isEmpty()
                 ? displayedPanes : PcPausePolicy.visiblePanes(paneOrder,
-                laneSelection.selected(available, readyPanes(data)), cableConnected);
+                laneSelection.selected(available, readyPanes(data)), cableConnected));
         List<String> desired = new ArrayList<>();
         if (chosen.contains("gpu")) desired.add("gpu");
-        if (chosen.contains("phone") && PlayUiScope.showsLane(AppFlavor.PLAY, "phone"))
-            desired.add("phone");
+        if (chosen.contains("phone")) desired.add("phone");
         for (String pane : available) {
-            if (!chosen.contains(pane) || !PaneKeys.extra(pane)
-                    || !PlayUiScope.showsLane(AppFlavor.PLAY, pane)) continue;
+            if (!chosen.contains(pane) || !PaneKeys.extra(pane)) continue;
             desired.add(pane);
         }
         for (String pane : chosen) {
-            if (!PaneKeys.extra(pane) || desired.contains(pane)
-                    || !PlayUiScope.showsLane(AppFlavor.PLAY, pane)) continue;
+            if (!PaneKeys.extra(pane) || desired.contains(pane)) continue;
             JSONObject model = paneOf(data, pane);
             if (PhoneModelGate.hidden(model == null ? pane : model.optString("label"),
                     model == null ? "" : model.optString("model"),
@@ -7770,6 +7769,7 @@ public final class MainActivity extends Activity {
      * longer the lane's latest, so a double tap or a replayed request cannot cancel a fresh answer.
      */
     private void retryLane(String pane, boolean automatic) {
+        if (!PlayUiScope.showsLane(AppFlavor.PLAY, pane)) return;
         if (snapshot == null || !reachable || isBusy() || quitting) return;
         JSONObject answer = answerOf(snapshot, pane);
         if (answer == null || answer.optString("id").isEmpty()) return;
@@ -12082,8 +12082,8 @@ public final class MainActivity extends Activity {
                 notebookControls.addView(notebookToolbarRow, 0, touchParams());
             }
             notebookToolbarRow.setVisibility(View.VISIBLE);
-            rewriteButton.setVisibility(PlayUiScope.showsRewrite(AppFlavor.PLAY)
-                    ? View.VISIBLE : View.GONE);
+            if (!PlayUiScope.showsRewrite(AppFlavor.PLAY))
+                rewriteButton.setVisibility(View.GONE);
             ViewParent rewriteParent = rewriteButton.getParent();
             if (rewriteParent instanceof ViewGroup && rewriteParent != notebookToolbarRow) {
                 ((ViewGroup) rewriteParent).removeView(rewriteButton);

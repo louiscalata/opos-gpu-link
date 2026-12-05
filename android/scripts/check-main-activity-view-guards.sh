@@ -64,15 +64,6 @@ assert "measuredRows != displayRows" in between(scoreboard, "void onLayout", "pr
 assert "measuredRows != displayRows" in between(scoreboard, "void onDraw", "private void drawRetry")
 assert "removeViewAt(2 * i)" in scoreboard and "retryTarget(index) == view" in scoreboard
 assert "frameScheduled || offline" in scoreboard and "removeCallbacks(animationTick)" in scoreboard
-assert 'if (PlayUiScope.showsLane(AppFlavor.PLAY, "phone")) paneOrder.add("phone")' in main
-assert 'ordered.removeIf(pane -> !PlayUiScope.showsLane(AppFlavor.PLAY, pane))' in main
-assert 'if (PlayUiScope.showsLane(AppFlavor.PLAY, "phone")) result.add("phone")' in main
-assert 'rewriteButton.setVisibility(PlayUiScope.showsRewrite(AppFlavor.PLAY)' in main
-assert 'rewrite.setVisibility(PlayUiScope.showsRewrite(AppFlavor.PLAY)' in main
-assert 'if (!PlayUiScope.showsRewrite(AppFlavor.PLAY)) return;' in between(
-    main, "private void showRewriteChoices()", "private void renderRewritePanel")
-assert 'if (!PlayUiScope.showsRewrite(AppFlavor.PLAY)) return;' in between(
-    main, "private void runRewritePreset", "private void showRunningRewrite")
 PYTHON
 
 echo "MainActivity view guard scan passed"

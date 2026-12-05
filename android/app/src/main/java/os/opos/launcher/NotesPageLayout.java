@@ -27,6 +27,14 @@ final class NotesPageLayout {
         return availableWidth < requiredWidth;
     }
 
+    static int visibleActionWidth(int[] widths, boolean[] visible) {
+        int total = 0;
+        for (int i = 0; i < widths.length; i++) {
+            if (visible[i]) total += widths[i];
+        }
+        return total;
+    }
+
     static int overlayBottom(int safeBottom, int imeBottom) {
         return Math.max(safeBottom, imeBottom);
     }
