@@ -69,8 +69,11 @@ public class TextView extends View {
         autoSizeTextType = 1;
     }
     private int maxLines = Integer.MAX_VALUE;
+    private boolean textSelectable;
     public int getMaxLines() { return maxLines; }
     public void setMaxLines(int lines) { maxLines = lines; }
+    public void setTextIsSelectable(boolean selectable) { textSelectable = selectable; }
+    public boolean isTextSelectable() { return textSelectable; }
     public void setContentDescription(CharSequence description) { contentDescription = description; }
     public CharSequence getContentDescription() { return contentDescription; }
     public void setMinHeight(int height) { minHeight = height; }

@@ -80,11 +80,26 @@ final class InfoSectionsTest {
         controls = InfoSections.readerRows(settings, mode, detail, fontLabel);
         check(!controls.get(1).checked);
         check(controls.get(2).checked);
-        android.content.Context context = new android.content.Context();
+        String privacyUrl = TestStrings.string("info_privacy_url");
+        String privacyPolicy = TestStrings.string("info_privacy_policy");
+        String privacyDescription = TestStrings.string("info_privacy_open_description");
+        String privacyUnavailable = TestStrings.string("info_privacy_unavailable")
+                .replace("\\n", "\n");
+        android.content.Context context = new android.content.Context() {
+            @Override public String getString(int id) {
+                if (id == R.string.info_privacy_policy) return privacyPolicy;
+                if (id == R.string.info_privacy_open_description) return privacyDescription;
+                if (id == R.string.info_privacy_unavailable) return privacyUnavailable;
+                if (id == R.string.info_privacy_url) return privacyUrl;
+                return super.getString(id);
+            }
+        };
         android.widget.LinearLayout dialogRoot = new android.widget.LinearLayout(context);
         android.widget.LinearLayout scrollContent = new android.widget.LinearLayout(context);
         dialogRoot.addView(scrollContent);
         boolean[] licensesOpened = {false};
+        boolean[] browserAvailable = {true};
+        int[] privacyOpens = {0};
         InfoPageBuilder.build(context, scrollContent, sections(controls), new Typography(context), 1, 0,
                 2, 3, LayoutChoice.FRONT_PAGE, choice -> {}, new InfoPageBuilder.ReaderListener() {
                     @Override public void changeMode(boolean enabled) {
@@ -96,6 +111,11 @@ final class InfoSectionsTest {
                     }
 
                     @Override public void openFontLicenses() { licensesOpened[0] = true; }
+
+                    @Override public boolean openPrivacyPolicy() {
+                        privacyOpens[0]++;
+                        return browserAvailable[0];
+                    }
                 });
         android.widget.RadioButton openDyslexic = (android.widget.RadioButton)
                 scrollContent.findViewById(R.id.reader_open_dyslexic);
@@ -139,6 +159,28 @@ final class InfoSectionsTest {
         check(creditsCard == scrollContent.getChildAt(scrollContent.getChildCount() - 1));
         check(creditsCard.findViewById(R.id.info_font_licenses_button).performClick());
         check(licensesOpened[0]);
+        android.widget.Button privacy = (android.widget.Button)
+                creditsCard.findViewById(R.id.info_privacy_policy_button);
+        android.widget.TextView fallback = (android.widget.TextView)
+                creditsCard.findViewById(R.id.info_privacy_fallback);
+        equal("Privacy policy", privacy.getText());
+        equal("Privacy policy, opens in your browser", privacy.getContentDescription());
+        check(privacy.getMinHeight() >= 48);
+        equal(android.view.View.GONE, fallback.getVisibility());
+        check(privacy.performClick());
+        equal(1, privacyOpens[0]);
+        equal(android.view.View.GONE, fallback.getVisibility());
+        browserAvailable[0] = false;
+        check(privacy.performClick());
+        equal(2, privacyOpens[0]);
+        equal(android.view.View.VISIBLE, fallback.getVisibility());
+        check(fallback.isTextSelectable());
+        equal("No browser can open the privacy policy. Copy this URL:\n" + privacyUrl,
+                fallback.getText());
+        browserAvailable[0] = true;
+        check(privacy.performClick());
+        equal(3, privacyOpens[0]);
+        equal(android.view.View.GONE, fallback.getVisibility());
         for (InfoSections.Row row : credits.rows) {
             boolean announced = false;
             for (int i = 0; i < creditsCard.getChildCount(); i++) {
