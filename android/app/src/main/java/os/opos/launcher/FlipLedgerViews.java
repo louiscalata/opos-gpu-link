@@ -19,7 +19,7 @@ final class FlipLedgerViews {
         String candidate = full;
         boolean shortened = false;
         while (StaticLayout.Builder.obtain(candidate, 0, candidate.length(), body.getPaint(), width)
-                .build().getLineCount() > FlipLedgerPolicy.COVER_BODY_LINES) {
+                .build().getLineCount() > body.getMaxLines()) {
             int boundary = Math.max(candidate.lastIndexOf(' '), candidate.lastIndexOf('\n'));
             if (boundary < 0) return "…";
             candidate = candidate.substring(0, boundary).trim();
@@ -27,7 +27,7 @@ final class FlipLedgerViews {
         }
         if (!shortened) return candidate;
         while (StaticLayout.Builder.obtain(candidate + "…", 0, candidate.length() + 1,
-                body.getPaint(), width).build().getLineCount() > FlipLedgerPolicy.COVER_BODY_LINES) {
+                body.getPaint(), width).build().getLineCount() > body.getMaxLines()) {
             int boundary = Math.max(candidate.lastIndexOf(' '), candidate.lastIndexOf('\n'));
             if (boundary < 0) return "…";
             candidate = candidate.substring(0, boundary).trim();
@@ -40,10 +40,13 @@ final class FlipLedgerViews {
         if (flipInner) heading.setAccessibilityHeading(true);
     }
 
-    static void coverAction(Button action, int minimumPx) {
-        action.setMinHeight(minimumPx);
-        action.setMinimumHeight(minimumPx);
-        action.setMinWidth(minimumPx);
-        action.setMinimumWidth(minimumPx);
+    static void coverAction(Button action, int widthPx, int heightPx, int floorPx) {
+        int width = Math.max(Math.max(widthPx, floorPx),
+                Math.max(action.getMinWidth(), action.getMinimumWidth()));
+        int height = Math.max(Math.max(heightPx, floorPx), action.getMinHeight());
+        action.setMinHeight(height);
+        action.setMinimumHeight(height);
+        action.setMinWidth(width);
+        action.setMinimumWidth(width);
     }
 }

@@ -31,6 +31,12 @@ public final class FlipLedgerPolicyTest {
         check(FormFactorLayoutPolicy.flipLedgerCover(cover));
         check(FormFactorLayoutPolicy.flipLedgerInner(inner));
         eq(1, FormFactorLayoutPolicy.flipCoverRows(defaultCover));
+        for (float scale : new float[]{1f, 1.5f}) {
+            FlipLedgerPolicy.CoverBudget budget = FlipLedgerPolicy.coverBudget(360, scale);
+            check(budget.stackDp() <= 360);
+            check(FlipLedgerPolicy.coverStackDp(scale, true, 3, 1) > 360);
+            check(budget.bodyLines() >= 1 && budget.bodyLines() < 3);
+        }
         check(FlipLedgerPolicy.PANEL_MIN_DP >= 48);
         eq("Not measured", FlipLedgerPolicy.preview("", 12));
         eq("First complete…", FlipLedgerPolicy.preview("First complete third word", 2));
@@ -40,6 +46,8 @@ public final class FlipLedgerPolicyTest {
         List<ScoreboardLedger.Row> visible = FlipLedgerPolicy.coverRows(rows, 2);
         eq(2, visible.size());
         eq("Live", visible.get(0).model);
+        eq("Queued", FlipLedgerPolicy.coverScoreboardRows(visible).get(0).model);
+        check(FlipLedgerPolicy.coverScoreboardRows(FlipLedgerPolicy.coverRows(rows, 1)).isEmpty());
         eq("—", visible.get(0).elapsedText());
         check(!visible.get(0).accessibilityLabel.contains("Not measured"));
         for (ScoreboardLedger.Row foldRow : rows) {
@@ -55,8 +63,17 @@ public final class FlipLedgerPolicyTest {
             eq(missing ? "Not measured" : "—", row.elapsedText());
             eq(missing, row.accessibilityLabel.contains("Not measured"));
         }
-        eq("Link offline · Not measured", FlipLedgerPolicy.coverBody(true,
-                "Link offline · Not measured", flipRows.get(1), "Connecting", ""));
+        eq("Link offline", FlipLedgerPolicy.coverBody(true,
+                "Link offline", null, "Ready to ask", ""));
+        eq("0 words · Not measured · Done\nMeasured answer", FlipLedgerPolicy.coverBody(true,
+                "Link offline", flipRows.get(0), "Ready to ask", "Measured answer"));
+        ScoreboardLedger.Row measured = ScoreboardLedger.rows(List.of(
+                new NewspaperSummary.Lane("Measured", "answer", "Done", 1200L, 1200L,
+                        true, 7, false, null, false, "phone")), true).get(0);
+        eq("7 words · 1.2 s · Measured\nSaved answer", FlipLedgerPolicy.coverBody(true,
+                "Link offline", measured, "Ready to ask", "Saved answer"));
+        eq("Ready to ask", FlipLedgerPolicy.coverBody(false,
+                "Link offline", null, "Ready to ask", ""));
         eq("Working · Working", FlipLedgerPolicy.coverBody(false, "offline",
                 flipRows.get(1), "Connecting", ""));
         DesignTokens.active = null;

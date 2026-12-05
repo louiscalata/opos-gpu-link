@@ -291,8 +291,7 @@ final class ScoreboardView extends ViewGroup {
             names[i] = textLayout(row.model, serif, textSizePx, rowTextWidth, true);
             CharSequence metadata = row.where;
             if (row.elapsedMs != null || row.words > 0 || row.flipMissingReading) {
-                String words = row.words == 0 && row.flipMissingReading
-                        ? UiStrings.notMeasured : getResources().getQuantityString(
+                String words = getResources().getQuantityString(
                         R.plurals.answer_comparison_words, row.words, row.words);
                 metadata = getContext().getString(R.string.answer_comparison_byline,
                         row.where, row.elapsedText(), words);

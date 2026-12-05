@@ -68,6 +68,13 @@ public final class ScoreboardLedgerTest {
                 lane("Empty", "Done", 40L, 0, "m1"))), false);
         equal("First", wordTie.longest.model);
         DesignTokens.active = DesignTokens.OPTION_C;
+        List<ScoreboardLedger.Row> zeroRows = ScoreboardLedger.rows(List.of(
+                lane("Empty answer", "Done", null, 0, "phone"),
+                lane("Failed answer", "Failed: error", null, 0, "gpu")), true);
+        for (ScoreboardLedger.Row row : zeroRows) {
+            check(row.accessibilityLabel.endsWith("0 words"));
+            check(row.accessibilityLabel.contains("Not measured"));
+        }
         wordTie = ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("First", "Done", 20L, 4, "gpu"),
                 lane("Second", "Done", 30L, 4, "phone"),

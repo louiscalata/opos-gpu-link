@@ -164,8 +164,7 @@ final class ScoreboardLedger {
         } else if (flipMissingReading) {
             result.append(", ").append(UiStrings.notMeasured);
         }
-        result.append(", ").append(words == 0 && flipMissingReading
-                ? UiStrings.notMeasured : String.format(Locale.US, words == 1
+        result.append(", ").append(String.format(Locale.US, words == 1
                 ? UiStrings.accessibilityWordFormat : UiStrings.accessibilityWordsFormat, words));
         return result.toString();
     }

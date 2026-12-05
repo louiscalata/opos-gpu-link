@@ -28,6 +28,9 @@ public final class ScoreboardViewTest {
                 return id == R.string.stale_snapshot ? "Last received" : super.getString(id);
             }
             @Override public String getString(int id, Object... args) {
+                if (id == R.string.answer_comparison_byline) {
+                    return String.format("%s · %s · %s", args);
+                }
                 if (id == R.string.ledger_fastest_block) return String.format(fastestBlock, args);
                 if (id == R.string.ledger_longest_block) return String.format(mostWordsBlock, args);
                 if (id == R.string.ledger_fastest_inline) return String.format(fastestInline, args);
@@ -160,6 +163,16 @@ public final class ScoreboardViewTest {
         if (ledger.getChildAt(1).getContentDescription().toString().contains("Not measured")
                 || detailText(ledger, 0).contains("Not measured")) {
             throw new AssertionError("Working row claimed a missing reading");
+        }
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("Empty", "Done", "gpu", null, 0),
+                lane("Failed", "Failed: error", "phone", null, 0)), true), true));
+        ledger.onMeasure(width, height);
+        for (int i = 0; i < 2; i++) {
+            if (!detailText(ledger, i).contains("0 words")
+                    || !detailText(ledger, i).contains("Not measured")) {
+                throw new AssertionError("Zero words became a missing reading");
+            }
         }
 
         metrics.scaledDensity = 1.5f;
