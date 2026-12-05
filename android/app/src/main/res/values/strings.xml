@@ -277,6 +277,12 @@
     <string name="notes_migration_blocked">The saved note is shown read only because it exceeds the notebook size limit.</string>
     <string name="notes_timeline">Timeline</string>
     <string name="notes_timeline_empty">No notes in this notebook</string>
+    <string name="notes_rail_description">Date bar</string>
+    <string name="notes_rail_accessibility">%1$s, %2$s</string>
+    <string name="notes_rail_bubble">%1$s · %2$s</string>
+    <string name="notes_rail_notes">Notes</string>
+    <string name="notes_rail_chats">Chats</string>
+    <string name="notes_rail_not_measured">Not measured</string>
     <string name="notes_timeline_description">Timeline. Choose a date to jump to a note</string>
     <string name="notes_new_notebook">New notebook</string>
     <string name="notes_new_notebook_description">Create a notebook</string>
