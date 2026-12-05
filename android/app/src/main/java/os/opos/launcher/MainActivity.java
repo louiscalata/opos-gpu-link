@@ -431,7 +431,8 @@ public final class MainActivity extends Activity {
     private Connection infoPcConnection = Connection.UNKNOWN;
     private Dialog modelSelectionDialog, historyDialog, backIssueDialog;
     private Dialog quitProgressDialog;
-    private final List<Dialog> openAlerts = new ArrayList<>();
+    private record DialogPosition(SpanDialogPlacement placement, float margin, int fitInsetsSides) {}
+    private final Map<Dialog, DialogPosition> openAlerts = new LinkedHashMap<>();
     private PageScrollAnchor.Restore pageRestore;
     private final SendState sendState = new SendState();
     private PopupWindow menuPopup;
@@ -1015,8 +1016,12 @@ public final class MainActivity extends Activity {
 
     private void syncSpan(Configuration config) {
         if (span == null) return;
-        span.sync(HingeProbe.probe(this, crease), config.densityDpi,
+        boolean geometryChanged = span.sync(HingeProbe.probe(this, crease), config.densityDpi,
                 config.screenWidthDp, config.screenHeightDp);
+        if (geometryChanged) {
+            for (Dialog dialog : openAlerts.keySet()) placeDialog(dialog);
+            if (menuPopup != null) placeMenuPopup(menuPopup);
+        }
         span.fitOverlay(focusLayer);
         span.fitOverlay(notesPageRoot);
         applyScreenBottomReserve();
@@ -1620,12 +1625,67 @@ public final class MainActivity extends Activity {
 
     private AlertDialog showAlert(AlertDialog.Builder builder) {
         AlertDialog dialog = builder.create();
-        openAlerts.add(dialog);
-        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
-        dialog.show();
+        showDialog(dialog, null);
         typography.defaults(dialog.getWindow().getDecorView());
         applyPaletteToAlert(dialog);
         return dialog;
+    }
+
+    private void showDialog(Dialog dialog, Runnable onDismiss) {
+        openAlerts.put(dialog, null);
+        dialog.setOnDismissListener(ignored -> {
+            openAlerts.remove(dialog);
+            if (onDismiss != null) onDismiss.run();
+        });
+        showTrackedDialog(dialog);
+    }
+
+    private void showDialog(Dialog dialog, Runnable onDismiss, int height) {
+        Window window = dialog.getWindow();
+        boolean spanned = span != null && span.spanned();
+        if (spanned && window != null) window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, height);
+        showDialog(dialog, onDismiss);
+        if (!spanned && window != null) window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, height);
+    }
+
+    private void showTrackedDialog(Dialog dialog) {
+        if (!openAlerts.containsKey(dialog)) return;
+        if (span != null && span.spanned()) {
+            dialog.create();
+            Window window = dialog.getWindow();
+            if (window != null) window.getDecorView();
+            placeDialog(dialog);
+        }
+        dialog.show();
+    }
+
+    private void placeDialog(Dialog dialog) {
+        Window window = dialog.getWindow();
+        if (Build.VERSION.SDK_INT < 30 || window == null) return;
+        WindowManager.LayoutParams params = window.getAttributes();
+        DialogPosition original = openAlerts.get(dialog);
+        boolean spanned = span.spanned();
+        if (!spanned) {
+            if (original == null) return;
+            openAlerts.put(dialog, null);
+        } else if (original == null) {
+            original = new DialogPosition(new SpanDialogPlacement(params.width, params.x, params.gravity),
+                    params.horizontalMargin, params.getFitInsetsSides());
+            openAlerts.put(dialog, original);
+        }
+        SpanDialogPlacement placement = original.placement();
+        if (spanned) {
+            placement = span.placeWindow(placement.width(), dp(16), placement.x(), placement.gravity());
+        }
+        params.width = placement.width();
+        params.x = placement.x();
+        params.gravity = placement.gravity();
+        params.horizontalMargin = spanned ? 0 : original.margin();
+        int sides = original.fitInsetsSides();
+        // Keep the horizontal origin aligned with the activity's window coordinates.
+        if (spanned) sides &= ~(WindowInsets.Side.LEFT | WindowInsets.Side.RIGHT);
+        params.setFitInsetsSides(sides);
+        window.setAttributes(params);
     }
 
     private void applyPaletteToAlert(Dialog dialog) {
@@ -2458,12 +2518,38 @@ public final class MainActivity extends Activity {
         popup.setOutsideTouchable(true);
         popup.setElevation(0);
         popup.setAnimationStyle(0); // Plain show/hide also respects zero animator scale.
+        View.OnLayoutChangeListener alignPopup = (view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (span.spanned() && popup.isShowing()) placeMenuPopup(popup);
+        };
+        if (span != null) header.addOnLayoutChangeListener(alignPopup);
         popup.setOnDismissListener(() -> {
+            header.removeOnLayoutChangeListener(alignPopup);
             menuState.dismiss();
             if (menuPopup == popup) menuPopup = null;
         });
         if (typography.readerEnabled()) readerTextStyle.apply(list);
-        popup.showAsDropDown(header, dp(12), 0);
+        placeMenuPopup(popup);
+    }
+
+    private void placeMenuPopup(PopupWindow popup) {
+        int width = dp(232);
+        int offset = dp(12);
+        if (span != null && span.spanned()) {
+            SpanDialogPlacement placement = span.placeWindow(width, dp(16), 0, Gravity.TOP);
+            width = placement.width();
+            int[] anchor = new int[2];
+            header.getLocationInWindow(anchor);
+            offset = placement.x() - anchor[0];
+            if (header.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) {
+                offset += width - header.getWidth();
+            }
+        }
+        if (popup.isShowing()) {
+            popup.update(header, offset, 0, width, -1);
+        } else {
+            popup.setWidth(width);
+            popup.showAsDropDown(header, offset, 0);
+        }
     }
 
     private View.AccessibilityDelegate mastheadButtonRole() {
@@ -3259,9 +3345,7 @@ public final class MainActivity extends Activity {
                 .create();
         rewriteProgress = progress;
         progress.setCanceledOnTouchOutside(false);
-        progress.setOnDismissListener(ignored -> openAlerts.remove(progress));
-        openAlerts.add(progress);
-        progress.show();
+        showDialog(progress, null);
         progress.getButton(AlertDialog.BUTTON_NEGATIVE).setId(R.id.notes_rewrite_cancel);
         applyPaletteToAlert(progress);
         // One dialog at a time: the choices return for an error or a cancel, and close on success.
@@ -3281,7 +3365,7 @@ public final class MainActivity extends Activity {
                     if (isFinishing()) return;
                     progress.dismiss();
                     if (rewriteCancelled.get()) {
-                        choices.show();
+                        showTrackedDialog(choices);
                         return;
                     }
                     choices.dismiss();
@@ -3292,7 +3376,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     progress.dismiss();
                     if (isFinishing()) return;
-                    choices.show();
+                    showTrackedDialog(choices);
                     if (rewriteCancelled.get()) return;
                     errorLine.setText(R.string.rewrite_unavailable);
                     errorLine.setVisibility(View.VISIBLE);
@@ -3378,9 +3462,7 @@ public final class MainActivity extends Activity {
                     });
                 })
                 .create();
-        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
-        openAlerts.add(dialog);
-        dialog.show();
+        showDialog(dialog, null);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setId(R.id.notes_rewrite_accept);
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setId(R.id.notes_rewrite_discard);
         applyPaletteToAlert(dialog);
@@ -4152,7 +4234,7 @@ public final class MainActivity extends Activity {
             syncInspectorRetry();
         }
         dialog.setContentView(page);
-        dialog.setOnDismissListener(ignored -> {
+        Runnable onDismiss = () -> {
             if (articleDialog == dialog) {
                 articleDialog = null;
                 expandedPane = null;
@@ -4174,16 +4256,12 @@ public final class MainActivity extends Activity {
                 expandedWorkingAnimated = false;
                 syncWorkingAnimation();
             }
-        });
+        };
         updateExpanded(article);
         refreshReducedMotion();
         Window window = dialog.getWindow();
         if (window != null && reduceMotionEnabled) window.setWindowAnimations(0);
-        dialog.show();
-        if (window != null) {
-            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT);
-        }
+        showDialog(dialog, onDismiss, WindowManager.LayoutParams.MATCH_PARENT);
         applyPaletteToDialog(dialog);
         syncWorkingAnimation();
     }
@@ -4566,21 +4644,8 @@ public final class MainActivity extends Activity {
         cancelPanelRewrite();
         rewriteNetwork.shutdown();
         if (menuPopup != null) menuPopup.dismiss();
-        if (quitProgressDialog != null) quitProgressDialog.dismiss();
-        if (modelSelectionDialog != null) modelSelectionDialog.dismiss();
-        if (historyDialog != null) historyDialog.dismiss();
-        if (backIssueDialog != null) backIssueDialog.dismiss();
-        if (settingsDialog != null) settingsDialog.dismiss();
-        for (Dialog alert : openAlerts) alert.dismiss();
+        for (Dialog alert : new ArrayList<>(openAlerts.keySet())) alert.dismiss();
         openAlerts.clear();
-        if (infoDialog != null) {
-            infoDialog.dismiss();
-            infoDialog = null;
-        }
-        if (articleDialog != null) {
-            articleDialog.dismiss();
-            articleDialog = null;
-        }
         super.onDestroy();
     }
 
@@ -6632,13 +6697,11 @@ public final class MainActivity extends Activity {
     private void showWelcome() {
         // Mark on dismissal so a layout rebuild during welcome can show it again.
         Dialog dialog = new Dialog(this, R.style.LinkDialogTheme);
-        openAlerts.add(dialog);
-        dialog.setOnDismissListener(ignored -> {
-            openAlerts.remove(dialog);
+        Runnable onDismiss = () -> {
             if (!isChangingConfigurations() && !recreating) {
                 getPreferences(MODE_PRIVATE).edit().putBoolean("welcome_seen", true).apply();
             }
-        });
+        };
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(16), dp(16), dp(12));
@@ -6662,7 +6725,7 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         dialog.setContentView(scroll);
-        dialog.show();
+        showDialog(dialog, onDismiss);
         applyPaletteToAlert(dialog);
     }
 
@@ -6679,8 +6742,6 @@ public final class MainActivity extends Activity {
 
     private void showConnectionHelp() {
         Dialog dialog = new Dialog(this, R.style.LinkDialogTheme);
-        openAlerts.add(dialog);
-        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(16), dp(16), dp(12));
@@ -6700,9 +6761,7 @@ public final class MainActivity extends Activity {
         dialog.setContentView(scroll);
         Window window = dialog.getWindow();
         if (window != null) window.setGravity(Gravity.BOTTOM);
-        dialog.show();
-        if (window != null) window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.WRAP_CONTENT);
+        showDialog(dialog, null, WindowManager.LayoutParams.WRAP_CONTENT);
         applyPaletteToAlert(dialog);
     }
 
@@ -8012,7 +8071,7 @@ public final class MainActivity extends Activity {
                 .setCancelable(false)
                 .create();
         quitProgressDialog.setCanceledOnTouchOutside(false);
-        quitProgressDialog.show();
+        showDialog(quitProgressDialog, null);
         typography.defaults(quitProgressDialog.getWindow().getDecorView());
         applyPaletteToAlert(quitProgressDialog);
         JSONObject lastSeen = snapshot;
@@ -9573,15 +9632,11 @@ public final class MainActivity extends Activity {
         return bar;
     }
 
-    private void showFullPage(Dialog dialog, LinearLayout root) {
+    private void showFullPage(Dialog dialog, LinearLayout root, Runnable onDismiss) {
         dialog.setContentView(root);
         Window window = dialog.getWindow();
         if (window != null) window.setWindowAnimations(0);
-        dialog.show();
-        if (window != null) {
-            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT);
-        }
+        showDialog(dialog, onDismiss, WindowManager.LayoutParams.MATCH_PARENT);
         applyPaletteToDialog(dialog);
     }
 
@@ -9589,7 +9644,7 @@ public final class MainActivity extends Activity {
         if (modelSelectionDialog != null && modelSelectionDialog.isShowing()) return;
         Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme);
         modelSelectionDialog = dialog;
-        dialog.setOnDismissListener(ignored -> {
+        Runnable onDismiss = () -> {
             if (modelSelectionDialog == dialog) {
                 modelSelectionDialog = null;
                 modelRows = null;
@@ -9600,7 +9655,7 @@ public final class MainActivity extends Activity {
                 modelLabels.clear();
                 modelMetaViews.clear();
             }
-        });
+        };
         LinearLayout root = pageRoot();
         root.addView(pageBar(getString(R.string.model_selection_title),
                 getString(R.string.close), view -> dialog.dismiss()));
@@ -9618,7 +9673,7 @@ public final class MainActivity extends Activity {
         scroll.addView(modelRows);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        showFullPage(dialog, root);
+        showFullPage(dialog, root, onDismiss);
         updateModelSelectionRows();
     }
 
@@ -9801,12 +9856,12 @@ public final class MainActivity extends Activity {
         if (historyDialog != null && historyDialog.isShowing()) return;
         Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme);
         historyDialog = dialog;
-        dialog.setOnDismissListener(ignored -> {
+        Runnable onDismiss = () -> {
             if (historyDialog == dialog) {
                 historyDialog = null;
                 historyRows = null;
             }
-        });
+        };
         LinearLayout root = pageRoot();
         root.addView(pageBar(getString(R.string.history_title), getString(R.string.close),
                 view -> dialog.dismiss()));
@@ -9838,7 +9893,7 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         clearParams.topMargin = dp(Space.M);
         root.addView(clear, clearParams);
-        showFullPage(dialog, root);
+        showFullPage(dialog, root, onDismiss);
         fillHistoryRows();
     }
 
@@ -9934,9 +9989,9 @@ public final class MainActivity extends Activity {
         BackIssue issue = BackIssue.from(saved);
         Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme);
         backIssueDialog = dialog;
-        dialog.setOnDismissListener(ignored -> {
+        Runnable onDismiss = () -> {
             if (backIssueDialog == dialog) backIssueDialog = null;
-        });
+        };
         LinearLayout root = pageRoot();
         root.addView(pageBar(getString(R.string.app_name), getString(R.string.close),
                 view -> dialog.dismiss()));
@@ -10051,7 +10106,7 @@ public final class MainActivity extends Activity {
         scroll.addView(page);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        showFullPage(dialog, root);
+        showFullPage(dialog, root, onDismiss);
     }
 
     private void refreshHistoryIssue(HistoryStore.Issue saved, Dialog dialog) {
@@ -10149,23 +10204,19 @@ public final class MainActivity extends Activity {
         Dialog dialog = new Dialog(this, R.style.InfoDialogTheme);
         infoDialog = dialog;
         infoPcConnection = Connection.UNKNOWN;
-        dialog.setOnDismissListener(ignored -> {
+        Runnable onDismiss = () -> {
             if (infoDialog == dialog) infoDialog = null;
             if (frontThumbBar != null) {
                 frontThumbBar.setSelectedDestination(ThumbBarPolicy.Destination.ASK);
             }
-        });
+        };
         dialog.setContentView(R.layout.gpu_link_info);
         typography.defaults(dialog.getWindow().getDecorView());
         populateInfo(dialog);
         dialog.findViewById(R.id.info_close).setOnClickListener(view -> dialog.dismiss());
         Window window = dialog.getWindow();
         if (window != null) window.setWindowAnimations(0);
-        dialog.show();
-        if (window != null) {
-            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT);
-        }
+        showDialog(dialog, onDismiss, WindowManager.LayoutParams.MATCH_PARENT);
         applyPaletteToDialog(dialog);
         if (displaySection) scrollInfoToDisplay(dialog);
     }

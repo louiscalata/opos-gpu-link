@@ -29,7 +29,7 @@ final class SpanLayoutController {
         screenGravity = params.gravity;
     }
 
-    void sync(SpanGeometry next, int density, int widthDp, int heightDp) {
+    boolean sync(SpanGeometry next, int density, int widthDp, int heightDp) {
         if (SpanPolicy.resolve(next, density) != SpanPolicy.Mode.SIDE_BY_SIDE) {
             next = SpanGeometry.NONE;
         }
@@ -42,7 +42,7 @@ final class SpanLayoutController {
         pageWidthDp = leftWidthDp;
         windowHeightDp = heightDp;
         densityDpi = density;
-        if (next.equals(geometry)) return;
+        if (next.equals(geometry)) return false;
         geometry = next;
 
         FrameLayout.LayoutParams page = (FrameLayout.LayoutParams) screen.getLayoutParams();
@@ -60,10 +60,15 @@ final class SpanLayoutController {
         } else if (stats != null) {
             root.removeView(stats);
         }
+        return true;
     }
 
     boolean spanned() {
         return geometry != SpanGeometry.NONE;
+    }
+
+    SpanDialogPlacement placeWindow(int width, int margin, int x, int gravity) {
+        return SpanDialogPlacement.fit(geometry, geometry.windowW, width, margin, x, gravity);
     }
 
     int leftWidthPx(int windowWidthPx) {
