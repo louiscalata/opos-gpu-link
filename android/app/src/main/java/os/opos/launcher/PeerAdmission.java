@@ -27,16 +27,23 @@ final class PeerAdmission {
         for (Interface candidate : interfaces) {
             if (candidate == null || candidate.prefixes() == null) continue;
             for (Prefix prefix : candidate.prefixes()) {
-                if (prefix != null && normalized(peer).equals(normalized(prefix.address()))) return false;
+                if (prefix != null && sameAddress(peer, peerScope, prefix)) return false;
             }
         }
         return true;
     }
 
-    static boolean closeOnPoll(Interface owner, List<Interface> interfaces) {
+    static boolean closeOnPoll(Interface owner, Prefix local, List<Interface> interfaces) {
         Interface current = current(owner, interfaces);
-        return current == null || !current.up() || current.prefixes() == null
-                || !current.prefixes().equals(owner.prefixes()) || overlaps(current, interfaces);
+        return current == null || !current.up()
+                || current.kind() != Kind.WIFI && current.kind() != Kind.USB
+                || current.prefixes() == null || !current.prefixes().contains(local)
+                || overlaps(current, interfaces);
+    }
+
+    private static boolean sameAddress(InetAddress peer, int peerScope, Prefix prefix) {
+        if (prefix.address() == null || !normalized(peer).equals(normalized(prefix.address()))) return false;
+        return !linkLocal(peer) || peerScope == prefix.scopeId();
     }
 
     private static Interface current(Interface owner, List<Interface> interfaces) {
