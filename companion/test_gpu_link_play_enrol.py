@@ -40,9 +40,11 @@ class EnrolTests(unittest.TestCase):
     def begin(self):
         self.client.start('phone-a', FP, LABEL)
         self.assertEqual(self.sent[-1], ('commit', (LABEL, C)))
-        self.assertEqual(self.client.challenge(RID, NP), '591714')
+        code, attempt = self.client.challenge(RID, NP)
+        self.assertEqual(code, '591714')
+        self.assertIs(attempt, self.client.attempt)
         self.assertEqual(self.sent[-1], ('reveal', (KEY, NC)))
-        return self.client.attempt
+        return attempt
 
     def assert_erased(self, refs):
         self.assertEqual(self.client.state, 'idle')
@@ -89,6 +91,23 @@ class EnrolTests(unittest.TestCase):
         self.client.receive('phone-confirm', TAGS['phone-confirm'])
         self.client.receive('phone-ready', TAGS['phone-ready'])
         self.assertEqual(len(self.saved), 1)
+
+    def test_repeated_match_after_save_keeps_connection(self):
+        attempt = self.begin()
+        self.client.codes_match(attempt)
+        self.client.receive('phone-approved', TAGS['phone-approved'])
+        self.client.receive('phone-confirm', TAGS['phone-confirm'])
+        sent_before = list(self.sent)
+        self.client.codes_match(attempt)
+        self.assertEqual(self.client.state, 'phone-ready')
+        self.assertEqual(self.sent, sent_before)
+        self.assertEqual(len(self.saved), 1)
+        self.assertEqual(self.closed, [])
+        self.client.receive('phone-ready', TAGS['phone-ready'])
+        self.client.codes_match(attempt)
+        self.assertEqual(self.client.state, 'complete')
+        self.assertEqual(len(self.saved), 1)
+        self.assertEqual(self.closed, [])
 
     def test_mismatch_closes_and_erases(self):
         attempt = self.begin()

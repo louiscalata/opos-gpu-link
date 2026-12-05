@@ -11,7 +11,7 @@ class EnrolmentError(ValueError):
 
 
 class Enrolment:
-    """One selected certificate and connection; send and save are injected callables."""
+    """One selected certificate and connection; adapters pass challenge fields as bytes."""
 
     def __init__(self, send, save, close, *, token_bytes=secrets.token_bytes):
         self.send = send
@@ -61,17 +61,21 @@ class Enrolment:
             self.np = bytearray(np)
             self.state = "comparison"
             self.send("reveal", (bytes(self.key), bytes(self.nc)))
-            return pair.display_code(pair.code_hash(self.cert_fp, self.key, self.nc, self.np, self.label))
+            code = pair.display_code(pair.code_hash(self.cert_fp, self.key, self.nc, self.np, self.label))
+            return code, self.attempt
         except Exception:
             self.cancel()
             raise
 
     def codes_match(self, attempt):
         try:
-            if attempt is not self.attempt or self.state not in ("comparison", "phone-confirm"):
+            if attempt is not self.attempt:
                 raise EnrolmentError("stale confirmation")
-            if self.local_match:
+            if self.state == "complete" or (self.local_match and self.state in
+                                             ("comparison", "phone-confirm", "phone-ready")):
                 return
+            if self.state not in ("comparison", "phone-confirm"):
+                raise EnrolmentError("stale confirmation")
             self.local_match = True
             self._maybe_confirm()
         except Exception:
