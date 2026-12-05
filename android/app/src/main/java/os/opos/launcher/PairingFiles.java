@@ -31,7 +31,7 @@ import java.util.Set;
 /** An encrypted, versioned list of paired computers under noBackupFilesDir. */
 final class PairingFiles implements PairingState.Saver {
     /**
-     * Owner decision (December 5, 2026, 9:02 AM PST): the phone keeps at most 16 paired computers.
+     * Product decision (December 5, 2026): the phone keeps at most 16 paired computers.
      * At 16, PairingState refuses a new pairing until the owner forgets one. The file format uses the same bound.
      */
     static final int FORMAT_LIMIT = 16;
