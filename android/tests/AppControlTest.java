@@ -134,6 +134,8 @@ public final class AppControlTest {
                 "pairing buttons come from PairingSheetBuilder.installActions");
         check(activity.contains("() -> pairingAction(\"allow\"), () -> pairingAction(\"deny\")"),
                 "Allow and Not now call pairingAction with their proofs");
+        check(activity.contains("pcWords(R.string.pairing_disclosure),"),
+                "the pairing notice is passed to the sheet with the computer noun applied");
         String sheetBuilder = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/PairingSheetBuilder.java"));
         check(sheetBuilder.contains("button.setFilterTouchesWhenObscured(true);"),
