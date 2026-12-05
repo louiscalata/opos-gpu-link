@@ -16,7 +16,7 @@ public class View implements ViewParent {
     private int importantForAccessibility;
     private boolean filterTouchesWhenObscured;
     private OnClickListener clickListener;
-    private boolean clickable, selected;
+    private boolean clickable, focusable, selected;
     private final Context context;
     private Resources resources;
     private CharSequence contentDescription;
@@ -114,6 +114,14 @@ public class View implements ViewParent {
     public void setBackground(android.graphics.drawable.Drawable drawable) {}
     public void setBackgroundColor(int color) {}
     public void setMinimumHeight(int height) {}
+    private float elevation, translationZ;
+    private Object stateListAnimator = new Object();
+    public void setElevation(float elevation) { this.elevation = elevation; }
+    public float getElevation() { return elevation; }
+    public void setTranslationZ(float translationZ) { this.translationZ = translationZ; }
+    public float getTranslationZ() { return translationZ; }
+    public void setStateListAnimator(Object animator) { stateListAnimator = animator; }
+    public Object getStateListAnimator() { return stateListAnimator; }
     public void setSelected(boolean selected) { this.selected = selected; }
     public boolean isSelected() { return selected; }
     public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}
@@ -135,10 +143,12 @@ public class View implements ViewParent {
     }
     public void setVisibility(int visibility) { this.visibility = visibility; }
     public int getVisibility() { return visibility; }
-    public void setFocusable(boolean focusable) {}
+    public void setFocusable(boolean focusable) { this.focusable = focusable; }
+    public boolean isFocusable() { return focusable; }
     public void setFilterTouchesWhenObscured(boolean filter) { filterTouchesWhenObscured = filter; }
     public boolean getFilterTouchesWhenObscured() { return filterTouchesWhenObscured; }
     public void setClickable(boolean clickable) { this.clickable = clickable; }
+    public boolean isClickable() { return clickable; }
     public void setPadding(int left, int top, int right, int bottom) {
         paddingLeft = left;
         paddingTop = top;

@@ -8,14 +8,30 @@ import java.util.List;
 import java.util.Map;
 
 public final class ScoreboardViewTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+        android.content.res.Resources resources = new android.content.res.Resources() {
+            @Override public android.util.DisplayMetrics getDisplayMetrics() { return metrics; }
+        };
+        String fastestBlock = TestStrings.string("ledger_fastest_block").replace("\\n", "\n");
+        String mostWordsBlock = TestStrings.string("ledger_longest_block").replace("\\n", "\n");
+        String fastestInline = TestStrings.string("ledger_fastest_inline");
+        String mostWordsInline = TestStrings.string("ledger_longest_inline");
+        String readerMostWords = TestStrings.string("reader_ledger_longest_block");
+        if (!"Most words\\nVerbose · 3 words".equals(
+                String.format(readerMostWords, "Verbose", "3 words"))) {
+            throw new AssertionError("Wrong reader tile wording");
+        }
         Context context = new Context() {
+            @Override public android.content.res.Resources getResources() { return resources; }
             @Override public String getString(int id) {
                 return id == R.string.stale_snapshot ? "Last received" : super.getString(id);
             }
             @Override public String getString(int id, Object... args) {
-                if (id == R.string.ledger_fastest_block) return "Fastest: " + args[0];
-                if (id == R.string.ledger_longest_block) return "Longest: " + args[0];
+                if (id == R.string.ledger_fastest_block) return String.format(fastestBlock, args);
+                if (id == R.string.ledger_longest_block) return String.format(mostWordsBlock, args);
+                if (id == R.string.ledger_fastest_inline) return String.format(fastestInline, args);
+                if (id == R.string.ledger_longest_inline) return String.format(mostWordsInline, args);
                 return super.getString(id, args);
             }
         };
@@ -96,11 +112,93 @@ public final class ScoreboardViewTest {
         ledger.onLayout(true, 0, 0, 360, 300);
         View fastest = ledger.getChildAt(4);
         View longest = ledger.getChildAt(5);
-        if (!"Fastest: Quick".contentEquals(fastest.getContentDescription())
-                || !"Longest: Verbose".contentEquals(longest.getContentDescription())
+        if (!"FASTEST\nQuick · 1.0 s".contentEquals(fastest.getContentDescription())
+                || !"MOST WORDS\nVerbose · 3 words".contentEquals(longest.getContentDescription())
                 || fastest.getHeight() <= 0 || longest.getHeight() <= 0) {
             throw new AssertionError("Missing comparison summary targets");
         }
+        List<String> summaryClicks = new ArrayList<>();
+        ledger.setRowClickListener(summaryClicks::add);
+        fastest.performClick();
+        longest.performClick();
+        View lastRow = ledger.getChildAt(3);
+        if (!summaryClicks.isEmpty() || fastest.isClickable() || longest.isClickable()
+                || fastest.isFocusable() || longest.isFocusable()
+                || fastest.getTop() != lastRow.getBottom() + 8
+                || fastest.getBottom() != ledger.getMeasuredHeight()) {
+            throw new AssertionError("Default summaries became actions or changed geometry");
+        }
+
+        ledger.setCompact(true);
+        ledger.onMeasure(width, height);
+        ledger.onLayout(true, 0, 0, 360, ledger.getMeasuredHeight());
+        if (!"FASTEST\nQuick · 1.0 s".contentEquals(fastest.getContentDescription())
+                || fastest.getTop() != lastRow.getBottom() + 8) {
+            throw new AssertionError("Default summaries used compact look geometry");
+        }
+
+        DesignTokens.active = DesignTokens.OPTION_C;
+        ledger.onMeasure(width, height);
+        ledger.onLayout(true, 0, 0, 360, ledger.getMeasuredHeight());
+        fastest.performClick();
+        longest.performClick();
+        String compactFastest = fastest.getContentDescription().toString();
+        String compactMostWords = longest.getContentDescription().toString();
+        if (!compactFastest.startsWith("FASTEST") || !compactFastest.endsWith(" · 1.0 s")
+                || !compactMostWords.startsWith("MOST WORDS")
+                || !compactMostWords.endsWith(" · 3 words")
+                || ledger.getChildAt(1).getMeasuredHeight() < 48
+                || fastest.getHeight() < 48 || longest.getHeight() < 48
+                || !fastest.isClickable() || !longest.isClickable()
+                || !fastest.isFocusable() || !longest.isFocusable()
+                || !summaryClicks.equals(List.of("gpu", "phone"))) {
+            throw new AssertionError("Compact scoreboard did not preserve touch targets");
+        }
+
+        metrics.scaledDensity = 1.5f;
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("Granite 4.1 3B Instruct Long", "Done", "gpu", 1000L, 4),
+                lane("Ace", "Done", "phone", 2000L, 8))), false));
+        ledger.onMeasure(width, height);
+        String longFastest = summaryText(ledger, "fastestLayout");
+        String longMostWords = summaryText(ledger, "longestLayout");
+        if (!longFastest.startsWith("FASTEST\n") || !longFastest.endsWith(" · 1.0 s")
+                || longFastest.contains("Granite 4.1 3B")
+                || !longMostWords.endsWith(" · 8 words")
+                || !fastest.getContentDescription().toString()
+                        .contains("Granite 4.1 3B")) {
+            throw new AssertionError("Compact summary clipped a metric: " + longFastest
+                    + " / " + longMostWords + " / " + fastest.getContentDescription());
+        }
+
+        metrics.scaledDensity = 1f;
+        ledger.setCompact(false);
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("Granite", "Done", "gpu", 1000L, 4),
+                lane("Ace", "Done", "phone", 2000L, 8),
+                lane("Nemotron", "Done", "m1", 3000L, 12),
+                lane("Qwen", "Done", "m2", 4000L, 16))), false));
+        DesignTokens.active = null;
+        ledger.onMeasure(width, height);
+        int originalHeightWithoutGaps = ledger.getMeasuredHeight();
+        DesignTokens.active = DesignTokens.OPTION_C;
+        ledger.setCompact(true);
+        ledger.onMeasure(width, height);
+        if (ledger.getMeasuredHeight() > originalHeightWithoutGaps) {
+            throw new AssertionError("Compact scoreboard exceeded original height");
+        }
+
+        DesignTokens.active = null;
+        ledger.setCompact(false);
+        show(ledger, gpu, phone);
+        ledger.onMeasure(width, height);
+        int touchingHeight = ledger.getMeasuredHeight();
+        DesignTokens.active = DesignTokens.OPTION_C;
+        ledger.onMeasure(width, height);
+        if (ledger.getMeasuredHeight() != touchingHeight + 8) {
+            throw new AssertionError("Active-look scoreboard rows need an 8dp gap");
+        }
+        DesignTokens.active = null;
         show(ledger);
         ledger.onMeasure(width, height);
         if (fastest.getVisibility() != View.GONE || longest.getVisibility() != View.GONE) {
@@ -117,5 +215,17 @@ public final class ScoreboardViewTest {
     private static NewspaperSummary.Lane lane(String name, String state, String pane) {
         return new NewspaperSummary.Lane(name, "answer", state, null, null,
                 true, 1, "Working".equals(state), null, false, pane);
+    }
+
+    private static NewspaperSummary.Lane lane(String name, String state, String pane,
+                                               Long elapsed, int words) {
+        return new NewspaperSummary.Lane(name, "answer", state, elapsed, elapsed,
+                true, words, false, null, false, pane);
+    }
+
+    private static String summaryText(ScoreboardView view, String fieldName) throws Exception {
+        java.lang.reflect.Field field = ScoreboardView.class.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return ((android.text.StaticLayout) field.get(view)).getText().toString();
     }
 }

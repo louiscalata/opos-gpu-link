@@ -29,12 +29,14 @@ final class OneLineMasthead extends LinearLayout {
         title.setTextColor(Color.parseColor(palette.ink()));
         title.setTextSize(TypeConfig.header().size(fontScale >= 1.5f));
         Resources resources = context.getResources();
-        title.setTypeface(resources.getFont(R.font.source_serif_subhead_semibold));
+        title.setTypeface(resources.getFont(DesignTokens.active != null
+                ? R.font.inter_semibold : R.font.source_serif_subhead_semibold));
         title.setSingleLine(false);
         title.setMaxLines(2);
         title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         contextText = new TextView(context);
-        contextText.setTypeface(resources.getFont(R.font.noto_serif_regular));
+        contextText.setTypeface(resources.getFont(DesignTokens.active != null
+                ? R.font.inter_regular : R.font.noto_serif_regular));
         updateStatus(status, device, temperature);
         contextText.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         contextText.setTextColor(Color.parseColor(palette.ink()));

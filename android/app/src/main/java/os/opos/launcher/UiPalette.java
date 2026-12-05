@@ -54,19 +54,33 @@ final class UiPalette {
         return Theme.DARK;
     }
 
-    boolean light() { return theme == Theme.LIGHT; }
+    boolean light() {
+        DesignTokens look = DesignTokens.active;
+        return look != null ? look.light : theme == Theme.LIGHT;
+    }
 
     /** Android's light system-bar appearance means dark icons on light paper. */
     boolean darkSystemBarIcons() { return light(); }
 
-    String paper() { return light() ? WHITE : BLACK; }
-    String ink() { return light() ? BLACK : WHITE; }
-    String selectionFill(boolean on) { return on ? ink() : paper(); }
-    String selectionText(boolean on) { return on ? paper() : ink(); }
-    String stroke() { return STROKE; }
-    String label() { return light() ? LABEL_LIGHT : LABEL_DARK; }
-    String error() { return light() ? ERROR_LIGHT : ERROR_DARK; }
-    String ok() { return light() ? OK_LIGHT : OK_DARK; }
+    String paper() { DesignTokens l = DesignTokens.active; return l != null ? l.paper : light() ? WHITE : BLACK; }
+    String ink() { DesignTokens l = DesignTokens.active; return l != null ? l.ink : light() ? BLACK : WHITE; }
+    String selectionFill(boolean on) {
+        DesignTokens l = DesignTokens.active;
+        return l != null ? (on ? l.selectionFill : l.paper) : on ? ink() : paper();
+    }
+    String selectionText(boolean on) {
+        DesignTokens l = DesignTokens.active;
+        return l != null ? (on ? l.selectionText : l.ink) : on ? paper() : ink();
+    }
+    String stroke() { DesignTokens l = DesignTokens.active; return l != null ? l.stroke : STROKE; }
+    String label() { DesignTokens l = DesignTokens.active; return l != null ? l.label : light() ? LABEL_LIGHT : LABEL_DARK; }
+    String error() { DesignTokens l = DesignTokens.active; return l != null ? l.error : light() ? ERROR_LIGHT : ERROR_DARK; }
+    String ok() { DesignTokens l = DesignTokens.active; return l != null ? l.ok : light() ? OK_LIGHT : OK_DARK; }
+    /** Card fill: the page itself in the current look, a tonal step up in a redesign. */
+    String surface() { DesignTokens l = DesignTokens.active; return l != null ? l.surface : paper(); }
+    String raised() { DesignTokens l = DesignTokens.active; return l != null ? l.raised : paper(); }
+    /** Finished-card edge: green in the current look, a quiet hairline in a redesign. */
+    String doneEdge() { DesignTokens l = DesignTokens.active; return l != null ? l.hairline : ok(); }
 
     String colorForTone(Tone tone) {
         if (tone == Tone.ERROR) return error();
@@ -182,6 +196,7 @@ final class UiPalette {
         if (normalized == null) return false;
         String rgbHex = "#" + normalized.substring(2);
         if (isGray(rgbHex)) return true;
+        if (DesignTokens.allowed(rgbHex)) return true;
         for (String allowed : CHROMATIC) {
             if (rgbHex.equalsIgnoreCase(allowed)) return true;
         }

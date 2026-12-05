@@ -20,9 +20,9 @@ final class ThumbBarPolicy {
 
     static String label(Destination destination) {
         switch (destination) {
-            case NOTES: return "Notes";
-            case INFO: return "Info";
-            default: return "Ask";
+            case NOTES: return UiStrings.tabNotes;
+            case INFO: return UiStrings.tabInfo;
+            default: return UiStrings.tabAsk;
         }
     }
 

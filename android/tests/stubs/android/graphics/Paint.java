@@ -29,6 +29,7 @@ public class Paint {
     public float getStrokeWidth() { return strokeWidth; }
     public void setTextSize(float size) { textSize = size; }
     public float getTextSize() { return textSize; }
+    public float measureText(String value) { return getTextWidth(value); }
     public float getTextWidth(String value) { return value.length() * textSize * (0.6f + letterSpacing); }
     public void setStyle(Style style) {}
     private PathEffect pathEffect;

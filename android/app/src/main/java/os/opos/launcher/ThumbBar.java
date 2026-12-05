@@ -68,7 +68,8 @@ final class ThumbBar extends LinearLayout {
         item.setText(ThumbBarPolicy.label(destination));
         item.setGravity(Gravity.CENTER);
         item.setTextSize(TypeConfig.body().size(fontScale >= 1.5f));
-        item.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        item.setTypeface(DesignTokens.active != null ? getResources().getFont(R.font.inter_medium)
+                : Typeface.create("sans-serif-medium", Typeface.NORMAL));
         int target = ThumbBarPolicy.touchTargetDp(ThumbBarPolicy.heightDp(fontScale));
         item.setMinHeight(dp(target));
         item.setMinimumWidth(dp(ThumbBarPolicy.MIN_TOUCH_TARGET_DP));
