@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+package os.opos.launcher;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The Play app's {@link AiLink}: JSON in and out of {@link PlayLink}, which owns the encrypted answer
+ * store. Answer IDs are 12 random hex digits, as the phone service makes them. Callers are already
+ * off the main thread, because the sideload link is a network call; the first call opens the store.
+ */
+final class PlayAiLink implements AiLink {
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static volatile Context app;
+    private static PlayAiLink shared;
+    private final PlayLink link;
+
+    private PlayAiLink() {
+        AnswerHost host = new AnswerHost(() -> {
+            Context context = app;
+            if (context == null) throw new IOException("app not attached");
+            return AnswerKeystore.files(context).load(System::currentTimeMillis, PlayAiLink::newId);
+        });
+        link = new PlayLink(host, hex(4), hex(16));
+    }
+
+    static void attach(Context context) {
+        app = context;
+    }
+
+    static synchronized PlayAiLink shared() {
+        if (shared == null) shared = new PlayAiLink();
+        return shared;
+    }
+
+    @Override
+    public JSONObject getSnapshot() throws IOException, JSONException {
+        try {
+            return toJson(link.snapshot());
+        } catch (IOException unreadable) {
+            throw new AiClient.ApiException(500, "The phone could not read the answers.", false, 0, "", "", "");
+        }
+    }
+
+    @Override
+    public JSONObject post(JSONObject body) throws IOException, JSONException {
+        PlayLink.Reply reply = link.post(body == null ? null : fromJson(body));
+        if (reply.status == 200) return toJson(reply.body);
+        Map<String, Object> error = reply.body;
+        Object version = error.get("request_id_version");
+        Object id = error.get("request_id");
+        Object epoch = error.get("request_id_epoch");
+        throw new AiClient.ApiException(reply.status, String.valueOf(error.get("error")),
+                Boolean.TRUE.equals(error.get("request_not_started")),
+                version instanceof Integer ? (Integer) version : 0,
+                id instanceof String ? (String) id : "", epoch instanceof String ? (String) epoch : "", "");
+    }
+
+    private static String newId() {
+        return hex(6);
+    }
+
+    private static String hex(int bytes) {
+        byte[] raw = new byte[bytes];
+        RANDOM.nextBytes(raw);
+        StringBuilder out = new StringBuilder(bytes * 2);
+        for (byte b : raw) out.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+        return out.toString();
+    }
+
+    private static Map<String, Object> fromJson(JSONObject object) throws JSONException {
+        Map<String, Object> out = new LinkedHashMap<>();
+        Iterator<String> keys = object.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            out.put(key, plain(object.get(key)));
+        }
+        return out;
+    }
+
+    private static Object plain(Object value) throws JSONException {
+        if (value == JSONObject.NULL) return null;
+        if (value instanceof JSONObject) return fromJson((JSONObject) value);
+        if (value instanceof JSONArray) {
+            JSONArray array = (JSONArray) value;
+            List<Object> out = new ArrayList<>(array.length());
+            for (int i = 0; i < array.length(); i++) out.add(plain(array.get(i)));
+            return out;
+        }
+        return value;
+    }
+
+    private static JSONObject toJson(Map<?, ?> map) throws JSONException {
+        JSONObject out = new JSONObject();
+        for (Map.Entry<?, ?> entry : map.entrySet()) out.put((String) entry.getKey(), json(entry.getValue()));
+        return out;
+    }
+
+    private static Object json(Object value) throws JSONException {
+        if (value == null) return JSONObject.NULL;
+        if (value instanceof Map) return toJson((Map<?, ?>) value);
+        if (value instanceof List) {
+            JSONArray array = new JSONArray();
+            for (Object item : (List<?>) value) array.put(json(item));
+            return array;
+        }
+        return value;
+    }
+}

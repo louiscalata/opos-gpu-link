@@ -144,7 +144,7 @@ public final class MainActivity extends Activity {
     private static long retainedUncertainOwner;
     /** Admitted answer actions outlive a rebuilt activity; only this worker uses SEND_CLIENT. */
     private static final ExecutorService ANSWER_NETWORK = Executors.newSingleThreadExecutor();
-    private static final AiClient SEND_CLIENT = new AiClient();
+    private static final AiLink SEND_CLIENT = AiLinks.create();
     private static final AskLane<SendOutcome> SEND_LANE = new AskLane<>(
             ANSWER_NETWORK, new Handler(Looper.getMainLooper())::post);
     private record LaneAction(String retryPane, String previousId, String automaticQuestion,
@@ -174,7 +174,7 @@ public final class MainActivity extends Activity {
     private final Runnable checkPanelRewrite = this::finishPanelRewrite;
     private final AtomicReference<HttpURLConnection> rewriteConnection = new AtomicReference<>();
     private final AtomicBoolean rewriteCancelled = new AtomicBoolean();
-    private final AiClient client = new AiClient();
+    private final AiLink client = AiLinks.create();
     private final AskRecoveryPolicy askRecovery = new AskRecoveryPolicy();
     private final AnswerTimingPolicy answerTiming = new AnswerTimingPolicy();
     private final Runnable poll = this::refresh;
@@ -243,7 +243,9 @@ public final class MainActivity extends Activity {
         }
     };
 
-    private View screen, pairing, pairingClosed;
+    private View screen, pairing, pairingClosed, answersNotice;
+    private TextView answersNoticeText;
+    private Button answersCheck;
     private ScrollView resultsScroll;
     private final Runnable settleDeviceBand = this::clearDeviceBand;
     private final PageScrollAnchor.Reader pageReader = new PageScrollAnchor.Reader();
@@ -606,6 +608,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        AiLinks.attach(this);
         shownConfig = new Configuration(getResources().getConfiguration());
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         ComputerWords.restore(getPreferences(MODE_PRIVATE).getString("computer_noun", ComputerWords.COMPUTER));
@@ -705,6 +708,9 @@ public final class MainActivity extends Activity {
         reopen.setFilterTouchesWhenObscured(true);
         pairing = findViewById(R.id.pairing);
         pairingClosed = findViewById(R.id.pairing_closed);
+        answersNotice = findViewById(R.id.answers_notice);
+        answersNoticeText = findViewById(R.id.answers_notice_text);
+        answersCheck = findViewById(R.id.answers_check);
         status = findViewById(R.id.connection);
         error = findViewById(R.id.error);
         composerNotice = findViewById(R.id.composer_notice);
@@ -789,6 +795,7 @@ public final class MainActivity extends Activity {
         allow.setOnClickListener(view -> pairingAction("allow"));
         deny.setOnClickListener(view -> pairingAction("deny"));
         reopen.setOnClickListener(view -> sendAction(action("reopen"), null, 0, false));
+        answersCheck.setOnClickListener(view -> sendAction(action(PlayLink.CHECK_ANSWERS), null, 0, false));
         prompt.setOnEditorActionListener((view, actionId, event) -> {
             boolean sendAction = actionId == EditorInfo.IME_ACTION_SEND;
             boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
@@ -4909,6 +4916,7 @@ public final class MainActivity extends Activity {
         lastPcLiveAtMs = heartbeats[0];
         lastGoodPcAtMs = heartbeats[1];
         renderPairing(link);
+        renderAnswersNotice(data);
         JSONObject phoneWork = phone.optJSONObject("answer");
         JSONObject gpuWork = gpu.optJSONObject("answer");
         pausedAfterFreshSnapshot = false;
@@ -5569,6 +5577,14 @@ public final class MainActivity extends Activity {
         pairingFailure.clear();
     }
 
+    /** The Play app's saved-answers notice and its recovery step; sideload snapshots never show it. */
+    private void renderAnswersNotice(JSONObject data) {
+        JSONObject notice = data == null ? null : data.optJSONObject("answers_notice");
+        int text = AnswersNotice.text(notice == null ? null : notice.optString("kind"));
+        if (text != 0) setIfChanged(answersNoticeText, getString(text));
+        answersNotice.setVisibility(text != 0 ? View.VISIBLE : View.GONE);
+    }
+
     private void renderPairing(JSONObject link) {
         JSONObject pending = link == null ? null : link.optJSONObject("pending");
         boolean closed = link != null && "closed".equals(link.optString("enrol"));
@@ -5777,6 +5793,8 @@ public final class MainActivity extends Activity {
             if (closedText != null) typography.body(closedText, typography.bodySp());
             if (reopen != null) typography.retry(reopen);
         }
+        if (answersNoticeText != null) typography.body(answersNoticeText, typography.bodySp());
+        if (answersCheck != null) typography.retry(answersCheck);
     }
 
     /** Cover: tighter gaps and Allow / Not now in one row so nothing runs under the buttons. */
@@ -7455,6 +7473,7 @@ public final class MainActivity extends Activity {
         allow.setEnabled(reachable && !isBusy() && !quitting && validPairing);
         deny.setEnabled(reachable && !isBusy() && !quitting && validPairing);
         reopen.setEnabled(reachable && !isBusy() && !quitting);
+        answersCheck.setEnabled(reachable && !isBusy() && !quitting);
         boolean retryable = false;
         boolean retryReady = false;
         List<String> failed = new ArrayList<>();
@@ -7938,7 +7957,7 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    private static JSONObject cancelOpenAnswers(AiClient client, List<String> ids,
+    private static JSONObject cancelOpenAnswers(AiLink client, List<String> ids,
             Map<String, String> states)
             throws IOException, JSONException {
         try {
@@ -7983,7 +8002,7 @@ public final class MainActivity extends Activity {
         JSONObject lastSeen = snapshot;
         boolean answerActionPending = ACTION_LANE.busy();
         ExecutorService quitNetwork = answerActionPending ? ANSWER_NETWORK : network;
-        AiClient quitClient = answerActionPending ? SEND_CLIENT : client;
+        AiLink quitClient = answerActionPending ? SEND_CLIENT : client;
         quitNetwork.execute(() -> {
             JSONObject latest = null;
             try {
@@ -10943,7 +10962,7 @@ public final class MainActivity extends Activity {
 
     private void recolorChrome(View view, int paper, int ink, int label) {
         if (view == null) return;
-        if (view == send || view == reconnect || view == allow || view == reopen) {
+        if (view == send || view == reconnect || view == allow || view == reopen || view == answersCheck) {
             stylePrimaryButton((Button) view);
             return;
         }
