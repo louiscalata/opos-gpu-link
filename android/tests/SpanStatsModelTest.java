@@ -11,8 +11,10 @@ public final class SpanStatsModelTest {
         SpanStatsModel model = new SpanStatsModel(2, DeviceLayoutPolicy.LinkState.CONNECTED, lanes);
         lanes.clear();
         check(model.lanes().size() == 2);
-        check(streaming.working() && streaming.workingLine().contains("312 words"));
-        check(!done.working() && done.workingLine().isEmpty());
+        check(model.lanes().get(0).words() == 312);
+        check(model.lanes().get(1).words() == 7);
+        check(!model.equals(new SpanStatsModel(2, model.linkState(), List.of(
+                new SpanStatsModel.Lane("Phone", "Streaming…", 313), done))));
         check(model.equals(new SpanStatsModel(2, model.linkState(), List.of(streaming, done))));
         check(!model.equals(new SpanStatsModel(3, model.linkState(), model.lanes())));
         check(!model.equals(new SpanStatsModel(2, DeviceLayoutPolicy.LinkState.CABLE_OUT, model.lanes())));

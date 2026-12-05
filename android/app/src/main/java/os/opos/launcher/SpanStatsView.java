@@ -3,7 +3,7 @@ package os.opos.launcher;
 import android.content.Context;
 import android.graphics.Color;
 import android.os.Build;
-import android.text.TextUtils;
+import android.view.View;
 import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -17,15 +17,7 @@ import java.util.List;
  * block per answer lane. It only draws a {@link SpanStatsModel}; it owns no app state.
  */
 final class SpanStatsView extends ScrollView {
-    private static final class Row {
-        final TextView name, state, work;
-
-        Row(TextView name, TextView state, TextView work) {
-            this.name = name;
-            this.state = state;
-            this.work = work;
-        }
-    }
+    private record Row(LinearLayout section, TextView name, TextView state, TextView words) {}
 
     private final int basePaddingPx;
     private final LinearLayout column;
@@ -37,7 +29,7 @@ final class SpanStatsView extends ScrollView {
     private boolean styledReader;
     private float styledFontScale;
     private SpanStatsModel lastModel;
-    private TextView kicker, heat, link;
+    private TextView heat, link;
 
     SpanStatsView(Context context) {
         super(context);
@@ -90,86 +82,90 @@ final class SpanStatsView extends ScrollView {
     private void rebuild() {
         column.removeAllViews();
         rows.clear();
-        kicker = text(false);
-        kicker.setText(R.string.span_live_stats);
-        kicker.setAccessibilityHeading(true);
-        kicker.setTextColor(Color.parseColor(palette.label()));
-        column.addView(kicker);
-        heat = text(false);
+        TextView title = new TextView(getContext());
+        typography.headline(title, typography.headingSp());
+        title.setText(R.string.span_live_stats);
+        title.setAccessibilityHeading(true);
+        title.setTextColor(Color.parseColor(palette.ink()));
+        column.addView(title);
+
+        heat = text();
         heat.setTypeface(typography.interSemibold);
-        heat.setPadding(0, dp(12), 0, 0);
-        column.addView(heat);
-        link = text(false);
+        heat.setPadding(dp(8), dp(4), dp(8), dp(4));
+        LinearLayout.LayoutParams heatParams = new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        heatParams.topMargin = dp(12);
+        column.addView(heat, heatParams);
+
+        link = text();
         link.setTypeface(typography.interSemibold);
-        link.setPadding(0, dp(4), 0, dp(8));
+        link.setPadding(0, dp(8), 0, dp(12));
         column.addView(link);
     }
 
     private void bind(SpanStatsModel model) {
         int status = model.heatStatus();
-        String heatText = HeatMeter.known(status)
-                ? getContext().getString(HeatMeter.label(false), getContext().getString(HeatMeter.word(status)))
-                : "";
-        heat.setText(heatText);
-        heat.setVisibility(TextUtils.isEmpty(heatText) ? GONE : VISIBLE);
-        heat.setTextColor(Color.parseColor(HeatMeter.textColor(status, palette)));
-        String chip = HeatMeter.chipColor(status, palette);
-        heat.setBackgroundColor(chip == null ? Color.TRANSPARENT : Color.parseColor(chip));
+        boolean known = HeatMeter.known(status);
+        heat.setVisibility(known ? VISIBLE : GONE);
+        if (known) {
+            String temperature = getContext().getString(HeatMeter.word(status));
+            heat.setText(getContext().getString(HeatMeter.label(false), temperature));
+            heat.setContentDescription(getContext().getString(R.string.heat_description, temperature));
+            heat.setTextColor(Color.parseColor(HeatMeter.textColor(status, palette)));
+            String chip = HeatMeter.chipColor(status, palette);
+            heat.setBackgroundColor(chip == null ? Color.TRANSPARENT : Color.parseColor(chip));
+        }
         String linkText = getContext().getString(DeviceLayoutPolicy.linkLabel(model.linkState()));
         link.setText(linkText.replace('\n', ' ').trim());
         link.setTextColor(Color.parseColor(DeviceLayoutPolicy.linkColor(model.linkState(), palette)));
         while (rows.size() > model.lanes().size()) {
-            Row gone = rows.remove(rows.size() - 1);
-            column.removeView(gone.name);
-            column.removeView(gone.state);
-            column.removeView(gone.work);
+            column.removeView(rows.remove(rows.size() - 1).section());
         }
         while (rows.size() < model.lanes().size()) addRow();
         for (int i = 0; i < rows.size(); i++) bindRow(rows.get(i), model.lanes().get(i));
     }
 
     private void addRow() {
-        TextView name = text(false);
-        name.setTextColor(Color.parseColor(palette.label()));
-        name.setPadding(0, dp(12), 0, 0);
-        TextView state = text(false);
-        TextView work = text(true);
-        work.setVisibility(GONE);
-        column.addView(name);
-        column.addView(state);
-        column.addView(work);
-        rows.add(new Row(name, state, work));
+        LinearLayout section = new LinearLayout(getContext());
+        section.setOrientation(LinearLayout.VERTICAL);
+        View rule = new View(getContext());
+        rule.setBackgroundColor(Color.parseColor(palette.stroke()));
+        int stroke = getResources().getDimensionPixelSize(R.dimen.card_stroke);
+        section.addView(rule, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, stroke));
+
+        TextView name = text();
+        name.setTypeface(typography.interSemibold);
+        name.setAccessibilityHeading(true);
+        name.setPadding(0, dp(12), 0, dp(4));
+        TextView state = text();
+        TextView words = text();
+        section.addView(name);
+        section.addView(state);
+        section.addView(words);
+        section.setPadding(0, 0, 0, dp(12));
+        column.addView(section);
+        rows.add(new Row(section, name, state, words));
     }
 
     private void bindRow(Row row, SpanStatsModel.Lane lane) {
-        row.name.setText(lane.name());
-        row.state.setText(lane.state());
-        row.state.setContentDescription(lane.working()
-                ? WorkingIndicator.spoken(lane.state(), lane.words()) : null);
-        row.state.setTextColor(Color.parseColor(palette.colorForTone(UiPalette.tone(lane.state()))));
-        row.work.setVisibility(lane.working() ? VISIBLE : GONE);
-        if (lane.working()) {
-            row.work.setTextColor(Color.parseColor(palette.ink()));
-            row.work.setText(lane.workingLine());
+        row.name().setText(lane.name());
+        row.state().setText(lane.state());
+        row.state().setTextColor(Color.parseColor(palette.colorForTone(UiPalette.tone(lane.state()))));
+        row.words().setVisibility(lane.words() > 0 ? VISIBLE : GONE);
+        if (lane.words() > 0) {
+            row.words().setText(getResources().getQuantityString(
+                    R.plurals.answer_comparison_words, lane.words(), lane.words()));
         }
     }
 
-    private TextView text(boolean working) {
+    private TextView text() {
         TextView view = new TextView(getContext());
         typography.state(view);
-        if (working) {
-            view.setIncludeFontPadding(false);
-            view.setSingleLine(true);
-            view.setEllipsize(TextUtils.TruncateAt.END);
-            view.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
-            // The state line above already says "Streaming…" or "Thinking…" to TalkBack.
-            view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
+        view.setTextColor(Color.parseColor(palette.ink()));
         return view;
     }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
-
 }
