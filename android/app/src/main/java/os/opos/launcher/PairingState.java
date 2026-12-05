@@ -17,15 +17,14 @@ import java.util.function.LongSupplier;
 
 /**
  * The phone side of owner-opened pairing in the Play app, as the event table under "Owner-opened pairing"
- * in the Play flavor design (docs/PLAY-FLAVOR.md) sets it out. Connections are opaque tokens
- * from the listener. The state freezes each attempt's transcript and walks its steps: Commit, Reveal, the
+ * in the Play flavor design (docs/PLAY-FLAVOR.md) sets it out. Connections are opaque tokens from the listener.
+ * The state freezes each attempt's transcript and walks its steps: Commit, Reveal, the
  * owner's Allow, {@code companion-confirm}, then {@code companion-saved}, when the computer is saved. Hashes
  * and tags are checked through {@link Checks}; the record is written through {@link Saver}. A message out
  * of order on the holding connection ends the attempt, and a connection whose attempt ended is refused from
  * then on, in later windows too; the listener closes it. Ended tokens are kept for the life of the process,
- * up to three per window opened, so tokens
- * should be small objects rather than sockets. Pending state is never saved, so after a restart the window
- * is closed and the slot is free.
+ * up to three per window opened, so tokens should be small objects rather than sockets. Pending state is never
+ * saved, so after a restart the window is closed and the slot is free.
  */
 final class PairingState {
     static final int MAX_CHALLENGES_PER_WINDOW = 3;
@@ -161,13 +160,11 @@ final class PairingState {
 
     static final class CommitResult {
         final Commit outcome;
-        final Attempt attempt;
         private final byte[] requestId;
         private final byte[] np;
 
         CommitResult(Commit outcome, Attempt attempt) {
             this.outcome = outcome;
-            this.attempt = attempt;
             this.requestId = attempt == null ? null : attempt.requestId();
             this.np = attempt == null ? null : attempt.np();
         }
@@ -177,11 +174,13 @@ final class PairingState {
             return requestId == null ? null : requestId.clone();
         }
 
+        /** The phone nonce to send, retained after the live attempt ends. */
         byte[] np() {
             return np == null ? null : np.clone();
         }
     }
 
+    /** A response for a connection; a null tag means close it without sending. */
     static final class Reply {
         final Step step;
         final Object connection;
@@ -346,7 +345,10 @@ final class PairingState {
         expire();
         if (slot != Slot.SHOWING_CODE || !sameRequest(request) || !unlocked.getAsBoolean()) return null;
         byte[] tag = phoneTag("phone-approved");
-        if (tag == null) return new Reply(endHeld(), null, null);
+        if (tag == null) {
+            Object connection = holder;
+            return new Reply(endHeld(), connection, null);
+        }
         slot = Slot.APPROVED;
         return new Reply(Step.OK, holder, tag);
     }
@@ -402,7 +404,8 @@ final class PairingState {
 
     /**
      * Decline pairing on a shown code: ends the attempt and closes the window. Returns the connection to
-     * send {@code phone-declined} on and close, or null if that request is not shown.
+     * send {@code phone-declined} on and close, or null if that request is not shown. If the reply tag is null,
+     * close the connection without sending.
      */
     synchronized Reply decline(byte[] request) {
         expire();
@@ -523,8 +526,13 @@ final class PairingState {
 
     private byte[] bytes(int length) {
         byte[] value = random.apply(length);
-        if (value == null || value.length != length) throw new IllegalStateException("random bytes");
-        return value.clone();
+        if (value == null) throw new IllegalStateException("random bytes");
+        try {
+            if (value.length != length) throw new IllegalStateException("random bytes");
+            return value.clone();
+        } finally {
+            Arrays.fill(value, (byte) 0);
+        }
     }
 
     private static boolean validTag(byte[] tag) {

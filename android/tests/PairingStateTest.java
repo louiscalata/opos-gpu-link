@@ -56,6 +56,7 @@ final class PairingStateTest {
         boolean failClear;
         String badPhoneStep;
         int badPhoneLength = -1;
+        PairingState.Attempt checkedAttempt;
         final PairingState state;
 
         Fixture(PairingState.Computer saved) {
@@ -66,6 +67,7 @@ final class PairingStateTest {
             }, () -> unlocked, new PairingState.Checks() {
                 @Override
                 public String code(PairingState.Attempt attempt, byte[] key, byte[] nc) {
+                    checkedAttempt = attempt;
                     return key[0] == attempt.commitment()[0] ? CODE : null;
                 }
 
@@ -107,16 +109,16 @@ final class PairingStateTest {
             return this;
         }
 
-        PairingState.Attempt accept(Object connection) {
+        PairingState.CommitResult accept(Object connection) {
             PairingState.CommitResult result = state.commit(connection, LABEL, C);
             check(result.outcome == PairingState.Commit.ACCEPTED, "commit accepted: " + result.outcome);
-            return result.attempt;
+            return result;
         }
 
         PairingState.Attempt shown(Object connection) {
-            PairingState.Attempt attempt = accept(connection);
+            accept(connection);
             step(state.reveal(connection, KEY, NC), PairingState.Step.OK, "a valid Reveal");
-            return attempt;
+            return checkedAttempt;
         }
 
         PairingState.Attempt confirmed(Object connection) {
@@ -146,7 +148,7 @@ final class PairingStateTest {
 
     private static void commitOnANewConnectionWhileTheSlotIsHeld() {
         Fixture f = new Fixture().opened();
-        PairingState.Attempt held = f.accept("a");
+        f.accept("a");
         expect(f.state.commit("b", LABEL, C), PairingState.Commit.SLOT_HELD);
         expect(f.state.commit("b", null, C), PairingState.Commit.SLOT_HELD);
         PairingState.View v = f.view();
@@ -232,8 +234,9 @@ final class PairingStateTest {
             approved.shown("a");
             approved.badPhoneStep = "phone-approved";
             approved.badPhoneLength = length;
-            step(approved.state.approve(approved.view().requestId()), PairingState.Step.ENDED,
-                    "invalid approved tag ends the attempt");
+            PairingState.Reply reply = approved.state.approve(approved.view().requestId());
+            check(reply.step == PairingState.Step.ENDED && "a".equals(reply.connection),
+                    "invalid approved tag ends the attempt and names the connection");
             check(approved.view().slot == PairingState.Slot.FREE, "approved tag failure frees the slot");
 
             Fixture confirmed = new Fixture().opened();
@@ -258,8 +261,9 @@ final class PairingStateTest {
             declined.shown("a");
             declined.badPhoneStep = "phone-declined";
             declined.badPhoneLength = length;
-            PairingState.Reply reply = declined.state.decline(declined.view().requestId());
-            check(reply.step == PairingState.Step.OK && "a".equals(reply.connection) && reply.tag == null
+            PairingState.Reply declinedReply = declined.state.decline(declined.view().requestId());
+            check(declinedReply.step == PairingState.Step.OK && "a".equals(declinedReply.connection)
+                    && declinedReply.tag == null
                     && declined.view().closed == PairingState.Closed.DECLINED
                     && declined.view().slot == PairingState.Slot.FREE,
                     "decline closes without a valid phone tag");
@@ -299,20 +303,23 @@ final class PairingStateTest {
         Fixture f = new Fixture().opened();
         byte[] sent = C.clone();
         PairingState.CommitResult result = f.state.commit("a", LABEL, sent);
-        PairingState.Attempt first = result.attempt;
         byte[] firstRequest = result.requestId();
         byte[] firstNp = result.np();
-        check(first.requestId().length == 16 && first.np().length == 32, "a 16-byte request ID and a 32-byte Np");
+        check(firstRequest.length == 16 && firstNp.length == 32, "a 16-byte request ID and a 32-byte Np");
         check(f.view().unitsCharged == 1 && f.view().slot == PairingState.Slot.AWAITING_REVEAL,
                 "the unit is charged and the slot held");
         check(f.view().code == null && f.view().reportedLabel == null, "no code or label before Reveal");
         sent[0] = 9;
-        check(first.commitment()[0] == 0 && first.key() == null, "C is frozen at Commit");
-        first.requestId()[0] ^= 1;
+        firstRequest[0] ^= 1;
+        check(!Arrays.equals(result.requestId(), firstRequest), "the request ID is copied out");
+        firstRequest[0] ^= 1;
+        step(f.state.reveal("a", KEY, NC), PairingState.Step.OK, "the frozen commitment opens");
+        check(f.checkedAttempt.commitment()[0] == 0 && Arrays.equals(f.view().requestId(), firstRequest),
+                "C is frozen at Commit and the view retains the request ID");
         f.state.end("a");
         check(Arrays.equals(result.requestId(), firstRequest) && Arrays.equals(result.np(), firstNp),
                 "the Commit result retains its challenge after the attempt ends");
-        PairingState.Attempt second = f.accept("b");
+        PairingState.CommitResult second = f.accept("b");
         check(!Arrays.equals(firstRequest, second.requestId()) && !Arrays.equals(firstNp, second.np()),
                 "each attempt gets fresh values");
         step(f.state.reveal("b", KEY, NC), PairingState.Step.OK, "Reveal");
@@ -376,7 +383,7 @@ final class PairingStateTest {
         check(f.view().unitsCharged == 1 && f.view().slot == PairingState.Slot.FREE,
                 "a late Commit from the timed-out connection buys no new challenge");
         step(f.state.reveal("a", KEY, NC), PairingState.Step.ENDED, "nor a late Reveal");
-        PairingState.Attempt b = f.accept("b");
+        f.accept("b");
         f.state.reveal("b", KEY, NC);
         f.state.commit("b", LABEL, C);
         step(f.state.companionConfirm("b", tagFor("companion-confirm")), PairingState.Step.ENDED,
@@ -415,7 +422,7 @@ final class PairingStateTest {
 
     private static void displayedDecline() {
         Fixture f = new Fixture().opened();
-        PairingState.Attempt a = f.accept("a");
+        f.accept("a");
         check(f.state.decline(f.view().requestId()) == null, "nothing to decline before the code shows");
         f.state.reveal("a", KEY, NC);
         byte[] other = f.view().requestId();
@@ -629,7 +636,7 @@ final class PairingStateTest {
 
     private static void expect(PairingState.CommitResult result, PairingState.Commit outcome) {
         check(result.outcome == outcome, "expected " + outcome + ", got " + result.outcome);
-        check(result.attempt == null, "a refused Commit gets no challenge");
+        check(result.requestId() == null && result.np() == null, "a refused Commit gets no challenge");
     }
 
     private static void step(PairingState.Reply got, PairingState.Step expected, String message) {
