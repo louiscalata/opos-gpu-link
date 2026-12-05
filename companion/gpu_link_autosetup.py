@@ -50,7 +50,11 @@ sys.path.insert(0, str(HERE))
 import gpu_link_discover  # noqa: E402
 import gpu_link_pins as pins  # noqa: E402
 from gpu_link_backend import (  # noqa: E402
-    LLAMACPP, MLX, add_backend_argument, add_mlx_arguments, validate_mlx_arguments,
+    LLAMACPP,
+    MLX,
+    add_backend_argument,
+    add_mlx_arguments,
+    validate_mlx_arguments,
 )
 from gpu_link_health import (  # noqa: E402
     PROTECTED_PIDS,
@@ -59,7 +63,8 @@ from gpu_link_health import (  # noqa: E402
     Watchdog,
     watchdog_enabled,
 )
-from gpu_link_paths import FROZEN, data_dir as _default_data_dir  # noqa: E402
+from gpu_link_paths import FROZEN  # noqa: E402
+from gpu_link_paths import data_dir as _default_data_dir  # noqa: E402
 
 # We never *launch* on a protected port, nor on 1235 (LM Studio's usual port).
 LAUNCH_FORBIDDEN = frozenset(gpu_link_discover.PROTECTED_PORTS) | {1235, 1237, 41484, 56795, 56740, 24001}

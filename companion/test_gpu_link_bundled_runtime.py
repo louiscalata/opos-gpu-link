@@ -11,7 +11,6 @@ from unittest.mock import patch
 
 import gpu_link_autosetup as a
 
-
 CUDA_WIN = {"backend": "cuda", "cuda_variant": "win-cuda-13.5-x64"}
 CUDA_WIN_124 = {"backend": "cuda", "cuda_variant": "win-cuda-12.4-x64"}
 WINDOWS_CUDA_LIBRARIES = ("cudart64_13.dll", "cublas64_13.dll", "cublasLt64_13.dll")
