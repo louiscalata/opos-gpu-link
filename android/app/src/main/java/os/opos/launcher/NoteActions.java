@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /** What a person can do to a note, and the memory correction; each action returns new values. */
 final class NoteActions {
@@ -17,7 +18,7 @@ final class NoteActions {
     record EditDraft(Edit action, String noteId, String text) {
         static EditDraft restore(String action, String noteId, String text, String activeNoteId) {
             if (action == null || noteId == null || !noteId.matches("[0-9]{1,19}")
-                    || !noteId.equals(activeNoteId) || text == null) return null;
+                    || !Objects.equals(noteId, activeNoteId) || text == null) return null;
             try {
                 return new EditDraft(Edit.valueOf(action), noteId, text);
             } catch (IllegalArgumentException invalid) {

@@ -103,6 +103,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.text.DateFormat;
@@ -5046,7 +5047,8 @@ public final class MainActivity extends Activity {
         super.onRestoreInstanceState(state);
         // Restoring the EditText can invoke its watcher even without a user edit.
         if (savedPrompt.contentEquals(prompt.getText())) draftRevision = savedRevision;
-        if (notesPageEditor && activeNotebookId.equals(state.getString("note_action_notebook_id"))) {
+        // onCreate restores notesPageEditor, activeNotebookId and activeNoteId before this callback.
+        if (notesPageEditor && Objects.equals(activeNotebookId, state.getString("note_action_notebook_id"))) {
             NoteActions.EditDraft edit = NoteActions.EditDraft.restore(
                     state.getString("note_action"), state.getString("note_action_id"),
                     state.getString("note_action_text"), activeNoteId);
