@@ -24,9 +24,9 @@
     "value": "Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook",
     "source": "FINALPASS-brief.md:7",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "docs/studio/gpu-link-page-draft.md": "In the earlier rehearsals on 67d8855, the two computer lanes used {value}",
       "site/compatibility.html": "{value}",
-      "README.md": "{value}",
+      "README.md": "In the earlier 3 December 2026 rehearsals on 67d8855, the two computer lanes used {value}",
       "companion/SETUP.md": "{value}"
     }
   },
@@ -40,28 +40,12 @@
       "README.md": "The public phone service supports one local model\\."
     }
   },
-  "build": {
-    "value": "67d8855",
-    "source": "build-receipt.txt:1",
-    "checks": {
-      "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "{value}",
-      "site/index.html": "{value}",
-      "site/compatibility.html": "{value}",
-      "site/changelog.html": "{value}",
-      "docs/RELEASE-NOTES-NEXT.md": "{value}",
-      "docs/demo-runbook.md": "{value}",
-      "docs/demo-day-sheet.md": "{value}",
-      "FINALPASS-release-body.md": "{value}"
-    }
-  },
   "flip_main": {
     "value": "Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855.",
     "source": "FINAL5-result.md:29",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
@@ -303,7 +287,7 @@
     }
   },
   "pairing_alt": {
-    "value": "The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.",
+    "value": "The companion sends a shared key with the pairing request. Compare the code in the phone\u2019s pairing prompt with the companion\u2019s code, then tap Allow on the phone. The key signs authenticated work requests and replies.",
     "source": "docs/diagrams/pairing.svg:2",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -364,7 +348,7 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "Status verified {value}",
       "site/changelog.html": "<time datetime=\"2026-12-04\">{value}</time>",
-      "site/compatibility.html": "On {value}, the Galaxy Z Flip6 main screen was tested on build {build}"
+      "site/compatibility.html": "On {value}, the Galaxy Z Flip6 main screen was tested on build {historical_build}"
     }
   },
   "bolt": {
@@ -386,7 +370,6 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
@@ -400,7 +383,6 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
       "README.md": "{value}",
-      "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "docs/RELEASE-NOTES-NEXT.md": "{value}",
@@ -411,7 +393,6 @@
     "value": "Galaxy Z Flip6 Front Page crop with completion checks on two answer rows.",
     "source": "RECAP4-evidence/notes.md:3",
     "checks": {
-      "site/index.html": "src=\"assets/flip6-dark-front-page\\.png\"[^>]* alt=\"{value}\"",
       "docs/studio/gpu-link-page-draft.md": "{value}"
     }
   },
@@ -419,15 +400,14 @@
     "value": "Galaxy Z Flip6 crop with Retry buttons on two stopped phone model rows.",
     "source": "RECAP4-evidence/notes.md:4",
     "checks": {
-      "site/index.html": "src=\"assets/flip6-dark-retry\\.png\"[^>]* alt=\"{value}\"",
       "docs/studio/gpu-link-page-draft.md": "{value}"
     }
   },
   "apk_sha256": {
-    "value": "82df76d2b66566fe348a9abdb71ed0cc46b71e7afc3b62fee4978837946c1dad",
-    "source": "build-receipt.txt:2",
+    "value": "c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701",
+    "source": "BANDFLIP-evidence/receipt.txt:6",
     "checks": {
-      "docs/SYNC.md": "{value}"
+      "README.md": "{value}"
     }
   },
   "send_recovery": {
@@ -455,9 +435,7 @@
     "value": "Both Dark images were resized and cropped. The Front Page crop blanks the device band and omits the Bolt row. The Retry crop uses resizing and cropping only.",
     "source": "RECAP4-evidence/notes.md:5",
     "checks": {
-      "site/index.html": "{value}",
-      "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "The\\ Dark\\ Front\\ Page\\ image\\ was\\ resized\\ and\\ cropped,\\ with\\ the\\ device\\ band\\ blanked\\ and\\ the\\ Bolt\\ row\\ omitted\\."
+      "docs/studio/gpu-link-page-draft.md": "{value}"
     }
   },
   "nvidia_primary": {
@@ -472,7 +450,7 @@
     }
   },
   "soak_metrics": {
-    "value": "Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth.",
+    "value": "Both computer rows reached Done in 4.39\u201313.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth.",
     "source": "NVONLY-soak.log:51; NVONLY-soak.log:52",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -494,7 +472,7 @@
   },
   "flip_airplane": {
     "value": "With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows.",
-    "source": "FLIPVERIFY-result.md:4–26",
+    "source": "FLIPVERIFY-result.md:4\u201326",
     "checks": {
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -508,7 +486,7 @@
   },
   "flip_talkback_controls": {
     "value": "On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack.",
-    "source": "FLIPVERIFY-result.md:28–45",
+    "source": "FLIPVERIFY-result.md:28\u201345",
     "checks": {
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -521,8 +499,8 @@
     }
   },
   "flip_heat": {
-    "value": "On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured.",
-    "source": "FLIPVERIFY-result.md:47–69",
+    "value": "On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 \u00b0C. No sample showed thermal throttling. Power draw was not measured.",
+    "source": "FLIPVERIFY-result.md:47\u201369",
     "checks": {
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -545,21 +523,156 @@
     "value": "Dark captures show build 67d8855. Light captures show the earlier build d2efd27.",
     "source": "docs/SYNC.md:13; RECAP4-evidence/notes.md",
     "checks": {
-      "site/index.html": "{value}",
-      "site/compatibility.html": "{value}",
       "docs/studio/gpu-link-page-draft.md": "{value}"
     }
   },
   "flip_check_lineup": {
     "value": "The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B.",
-    "source": "FLIPVERIFY-result.md:11–16, 30–57",
+    "source": "FLIPVERIFY-result.md:11\u201316, 30\u201357",
     "checks": {
       "site/compatibility.html": "{value}",
-      "README.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}",
-      "docs/RELEASE-NOTES-NEXT.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}",
-      "docs/demo-runbook.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}",
-      "docs/studio/gpu-link-page-draft.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}",
-      "FINALPASS-release-body.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {value}"
+      "README.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {historical_build}. {value}",
+      "docs/RELEASE-NOTES-NEXT.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {historical_build}. {value}",
+      "docs/demo-runbook.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {historical_build}. {value}",
+      "docs/studio/gpu-link-page-draft.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {historical_build}. {value}",
+      "FINALPASS-release-body.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {historical_build}. {value}"
+    }
+  },
+  "historical_build": {
+    "value": "67d8855",
+    "source": "build-receipt.txt:1",
+    "checks": {
+      "docs/studio/gpu-link-page-draft.md": "{value}",
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}",
+      "site/changelog.html": "{value}",
+      "docs/RELEASE-NOTES-NEXT.md": "{value}",
+      "docs/demo-runbook.md": "{value}",
+      "docs/demo-day-sheet.md": "{value}",
+      "FINALPASS-release-body.md": "{value}"
+    }
+  },
+  "build": {
+    "value": "68352ae",
+    "source": "BANDFLIP-evidence/receipt.txt:1",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}",
+      "site/changelog.html": "{value}"
+    }
+  },
+  "final_captures": {
+    "value": "Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Images are proportionally resized; full-size captures are linked.",
+    "source": "BANDFLIP-result.md:14,36; SWEEP-evidence/band/flip-main-all-done-dark-1.0.png; SWEEP-evidence/band/flip-main-band-waiting-dark-1.0.png",
+    "checks": {
+      "README.md": "Captures\\ show\\ build\\ 68352ae\\ on\\ the\\ Galaxy\\ Z\\ Flip6\\ main\\ screen\\ \\(dark\\ theme\\)\\.\\ The\\ phone\\ owner\\ label\\ is\\ masked\\.\\ Full\\-size\\ captures\\ are\\ linked\\ at\\ the\\ top\\ of\\ this\\ page\\.",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}"
+    }
+  },
+  "final_rehearsal": {
+    "value": "Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.",
+    "source": "BANDFLIP-result.md:10",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}",
+      "site/changelog.html": "{value}"
+    }
+  },
+  "nano_cool": {
+    "value": "81.20",
+    "source": "SPEEDFLIP-result.md:11",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}"
+    }
+  },
+  "nano_hot": {
+    "value": "81.88",
+    "source": "SPEEDFLIP-result.md:20",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}"
+    }
+  },
+  "bolt_cool": {
+    "value": "62.52",
+    "source": "SPEEDFLIP-result.md:12",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}"
+    }
+  },
+  "bolt_hot": {
+    "value": "63.29",
+    "source": "SPEEDFLIP-result.md:21",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}"
+    }
+  },
+  "ace_cool": {
+    "value": "5.16",
+    "source": "SPEEDFLIP-result.md:9",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}"
+    }
+  },
+  "ace_hot": {
+    "value": "2.53",
+    "source": "SPEEDFLIP-result.md:18",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}"
+    }
+  },
+  "bolt_ratio": {
+    "value": "12.12",
+    "source": "SPEEDFLIP-result.md:28",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}"
+    }
+  },
+  "thermal_states": {
+    "value": "Cool means Android thermal status 0 at Send; hot means status 2 at Send.",
+    "source": "SPEEDFLIP-evidence/measurements.json:38,190; SPEEDFLIP-result.md:5,14",
+    "checks": {
+      "README.md": "{value}",
+      "site/index.html": "{value}",
+      "site/compatibility.html": "{value}"
+    }
+  },
+  "certificate_sha256": {
+    "value": "341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb",
+    "source": "BANDFLIP-evidence/receipt.txt:7",
+    "checks": {
+      "README.md": "{value}"
+    }
+  },
+  "final_done_alt": {
+    "value": "Galaxy Z Flip6 on build 68352ae: USB-C Connected with Nano, Bolt, AceInstruct and Mini answer rows completed.",
+    "source": "BANDFLIP-result.md:14,36; SWEEP-evidence/band/flip-main-all-done-dark-1.0.png; SWEEP-evidence/band/flip-main-band-waiting-dark-1.0.png",
+    "checks": {
+      "site/index.html": "src=\"assets/flip6-68352ae-done\\.png\"[^>]* alt=\"{value}\""
+    }
+  },
+  "final_waiting_alt": {
+    "value": "Galaxy Z Flip6 on build 68352ae: USB-C Waiting after Stop, with Bolt completed and Retry available on the other rows.",
+    "source": "BANDFLIP-result.md:14,36; SWEEP-evidence/band/flip-main-all-done-dark-1.0.png; SWEEP-evidence/band/flip-main-band-waiting-dark-1.0.png",
+    "checks": {
+      "site/index.html": "src=\"assets/flip6-68352ae-waiting\\.png\"[^>]* alt=\"{value}\""
     }
   }
 }
