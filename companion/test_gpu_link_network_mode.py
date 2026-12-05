@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
+import http.client
+import io
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,14 +10,18 @@ from unittest.mock import patch
 import gpu_link_network_discovery as discovery
 import gpu_link_network_mode as mode
 import gpu_link_network_pin as pinning
+import gpu_link_play_enrol as enrolment
 import gpu_link_play_pair as pair
 import gpu_link_worker as worker
 from opos import gpu_link_proto as proto
 
-SUBNETS = (discovery.LocalSubnet('192.168.4.0/24', 'en0', 'wifi'),)
-LEAF = b'phone leaf'
-PIN = hashlib.sha256(LEAF).hexdigest()
-KEY = bytes(range(32))
+SUBNETS = (discovery.LocalSubnet("192.168.4.0/24", "en0", "wifi"),)
+ADDRESS = "192.168.4.9"
+PORT = 8767
+LEAF = b"phone leaf"
+PIN = pair.cert_fingerprint(LEAF).hex()
+LABEL = "Studio computer"
+LEASE = bytes(proto.LEASE_BYTES).hex()
 
 
 class Protector:
@@ -27,170 +32,347 @@ class Protector:
         return value
 
 
-class CandidateConnection:
+class InMemoryTLS:
+    """Socket double below HTTPSConnection, including the peer certificate."""
+
+    def __init__(self, phone):
+        self.phone = phone
+        self.leaf = phone.leaf
+        self.closed = False
+        self.written = b""
+        self.reply = None
+
     def version(self):
-        return 'TLSv1.3'
+        return "TLSv1.3"
 
     def getpeercert(self, binary_form=False):
-        return LEAF
+        assert binary_form
+        return self.leaf
+
+    def close(self):
+        self.closed = True
+
+    def settimeout(self, timeout):
+        pass
+
+    def sendall(self, data):
+        assert not self.closed
+        self.written += data
+        head, separator, body = self.written.partition(b"\r\n\r\n")
+        if not separator:
+            return
+        first, *fields = head.decode("ascii").split("\r\n")
+        method, path, version = first.split()
+        headers = dict(field.split(": ", 1) for field in fields)
+        assert version == "HTTP/1.1" and headers["Host"] == f"{ADDRESS}:{PORT}"
+        if len(body) < int(headers.get("Content-Length", "0")):
+            return
+        assert int(headers.get("Content-Length", "0")) == len(body)
+        self.written = b""
+        assert self.reply is None
+        self.reply = self.phone.respond(self, method, path, headers, body)
+
+    def makefile(self, *args, **kwargs):
+        reply, self.reply = self.reply, None
+        if callable(reply):
+            reply = reply()
+        status, raw, mac = reply
+        reply = f"HTTP/1.1 {status} Reply\r\nContent-Length: {len(raw)}\r\n".encode()
+        if mac is not None:
+            reply += f"X-Link-Mac: {mac}\r\n".encode()
+        if self.phone.approval == "phone-declined" and b"phone-declined" in raw:
+            reply += b"Connection: close\r\n"
+        return io.BytesIO(reply + b"\r\n" + raw)
+
+
+def unpack_frames(raw):
+    fields = []
+    while raw:
+        length, = struct.unpack(">I", raw[:4])
+        fields.append(raw[4:4 + length])
+        assert len(fields[-1]) == length
+        raw = raw[4 + length:]
+    return fields
+
+
+class Phone:
+    def __init__(self):
+        self.leaf = LEAF
+        self.connections = []
+        self.calls = []
+        self.pending_key = self.key = None
+        self.epoch = bytes(proto.EPOCH_BYTES)
+        self.approval = "phone-approved"
+        self.real_approval = False
+        self.bad_status = False
+        self.text = None
+        self.nonces = set()
+
+    def connect(self, connection):
+        assert (connection.host, connection.port) == (ADDRESS, PORT)
+        connection.sock = InMemoryTLS(self)
+        self.connections.append(connection.sock)
+
+    def respond(self, sock, method, path, headers, body):
+        self.calls.append((method, path, dict(headers)))
+        if path == mode.ENROL_PATH:
+            assert method == "POST" and headers["Content-Type"] == "application/octet-stream"
+            response = self.pair_response(sock, body)
+            if response is None:
+                return self.approval_reply
+            return self.pair_reply(*response)
+        return self.signed_response(method, path, headers, body)
+
+    @staticmethod
+    def pair_reply(step, *fields):
+        return 200, b"".join(map(pair.frame, (pair.VERSION, step.encode(), *fields))), None
+
+    def approval_reply(self):
+        return self.pair_reply(self.approval, pair.confirm_tag(self.approval, *self.transcript))
+
+    def pair_response(self, sock, body):
+        version, step, *fields = unpack_frames(body)
+        assert version == pair.VERSION
+        if step == b"commit":
+            self.real_approval = False
+            self.candidate_socket = sock
+            self.label, self.commitment = fields
+            self.request_id = bytes(pair.REQUEST_ID_BYTES)
+            self.np = bytes(pair.SECRET_BYTES)
+            return "challenge", self.request_id, self.np
+        assert sock is self.candidate_socket
+        if step == b"reveal":
+            self.pending_key, nc = fields
+            fp = pair.cert_fingerprint(sock.leaf)
+            assert pair.verify_commitment(self.commitment, fp, self.pending_key, nc, self.label)
+            self.code = pair.display_code(pair.code_hash(fp, self.pending_key, nc, self.np, self.label))
+            self.transcript = (self.pending_key, fp, self.request_id, self.commitment, nc, self.np, self.label)
+            return None
+        assert self.real_approval
+        name = step.decode()
+        assert pair.verify_confirm_tag(fields[0], name, *self.transcript)
+        if name == "companion-confirm":
+            return "phone-confirm", pair.confirm_tag("phone-confirm", *self.transcript)
+        assert name == "companion-saved"
+        self.key = self.pending_key
+        return "phone-ready", pair.confirm_tag("phone-ready", *self.transcript)
+
+    def signed_response(self, method, path, headers, body):
+        route = proto.parse_target(method, path)[0]
+        if self.key is None:
+            return 401, b"", None
+        assert headers["X-Link-Pc"] == proto.pc_id(self.key)
+        if route == "hello":
+            assert "X-Link-Mac" not in headers
+            return 200, proto.hello_body("Phone", self.epoch, proto_version=proto.PROTO), None
+        nonce = bytes.fromhex(headers["X-Link-Nonce"])
+        assert nonce not in self.nonces
+        self.nonces.add(nonce)
+        if headers["X-Link-Mac"] != proto.request_mac(self.key, self.epoch, method, path, "", nonce, body):
+            return 401, b"", None
+        status, value = self.work_response(route, body)
+        raw = proto.dumps(value)
+        return status, raw, proto.reply_mac(self.key, nonce, status, "", raw)
+
+    def work_response(self, route, body):
+        if route in {"status", "lane_status"}:
+            proto.parse_status(body)
+            return (503, {"error": "state"}) if self.bad_status else (200, {"cancel": None, "proto": proto.PROTO})
+        if route == "work":
+            return 200, {"lease": LEASE, "model_sha256": "00" * 32, "question": "Hi", "partial": ""}
+        if route == "lane_work":
+            return 200, {"lease": LEASE, "model_id": "model", "question": "Hi", "partial": ""}
+        if route == "advertise":
+            return 200, {"accepted": len(proto.parse_advertise(body))}
+        assert route == "text"
+        self.text = proto.parse_text(body)
+        return 200, {"acked": len(self.text["data"])}
+
+
+class Answer:
+    def snapshot(self):
+        return b"OK", True, "stop", None, False
 
     def close(self):
         pass
 
 
 class NetworkModeTests(unittest.TestCase):
-    def test_multiple_responders_require_owner_selection_and_candidate_pin(self):
-        results = (discovery.BrowseResult('phone', {b'v': b'1', b'id': b'claim'},
-                                          ('192.168.4.8', '192.168.4.9'), 8767),)
-        found = discovery.filter_responders(results, SUBNETS, version_key=b'v',
-                                            instance_key=b'id', expected_version=b'1')
-        self.assertEqual(len(found), 2)
-        chosen = mode.SelectedCandidate(found[1].address, found[1].port, SUBNETS,
-                                        lambda *args: CandidateConnection())
-        self.assertEqual((chosen.address, chosen.instance_id), ('192.168.4.9', PIN))
-        with self.assertRaises(worker.ToolError):
-            mode.SelectedCandidate('8.8.8.8', 8767, SUBNETS, lambda *args: CandidateConnection())
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name)
+        self.saver = self.open_store()
+        self.phone = Phone()
+        patcher = patch.object(http.client.HTTPSConnection, "connect", autospec=True, side_effect=self.phone.connect)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # Exercise the transport with a fake TLS socket even on hosts lacking TLS 1.3.
+        patcher = patch.object(pinning, "client_context", return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def test_rogue_approval_without_local_match_cannot_save(self):
-        with tempfile.TemporaryDirectory() as directory:
-            saver = mode.PinStoreSaver(pinning.PinKeyStore(Path(directory), Protector()))
-            candidate = mode.SelectedCandidate('192.168.4.8', 8767, SUBNETS,
-                                               lambda *args: CandidateConnection())
-            client = candidate.enrol(lambda *args: None, saver, b'Studio computer',
-                                     token_bytes=lambda size: KEY)
-            code, attempt = client.challenge(bytes(range(16)), bytes(range(32, 64)))
-            tag = pair.confirm_tag('phone-approved', *client._tag_args())
-            client.receive('phone-approved', tag)
-            self.assertIsNone(saver.load(PIN, candidate.address, candidate.port))
-            client.codes_do_not_match(attempt)
-            self.assertIsNone(saver.load(PIN, candidate.address, candidate.port))
+    def open_store(self):
+        return mode.PinStoreSaver(pinning.PinKeyStore(self.path, Protector()))
 
-    def test_atomic_save_reconnect_and_forget(self):
-        with tempfile.TemporaryDirectory() as directory:
-            saver = mode.PinStoreSaver(pinning.PinKeyStore(Path(directory), Protector()))
-            record = mode.NetworkPairing(PIN, '192.168.4.8', 8767, PIN, proto.pc_id(KEY), PIN)
-            saver.save(record, KEY)
-            loaded, key = saver.load(PIN, '192.168.4.9', 8767)
-            self.assertEqual((loaded.address, key), ('192.168.4.9', KEY))
-            self.assertEqual(len(list(Path(directory).glob('*.key'))), 1)
-            with self.assertRaises(pinning.PairingStoreError):
-                saver.save(record, KEY)
-            self.assertTrue(saver.forget(PIN))
-            self.assertIsNone(saver.load(PIN, '192.168.4.8', 8767))
+    def candidate(self):
+        candidate = mode.SelectedCandidate(ADDRESS, PORT, SUBNETS)
+        self.addCleanup(candidate.close)
+        return candidate
 
-    def test_pinned_reconnect_refuses_mismatch(self):
-        class Socket:
-            def version(self): return 'TLSv1.3'
-            def getpeercert(self, binary_form=False): return b'other leaf'
-            def close(self): pass
-        with self.assertRaises(pinning.PinMismatchError):
-            pinning.verify_leaf(Socket(), PIN)
+    def approve(self, candidate):
+        code, attempt = candidate.enrol(self.saver, LABEL.encode())
+        self.assertIsNone(self.saver.load(PIN, ADDRESS, PORT))
+        self.assertEqual(code, self.phone.code)
+        self.phone.real_approval = True
+        self.assertEqual(candidate.receive(), "phone-approved")
+        candidate.codes_match(attempt)
+        self.assertEqual(candidate.receive(), "phone-confirm")
+        self.assertEqual(candidate.receive(), "phone-ready")
 
-    def test_hello_confirms_before_work(self):
-        record = mode.NetworkPairing(PIN, '192.168.4.8', 8767, PIN, proto.pc_id(KEY), PIN)
-        pc = mode.NetworkPC(record, KEY, 'Studio computer', SUBNETS)
-        calls = []
-        def send(method, target, body=b'', signed=True):
-            calls.append((method, target, signed))
-            if target == '/v1/hello':
-                return 200, {'proto': proto.PROTO, 'label': 'Phone',
-                             'epoch': bytes(range(proto.EPOCH_BYTES)).hex()}
-            return 200, {'proto': proto.PROTO}
-        pc.send = send
-        pc.hello()
-        self.assertEqual(calls[:2], [('GET', '/v1/hello', False), ('POST', '/v1/status', True)])
-        self.assertEqual(pc.label_epoch, pc.epoch)
-        self.assertEqual(pc.pairing.pin, PIN)
+    def reconnect(self):
+        pairing, key = self.open_store().load(PIN, ADDRESS, PORT)
+        return mode.NetworkPC(pairing, key, LABEL, SUBNETS)
 
-    def test_phone_forgets_computer_requires_pairing_again(self):
-        record = mode.NetworkPairing(PIN, '192.168.4.8', 8767, PIN, proto.pc_id(KEY), PIN)
-        pc = mode.NetworkPC(record, KEY, 'Studio computer', SUBNETS)
-        calls = []
-        class Reply:
-            status, length = 401, 0
-            def __enter__(self): return self
-            def __exit__(self, *args): pass
-            def getheaders(self): return []
-            def getheader(self, key, default=None): return default
-            def read(self, limit): return b''
-        class Connection:
-            def __init__(self, *args): pass
-            def request(self, method, target, body=b'', headers=None): calls.append(target)
-            def getresponse(self): return Reply()
-            def close(self): pass
-        pc.connection_factory = Connection
-        with self.assertRaises(mode.PairingForgottenError):
-            pc.hello()
-        self.assertEqual(calls, ['/v1/hello'])
-        self.assertEqual(pc.pairing.pin, PIN)
+    def test_adb_absent_discover_pair_reload_and_answer(self):
+        browse = (
+            discovery.BrowseResult("other", {b"v": b"1", b"id": b"other"}, ("192.168.4.8",), PORT),
+            discovery.BrowseResult("selected", {b"v": b"1", b"id": b"hint"}, (ADDRESS,), PORT),
+        )
+        with (patch.dict("os.environ", {"PATH": str(self.path)}),
+              patch("subprocess.Popen", side_effect=AssertionError("program launch")),
+              patch("shutil.which", side_effect=AssertionError("program lookup"))):
+            responders = discovery.filter_responders(
+                browse, SUBNETS, version_key=b"v", instance_key=b"id", expected_version=b"1")
+            self.assertEqual(len(responders), 2)
+            selected = responders[1]
+            self.assertEqual(self.phone.connections, [])
+            candidate = mode.SelectedCandidate(selected.address, selected.port, SUBNETS)
+            self.addCleanup(candidate.close)
+            self.approve(candidate)
+            self.assertEqual(candidate.instance_id, PIN)
+            self.assertEqual(len(self.phone.connections), 1)
+            self.assertTrue(self.phone.connections[0].closed)
+            pc = self.reconnect()
+            answer_worker = worker.AnswerWorker(pc, lambda job: Answer(), emit=lambda line: None)
+            answer_worker.step()
+            self.assertEqual(self.phone.text, {"offset": 0, "data": b"OK", "done": True, "finish": "stop"})
+            paths = [path for _, path, _ in self.phone.calls]
+            self.assertEqual(paths[:4], [mode.ENROL_PATH] * 4)
+            self.assertEqual(paths[4:6], ["/v1/hello", "/v1/status"])
+            self.assertLess(paths.index("/v1/status"), paths.index("/v1/work?wait=0"))
+            self.assertEqual(self.phone.calls[4][2]["X-Link-Pc"], proto.pc_id(self.phone.key))
+            self.assertEqual(pc.label_epoch, self.phone.epoch)
 
-    def test_adb_absent_signed_poll_and_answer(self):  # noqa: C901
-        record = mode.NetworkPairing(PIN, '192.168.4.8', 8767, PIN, proto.pc_id(KEY), PIN)
-        epoch = bytes(range(proto.EPOCH_BYTES))
-        exchanges = []
-
-        class Reply:
-            def __init__(self, status, body, mac=None):
-                self.status, self.body, self.length = status, body, 0
-                self.fields = [('Content-Length', str(len(body)))]
-                if mac is not None:
-                    self.fields.append(('X-Link-Mac', mac))
-
-            def __enter__(self): return self
-            def __exit__(self, *args): pass
-            def getheaders(self): return self.fields
-            def getheader(self, key, default=None):
-                return next((v for k, v in self.fields if k.lower() == key.lower()), default)
-            def read(self, limit): return self.body
-
-        class Connection:
-            def __init__(self, address, port, pin, timeout):
-                self.address, self.port, self.pin = address, port, pin
-                self.response_class = None
-
-            def request(self, method, target, body=b'', headers=None):
-                self.method, self.target, self.body, self.headers = method, target, body, headers
-                exchanges.append((method, target, dict(headers)))
-
-            def getresponse(self):
-                if self.target == '/v1/hello':
-                    return Reply(200, proto.dumps({'proto': proto.PROTO, 'label': 'Phone', 'epoch': epoch.hex()}))
-                nonce = bytes.fromhex(self.headers['X-Link-Nonce'])
-                expected = proto.request_mac(KEY, epoch, self.method, self.target, '', nonce, self.body)
-                if self.headers['X-Link-Mac'] != expected:
-                    raise AssertionError('bad request signature')
-                if self.target == '/v1/status':
-                    value = {'cancel': None, 'proto': proto.PROTO}
-                elif self.target == '/v1/work?wait=0':
-                    value = {'lease': '00' * proto.LEASE_BYTES, 'model_sha256': '00' * 32,
-                             'question': 'Hi', 'partial': ''}
+    def test_rogue_approval_and_decline_are_refused(self):
+        for step in ("phone-approved", "phone-declined", "phone-confirm"):
+            with self.subTest(step=step):
+                self.phone.approval = step
+                candidate = self.candidate()
+                _, attempt = candidate.enrol(self.saver, LABEL.encode())
+                if step == "phone-confirm":
+                    with self.assertRaises(enrolment.EnrolmentError):
+                        candidate.receive()
                 else:
-                    value = {'acked': 2}
-                raw = proto.dumps(value)
-                return Reply(200, raw, proto.reply_mac(KEY, nonce, 200, '', raw))
+                    self.assertEqual(candidate.receive(), step)
+                    if step == "phone-approved":
+                        candidate.codes_do_not_match(attempt)
+                self.assertTrue(self.phone.connections[-1].closed)
+                self.assertIsNone(self.saver.load(PIN, ADDRESS, PORT))
+                self.assertIsNone(self.phone.key)
+        self.assertEqual(len(self.phone.calls), 6)
 
-            def close(self): pass
+    def test_local_confirmation_first_still_waits_for_phone(self):
+        candidate = self.candidate()
+        code, attempt = candidate.enrol(self.saver, LABEL.encode())
+        self.assertEqual(code, self.phone.code)
+        candidate.codes_match(attempt)
+        self.assertEqual(len(self.phone.calls), 2)
+        self.assertIsNone(self.saver.load(PIN, ADDRESS, PORT))
+        self.phone.real_approval = True
+        self.assertEqual(candidate.receive(), "phone-approved")
+        self.assertEqual(candidate.receive(), "phone-confirm")
+        self.assertEqual(candidate.receive(), "phone-ready")
 
-        with patch.dict(os.environ, {'PATH': ''}):
-            pc = mode.NetworkPC(record, KEY, 'Studio computer', SUBNETS, connection_factory=Connection)
+    def test_atomic_save_has_no_partial_record_on_link_failure(self):
+        record = mode.NetworkPairing(PIN, ADDRESS, PORT, PIN, proto.pc_id(bytes(32)), PIN)
+        with patch("gpu_link_network_pin.os.link", side_effect=OSError("write failure")):
+            with self.assertRaises(pinning.PairingStoreError):
+                self.saver.save(record, bytes(32))
+        self.assertEqual(list(self.path.iterdir()), [])
+        self.approve(self.candidate())
+        self.assertEqual(len(list(self.path.glob("*.key"))), 1)
+
+    def test_pinned_reconnect_refuses_mismatch_before_http(self):
+        self.approve(self.candidate())
+        self.phone.leaf = b"other leaf"
+        self.phone.calls.clear()
+        with self.assertRaises(pinning.PinMismatchError):
+            self.reconnect().hello()
+        self.assertTrue(self.phone.connections[-1].closed)
+        self.assertEqual(self.phone.connections[-1].written, b"")
+        self.assertEqual(self.phone.calls, [])
+
+    def test_failed_signed_status_blocks_work_and_text(self):
+        self.approve(self.candidate())
+        pc = self.reconnect()
+        self.phone.bad_status = True
+        with self.assertRaisesRegex(worker.ToolError, "confirmation failed"):
             pc.hello()
-            self.assertEqual(pc.send('GET', '/v1/work?wait=0')[1]['question'], 'Hi')
-            self.assertEqual(pc.send('POST', '/v1/runs/' + '00' * proto.LEASE_BYTES + '/text',
-                                     proto.dumps({'text': 'OK'}))[1]['acked'], 2)
-        self.assertEqual(exchanges[0][2]['X-Link-Pc'], proto.pc_id(KEY))
-        self.assertNotIn('X-Link-Mac', exchanges[0][2])
-        self.assertEqual([item[1] for item in exchanges],
-                         ['/v1/hello', '/v1/status', '/v1/work?wait=0',
-                          '/v1/runs/' + '00' * proto.LEASE_BYTES + '/text'])
-        self.assertTrue(all(item[2]['Host'] == '192.168.4.8:8767' for item in exchanges))
+        self.assertIsNone(pc.epoch)
+        for method, target in (("GET", "/v1/work?wait=0"), ("POST", f"/v1/runs/{LEASE}/text")):
+            with self.assertRaisesRegex(worker.ToolError, "confirmation required"):
+                pc.send(method, target)
+        self.assertEqual([path for _, path, _ in self.phone.calls[-2:]], ["/v1/hello", "/v1/status"])
 
-    def test_ip_literal_host_and_hello_id(self):
-        self.assertEqual(mode.host_header('192.168.4.8', 8767), '192.168.4.8:8767')
-        self.assertEqual(mode.host_header('fd00::8', 8767), '[fd00::8]:8767')
-        record = mode.NetworkPairing(PIN, '192.168.4.8', 8767, PIN, proto.pc_id(KEY), PIN)
-        pc = mode.NetworkPC(record, KEY, 'Studio computer', SUBNETS)
-        self.assertEqual(pc.pairing.computer_id, proto.pc_id(KEY))
+    def test_epoch_rollover_confirms_before_worker_retry(self):
+        self.approve(self.candidate())
+        pc = self.reconnect()
+        pc.hello()
+        self.phone.epoch = bytes([1]) * proto.EPOCH_BYTES
+        self.phone.calls.clear()
+        answer_worker = worker.AnswerWorker(pc, lambda job: Answer(), emit=lambda line: None)
+        answer_worker.next_status = float("inf")
+        answer_worker.step()
+        self.assertEqual([path for _, path, _ in self.phone.calls[:4]],
+                         ["/v1/work?wait=0", "/v1/hello", "/v1/status", "/v1/work?wait=0"])
+        self.assertEqual(pc.label_epoch, self.phone.epoch)
+        self.assertEqual(pc.key, self.phone.key)
 
+    def test_phone_forget_requires_explicit_local_forget_and_fresh_pairing(self):
+        self.approve(self.candidate())
+        pc = self.reconnect()
+        pc.hello()
+        self.phone.key = None
+        answer_worker = worker.AnswerWorker(pc, lambda job: Answer(), emit=lambda line: None)
+        with self.assertRaisesRegex(mode.PairingForgottenError, "no longer knows"):
+            answer_worker.step()
+        self.assertEqual(self.phone.calls[-1][1], "/v1/hello")
+        count = len(self.phone.calls)
+        with self.assertRaisesRegex(worker.ToolError, "Forget this phone"):
+            self.candidate().enrol(self.saver, LABEL.encode())
+        self.assertEqual(len(self.phone.calls), count)
+        self.assertTrue(self.saver.forget(PIN))
+        self.approve(self.candidate())
+        self.assertNotEqual(pc.key, self.phone.key)
+        self.reconnect().hello()
 
-if __name__ == '__main__':
-    unittest.main()
+    def test_signed_advertisement_and_lanes(self):
+        self.approve(self.candidate())
+        pc = self.reconnect()
+        pc.hello()
+        self.assertEqual(pc.send("POST", "/v1/advertise", proto.dumps({"models": []}))[1], {"accepted": 0})
+        for lane in ("g1", "g2", "g3"):
+            self.assertEqual(pc.send("GET", f"/v1/lanes/{lane}/work?wait=0")[1]["model_id"], "model")
+            status_body = proto.dumps(dict(state="ready", lease=None, copied=None, total=None,
+                                           gpu=None, tokens=None, tps=None, error=None))
+            self.assertEqual(pc.send("POST", f"/v1/lanes/{lane}/status", status_body)[0], 200)
+        for target in ("/v1/app-control", "/v1/models/" + "0" * 64, "/v1/lanes/g4/work?wait=0"):
+            with self.assertRaisesRegex(worker.ToolError, "unsupported Play route"):
+                pc.send("GET", target)
+
+    def test_scoped_host_and_public_address_refusal(self):
+        self.assertEqual(mode.host_header("fe80::1%usb0", PORT), f"[fe80::1]:{PORT}")
+        with self.assertRaises(worker.ToolError):
+            mode.SelectedCandidate("8.8.8.8", PORT, SUBNETS)
+        self.assertEqual(self.phone.connections, [])
