@@ -52,20 +52,36 @@ final class PlayLinkText {
         String owner = laneOwners.get(pane);
         if (owner != null && !owner.equals(computer) && Objects.equals(owners.get(new Key(owner, pane)), leaseId)) return false;
         owners.put(new Key(computer, pane), leaseId);
+        Pending speed = pending.get(new Key(computer, pane));
+        if (speed != null && !speed.answerId.equals(lease.answerId)) pending.remove(new Key(computer, pane));
         laneOwners.put(pane, computer);
         modelLabels.put(new Key(computer, pane), modelLabel);
         computerLabels.put(new Key(computer, pane), computerLabel);
         return true;
     }
 
-    synchronized void forget(String computer) {
+    synchronized void forget(String computer) throws IOException {
         for (String pane : LinkLanes.PANES) {
             Key key = new Key(computer, pane);
-            String id = owners.remove(key);
+            String id = owners.get(key);
             if (computer.equals(laneOwners.get(pane))) {
-                if (id != null) lanes.drop(pane, id);
+                if (id != null) lanes.run(pane, () -> {
+                    host.beginUse();
+                    try {
+                        LinkLanes.Lease lease = lanes.lease(pane);
+                        if (lease != null && lease.id.equals(id)) {
+                            AnswerStore store = host.store();
+                            AnswerStore.Answer answer = store.get(lease.answerId);
+                            if (answer != null && (answer.state.equals("loading") || answer.state.equals("answering")))
+                                store.cancel(lease.answerId);
+                            lanes.drop(pane, id);
+                        }
+                        return null;
+                    } finally { host.endUse(); }
+                });
                 laneOwners.remove(pane);
             }
+            owners.remove(key);
             lastStatus.remove(key);
             labels.remove(key);
             modelLabels.remove(key);
@@ -117,7 +133,7 @@ final class PlayLinkText {
                     try {
                         AnswerStore.Answer answer = store.append(lease.answerId, ((Number) post.get("offset")).longValue(),
                                 (byte[]) post.get("data"), done, (String) post.get("finish"));
-                        note(store, new Key(computer, pane), done);
+                        note(store, new Key(computer, pane), lease.answerId, done);
                         if (done) {
                             lanes.drop(pane, leaseId);
                             owners.remove(new Key(computer, pane));
@@ -176,11 +192,11 @@ final class PlayLinkText {
                         if ("error".equals(status.get("state"))) {
                             try { store.fail(lease.answerId, (String) status.get("error")); }
                             catch (AnswerStore.AnswerException invalid) { return answerError(invalid); }
-                            note(store, key, true);
+                            note(store, key, lease.answerId, true);
                             lanes.drop(pane, leaseId);
                             owners.remove(key);
                             pending.remove(key);
-                        } else note(store, key, false);
+                        } else note(store, key, lease.answerId, false);
                         return null;
                     } finally { host.endUse(); }
                 });
@@ -202,9 +218,9 @@ final class PlayLinkText {
         return label == null ? modelLabels.get(key) : label;
     }
 
-    private void note(AnswerStore store, Key key, boolean finalNote) {
+    private void note(AnswerStore store, Key key, String answerId, boolean finalNote) {
         Pending speed = pending.get(key);
-        if (speed == null) return;
+        if (speed == null || !speed.answerId.equals(answerId)) return;
         double now = clock.getAsDouble();
         // gpu_link.py _note_speed: one second between ordinary writes, retry failures, flush on completion.
         if (!finalNote && speed.noted != null && now - speed.noted < 1) return;
@@ -213,9 +229,10 @@ final class PlayLinkText {
             if (answer == null) return;
             if (!Objects.equals(answer.model, speed.model) || !Objects.equals(answer.where, speed.where)
                     || speed.tokens != null && !Objects.equals(answer.tokens, speed.tokens)
-                    || speed.tps != null && !Objects.equals(answer.tps, speed.tps))
+                    || speed.tps != null && !Objects.equals(answer.tps, speed.tps)) {
                 store.note(speed.answerId, speed.model, speed.where, speed.tokens, speed.tps);
-            if (speed.tokens != null || speed.tps != null) speed.noted = now;
+                if (speed.tokens != null || speed.tps != null) speed.noted = now;
+            }
         } catch (IOException | AnswerStore.AnswerException ignored) {
             // gpu_link.py _note_speed keeps display metadata for the next attempt.
         }
