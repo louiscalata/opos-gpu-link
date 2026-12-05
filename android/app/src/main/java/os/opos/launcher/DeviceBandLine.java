@@ -36,6 +36,7 @@ final class DeviceBandLine extends LinearLayout {
         this.phone = addLabel();
         update(phone, computer, state, palette, fontScale);
         statusProbe = newLabel();
+        statusProbe.setLayoutParams(new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
     }
 
     private TextView addLabel() {
