@@ -3,9 +3,11 @@ package os.opos.launcher;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntFunction;
 
@@ -38,8 +40,12 @@ final class PlayLinkServiceCore {
     private static final class Computer {
         final Set<String> nonces = new HashSet<>();
         final Map<String, Bucket> buckets = new HashMap<>();
-        final LinkedHashMap<String, Reply> history = new LinkedHashMap<>();
+        final LinkedHashMap<String, History> history = new LinkedHashMap<>();
     }
+
+    private record History(Map<String, Object> post, int acked) {}
+
+    private static final int HISTORY_LIMIT = 64; // gpu_link.py: HISTORY_LIMIT
 
     private final Keys keys;
     private final DoubleSupplier clock;
@@ -48,6 +54,7 @@ final class PlayLinkServiceCore {
     private final Map<String, Computer> computers = new HashMap<>();
     private final Map<String, Bucket> publicBuckets = new HashMap<>();
     private byte[] epoch;
+    private volatile long generation;
 
     PlayLinkServiceCore(Keys keys, DoubleSupplier clock, IntFunction<byte[]> random, String label) {
         if (!LinkProto.valid_label(label)) throw new IllegalArgumentException("label");
@@ -66,16 +73,34 @@ final class PlayLinkServiceCore {
         return value.clone();
     }
 
-    // gpu_link.py: HISTORY_LIMIT=64; gpu_link_proto.py: NONCES_PER_PC=4096.
-    synchronized void remember(String computerId, String id, Reply reply) {
-        Computer state = computers.computeIfAbsent(computerId, ignored -> new Computer());
-        state.history.put(id, reply);
-        while (state.history.size() > 64) state.history.remove(state.history.keySet().iterator().next());
+    synchronized void forget(String computerId) {
+        if (computers.remove(computerId) == null) return;
+        generation++;
+        epoch = freshEpoch();
+        for (Computer computer : computers.values()) computer.nonces.clear();
     }
 
-    synchronized Reply replay(String computerId, String id) {
+    synchronized void remember(String computerId, String id, byte[] body, int acked) {
+        Map<String, Object> post = LinkProto.parse_text(body);
+        Computer state = computers.computeIfAbsent(computerId, ignored -> new Computer());
+        state.history.put(id, new History(post, acked));
+        while (state.history.size() > HISTORY_LIMIT) state.history.remove(state.history.keySet().iterator().next());
+    }
+
+    synchronized byte[] replay(String computerId, String id, byte[] body) {
         Computer state = computers.get(computerId);
-        return state == null ? null : state.history.get(id);
+        History history = state == null ? null : state.history.get(id);
+        if (history == null) return null;
+        try {
+            Map<String, Object> post = LinkProto.parse_text(body);
+            if (!history.post.get("offset").equals(post.get("offset"))
+                    || !Arrays.equals((byte[]) history.post.get("data"), (byte[]) post.get("data"))
+                    || !history.post.get("done").equals(post.get("done"))
+                    || !java.util.Objects.equals(history.post.get("finish"), post.get("finish"))) return null;
+        } catch (LinkProto.ProtoError invalid) {
+            return null;
+        }
+        return LinkProto.text_reply(history.acked);
     }
 
     private boolean token(Map<String, Bucket> buckets, String name, int rate) {
@@ -111,14 +136,33 @@ final class PlayLinkServiceCore {
         }
     }
 
-    synchronized Reply handle(String method, String target, Map<String, String> headers, byte[] body) {
+    Reply handle(String method, String target, Map<String, String> headers, byte[] body) {
+        long observedGeneration = generation;
+        byte[] found = null;
+        if (method != null && target != null && headers != null && !unsigned(method, target)) {
+            Map<String, String> names = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            names.putAll(headers);
+            String id = names.get("X-Link-Pc");
+            if (LinkProto.unhex(id, LinkProto.PC_ID_BYTES) != null) found = keys.find(id);
+        }
+        return handleLocked(method, target, headers, body, found, observedGeneration);
+    }
+
+    private synchronized Reply handleLocked(String method, String target, Map<String, String> headers,
+                                            byte[] body, byte[] found, long observedGeneration) {
         if (method == null || target == null || headers == null) return new Reply(401, new byte[0], null);
+        if (observedGeneration != generation) return new Reply(401, new byte[0], null);
+        Map<String, String> normalized = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        normalized.putAll(headers);
+        headers = normalized;
         boolean publicRoute = unsigned(method, target);
+        boolean modelRoute = method.equals("GET") && (target.equals("/v1/models")
+                || target.matches("/v1/models/[0-9a-f]{64}"));
         if (body == null) return publicRoute ? error(400, "request") : new Reply(401, new byte[0], null);
         if (body.length > bodyLimit(method, target))
             return publicRoute ? error(413, "too_long") : new Reply(401, new byte[0], null);
         String range = headers.get("Range");
-        if (range != null && !(method.equals("GET") && target.matches("/v1/models/[0-9a-f]{64}")))
+        if (range != null && !modelRoute)
             return publicRoute ? error(400, "request") : new Reply(401, new byte[0], null);
         if (!publicRoute && (headers.containsKey("Transfer-Encoding")
                 || method.equals("POST") && !headers.containsKey("Content-Length")))
@@ -133,7 +177,7 @@ final class PlayLinkServiceCore {
             if (LinkProto.unhex(computerId, LinkProto.PC_ID_BYTES) == null || nonce == null
                     || LinkProto.unhex(headers.get("X-Link-Mac"), 32) == null)
                 return new Reply(401, new byte[0], null);
-            key = keys.find(computerId);
+            key = found;
             if (key == null || key.length != LinkProto.KEY_BYTES || !LinkProto.pc_id(key).equals(computerId))
                 return new Reply(401, new byte[0], null);
             String expected;
@@ -158,21 +202,26 @@ final class PlayLinkServiceCore {
 
         Reply reply;
         try {
-            String route = (String) LinkProto.parse_target(method, target).get(0);
+            String route = modelRoute ? "model" : (String) LinkProto.parse_target(method, target).get(0);
             if (route.equals("hello")) {
                 // gpu_link.py _dispatch: ten hello tokens per second.
                 reply = token(publicBuckets, "hello", 10)
                         ? new Reply(200, LinkProto.hello_body(label, epoch,
-                                "2".equals(headers.get("X-Link-Proto")) ? 2 : 1), null)
+                                String.valueOf(LinkProto.PROTO).equals(headers.get("X-Link-Proto"))
+                                        ? LinkProto.PROTO : LinkProto.LEGACY_PROTO), null)
                         : error(429, "rate");
-            } else if (route.equals("model")) {
+            } else if (route.equals("model") || modelRoute) {
                 reply = error(404, "model");
             } else if (route.equals("enrol")) {
                 // Play enrolment is the owner-approved play-pair-v1 exchange, not the legacy JSON POST.
                 reply = error(400, "request");
             } else if (route.equals("text")) {
                 // gpu_link.py _text charges four tokens per second before parsing a text post.
-                reply = token(state.buckets, "text", 4) ? error(400, "request") : error(429, "rate");
+                if (!token(state.buckets, "text", 4)) reply = error(429, "rate");
+                else {
+                    LinkProto.parse_text(body);
+                    reply = error(404, "lease");
+                }
             } else {
                 // Routes belonging to later pieces have the Python parse-target refusal shape.
                 reply = error(400, "request");

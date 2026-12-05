@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package os.opos.launcher;
 
 import java.nio.charset.StandardCharsets;
@@ -10,6 +11,8 @@ final class PlayLinkServiceCoreTest {
     private static final byte[] KEY = new byte[32];
     private static final byte[] OTHER = new byte[32];
     private static final String MODEL = "/v1/models/" + "a".repeat(64);
+    private static final byte[] POST = "{\"offset\":0,\"text\":\"ok\",\"done\":true,\"finish\":\"stop\"}"
+            .getBytes(StandardCharsets.UTF_8);
     private static double now;
     private static int random;
     private static PlayLinkServiceCore core;
@@ -25,6 +28,8 @@ final class PlayLinkServiceCoreTest {
         replayAndRotation();
         rateAndHistory();
         refusals();
+        forgetAndReplay();
+        helloAndFraming();
         System.out.println("PlayLinkServiceCoreTest: OK");
     }
 
@@ -73,14 +78,20 @@ final class PlayLinkServiceCoreTest {
     }
 
     private static void replayAndRotation() {
+        Map<String, String> other = headers(OTHER, 3, "GET", MODEL, EMPTY, null);
+        check(core.handle("GET", MODEL, other, EMPTY).status == 404);
+        check(core.handle("GET", MODEL, other, EMPTY).status == 401);
         Map<String, String> first = headers(KEY, 3, "GET", MODEL, EMPTY, null);
         check(core.handle("GET", MODEL, first, EMPTY).status == 404);
         check(core.handle("GET", MODEL, first, EMPTY).status == 401);
         for (int i = 4; i <= LinkProto.NONCES_PER_PC + 1; i++)
             check(core.handle("GET", MODEL, headers(KEY, i, "GET", MODEL, EMPTY, null), EMPTY).status == 404);
         byte[] old = core.epoch();
-        check(core.handle("GET", MODEL, headers(KEY, 4098, "GET", MODEL, EMPTY, null), EMPTY).status == 401);
+        Map<String, String> oldRequest = headers(KEY, 4098, "GET", MODEL, EMPTY, null);
+        check(unauthorized(core.handle("GET", MODEL, oldRequest, EMPTY)));
         check(!Arrays.equals(old, core.epoch()));
+        check(unauthorized(core.handle("GET", MODEL, oldRequest, EMPTY)));
+        check(unauthorized(core.handle("GET", MODEL, other, EMPTY)));
         check(core.handle("GET", MODEL, headers(KEY, 4099, "GET", MODEL, EMPTY, null), EMPTY).status == 404);
         check(core.handle("GET", MODEL, headers(OTHER, 3, "GET", MODEL, EMPTY, null), EMPTY).status == 404);
     }
@@ -88,17 +99,29 @@ final class PlayLinkServiceCoreTest {
     private static void rateAndHistory() {
         String route = "/v1/runs/" + "a".repeat(32) + "/text";
         for (int i = 1; i <= 4; i++)
-            check(core.handle("POST", route, headers(KEY, 5000 + i, "POST", route, EMPTY, null), EMPTY).status == 400);
+            check(core.handle("POST", route, headers(KEY, 5000 + i, "POST", route, POST, null), POST).status == 404);
         check(core.handle("POST", route, headers(KEY, 5005, "POST", route, EMPTY, null), EMPTY).status == 429);
+        check(core.handle("POST", route, headers(OTHER, 5005, "POST", route, POST, null), POST).status == 404);
         now = 1;
-        check(core.handle("POST", route, headers(KEY, 5006, "POST", route, EMPTY, null), EMPTY).status == 400);
-        PlayLinkServiceCore.Reply reply = new PlayLinkServiceCore.Reply(200, EMPTY, null);
-        core.remember(LinkProto.pc_id(KEY), "lease", reply);
-        check(core.replay(LinkProto.pc_id(KEY), "lease") == reply);
-        check(core.replay(LinkProto.pc_id(OTHER), "lease") == null);
+        check(core.handle("POST", route, headers(KEY, 5006, "POST", route, POST, null), POST).status == 404);
+        for (int i = 0; i <= 64; i++) core.remember(LinkProto.pc_id(KEY), "lease" + i, POST, i);
+        check(core.replay(LinkProto.pc_id(KEY), "lease0", POST) == null);
+        check(core.replay(LinkProto.pc_id(KEY), "lease64", POST) != null);
+        check(core.replay(LinkProto.pc_id(KEY), "lease64", EMPTY) == null);
+        check(core.replay(LinkProto.pc_id(OTHER), "lease64", POST) == null);
     }
 
     private static void refusals() {
+        for (String target : new String[] {MODEL, "/v1/models"}) {
+            for (String range : new String[] {null, "bytes=0-1"}) {
+                Map<String, String> modelHeaders = headers(KEY, 6100 + target.length() + (range == null ? 0 : 1),
+                        "GET", target, EMPTY, range);
+                if (range != null) modelHeaders.put("range", modelHeaders.remove("Range"));
+                PlayLinkServiceCore.Reply modelReply = core.handle("GET", target, modelHeaders, EMPTY);
+                check(modelReply.status == 404 && Arrays.equals(modelReply.body, LinkProto.error_reply("model")));
+                signed(modelReply, KEY, modelHeaders);
+            }
+        }
         Map<String, String> h = headers(KEY, 6000, "GET", MODEL, EMPTY, "bytes=0-1");
         PlayLinkServiceCore.Reply result = core.handle("GET", MODEL, h, EMPTY);
         check(result.status == 404 && new String(result.body, StandardCharsets.UTF_8).contains("model"));
@@ -109,5 +132,53 @@ final class PlayLinkServiceCoreTest {
         check(core.handle("POST", "/v1/enrol", Map.of(), legacy).status == 400);
         check(core.handle("POST", "/v1/enrol", Map.of(), new byte[1025]).status == 413);
         check(core.handle("GET", MODEL, headers(KEY, 6001, "GET", MODEL, EMPTY, null), null).status == 401);
+        Map<String, String> framed = headers(KEY, 6200, "GET", MODEL, EMPTY, null);
+        framed.put("transfer-encoding", "chunked");
+        check(unauthorized(core.handle("GET", MODEL, framed, EMPTY)));
+        Map<String, String> noLength = headers(KEY, 6201, "POST", "/v1/status", EMPTY, null);
+        noLength.remove("Content-Length");
+        check(unauthorized(core.handle("POST", "/v1/status", noLength, EMPTY)));
+        Map<String, String> wrongRange = headers(KEY, 6202, "GET", "/v1/app-control", EMPTY, "bytes=0-1");
+        check(unauthorized(core.handle("GET", "/v1/app-control", wrongRange, EMPTY)));
+        Map<String, String> app = headers(KEY, 6203, "GET", "/v1/app-control", EMPTY, null);
+        PlayLinkServiceCore.Reply appReply = core.handle("GET", "/v1/app-control", app, EMPTY);
+        check(appReply.status == 400);
+        signed(appReply, KEY, app);
+    }
+
+    private static boolean unauthorized(PlayLinkServiceCore.Reply reply) {
+        return reply.status == 401 && reply.mac == null && reply.body.length == 0;
+    }
+
+    private static void forgetAndReplay() {
+        String id = LinkProto.pc_id(KEY);
+        core.remember(id, "forgotten", POST, 1);
+        core.remember(LinkProto.pc_id(OTHER), "kept", POST, 1);
+        Map<String, String> old = headers(KEY, 6300, "GET", MODEL, EMPTY, null);
+        core.forget(id);
+        check(core.replay(id, "forgotten", POST) == null);
+        check(core.replay(LinkProto.pc_id(OTHER), "kept", POST) != null);
+        check(unauthorized(core.handle("GET", MODEL, old, EMPTY)));
+        check(core.handle("GET", MODEL, headers(KEY, 6300, "GET", MODEL, EMPTY, null), EMPTY).status == 404);
+    }
+
+    private static void helloAndFraming() {
+        PlayLinkServiceCore local = new PlayLinkServiceCore(id -> OTHER, () -> 0,
+                length -> new byte[length], "OPOS phone");
+        Map<String, String> mismatch = headers(KEY, 6400, "GET", MODEL, EMPTY, null);
+        check(unauthorized(local.handle("GET", MODEL, mismatch, EMPTY)));
+        for (int i = 0; i < 10; i++) {
+            PlayLinkServiceCore.Reply hello = local.handle("GET", "/v1/hello",
+                    Map.of("X-Link-Proto", String.valueOf(LinkProto.PROTO)), EMPTY);
+            check(hello.status == 200 && hello.mac == null);
+            check(Arrays.equals(hello.body, LinkProto.hello_body("OPOS phone", local.epoch(), LinkProto.PROTO)));
+        }
+        check(local.handle("GET", "/v1/hello", Map.of(), EMPTY).status == 429);
+        Map<String, String> lower = headers(KEY, 6401, "POST", "/v1/status", EMPTY, null);
+        lower.put("content-length", lower.remove("Content-Length"));
+        check(core.handle("POST", "/v1/status", lower, EMPTY).status == 400);
+        byte[] tooLarge = new byte[LinkProto.STATUS_BODY_LIMIT + 1];
+        check(unauthorized(core.handle("POST", "/v1/status",
+                headers(KEY, 6402, "POST", "/v1/status", tooLarge, null), tooLarge)));
     }
 }
