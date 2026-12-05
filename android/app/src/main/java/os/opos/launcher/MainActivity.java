@@ -436,6 +436,7 @@ public final class MainActivity extends Activity {
     private PageScrollAnchor.Restore pageRestore;
     private final SendState sendState = new SendState();
     private PopupWindow menuPopup;
+    private boolean menuPopupSpanned;
     private LaneSelection laneSelection;
     private HistoryStore historyStore;
     private NotebookStore notebookStore;
@@ -1026,7 +1027,7 @@ public final class MainActivity extends Activity {
                 config.screenWidthDp, config.screenHeightDp);
         if (geometryChanged) {
             for (Dialog dialog : openAlerts.keySet()) placeDialog(dialog);
-            if (menuPopup != null) placeMenuPopup(menuPopup);
+            syncMenuPopup();
         }
         span.fitOverlay(focusLayer);
         span.fitOverlay(notesPageRoot);
@@ -2523,44 +2524,55 @@ public final class MainActivity extends Activity {
                 list.addView(horizontalRule(), ruleLayoutParams());
             }
         }
-        PopupWindow popup = new PopupWindow(list, dp(232),
-                dp(52) * MenuState.ENTRIES.size() + stroke * (MenuState.ENTRIES.size() + 1), true);
+        if (typography.readerEnabled()) readerTextStyle.apply(list);
+        showMenuPopup(list, dp(52) * MenuState.ENTRIES.size() + stroke * (MenuState.ENTRIES.size() + 1));
+    }
+
+    private void showMenuPopup(View list, int height) {
+        PopupWindow popup = new PopupWindow(list, dp(232), height, true);
         menuPopup = popup;
+        menuPopupSpanned = span != null && span.spanned();
         popup.setBackgroundDrawable(new ColorDrawable(themeColor(R.color.newspaper_paper)));
         popup.setOutsideTouchable(true);
         popup.setElevation(0);
         popup.setAnimationStyle(0); // Plain show/hide also respects zero animator scale.
         View.OnLayoutChangeListener alignPopup = (view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-            if (span.spanned() && popup.isShowing()) placeMenuPopup(popup);
+            if (popup.isShowing()) placeMenuPopup(popup);
         };
-        if (span != null) header.addOnLayoutChangeListener(alignPopup);
+        if (menuPopupSpanned) header.addOnLayoutChangeListener(alignPopup);
         popup.setOnDismissListener(() -> {
             header.removeOnLayoutChangeListener(alignPopup);
-            menuState.dismiss();
-            if (menuPopup == popup) menuPopup = null;
+            if (menuPopup == popup) {
+                menuState.dismiss();
+                menuPopup = null;
+            }
         });
-        if (typography.readerEnabled()) readerTextStyle.apply(list);
-        placeMenuPopup(popup);
+        if (menuPopupSpanned) placeMenuPopup(popup);
+        else popup.showAsDropDown(header, dp(12), 0);
+    }
+
+    private void syncMenuPopup() {
+        PopupWindow popup = menuPopup;
+        if (popup == null || !popup.isShowing()) return;
+        if (menuPopupSpanned != span.spanned()) {
+            menuPopup = null;
+            popup.dismiss();
+            showMenuPopup(popup.getContentView(), popup.getHeight());
+        } else if (menuPopupSpanned) {
+            placeMenuPopup(popup);
+        }
     }
 
     private void placeMenuPopup(PopupWindow popup) {
-        int width = dp(232);
-        int offset = dp(12);
-        if (span != null && span.spanned()) {
-            SpanDialogPlacement placement = span.placeWindow(width, dp(16), 0, Gravity.TOP);
-            width = placement.width();
-            int[] anchor = new int[2];
-            header.getLocationInWindow(anchor);
-            offset = placement.x() - anchor[0];
-            if (header.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) {
-                offset += width - header.getWidth();
-            }
-        }
+        SpanDialogPlacement placement = span.placeWindow(dp(232), dp(16), 0, Gravity.TOP);
+        int[] anchor = new int[2];
+        header.getLocationInWindow(anchor);
+        int y = anchor[1] + header.getHeight();
         if (popup.isShowing()) {
-            popup.update(header, offset, 0, width, -1);
+            popup.update(placement.x(), y, placement.width(), -1);
         } else {
-            popup.setWidth(width);
-            popup.showAsDropDown(header, offset, 0);
+            popup.setWidth(placement.width());
+            popup.showAtLocation(header, placement.gravity(), placement.x(), y);
         }
     }
 
