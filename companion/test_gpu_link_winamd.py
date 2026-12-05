@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gpu_link_autosetup as a  # noqa: E402
+import gpu_link_autosetup as a
 
 SMI_3080TI = "NVIDIA GeForce RTX 3080 Ti, 12288, 4229, 610.60\n"
 SMI_OLD_DRIVER = "NVIDIA GeForce RTX 3080 Ti, 12288, 4229, 528.49\n"

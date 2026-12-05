@@ -12,9 +12,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gpu_link_autosetup as a  # noqa: E402
-import gpu_link_pins  # noqa: E402
-import pack_noavx_vulkan as pack  # noqa: E402
+import gpu_link_autosetup as a
+import gpu_link_pins
+import pack_noavx_vulkan as pack
 
 DIR = "llama-abc1234-macos-x64-vulkan-noavx"
 FILES = {

@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from opos import ai_answers, gpu_link_proto, gpu_link_server, link_api  # noqa: E402
+from opos import ai_answers, gpu_link_proto, gpu_link_server, link_api
 
 
 def arguments(argv: list[str] | None = None) -> argparse.Namespace:
