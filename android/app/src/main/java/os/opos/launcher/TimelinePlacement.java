@@ -1,6 +1,7 @@
 package os.opos.launcher;
 
 import java.util.List;
+import java.util.Objects;
 
 final class TimelinePlacement {
     private TimelinePlacement() {}
@@ -10,20 +11,27 @@ final class TimelinePlacement {
     }
 
     static int rowIndex(NotebookTimeline.Item item, NotebookTabs.Tab tab, List<String> rowIds) {
-        return targetTab(item) == tab ? rowIds.indexOf(item.id) : -1;
+        if (targetTab(item) != tab) return -1;
+        for (int i = 0; i < rowIds.size(); i++) {
+            if (Objects.equals(item.id, rowIds.get(i))) return i;
+        }
+        return -1;
     }
 
     static int firstVisibleIndex(int scrollY, int[] rowTops) {
-        if (rowTops.length == 0) return -1;
+        if (rowTops == null || rowTops.length == 0) return -1;
         int index = 0;
-        while (index + 1 < rowTops.length && rowTops[index + 1] <= scrollY) index++;
+        for (int i = 1; i < rowTops.length; i++) {
+            if (rowTops[i] < rowTops[i - 1]) return -1;
+            if (rowTops[i] <= scrollY) index = i;
+        }
         return index;
     }
 
     static int timelineIndex(List<NotebookTimeline.Item> items, NotebookTabs.Tab tab, String rowId) {
         for (int i = 0; i < items.size(); i++) {
             NotebookTimeline.Item item = items.get(i);
-            if (targetTab(item) == tab && item.id.equals(rowId)) return i;
+            if (targetTab(item) == tab && Objects.equals(item.id, rowId)) return i;
         }
         return -1;
     }

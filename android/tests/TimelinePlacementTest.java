@@ -1,5 +1,6 @@
 package os.opos.launcher;
 
+import java.util.Arrays;
 import java.util.List;
 
 public final class TimelinePlacementTest {
@@ -24,8 +25,25 @@ public final class TimelinePlacementTest {
         equal(3, TimelinePlacement.timelineIndex(items, NotebookTabs.Tab.CHATS, "4"));
         equal(-1, TimelinePlacement.timelineIndex(items, NotebookTabs.Tab.NOTES, "4"));
 
+        NotebookTimeline.Item nullChat = item(NotebookTimeline.Kind.CHAT, null, 50);
+        NotebookTimeline.Item duplicateChat = item(NotebookTimeline.Kind.CHAT, "2", 5);
+        List<NotebookTimeline.Item> duplicateItems =
+                List.of(nullChat, note, newerChat, duplicateChat, nullChat);
+        List<String> duplicateRows = Arrays.asList(null, "2", "2", null);
+        equal(0, TimelinePlacement.rowIndex(nullChat, NotebookTabs.Tab.CHATS, duplicateRows));
+        equal(-1, TimelinePlacement.rowIndex(nullChat, NotebookTabs.Tab.CHATS, chatRows));
+        equal(1, TimelinePlacement.rowIndex(duplicateChat, NotebookTabs.Tab.CHATS, duplicateRows));
+        equal(0, TimelinePlacement.timelineIndex(duplicateItems, NotebookTabs.Tab.CHATS, null));
+        equal(-1, TimelinePlacement.timelineIndex(duplicateItems, NotebookTabs.Tab.NOTES, null));
+        equal(2, TimelinePlacement.timelineIndex(duplicateItems, NotebookTabs.Tab.CHATS, "2"));
+
         int[] rowTops = {48, 120, 220};
+        equal(-1, TimelinePlacement.firstVisibleIndex(0, null));
         equal(-1, TimelinePlacement.firstVisibleIndex(0, new int[0]));
+        equal(0, TimelinePlacement.firstVisibleIndex(-24, rowTops));
+        equal(-1, TimelinePlacement.firstVisibleIndex(0, new int[] {48, 220, 120}));
+        equal(0, TimelinePlacement.firstVisibleIndex(300, new int[] {48}));
+        equal(1, TimelinePlacement.firstVisibleIndex(48, new int[] {48, 48, 120}));
         equal(0, TimelinePlacement.firstVisibleIndex(0, rowTops));
         equal(0, TimelinePlacement.firstVisibleIndex(119, rowTops));
         equal(1, TimelinePlacement.firstVisibleIndex(120, rowTops));

@@ -447,12 +447,17 @@ public final class MainActivity extends Activity {
     private LinearLayout notebookControls, notebookList, notebookHeaderRow, notebookToolbarRow;
     private ScrollView notesNotebookScroll, notebookRowsScroll;
     private FrameLayout notesListViewport;
+    private ViewGroup.LayoutParams dockNotebookRowsParams;
     private TimelineRailView notebookRail;
     private List<NotebookTimeline.Item> notebookRailItems = Collections.emptyList();
     private final List<String> notebookRailRowIds = new ArrayList<>();
     private final List<View> notebookRailRows = new ArrayList<>();
     private NotebookTimeline.Item pendingRailJump;
-    private final ViewTreeObserver.OnPreDrawListener layoutNotebookRail = this::layoutNotebookRail;
+    private int pendingNotebookScrollY = -1;
+    private int[] notebookRailRowTops = new int[0];
+    private final ViewTreeObserver.OnGlobalLayoutListener layoutNotebookRail = this::layoutNotebookRail;
+    private Map<String, HistoryStore.Issue> notebookChatHistory;
+    private boolean notebookChatHistoryLoaded;
     private Button notebookPickerButton, addNotebookButton, addNoteButton, rewriteButton;
     private HorizontalScrollView notebookTimelineStrip;
     private LinearLayout notebookTimelineTicks;
@@ -649,6 +654,8 @@ public final class MainActivity extends Activity {
         historyStore = new HistoryStore(new HistoryStore.Store() {
             @Override public String get(String key) { return preferences.getString(key, null); }
             @Override public void update(Map<String, String> values, List<String> removals) {
+                notebookChatHistoryLoaded = false;
+                notebookChatHistory = null;
                 SharedPreferences.Editor edit = preferences.edit();
                 for (Map.Entry<String, String> value : values.entrySet()) {
                     edit.putString(value.getKey(), value.getValue());
@@ -867,6 +874,23 @@ public final class MainActivity extends Activity {
                     .setPositiveButton(android.R.string.ok, null));
         }
         if (state != null) {
+            String scrollNotebook = state.getString("notebook_scroll_id");
+            if (scrollNotebook != null) {
+                if (notesPageRoot == null) {
+                    activeNotebookId = scrollNotebook;
+                    activeNoteId = "";
+                    openNotesPage();
+                }
+                if (scrollNotebook.equals(activeNotebookId)) {
+                    pendingNotebookScrollY = state.getInt("notebook_scroll_y", -1);
+                    if (state.containsKey("notebook_jump_id")) {
+                        NotebookTimeline.Kind kind = notebookTab == NotebookTabs.Tab.CHATS
+                                ? NotebookTimeline.Kind.CHAT : NotebookTimeline.Kind.NOTE;
+                        pendingRailJump = new NotebookTimeline.Item(
+                                kind, state.getString("notebook_jump_id"), 0);
+                    }
+                }
+            }
             NotebookTabs.MemoryDraft draft = NotebookTabs.MemoryDraft.restore(
                     state.getString("notebook_memory_editor_id"),
                     state.getString("notebook_memory_draft"));
@@ -1821,7 +1845,7 @@ public final class MainActivity extends Activity {
         notes.setTextColor(themeColor(R.color.newspaper_ink));
         notes.setHintTextColor(themeColor(R.color.you_asked_label));
         typography.body(notes, typography.bodySp());
-        notes.setHint(legacyMigrationComplete ? R.string.notes_empty_hint : R.string.notes_migration_blocked);
+        notes.setHint(R.string.notes_empty_hint);
         notes.setGravity(Gravity.TOP | Gravity.START);
         notes.setBackgroundColor(themeColor(R.color.newspaper_paper));
         notebookControls = new LinearLayout(this);
@@ -1872,6 +1896,8 @@ public final class MainActivity extends Activity {
         notes.setText(legacyMigrationComplete ? "" : getPreferences(MODE_PRIVATE).getString(
                 NotebookMigration.LEGACY_KEY, ""));
         notes.setEnabled(legacyMigrationComplete);
+        notes.setContentDescription(getString(legacyMigrationComplete
+                ? R.string.notes_editor_description : R.string.notes_migration_blocked));
         notes.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -2661,7 +2687,12 @@ public final class MainActivity extends Activity {
     }
 
     private void renderNotebookList() {
-        if (notebookStore == null || notebookList == null) return;
+        notebookRailItems = Collections.emptyList();
+        notebookRailRowTops = new int[0];
+        if (notebookStore == null || notebookList == null) {
+            updateNotebookRail();
+            return;
+        }
         flushPendingNoteSave();
         if (!emptyNoteCleanupComplete) {
             notebookStore.deleteExactEmptyNotes();
@@ -2711,15 +2742,12 @@ public final class MainActivity extends Activity {
             }
             noteRows.clear();
             boolean showNotes = NotebookTabs.showNotes(notebookTabRow != null, notesPageEditor, notebookTab);
-            renderNotebookTabs(active.id, rows, showNotes);
-            boolean latestPreview = notesPageRoot != null && NotesPageLayout.latestOnly(panel);
-            if (showNotes && notesPageRoot != null) {
-                addNotebookPanelHeading(R.string.notebook_notes);
-                if (rows.isEmpty()) {
-                    notebookList.addView(bodyText(getString(R.string.notes_timeline_empty)), touchParams());
-                }
+            boolean latestOnly = notesPageRoot != null && NotesPageLayout.latestOnly(panel);
+            renderNotebookTabs(active.id, rows, showNotes, latestOnly);
+            if (showNotes && rows.isEmpty() && notesPageRoot != null) {
+                notebookList.addView(bodyText(getString(R.string.notes_timeline_empty)), touchParams());
             }
-            for (int index = 0; showNotes && index < rows.size(); index++) {
+            for (int index = 0; showNotes && index < rows.size() && (!latestOnly || index == 0); index++) {
                 NotebookStore.Note note = rows.get(index);
                 LinearLayout row = new LinearLayout(this);
                 row.setId(index == 0 ? R.id.notes_note_first : View.generateViewId());
@@ -2754,7 +2782,7 @@ public final class MainActivity extends Activity {
                 title.setEllipsize(TextUtils.TruncateAt.END);
                 row.addView(title);
                 TextView preview = bodyText(notePreview(note));
-                if (latestPreview && index == 0) {
+                if (latestOnly) {
                     setMarkdownAnswer(preview, note.text);
                     preview.setMaxLines(5);
                 } else {
@@ -2819,6 +2847,8 @@ public final class MainActivity extends Activity {
                     }
                 }
             }
+        } else {
+            updateNotebookRail();
         }
         applyCoverNotesControls();
         if (notesPageRoot != null) {
@@ -2837,8 +2867,11 @@ public final class MainActivity extends Activity {
     }
 
     private void renderNotebookTabs(String notebookId, List<NotebookStore.Note> notes,
-                                    boolean showNotes) {
-        if (notebookTabRow == null) return;
+                                    boolean showNotes, boolean latestOnly) {
+        if (notebookTabRow == null) {
+            updateNotebookRail();
+            return;
+        }
         List<NotebookChats.Entry> chats = NotebookTabs.readOrUnknown(
                 () -> notebookChats.measuredChats(notebookId));
         String memory = NotebookTabs.readOrUnknown(() -> notebookMemory.read(notebookId));
@@ -2853,23 +2886,36 @@ public final class MainActivity extends Activity {
         updateNotebookTab(NotebookTabs.Tab.CHATS, R.string.notebook_chats,
                 chats == null ? unknown : String.valueOf(chats.size()));
         updateNotebookTab(NotebookTabs.Tab.MEMORY, R.string.notebook_memory, memoryCount);
+        boolean buildRail = notebookTab != NotebookTabs.Tab.MEMORY
+                && (!notesPageEditor || NotesPageLayout.split(panel));
+        boolean showChats = !showNotes && notebookTab == NotebookTabs.Tab.CHATS;
         Map<String, HistoryStore.Issue> issuesById = null;
-        if (notebookTab != NotebookTabs.Tab.MEMORY && chats != null && !chats.isEmpty()) {
-            issuesById = NotebookTabs.chatHistory(historyStore);
-        }
-        List<NotebookChats.Entry> availableChats = new ArrayList<>();
-        if (issuesById != null) {
-            for (NotebookChats.Entry chat : chats) {
-                if (issuesById.containsKey(chat.chatId)) availableChats.add(chat);
+        if ((buildRail || showChats) && chats != null) {
+            if (chats.isEmpty()) {
+                issuesById = Collections.emptyMap();
+            } else {
+                if (!notebookChatHistoryLoaded) {
+                    notebookChatHistory = NotebookTabs.chatHistory(historyStore);
+                    notebookChatHistoryLoaded = true;
+                }
+                issuesById = notebookChatHistory;
             }
         }
-        notebookRailItems = notebookTab == NotebookTabs.Tab.MEMORY
-                ? Collections.emptyList() : NotebookChats.timeline(notes, availableChats);
+        if (buildRail) {
+            List<NotebookChats.Entry> availableChats = new ArrayList<>();
+            if (issuesById != null) {
+                for (NotebookChats.Entry chat : chats) {
+                    if (issuesById.containsKey(chat.chatId)) availableChats.add(chat);
+                }
+            }
+            List<NotebookStore.Note> reachableNotes =
+                    latestOnly && !notes.isEmpty() ? notes.subList(0, 1) : notes;
+            notebookRailItems = NotebookChats.timeline(reachableNotes, availableChats);
+        }
         updateNotebookRail();
         if (showNotes) return;
-        if (notebookTab == NotebookTabs.Tab.CHATS) {
-            renderNotebookChats(chats, chats != null && chats.isEmpty()
-                    ? Collections.emptyMap() : issuesById);
+        if (showChats) {
+            renderNotebookChats(chats, issuesById);
         } else {
             renderNotebookMemory(notebookId, memory);
         }
@@ -2905,31 +2951,40 @@ public final class MainActivity extends Activity {
     }
 
     private void updateNotebookRail() {
-        boolean visible = !notesPageEditor && !notebookRailItems.isEmpty();
-        notebookRail.setItems(visible ? notebookRailItems : null);
+        if (notebookRail == null) return;
+        boolean visible = notesListViewport.getVisibility() == View.VISIBLE
+                && !notebookRailItems.isEmpty();
+        notebookRail.setItems(visible ? notebookRailItems : Collections.emptyList());
         notebookRail.setVisibility(visible ? View.VISIBLE : View.GONE);
-        if (notesListViewport != null) {
-            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) notebookRowsScroll.getLayoutParams();
-            int margin = visible ? notebookRail.getMinimumWidth() : 0;
-            if (params.rightMargin != margin) {
-                params.rightMargin = margin;
-                notebookRowsScroll.setLayoutParams(params);
-            }
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) notebookRowsScroll.getLayoutParams();
+        int margin = visible ? notebookRail.getMinimumWidth() : 0;
+        if (params.getMarginEnd() != margin) {
+            params.setMarginEnd(margin);
+            notebookRowsScroll.setLayoutParams(params);
         }
     }
 
     private void jumpNotebookRail(int index) {
-        if (index < 0 || index >= notebookRailItems.size() || notesPageEditor) return;
+        if (notebookRail.getVisibility() != View.VISIBLE
+                || index < 0 || index >= notebookRailItems.size()) return;
         NotebookTimeline.Item item = notebookRailItems.get(index);
-        selectNotebookTab(TimelinePlacement.targetTab(item));
-        pendingRailJump = item;
-        notebookRowsScroll.invalidate();
+        NotebookTabs.Tab tab = TimelinePlacement.targetTab(item);
+        Runnable jump = () -> {
+            selectNotebookTab(tab);
+            pendingRailJump = item;
+            layoutNotebookRail();
+        };
+        if (notesPageEditor && notebookTab != tab) navigateNotes(jump);
+        else jump.run();
     }
 
-    private boolean layoutNotebookRail() {
+    private void layoutNotebookRail() {
+        if (notebookRail == null || notebookList.isLayoutRequested()
+                || notebookRowsScroll.isLayoutRequested()) return;
+        boolean visible = notebookRail.getVisibility() == View.VISIBLE && !notebookRailRows.isEmpty();
         // Give the last row enough space below it to reach the top of the viewport.
         int bottomPadding = 0;
-        if (!notebookRailRows.isEmpty() && notebookRail.getVisibility() == View.VISIBLE) {
+        if (visible) {
             View last = notebookRailRows.get(notebookRailRows.size() - 1);
             int contentHeight = notebookList.getHeight() - notebookList.getPaddingBottom();
             bottomPadding = Math.max(0, notebookRowsScroll.getHeight()
@@ -2937,21 +2992,35 @@ public final class MainActivity extends Activity {
         }
         if (bottomPadding != notebookList.getPaddingBottom()) {
             notebookList.setPadding(0, 0, 0, bottomPadding);
-            return false;
+            return;
         }
-        if (notebookRail.getVisibility() != View.VISIBLE || notebookRailRows.isEmpty()) return true;
-        int[] rowTops = new int[notebookRailRows.size()];
-        for (int i = 0; i < rowTops.length; i++) rowTops[i] = notebookRailRows.get(i).getTop();
-        if (pendingRailJump != null) {
-            int row = TimelinePlacement.rowIndex(pendingRailJump, notebookTab, notebookRailRowIds);
-            pendingRailJump = null;
-            if (row >= 0) notebookRowsScroll.scrollTo(0, TimelineRail.scrollTo(rowTops, row));
+        if (notesListViewport.getVisibility() != View.VISIBLE) return;
+        int scrollY = pendingNotebookScrollY;
+        pendingNotebookScrollY = -1;
+        if (visible) {
+            if (notebookRailRowTops.length != notebookRailRows.size()) {
+                notebookRailRowTops = new int[notebookRailRows.size()];
+            }
+            for (int i = 0; i < notebookRailRowTops.length; i++) {
+                notebookRailRowTops[i] = notebookRailRows.get(i).getTop();
+            }
+            if (pendingRailJump != null) {
+                int row = TimelinePlacement.rowIndex(pendingRailJump, notebookTab, notebookRailRowIds);
+                if (row >= 0) scrollY = TimelineRail.scrollTo(notebookRailRowTops, row);
+            }
         }
-        int row = TimelinePlacement.firstVisibleIndex(notebookRowsScroll.getScrollY(), rowTops);
+        pendingRailJump = null;
+        if (scrollY >= 0) notebookRowsScroll.scrollTo(0, scrollY);
+        syncNotebookRail();
+    }
+
+    private void syncNotebookRail() {
+        if (notebookRail == null || notebookRail.getVisibility() != View.VISIBLE) return;
+        int row = TimelinePlacement.firstVisibleIndex(notebookRowsScroll.getScrollY(), notebookRailRowTops);
+        if (row < 0) return;
         int index = TimelinePlacement.timelineIndex(notebookRailItems, notebookTab,
                 notebookRailRowIds.get(row));
         if (index >= 0) notebookRail.setFirstVisible(index);
-        return true;
     }
 
     private void updateNotebookTab(NotebookTabs.Tab tab, int title, String count) {
@@ -4714,6 +4783,12 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         state.putString("notebook_tab", notebookTab.name());
+        if (notesPageRoot != null) {
+            state.putString("notebook_scroll_id", activeNotebookId);
+            state.putInt("notebook_scroll_y", pendingNotebookScrollY >= 0
+                    ? pendingNotebookScrollY : notebookRowsScroll.getScrollY());
+            if (pendingRailJump != null) state.putString("notebook_jump_id", pendingRailJump.id);
+        }
         if (notebookMemoryDialog != null && notebookMemoryDialog.isShowing()) {
             state.putString("notebook_memory_editor_id", notebookMemoryEditorId);
             state.putString("notebook_memory_draft", notebookMemoryEditor.getText().toString());
@@ -11699,12 +11774,13 @@ public final class MainActivity extends Activity {
             notebookName.setMinHeight(dp(48));
             notesPageHeader.addView(notebookName, new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            Button menu = outlineButton(getString(R.string.notes_editor_menu_title));
+            Button menu = outlineButton("⋯");
             menu.setId(R.id.notes_rewrite);
             menu.setMinWidth(dp(48));
+            menu.setPadding(0, 0, 0, 0);
             menu.setContentDescription(getString(R.string.notes_editor_menu_description));
             menu.setOnClickListener(view -> showNoteMenu());
-            notesPageHeader.addView(menu, touchParams());
+            notesPageHeader.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(48)));
             page.addView(notesPageHeader, new LinearLayout.LayoutParams(
                     -1, LinearLayout.LayoutParams.WRAP_CONTENT));
             notebookTabRow = new LinearLayout(this);
@@ -11724,16 +11800,20 @@ public final class MainActivity extends Activity {
             notesNotebookScroll.removeView(notebookControls);
             notesCard.addView(notebookControls, new LinearLayout.LayoutParams(-1, 0, 1f));
             int listIndex = notebookControls.indexOfChild(notebookRowsScroll);
+            dockNotebookRowsParams = notebookRowsScroll.getLayoutParams();
             notebookControls.removeView(notebookRowsScroll);
-            notesListViewport = new FrameLayout(this);
+            notebookRail = new TimelineRailView(this, typography, palette);
+            int railWidth = NotebookTimeline.hitPx(0, getResources().getDisplayMetrics().density);
+            notebookRail.setMinimumWidth(railWidth);
+            notebookRail.setOnJump(this::jumpNotebookRail);
+            notesListViewport = new FrameLayout(this) {
+                @Override protected void dispatchDraw(Canvas canvas) {
+                    super.dispatchDraw(canvas);
+                    notebookRail.drawBubble(canvas, getWidth());
+                }
+            };
             notesListViewport.addView(notebookRowsScroll, new FrameLayout.LayoutParams(-1, -1));
-            if (notebookRail == null) {
-                notebookRail = new TimelineRailView(this, typography, palette);
-                notebookRail.setMinimumWidth((int) Math.ceil(TimelineRail.MIN_HIT_DP
-                        * getResources().getDisplayMetrics().density));
-                notebookRail.setOnJump(this::jumpNotebookRail);
-            }
-            notesListViewport.addView(notebookRail, new FrameLayout.LayoutParams(-1, -1));
+            notesListViewport.addView(notebookRail, new FrameLayout.LayoutParams(railWidth, -1, Gravity.END));
             notebookControls.addView(notesListViewport, listIndex, new LinearLayout.LayoutParams(-1, 0, 1f));
             notesPanes = new LinearLayout(this);
             notesPanes.addView(notesCard, new LinearLayout.LayoutParams(0, -1));
@@ -11779,7 +11859,8 @@ public final class MainActivity extends Activity {
             });
             notesOverlayHost().addView(notesPageRoot, new FrameLayout.LayoutParams(-1, -1));
             notesPageRoot.requestApplyInsets();
-            notesPageRoot.getViewTreeObserver().addOnPreDrawListener(layoutNotebookRail);
+            notesPageRoot.getViewTreeObserver().addOnGlobalLayoutListener(layoutNotebookRail);
+            notebookRowsScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> syncNotebookRail());
             renderNotebookList();
         }
         applyCoverNotesControls();
@@ -11867,16 +11948,20 @@ public final class MainActivity extends Activity {
         appliedRewrite = null;
         saveActiveNote(notes.getText().toString());
         detach(notesCard);
-        notesPageRoot.getViewTreeObserver().removeOnPreDrawListener(layoutNotebookRail);
-        notebookRailItems = Collections.emptyList();
-        updateNotebookRail();
+        notesPageRoot.getViewTreeObserver().removeOnGlobalLayoutListener(layoutNotebookRail);
+        notebookRowsScroll.setOnScrollChangeListener(null);
         pendingRailJump = null;
+        pendingNotebookScrollY = -1;
+        notebookChatHistory = null;
+        notebookChatHistoryLoaded = false;
         notebookList.setPadding(0, 0, 0, 0);
         int listIndex = notebookControls.indexOfChild(notesListViewport);
         notesListViewport.removeAllViews();
         notebookControls.removeView(notesListViewport);
         notesListViewport = null;
-        notebookControls.addView(notebookRowsScroll, listIndex);
+        notebookRail = null;
+        notebookControls.addView(notebookRowsScroll, listIndex, dockNotebookRowsParams);
+        dockNotebookRowsParams = null;
         notesCard.removeView(notebookControls);
         notesNotebookScroll.addView(notebookControls);
         notesCard.addView(notesNotebookScroll, new LinearLayout.LayoutParams(-1, 0, 1f));

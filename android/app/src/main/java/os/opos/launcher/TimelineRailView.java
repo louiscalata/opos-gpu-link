@@ -28,7 +28,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/** Full-width bubble layer with a separate, right-aligned rail for touch and accessibility. */
+/** Date rail with a dedicated touch and accessibility target. */
 final class TimelineRailView extends ViewGroup {
     interface OnJump {
         void onJump(int index);
@@ -68,7 +68,7 @@ final class TimelineRailView extends ViewGroup {
         ink = UiPalette.argb(palette.ink());
         paper = UiPalette.argb(palette.paper());
         stroke = UiPalette.argb(palette.stroke());
-        invalidate();
+        invalidateRail();
     }
 
     void setItems(List<NotebookTimeline.Item> items) {
@@ -99,7 +99,7 @@ final class TimelineRailView extends ViewGroup {
                 context.getString(R.string.notes_rail_not_measured));
         updateAccessibility();
         updateGestureExclusion();
-        invalidate();
+        invalidateRail();
     }
 
     private void updateAccessibility() {
@@ -156,7 +156,7 @@ final class TimelineRailView extends ViewGroup {
     @Override
     protected void onDraw(Canvas canvas) {
         if (items.isEmpty()) return;
-        float center = getWidth() - dp(8);
+        float center = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? dp(8) : getWidth() - dp(8);
         paint.setColor(stroke);
         canvas.drawRect(center - dp(4) / 2, 0, center + dp(4) / 2, getHeight(), paint);
         int top = thumbTop();
@@ -164,10 +164,15 @@ final class TimelineRailView extends ViewGroup {
         paint.setColor(ink);
         canvas.drawRoundRect(center - radius, top, center + radius, top + thumbHeight(),
                 radius, radius, paint);
-        if (selection.dragging()) drawBubble(canvas);
     }
 
-    private void drawBubble(Canvas canvas) {
+    private void invalidateRail() {
+        invalidate();
+        if (getParent() instanceof View) ((View) getParent()).invalidate();
+    }
+
+    void drawBubble(Canvas canvas, int viewportWidth) {
+        if (getVisibility() != VISIBLE || !selection.dragging()) return;
         TypeConfig.Role role = typography.choice().subheader();
         textPaint.setTypeface(typography.face(role.face));
         textPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
@@ -175,15 +180,16 @@ final class TimelineRailView extends ViewGroup {
         textPaint.setColor(paper);
 
         float padding = dp(8);
-        float right = target.getLeft() - padding;
-        int available = (int) (right - 2 * padding);
+        boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+        int available = (int) (viewportWidth - getWidth() - 3 * padding);
         if (available <= 0) return;
         int width = Math.min(available, (int) Math.ceil(Layout.getDesiredWidth(bubble, textPaint)));
         StaticLayout label = StaticLayout.Builder.obtain(bubble, 0, bubble.length(), textPaint,
                 Math.max(1, width)).build();
         float height = label.getHeight() + 2 * padding;
         float top = Math.max(0, Math.min(fingerY - height / 2, getHeight() - height));
-        float left = right - width - 2 * padding;
+        float left = rtl ? getRight() + padding : getLeft() - width - 3 * padding;
+        float right = left + width + 2 * padding;
         paint.setColor(ink);
         canvas.drawRoundRect(left, top, right, top + height, dp(4), dp(4), paint);
         canvas.save();
@@ -245,7 +251,7 @@ final class TimelineRailView extends ViewGroup {
         if (!selection.stopDrag()) return;
         requestDisallowInterceptTouchEvent(false);
         updateAccessibility();
-        invalidate();
+        invalidateRail();
     }
 
     private int thumbTop() {
@@ -295,7 +301,7 @@ final class TimelineRailView extends ViewGroup {
             fingerY = event.getY(pointer);
             boolean changed = selection.dragTo(fingerY, getHeight(), thumbHeight());
             if (changed || starting) dispatchJump();
-            TimelineRailView.this.invalidate();
+            invalidateRail();
         }
 
         @Override
