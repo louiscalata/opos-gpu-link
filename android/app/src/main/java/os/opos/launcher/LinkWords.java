@@ -7,18 +7,20 @@ import java.util.regex.Pattern;
 
 /**
  * The phone service's screen words for snapshots (phone-service {@code opos.gpu_link}): model names,
- * model makers and the computer noun. Patterns use Unicode classes and case folding, as Python's
- * {@code re} does for text. The Play app has no display-label mapping, so a saved label shows as it is.
+ * model makers and the computer noun. Python's {@code re} matches Unicode digits and word characters,
+ * so the patterns spell those out ({@code \p{Nd}}, {@code [\p{L}\p{N}_]}); Android's {@code Pattern}
+ * refuses {@code UNICODE_CHARACTER_CLASS}. The Play app has no display-label mapping, so a saved label shows as it is.
  * Pinned with the rest of the in-process link by {@code tools/gen_play_link_vectors.py}.
  */
 final class LinkWords {
-    private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS;
+    private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final String WORD_START = "(?<![\\p{L}\\p{N}_])";
     private static final Pattern BOLT = Pattern.compile("(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", FLAGS);
-    private static final Pattern LFM2 = Pattern.compile("(?<![a-z0-9])lfm2(?:[-_ ](\\d+(?:[._]\\d+)?[bm]))?(?![a-z0-9]|\\.\\d)", FLAGS);
+    private static final Pattern LFM2 = Pattern.compile("(?<![a-z0-9])lfm2(?:[-_ ](\\p{Nd}+(?:[._]\\p{Nd}+)?[bm]))?(?![a-z0-9]|\\.\\p{Nd})", FLAGS);
     private static final Pattern QWEN = Pattern.compile("(?<![a-z0-9])qwen[-_. ]*3[._ ]5[-_. ]*2b(?![a-z0-9])", FLAGS);
     private static final Pattern GRANITE = Pattern.compile("(?<![a-z0-9])granite[-_. ]*4[._ ]1[-_. ]*3b(?![a-z0-9])", FLAGS);
-    private static final Pattern MACBOOK = Pattern.compile("\\b(?:MacBook|MBP(?![A-Za-z]))", FLAGS);
-    private static final Pattern MAC = Pattern.compile("\\b(?:iMac|Mac(?:intosh|mini|Studio|Pro)?)(?![A-Za-z])", FLAGS);
+    private static final Pattern MACBOOK = Pattern.compile(WORD_START + "(?:MacBook|MBP(?![A-Za-z]))", FLAGS);
+    private static final Pattern MAC = Pattern.compile(WORD_START + "(?:iMac|Mac(?:intosh|mini|Studio|Pro)?)(?![A-Za-z])", FLAGS);
     private static final String FALLBACK = " (fallback for ";
     static final String PLACEHOLDER_WHERE = "on the PC's GPU";
 

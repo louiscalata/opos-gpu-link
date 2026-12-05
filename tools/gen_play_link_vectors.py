@@ -4,7 +4,9 @@
 The Play app has no computer link and no phone model yet, so ``LinkApi`` runs with ``phone=None`` and
 ``link`` returning None, over a fresh ``AnswerStore`` per scenario (fixed clock and answer IDs, as in
 ``gen_answer_store_vectors.py``). ``store`` rows change the store directly; ``snapshot`` and ``post``
-rows record what ``LinkApi`` returns. Values are canonical JSON: sorted keys, no spaces, ASCII escapes.
+rows record what ``LinkApi`` returns. ``damaged`` rows put an undecodable answer file in the store
+directory and ``reload`` starts the store over it; they come first in a scenario, before the link reads
+the store. Java's snapshots add ``answers_notice`` while a notice shows; the test checks it separately. Values are canonical JSON: sorted keys, no spaces, ASCII escapes.
 The Java test replays each row against ``PlayLink`` and compares the same canonical text.
 """
 
@@ -65,6 +67,7 @@ ANSWERS = [
     ("store", "begin", ID[1], None),
     ("store", "append", ID[1], 0, "GPUs run many small tasks at once.", True, "stop"),
     ("store", "note", ID[1], None, "Office MacBook Pro", 12, 12.5),
+    ("store", "note", ID[1], None, None, None, 12),
     ("store", "ask", "phone", "Local?", "lfm2_350m", None),
     ("store", "ask", "g1", "One", "", None),
     ("store", "note", ID[3], None, "Mac mini", None, None),
@@ -108,7 +111,19 @@ BLANK = [
     ("snapshot",),
 ]
 
-SCENARIOS = {"empty": EMPTY, "answers": ANSWERS, "blank": BLANK}
+NOTICE = [
+    ("damaged", "0000000000aa"),
+    ("reload",),
+    ("snapshot",),
+    ask(request_id=RID1, request_id_epoch=EPOCH),
+    ask(panes=["phone"]),
+    ("store", "ask", "phone", "Phone still works", "Phone model", None),
+    ("store", "ask", "gpu", "Blocked", "Computer model", None),
+    ("post", {"action": "cancel", "id": ID[1]}),
+    ("snapshot",),
+]
+
+SCENARIOS = {"empty": EMPTY, "answers": ANSWERS, "blank": BLANK, "notice": NOTICE}
 
 
 def run(name: str, ops: list) -> list[str]:
@@ -124,14 +139,22 @@ def run(name: str, ops: list) -> list[str]:
     with tempfile.TemporaryDirectory() as directory, \
             mock.patch.object(a.time, "time", lambda: BASE_SECONDS + step * STEP_SECONDS), \
             mock.patch.object(a.uuid, "uuid4", uuid4):
-        store = a.AnswerStore(Store(Path(directory)))
-        api = link_api.LinkApi(phone=None, answers=lambda: store, link=lambda: None)
+        files = Store(Path(directory))
+        holder = [a.AnswerStore(files)]
+        api = link_api.LinkApi(phone=None, answers=lambda: holder[0], link=lambda: None)
         api.boot = BOOT
         api.request_epoch = EPOCH
         for op in ops:
             step += 1
             kind, *args = op
-            if kind == "store":
+            store = holder[0]
+            if kind == "damaged":
+                (Path(directory) / f"ai-answer-{args[0]}.json").write_bytes(b"{not json")
+                out.append(f"damaged\t{step}\t{canon(args[0])}\t->\tok")
+            elif kind == "reload":
+                holder[0] = a.AnswerStore(files)
+                out.append(f"reload\t{step}\t->\t{canon(holder[0].startup_notice != '')}")
+            elif kind == "store":
                 verb, *rest = args
                 try:
                     if verb == "ask":

@@ -49,14 +49,20 @@ final class PlayAiLink implements AiLink {
     public JSONObject getSnapshot() throws IOException, JSONException {
         try {
             return toJson(link.snapshot());
-        } catch (IOException unreadable) {
+        } catch (IOException | RuntimeException unreadable) {
             throw new AiClient.ApiException(500, "The phone could not read the answers.", false, 0, "", "", "");
         }
     }
 
     @Override
     public JSONObject post(JSONObject body) throws IOException, JSONException {
-        PlayLink.Reply reply = link.post(body == null ? null : fromJson(body));
+        PlayLink.Reply reply;
+        try {
+            reply = link.post(body == null ? null : fromJson(body));
+        } catch (RuntimeException fault) {
+            // Over HTTP a server fault arrives as a 500; callers handle only IOException and JSONException.
+            throw new AiClient.ApiException(500, "The phone could not save the answer.", false, 0, "", "", "");
+        }
         if (reply.status == 200) return toJson(reply.body);
         Map<String, Object> error = reply.body;
         Object version = error.get("request_id_version");

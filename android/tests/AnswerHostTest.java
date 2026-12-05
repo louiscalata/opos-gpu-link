@@ -14,6 +14,7 @@ final class AnswerHostTest {
             openIsRetried(dir.resolve("open"));
             checkAgainClearsANotice(dir.resolve("check"));
             failedCheckKeepsTheNotice(dir.resolve("fail"));
+            unreadableClearsWhenAccessReturns(dir.resolve("unreadable"));
         } finally {
             try (var walk = Files.walk(dir)) {
                 for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
@@ -74,6 +75,34 @@ final class AnswerHostTest {
         fail[0] = false;
         if (!host.checkAgain() || host.store().startupNotice() != AnswerStore.Notice.NONE) {
             throw new AssertionError("a later check should clear the notice");
+        }
+    }
+
+    /** A key fault keeps the files; once the key works again, Check again reads them back. */
+    private static void unreadableClearsWhenAccessReturns(Path dir) throws Exception {
+        javax.crypto.SecretKey key = aes();
+        String id = new AnswerFiles(dir, new GcmAead(key), System::currentTimeMillis, AnswerFiles.CHANNEL_SYNC)
+                .load(System::currentTimeMillis, () -> "0000000000d1").ask("gpu", "Kept", "Model", null).id;
+        boolean[] broken = {true};
+        GcmAead real = new GcmAead(key);
+        AnswerFiles.Aead keystore = new AnswerFiles.Aead() {
+            public byte[] seal(byte[] aad, byte[] plaintext) throws IOException {
+                if (broken[0]) throw new IOException("keystore unavailable");
+                return real.seal(aad, plaintext);
+            }
+
+            public byte[] open(byte[] aad, byte[] sealed) throws IOException {
+                if (broken[0]) throw new IOException("keystore unavailable");
+                return real.open(aad, sealed);
+            }
+        };
+        AnswerHost host = new AnswerHost(() -> new AnswerFiles(dir, keystore, System::currentTimeMillis,
+                AnswerFiles.CHANNEL_SYNC).load(System::currentTimeMillis, () -> "0000000000d2"));
+        if (host.store().startupNotice() != AnswerStore.Notice.UNREADABLE) throw new AssertionError("expected unreadable");
+        if (host.checkAgain()) throw new AssertionError("still unreadable while the key is down");
+        broken[0] = false;
+        if (!host.checkAgain() || host.store().get(id) == null) {
+            throw new AssertionError("the kept answer should come back once the key works");
         }
     }
 

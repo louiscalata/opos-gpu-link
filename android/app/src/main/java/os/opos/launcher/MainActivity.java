@@ -10864,6 +10864,7 @@ public final class MainActivity extends Activity {
         if (screen != null) screen.setBackgroundColor(paper);
         recolorChrome(screen, paper, ink, label);
         if (pairingClosed != null) pairingClosed.setBackground(panelDrawable(palette.stroke()));
+        if (answersNotice != null) answersNotice.setBackground(panelDrawable(palette.stroke()));
         if (pairing != null) {
             pairing.setBackgroundColor(paper);
             recolorChrome(pairing, paper, ink, label);

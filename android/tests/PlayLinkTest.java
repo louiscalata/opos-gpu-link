@@ -20,8 +20,11 @@ final class PlayLinkTest {
         long step;
         int ids;
         final AnswerStore.Sink sink = record -> { };
-        final AnswerStore store = new AnswerStore(sink, () -> 1_800_000_000_000L + step * 1250L,
-                () -> String.format(Locale.ROOT, "%012x", ++ids));
+        final java.util.function.LongSupplier clock = () -> 1_800_000_000_000L + step * 1250L;
+        final java.util.function.Supplier<String> idSource = () -> String.format(Locale.ROOT, "%012x", ++ids);
+        final List<AnswerStore.Saved> disk = new ArrayList<>();
+        AnswerStore store = new AnswerStore(sink, clock, idSource);
+        /** Opens on first use, so damaged and reload rows must come before the link reads the store. */
         final AnswerHost host = new AnswerHost(() -> store);
         final PlayLink link = new PlayLink(host, "b0070000", "0123456789abcdef0123456789abcdef");
     }
@@ -42,12 +45,19 @@ final class PlayLinkTest {
             }
             harness.step = Integer.parseInt(f[1]);
             String shown;
-            if (f[0].equals("snapshot")) {
-                shown = canon(harness.link.snapshot());
+            if (f[0].equals("damaged")) {
+                harness.disk.add(AnswerStore.Saved.damaged((String) parse(f[2])));
+            } else if (f[0].equals("reload")) {
+                harness.store = AnswerStore.load(harness.sink, harness.clock, harness.idSource, harness.disk);
+                shown = String.valueOf(harness.store.startupNotice() != AnswerStore.Notice.NONE);
+                if (!shown.equals(f[3])) throw new AssertionError(line + "\n got " + shown);
+            } else if (f[0].equals("snapshot")) {
+                shown = canon(withoutNotice(harness, harness.link.snapshot()));
                 if (!shown.equals(f[3])) throw new AssertionError(line + "\n got " + shown);
             } else if (f[0].equals("post")) {
                 PlayLink.Reply reply = harness.link.post(parse(f[2]));
-                shown = reply.status + "\t" + canon(reply.body);
+                Map<String, Object> body = reply.status == 200 ? withoutNotice(harness, reply.body) : reply.body;
+                shown = reply.status + "\t" + canon(body);
                 if (!shown.equals(f[4] + "\t" + f[5])) throw new AssertionError(line + "\n got " + shown);
             } else if (f[0].equals("store")) {
                 Object[] call = ((List<?>) parse(f[2])).toArray();
@@ -63,7 +73,55 @@ final class PlayLinkTest {
             }
             ops++;
         }
+        noticeAndCheckAgain();
         System.out.println("PlayLinkTest: " + scenarios + " scenarios, " + ops + " operations OK");
+    }
+
+    /** Python has no {@code answers_notice}; check it against the store, then compare the rest. */
+    private static Map<String, Object> withoutNotice(Harness harness, Map<String, Object> body) {
+        AnswerStore.Notice notice = harness.store.startupNotice();
+        Object shown = body.get("answers_notice");
+        Object expected = notice == AnswerStore.Notice.NONE ? null
+                : Collections.singletonMap("kind", notice == AnswerStore.Notice.UNREADABLE ? "unreadable" : "damaged");
+        if (expected == null ? shown != null : !expected.equals(shown)) {
+            throw new AssertionError("answers_notice " + shown + " for " + notice);
+        }
+        Map<String, Object> rest = new LinkedHashMap<>(body);
+        rest.remove("answers_notice");
+        return rest;
+    }
+
+    /** The recovery step through the link: a failed check says so, and a clean scan clears the notice. */
+    private static void noticeAndCheckAgain() throws IOException {
+        AnswerStore.Sink sink = record -> { };
+        int[] opens = {0};
+        AnswerHost host = new AnswerHost(() -> {
+            opens[0]++;
+            if (opens[0] == 1) {
+                return AnswerStore.load(sink, () -> 0L, () -> "0000000000b1",
+                        Collections.singletonList(AnswerStore.Saved.unreadable("0000000000aa")));
+            }
+            if (opens[0] == 2) throw new IOException("keystore busy");
+            return AnswerStore.load(sink, () -> 0L, () -> "0000000000b2", new ArrayList<>());
+        });
+        PlayLink link = new PlayLink(host, "b", "e");
+        if (!Collections.singletonMap("kind", "unreadable").equals(link.snapshot().get("answers_notice"))) {
+            throw new AssertionError("snapshot should carry the unreadable notice");
+        }
+        Map<String, Object> check = new LinkedHashMap<>();
+        check.put("action", PlayLink.CHECK_ANSWERS);
+        PlayLink.Reply still = link.post(check);
+        if (still.status != 409 || !PlayLink.STILL_BLOCKED.equals(still.body.get("code"))
+                || PairingPrompt.actionRefusalResource(PlayLink.CHECK_ANSWERS, PlayLink.STILL_BLOCKED)
+                != R.string.answer_store_still_blocked) {
+            throw new AssertionError("a failed check should say the answers are still blocked: " + canon(still.body));
+        }
+        PlayLink.Reply clear = link.post(check);
+        if (clear.status != 200 || clear.body.containsKey("answers_notice")) {
+            throw new AssertionError("a clean scan should clear the notice: " + canon(clear.body));
+        }
+        PlayLink.Reply again = link.post(check);
+        if (again.status != 200 || opens[0] != 3) throw new AssertionError("a clear store is not scanned again");
     }
 
     private static void apply(AnswerStore store, Object[] call) throws IOException {
@@ -193,7 +251,8 @@ final class PlayLinkTest {
                 while (i < text.length() && Character.isDigit(text.charAt(i))) i++;
             }
             String raw = text.substring(start, i);
-            return fraction ? Double.valueOf(raw) : Long.valueOf(raw);
+            if (fraction) return Double.valueOf(raw);
+            return Long.valueOf(raw);
         }
 
         private Object literal(String word, Object value) {

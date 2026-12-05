@@ -25,6 +25,7 @@ final class PlayLink {
     static final int MAX_REQUEST_PROOFS = 4096;
     static final List<String> LINK_ACTIONS = Arrays.asList("allow", "deny", "reopen", "forget", "control_check");
     static final String CHECK_ANSWERS = "check_answers";
+    static final String STILL_BLOCKED = "answers_still_blocked";
     private static final List<String> QUESTIONS = Arrays.asList(
             "Explain why the sky looks blue in words a ten-year-old would understand.",
             "Suggest five things neighbours can do together to make a small public garden welcoming.",
@@ -318,7 +319,12 @@ final class PlayLink {
             } else if (LINK_ACTIONS.contains(action)) {
                 throw new Refusal("GPU Link is off.");
             } else if (CHECK_ANSWERS.equals(action)) {
-                host.checkAgain();
+                if (!host.checkAgain()) {
+                    // The panel would look unchanged, so say the check ran; the app shows its own string.
+                    Reply still = error(409, "Saved answers are still blocked.");
+                    still.body.put("code", STILL_BLOCKED);
+                    return still;
+                }
             } else {
                 throw new Refusal("Choose an AI mode action.");
             }
