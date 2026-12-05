@@ -24,7 +24,9 @@ final class PairingStateTest {
         commitAfterThreeUnits();
         malformedCommit();
         randomFailure();
+        npRandomFailure();
         acceptedCommit();
+        phoneTagFailures();
         lockedPhone();
         failedRevealsAndAborts();
         revealDeadline();
@@ -52,6 +54,8 @@ final class PairingStateTest {
         boolean failSave;
         boolean unlocked = true;
         boolean failClear;
+        String badPhoneStep;
+        int badPhoneLength = -1;
         final PairingState state;
 
         Fixture(PairingState.Computer saved) {
@@ -67,7 +71,11 @@ final class PairingStateTest {
 
                 @Override
                 public byte[] phoneTag(PairingState.Attempt attempt, String step) {
-                    return tagFor(step);
+                    if (step.equals(badPhoneStep)) {
+                        if (badPhoneLength == -2) throw new IllegalStateException("tag failed");
+                        return badPhoneLength == -1 ? null : new byte[badPhoneLength];
+                    }
+                    return Arrays.equals(attempt.key(), KEY) ? tagFor(step) : null;
                 }
 
                 @Override
@@ -199,9 +207,62 @@ final class PairingStateTest {
                 return new byte[length - 1];
             }, () -> true, null, null);
             check(state.openWindow() == PairingState.Open.OPENED, "window opens");
-            expect(state.commit("a", LABEL, C), PairingState.Commit.MALFORMED);
+            expect(state.commit("a", LABEL, C), PairingState.Commit.UNAVAILABLE);
             check(state.view().unitsCharged == 0 && state.view().slot == PairingState.Slot.FREE,
                     "random failure leaves the unit and slot untouched");
+        }
+    }
+
+    private static void npRandomFailure() {
+        byte[] request = new byte[PairingState.REQUEST_ID_BYTES];
+        Arrays.fill(request, (byte) 7);
+        PairingState state = new PairingState(null, WINDOW, () -> 0L, length -> {
+            if (length == PairingState.SECRET_BYTES) throw new IllegalStateException("Np failed");
+            return request;
+        }, () -> true, null, null);
+        check(state.openWindow() == PairingState.Open.OPENED, "window opens");
+        expect(state.commit("a", LABEL, C), PairingState.Commit.UNAVAILABLE);
+        check(state.view().unitsCharged == 0 && state.view().slot == PairingState.Slot.FREE,
+                "Np failure leaves the unit and slot untouched");
+    }
+
+    private static void phoneTagFailures() throws Exception {
+        for (int length : new int[] {-2, -1, 31, 33}) {
+            Fixture approved = new Fixture().opened();
+            approved.shown("a");
+            approved.badPhoneStep = "phone-approved";
+            approved.badPhoneLength = length;
+            step(approved.state.approve(approved.view().requestId()), PairingState.Step.ENDED,
+                    "invalid approved tag ends the attempt");
+            check(approved.view().slot == PairingState.Slot.FREE, "approved tag failure frees the slot");
+
+            Fixture confirmed = new Fixture().opened();
+            confirmed.shown("a");
+            confirmed.state.approve(confirmed.view().requestId());
+            confirmed.badPhoneStep = "phone-confirm";
+            confirmed.badPhoneLength = length;
+            step(confirmed.state.companionConfirm("a", tagFor("companion-confirm")), PairingState.Step.ENDED,
+                    "invalid confirm tag ends the attempt");
+            check(confirmed.view().slot == PairingState.Slot.FREE, "confirm tag failure frees the slot");
+
+            Fixture saved = new Fixture().opened();
+            saved.confirmed("a");
+            saved.badPhoneStep = "phone-ready";
+            saved.badPhoneLength = length;
+            step(saved.state.companionSaved("a", tagFor("companion-saved")), PairingState.Step.ENDED,
+                    "invalid ready tag ends the attempt");
+            check(saved.saves.isEmpty() && saved.view().slot == PairingState.Slot.FREE,
+                    "ready tag failure saves nothing");
+
+            Fixture declined = new Fixture().opened();
+            declined.shown("a");
+            declined.badPhoneStep = "phone-declined";
+            declined.badPhoneLength = length;
+            PairingState.Reply reply = declined.state.decline(declined.view().requestId());
+            check(reply.step == PairingState.Step.OK && "a".equals(reply.connection) && reply.tag == null
+                    && declined.view().closed == PairingState.Closed.DECLINED
+                    && declined.view().slot == PairingState.Slot.FREE,
+                    "decline closes without a valid phone tag");
         }
     }
 
@@ -239,6 +300,8 @@ final class PairingStateTest {
         byte[] sent = C.clone();
         PairingState.CommitResult result = f.state.commit("a", LABEL, sent);
         PairingState.Attempt first = result.attempt;
+        byte[] firstRequest = result.requestId();
+        byte[] firstNp = result.np();
         check(first.requestId().length == 16 && first.np().length == 32, "a 16-byte request ID and a 32-byte Np");
         check(f.view().unitsCharged == 1 && f.view().slot == PairingState.Slot.AWAITING_REVEAL,
                 "the unit is charged and the slot held");
@@ -247,11 +310,13 @@ final class PairingStateTest {
         check(first.commitment()[0] == 0 && first.key() == null, "C is frozen at Commit");
         first.requestId()[0] ^= 1;
         f.state.end("a");
+        check(Arrays.equals(result.requestId(), firstRequest) && Arrays.equals(result.np(), firstNp),
+                "the Commit result retains its challenge after the attempt ends");
         PairingState.Attempt second = f.accept("b");
-        check(!Arrays.equals(first.requestId(), second.requestId()) && !Arrays.equals(first.np(), second.np()),
+        check(!Arrays.equals(firstRequest, second.requestId()) && !Arrays.equals(firstNp, second.np()),
                 "each attempt gets fresh values");
         step(f.state.reveal("b", KEY, NC), PairingState.Step.OK, "Reveal");
-        check(f.state.approve(first.requestId()) == null && f.state.approve(f.view().requestId()) != null,
+        check(f.state.approve(firstRequest) == null && f.state.approve(f.view().requestId()) != null,
                 "only the current request counts");
     }
 

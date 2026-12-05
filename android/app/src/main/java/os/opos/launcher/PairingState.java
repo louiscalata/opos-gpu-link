@@ -22,7 +22,8 @@ import java.util.function.LongSupplier;
  * owner's Allow, {@code companion-confirm}, then {@code companion-saved}, when the computer is saved. Hashes
  * and tags are checked through {@link Checks}; the record is written through {@link Saver}. A message out
  * of order on the holding connection ends the attempt, and a connection whose attempt ended is refused from
- * then on, in later windows too; the listener closes it, and at most three are kept per window, so tokens
+ * then on, in later windows too; the listener closes it. Ended tokens are kept for the life of the process,
+ * up to three per window opened, so tokens
  * should be small objects rather than sockets. Pending state is never saved, so after a restart the window
  * is closed and the slot is free.
  */
@@ -48,6 +49,8 @@ final class PairingState {
         NO_UNITS,
         /** Wrong lengths or a refused label. */
         MALFORMED,
+        /** The phone could not create a challenge. */
+        UNAVAILABLE,
         /** This connection's attempt already ended. */
         ENDED
     }
@@ -83,6 +86,7 @@ final class PairingState {
         /** Whether {@code tag} is the computer's tag for {@code step} over the revealed attempt. */
         boolean tag(Attempt attempt, String step, byte[] tag);
 
+        /** The phone's 32-byte tag for {@code step} over the revealed attempt. */
         byte[] phoneTag(Attempt attempt, String step);
     }
 
@@ -157,12 +161,24 @@ final class PairingState {
 
     static final class CommitResult {
         final Commit outcome;
-        /** The request ID and Np to send; only for {@link Commit#ACCEPTED}. */
         final Attempt attempt;
+        private final byte[] requestId;
+        private final byte[] np;
 
         CommitResult(Commit outcome, Attempt attempt) {
             this.outcome = outcome;
             this.attempt = attempt;
+            this.requestId = attempt == null ? null : attempt.requestId();
+            this.np = attempt == null ? null : attempt.np();
+        }
+
+        /** The challenge to send, retained after the live attempt ends. */
+        byte[] requestId() {
+            return requestId == null ? null : requestId.clone();
+        }
+
+        byte[] np() {
+            return np == null ? null : np.clone();
         }
     }
 
@@ -185,17 +201,17 @@ final class PairingState {
         final Closed closed;
         final int unitsCharged;
         final Slot slot;
-        /** The six digits and the label the computer reports, while the code is shown; else null. */
+        /** The request ID, six digits and reported label while the code is shown; else null. */
         final String code;
         final String reportedLabel;
         private final byte[] requestId;
+        /** Null when no computer is saved. */
+        final String computerLabel;
+        final String computerId;
 
         byte[] requestId() {
             return requestId == null ? null : requestId.clone();
         }
-        /** Null when no computer is saved. */
-        final String computerLabel;
-        final String computerId;
 
         View(boolean windowOpen, Closed closed, int unitsCharged, Slot slot, String code, String reportedLabel,
              byte[] requestId, Computer computer) {
@@ -283,13 +299,14 @@ final class PairingState {
         if (label == null || label.isEmpty() || commitment == null || commitment.length != SECRET_BYTES) {
             return refused(Commit.MALFORMED);
         }
-        byte[] requestId;
+        byte[] requestId = null;
         byte[] np;
         try {
             requestId = bytes(REQUEST_ID_BYTES);
             np = bytes(SECRET_BYTES);
         } catch (RuntimeException e) {
-            return refused(Commit.MALFORMED);
+            if (requestId != null) Arrays.fill(requestId, (byte) 0);
+            return refused(Commit.UNAVAILABLE);
         }
         units++;
         slot = Slot.AWAITING_REVEAL;
@@ -303,8 +320,19 @@ final class PairingState {
     synchronized Step reveal(Object connection, byte[] key, byte[] nc) {
         Step held = held(connection, Slot.AWAITING_REVEAL);
         if (held != Step.OK) return held;
-        String shown = key != null && key.length == SECRET_BYTES && nc != null && nc.length == SECRET_BYTES
-                ? checks.code(attempt, key.clone(), nc.clone()) : null;
+        String shown = null;
+        if (key != null && key.length == SECRET_BYTES && nc != null && nc.length == SECRET_BYTES) {
+            byte[] keyCopy = key.clone();
+            byte[] ncCopy = nc.clone();
+            try {
+                shown = checks.code(attempt, keyCopy, ncCopy);
+            } catch (RuntimeException e) {
+                return endHeld();
+            } finally {
+                Arrays.fill(keyCopy, (byte) 0);
+                Arrays.fill(ncCopy, (byte) 0);
+            }
+        }
         if (!sixDigits(shown)) return endHeld();
         attempt.key = key.clone();
         attempt.nc = nc.clone();
@@ -317,7 +345,8 @@ final class PairingState {
     synchronized Reply approve(byte[] request) {
         expire();
         if (slot != Slot.SHOWING_CODE || !sameRequest(request) || !unlocked.getAsBoolean()) return null;
-        byte[] tag = checks.phoneTag(attempt, "phone-approved");
+        byte[] tag = phoneTag("phone-approved");
+        if (tag == null) return new Reply(endHeld(), null, null);
         slot = Slot.APPROVED;
         return new Reply(Step.OK, holder, tag);
     }
@@ -329,7 +358,8 @@ final class PairingState {
         if (!validTag(tag) || !checks.tag(attempt, "companion-confirm", tag)) {
             return new Reply(endHeld(), null, null);
         }
-        byte[] replyTag = checks.phoneTag(attempt, "phone-confirm");
+        byte[] replyTag = phoneTag("phone-confirm");
+        if (replyTag == null) return new Reply(endHeld(), null, null);
         slot = Slot.CONFIRMED;
         return new Reply(Step.OK, connection, replyTag);
     }
@@ -347,7 +377,8 @@ final class PairingState {
         if (!validTag(tag) || !checks.tag(attempt, "companion-saved", tag) || !unlocked.getAsBoolean()) {
             return new Reply(endHeld(), null, null);
         }
-        byte[] replyTag = checks.phoneTag(attempt, "phone-ready");
+        byte[] replyTag = phoneTag("phone-ready");
+        if (replyTag == null) return new Reply(endHeld(), null, null);
         Computer paired = new Computer(attempt.label, attempt.key);
         try {
             saver.save(paired);
@@ -377,7 +408,7 @@ final class PairingState {
         expire();
         if (slot == Slot.FREE || slot == Slot.AWAITING_REVEAL || !sameRequest(request)) return null;
         Object connection = holder;
-        byte[] tag = checks.phoneTag(attempt, "phone-declined");
+        byte[] tag = phoneTag("phone-declined");
         closeWith(Closed.DECLINED);
         return new Reply(Step.OK, connection, tag);
     }
@@ -498,6 +529,15 @@ final class PairingState {
 
     private static boolean validTag(byte[] tag) {
         return tag != null && tag.length == SECRET_BYTES;
+    }
+
+    private byte[] phoneTag(String step) {
+        try {
+            byte[] tag = checks.phoneTag(attempt, step);
+            return validTag(tag) ? tag : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private static boolean sixDigits(String code) {
