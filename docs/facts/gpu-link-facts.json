@@ -26,7 +26,7 @@
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "In the earlier rehearsals on 67d8855, the two computer lanes used {value}",
       "site/compatibility.html": "{value}",
-      "README.md": "In the earlier 3 December 2026 rehearsals on 67d8855, the two computer lanes used {value}",
+      "README.md": "In the 3 December 2026 rehearsals on 67d8855, the two computer lanes used {value}",
       "companion/SETUP.md": "{value}"
     }
   },
@@ -576,10 +576,10 @@
     "value": "Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.",
     "source": "BANDFLIP-result.md:10",
     "checks": {
-      "README.md": "{value}",
-      "site/index.html": "{value}",
-      "site/compatibility.html": "{value}",
-      "site/changelog.html": "{value}"
+      "README.md": "The Galaxy Z Flip6 main screen passed all 10 rehearsal steps on 68352ae\\. No question was lost or had to be sent again\\.",
+      "site/index.html": "The Galaxy Z Flip6 main screen passed all 10 rehearsal steps on 68352ae\\. No question was lost or had to be sent again\\.",
+      "site/compatibility.html": "The Galaxy Z Flip6 main screen passed all 10 rehearsal steps on 68352ae\\. No question was lost or had to be sent again\\.",
+      "site/changelog.html": "The Galaxy Z Flip6 main screen passed all 10 rehearsal steps on 68352ae\\. No question was lost or had to be sent again\\."
     }
   },
   "nano_cool": {
