@@ -1771,8 +1771,8 @@ public final class MainActivity extends Activity {
         paneViews.put("gpu", prepareArticle("gpu", gpuCard, gpuHeading, gpuState, gpuAnswer));
         paneViews.put("phone", prepareArticle("phone", phoneCard, phoneHeading,
                 phoneState, phoneAnswer));
-        paneOrder.add("gpu");
-        if (PlayUiScope.showsLane(AppFlavor.PLAY, "phone")) paneOrder.add("phone");
+        paneOrder.addAll(PlayUiScope.visiblePanes(AppFlavor.PLAY,
+                java.util.Arrays.asList("gpu", "phone")));
         columns = new LinearLayout(this);
         columns.setOrientation(LinearLayout.HORIZONTAL);
         leftColumn = new LinearLayout(this);
@@ -3679,6 +3679,7 @@ public final class MainActivity extends Activity {
                 setOrientation(stack ? VERTICAL : HORIZONTAL);
                 if (stack) {
                     for (int i = 0; i < getChildCount(); i++) {
+                        if (!visible[i]) continue;
                         LayoutParams params = (LayoutParams) getChildAt(i).getLayoutParams();
                         params.width = LayoutParams.MATCH_PARENT;
                         params.weight = 0f;
@@ -9621,7 +9622,7 @@ public final class MainActivity extends Activity {
     private List<String> groupedModelPanes() {
         List<String> available = paneNames(snapshot);
         List<String> result = new ArrayList<>();
-        if (PlayUiScope.showsLane(AppFlavor.PLAY, "phone")) result.add("phone");
+        result.add("phone");
         for (String pane : available) {
             if (PaneKeys.extra(pane) && PlayUiScope.showsLane(AppFlavor.PLAY, pane)
                     && !PaneKeys.pc(pane)) result.add(pane);
@@ -9633,7 +9634,7 @@ public final class MainActivity extends Activity {
         for (String pane : laneSelection.missingComputerExtras(available, readyPanes(snapshot))) {
             if (!result.contains(pane)) result.add(pane);
         }
-        return result;
+        return PlayUiScope.visiblePanes(AppFlavor.PLAY, result);
     }
 
     private String modelLabel(String pane, JSONObject view) {
