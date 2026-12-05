@@ -125,12 +125,30 @@ public final class DeviceBandLineTest {
             checkStableBand(palette, "Flip cover", 700, 2f, scale, "Galaxy Z Flip 6", mac, false);
             checkStableBand(palette, "Fold cover", 1194, 2.25f, scale, fold, mac, false);
         }
+        checkStatusTextWrites(palette);
         checkConfigurationChanges(palette, fold, "MacBook Pro M5");
         checkBoundary(palette, 0);
         checkBoundary(palette, 7);
         checkStatusWidthBoundary(palette, 300, 0, false);
         checkStatusWidthBoundary(palette, 125, 7, true);
         System.out.println("DeviceBandLineTest: OK");
+    }
+
+    private static void checkStatusTextWrites(UiPalette palette) throws Exception {
+        DeviceBandLine band = new DeviceBandLine(new BandContext(1, 1), "Phone", "Computer",
+                DeviceLayoutPolicy.LinkState.CONNECTED, palette, 1, false);
+        TextView status = (TextView) band.getChildAt(1);
+        equal(1, status.getTextSetCount());
+        measure(band, 640);
+        measure(band, 500);
+        equal(1, status.getTextSetCount());
+        equal("USB-C Connected", status.getText());
+        band.update("Phone", "Computer", DeviceLayoutPolicy.LinkState.WAITING, palette, 1);
+        equal(2, status.getTextSetCount());
+        measure(band, 500);
+        measure(band, 640);
+        equal(2, status.getTextSetCount());
+        equal("USB-C Waiting", status.getText());
     }
 
     private static final class BandContext extends Context {

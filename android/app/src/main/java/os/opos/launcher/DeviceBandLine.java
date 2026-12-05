@@ -5,13 +5,15 @@ import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.PathEffect;
+import android.os.Build;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class DeviceBandLine extends LinearLayout {
-    private final TextView computer, status, phone;
+    private final TextView computer, status, phone, statusProbe;
     private final Paint rule = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int gap;
     private final boolean preferFullNames;
@@ -33,15 +35,21 @@ final class DeviceBandLine extends LinearLayout {
         status = addLabel();
         this.phone = addLabel();
         update(phone, computer, state, palette, fontScale);
+        statusProbe = newLabel();
     }
 
     private TextView addLabel() {
+        TextView label = newLabel();
+        label.setTag(R.id.keeps_color, Boolean.TRUE);
+        addView(label, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        return label;
+    }
+
+    private TextView newLabel() {
         TextView label = new TextView(getContext());
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        label.setTag(R.id.keeps_color, Boolean.TRUE);
-        addView(label, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         return label;
     }
 
@@ -79,23 +87,44 @@ final class DeviceBandLine extends LinearLayout {
         label.setTextColor(color);
     }
 
-    @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        computer.measure(0, 0);
-        status.measure(0, 0);
-        phone.measure(0, 0);
-        int statusWidth = status.getMeasuredWidth();
+    private int widestStatusWidth(int statusWidth) {
+        statusProbe.setTextSize(TypedValue.COMPLEX_UNIT_PX, status.getTextSize());
+        statusProbe.setTypeface(status.getTypeface());
+        statusProbe.setLetterSpacing(status.getLetterSpacing());
+        statusProbe.setFontFeatureSettings(status.getFontFeatureSettings());
+        statusProbe.setIncludeFontPadding(status.getIncludeFontPadding());
+        statusProbe.setPadding(status.getPaddingLeft(), status.getPaddingTop(),
+                status.getPaddingRight(), status.getPaddingBottom());
+        statusProbe.setMinimumWidth(status.getMinimumWidth());
+        int minWidth = status.getMinWidth();
+        if (minWidth >= 0) {
+            statusProbe.setMinWidth(minWidth);
+        } else {
+            statusProbe.setMinEms(status.getMinEms());
+        }
+        if (Build.VERSION.SDK_INT >= 35) {
+            statusProbe.setUseBoundsForWidth(status.getUseBoundsForWidth());
+        }
         int widestStatus = statusWidth;
         CharSequence currentLabel = status.getText();
         for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
             if (state == DeviceLayoutPolicy.LinkState.CABLE_OUT) continue;
             String label = statusText(state);
             if (!label.contentEquals(currentLabel)) {
-                status.setText(label);
-                status.measure(0, 0);
-                widestStatus = Math.max(widestStatus, status.getMeasuredWidth());
+                statusProbe.setText(label);
+                statusProbe.measure(0, 0);
+                widestStatus = Math.max(widestStatus, statusProbe.getMeasuredWidth());
             }
         }
-        status.setText(currentLabel);
+        return widestStatus;
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        computer.measure(0, 0);
+        status.measure(0, 0);
+        phone.measure(0, 0);
+        int statusWidth = status.getMeasuredWidth();
+        int widestStatus = widestStatusWidth(statusWidth);
         int desired = widestStatus + 2 * (3 * gap
                 + Math.max(computer.getMeasuredWidth(), phone.getMeasuredWidth()));
         int width = resolveSize(desired, widthSpec);

@@ -12,7 +12,9 @@ public class TextView extends View {
     private int textColor, left, top, right, bottom;
     private Drawable background;
     private CharSequence contentDescription;
-    private int minHeight, minimumWidth, minWidth;
+    private int minHeight, minimumWidth, minWidth, minEms;
+    private String fontFeatures;
+    private boolean includeFontPadding = true;
     private boolean useBoundsForWidth;
     private final Map<Integer, Object> tags = new HashMap<>();
 
@@ -20,9 +22,18 @@ public class TextView extends View {
     public TextView(android.content.Context context) { super(context); }
 
     public CharSequence getText() { return text; }
-    public void setText(CharSequence text) { this.text = text; }
+    private int textSetCount;
+    public int getTextSetCount() { return textSetCount; }
+    public void setText(CharSequence text) {
+        this.text = text;
+        textSetCount++;
+    }
     private final android.graphics.Paint paint = new android.graphics.Paint(0);
     public void setTextSize(float size) { paint.setTextSize(size * getResources().getDisplayMetrics().scaledDensity); }
+    public void setTextSize(int unit, float size) {
+        if (unit == android.util.TypedValue.COMPLEX_UNIT_PX) paint.setTextSize(size);
+        else setTextSize(size);
+    }
     public android.graphics.Paint getPaint() { return paint; }
     public int getBreakStrategy() { return 0; }
     public int getHyphenationFrequency() { return 0; }
@@ -39,9 +50,11 @@ public class TextView extends View {
         // Model a descender with horizontal overhang without changing the advance.
         float overhang = useBoundsForWidth && text.toString().endsWith("g") ? 3f : 0f;
         int width = (int) Math.ceil(advance + overhang) + left + right;
-        width = Math.max(width, Math.max(minWidth, minimumWidth));
+        int height = Math.round(getTextSize() * 1.25f);
+        int widthFloor = minWidth >= 0 ? minWidth : minEms * height;
+        width = Math.max(width, Math.max(widthFloor, minimumWidth));
         setMeasuredDimension(resolveSize(width, widthSpec),
-                resolveSize(Math.round(getTextSize() * 1.25f), heightSpec));
+                resolveSize(height, heightSpec));
     }
     public Typeface getTypeface() { return typeface; }
     public void setLetterSpacing(float value) { letterSpacing = value; paint.setLetterSpacing(value); }
@@ -60,11 +73,13 @@ public class TextView extends View {
     public void setLineHeight(int value) {}
     public void setBreakStrategy(int strategy) {}
     public void setHyphenationFrequency(int frequency) {}
-    public void setFontFeatureSettings(String settings) {}
+    public void setFontFeatureSettings(String settings) { fontFeatures = settings; }
+    public String getFontFeatureSettings() { return fontFeatures; }
     public void setLineSpacing(float add, float mult) { spacingExtra = add; spacingMultiplier = mult; }
     public void setTypeface(Typeface typeface) { this.typeface = typeface; }
     public void setGravity(int gravity) { this.gravity = gravity; }
-    public void setIncludeFontPadding(boolean include) {}
+    public void setIncludeFontPadding(boolean include) { includeFontPadding = include; }
+    public boolean getIncludeFontPadding() { return includeFontPadding; }
     public void setSingleLine(boolean singleLine) { maxLines = singleLine ? 1 : Integer.MAX_VALUE; }
     public static final int AUTO_SIZE_TEXT_TYPE_NONE = 0;
     private int autoSizeTextType;
@@ -83,6 +98,10 @@ public class TextView extends View {
     public void setMinimumWidth(int width) { minimumWidth = width; }
     public int getMinimumWidth() { return minimumWidth; }
     public void setMinWidth(int width) { minWidth = width; }
+    public int getMinWidth() { return minWidth; }
+    public int getMinEms() { return minWidth < 0 ? minEms : -1; }
+    public void setMinEms(int ems) { minEms = ems; minWidth = -1; }
+    public boolean getUseBoundsForWidth() { return useBoundsForWidth; }
     public void setUseBoundsForWidth(boolean value) { useBoundsForWidth = value; }
     public void setFocusable(boolean focusable) {}
     public int getCurrentTextColor() { return textColor; }
