@@ -441,7 +441,6 @@ public final class MainActivity extends Activity {
     private Button notebookPickerButton, addNotebookButton, addNoteButton, rewriteButton;
     private HorizontalScrollView notebookTimelineStrip;
     private LinearLayout notebookTimelineTicks;
-    private AlertDialog rewriteProgress;
     private TextView notebookTimeline;
     private String notebookTimelineFullLabel;
     private int selectedNoteIndex;
@@ -3201,70 +3200,6 @@ public final class MainActivity extends Activity {
         rewriteReturnFocus = null;
     }
 
-    private RadioButton rewriteChoice(int id, int label) {
-        RadioButton button = new RadioButton(this);
-        button.setId(id);
-        button.setText(label);
-        button.setTextColor(themeColor(R.color.newspaper_ink));
-        button.setMinHeight(dp(CoverScreenPolicy.MIN_ACTION_ROW_DP));
-        return button;
-    }
-
-    private void startRewrite(String source, RewriteRequest.Mode mode, RewriteRequest.Shape shape,
-                              AlertDialog choices, TextView errorLine) {
-        errorLine.setVisibility(View.GONE);
-        if (rewriteFuture != null && !rewriteFuture.isDone()) return;
-        rewriteCancelled.set(false);
-        AlertDialog progress = new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                .setTitle(R.string.rewrite_running)
-                .setMessage(R.string.rewrite_running_detail)
-                .setNegativeButton(R.string.rewrite_cancel, (dialog, which) -> cancelRewrite())
-                .setOnCancelListener(dialog -> cancelRewrite())
-                .create();
-        rewriteProgress = progress;
-        progress.setCanceledOnTouchOutside(false);
-        progress.setOnDismissListener(ignored -> openAlerts.remove(progress));
-        openAlerts.add(progress);
-        progress.show();
-        progress.getButton(AlertDialog.BUTTON_NEGATIVE).setId(R.id.notes_rewrite_cancel);
-        applyPaletteToAlert(progress);
-        // One dialog at a time: the choices return for an error or a cancel, and close on success.
-        choices.hide();
-        rewriteFuture = rewriteNetwork.submit(() -> {
-            long started = SystemClock.elapsedRealtime();
-            try {
-                String result = RewriteModel.rewrite(source, mode, shape, request -> {
-                    if (Thread.currentThread().isInterrupted()
-                            || SystemClock.elapsedRealtime() - started > 180_000) {
-                        throw new IOException("Rewrite timed out");
-                    }
-                    String reply = postRewriteRequest(request, rewriteConnection);
-                    return RewriteModel.parseReply(reply);
-                });
-                runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    progress.dismiss();
-                    if (rewriteCancelled.get()) {
-                        choices.show();
-                        return;
-                    }
-                    choices.dismiss();
-                    showRewritePreview(source, result, rewriteNoteId, rewriteNotebookId,
-                            rewriteSourceRevision);
-                });
-            } catch (IOException | RuntimeException failure) {
-                runOnUiThread(() -> {
-                    progress.dismiss();
-                    if (isFinishing()) return;
-                    choices.show();
-                    if (rewriteCancelled.get()) return;
-                    errorLine.setText(R.string.rewrite_unavailable);
-                    errorLine.setVisibility(View.VISIBLE);
-                });
-            }
-        });
-    }
-
     private static String postRewriteRequest(String body,
             AtomicReference<HttpURLConnection> rewriteConnection) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(RewriteModel.ENDPOINT).openConnection();
@@ -3314,40 +3249,6 @@ public final class MainActivity extends Activity {
         if (connection != null) connection.disconnect();
         if (rewriteFuture != null) rewriteFuture.cancel(true);
         rewriteFuture = null;
-    }
-
-    private void showRewritePreview(String source, String preview, String sourceNoteId,
-                                    String sourceNotebookId, long sourceRevision) {
-        TextView result = bodyText(preview);
-        result.setId(R.id.notes_rewrite_preview);
-        result.setTextIsSelectable(true);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.addView(result);
-        AlertDialog dialog = new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                .setTitle(R.string.rewrite_preview_title)
-                .setView(scroll)
-                .setNegativeButton(R.string.rewrite_discard, (ignored, which) ->
-                        RewritePreview.apply(source, preview, false, accepted -> { }))
-                .setPositiveButton(R.string.rewrite_accept, (ignored, which) -> {
-                    if (!rewriteTargetIsCurrent(sourceNoteId, sourceNotebookId, source,
-                            sourceRevision)) {
-                        showRewriteConflict();
-                        return;
-                    }
-                    RewritePreview.apply(source, preview, true, accepted -> {
-                        notes.setText(accepted);
-                        notes.setSelection(notes.length());
-                        saveActiveNote(accepted, true);
-                    });
-                })
-                .create();
-        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
-        openAlerts.add(dialog);
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setId(R.id.notes_rewrite_accept);
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setId(R.id.notes_rewrite_discard);
-        applyPaletteToAlert(dialog);
     }
 
     private boolean rewriteTargetIsCurrent() {
