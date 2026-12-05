@@ -1,5 +1,4 @@
-/* Edit the source values below to re-theme site colours; check.py verifies HTML mirrors.
-   Logo artwork uses a separate Android launcher palette from brand/app-icon. */
+/* Site colour tokens. Edit values here only. */
 :root {
   --light-bg: #F2F1EC;
   --light-surface: #FBFAF6;
@@ -12,13 +11,21 @@
   --light-error: #A53028;
   --dark-bg: #101110;
   --dark-surface: #171917;
-  --dark-ink: var(--light-bg);
+  --dark-ink: #F2F1EC;
   --dark-muted: #BCBFB8;
   --dark-edge: #737871;
   --dark-hairline: #434743;
   --dark-live: #8FF0AE;
   --dark-working: #E2C36A;
   --dark-error: #FF827A;
+  --print-bg: #FFFFFF;
+  --print-ink: #16150F;
+  --print-muted: #5A574E;
+  --print-hairline: #D8D3C6;
+  --print-live: #0B6B3A;
+  --print-working: #8A5A00;
+  --print-error: #A3271B;
+  --print-masthead-ink: #000000;
 }
 
 .palette-light, :root[data-theme="light"] {
@@ -69,15 +76,15 @@
 @media print {
   :root:root {
     color-scheme: light;
-    --bg: #FFFFFF;
-    --surface: #FFFFFF;
-    --ink: #16150F;
-    --muted: #5A574E;
-    --edge: #777B74;
-    --hairline: #D8D3C6;
-    --live: #0B6B3A;
-    --working: #8A5A00;
-    --error: #A3271B;
+    --bg: var(--print-bg);
+    --surface: var(--print-bg);
+    --ink: var(--print-ink);
+    --muted: var(--print-muted);
+    --edge: var(--light-edge);
+    --hairline: var(--print-hairline);
+    --live: var(--print-live);
+    --working: var(--print-working);
+    --error: var(--print-error);
   }
-  .masthead { --bg: #FFFFFF; --ink: #000000; }
+  .masthead { --bg: var(--print-bg); --ink: var(--print-masthead-ink); }
 }

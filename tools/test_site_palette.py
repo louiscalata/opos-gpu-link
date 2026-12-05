@@ -20,6 +20,13 @@ class PaletteTests(unittest.TestCase):
         self.assertEqual(set(checker.check_contrast(self.css)), {"light", "dark", "system light", "print"})
         self.assertEqual(checker.errors, [])
 
+    def test_duplicate_colors_in_print(self):
+        for color in ("#f2f1ec", "#ffffff"):
+            with self.subTest(color=color):
+                checker.errors.clear()
+                checker.check_contrast(self.css + f"\n@media print {{ .masthead {{ color: {color}; }} }}")
+                self.assertIn(f"tokens.css: duplicate source color {color.upper()}", checker.errors)
+
     def test_missing_selectors(self):
         for selector in ('.palette-light, ', '.palette-dark, ', ':root, ',
                          ', :root[data-theme="light"]', ', :root[data-theme="dark"]'):
@@ -47,7 +54,7 @@ class PaletteTests(unittest.TestCase):
 
     def test_svg_allowlist_is_limited_to_logo_paths(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(checker, 'ROOT', Path(directory).resolve()):
-            root = Path(directory).resolve()
+            root = checker.ROOT
             (root / 'assets').mkdir()
             for name in ('favicon.svg', 'wordmark.svg'):
                 (root / 'assets' / name).write_text('<svg fill="#123456"/>')
@@ -75,7 +82,7 @@ class PaletteTests(unittest.TestCase):
 
     def test_resources_in_each_stylesheet_resolve_from_its_directory(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(checker, 'ROOT', Path(directory).resolve()):
-            root = Path(directory).resolve()
+            root = checker.ROOT
             for relative in ('assets/site.css', 'assets/tokens.css', 'nested/theme/tokens.css'):
                 with self.subTest(path=relative):
                     checker.errors.clear()
