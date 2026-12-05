@@ -361,6 +361,34 @@ final class AnswerFilesTest {
         } finally {
             readOnly(dir, false);
         }
+        for (String step : new String[] {"write", "sync", "rename"}) {
+            files.faults = at -> {
+                if (at.equals(step)) throw new IOException(step + " failed");
+            };
+            expectUnchanged(store, id, file, before, dir, step + " failure");
+        }
+        // A failed new answer whose temp cannot be deleted: it never enters
+        // history, and the next successful write in this instance cleans up.
+        files.faults = at -> {
+            if (at.equals("rename") || at.equals("cleanup")) throw new IOException(at + " failed");
+        };
+        long rev = store.rev();
+        int count = store.snapshot().answers.size();
+        try {
+            store.ask("gpu", "Two", "Model", null);
+            throw new AssertionError("failed new answer did not propagate");
+        } catch (IOException expected) {
+            // Nothing is added.
+        }
+        if (store.rev() != rev || store.snapshot().answers.size() != count) {
+            throw new AssertionError("failed new answer entered history");
+        }
+        int temps = 0;
+        for (String name : names(dir)) if (name.endsWith(".tmp")) temps++;
+        if (temps != 1) throw new AssertionError("expected one leftover temp, found " + temps);
+        files.faults = at -> { };
+        store.begin(id, null);
+        for (String name : names(dir)) if (name.endsWith(".tmp")) throw new AssertionError("cleanup not retried: " + name);
     }
 
     private static void expectUnchanged(AnswerStore store, String id, Path file, byte[] before, Path dir, String what)

@@ -77,6 +77,13 @@ final class AnswerFiles implements AnswerStore.Sink {
     private final DirSync dirSync;
     private boolean sweepPending;
 
+    /** Test hook for failing a write at a named step; does nothing in the app. */
+    interface Faults {
+        void at(String step) throws IOException;
+    }
+
+    Faults faults = step -> { };
+
     AnswerFiles(Path dir, Aead aead, LongSupplier clockMillis, DirSync dirSync) {
         this.dir = dir;
         this.aead = aead;
@@ -108,20 +115,33 @@ final class AnswerFiles implements AnswerStore.Sink {
         byte[] suffix = new byte[8];
         RANDOM.nextBytes(suffix);
         Path temp = dir.resolve("." + name + "." + hex(suffix) + ".tmp");
+        boolean replaced = false;
         try {
             try (FileOutputStream out = new FileOutputStream(temp.toFile())) {
+                faults.at("write");
                 out.write(body);
+                faults.at("sync");
                 out.getFD().sync();
             }
+            faults.at("rename");
             try {
                 Files.move(temp, dir.resolve(name), StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
                 throw new IOException("atomic replace unsupported", e);
             }
+            replaced = true;
             dirSync.sync(dir);
         } finally {
-            Files.deleteIfExists(temp);
+            if (!replaced) {
+                try {
+                    faults.at("cleanup");
+                    Files.deleteIfExists(temp);
+                } catch (IOException e) {
+                    // Left for the next sweep; the original failure still propagates.
+                    sweepPending = true;
+                }
+            }
         }
         if (sweepPending) sweepTemps(null);
     }
