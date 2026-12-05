@@ -863,10 +863,6 @@ public final class MainActivity extends Activity {
                     .setPositiveButton(android.R.string.ok, null));
         }
         if (state != null) {
-            NoteActions.EditDraft edit = NoteActions.EditDraft.restore(
-                    state.getString("note_action"), state.getString("note_action_id"),
-                    state.getString("note_action_text"), notesPageEditor ? activeNoteId : "");
-            if (edit != null) editNoteAction(edit);
             NotebookTabs.MemoryDraft draft = NotebookTabs.MemoryDraft.restore(
                     state.getString("notebook_memory_editor_id"),
                     state.getString("notebook_memory_draft"));
@@ -3076,9 +3072,11 @@ public final class MainActivity extends Activity {
             actions.add(getString(label));
         }
         if (coverMode) actions.add(getString(R.string.notes_read_preview));
-        boolean savedNote = noteForAction(activeNotebookId, activeNoteId) != null;
-        showNoteChoices(R.string.notes_editor_menu_title, actions, savedNote ? 0
-                : R.string.notes_actions_save_first, which -> savedNote || which < 2 || which > 4,
+        List<NotebookStore.Note> rows = notebookActionNotes(activeNotebookId);
+        boolean savedNote = findActionNote(rows, activeNoteId) != null;
+        int message = savedNote ? 0 : noteActionUnavailableMessage(rows);
+        showNoteChoices(R.string.notes_editor_menu_title, actions, message,
+                which -> savedNote || which < 2 || which > 4,
                 which -> {
             switch (which) {
                 case 0 -> moveNoteToNotebook();
@@ -3170,8 +3168,8 @@ public final class MainActivity extends Activity {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
-    private NotebookStore.Note noteForAction(String notebookId, String noteId) {
-        return findActionNote(notebookActionNotes(notebookId), noteId);
+    private int noteActionUnavailableMessage(List<NotebookStore.Note> rows) {
+        return rows == null ? R.string.notebook_not_measured : R.string.notes_actions_save_first;
     }
 
     private NotebookStore.Note findActionNote(List<NotebookStore.Note> rows, String noteId) {
@@ -3195,8 +3193,9 @@ public final class MainActivity extends Activity {
 
     private void editNoteAction(NoteActions.EditDraft draft) {
         String notebookId = activeNotebookId;
-        if (noteForAction(notebookId, draft.noteId()) == null) {
-            noteActionMessage(R.string.notes_actions_save_first);
+        List<NotebookStore.Note> rows = notebookActionNotes(notebookId);
+        if (findActionNote(rows, draft.noteId()) == null) {
+            noteActionMessage(noteActionUnavailableMessage(rows));
             return;
         }
         boolean multiline = draft.action() == NoteActions.Edit.APPEND;
@@ -3237,9 +3236,10 @@ public final class MainActivity extends Activity {
                 return;
             }
             try {
-                NotebookStore.Note note = noteForAction(notebookId, draft.noteId());
+                List<NotebookStore.Note> current = notebookActionNotes(notebookId);
+                NotebookStore.Note note = findActionNote(current, draft.noteId());
                 if (note == null) {
-                    input.setError(getString(R.string.notes_actions_save_first));
+                    input.setError(getString(noteActionUnavailableMessage(current)));
                     return;
                 }
                 boolean editing = notesPageEditor && note.id.equals(activeNoteId);
@@ -4964,6 +4964,7 @@ public final class MainActivity extends Activity {
         state.putString("notebook_tab", notebookTab.name());
         if (noteActionDialog != null && noteActionDialog.isShowing() && noteActionDraft != null) {
             state.putString("note_action", noteActionDraft.action().name());
+            state.putString("note_action_notebook_id", activeNotebookId);
             state.putString("note_action_id", noteActionDraft.noteId());
             state.putString("note_action_text", noteActionInput.getText().toString());
         }
@@ -5045,6 +5046,12 @@ public final class MainActivity extends Activity {
         super.onRestoreInstanceState(state);
         // Restoring the EditText can invoke its watcher even without a user edit.
         if (savedPrompt.contentEquals(prompt.getText())) draftRevision = savedRevision;
+        if (notesPageEditor && activeNotebookId.equals(state.getString("note_action_notebook_id"))) {
+            NoteActions.EditDraft edit = NoteActions.EditDraft.restore(
+                    state.getString("note_action"), state.getString("note_action_id"),
+                    state.getString("note_action_text"), activeNoteId);
+            if (edit != null) editNoteAction(edit);
+        }
     }
 
     @Override
