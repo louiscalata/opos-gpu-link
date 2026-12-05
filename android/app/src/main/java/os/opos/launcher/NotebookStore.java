@@ -128,9 +128,22 @@ final class NotebookStore {
 
     /** Newest first. */
     List<Note> notes(String notebookId) {
+        return notes(notebookId, false);
+    }
+
+    List<Note> measuredNotes(String notebookId) {
+        List<String> books = ids(NOTEBOOK_INDEX, MAX_NOTEBOOKS, true);
+        if (books == null || !books.contains(notebookId) || notebook(notebookId) == null) return null;
+        return notes(notebookId, true);
+    }
+
+    private List<Note> notes(String notebookId, boolean measured) {
+        List<String> ids = ids(NOTE_INDEX, MAX_NOTES, measured);
+        if (ids == null) return null;
         List<Note> result = new ArrayList<>();
-        for (String id : ids(NOTE_INDEX, MAX_NOTES)) {
+        for (String id : ids) {
             Note note = note(id);
+            if (note == null && measured) return null;
             if (note != null && note.notebookId.equals(notebookId)) result.add(note);
         }
         result.sort((a, b) -> Long.compare(b.createdAtMs, a.createdAtMs));
@@ -263,11 +276,18 @@ final class NotebookStore {
     }
 
     private List<String> ids(String index, int max) {
+        return ids(index, max, false);
+    }
+
+    private List<String> ids(String index, int max, boolean measured) {
         String value = store.get(index);
         List<String> result = new ArrayList<>();
         if (value == null || value.isEmpty()) return result;
         for (String id : value.split("\n")) {
-            if (result.size() >= max || !id.matches(ID) || result.contains(id)) continue;
+            if (result.size() >= max || !id.matches(ID) || result.contains(id)) {
+                if (measured) return null;
+                continue;
+            }
             result.add(id);
         }
         return result;

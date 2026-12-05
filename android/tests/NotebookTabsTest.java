@@ -1,5 +1,8 @@
 package os.opos.launcher;
 
+import java.text.DateFormat;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,9 +60,32 @@ public final class NotebookTabsTest {
         equal(2, NotebookTabs.chatRows(duplicate, issuesById).size());
         equal(0, NotebookTabs.missingChats(duplicate, issuesById));
 
+        chatNoteFields();
         guardedStores();
         restoredMemoryDraft();
         System.out.println("NotebookTabsTest: OK");
+    }
+
+    private static void chatNoteFields() {
+        var missing = new NotebookTabs.ChatNoteFields("", "", "");
+        equal(missing, NotebookTabs.chatNoteFields(null));
+        equal(missing, NotebookTabs.chatNoteFields(issue("3", "Question")));
+        equal(missing, NotebookTabs.chatNoteFields(
+                issue("3", "Question").withLanes(Arrays.asList(null,
+                        new HistoryStore.Lane("phone", null, null, "", "", null, 0)))));
+
+        HistoryStore.Lane blank = new HistoryStore.Lane("phone", "Phone", "", "", "", " ", 0);
+        HistoryStore.Lane answered = new HistoryStore.Lane("gpu", " ", " GPU ", "", "", " Answer ", 0);
+        long askedAt = 1_800_000_000_000L;
+        var issue = new HistoryStore.Issue("3", askedAt, "Question", "", "",
+                Arrays.asList(null, blank, answered));
+        String date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                .format(new Date(askedAt));
+        equal(new NotebookTabs.ChatNoteFields("GPU", "Answer", date),
+                NotebookTabs.chatNoteFields(issue));
+        HistoryStore.Lane labelled = new HistoryStore.Lane("phone", " Phone ", "Maker", "", "", "Text", 0);
+        equal(new NotebookTabs.ChatNoteFields("Phone", "Text", date),
+                NotebookTabs.chatNoteFields(issue.withLanes(List.of(labelled, answered))));
     }
 
     private static void guardedStores() {
@@ -67,6 +93,18 @@ public final class NotebookTabsTest {
         NotebookChats chats = new NotebookChats(preferences);
         HistoryStore history = new HistoryStore(preferences);
         NotebookMemory memory = new NotebookMemory(preferences);
+        NotebookStore notes = new NotebookStore(preferences);
+        notes.upsert(new NotebookStore.Notebook("1", 0, "Notebook"));
+        equal(List.of(), notes.measuredNotes("1"));
+        equal(null, notes.measuredNotes("2"));
+        preferences.data.put("note_index_v1", "broken");
+        equal(null, notes.measuredNotes("1"));
+        preferences.data.put("note_index_v1", "2");
+        preferences.data.put("note_v1_2", "broken");
+        equal(null, notes.measuredNotes("1"));
+        equal(List.of(), notes.notes("1"));
+        preferences.data.put("note_v1_2", 3);
+        equal(null, NotebookTabs.readOrUnknown(() -> notes.measuredNotes("1")));
         equal(List.of(), NotebookTabs.readOrUnknown(() -> chats.measuredChats("1")));
         equal(Map.of(), NotebookTabs.chatHistory(history));
         equal("", NotebookTabs.readOrUnknown(() -> memory.read("1")));

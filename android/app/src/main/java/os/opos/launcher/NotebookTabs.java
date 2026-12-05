@@ -1,7 +1,9 @@
 package os.opos.launcher;
 
+import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +36,7 @@ final class NotebookTabs {
     }
 
     static Map<String, HistoryStore.Issue> chatHistory(HistoryStore history) {
+        if (history == null) return null;
         return readOrUnknown(() -> {
             List<HistoryStore.Issue> issues = history.measuredList();
             if (issues == null) return null;
@@ -56,6 +59,35 @@ final class NotebookTabs {
             memory.write(notebookId, markdown);
             return true;
         }
+    }
+
+    record ChatNoteFields(String model, String answer, String timestamp) {}
+
+    static ChatNoteFields chatNoteFields(HistoryStore.Issue issue) {
+        if (issue == null) return new ChatNoteFields("", "", "");
+        String model = "";
+        String answer = "";
+        if (issue.lanes != null) {
+            for (Object entry : issue.lanes) {
+                if (!(entry instanceof HistoryStore.Lane lane)) continue;
+                String label = trimmed(lane.label);
+                String name = label.isEmpty() ? trimmed(lane.maker) : label;
+                if (model.isEmpty()) model = name;
+                answer = trimmed(lane.text);
+                if (!answer.isEmpty()) {
+                    model = name;
+                    break;
+                }
+            }
+        }
+        String timestamp = issue.askedAtMs <= 0 ? ""
+                : DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                        .format(new Date(issue.askedAtMs));
+        return new ChatNoteFields(model, answer, timestamp);
+    }
+
+    private static String trimmed(String value) {
+        return value == null ? "" : value.trim();
     }
 
     static final class ChatRow {

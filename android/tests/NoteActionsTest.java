@@ -7,13 +7,16 @@ import java.util.List;
 
 public final class NoteActionsTest {
     public static void main(String[] args) {
-        NotebookStore.Note note = note("1", "First line");
+        NotebookStore.Note note = new NotebookStore.Note("1", "1", 1, "Title", "First line",
+                List.of(), List.of());
 
         equal("First line\n\nSecond line", NoteActions.append(note, "Second line").text);
-        equal("First line", NoteActions.append(note, "  ").text);
+        equal("Title", NoteActions.append(note, "Second line").title);
+        check(NoteActions.append(note, "  ") == note);
 
         NotebookStore.Note tagged = NoteActions.tag(note, " GPU ");
         equal(Collections.singletonList("GPU"), tagged.tags);
+        equal("Title", tagged.title);
         check(NoteActions.tag(tagged, "GPU") == tagged);
         check(NoteActions.tag(tagged, "gpu") == tagged);
         check(NoteActions.tag(tagged, "  ") == tagged);
@@ -23,6 +26,7 @@ public final class NoteActionsTest {
         NotebookStore.Note other = note("2", "Other");
         List<NotebookStore.Note> linked = NoteActions.link(note, other);
         equal(Collections.singletonList("2"), linked.get(0).linkIds);
+        equal("Title", linked.get(0).title);
         equal(Collections.singletonList("1"), linked.get(1).linkIds);
         List<NotebookStore.Note> again = NoteActions.link(linked.get(0), linked.get(1));
         equal(Collections.singletonList("2"), again.get(0).linkIds);

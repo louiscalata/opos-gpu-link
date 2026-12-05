@@ -13,7 +13,8 @@ final class NoteActions {
     private NoteActions() {}
 
     static NotebookStore.Note append(NotebookStore.Note note, String addition) {
-        return copy(note, NotesDrop.append(note.text, addition), note.tags, note.linkIds);
+        String text = NotesDrop.append(note.text, addition);
+        return text.equals(note.text) ? note : copy(note, text, note.tags, note.linkIds);
     }
 
     /** Adding a tag the note already has, in any letter case, changes nothing. */
@@ -48,7 +49,11 @@ final class NoteActions {
      * question limit. Empty when no note has text that fits.
      */
     static String summaryQuestion(List<? extends NotebookStore.Note> notes) {
-        String question = SUMMARY_PROMPT;
+        return summaryQuestion(notes, SUMMARY_PROMPT);
+    }
+
+    static String summaryQuestion(List<? extends NotebookStore.Note> notes, String prompt) {
+        String question = prompt;
         for (NotebookStore.Note note : notes) {
             String text = note.text.trim();
             if (text.isEmpty()) continue;
@@ -56,7 +61,7 @@ final class NoteActions {
             if (NotebookMemory.bytes(next) > MAX_QUESTION_BYTES) break;
             question = next;
         }
-        return question.equals(SUMMARY_PROMPT) ? "" : question;
+        return question.equals(prompt) ? "" : question;
     }
 
     /** Replaces every copy of the old wording; when it is not there, the new wording is added. */
@@ -77,6 +82,6 @@ final class NoteActions {
 
     private static NotebookStore.Note copy(NotebookStore.Note note, String text, List<String> tags,
                             List<String> links) {
-        return new NotebookStore.Note(note.id, note.notebookId, note.createdAtMs, text, tags, links);
+        return new NotebookStore.Note(note.id, note.notebookId, note.createdAtMs, note.title, text, tags, links);
     }
 }
