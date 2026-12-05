@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+package os.opos.launcher;
+
+import android.content.Context;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import java.io.FileDescriptor;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.security.Key;
+import java.security.KeyStore;
+import javax.crypto.KeyGenerator;
+
+/**
+ * The Play build's answer files: an AES-256-GCM key that never leaves Android Keystore, and the answer
+ * directory under {@code noBackupFilesDir}, so neither backups nor device transfer copy it (the manifest
+ * also turns backup off). Losing the key makes every file fail its tag; the scan then moves them aside.
+ */
+final class AnswerKeystore {
+    static final String ALIAS = "gpu-link-answers-v1";
+
+    private AnswerKeystore() {}
+
+    static AnswerFiles files(Context context) throws IOException {
+        return new AnswerFiles(new java.io.File(context.getNoBackupFilesDir(), "answers").toPath(),
+                new GcmAead(key()), System::currentTimeMillis, AnswerKeystore::fsyncDir);
+    }
+
+    private static Key key() throws IOException {
+        try {
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            Key existing = store.getKey(ALIAS, null);
+            if (existing != null) return existing;
+            KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .setRandomizedEncryptionRequired(true)
+                    .build());
+            return generator.generateKey();
+        } catch (GeneralSecurityException e) {
+            throw new IOException("answer key", e);
+        }
+    }
+
+    private static void fsyncDir(java.nio.file.Path dir) throws IOException {
+        try {
+            FileDescriptor fd = Os.open(dir.toString(), OsConstants.O_RDONLY, 0);
+            try {
+                Os.fsync(fd);
+            } finally {
+                Os.close(fd);
+            }
+        } catch (ErrnoException e) {
+            throw new IOException("directory sync", e);
+        }
+    }
+}

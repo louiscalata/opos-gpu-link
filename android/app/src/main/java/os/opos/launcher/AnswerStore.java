@@ -43,6 +43,9 @@ final class AnswerStore {
     /** Receives each changed record before memory changes; throwing leaves the store unchanged. */
     interface Sink {
         void write(Record record) throws IOException;
+
+        /** Delete a dropped answer's save. A failure is retried at each later ask and never fails one. */
+        default void remove(String answerId) throws IOException {}
     }
 
     /**
@@ -226,6 +229,8 @@ final class AnswerStore {
      * answer never reuses one, so a later file removal cannot delete it.
      */
     private final LinkedHashSet<String> held = new LinkedHashSet<>();
+    /** Dropped answers whose saves still need deleting. */
+    private final LinkedHashSet<String> removals = new LinkedHashSet<>();
     /** Ids whose saves the scan refused; storage moves them aside so the next scan is clean. */
     private final List<String> refused = new ArrayList<>();
     private long rev;
@@ -372,6 +377,17 @@ final class AnswerStore {
         return ok && record.finalOffset == null && a.finish == null;
     }
 
+    private void retryRemovals() {
+        for (String ident : new ArrayList<>(removals)) {
+            try {
+                sink.remove(ident);
+            } catch (IOException later) {
+                continue;
+            }
+            removals.remove(ident);
+        }
+    }
+
     /** Write each pending recovery once; a failure stays pending for the next successful save. */
     private void retryRecoveries() {
         for (Map.Entry<String, Record> entry : records.entrySet()) {
@@ -490,6 +506,7 @@ final class AnswerStore {
     synchronized Answer ask(String pane, String question, String model, String requestId) throws IOException {
         if (!PANES.contains(pane)) throw error("ValueError", "pane");
         if (PC_PANES.contains(pane) && startupNotice != Notice.NONE) throw new NoticeException(startupNotice);
+        retryRemovals();
         question(question);
         if (requestId != null && !AnswerText.validRequestId(requestId)) throw error("ValueError", "request_id");
         if (!label(model)) throw error("ValueError", "model");
@@ -526,7 +543,9 @@ final class AnswerStore {
             if (oldest == null) break;
             records.remove(oldest);
             held.add(oldest);
+            removals.add(oldest);
         }
+        retryRemovals();
         return view(record);
     }
 
