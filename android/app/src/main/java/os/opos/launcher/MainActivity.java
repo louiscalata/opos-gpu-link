@@ -116,7 +116,6 @@ import java.net.URL;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import os.opos.launcher.SettingsPcState.Connection;
 
@@ -173,7 +172,6 @@ public final class MainActivity extends Activity {
     private boolean rewritePreviewReady;
     private final Runnable checkPanelRewrite = this::finishPanelRewrite;
     private final AtomicReference<HttpURLConnection> rewriteConnection = new AtomicReference<>();
-    private final AtomicBoolean rewriteCancelled = new AtomicBoolean();
     private final AiClient client = new AiClient();
     private final AskRecoveryPolicy askRecovery = new AskRecoveryPolicy();
     private final AnswerTimingPolicy answerTiming = new AnswerTimingPolicy();
@@ -3244,7 +3242,6 @@ public final class MainActivity extends Activity {
     }
 
     private void cancelRewrite() {
-        rewriteCancelled.set(true);
         HttpURLConnection connection = rewriteConnection.getAndSet(null);
         if (connection != null) connection.disconnect();
         if (rewriteFuture != null) rewriteFuture.cancel(true);
