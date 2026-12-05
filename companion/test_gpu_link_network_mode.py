@@ -86,34 +86,42 @@ class NetworkModeTests(unittest.TestCase):
         with self.assertRaises(pinning.PinMismatchError):
             pinning.verify_leaf(Socket(), PIN)
 
-    def test_recovery_preserves_identity(self):
+    def test_hello_confirms_before_work(self):
         record = mode.NetworkPairing(PIN, '192.168.4.8', 8767, PIN, proto.pc_id(KEY), PIN)
         pc = mode.NetworkPC(record, KEY, 'Studio computer', SUBNETS)
         calls = []
         def send(method, target, body=b'', signed=True):
             calls.append((method, target, signed))
-            if len(calls) == 1:
-                raise worker.RejectedError('forgot epoch')
-            return 200, {}
+            if target == '/v1/hello':
+                return 200, {'proto': proto.PROTO, 'label': 'Phone',
+                             'epoch': bytes(range(proto.EPOCH_BYTES)).hex()}
+            return 200, {'proto': proto.PROTO}
         pc.send = send
-        pc.confirm = lambda: calls.append(('confirm', None, None))
-        self.assertEqual(pc.recover('GET', '/v1/work?wait=0'), (200, {}))
-        self.assertEqual(calls[1], ('confirm', None, None))
+        pc.hello()
+        self.assertEqual(calls[:2], [('GET', '/v1/hello', False), ('POST', '/v1/status', True)])
+        self.assertEqual(pc.label_epoch, pc.epoch)
         self.assertEqual(pc.pairing.pin, PIN)
 
     def test_phone_forgets_computer_requires_pairing_again(self):
         record = mode.NetworkPairing(PIN, '192.168.4.8', 8767, PIN, proto.pc_id(KEY), PIN)
         pc = mode.NetworkPC(record, KEY, 'Studio computer', SUBNETS)
         calls = []
-        def send(method, target, body=b'', signed=True):
-            calls.append((target, signed))
-            if signed:
-                raise worker.RejectedError('unknown computer')
-            return 401, {}
-        pc.send = send
-        with self.assertRaises(worker.ToolError):
-            pc.recover('GET', '/v1/work?wait=0')
-        self.assertEqual(calls, [('/v1/work?wait=0', True), ('/v1/hello', False)])
+        class Reply:
+            status, length = 401, 0
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def getheaders(self): return []
+            def getheader(self, key, default=None): return default
+            def read(self, limit): return b''
+        class Connection:
+            def __init__(self, *args): pass
+            def request(self, method, target, body=b'', headers=None): calls.append(target)
+            def getresponse(self): return Reply()
+            def close(self): pass
+        pc.connection_factory = Connection
+        with self.assertRaises(mode.PairingForgottenError):
+            pc.hello()
+        self.assertEqual(calls, ['/v1/hello'])
         self.assertEqual(pc.pairing.pin, PIN)
 
     def test_adb_absent_signed_poll_and_answer(self):  # noqa: C901
@@ -165,7 +173,7 @@ class NetworkModeTests(unittest.TestCase):
 
         with patch.dict(os.environ, {'PATH': ''}):
             pc = mode.NetworkPC(record, KEY, 'Studio computer', SUBNETS, connection_factory=Connection)
-            pc.confirm()
+            pc.hello()
             self.assertEqual(pc.send('GET', '/v1/work?wait=0')[1]['question'], 'Hi')
             self.assertEqual(pc.send('POST', '/v1/runs/' + '00' * proto.LEASE_BYTES + '/text',
                                      proto.dumps({'text': 'OK'}))[1]['acked'], 2)

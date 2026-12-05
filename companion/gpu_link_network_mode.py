@@ -44,7 +44,7 @@ def checked_address(address: str, port: int, subnets: tuple[discovery.LocalSubne
 def host_header(address: str, port: int) -> str:
     literal = ipaddress.ip_address(address)
     if literal.version == 6:
-        return f"[{literal.compressed}]:{port}"
+        return f"[{literal.compressed.split('%', 1)[0]}]:{port}"
     return f"{literal.compressed}:{port}"
 
 
@@ -85,6 +85,8 @@ class SelectedCandidate:
         self.instance_id = self.pin
 
     def enrol(self, send, saver: PairingSaver, label: bytes, *, token_bytes=None):
+        if saver.load(self.pin, self.address, self.port) is not None:
+            raise worker.ToolError("Forget this phone on this computer before pairing again")
         def save(cert_fp, instance_id, key, version):
             if cert_fp.hex() != self.pin or instance_id != self.instance_id or version != "play-pair-v1":
                 raise worker.ToolError("candidate identity changed")
@@ -119,6 +121,8 @@ class NetworkPC(worker.PC):
         checked_address(pairing.address, pairing.port, subnets)
         if pairing.computer_id != proto.pc_id(key) or pairing.key_ref != pairing.pin:
             raise worker.ToolError("pairing identity mismatch")
+        if not re.fullmatch(r"[0-9a-f]{64}", pairing.pin):
+            raise pinning.CorruptPairingError("Saved certificate pin is invalid")
         if not proto.valid_label(label):
             raise worker.ToolError("invalid computer label")
         self.pairing, self.key, self.label = pairing, key, label
@@ -129,7 +133,12 @@ class NetworkPC(worker.PC):
         self.on_new_epoch = None
 
     def send(self, method, target, body=b"", signed=True):
-        if not re.fullmatch(r"/v1/(hello|status|work\?wait=(?:0|[1-9]|1[0-9]|20)|runs/[0-9a-f]+/text)", target):
+        allowed = (method == "GET" and (target == "/v1/hello" or target == "/v1/advertise"
+                   or re.fullmatch(r"/v1/(?:work|lanes/g[1-3]/work)\?wait=(?:0|[1-9]|1[0-9]|20)", target))
+                   or method == "POST" and (target == "/v1/status"
+                   or re.fullmatch(r"/v1/lanes/g[1-3]/status", target)
+                   or re.fullmatch(r"/v1/runs/[0-9a-f]{32}/text", target)))
+        if not allowed or (not signed and target != "/v1/hello"):
             raise worker.ToolError("unsupported Play route")
         headers = {"Host": host_header(self.pairing.address, self.pairing.port),
                    "Accept-Encoding": "identity", "Connection": "close",
@@ -139,6 +148,8 @@ class NetworkPC(worker.PC):
         nonce = os.urandom(proto.NONCE_BYTES)
         if signed:
             if self.epoch is None:
+                raise worker.ToolError("signed status confirmation required")
+            if target not in ("/v1/status",) and self.label_epoch != self.epoch:
                 raise worker.ToolError("signed status confirmation required")
             headers.update({"X-Link-Nonce": nonce.hex(),
                             "X-Link-Mac": proto.request_mac(self.key, self.epoch, method, target, "", nonce, body)})
@@ -150,6 +161,7 @@ class NetworkPC(worker.PC):
             connection.request(method, target, body=body, headers=headers)
             with connection.getresponse() as response:
                 fields = response.getheaders()
+                # Header bounds match gpu_link_worker.PC.send.
                 if len(fields) > 40 or sum(len(k) + len(v) for k, v in fields) > 8000:
                     raise worker.ToolError("reply headers too large")
                 if response.getheader("Content-Encoding") not in (None, "identity"):
@@ -157,8 +169,13 @@ class NetworkPC(worker.PC):
                 if response.status == 204 and response.getheader("Content-Length", "0") != "0":
                     raise worker.RetryError("invalid empty reply")
                 raw = response.read(proto.WORK_REPLY_LIMIT + 1)
-                if time.monotonic() >= deadline or len(raw) > proto.WORK_REPLY_LIMIT or response.length:
+                if len(raw) > proto.WORK_REPLY_LIMIT:
+                    raise worker.ToolError("reply body too large")
+                if time.monotonic() >= deadline or response.length:
                     raise worker.RetryError("incomplete phone reply")
+                if not signed and target == "/v1/hello" and response.status == 401 and not raw and not any(
+                        name.lower() == "x-link-mac" for name, _ in fields):
+                    raise PairingForgottenError("This phone no longer knows this computer. Forget it here and pair again.")
                 if signed:
                     macs = [value for name, value in fields if name.lower() == "x-link-mac"]
                     if response.status == 401 and not raw and not macs:
@@ -171,15 +188,15 @@ class NetworkPC(worker.PC):
         finally:
             connection.close()
 
-    def confirm(self):
-        self.hello()
+    def hello(self):
+        super().hello()
         status, _ = self.status()
         if status != 200 or self.label_epoch != self.epoch:
             raise worker.ToolError("signed status confirmation failed")
 
-    def recover(self, method, target, body=b""):
-        try:
-            return self.send(method, target, body)
-        except worker.RejectedError:
-            self.confirm()
-            return self.send(method, target, body)
+    def enrol_request(self):
+        raise worker.ToolError("Play pairing requires the selected TLS connection")
+
+
+class PairingForgottenError(worker.ToolError):
+    pass
