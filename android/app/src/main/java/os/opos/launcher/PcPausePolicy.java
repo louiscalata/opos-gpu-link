@@ -19,16 +19,11 @@ final class PcPausePolicy {
 
     static int header(Boolean cableConnected, boolean interrupted, boolean resumableWork,
             boolean showResumablePause) {
-        if (interrupted) return R.string.gpu_interrupted;
+        if (interrupted && !resumableWork) return R.string.gpu_interrupted;
         if (Boolean.FALSE.equals(cableConnected)) {
             return resumableWork ? R.string.paused_plug_cable : R.string.info_usb_disconnected;
         }
         return showResumablePause ? R.string.gpu_paused : 0;
-    }
-
-    static boolean showCableBanner(Boolean cableConnected, boolean interrupted,
-            boolean resumableWork) {
-        return !interrupted && LinkBanner.showBanner(cableConnected, resumableWork);
     }
 
     static int recoveryPrompt(String pane, String state, String error, Boolean cableConnected) {

@@ -70,15 +70,30 @@ public final class AnswerFailureLabelTest {
         for (boolean cable : new boolean[] {true, false}) {
             equal("Interrupted. Tap Retry to ask again.",
                     pauseHeader(strings, cable, interrupted, false, false));
-            equal("", pauseBanner(cable, interrupted, true));
+            equal("", pauseBanner(cable, false));
         }
         equal("Paused. Resumes when the computer is back.",
                 pauseHeader(strings, true, resumable, true, true));
-        equal("", pauseBanner(true, resumable, true));
+        equal("", pauseBanner(true, true));
         equal("Paused · plug the cable back in",
                 pauseHeader(strings, false, resumable, true, true));
         equal("Cable out. Computer answer paused. Plug the cable back in with the companion "
-                + "running. The rest of the answer may differ.", pauseBanner(false, resumable, true));
+                + "running. The rest of the answer may differ.", pauseBanner(false, true));
+        checkMixedPauseChrome(strings);
+    }
+
+    private static void checkMixedPauseChrome(Document strings) {
+        boolean interrupted = PcPausePolicy.interrupted("g1", "paused", "interrupted");
+        equal("Paused · plug the cable back in",
+                pauseHeader(strings, false, interrupted, true, true));
+        equal("Paused. Resumes when the computer is back.",
+                pauseHeader(strings, true, interrupted, true, true));
+        equal("Cable out. Computer answer paused. Plug the cable back in with the companion "
+                + "running. The rest of the answer may differ.", pauseBanner(false, true));
+        equal(R.string.lane_resume_prompt,
+                PcPausePolicy.recoveryPrompt("g1", "paused", "interrupted", false));
+        equal(R.string.lane_reconnect_prompt,
+                PcPausePolicy.recoveryPrompt("g2", "paused", "", false));
     }
 
     private static String pauseHeader(Document strings, boolean cable, boolean interrupted,
@@ -94,8 +109,8 @@ public final class AnswerFailureLabelTest {
         return ComputerWords.apply(string(strings, name), ComputerWords.COMPUTER);
     }
 
-    private static String pauseBanner(boolean cable, boolean interrupted, boolean resumableWork) {
-        return PcPausePolicy.showCableBanner(cable, interrupted, resumableWork)
+    private static String pauseBanner(boolean cable, boolean resumableWork) {
+        return LinkBanner.showBanner(cable, resumableWork)
                 ? LinkBanner.description(ComputerWords.COMPUTER) : "";
     }
 

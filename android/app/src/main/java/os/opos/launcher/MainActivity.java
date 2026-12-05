@@ -6737,8 +6737,7 @@ public final class MainActivity extends Activity {
     private void renderCableBanner(boolean computerWorkVisible) {
         if (cableBanner == null) return;
         String noun = ComputerWords.current();
-        boolean banner = !coverMode && PcPausePolicy.showCableBanner(cableConnected,
-                hasVisibleInterruptedPcAnswer(), computerWorkVisible);
+        boolean banner = !coverMode && LinkBanner.showBanner(cableConnected, computerWorkVisible);
         if (banner) {
             cableBanner.setVisibility(View.VISIBLE);
             // Inverted ink, like the paused chip: a planned pull is a pause, not an error.
