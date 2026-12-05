@@ -108,9 +108,10 @@ final class AnswerFiles implements AnswerStore.Sink {
     public void write(AnswerStore.Record record) throws IOException {
         String name = fileName(record.answer.id);
         if (!NAME.matcher(name).matches()) throw new IOException("answer id");
+        byte[] plain = AnswerRecordCodec.encode(record);
         byte[] sealed;
         try {
-            sealed = aead.seal(aad(name), AnswerRecordCodec.encode(record));
+            sealed = aead.seal(aad(name), plain);
         } catch (RuntimeException keystore) {
             // Keystore can fail unchecked (ProviderException); it is a write fault like any other.
             throw new IOException("seal", keystore);
@@ -267,7 +268,6 @@ final class AnswerFiles implements AnswerStore.Sink {
         try {
             dirSync.sync(dir);
         } catch (IOException ignored) {
-            // See above.
         }
         return true;
     }

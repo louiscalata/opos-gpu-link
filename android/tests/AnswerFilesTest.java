@@ -32,6 +32,7 @@ final class AnswerFilesTest {
             failedWritesKeepThePreviousFile(root.resolve("previous"), key);
             uncheckedKeystoreFaults(root.resolve("unchecked"), key);
             movedAsideDespiteDirSyncFailure(root.resolve("asidesync"), key);
+            uncheckedRecoveryFaultKeepsTheSave(root.resolve("recovery"), key);
             if (posixDenies(root.resolve("probe"))) {
                 stuckQuarantineHoldsTheId(root.resolve("stuck"), key);
                 sweepIsRetriedAfterWrites(root.resolve("sweep"), key);
@@ -441,6 +442,40 @@ final class AnswerFilesTest {
         if (store.startupNotice() != AnswerStore.Notice.DAMAGED || Files.exists(dir.resolve(name))) {
             throw new AssertionError("a moved-aside file was not reported as damaged: " + store.startupNotice());
         }
+    }
+
+    /** A recovery write that hits an unchecked Keystore fault never fails the later save it rides on. */
+    private static void uncheckedRecoveryFaultKeepsTheSave(Path dir, SecretKey key) throws IOException {
+        String pending = files(dir, key).load(() -> clock, AnswerFilesTest::nextId)
+                .ask("phone", "Interrupted", "Model", null).id;
+        String target = AnswerFiles.fileName(pending);
+        boolean[] fail = {true};
+        GcmAead real = new GcmAead(key);
+        AnswerFiles.Aead provider = new AnswerFiles.Aead() {
+            public byte[] seal(byte[] aad, byte[] plaintext) throws IOException {
+                if (fail[0] && new String(aad, java.nio.charset.StandardCharsets.ISO_8859_1).endsWith(target)) {
+                    throw new java.security.ProviderException("keystore service unreachable");
+                }
+                return real.seal(aad, plaintext);
+            }
+
+            public byte[] open(byte[] aad, byte[] sealed) throws IOException {
+                return real.open(aad, sealed);
+            }
+        };
+        AnswerStore store = new AnswerFiles(dir, provider, () -> clock, AnswerFiles.CHANNEL_SYNC)
+                .load(() -> clock, AnswerFilesTest::nextId);
+        if (!store.pendingRecoveries().contains(pending)) {
+            throw new AssertionError("the interrupted answer has no pending recovery");
+        }
+        long rev = store.rev();
+        String saved = store.ask("gpu", "Later", "Model", null).id;
+        if (store.rev() <= rev || store.get(saved) == null || !store.pendingRecoveries().contains(pending)) {
+            throw new AssertionError("a failed recovery write changed the outcome of the save");
+        }
+        fail[0] = false;
+        store.ask("phone", "Next", "Model", null);
+        if (!store.pendingRecoveries().isEmpty()) throw new AssertionError("recovery not retried on the next save");
     }
 
     private static void expectUnchanged(AnswerStore store, String id, Path file, byte[] before, Path dir, String what)
