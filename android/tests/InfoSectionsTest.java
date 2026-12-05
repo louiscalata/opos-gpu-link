@@ -164,7 +164,7 @@ final class InfoSectionsTest {
         android.widget.TextView fallback = (android.widget.TextView)
                 creditsCard.findViewById(R.id.info_privacy_fallback);
         equal("Privacy policy", privacy.getText());
-        equal("Privacy policy, opens in your browser", privacy.getContentDescription());
+        equal("Open the privacy policy in your browser", privacy.getContentDescription());
         check(privacy.getMinHeight() >= 48);
         equal(android.view.View.GONE, fallback.getVisibility());
         check(privacy.performClick());
@@ -175,7 +175,7 @@ final class InfoSectionsTest {
         equal(2, privacyOpens[0]);
         equal(android.view.View.VISIBLE, fallback.getVisibility());
         check(fallback.isTextSelectable());
-        equal("No browser can open the privacy policy. Copy this URL:\n" + privacyUrl,
+        equal("Could not open the privacy policy. Copy this link:\n" + privacyUrl,
                 fallback.getText());
         browserAvailable[0] = true;
         check(privacy.performClick());
