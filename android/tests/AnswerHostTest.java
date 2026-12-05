@@ -6,7 +6,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** The recovery step for the two start-up notices, the lanes it stops, and a failed open that is retried. */
 final class AnswerHostTest {
@@ -20,6 +22,7 @@ final class AnswerHostTest {
             lanesStopBeforeTheScan(dir.resolve("lanes"));
             lanesResumeAfterAFailure(dir.resolve("resume"));
             clearStoreLeavesTheLanesAlone(dir.resolve("clear"));
+            stopWaitsForTheScan(dir.resolve("gate"));
         } finally {
             try (var walk = Files.walk(dir)) {
                 for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
@@ -270,6 +273,60 @@ final class AnswerHostTest {
         }
         if (!host.checkAgain() || !events.equals(Arrays.asList("open"))) {
             throw new AssertionError("a clear store needs no scan and no lane stop: " + events);
+        }
+    }
+
+    /** A Stop posted while Check again scans waits for the fresh store, so the scan cannot lose it. */
+    private static void stopWaitsForTheScan(Path dir) throws Exception {
+        javax.crypto.SecretKey key = aes();
+        int[] next = {0};
+        AnswerStore first = files(dir, key).load(System::currentTimeMillis, () -> "00000000001" + ++next[0]);
+        String damaged = first.ask("gpu", "One", "Model", null).id;
+        String queued = first.ask("gpu", "Two", "Model", null).id;
+        Files.write(dir.resolve(AnswerFiles.fileName(damaged)), new byte[] {'X'});
+        java.util.concurrent.CountDownLatch scanning = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        int[] opens = {0};
+        AnswerHost host = new AnswerHost(() -> {
+            AnswerStore store = files(dir, key).load(System::currentTimeMillis, () -> "0000000000a9");
+            if (++opens[0] == 2) {
+                scanning.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(e);
+                }
+            }
+            return store;
+        });
+        PlayLink link = new PlayLink(host, "b", "e");
+        if (host.store().startupNotice() != AnswerStore.Notice.DAMAGED) {
+            throw new AssertionError("expected a damaged notice");
+        }
+        Map<String, Object> check = new LinkedHashMap<>();
+        check.put("action", PlayLink.CHECK_ANSWERS);
+        Map<String, Object> stop = new LinkedHashMap<>();
+        stop.put("action", "cancel");
+        stop.put("id", queued);
+        PlayLink.Reply[] replies = new PlayLink.Reply[2];
+        Thread checker = new Thread(() -> replies[0] = link.post(check));
+        checker.start();
+        if (!scanning.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+            throw new AssertionError("the scan did not start");
+        }
+        Thread stopper = new Thread(() -> replies[1] = link.post(stop));
+        stopper.start();
+        stopper.join(300);
+        boolean waited = stopper.isAlive();
+        release.countDown();
+        checker.join(10000);
+        stopper.join(10000);
+        if (checker.isAlive() || stopper.isAlive()) throw new AssertionError("check or stop did not finish");
+        if (!waited) throw new AssertionError("the stop should wait for the scan");
+        AnswerStore.Answer answer = host.store().get(queued);
+        if (replies[0].status != 200 || replies[1].status != 200 || !"cancelled".equals(answer.state)) {
+            throw new AssertionError("the stop must land in the fresh store: " + answer.state);
         }
     }
 
