@@ -326,8 +326,6 @@
     <string name="rewrite_prose">Prose</string>
     <string name="rewrite_structured">Structured</string>
     <string name="rewrite_run">Run</string>
-    <string name="rewrite_cancel">Cancel</string>
-    <string name="rewrite_running">Rewriting</string>
     <string name="rewrite_running_detail">Your note stays unchanged until you accept the preview.</string>
     <string name="rewrite_missing_bullets">Rewrite returned prose. Retry to request bullets again.</string>
     <string name="rewrite_unavailable">Rewrite is unavailable. Check the phone model and try again.</string>
