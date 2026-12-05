@@ -4,7 +4,7 @@ Put your phone to good use. Local AI, right in your pocket.
 
 Compare answers from a local phone model and an optional computer model over USB-C.
 
-Historical checks on build 67d8855 · Status verified 4 December 2026
+Build 68352ae · Galaxy Z Flip6 main rehearsal passed
 
 [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link)
 
@@ -34,9 +34,18 @@ Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures sho
 
 Both Dark images were resized and cropped. The Front Page crop blanks the device band and omits the Bolt row. The Retry crop uses resizing and cropping only.
 
-## Models in the historical rehearsal
+## Models on build 68352ae
 
-In the earlier rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd.
+| Where | Model |
+| --- | --- |
+| Computer | NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 |
+| Computer | NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) |
+| Phone lead | NVIDIA AceInstruct 1.5B |
+| Phone m1 | NVIDIA Nemotron Mini 4B |
+
+## Historical models on build 67d8855
+
+In the 3 December 2026 rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd.
 
 | Where | Model |
 | --- | --- |
@@ -45,7 +54,7 @@ In the earlier rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4
 | Phone lead | NVIDIA AceInstruct 1.5B |
 | Phone m1 | Nemotron Mini 4B |
 
-Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
+Before those rehearsals, Bolt used MLX, then llama.cpp. Build d2efd27 used Gemma alone.
 
 The recorded computer model file is `gemma-4-26B_q4_0-it.gguf`. Its SHA-256 is `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d`.
 
@@ -73,7 +82,7 @@ GitHub private vulnerability reporting is disabled. Open a minimal public issue 
 
 [Follow the build and pairing instructions](https://louiscalata.github.io/opos-gpu-link/getting-started.html).
 
-## Where it stands
+## Historical verification on build 67d8855
 
 Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
 
@@ -127,9 +136,9 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Hero tagline | Put your phone to good use: private AI, right in your pocket. | Put your phone to good use. Local AI, right in your pocket. |
 | Hero subline | Local, offline, and private. No cloud. | Compare answers from a local phone model and an optional computer model over USB-C. |
 | Update line | updated 26 Nov 2026 | updated 4 Dec 2026 |
-| Hero status | Preview · tested on one Galaxy Z Flip 6 | Historical checks on build 67d8855 · Status verified 4 December 2026 |
+| Hero status | Preview · tested on one Galaxy Z Flip 6 | Build 68352ae · Galaxy Z Flip6 main rehearsal passed |
 | Hero download and links | Download v0.1.0-demo on GitHub (preview, sideload only) | [Build the scoreboard from source](https://louiscalata.github.io/opos-gpu-link/getting-started.html) · [Visit the project site](https://louiscalata.github.io/opos-gpu-link/) · [Browse the source](https://github.com/louiscalata/opos-gpu-link) · [Download the historical debug prerelease](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.1.0-demo) |
-| The feature | A Galaxy Z Flip 6 plugged into a MacBook with a USB-C cable. NVIDIA Nemotron 3.5 Bolt E4B runs on the computer’s GPU, not in a data center. | In the earlier rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. |
+| The feature | A Galaxy Z Flip 6 plugged into a MacBook with a USB-C cable. NVIDIA Nemotron 3.5 Bolt E4B runs on the computer’s GPU, not in a data center. | On build 68352ae, the computer lanes use NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). |
 | The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows. On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified. |
 | The feature | When the cable is in and the link is up, a green line reads “CONNECTED · MacBook over USB-C.” Lanes that are streaming or thinking show a green Working… line. A heat meter in the header stays green while the phone is cool and turns red from warm up. | The device band shows the phone, computer and USB-C link. The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
 | The feature | The Flip’s cover screen can show a small link schematic; that Design lab view is off by default. | Remove. |
@@ -143,14 +152,14 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Gallery caption | m3 · LFM2 1.2B · baseline | Remove with the earlier gallery. |
 | Gallery caption | m4 · Granite 4.1 3B | Remove with the earlier gallery. |
 | Gallery caption | The same session in landscape, with the phone and MacBook answers side by side. | Remove with the earlier gallery. |
-| Phone pool heading | The live phone pool | Models in the rehearsal |
-| Phone pool paragraph | The phone lanes run in the order shown. Nemotron 3.5 Bolt is primary on the computer GPU. | Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone. |
+| Phone pool heading | The live phone pool | Models on build 68352ae |
+| Phone pool paragraph | The phone lanes run in the order shown. Nemotron 3.5 Bolt is primary on the computer GPU. | The phone lead is NVIDIA AceInstruct 1.5B and the phone pool contains NVIDIA Nemotron Mini 4B. |
 | Bolt card label | Primary · computer GPU | Label the Bolt card as a second computer lane. |
 | Unplug | When the cable is pulled mid-answer, the computer lanes pause and the phone lanes keep going. The banner reads “CABLE OUT · MacBook paused, nothing lost,” and the status reads “Paused — plug the cable back in.” That pause uses inverted ink, not error red. Plug the cable back in and the computer lanes carry on from the same word. This was tested mid-answer on a Galaxy Z Flip 6 on 26 Nov 2026. | If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available. On the main screen, with the standard layout and a visible MacBook answer in progress, the banner can read “CABLE OUT · MacBook answer paused”. |
 | What stays private | Private: runs on your phone and your own computer, not in the cloud. | The models run on your own devices once the tools and model files are installed. Other apps on the phone can read questions and answers. |
 | What you need, phone | Galaxy Z Flip 6 (the only phone tested) | An Android phone with the GPU Link app, a phone service and a compatible local model. |
 | What you need, companion | A computer running the desktop companion | For computer answers, a USB-C data cable, Android Platform-Tools, the companion and a compatible model server. |
-| What you need, Apple silicon | Mac (Apple silicon) — tested on a MacBook (not verified on a fresh computer) | Move to Models in the historical rehearsal. In the earlier rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. |
+| What you need, Apple silicon | Mac (Apple silicon) — tested on a MacBook (not verified on a fresh computer) | Move to Historical models on build 67d8855. In the 3 December 2026 rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. |
 | Where it stands, link | Green CONNECTED · MacBook over USB-C line, and CABLE OUT · MacBook paused, nothing lost when the cable comes out mid-answer | The device band shows the phone, computer and USB-C link. |
 | Where it stands, states and heat | Green Working… line on streaming or thinking lanes, and a heat meter that is green while cool and red from warm up | The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
 | Where it stands, unplug | Pause on unplug and resume on replug, including a mid-stream test on a Galaxy Z Flip 6 (26 Nov 2026) | If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available. |

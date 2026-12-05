@@ -49,7 +49,7 @@
       </div>
   </div></header>
   <main class="wrap" id="main" tabindex="-1">
-<header class="intro compatibility-intro"><p class="kicker">Devices and evidence</p><h1>Compatibility and verification</h1><p class="lede">Build 68352ae passed the Flip6 main rehearsal; other screens still need qualification.</p></header>
+<header class="intro compatibility-intro"><p class="kicker">Devices and evidence</p><h1>Compatibility and verification</h1><p class="lede">Build 68352ae passed the Flip6 main rehearsal. Verification for this build covers the main screen only. See historical results below.</p></header>
 
 <div class="guide">
   <details class="contents">
@@ -68,23 +68,23 @@
   <div class="guide-body prose">
 <section class="block" aria-labelledby="speeds">
   <h2 id="speeds">Measured USB-C speeds</h2>
-  <p>Final demo build <a href="https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00"><code>68352ae</code></a> on Galaxy Z Flip6 main, connected to an M5 Pro MacBook.</p>
+  <p>Build <a href="https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00"><code>68352ae</code></a> on Galaxy Z Flip6 main, connected to an M5 Pro MacBook.</p>
   <div class="speed-scroll" role="region" aria-label="Measured decode speeds" tabindex="0"><table class="speed-table">
     <caption>Decode speed in tokens per second (tok/s)</caption>
     <thead><tr><th scope="col">Model / runs on</th><th scope="col">Cool</th><th scope="col">Hot</th></tr></thead>
     <tbody>
-      <tr><th scope="row">NVIDIA Llama 3.1 Nemotron Nano 4B<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>81.20</td><td>81.88</td></tr>
-      <tr><th scope="row">Nemotron 3.5 Bolt<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>62.52</td><td>63.29</td></tr>
-      <tr><th scope="row">AceInstruct 1.5B<span class="sr-only">; runs on </span><small>On the phone</small></th><td>5.16</td><td>2.53</td></tr>
+      <tr><th scope="row">NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>81.20</td><td>81.88</td></tr>
+      <tr><th scope="row">NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context)<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>62.52</td><td>63.29</td></tr>
+      <tr><th scope="row">NVIDIA AceInstruct 1.5B<span class="sr-only">; runs on </span><small>The phone</small></th><td>5.16</td><td>2.53</td></tr>
     </tbody>
   </table></div>
-  <p>Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate.</p>
-  <p>Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.</p>
-  <p class="source">Source: Flip6 USB-C decode measurements and logs. <a href="https://github.com/louiscalata/opos-gpu-link/blob/f378248775267fb65043b1b47da08cbfec97b6a7/docs/facts/gpu-link-facts.json">Facts and source references</a>.</p>
+  <p>When each question was sent, Android reported thermal status 0 for cool and 2 for hot. When cool, the second MacBook row decoded 12.12× as fast as the phone row.</p>
+  <p>Decode rates measure token generation, not total answer time. MacBook rates combine decode samples for each thermal state. This compares different models on different devices.</p>
+  <p class="source">Source: Flip6 USB-C decode measurements, summarized in the <a href="https://github.com/louiscalata/opos-gpu-link/blob/f378248775267fb65043b1b47da08cbfec97b6a7/docs/facts/gpu-link-facts.json">facts file</a>. Raw logs and receipts are not published.</p>
 </section>
 <section>
   <h2 id="results">Physical test results</h2>
-  <p>Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries. Signing and installed APK hashes matched the build receipt. Physical cable disconnect, cover rendering and TalkBack speech were not verified on this build.</p>
+  <p>Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae. No question was lost on sending and none had to be resent. Signing and installed APK hashes matched the build receipt. Physical cable disconnect, cover rendering and TalkBack speech were not verified on this build.</p>
   <p>Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Images are proportionally resized; full-size captures are linked. <a href="index.html">View captures on the home page</a>. The <a href="https://github.com/louiscalata/opos-gpu-link/commits/main/">main branch</a> can be newer than these builds.</p>
   <h3>Historical results by build</h3>
   <p>Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. On <span class="keep-together">4 December 2026</span>, the Galaxy Z Flip6 main screen was tested on build 67d8855. The checks covered airplane mode, TalkBack, heat and battery. The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B.</p>

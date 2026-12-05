@@ -13,25 +13,25 @@ Compare answers from a local phone model and an optional computer model over USB
 
 The Android app shows each answer in its own row.
 
-## Final demo build and measured speeds
+## [Build 68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) and measured speeds
 
-Build [68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) is the final demo build. Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.
+Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae. No question was lost on sending and none had to be resent.
 
 Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 
 | Model | Runs on | Cool decode tok/s | Hot decode tok/s |
 | --- | --- | ---: | ---: |
-| NVIDIA Llama 3.1 Nemotron Nano 4B | MacBook GPU over USB-C | 81.20 | 81.88 |
-| Nemotron 3.5 Bolt | MacBook GPU over USB-C | 62.52 | 63.29 |
-| AceInstruct 1.5B | On the phone | 5.16 | 2.53 |
+| NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 | MacBook GPU over USB-C | 81.20 | 81.88 |
+| NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) | MacBook GPU over USB-C | 62.52 | 63.29 |
+| NVIDIA AceInstruct 1.5B | The phone | 5.16 | 2.53 |
 
-Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate. Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.
+When each question was sent, Android reported thermal status 0 for cool and 2 for hot. When cool, the second MacBook row decoded 12.12× as fast as the phone row. Decode rates measure token generation, not total answer time. MacBook rates combine decode samples for each thermal state. This compares different models on different devices.
 
-Source: Flip6 USB-C decode measurements, logs, and install and rehearsal receipt. [Facts and source references](docs/facts/gpu-link-facts.json).
+Source: Flip6 USB-C decode measurements, summarized in the [facts file](docs/facts/gpu-link-facts.json). Raw logs and receipts are not published.
 
 Installed APK SHA-256: `c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701`.
 
-Official signing certificate SHA-256: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
+Signing certificate SHA-256: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
 
 Physical cable disconnect, cover rendering and TalkBack speech were not verified on this build. Older checks below retain their measured build IDs.
 
@@ -47,7 +47,7 @@ The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
 
-In the earlier 3 December 2026 rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
+In the 3 December 2026 rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before those rehearsals, Bolt used MLX, then llama.cpp. Build d2efd27 used Gemma alone.
 
 The NVIDIA presentation lineup replaces the primary computer lane with NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0. Bolt remains the second computer model. The phone lead is NVIDIA AceInstruct 1.5B and the phone pool contains NVIDIA Nemotron Mini 4B. See the [deployment runbook](docs/demo-runbook.md).
 
@@ -71,7 +71,7 @@ Build 68352ae uses these rows. The public phone service supports one local model
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |
-| Computer | NVIDIA Llama 3.1 Nemotron Nano 4B | NVIDIA | Computer's GPU model |
+| Computer | NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 | NVIDIA | Computer's GPU model |
 | Computer | NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) | NVIDIA | Second computer lane |
 | Phone lead | NVIDIA AceInstruct 1.5B | NVIDIA | Lead phone model |
 | Phone `m1` | Nemotron Mini 4B | NVIDIA | Phone model |

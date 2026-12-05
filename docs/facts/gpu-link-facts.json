@@ -24,9 +24,9 @@
     "value": "Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook",
     "source": "FINALPASS-brief.md:7",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "In the earlier rehearsals on 67d8855, the two computer lanes used {value}",
+      "docs/studio/gpu-link-page-draft.md": "In the 3 December 2026 rehearsals on 67d8855, the two computer lanes used {value}",
       "site/compatibility.html": "{value}",
-      "README.md": "In the earlier 3 December 2026 rehearsals on 67d8855, the two computer lanes used {value}",
+      "README.md": "In the 3 December 2026 rehearsals on 67d8855, the two computer lanes used {value}",
       "companion/SETUP.md": "{value}"
     }
   },
@@ -346,7 +346,7 @@
     "value": "4 December 2026",
     "source": "NVONLY-soak.log:53",
     "checks": {
-      "docs/studio/gpu-link-page-draft.md": "Status verified {value}",
+      "docs/studio/gpu-link-page-draft.md": "On {value}, the Galaxy Z Flip6 main screen was tested on build {historical_build}",
       "site/changelog.html": "<time datetime=\"2026-12-04\">{value}</time>",
       "site/compatibility.html": "On {value}, the Galaxy Z Flip6 main screen was tested on build {historical_build}"
     }
@@ -440,8 +440,9 @@
   },
   "nvidia_primary": {
     "value": "NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0",
-    "source": "README.md:147",
+    "source": "README.md:52",
     "checks": {
+      "docs/studio/gpu-link-page-draft.md": "{value}",
       "site/index.html": "{value}",
       "site/faq.html": "{value}",
       "site/getting-started.html": "{value}",
@@ -557,6 +558,7 @@
     "value": "68352ae",
     "source": "BANDFLIP-evidence/receipt.txt:1",
     "checks": {
+      "docs/studio/gpu-link-page-draft.md": "Build {value} · Galaxy Z Flip6 main rehearsal passed",
       "README.md": "{value}",
       "site/index.html": "{value}",
       "site/compatibility.html": "{value}",
@@ -573,7 +575,7 @@
     }
   },
   "final_rehearsal": {
-    "value": "Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.",
+    "value": "Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae. No question was lost on sending and none had to be resent.",
     "source": "BANDFLIP-result.md:10",
     "checks": {
       "README.md": "{value}",
@@ -646,7 +648,7 @@
     }
   },
   "thermal_states": {
-    "value": "Cool means Android thermal status 0 at Send; hot means status 2 at Send.",
+    "value": "When each question was sent, Android reported thermal status 0 for cool and 2 for hot.",
     "source": "SPEEDFLIP-evidence/measurements.json:38,190; SPEEDFLIP-result.md:5,14",
     "checks": {
       "README.md": "{value}",
