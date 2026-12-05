@@ -20,7 +20,7 @@ max-complexity = 15
 
 [lint.per-file-ignores]
 # Existing findings are scoped to exact files; new files receive all selected rules.
-# B: Review loop bindings and zip length handling before changing behavior.
+# B: Review loop bindings before changing behavior.
 # C90: Review control flow separately before splitting complex functions.
 # E4, I: Preserve import order and module initialization in this change.
 # E7: Preserve existing statement structure, lambdas, and names for separate review.
@@ -33,7 +33,7 @@ max-complexity = 15
 "companion/gpu_link_gen.py" = ["UP035"]
 "companion/gpu_link_guard.py" = ["C901"]
 "companion/gpu_link_health.py" = ["C901", "UP035"]
-"companion/gpu_link_salad.py" = ["E401", "E701"]
+"companion/gpu_link_salad.py" = ["E701"]
 "companion/gpu_link_validate.py" = ["C901"]
 "companion/gpu_link_worker.py" = ["C901", "N818"]
 "companion/opos_gpu_link.py" = ["C901", "N818"]
