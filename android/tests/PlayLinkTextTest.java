@@ -33,6 +33,15 @@ final class PlayLinkTextTest {
         AnswerHost host = new AnswerHost(() -> store);
         final int[] leaseIds = {0};
         LinkLanes lanes = new LinkLanes(() -> String.format("%032x", ++leaseIds[0]));
+        LinkLanes scoped = new LinkLanes(() -> String.format("%032x", ++leaseIds[0]));
+        PlayLinkText separate = new PlayLinkText(host, scoped, () -> 1.0);
+        String firstScoped = scoped.offer("computer-a", "gpu", "missing-a").id;
+        String secondScoped = scoped.offer("computer-b", "gpu", "missing-b").id;
+        eq(true, separate.bind("computer-a", "gpu", firstScoped, "Model A", "Computer A"));
+        eq(true, separate.bind("computer-b", "gpu", secondScoped, "Model B", "Computer B"));
+        separate.forget("computer-a");
+        eq(true, scoped.lease("computer-a", "gpu") == null);
+        eq(secondScoped, scoped.lease("computer-b", "gpu").id);
         final double[] now = {1.0};
         PlayLinkText route = new PlayLinkText(host, lanes, () -> now[0]);
         AnswerStore.Answer answer = store.ask("gpu", "Question", "Model", null);

@@ -56,7 +56,10 @@ final class PlayLinkServiceCoreTest {
         };
         PlayLinkWork work = new PlayLinkWork(host, source, lanes, () -> now);
         PlayLinkText text = new PlayLinkText(host, lanes, () -> now);
-        PlayLinkServiceCore wired = new PlayLinkServiceCore(id -> id.equals(a) ? KEY : id.equals(b) ? OTHER : null,
+        java.util.Map<String, byte[]> saved = new HashMap<>();
+        saved.put(a, KEY);
+        saved.put(b, OTHER);
+        PlayLinkServiceCore wired = new PlayLinkServiceCore(saved::get,
                 () -> now, length -> new byte[length], "OPOS phone", work, text, null);
         AnswerStore.Answer answer = store.ask("gpu", "Question", "Model", null);
         owners.put(answer.id, a);
@@ -77,11 +80,28 @@ final class PlayLinkServiceCoreTest {
         check(wired.handle("POST", statusRoute, bs, statusBody).status == 404);
         Map<String, String> as = signedHeaders(wired, KEY, 8005, "POST", statusRoute, statusBody);
         check(wired.handle("POST", statusRoute, as, statusBody).status == 200);
+        byte[] lead = new String(statusBody, StandardCharsets.UTF_8).replace("\"error\":null}",
+                "\"error\":null,\"lead_label\":\"Lead\"}").getBytes(StandardCharsets.UTF_8);
+        Map<String, String> legacy = signedHeaders(wired, KEY, 8006, "POST", statusRoute, statusBody);
+        PlayLinkServiceCore.Reply legacyReply = wired.handle("POST", statusRoute, legacy, statusBody);
+        check(legacyReply.status == 200);
+        check(Arrays.equals(legacyReply.body, LinkProto.status_reply(null, LinkProto.LEGACY_PROTO)));
+        Map<String, String> legacyLead = signedHeaders(wired, KEY, 8007, "POST", statusRoute, lead);
+        check(wired.handle("POST", statusRoute, legacyLead, lead).status == 400);
+        String laneStatus = "/v1/lanes/g1/status";
+        Map<String, String> laneLead = signedHeaders(wired, KEY, 8008, "POST", laneStatus, lead);
+        laneLead.put("X-Link-Proto", String.valueOf(LinkProto.PROTO));
+        check(wired.handle("POST", laneStatus, laneLead, lead).status == 400);
         Map<String, String> ht = signedHeaders(wired, KEY, 8003, "POST", postRoute, POST);
         check(wired.handle("POST", postRoute, ht, POST).status == 200);
         byte[] bEpoch = wired.epoch(b);
+        saved.remove(a);
         wired.forget(a);
         check(Arrays.equals(bEpoch, wired.epoch(b)));
+        Map<String, String> afterForget = signedHeaders(wired, KEY, 8009, "GET", route, EMPTY);
+        check(unauthorized(wired.handle("GET", route, afterForget, EMPTY)));
+        Map<String, String> kept = signedHeaders(wired, OTHER, 8010, "GET", route, EMPTY);
+        check(wired.handle("GET", route, kept, EMPTY).status == 204);
     }
 
     private static Map<String, String> signedHeaders(PlayLinkServiceCore target, byte[] key, int number,
@@ -258,11 +278,12 @@ final class PlayLinkServiceCoreTest {
         check(unauthorized(local.handle("GET", MODEL, nullName, EMPTY)));
         for (int i = 0; i < 10; i++) {
             PlayLinkServiceCore.Reply hello = local.handle("GET", "/v1/hello",
-                    Map.of("X-Link-Proto", String.valueOf(LinkProto.PROTO)), EMPTY);
+                    Map.of("X-Link-Proto", String.valueOf(LinkProto.PROTO),
+                            "X-Link-Pc", LinkProto.pc_id(OTHER)), EMPTY);
             check(hello.status == 200 && hello.mac == null);
-            check(Arrays.equals(hello.body, LinkProto.hello_body("OPOS phone", local.epoch(), LinkProto.PROTO)));
+            check(Arrays.equals(hello.body, LinkProto.hello_body("OPOS phone", local.epoch(LinkProto.pc_id(OTHER)), LinkProto.PROTO)));
         }
-        check(local.handle("GET", "/v1/hello", Map.of(), EMPTY).status == 429);
+        check(local.handle("GET", "/v1/hello", Map.of(), EMPTY).status == 401);
         Map<String, String> lower = headers(KEY, 6401, "POST", "/v1/status", EMPTY, null);
         lower.put("content-length", lower.remove("Content-Length"));
         check(core.handle("POST", "/v1/status", lower, EMPTY).status == 400);

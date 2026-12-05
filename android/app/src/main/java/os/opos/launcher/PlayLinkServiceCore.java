@@ -74,6 +74,7 @@ final class PlayLinkServiceCore {
 
     private static final class Computer {
         byte[] epoch;
+        long generation;
         final Set<String> nonces = new HashSet<>();
         final Map<String, Bucket> buckets = new HashMap<>();
         final LinkedHashMap<String, History> history = new LinkedHashMap<>();
@@ -92,8 +93,7 @@ final class PlayLinkServiceCore {
     private final String label;
     private final Map<String, Computer> computers = new HashMap<>();
     private final Map<String, Bucket> publicBuckets = new HashMap<>();
-    private final byte[] initialEpoch;
-    private volatile long generation;
+    private final Set<String> cleanup = new HashSet<>();
 
     PlayLinkServiceCore(Keys keys, DoubleSupplier clock, IntFunction<byte[]> random, String label) {
         this(keys, clock, random, label, null, null, null);
@@ -109,10 +109,7 @@ final class PlayLinkServiceCore {
         this.clock = clock;
         this.random = random;
         this.label = label;
-        initialEpoch = freshEpoch();
     }
-
-    synchronized byte[] epoch() { return initialEpoch.clone(); }
 
     synchronized byte[] epoch(String computerId) {
         return computers.computeIfAbsent(computerId, ignored -> newComputer()).epoch.clone();
@@ -133,13 +130,23 @@ final class PlayLinkServiceCore {
     // Revoke the key in Keys before calling forget.
     void forget(String computerId) {
         synchronized (this) {
-            generation++;
-            computers.remove(computerId);
+            Computer state = computers.computeIfAbsent(computerId, ignored -> newComputer());
+            state.generation++;
+            state.nonces.clear();
+            state.history.clear();
+            state.epoch = freshEpoch();
+            cleanup.add(computerId);
         }
         if (work != null) work.invalidate(computerId);
-        if (text != null) {
-            try { text.forget(computerId); }
-            catch (java.io.IOException ignored) { /* The saved key is already revoked. */ }
+        retryCleanup();
+    }
+
+    void retryCleanup() {
+        for (String id : new HashSet<>(cleanup)) {
+            try {
+                if (text != null) text.forget(id);
+                synchronized (this) { cleanup.remove(id); }
+            } catch (java.io.IOException pending) { /* Retry on maintenance. */ }
         }
     }
 
@@ -200,7 +207,7 @@ final class PlayLinkServiceCore {
     }
 
     Reply handle(String method, String target, Map<String, String> headers, byte[] body) {
-        long observedGeneration = generation;
+        retryCleanup();
         byte[] found = null;
         Map<String, String> names = null;
         if (headers != null) {
@@ -210,6 +217,12 @@ final class PlayLinkServiceCore {
                 names.put(header.getKey(), header.getValue());
             }
         }
+        String computerId = names == null ? null : names.get("X-Link-Pc");
+        long observedGeneration;
+        synchronized (this) {
+            Computer state = computers.get(computerId);
+            observedGeneration = state == null ? 0 : state.generation;
+        }
         if (method != null && target != null && headers != null && !unsigned(method, target)) {
             String id = names.get("X-Link-Pc");
             if (LinkProto.unhex(id, LinkProto.PC_ID_BYTES) != null) found = keys.find(id);
@@ -218,18 +231,28 @@ final class PlayLinkServiceCore {
             String id = names.get("X-Link-Pc");
             if (LinkProto.unhex(id, LinkProto.PC_ID_BYTES) != null) found = keys.find(id);
         }
-        Reply prepared = handleLocked(method, target, names, body, found, observedGeneration);
+        synchronized (this) {
+            Computer state = computers.get(computerId);
+            if (state != null && state.generation != observedGeneration)
+                return new Reply(401, new byte[0], null);
+        }
+        Reply prepared = handleLocked(method, target, names, body, found);
         if (prepared.status != -1) return prepared;
-        String computerId = names.get("X-Link-Pc");
         byte[] nonce = LinkProto.unhex(names.get("X-Link-Nonce"), LinkProto.NONCE_BYTES);
-        Reply result = dispatch(computerId, method, target, body);
-        if (generation != observedGeneration || !Arrays.equals(found, keys.find(computerId)))
+        Reply result = dispatch(computerId, method, target, names, body, observedGeneration);
+        long currentGeneration;
+        synchronized (this) { currentGeneration = computers.get(computerId).generation; }
+        if (currentGeneration != observedGeneration || !Arrays.equals(found, keys.find(computerId))) {
+            if (result.failed != null) result.failed.run();
+            retryCleanup();
             return new Reply(401, new byte[0], null);
+        }
         return new Reply(result.status, result.body,
                 LinkProto.reply_mac(found, nonce, result.status, "", result.body), result.sent, result.failed);
     }
 
-    private Reply dispatch(String computerId, String method, String target, byte[] body) {
+    private Reply dispatch(String computerId, String method, String target, Map<String, String> headers,
+                           byte[] body, long observedGeneration) {
         try {
             java.util.List<Object> parsed = LinkProto.parse_target(method, target);
             String route = (String) parsed.get(0);
@@ -238,9 +261,14 @@ final class PlayLinkServiceCore {
                 int wait = Math.toIntExact(((Number) parsed.get(parsed.size() - 1)).longValue());
                 PlayLinkWork.Result result = work.work(computerId, pane, wait);
                 if (result.status == 200 && text != null) {
-                    LinkLanes.Lease lease = work.lease(computerId, pane);
-                    if (lease == null || !text.bind(computerId, pane, lease.id,
-                            work.model(computerId, pane), keys.label(computerId))) {
+                    LinkLanes.Lease lease = result.lease;
+                    boolean bound;
+                    synchronized (this) {
+                        bound = computers.get(computerId).generation == observedGeneration
+                                && lease != null && work.lease(computerId, pane) == lease
+                                && text.bind(computerId, pane, lease.id, result.model, keys.label(computerId));
+                    }
+                    if (!bound) {
                         if (result.failed != null) result.failed.run();
                         return error(404, "lease");
                     }
@@ -253,7 +281,12 @@ final class PlayLinkServiceCore {
             }
             if ((route.equals("status") || route.equals("lane_status")) && text != null) {
                 String pane = route.equals("status") ? "gpu" : (String) parsed.get(1);
-                PlayLinkText.Result result = text.status(computerId, pane, body, LinkProto.PROTO);
+                int version = String.valueOf(LinkProto.PROTO).equals(headers.get("X-Link-Proto"))
+                        ? LinkProto.PROTO : LinkProto.LEGACY_PROTO;
+                Map<String, Object> status = LinkProto.parse_status(body);
+                if (status.containsKey("lead_label") && (route.equals("lane_status") || version < LinkProto.PROTO))
+                    return error(400, "request");
+                PlayLinkText.Result result = text.status(computerId, pane, body, version);
                 return new Reply(result.status(), result.body(), null);
             }
             return error(400, "request");
@@ -268,15 +301,15 @@ final class PlayLinkServiceCore {
         return out.toString();
     }
 
-    void tick() { if (tick != null) tick.tick(); }
+    void tick() { retryCleanup(); if (tick != null) tick.tick(); }
     java.util.List<PlayLinkTick.Row> snapshot() {
         return tick == null ? java.util.Collections.emptyList() : tick.snapshot();
     }
 
     private synchronized Reply handleLocked(String method, String target, Map<String, String> headers,
-                                            byte[] body, byte[] found, long observedGeneration) {
+                                            byte[] body, byte[] found) {
         if (method == null || target == null || headers == null) return new Reply(401, new byte[0], null);
-        if (observedGeneration != generation) return new Reply(401, new byte[0], null);
+        if (cleanup.contains(headers.get("X-Link-Pc"))) return new Reply(401, new byte[0], null);
         boolean publicRoute = unsigned(method, target);
         boolean modelRoute = method.equals("GET") && (target.equals("/v1/models")
                 || target.matches("/v1/models/[0-9a-f]{64}"));
@@ -294,7 +327,7 @@ final class PlayLinkServiceCore {
         byte[] nonce = null;
         String computerId = headers.get("X-Link-Pc");
         Computer state = null;
-        if (publicRoute && target.equals("/v1/hello") && headers.containsKey("X-Link-Pc")) {
+        if (publicRoute && target.equals("/v1/hello")) {
             if (found == null || !LinkProto.pc_id(found).equals(computerId))
                 return new Reply(401, new byte[0], null);
         }
@@ -333,8 +366,7 @@ final class PlayLinkServiceCore {
                 // gpu_link.py _dispatch: ten hello tokens per second.
                 reply = token(publicBuckets, "hello", 10)
                         ? new Reply(200, LinkProto.hello_body(label,
-                                computerId == null ? initialEpoch : computers.computeIfAbsent(computerId,
-                                        ignored -> newComputer()).epoch,
+                                computers.computeIfAbsent(computerId, ignored -> newComputer()).epoch,
                                 String.valueOf(LinkProto.PROTO).equals(headers.get("X-Link-Proto"))
                                         ? LinkProto.PROTO : LinkProto.LEGACY_PROTO), null)
                         : error(429, "rate");

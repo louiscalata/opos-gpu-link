@@ -31,7 +31,6 @@ final class PlayLinkText {
     private final LinkLanes lanes;
     private final DoubleSupplier clock;
     private final Map<Key, String> owners = new HashMap<>();
-    private final Map<String, String> laneOwners = new HashMap<>();
     private final Map<String, LinkedHashMap<String, Finished>> history = new HashMap<>();
     private final Map<Key, Double> lastStatus = new HashMap<>();
     private final Map<Key, String> labels = new HashMap<>();
@@ -58,10 +57,11 @@ final class PlayLinkText {
         if (!LinkLanes.PANES.contains(pane)) throw new IllegalArgumentException("pane");
         LinkLanes.Lease lease = lease(computer, pane);
         if (lease == null || !lease.id.equals(leaseId)) return false;
-        String owner = laneOwners.get(pane);
-        if (owner != null && !owner.equals(computer) && Objects.equals(owners.get(new Key(owner, pane)), leaseId)) return false;
+        if (lanes.lease(computer, pane) == null) {
+            for (Map.Entry<Key, String> entry : owners.entrySet())
+                if (entry.getKey().pane.equals(pane) && leaseId.equals(entry.getValue())) return false;
+        }
         owners.put(new Key(computer, pane), leaseId);
-        laneOwners.put(pane, computer);
         modelLabels.put(new Key(computer, pane), modelLabel);
         computerLabels.put(new Key(computer, pane), computerLabel);
         return true;
@@ -70,23 +70,24 @@ final class PlayLinkText {
     synchronized void forget(String computer) throws IOException {
         for (String pane : LinkLanes.PANES) {
             Key key = new Key(computer, pane);
-            String id = owners.get(key);
-            if (computer.equals(laneOwners.get(pane))) {
-                if (id != null) lanes.run(pane, () -> {
+            LinkLanes.Lease scoped = lanes.lease(computer, pane);
+            if (scoped == null && owners.containsKey(key)) scoped = lanes.lease(pane);
+            if (scoped != null) {
+                LinkLanes.Lease ownedLease = scoped;
+                lanes.run(pane, () -> {
                     host.beginUse();
                     try {
                         LinkLanes.Lease lease = lease(computer, pane);
-                        if (lease != null && lease.id.equals(id)) {
+                        if (lease != null && lease.id.equals(ownedLease.id)) {
                             AnswerStore store = host.store();
                             AnswerStore.Answer answer = store.get(lease.answerId);
                             if (answer != null && !AnswerStore.FINAL.contains(answer.state))
                                 store.cancel(lease.answerId);
-                            drop(computer, pane, id);
+                            drop(computer, pane, ownedLease.id);
                         }
                         return null;
                     } finally { host.endUse(); }
                 });
-                laneOwners.remove(pane);
             }
             owners.remove(key);
             lastStatus.remove(key);
@@ -111,7 +112,7 @@ final class PlayLinkText {
 
     synchronized void cancelled(String computer, String pane, String leaseId) {
         Key key = new Key(computer, pane);
-        if (computer.equals(laneOwners.get(pane)) && Objects.equals(owners.get(key), leaseId) && drop(computer, pane, leaseId)) {
+        if (Objects.equals(owners.get(key), leaseId) && drop(computer, pane, leaseId)) {
             owners.remove(key);
             pending.remove(key);
             remember(computer, leaseId, new Finished(null, 0, true));
@@ -176,7 +177,7 @@ final class PlayLinkText {
         Key key = new Key(computer, pane);
         String leaseId = status.get("lease") == null ? null : hex((byte[]) status.get("lease"));
         lastStatus.put(key, clock.getAsDouble()); // gpu_link.py _record_status records even an unknown lease.
-        String current = computer.equals(laneOwners.get(pane)) ? owners.get(key) : null;
+        String current = owners.get(key);
         Finished old = finished(computer, leaseId);
         if (leaseId != null && !leaseId.equals(current) && old == null) return error(404, "lease");
         if (leaseId != null && leaseId.equals(current)) {
@@ -247,7 +248,7 @@ final class PlayLinkText {
 
     private String ownedPane(String computer, String id) {
         for (String pane : LinkLanes.PANES) {
-            if (computer.equals(laneOwners.get(pane)) && Objects.equals(owners.get(new Key(computer, pane)), id) && id != null) return pane;
+            if (Objects.equals(owners.get(new Key(computer, pane)), id) && id != null) return pane;
         }
         return null;
     }

@@ -28,13 +28,22 @@ final class PlayLinkWork {
         final byte[] body;
         final Runnable sent;
         final Runnable failed;
+        final LinkLanes.Lease lease;
+        final String model;
 
         Result(int status, String error, byte[] body, Runnable sent, Runnable failed) {
+            this(status, error, body, sent, failed, null, null);
+        }
+
+        Result(int status, String error, byte[] body, Runnable sent, Runnable failed,
+               LinkLanes.Lease lease, String model) {
             this.status = status;
             this.error = error;
             this.body = body;
             this.sent = sent;
             this.failed = failed;
+            this.lease = lease;
+            this.model = model;
         }
     }
 
@@ -195,7 +204,7 @@ final class PlayLinkWork {
             Delivery delivery = new Delivery(lease, model);
             deliveries.put(key, delivery);
             return new Result(200, null, body, () -> delivered(computerId, key, pane, delivery, true),
-                    () -> delivered(computerId, key, pane, delivery, false));
+                    () -> delivered(computerId, key, pane, delivery, false), lease, model);
         } finally {
             host.endUse();
         }
