@@ -23,6 +23,7 @@ final class AnswerTextTest {
                 case "clean" -> u16(AnswerText.clean(text(f[1])));
                 case "valid_request_id" -> String.valueOf(AnswerText.validRequestId(text(f[1])));
                 case "complete_sentences" -> u16(AnswerText.completeSentences(text(f[1])));
+                case "digit_ranges" -> digitRanges();
                 case "constant" -> switch (f[1]) {
                     case "MAX_QUESTION_BYTES" -> String.valueOf(AnswerText.MAX_QUESTION_BYTES);
                     case "MAX_ANSWER_BYTES" -> String.valueOf(AnswerText.MAX_ANSWER_BYTES);
@@ -35,10 +36,20 @@ final class AnswerTextTest {
             }
             count++;
         }
-        if (count < 100) throw new AssertionError("fixture too small: " + count);
+        if (count < 350) throw new AssertionError("fixture too small: " + count);
         if (AnswerText.textOk(null)) throw new AssertionError("null bytes accepted");
         if (AnswerText.validRequestId(null)) throw new AssertionError("null request ID accepted");
         System.out.println("AnswerTextTest OK (" + count + " vectors)");
+    }
+
+    private static String digitRanges() {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < AnswerText.DIGIT_RANGES.length; i += 2) {
+            if (i > 0) out.append(',');
+            out.append(Integer.toHexString(AnswerText.DIGIT_RANGES[i])).append('-')
+                    .append(Integer.toHexString(AnswerText.DIGIT_RANGES[i + 1]));
+        }
+        return out.toString();
     }
 
     /** UTF-16BE hex to a Java string, keeping lone surrogates. */

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,6 +80,13 @@ SENTENCES = (
     "Intro sentence here.\n" + "*_" * 150 + " Word." * 15,
     "Word. " * 50,
     "Ends with CRLF.\r\nNext line and",
+    "The list has items 2.. then more words to keep going",
+    "Step 2?! then the next clause keeps going on",
+    "Value \U0001d7d9. unfinished",
+    "Value \U0001e950. unfinished",
+    "2. Starts with a digit marker and then ends.",
+    "\t3. Tab marker line then words. And then",
+    "X. " * 400,
 )
 
 TEXT_OK = (
@@ -101,6 +109,30 @@ REQUEST_IDS = (
 )
 
 
+def digit_ranges() -> list[tuple[int, int]]:
+    """Python's ``\\d`` set (category Nd) as inclusive ranges; Java pins the same table."""
+    ranges: list[tuple[int, int]] = []
+    start = None
+    for cp in range(0x110001):
+        digit = cp <= 0x10FFFF and unicodedata.category(chr(cp)) == "Nd"
+        if digit and start is None:
+            start = cp
+        elif not digit and start is not None:
+            ranges.append((start, cp - 1))
+            start = None
+    return ranges
+
+
+def digit_sentences() -> list[str]:
+    """One-digit markers with the first and last digit of every range, BMP and supplementary."""
+    out = []
+    for first, last in digit_ranges():
+        for cp in (first, last):
+            out.append(f"Value {chr(cp)}. unfinished clause")
+            out.append(f"Value x{chr(cp)}. unfinished clause")
+    return out
+
+
 def u16(text: str) -> str:
     return text.encode("utf-16-be", errors="surrogatepass").hex()
 
@@ -111,7 +143,9 @@ def rows() -> list[str]:
     out += [f"clean\t{u16(text)}\t->\t{u16(a.clean(text))}" for text in CLEAN]
     out += [f"valid_request_id\t{u16(value)}\t->\t{str(a.valid_request_id(value)).lower()}"
             for value in REQUEST_IDS]
-    out += [f"complete_sentences\t{u16(text)}\t->\t{u16(a.complete_sentences(text))}" for text in SENTENCES]
+    out += [f"complete_sentences\t{u16(text)}\t->\t{u16(a.complete_sentences(text))}"
+            for text in (*SENTENCES, *digit_sentences())]
+    out.append("digit_ranges\t-\t->\t" + ",".join(f"{first:x}-{last:x}" for first, last in digit_ranges()))
     out.append(f"constant\tMAX_QUESTION_BYTES\t->\t{a.MAX_QUESTION_BYTES}")
     out.append(f"constant\tMAX_ANSWER_BYTES\t->\t{a.MAX_ANSWER_BYTES}")
     return out

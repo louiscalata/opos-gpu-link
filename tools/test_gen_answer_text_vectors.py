@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gen_answer_text_vectors import DEST, SENTENCES
+from gen_answer_text_vectors import DEST, SENTENCES, digit_ranges
 
 
 class AnswerTextVectorGenerationTests(unittest.TestCase):
@@ -24,8 +24,15 @@ class AnswerTextVectorGenerationTests(unittest.TestCase):
     def test_every_operation_is_covered(self):
         ops = {line.split("\t", 1)[0] for line in DEST.read_text(encoding="utf-8").splitlines()
                if line and not line.startswith("#")}
-        self.assertEqual(ops, {"text_ok", "clean", "valid_request_id", "complete_sentences", "constant"})
+        self.assertEqual(ops, {"text_ok", "clean", "valid_request_id", "complete_sentences", "constant", "digit_ranges"})
         self.assertGreater(len(SENTENCES), 50)
+
+    def test_digit_table_is_pythons_backslash_d(self):
+        import re
+        for first, last in digit_ranges():
+            for cp in (first, last):
+                self.assertIsNotNone(re.fullmatch(r"\d", chr(cp)))
+            self.assertIsNone(re.fullmatch(r"\d", chr(last + 1)))
 
 
 if __name__ == "__main__":
