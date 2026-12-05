@@ -9,13 +9,18 @@ import java.util.Locale;
 /** Pure scoreboard rows derived from the current answer snapshot. */
 final class ScoreboardLedger {
     enum State {
-        DONE("Done"), WORKING("Working"), WARMING("Preparing model"), QUEUED("Queued"),
-        PAUSED("Paused"), STOPPED("Stopped"), FAILED("Failed");
+        DONE, WORKING, WARMING, QUEUED, PAUSED, STOPPED, FAILED;
 
-        final String word;
-
-        State(String word) {
-            this.word = word;
+        String word() {
+            return switch (this) {
+                case DONE -> UiStrings.ledgerDone;
+                case WORKING -> UiStrings.ledgerWorking;
+                case WARMING -> UiStrings.ledgerWarming;
+                case QUEUED -> UiStrings.ledgerQueued;
+                case PAUSED -> UiStrings.ledgerPaused;
+                case STOPPED -> UiStrings.ledgerStopped;
+                case FAILED -> UiStrings.ledgerFailed;
+            };
         }
     }
 
@@ -70,7 +75,7 @@ final class ScoreboardLedger {
             String pane = lane.pane == null ? "" : lane.pane;
             String model = ModelDisplay.label(lane.label);
             String where = DeviceLayoutPolicy.side(pane, null) == DeviceLayoutPolicy.Side.COMPUTER
-                    ? UiStrings.whereComputer : UiStrings.wherePhone;
+                    ? computerWhere() : UiStrings.wherePhone;
             rows.add(new Row(pane, model, where, state(lane), lane.elapsedMs,
                     Math.max(0, lane.words)));
         }
@@ -85,6 +90,8 @@ final class ScoreboardLedger {
         Row longest = null;
         int timed = 0;
         int counted = 0;
+        int firstWordCount = -1;
+        boolean variedWordCounts = false;
         if (!cover) for (Row row : rows) {
             if (row.state != State.DONE) continue;
             if (row.elapsedMs != null) {
@@ -93,10 +100,13 @@ final class ScoreboardLedger {
             }
             if (row.words > 0) {
                 counted++;
+                if (firstWordCount < 0) firstWordCount = row.words;
+                else if (row.words != firstWordCount) variedWordCounts = true;
                 if (longest == null || row.words > longest.words) longest = row;
             }
         }
-        return new DisplayRows(rows, timed >= 2 ? fastest : null, counted >= 2 ? longest : null);
+        return new DisplayRows(rows, timed >= 2 ? fastest : null,
+                counted >= 2 && variedWordCounts ? longest : null);
     }
 
     static boolean phoneLaneQueued(List<Row> rows) {
@@ -138,12 +148,20 @@ final class ScoreboardLedger {
     private static String label(String model, String where, State state,
                                 Long elapsedMs, int words) {
         StringBuilder result = new StringBuilder(model).append(", ").append(where)
-                .append(", ").append(state.word.toLowerCase(Locale.US));
+                .append(", ").append(state.word().toLowerCase(Locale.US));
         if (elapsedMs != null) {
-            result.append(", ").append(String.format(Locale.US, "%.1f seconds",
+            result.append(", ").append(String.format(Locale.US,
+                    UiStrings.accessibilitySecondsFormat,
                     Math.max(0, elapsedMs) / 1000.0));
         }
-        result.append(", ").append(words).append(" words");
+        result.append(", ").append(String.format(Locale.US, words == 1
+                ? UiStrings.accessibilityWordFormat : UiStrings.accessibilityWordsFormat, words));
         return result.toString();
+    }
+
+    private static String computerWhere() {
+        String kind = ComputerWords.current();
+        return ComputerWords.COMPUTER.equals(kind) ? UiStrings.whereComputer
+                : ComputerWords.title(kind);
     }
 }

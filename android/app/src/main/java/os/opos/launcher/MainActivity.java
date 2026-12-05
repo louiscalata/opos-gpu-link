@@ -1922,6 +1922,7 @@ public final class MainActivity extends Activity {
         frontScoreboard.setRetriedLane(this::retriedLane);
         frontScoreboard.setPausePrompt(this::pausePrompt);
         frontScoreboard.setReducedMotion(reduceMotionEnabled);
+        frontScoreboard.setCompact(DesignTokens.active != null && !foldSplit());
         frontScoreboard.setId(R.id.scoreboard);
         frontScoreboard.setAccessibilityPaneTitle(getString(R.string.scoreboard_title));
         frontScoreboard.setRowRetryListener(pane -> retryLane(pane, false));
@@ -9178,8 +9179,7 @@ public final class MainActivity extends Activity {
         if (focusStopMode == null || focusStopMode != stopMode) {
             focusStopMode = stopMode;
             focusSend.setText(stopMode ? R.string.stop : R.string.send);
-            if (stopMode) styleChromeOutline(focusSend);
-            else stylePrimaryButton(focusSend);
+            styleComposerAction(focusSend, !stopMode);
         }
         focusSend.setEnabled(stopMode ? stop.isEnabled() : send.isEnabled());
     }
@@ -10595,6 +10595,18 @@ public final class MainActivity extends Activity {
         UiStrings.whereComputer = getString(R.string.where_computer);
         UiStrings.wherePhone = getString(R.string.where_phone);
         UiStrings.secondsFormat = getString(R.string.elapsed_seconds_format);
+        UiStrings.editionFormat = getString(R.string.reader_edition);
+        UiStrings.ledgerDone = getString(R.string.ledger_state_done);
+        UiStrings.ledgerWorking = getString(R.string.ledger_state_working);
+        UiStrings.ledgerWarming = getString(R.string.ledger_state_warming);
+        UiStrings.ledgerQueued = getString(R.string.ledger_state_queued);
+        UiStrings.ledgerPaused = getString(R.string.ledger_state_paused);
+        UiStrings.ledgerStopped = getString(R.string.ledger_state_stopped);
+        UiStrings.ledgerFailed = getString(R.string.ledger_state_failed);
+        UiStrings.accessibilitySecondsFormat = getString(
+                R.string.ledger_accessibility_seconds_format);
+        UiStrings.accessibilityWordFormat = getString(R.string.ledger_accessibility_word_format);
+        UiStrings.accessibilityWordsFormat = getString(R.string.ledger_accessibility_words_format);
     }
 
     private void loadDesignPreview(Intent intent) {
@@ -11125,7 +11137,8 @@ public final class MainActivity extends Activity {
         applyTone(status);
         applyErrorView();
         styleErrorButton(retry, retry != null && retry.getVisibility() == View.VISIBLE);
-        if (send != null) stylePrimaryButton(send);
+        if (send != null) styleComposerAction(send, true);
+        if (stop != null) styleComposerAction(stop, false);
         if (prompt != null) {
             prompt.setBackground(panelDrawable(palette.stroke()));
             prompt.setHintTextColor(themeColor(R.color.you_asked_label));
@@ -11144,7 +11157,17 @@ public final class MainActivity extends Activity {
     private void stylePrimaryButton(Button button) {
         GradientDrawable fill = new GradientDrawable();
         fill.setColor(themeColor(R.color.newspaper_ink));
+        DesignTokens look = DesignTokens.active;
+        if (look != null) {
+            fill.setCornerRadius(look.radiusDp * getResources().getDisplayMetrics().density);
+        }
         styleButton(button, themeColor(R.color.newspaper_paper), fill);
+    }
+
+    private void styleComposerAction(Button button, boolean primary) {
+        if (primary) stylePrimaryButton(button);
+        else styleChromeOutline(button);
+        if (DesignTokens.active != null) FlatButtonStyle.apply(button);
     }
 
     private void styleChromeOutline(Button button) {

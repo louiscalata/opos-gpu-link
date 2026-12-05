@@ -11,6 +11,8 @@ public final class ScoreboardViewTest {
     public static void main(String[] args) throws Exception {
         String fastestBlock = TestStrings.string("ledger_fastest_block").replace("\\n", "\n");
         String mostWordsBlock = TestStrings.string("ledger_longest_block").replace("\\n", "\n");
+        String fastestInline = TestStrings.string("ledger_fastest_inline");
+        String mostWordsInline = TestStrings.string("ledger_longest_inline");
         String readerMostWords = TestStrings.string("reader_ledger_longest_block");
         if (!"Most words\\nVerbose · 3 words".equals(
                 String.format(readerMostWords, "Verbose", "3 words"))) {
@@ -23,6 +25,8 @@ public final class ScoreboardViewTest {
             @Override public String getString(int id, Object... args) {
                 if (id == R.string.ledger_fastest_block) return String.format(fastestBlock, args);
                 if (id == R.string.ledger_longest_block) return String.format(mostWordsBlock, args);
+                if (id == R.string.ledger_fastest_inline) return String.format(fastestInline, args);
+                if (id == R.string.ledger_longest_inline) return String.format(mostWordsInline, args);
                 return super.getString(id, args);
             }
         };
@@ -108,6 +112,24 @@ public final class ScoreboardViewTest {
                 || fastest.getHeight() <= 0 || longest.getHeight() <= 0) {
             throw new AssertionError("Missing comparison summary targets");
         }
+        int fullHeight = ledger.getMeasuredHeight();
+        ledger.setCompact(true);
+        ledger.onMeasure(width, height);
+        if (!"FASTEST · Quick · 1.0 s".contentEquals(fastest.getContentDescription())
+                || !"MOST WORDS · Verbose · 3 words".contentEquals(longest.getContentDescription())
+                || ledger.getMeasuredHeight() >= fullHeight
+                || ledger.getChildAt(1).getMeasuredHeight() < 48) {
+            throw new AssertionError("Compact scoreboard did not preserve row targets");
+        }
+        show(ledger, gpu, phone);
+        ledger.onMeasure(width, height);
+        int touchingHeight = ledger.getMeasuredHeight();
+        DesignTokens.active = DesignTokens.OPTION_C;
+        ledger.onMeasure(width, height);
+        if (ledger.getMeasuredHeight() != touchingHeight + 8) {
+            throw new AssertionError("Active-look scoreboard rows need an 8dp gap");
+        }
+        DesignTokens.active = null;
         show(ledger);
         ledger.onMeasure(width, height);
         if (fastest.getVisibility() != View.GONE || longest.getVisibility() != View.GONE) {

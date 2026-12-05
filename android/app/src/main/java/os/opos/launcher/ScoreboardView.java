@@ -61,6 +61,7 @@ final class ScoreboardView extends ViewGroup {
     private int summaryHeight;
     private int summaryBoxHeight;
     private boolean stackSummary;
+    private boolean compact;
     private boolean phoneLaneQueued;
     private final String phoneQueueLabel;
     private Function<String, String> pausePrompt = pane -> "";
@@ -237,6 +238,13 @@ final class ScoreboardView extends ViewGroup {
         rowClickListener = listener;
     }
 
+    void setCompact(boolean value) {
+        if (compact == value) return;
+        compact = value;
+        requestLayout();
+        invalidate();
+    }
+
     @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         float density = getResources().getDisplayMetrics().density;
         float scaled = getResources().getDisplayMetrics().scaledDensity;
@@ -260,7 +268,9 @@ final class ScoreboardView extends ViewGroup {
         waitingLayout = waitingLine
                 ? textLayout(phoneQueueLabel, serif, textSizePx, Math.max(1, (int) width), true) : null;
         float top = getPaddingTop();
+        float rowGap = DesignTokens.active == null ? 0 : 8f * density;
         for (int i = 0; i < rows; i++) {
+            if (i > 0) top += rowGap;
             ScoreboardLedger.Row row = displayRows.rows.get(i);
             RowRetry action = rowRetries.get(row.pane);
             if (action != null) {
@@ -399,20 +409,29 @@ final class ScoreboardView extends ViewGroup {
         ScoreboardLedger.Row longest = displayRows == null ? null : displayRows.longest;
         boolean both = fastest != null && longest != null;
         float columnWidth = (width - gap) / 2;
-        stackSummary = both && NewspaperLayoutDecision.stackReaderSummaries(
+        stackSummary = !compact && both && NewspaperLayoutDecision.stackReaderSummaries(
                 typography.readerEnabled(), columnWidth - 2 * gap, textSizePx);
         summaryWidth = (int) (both && !stackSummary ? columnWidth : width);
         int textWidth = Math.max(1, (int) (summaryWidth - 2 * gap));
-        fastestLayout = fastest == null ? null : summaryLayout(R.string.ledger_fastest_block,
-                R.string.reader_ledger_fastest_block, fastest.model, fastest.elapsedText(), textWidth);
+        fastestLayout = fastest == null ? null : summaryLayout(
+                compact ? R.string.ledger_fastest_inline : R.string.ledger_fastest_block,
+                compact ? R.string.reader_ledger_fastest_inline
+                        : R.string.reader_ledger_fastest_block,
+                fastest.model, fastest.elapsedText(), textWidth);
         String words = longest == null ? "" : getResources().getQuantityString(
                 R.plurals.answer_comparison_words, longest.words, longest.words);
-        longestLayout = longest == null ? null : summaryLayout(R.string.ledger_longest_block,
-                R.string.reader_ledger_longest_block, longest.model, words, textWidth);
+        longestLayout = longest == null ? null : summaryLayout(
+                compact ? R.string.ledger_longest_inline : R.string.ledger_longest_block,
+                compact ? R.string.reader_ledger_longest_inline
+                        : R.string.reader_ledger_longest_block,
+                longest.model, words, textWidth);
         int fastestHeight = fastestLayout == null ? 0 : fastestLayout.getHeight();
         int longestHeight = longestLayout == null ? 0 : longestLayout.getHeight();
         int textHeight = Math.max(fastestHeight, longestHeight);
-        summaryBoxHeight = textHeight == 0 ? 0 : (int) Math.ceil(textHeight + 3 * gap);
+        summaryBoxHeight = textHeight == 0 ? 0 : compact
+                ? Math.max((int) Math.ceil(32f * getResources().getDisplayMetrics().density),
+                        (int) Math.ceil(textHeight + 2 * gap))
+                : (int) Math.ceil(textHeight + 3 * gap);
         summaryHeight = stackSummary ? 2 * summaryBoxHeight : summaryBoxHeight;
         measureSummaryTarget(fastestTarget, fastestLayout, gap);
         measureSummaryTarget(longestTarget, longestLayout, gap);

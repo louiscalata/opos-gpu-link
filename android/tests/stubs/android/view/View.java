@@ -108,6 +108,7 @@ public class View implements ViewParent {
     public void setBackground(android.graphics.drawable.Drawable drawable) {}
     public void setBackgroundColor(int color) {}
     public void setMinimumHeight(int height) {}
+    public void setElevation(float elevation) {}
     public void setSelected(boolean selected) { this.selected = selected; }
     public boolean isSelected() { return selected; }
     public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}

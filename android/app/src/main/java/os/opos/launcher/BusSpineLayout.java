@@ -237,7 +237,7 @@ final class BusSpineLayout extends LinearLayout {
         FrameStateDrawable drawable = frames.get(stopIndex);
         drawable.setFrame(frame);
         drawable.setRetried(retried);
-        drawable.setShowQueuedEdge(ScoreboardLedger.State.QUEUED.word.equals(stops.get(stopIndex).state)
+        drawable.setShowQueuedEdge(ScoreboardLedger.State.QUEUED.word().equals(stops.get(stopIndex).state)
                 && !stops.get(stopIndex).pane.isEmpty());
         rows.get(stopIndex).invalidate();
     }
