@@ -144,7 +144,8 @@ BAD = [  # one refused field each, all representable in Java's typed record
     dict(text="y" * (a.MAX_ANSWER_BYTES + 1)), dict(model="m" * 65), dict(where="w" * 65), dict(tokens=-1),
     dict(tps=100_001), dict(tps=-0.5), dict(finish="eos"), dict(final_offset=0), dict(question=""),
     dict(question="q" * (a.MAX_QUESTION_BYTES + 1)), dict(state="done", text="Hi.", finish="stop", final_offset=4),
-    dict(state="done", text="Hi.", finish="stop", final_offset=-1),
+    dict(state="done", text="Hi.", finish="stop", final_offset=-1), dict(finish="stop"),
+    dict(state="done", text="Hi.", final_offset=3),
 ]
 
 

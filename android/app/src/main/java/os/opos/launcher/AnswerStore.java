@@ -243,8 +243,9 @@ final class AnswerStore {
      * An unreadable save or an invalid or damaged record sets {@link #startupNotice}, which blocks new
      * computer questions for this store's life. Storage must move every id in {@link #refused} aside, as
      * Python's Store does while reading, or the next scan finds it again. Unlike Python, which reports
-     * damage once per file name per process, every scan that finds damage reports it. Interrupted computer answers become paused (one open answer
-     * per pane; the rest queue), and interrupted phone and model-lane answers fail with {@code restart}.
+     * damage once per file name per process, every scan that finds damage reports it. Interrupted
+     * computer answers become paused (one open answer per pane; the rest queue), and interrupted phone and
+     * model-lane answers fail with {@code restart}.
      * Recovery is one revision. A recovery write that fails is retried after each later successful save.
      */
     static AnswerStore load(Sink sink, LongSupplier clockMillis, Supplier<String> ids, List<Saved> saved) {
@@ -269,9 +270,9 @@ final class AnswerStore {
         return new ArrayList<>(refused);
     }
 
-    /** Recovery writes still waiting for a successful save; for tests. */
-    synchronized int pendingRecoveries() {
-        return recoveries.size();
+    /** Ids whose recovery writes still wait for a successful save; for tests. */
+    synchronized List<String> pendingRecoveries() {
+        return new ArrayList<>(recoveries);
     }
 
     private void scan(List<Saved> saved) {

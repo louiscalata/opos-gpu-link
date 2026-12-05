@@ -71,7 +71,7 @@ final class AnswerStoreTest {
             harness.step = Long.parseLong(f[1]);
             long revBefore = harness.store.rev();
             int writesBefore = harness.writes;
-            int pendingBefore = harness.store.pendingRecoveries();
+            List<String> pendingBefore = harness.store.pendingRecoveries();
             harness.written.clear();
             harness.opRecords.clear();
             String actual = run(harness, f[0], a);
@@ -117,12 +117,14 @@ final class AnswerStoreTest {
      * was of a pending record), none for reads or no-op changes, and a revision's own write comes first and
      * is what memory now holds.
      */
-    private static void checkWrites(Harness h, String line, long revBefore, int writesBefore, int pendingBefore) {
+    private static void checkWrites(Harness h, String line, long revBefore, int writesBefore,
+            List<String> pendingBefore) {
         long revs = h.store.rev() - revBefore;
-        int retried = pendingBefore - h.store.pendingRecoveries();
+        int retried = pendingBefore.size() - h.store.pendingRecoveries().size();
         int writes = h.writes - writesBefore;
         // A save of a pending record itself clears it with its own write, so it adds no retry write.
-        boolean selfSave = revs > 0 && writes == revs + retried - 1;
+        boolean selfSave = revs > 0 && writes == revs + retried - 1
+                && pendingBefore.contains(h.opRecords.get(0).answer.id);
         if (retried < 0 || (writes != revs + retried && !selfSave)) {
             throw new AssertionError("writes " + writes + " != revisions " + revs + " + retries " + retried + ": "
                     + line);
@@ -281,10 +283,8 @@ final class AnswerStoreTest {
         }
         String unreadable = TestStrings.string("answer_store_unreadable");
         String damaged = TestStrings.string("answer_store_damaged");
-        if (!unreadable.equals("Could not read a saved answer. Computer questions are paused. "
-                + "Close and reopen the app to try again.")
-                || !damaged.equals("A saved answer could not be used. Computer questions are paused. "
-                + "Close and reopen the app to continue.")) {
+        if (!unreadable.equals("Could not read a saved answer. New questions to computer models are blocked.")
+                || !damaged.equals("A saved answer could not be used. New questions to computer models are blocked.")) {
             throw new AssertionError("notice strings: " + unreadable + " / " + damaged);
         }
     }
