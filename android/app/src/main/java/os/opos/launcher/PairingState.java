@@ -16,14 +16,15 @@ import java.util.function.IntFunction;
 import java.util.function.LongSupplier;
 
 /**
- * The phone side of owner-opened pairing in the Play app, as the event table under "Owner-opened pairing"
- * in the Play flavor design (docs/PLAY-FLAVOR.md) sets it out. Connections are opaque tokens from the listener.
- * The state freezes each attempt's transcript and walks its steps: Commit, Reveal, the
- * owner's Allow, {@code companion-confirm}, then {@code companion-saved}, when the computer is saved. Hashes
- * and tags are checked through {@link Checks}; the record is written through {@link Saver}. A message out
- * of order on the holding connection ends the attempt, and a connection whose attempt ended is refused from
- * then on, in later windows too; the listener closes it. Ended tokens are kept for the life of the process,
- * up to three per window opened, so tokens should be small objects rather than sockets. Pending state is never
+ * The phone side of owner-opened pairing in the Play app, as the event table under
+ * "Owner-opened pairing" in the Play flavor design (docs/PLAY-FLAVOR.md) sets it out. Connections
+ * are opaque tokens from the listener. The state freezes each attempt's transcript and walks its
+ * steps: Commit, Reveal, the owner's Allow, {@code companion-confirm}, then
+ * {@code companion-saved}, when the computer is saved. Hashes and tags are checked through
+ * {@link Checks}; the record is written through {@link Saver}. A message out of order on the holding
+ * connection ends the attempt, and a connection whose attempt ended is refused from then on, in later
+ * windows too; the listener closes it. Ended tokens are kept for the life of the process, up to three
+ * per window opened, so tokens should be small objects rather than sockets. Pending state is never
  * saved, so after a restart the window is closed and the slot is free.
  */
 final class PairingState {

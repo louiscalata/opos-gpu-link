@@ -224,6 +224,7 @@ final class PairingStateTest {
         }, () -> true, null, null);
         check(state.openWindow() == PairingState.Open.OPENED, "window opens");
         expect(state.commit("a", LABEL, C), PairingState.Commit.UNAVAILABLE);
+        check(Arrays.equals(request, new byte[PairingState.REQUEST_ID_BYTES]), "a drawn request ID is erased");
         check(state.view().unitsCharged == 0 && state.view().slot == PairingState.Slot.FREE,
                 "Np failure leaves the unit and slot untouched");
     }
