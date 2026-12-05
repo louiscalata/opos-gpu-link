@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package os.opos.launcher;
 
 import java.util.Arrays;
@@ -14,23 +15,24 @@ public final class PairingActionsTest {
             check(model.actions.get(0).label == (closed == PairingState.Closed.CANCELLED
                     || closed == PairingState.Closed.EXPIRED || closed == PairingState.Closed.DECLINED
                     || closed == PairingState.Closed.OUT_OF_CHALLENGES
-                    ? R.string.play_allow_pairing_again : R.string.play_pair_a_computer), "open wording");
+                    ? R.string.reopen_pc : R.string.play_pair_a_computer), "open wording");
             check(!model(false, closed, PairingState.Slot.FREE, false).actions.get(0).enabled,
                     "locked window cannot open");
         }
-        kinds(model(true, null, PairingState.Slot.FREE, true));
+        kinds(model(true, null, PairingState.Slot.FREE, true), PairingActions.Kind.CANCEL);
         kinds(model(true, null, PairingState.Slot.AWAITING_REVEAL, true), PairingActions.Kind.CANCEL);
         kinds(model(true, null, PairingState.Slot.SHOWING_CODE, true),
                 PairingActions.Kind.APPROVE, PairingActions.Kind.DECLINE);
         PairingActions locked = model(true, null, PairingState.Slot.SHOWING_CODE, false);
         check(!locked.actions.get(0).enabled && locked.actions.get(1).enabled,
                 "locked phone disables Allow");
-        kinds(model(true, null, PairingState.Slot.APPROVED, true));
-        kinds(model(true, null, PairingState.Slot.CONFIRMED, true));
+        kinds(model(true, null, PairingState.Slot.APPROVED, true), PairingActions.Kind.CANCEL);
+        kinds(model(true, null, PairingState.Slot.CONFIRMED, true), PairingActions.Kind.CANCEL);
         PairingActions rows = rows();
         kinds(rows, PairingActions.Kind.OPEN, PairingActions.Kind.FORGET, PairingActions.Kind.FORGET);
         check(!rows.actions.get(1).computerId.equals(rows.actions.get(2).computerId), "rows retain separate IDs");
         check(rows.actions.get(2).computerLabel.equals("Same name"), "row retains reported label");
+        check(rows.actions.get(2).confirm, "Forget requires confirmation");
         PairingState state = state();
         check(model(false, PairingState.Closed.NEVER_OPENED, PairingState.Slot.FREE, true)
                 .actions.get(0).perform(state) == PairingState.Open.OPENED, "open calls state");
@@ -38,9 +40,104 @@ public final class PairingActionsTest {
         check(rows.actions.get(2).perform(state).equals(Boolean.TRUE), "selected forget succeeds");
         check(state.view().computers.size() == 1 && state.view().computers.get(0).id.equals(rows.actions.get(1).computerId),
                 "selected forget keeps other row");
-        model(true, null, PairingState.Slot.AWAITING_REVEAL, true).actions.get(0).perform(state);
+        Object holder = new Object();
+        check(state.commit(holder, "Computer", new byte[32]).outcome == PairingState.Commit.ACCEPTED,
+                "pending slot accepted");
+        check(new PairingActions(state.view(), true).actions.get(0).perform(state) == holder,
+                "cancel returns held connection");
         check(state.view().closed == PairingState.Closed.CANCELLED, "cancel calls state");
+        check(state.view().slot == PairingState.Slot.FREE
+                && state.reveal(holder, new byte[32], new byte[32]) == PairingState.Step.ENDED,
+                "cancel frees slot and refuses late Reveal");
+        check(new PairingActions(state.view(), true).actions.get(0).perform(state)
+                == PairingState.Open.OPENED, "fresh window opens after cancel");
+        dispatchTests();
         System.out.println("PairingActionsTest: OK");
+    }
+
+    private static void dispatchTests() throws Exception {
+        PairingState state = activeState();
+        Object connection = new Object();
+        check(state.openWindow() == PairingState.Open.OPENED, "window opened");
+        PairingState.CommitResult commit = state.commit(connection, "Computer", new byte[32]);
+        check(commit.outcome == PairingState.Commit.ACCEPTED, "slot held");
+        check(state.reveal(connection, new byte[32], new byte[32]) == PairingState.Step.OK, "code shown");
+        PairingActions shown = new PairingActions(state.view(), true);
+        PairingActions disabled = new PairingActions(state.view(), false);
+        check(!disabled.actions.get(0).enabled && disabled.actions.get(0).perform(state) == null
+                && state.view().slot == PairingState.Slot.SHOWING_CODE, "disabled approval cannot act");
+        PairingState.Reply approved = (PairingState.Reply) shown.actions.get(0).perform(state);
+        check(approved.step == PairingState.Step.OK && approved.connection == connection
+                && state.view().slot == PairingState.Slot.APPROVED, "approval dispatches request");
+        check(shown.actions.get(0).perform(state) == null, "rendered approval cannot replay");
+        check(new PairingActions(state.view(), true).actions.get(0).perform(state) == connection
+                && state.view().closed == PairingState.Closed.CANCELLED, "approved slot cancels");
+        check(state.companionSaved(connection, new byte[32]).step == PairingState.Step.ENDED,
+                "cancelled approval cannot save");
+        check(state.openWindow() == PairingState.Open.OPENED, "fresh window opens");
+        Object replacement = new Object();
+        state.commit(replacement, "Computer", new byte[32]);
+        state.reveal(replacement, new byte[32], new byte[32]);
+        check(shown.actions.get(1).perform(state) == null
+                && state.view().slot == PairingState.Slot.SHOWING_CODE,
+                "old displayed request cannot decline replacement");
+        PairingState.Reply declined = (PairingState.Reply) new PairingActions(state.view(), true)
+                .actions.get(1).perform(state);
+        check(declined.step == PairingState.Step.OK && declined.connection == replacement
+                && state.view().closed == PairingState.Closed.DECLINED, "decline dispatches request");
+        PairingState confirmed = activeState();
+        Object holder = new Object();
+        confirmed.openWindow();
+        confirmed.commit(holder, "Computer", new byte[32]);
+        confirmed.reveal(holder, new byte[32], new byte[32]);
+        new PairingActions(confirmed.view(), true).actions.get(0).perform(confirmed);
+        check(confirmed.companionConfirm(holder, new byte[32]).step == PairingState.Step.OK,
+                "confirmation reached");
+        check(new PairingActions(confirmed.view(), true).actions.get(0).perform(confirmed) == holder
+                && confirmed.view().closed == PairingState.Closed.CANCELLED
+                && confirmed.companionSaved(holder, new byte[32]).step == PairingState.Step.ENDED,
+                "confirmed slot cancels and cannot save");
+        PairingState free = activeState();
+        free.openWindow();
+        check(new PairingActions(free.view(), true).actions.get(0).perform(free) == null
+                && free.view().closed == PairingState.Closed.CANCELLED, "free window cancels");
+        PairingState full = savedState(16);
+        PairingActions.Action open = new PairingActions(full.view(), true).actions.get(0);
+        check(!open.enabled && open.perform(full) == null && !full.view().windowOpen,
+                "16 saved computers disable open");
+    }
+
+    private static PairingState activeState() {
+        final int[] sequence = {0};
+        return new PairingState(java.util.Collections.emptyList(), 1000, () -> 0, n -> {
+            byte[] bytes = new byte[n];
+            bytes[0] = (byte) ++sequence[0];
+            return bytes;
+        },
+                () -> true, new PairingState.Checks() {
+                    public String code(PairingState.Attempt attempt, byte[] key, byte[] nc) { return "000123"; }
+                    public boolean tag(PairingState.Attempt attempt, String step, byte[] tag) { return true; }
+                    public byte[] phoneTag(PairingState.Attempt attempt, String step) { return new byte[32]; }
+                }, new PairingState.Saver() {
+                    public void save(PairingState.Computer computer) {}
+                    public void forget(String id) {}
+                    public void clear() {}
+                });
+    }
+
+    private static PairingState savedState(int count) {
+        java.util.List<PairingState.Computer> saved = new java.util.ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            byte[] key = new byte[32];
+            key[0] = (byte) (i + 1);
+            saved.add(new PairingState.Computer("Computer", key));
+        }
+        return new PairingState(saved, 1000, () -> 0, n -> new byte[n], () -> true, null,
+                new PairingState.Saver() {
+                    public void save(PairingState.Computer computer) {}
+                    public void forget(String id) {}
+                    public void clear() {}
+                });
     }
 
     private static PairingActions model(boolean open, PairingState.Closed closed,
