@@ -29,6 +29,7 @@ public final class FlipLedgerViewsTest {
             throw new AssertionError("Cover body cut through a word or exceeded three lines: " + fitted);
         }
         TextView phone = new TextView(context);
+        phone.setVisibility(View.GONE);
         LinearLayout innerAnswers = new LinearLayout(context);
         LinearLayout phoneCard = new LinearLayout(context);
         phoneCard.addView(phone);
@@ -40,6 +41,7 @@ public final class FlipLedgerViewsTest {
             throw new AssertionError("Inner Phone heading missing");
         }
         TextView computer = new TextView(context);
+        computer.setVisibility(View.GONE);
         LinearLayout computerCard = new LinearLayout(context);
         computerCard.addView(computer);
         innerAnswers.addView(computerCard);
@@ -51,6 +53,16 @@ public final class FlipLedgerViewsTest {
         if (computer.getVisibility() != View.VISIBLE || !computer.isAccessibilityHeading()
                 || !computer.getText().toString().startsWith("Computer")) {
             throw new AssertionError("Inner Computer heading missing");
+        }
+        phone.setVisibility(View.GONE);
+        computer.setVisibility(View.GONE);
+        FlipLedgerPageBuilder.updateInnerPage(List.of(
+                new FlipLedgerPageBuilder.InnerAnswer(phoneCard, phone,
+                        "Phone · Galaxy Z Flip6", true),
+                new FlipLedgerPageBuilder.InnerAnswer(computerCard, computer,
+                        "Computer · MacBook", true)), true);
+        if (phone.getVisibility() != View.VISIBLE || computer.getVisibility() != View.VISIBLE) {
+            throw new AssertionError("Inner headings stayed hidden after a page update");
         }
         FlipLedgerPageBuilder.updateInnerPage(List.of(new FlipLedgerPageBuilder.InnerAnswer(
                 phoneCard, phone, "Phone", true)), false);
@@ -73,24 +85,22 @@ public final class FlipLedgerViewsTest {
                 || !label.isAccessibilityHeading()) {
             throw new AssertionError("Cover assembly lost its visible panel or scoreboard");
         }
-        TextView askLabel = new TextView(context);
-        FlipLedgerPolicy.CoverBudget budget = FlipLedgerPolicy.coverBudget(360, 1f);
-        FlipLedgerPageBuilder.applyCoverBudget(askLabel, coverBody, scoreboard, budget);
-        if (coverBody.getMaxLines() != budget.bodyLines()
-                || askLabel.getVisibility() != (budget.askLabel() ? View.VISIBLE : View.GONE)) {
-            throw new AssertionError("Cover budget was not applied to built views");
-        }
         Button send = new Button(context);
         Button stop = new Button(context);
         Button ask = new Button(context);
         send.setText("Send");
         stop.setText("Stop");
         ask.setText("Reset");
-        FlipLedgerPageBuilder.coverActions(send, stop, ask, 84, 52, 48);
+        int actionWidth = FlipLedgerPageBuilder.COVER_ACTION_WIDTH_DP;
+        int actionHeight = CoverScreenPolicy.composerRowDp(false);
+        int actionFloor = CoverScreenPolicy.MIN_ACTION_ROW_DP;
+        FlipLedgerPageBuilder.coverActions(send, stop, ask,
+                actionWidth, actionHeight, actionFloor);
         for (Button action : new Button[]{send, stop, ask}) {
             action.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.AT_MOST),
                     View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.AT_MOST));
-            if (action.getMeasuredWidth() < 84 || action.getMeasuredHeight() < 52
+            if (action.getMeasuredWidth() < actionWidth
+                    || action.getMeasuredHeight() < actionHeight
                     || action.getText().length() == 0) {
                 throw new AssertionError(action.getText() + " target is too small");
             }
@@ -125,7 +135,8 @@ public final class FlipLedgerViewsTest {
             sendAction.setText("Send");
             sendAction.setTextSize(16);
             FlipLedgerPageBuilder.coverActions(sendAction, new Button(context),
-                    new Button(context), 84, 52, 48);
+                    new Button(context), FlipLedgerPageBuilder.COVER_ACTION_WIDTH_DP,
+                    CoverScreenPolicy.composerRowDp(false), CoverScreenPolicy.MIN_ACTION_ROW_DP);
             composer.addView(sendAction);
             View thumbBar = new View(context);
             thumbBar.setMinimumHeight(48);
@@ -139,6 +150,7 @@ public final class FlipLedgerViewsTest {
                     true).get(0);
             Button laneRetry = new Button(context);
             laneRetry.setText("Retry");
+            laneRetry.setContentDescription("Retry this model");
             final boolean[] tapped = {false};
             for (boolean retryVisible : new boolean[]{false, true}) {
                 ScoreboardLedger.Row row = retryVisible ? failed : working;
@@ -203,6 +215,31 @@ public final class FlipLedgerViewsTest {
                     view -> tapped[0] = true);
             if (panelRetry.getVisibility() != View.VISIBLE || !panelRetry.isEnabled()) {
                 throw new AssertionError("Stopped lane lost its cover Retry");
+            }
+            laneRetry.setText("Retry stopped answer");
+            laneRetry.setContentDescription("Retry the stopped model");
+            laneRetry.setVisibility(View.GONE);
+            FlipLedgerPageBuilder.updateCoverRetry(panelRetry, stopped, laneRetry, false,
+                    view -> tapped[0] = true);
+            if (panelRetry.getVisibility() != View.GONE || panelRetry.isEnabled()) {
+                throw new AssertionError("Hidden lane Retry stayed available on the cover");
+            }
+            laneRetry.setVisibility(View.VISIBLE);
+            laneRetry.setEnabled(RetryControls.laneEnabled(stopped.pane, false,
+                    false, true, false, false));
+            FlipLedgerPageBuilder.updateCoverRetry(panelRetry, stopped, laneRetry, false,
+                    view -> tapped[0] = true);
+            if (panelRetry.getVisibility() != View.VISIBLE || panelRetry.isEnabled()
+                    || !"Retry stopped answer".contentEquals(panelRetry.getText())
+                    || !"Retry the stopped model".contentEquals(
+                            panelRetry.getContentDescription())) {
+                throw new AssertionError("Cover Retry did not mirror the lane Retry");
+            }
+            laneRetry.setEnabled(true);
+            FlipLedgerPageBuilder.updateCoverRetry(panelRetry, stopped, laneRetry, true,
+                    view -> tapped[0] = true);
+            if (panelRetry.isEnabled()) {
+                throw new AssertionError("Cover Retry stayed enabled offline");
             }
         }
         DesignTokens.active = null;

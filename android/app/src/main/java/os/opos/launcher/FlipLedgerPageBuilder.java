@@ -11,6 +11,8 @@ import java.util.Collections;
 
 /** Builds the active Flip cover panel and configures the inner answer headings. */
 final class FlipLedgerPageBuilder {
+    static final int COVER_ACTION_WIDTH_DP = 84;
+
     private FlipLedgerPageBuilder() {}
 
     static LinearLayout coverPanel(Context context, TextView label, TextView body,
@@ -56,12 +58,6 @@ final class FlipLedgerPageBuilder {
         LinearLayout panel = coverPanel(context, label, body, retry, background, density);
         attachCover(content, question, panel, scoreboard, density);
         return panel;
-    }
-
-    static void applyCoverBudget(TextView askLabel, TextView body, ScoreboardView scoreboard,
-                                 FlipLedgerPolicy.CoverBudget budget) {
-        if (askLabel != null) askLabel.setVisibility(budget.askLabel() ? View.VISIBLE : View.GONE);
-        body.setMaxLines(budget.bodyLines());
     }
 
     static FlipLedgerPolicy.CoverBudget measuredCoverBudget(View masthead, View composer,
@@ -141,9 +137,8 @@ final class FlipLedgerPageBuilder {
                                  boolean offline, View.OnClickListener action) {
         boolean available = row != null && (row.state == ScoreboardLedger.State.FAILED
                 || row.state == ScoreboardLedger.State.STOPPED);
-        retry.setVisibility(available ? View.VISIBLE : View.GONE);
-        retry.setEnabled(available && !offline && laneRetry != null && laneRetry.isEnabled());
-        retry.setOnClickListener(available ? action : null);
+        RetryControls.mirrorLaneRetry(retry, available ? laneRetry : null, offline);
+        retry.setOnClickListener(retry.getVisibility() == View.VISIBLE ? action : null);
     }
 
     static void innerHeading(TextView heading, String title, boolean inner) {

@@ -30,13 +30,6 @@ public final class FlipLedgerPolicyTest {
         DesignTokens.active = DesignTokens.OPTION_C;
         check(FormFactorLayoutPolicy.flipLedgerCover(cover));
         check(FormFactorLayoutPolicy.flipLedgerInner(inner));
-        eq(1, FormFactorLayoutPolicy.flipCoverRows(defaultCover));
-        for (float scale : new float[]{1f, 1.5f}) {
-            FlipLedgerPolicy.CoverBudget budget = FlipLedgerPolicy.coverBudget(360, scale);
-            check(budget.stackDp() <= 360);
-            check(FlipLedgerPolicy.coverStackDp(scale, true, 3, 1) > 360);
-            check(budget.bodyLines() >= 1 && budget.bodyLines() <= 3);
-        }
         check(FlipLedgerPolicy.PANEL_MIN_DP >= 48);
         eq("Not measured", FlipLedgerPolicy.preview("", 12));
         eq("First complete…", FlipLedgerPolicy.preview("First complete third word", 2));
@@ -86,6 +79,8 @@ public final class FlipLedgerPolicyTest {
                 "Link offline", null, "Ready to ask", ""));
         eq("Working · Working", FlipLedgerPolicy.coverBody(false, "offline",
                 flipRows.get(1), "Connecting", ""));
+        eq("Link offline", FlipLedgerPolicy.coverBody(true, "Link offline",
+                flipRows.get(2), "Connecting", ""));
         DesignTokens.active = null;
         eq("—", rows.get(0).elapsedText());
         ScoreboardLedger.Row defaultRow = ScoreboardLedger.rows(List.of(

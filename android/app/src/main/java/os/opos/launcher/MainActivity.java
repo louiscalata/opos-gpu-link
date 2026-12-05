@@ -1318,8 +1318,8 @@ public final class MainActivity extends Activity {
             action.gravity = Gravity.CENTER_VERTICAL;
             button.setMinHeight(rowHeight);
             button.setMinimumHeight(rowHeight);
-            button.setMinWidth(dp(84));
-            button.setMinimumWidth(dp(84));
+            button.setMinWidth(dp(FlipLedgerPageBuilder.COVER_ACTION_WIDTH_DP));
+            button.setMinimumWidth(dp(FlipLedgerPageBuilder.COVER_ACTION_WIDTH_DP));
             button.setPaddingRelative(dp(8), 0, dp(8), 0);
             zeroButtonInsets(button);
             button.setIncludeFontPadding(false);
@@ -1327,7 +1327,8 @@ public final class MainActivity extends Activity {
             button.setLayoutParams(action);
         }
         if (FormFactorLayoutPolicy.flipLedgerCover(panel)) {
-            FlipLedgerPageBuilder.coverActions(send, stop, resetAsk, dp(84),
+            FlipLedgerPageBuilder.coverActions(send, stop, resetAsk,
+                    dp(FlipLedgerPageBuilder.COVER_ACTION_WIDTH_DP),
                     rowHeight, dp(CoverScreenPolicy.MIN_ACTION_ROW_DP));
         }
         reserveCoverActionRow(rowHeight);
@@ -2015,8 +2016,6 @@ public final class MainActivity extends Activity {
         Button laneRetry = retryable ? laneRetryButtons.get(row.pane) : null;
         FlipLedgerPageBuilder.updateCoverRetry(flipCoverRetry, row, laneRetry, offline,
                 retryable ? view -> retryLane(row.pane, false) : null);
-        if (retryable) flipCoverRetry.setContentDescription(getString(
-                R.string.lane_retry_description, row.model));
         List<ScoreboardLedger.Row> candidate = FlipLedgerPolicy.coverScoreboardRows(ranked);
         View askView = findViewById(R.id.question_label);
         TextView askLabel = askView instanceof TextView ? (TextView) askView : null;
@@ -7855,6 +7854,10 @@ public final class MainActivity extends Activity {
             }
         }
         syncLedgerRetries();
+        if (flipCoverPanel != null) {
+            updateFlipCoverLedger(ScoreboardLedger.rows(timingLanes == null
+                    ? Collections.emptyList() : timingLanes, true));
+        }
         boolean cancelledAnswerChanged = !cancelledCoverAnswer.equals(coverCancelledAnswerId);
         coverCancelledAnswerId = cancelledCoverAnswer;
         if (cancelledAnswerChanged) {

@@ -15,31 +15,6 @@ final class FlipLedgerPolicy {
 
     private FlipLedgerPolicy() {}
 
-    static CoverBudget coverBudget(int heightDp, float fontScale) {
-        for (int lines = COVER_BODY_LINES; lines >= 1; lines--) {
-            for (int rows = 1; rows >= 0; rows--) {
-                int stack = coverStackDp(fontScale, true, lines, rows);
-                if (stack <= heightDp) return new CoverBudget(true, lines, rows, stack);
-                stack = coverStackDp(fontScale, false, lines, rows);
-                if (stack <= heightDp) return new CoverBudget(false, lines, rows, stack);
-            }
-        }
-        return new CoverBudget(false, 1, 0, coverStackDp(fontScale, false, 1, 0));
-    }
-
-    static int coverStackDp(float fontScale, boolean askLabel, int bodyLines, int rows) {
-        int masthead = OneLineMastheadPolicy.heightDp(fontScale);
-        int composer = Math.max(CoverScreenPolicy.COMPOSER_ROW_DP,
-                Math.round(CoverScreenPolicy.COMPOSER_ROW_DP * fontScale)) + 2 * Space.S;
-        int thumbBar = ThumbBarPolicy.heightDp(fontScale);
-        int panel = 3 * Space.S + Math.round(20 * fontScale)
-                + bodyLines * Math.round(24 * fontScale);
-        int scoreboard = rows == 0 ? 0
-                : 2 * Space.XS + rows * Math.round(56 * fontScale);
-        return Space.XL + masthead + composer + thumbBar + panel + scoreboard
-                + 2 * Space.S + (askLabel ? Math.round(20 * fontScale) : 0);
-    }
-
     static List<ScoreboardLedger.Row> coverRows(List<ScoreboardLedger.Row> rows, int budget) {
         List<ScoreboardLedger.Row> ranked = new ArrayList<>(rows);
         ranked.sort(Comparator.comparingInt(row -> priority(row.state)));
@@ -80,6 +55,7 @@ final class FlipLedgerPolicy {
             return words + " · " + row.elapsedText() + " · " + row.model
                     + "\n" + preview(answer, 6);
         }
+        if (offline) return offlineText;
         return row.model + " · " + row.state.word();
     }
 
