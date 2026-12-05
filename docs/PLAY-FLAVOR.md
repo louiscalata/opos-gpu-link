@@ -58,11 +58,24 @@ streaming; keep Python model-stream reply vectors for sideload. The Python proto
 [gpu_link_proto.py L240-L269](../phone-service/src/opos/gpu_link_proto.py#L240-L269),
 [phone-service/README.md L78-L86](../phone-service/README.md#L78-L86).
 
+The Python link service stores one computer; the Java port must store records by the authenticated
+`X-Link-Pc` ID (`pc_id(key)`) and refuse unknown IDs. Keep each computer's signing epoch, nonce set,
+status, advertised models, leases, and lease history separate. Pass the authenticated ID through
+work polls, advertisements, status checks, and answer posts; a request may read or change only that
+computer's state. Forget follows `forget(expected_id)` for one ID and never resets another computer's
+state. Refuse a new pairing record whose ID already exists. [gpu_link_proto.py L71-L73](../phone-service/src/opos/gpu_link_proto.py#L71-L73),
+[gpu_link.py L248-L259](../phone-service/src/opos/gpu_link.py#L248-L259),
+[gpu_link.py L390-L410](../phone-service/src/opos/gpu_link.py#L390-L410),
+[gpu_link.py L645-L673](../phone-service/src/opos/gpu_link.py#L645-L673).
+
 The Play UI obtains snapshots, sends questions, cancels, retries, and reads answers through the in-process
 interface. It does not start the `8765` HTTP app API or issue a page token. The source app API shows the
 snapshot and action contract to preserve, including request-ID reconciliation and answer-store behavior.
 The Play UI shows a row for each paired computer, with its own status and **Forget this computer** action.
-Sending a turn and its signed status gate use the selected computer's record and key.
+The owner selects a row before sending; bind the turn to that row's `pc_id`. Only that computer can
+lease it, report its status, or post its text. Refuse those operations from another authenticated ID,
+including after the selected computer is forgotten. Each row shows its pairing date beside the
+reported name; never merge rows by name. The owner removes stale rows with Forget.
 [link_api.py L344-L380](../phone-service/src/opos/link_api.py#L344-L380),
 [link_api.py L618-L665](../phone-service/src/opos/link_api.py#L618-L665),
 [phone-service/README.md L13-L20](../phone-service/README.md#L13-L20).
@@ -97,6 +110,7 @@ Keep internal terms such as flavor, lane, and `PC` out of shipped strings; use *
 Owner decision (December 5, 2026): the phone keeps several paired computers. Each has its own pairing
 record and shared key. Pairing another computer does not replace an existing pairing. **Forget this computer**
 removes only the selected computer.
+There is no fixed limit on saved pairing records.
 
 ```mermaid
 flowchart LR
@@ -336,7 +350,7 @@ never by an `adb` serial. The phone keeps a separate record and shared key for e
 a new record never replaces another. Each side saves that pairing locally as one record. A crash before either
 save clears pending state; a restart after both saves uses the pinned signed status gate for that computer.
 A corrupt or one-sided record refuses signed work for that computer and requires owner recovery.
-**Forget this computer** revokes and removes only the selected phone record and key; companion Forget removes
+**Forget this computer** revokes and removes only the phone's record and key for the selected computer; companion Forget removes
 its matching pin record. For a selected saved phone, a different certificate after reinstall,
 data clear, or Keystore key loss is a mismatch: the companion refuses the changed pin, asks the owner to Forget and pair again, and
 never silently re-pins. DNS-SD names, instance IDs, and addresses remain hints. The sideload store is keyed by
@@ -423,14 +437,15 @@ silently catches startup failure. [LinkWatcherService.java L54-L60](../android/a
 | Pairing window, then background | Already-started service keeps listener/NSD until the window expires; Allow still requires the unlocked, current prompt. |
 | Send, then background | Service is already foreground; queued and leased turns remain in flight, so listener and NSD stay active. |
 | Screen off / Doze | Use timeout-bounded partial WakeLock and WifiLock during a leased turn; release on lease expiry, disconnect, or stop. Network may suspend, so pause and resume like a cable pull when connectivity returns; not verified device behavior. |
-| Process death | No automatic background restart: Android 12 and later generally refuse `startForeground` from the background. On the next visible launch, reload persisted turn state, create a fresh signing epoch, and require companion re-hello. Never accept old-epoch replay. |
+| Process death | No automatic background restart: Android 12 and later generally refuse `startForeground` from the background. On the next visible launch, reload persisted turn state, create a fresh signing epoch for each paired computer, and require each paired companion to re-hello. Never accept old-epoch replay. |
 | Force stop | No automatic service/listener restart; paused turn waits for owner to reopen the app. |
 | Forget during a turn | Remove only that computer's record and key, stop accepting its work or text, mark its turn interrupted, and require re-pairing before retry. Other paired computers remain available. |
 | Listener stop | Close sockets and unfinished handshakes, unregister NSD, ignore late callbacks, invalidate pairing window; if a turn caused stop, mark it paused. |
 
 The listener and NSD remain active only while the app is visible, an owner-opened pairing window is active,
 or a paired computer has a queued or leased turn; otherwise stop them. Generate a fresh random 16-byte signing
-epoch on every process/service start and nonce-set reset; never persist an epoch across a cleared nonce set.
+epoch for each computer on every process/service start and on that computer's nonce-set reset; never
+persist an epoch across a cleared nonce set. One computer's rollover never changes another's epoch.
 Over already pinned TLS only, an empty unsigned `401` with no reply MAC may trigger unsigned re-hello, then
 signed status confirmation and a retry with a fresh nonce; it never changes the pin, key, or pairing version.
 [gpu_link.py L390-L410](../phone-service/src/opos/gpu_link.py#L390-L410).
@@ -493,7 +508,7 @@ computer strings belong to the companion, not Android `strings.xml`.
 
 Owner decision (December 5, 2026): answer reports go to a developer email through the Android share sheet,
 with no server and no account. Set the build constant `ReportEmail.DEVELOPER_EMAIL` to
-`josephlouiscalata@gmail.com`. Use this address as the Play developer contact and privacy page email. #336
+`josephlouiscalata@gmail.com`. Use this address as the Play developer contact and privacy policy contact email. #336
 implements this. The **Report** action
 saves a report on the phone and hides that answer. Each emailed report contains exactly the saved answer text (up to
 4,000 characters), the model name shown on the answer, the owner-selected reason, an optional note of up to 500
@@ -536,7 +551,7 @@ alongside implementation but do not satisfy this gate until integrated:
 | 1 | This design and its documentation link. | Check citations, scope, two diagrams, and Markdown structure. |
 | 2 | Flavor split and App Bundle script. | Build both artifacts in CI with throwaway signing keys; inspect manifests, classes, release flags, R8 mapping, bundle, signatures, and Gradle/script parity. Keep the upload key outside CI. |
 | 3 | Play enrolment protocol revision, Python reference vector generator, vectors, then Java signed-protocol port. | Freeze DER fingerprint, 32-byte nonces, NFC label, length framing, commitment, code hash, leading-zero code, an `H[0] >= 0x80` code, all six confirmation tags, wrong-length and bad-label rejections, and `PROTO = 2` vectors before PR 4; reject cross-flavor enrolment and model-route requests. |
-| 4 | In-app link service and answer store. | Host tests for several paired computers with separate records and keys, new pairing without replacement, per-computer Forget, Keystore loss dropping all records, leases, `g1`–`g3` work/status, refused model/range, signed replies, answer store, and direct UI actions. |
+| 4 | In-app link service and answer store. | Host tests for several paired computers with separate records and keys, duplicate-ID refusal, new pairing without replacement, per-computer Forget, Keystore loss dropping all records, leases, `g1`–`g3` work/status, refused model/range, signed replies, answer store, and direct UI actions. Prove computer B cannot fetch or change A's turn, status, or answer, including after A is forgotten; B's nonce rollover must leave A's epoch unchanged. |
 | 5 | Keystore TLS listener and NSD. | Host address/Host/admission/race tests, TLS 1.2/0-RTT rejection, plus the early physical TLS gate below. |
 | 6 | Companion network orchestration. | DNS-SD filtering/multiple responders on all three OSes, pinned single-connection confirmation, rogue `phone-approved` without real-phone approval, atomic-save tests, and ADB-absent end-to-end run. |
 | 7 | Play UI scope and direct pairing actions. | Host tests for hidden phone/Rewrite controls, several saved computer rows, two-sided owner confirmation, unlocked approval, pending-slot cancellation, selected-computer Forget, request-ID reconciliation, and six spoken code digits. |
@@ -577,7 +592,7 @@ the supported companion systems are macOS, Windows, and Linux. [build.gradle L10
 | Play-signed install/update on API 29 and highest supported phones | Inspect package, Play re-signing and lineage; check existing debug-signed sideload install incompatibility, migration choice, and Play update behavior. | NOT RUN |
 | API 29 and highest supported phones × macOS/Windows/Linux | End-to-end answer succeeds with `adb` absent from `PATH` and USB debugging unauthorized. | NOT RUN |
 
-The existing protocol rejects repeated nonces and rotates its epoch at `NONCES_PER_PC = 4096`; the Java port
+The existing protocol rejects repeated nonces and rotates each computer's epoch at `NONCES_PER_PC = 4096`; the Java port
 must preserve that bounded behavior. [gpu_link_proto.py L17-L29](../phone-service/src/opos/gpu_link_proto.py#L17-L29),
 [gpu_link.py L390-L410](../phone-service/src/opos/gpu_link.py#L390-L410). A compromised phone and radio
 jamming remain outside the pairing boundary; TLS and request limits do not prevent them.
