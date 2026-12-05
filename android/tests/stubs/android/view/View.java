@@ -130,6 +130,7 @@ public class View implements ViewParent {
     public void setVisibility(int visibility) { this.visibility = visibility; }
     public int getVisibility() { return visibility; }
     public void setFocusable(boolean focusable) {}
+    public void setFilterTouchesWhenObscured(boolean filter) {}
     public void setClickable(boolean clickable) { this.clickable = clickable; }
     public void setPadding(int left, int top, int right, int bottom) {}
     public void invalidate() {}

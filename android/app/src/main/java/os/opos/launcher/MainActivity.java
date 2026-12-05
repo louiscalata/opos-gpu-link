@@ -5725,15 +5725,11 @@ public final class MainActivity extends Activity {
         LinearLayout body = findViewById(R.id.pairing_body);
         View oldActions = findViewById(R.id.pairing_actions);
         if (oldActions != null) oldActions.setVisibility(View.GONE);
-        body.removeAllViews();
-        body.addView(sheet, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        pairingText.setContentDescription(null);
+        PairingSheetBuilder.install(body, sheet, pairingText, pairingCountdown);
         pairingCode = sheet.findViewById(R.id.pairing_code);
         allow = sheet.findViewById(R.id.allow_pc);
         deny = sheet.findViewById(R.id.deny_pc);
-        pairingText.setContentDescription(null);
-        sheet.addView(pairingText);
-        if (pairingCountdown != null) sheet.addView(pairingCountdown);
         sheet.setFilterTouchesWhenObscured(true);
     }
 

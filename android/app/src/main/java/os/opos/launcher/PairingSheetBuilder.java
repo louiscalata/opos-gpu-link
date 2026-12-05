@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -11,6 +12,19 @@ import android.widget.TextView;
 /** Creates the compact pairing sheet contents inside a caller-owned panel. */
 final class PairingSheetBuilder {
     private PairingSheetBuilder() {}
+
+    static void install(LinearLayout body, LinearLayout sheet, TextView message, TextView countdown) {
+        moveToSheet(sheet, message);
+        if (countdown != null) moveToSheet(sheet, countdown);
+        body.removeAllViews();
+        body.addView(sheet, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    private static void moveToSheet(LinearLayout sheet, TextView view) {
+        if (view.getParent() instanceof ViewGroup parent) parent.removeView(view);
+        sheet.addView(view);
+    }
 
     static LinearLayout build(Context context, PairingSheetModel model, Typography typography,
                               boolean cover, int paper, int ink, Runnable onAllow,

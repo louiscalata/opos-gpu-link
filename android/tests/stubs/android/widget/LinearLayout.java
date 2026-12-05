@@ -12,6 +12,7 @@ public class LinearLayout extends ViewGroup {
     public static class LayoutParams extends ViewGroup.LayoutParams {
         public final int width;
         public int leftMargin;
+        public int topMargin, bottomMargin;
         public static final int MATCH_PARENT = -1;
         public static final int WRAP_CONTENT = -2;
         public LayoutParams(int width, int height) { this.width = width; }
