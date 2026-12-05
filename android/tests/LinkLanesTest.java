@@ -62,22 +62,29 @@ final class LinkLanesTest {
             return String.format(java.util.Locale.ROOT, "%032x", ids[0]);
         }, 5000);
         AtomicReference<Throwable> failure = new AtomicReference<>();
-        AtomicReference<LinkLanes.Lease> offered = new AtomicReference<>();
-        Thread offer = worker(failure, () -> offered.set(lanes.offer("gpu", "0000000000a1")));
+        Thread offer = worker(failure, () -> {
+            try {
+                lanes.offer("gpu", "0000000000a1");
+                throw new AssertionError("the late offer must be stopped: ids=" + ids[0]);
+            } catch (LinkLanes.Stopped expected) {
+            }
+        });
+        Thread stopper = null;
         try {
             if (!inSupplier.await(5, TimeUnit.SECONDS)) throw new AssertionError("the id source did not start");
-            long start = System.nanoTime();
-            lanes.stop();
-            if (TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) >= 2000) {
-                throw new AssertionError("stop waited for the id source");
-            }
-            lanes.resume(false);
+            stopper = worker(failure, lanes::stop);
+            stopper.join(2000);
+            if (stopper.isAlive()) throw new AssertionError("stop waited for the id source: ids=" + ids[0]);
+            if (failure.get() != null) throw new AssertionError("stop failed", failure.get());
         } finally {
             release.countDown();
         }
-        finish(failure, offer);
-        if (offered.get() == null || lanes.lease("gpu") != offered.get() || ids[0] != 1) {
-            throw new AssertionError("the late offer makes exactly one lease");
+        finish(failure, offer, stopper);
+        if (lanes.lease("gpu") != null) throw new AssertionError("the stopped lane has a lease: ids=" + ids[0]);
+        lanes.resume(false);
+        LinkLanes.Lease offered = lanes.offer("gpu", "0000000000a1");
+        if (offered == null || lanes.lease("gpu") != offered || ids[0] != 2) {
+            throw new AssertionError("the fresh offer makes exactly one lease: ids=" + ids[0]);
         }
     }
 
