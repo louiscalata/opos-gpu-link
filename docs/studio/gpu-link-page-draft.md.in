@@ -81,7 +81,7 @@ The models run on your own devices once the tools and model files are installed.
 
 {candidate}
 
-On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {flip_check_lineup} {flip_airplane} {flip_talkback_controls} {flip_heat}
+On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {historical_build}. {flip_check_lineup} {flip_airplane} {flip_talkback_controls} {flip_heat}
 
 The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. {talkback} {unverified}
 
@@ -130,7 +130,7 @@ Old text below comes from the live page. Use the replacement page above for copy
 | Hero status | Preview · tested on one Galaxy Z Flip 6 | Final build tested on Galaxy Z Flip6 main · Status verified {verification_date} |
 | Hero download and links | Download v0.1.0-demo on GitHub (preview, sideload only) | [Build the scoreboard from source]({build_guide}) · [Visit the project site]({pages}) · [Browse the source]({repo}) · [Download the historical debug prerelease]({release_url}) |
 | The feature | A Galaxy Z Flip 6 plugged into a MacBook with a USB-C cable. NVIDIA Nemotron 3.5 Bolt E4B runs on the computer’s GPU, not in a data center. | The two computer lanes used {configuration} and {bolt}. Both were supervised by launchd. |
-| The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {build}. {flip_airplane} {unverified} |
+| The feature | Prompts and answers stay on the machines in front of you, not in the cloud. Airplane mode on the real phone is not verified yet. | The models run on your own devices once the tools and model files are installed. On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {historical_build}. {flip_airplane} {unverified} |
 | The feature | When the cable is in and the link is up, a green line reads “CONNECTED · MacBook over USB-C.” Lanes that are streaming or thinking show a green Working… line. A heat meter in the header stays green while the phone is cool and turns red from warm up. | The device band shows the phone, computer and USB-C link. The heat meter shows cool and warm as plain ink text, and hot and worse as paper text on an ink chip. |
 | The feature | The Flip’s cover screen can show a small link schematic; that Design lab view is off by default. | Remove. |
 | How it works, image alt and text alternative | Wireless support is planned. | Use the three How it works SVGs with their listed alt text. Place the fourth under What stays private. |
