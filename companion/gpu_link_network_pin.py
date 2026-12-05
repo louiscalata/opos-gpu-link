@@ -10,7 +10,6 @@ import os
 import re
 import ssl
 import stat
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -55,7 +54,11 @@ def verify_leaf(connection: ssl.SSLObject | ssl.SSLSocket, expected_pin: str) ->
         raise ssl.SSLError("Server certificate is missing")
     actual = hashlib.sha256(leaf).hexdigest()
     if not hmac.compare_digest(actual, expected_pin):
-        raise PinMismatchError("Phone certificate changed; Forget this phone and pair again")
+        raise PinMismatchError(
+            'The phone certificate changed. If GPU Link was reinstalled or its data cleared on the phone, '
+            'or the phone shows "This phone has a new link key", Forget this pairing and pair again. '
+            'Otherwise, do not pair again. A changed certificate can mean someone is intercepting the connection.'
+        )
 
 
 @dataclass(frozen=True)
@@ -86,81 +89,118 @@ class PinKeyStore:
             raise PairingStoreError("OS credential protection is unavailable")
         return self.protector
 
-    def load(self) -> dict[str, PairingRecord]:
+    def _record_path(self, pin: str) -> Path:
+        if not isinstance(pin, str) or not _PIN.fullmatch(pin):
+            raise CorruptPairingError("Invalid certificate pin")
+        # Per-record name follows companion/opos_gpu_link.py KeyStore.
+        return self.path / (hashlib.sha256(pin.encode("ascii")).hexdigest()[:24] + ".key")
+
+    @staticmethod
+    def _check(info: os.stat_result) -> None:
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            raise CorruptPairingError("Saved pairing is not a regular key file")
+        if os.name != "nt" and (stat.S_IMODE(info.st_mode) != 0o600 or info.st_uid != os.getuid()):
+            raise CorruptPairingError("Saved pairing has unsafe permissions")
+
+    @staticmethod
+    def _unique_pairs(pairs: list[tuple[str, object]]) -> dict:
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate field")
+            result[key] = value
+        return result
+
+    def load(self, pin: str) -> PairingRecord | None:
         protector = self._protector()
+        path = self._record_path(pin)
         try:
-            fd = os.open(self.path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
         except FileNotFoundError:
-            return {}
+            return None
         except OSError as error:
-            raise PairingStoreError("Could not open saved pairings") from error
+            raise PairingStoreError("Could not open saved pairing") from error
         try:
             with os.fdopen(fd, "rb") as handle:
                 info = os.fstat(handle.fileno())
-                if not stat.S_ISREG(info.st_mode) or (os.name != "nt" and
-                        (stat.S_IMODE(info.st_mode) != 0o600 or info.st_uid != os.getuid())):
-                    raise CorruptPairingError("Saved pairings have unsafe permissions")
-                sealed = handle.read()
-            data = json.loads(protector.open(sealed))
-            if type(data) is not dict:
-                raise ValueError("Not an object")
-            records = {}
-            for pin, value in data.items():
-                if type(value) is not dict or set(value) != {"instance_id", "pin", "key", "pairing_version"}:
-                    raise ValueError("Incomplete record")
-                key = value["key"]
-                if type(key) is not str or not re.fullmatch(r"[0-9a-f]{64}", key):
-                    raise ValueError("Invalid key")
-                record = PairingRecord(value["instance_id"], value["pin"], bytes.fromhex(key), value["pairing_version"])
-                record.validate()
-                if pin != record.pin:
-                    raise ValueError("Pin does not match record")
+                self._check(info)
+                sealed = handle.read(4097)  # companion/opos_gpu_link.py KeyStore.load.
+            if len(sealed) > 4096:
+                raise CorruptPairingError("Saved pairing is too large")
+        except OSError as error:
+            raise PairingStoreError("Could not read saved pairing") from error
+        try:
+            data = json.loads(protector.open(sealed), object_pairs_hook=self._unique_pairs)
+            if type(data) is not dict or set(data) != {"instance_id", "pin", "key", "pairing_version"}:
+                raise ValueError("Incomplete record")
+            key = data["key"]
+            if type(key) is not str or not _PIN.fullmatch(key):
+                raise ValueError("Invalid key")
+            record = PairingRecord(data["instance_id"], data["pin"], bytes.fromhex(key), data["pairing_version"])
+            record.validate()
+            if pin != record.pin:
+                raise ValueError("Pin does not match record")
+            return record
+        except (ValueError, TypeError, UnicodeError, CorruptPairingError) as error:
+            raise CorruptPairingError("Saved pairing is corrupt; Forget this pairing and pair again") from error
+
+    def list_records(self) -> tuple[dict[str, PairingRecord], list[Path]]:
+        self._protector()
+        records: dict[str, PairingRecord] = {}
+        unreadable: list[Path] = []
+        if not self.path.exists():
+            return records, unreadable
+        for path in self.path.glob("*.key"):
+            try:
+                fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                with os.fdopen(fd, "rb") as handle:
+                    self._check(os.fstat(handle.fileno()))
+                    data = json.loads(self._protector().open(handle.read(4097)),
+                                      object_pairs_hook=self._unique_pairs)
+                pin = data["pin"]
+                if self._record_path(pin) != path:
+                    raise ValueError("Record path mismatch")
+                record = self.load(pin)
+                if record is None:
+                    raise ValueError("Record disappeared")
                 records[pin] = record
-            return records
-        except (ValueError, TypeError, UnicodeError, CorruptPairingError, OSError) as error:
-            raise CorruptPairingError("Saved pairings are corrupt; Forget and pair again") from error
+            except (OSError, ValueError, TypeError, KeyError, PairingStoreError):
+                unreadable.append(path)
+        return records, unreadable
 
     def save(self, record: PairingRecord) -> None:
         record.validate()
-        records = self.load()
-        if record.pin in records:
-            raise PairingStoreError("Saved pairing already exists")
-        records[record.pin] = record
-        self._write(records)
-
-    def forget(self, pin: str) -> bool:
-        records = self.load()
-        if pin not in records:
-            return False
-        del records[pin]
-        self._write(records)
-        return True
-
-    def _write(self, records: dict[str, PairingRecord]) -> None:
-        data = {pin: {"instance_id": r.instance_id, "pin": r.pin,
-                      "key": r.key.hex(), "pairing_version": r.pairing_version}
-                for pin, r in records.items()}
+        path = self._record_path(record.pin)
+        data = {"instance_id": record.instance_id, "pin": record.pin,
+                "key": record.key.hex(), "pairing_version": record.pairing_version}
         sealed = self._protector().seal(json.dumps(data, sort_keys=True).encode("utf-8"))
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        temp = None
+        if len(sealed) > 4096:  # companion/opos_gpu_link.py KeyStore.load.
+            raise PairingStoreError("Saved pairing is too large")
+        self.path.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
-            with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=".pairing-", delete=False) as handle:
-                temp = Path(handle.name)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+        except FileExistsError as error:
+            raise PairingStoreError("Saved pairing already exists") from error
+        except OSError as error:
+            raise PairingStoreError("Could not save pairing") from error
+        try:
+            with os.fdopen(fd, "wb") as handle:
                 if os.name != "nt":
                     os.fchmod(handle.fileno(), 0o600)
                 handle.write(sealed)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temp, self.path)
-            temp = None
-            if os.name != "nt":
-                fd = os.open(self.path.parent, os.O_RDONLY)
-                try:
-                    os.fsync(fd)
-                finally:
-                    os.close(fd)
         except OSError as error:
+            path.unlink(missing_ok=True)
             raise PairingStoreError("Could not save pairing") from error
-        finally:
-            if temp is not None:
-                temp.unlink(missing_ok=True)
+
+    def forget(self, pin: str) -> bool:
+        path = self._record_path(pin)
+        try:
+            self._check(path.lstat())
+            path.unlink()
+            return True
+        except FileNotFoundError:
+            return False
+        except OSError as error:
+            raise PairingStoreError("Could not remove saved pairing") from error

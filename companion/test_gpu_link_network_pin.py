@@ -48,49 +48,96 @@ class NetworkPinTest(unittest.TestCase):
         verify_leaf(FakeConnection(), hashlib.sha256(b"certificate").hexdigest())
 
     def test_changed_pin_is_distinct_and_never_replaced(self):
-        with self.assertRaises(PinMismatchError):
+        with self.assertRaisesRegex(PinMismatchError, "Otherwise, do not pair again.*intercepting"):
             verify_leaf(FakeConnection(b"new certificate"), hashlib.sha256(b"certificate").hexdigest())
 
     def test_tls_12_refused(self):
         with self.assertRaises(ssl.SSLError):
             verify_leaf(FakeConnection(version="TLSv1.2"), hashlib.sha256(b"certificate").hexdigest())
 
-    def test_corrupt_store_refuses_signed_work(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "pairings"
-            path.write_bytes(b"{")
-            os.chmod(path, 0o600)
-            store = PinKeyStore(path, PlainTestProtector())
-            with self.assertRaises(CorruptPairingError):
-                store.load()
-            with self.assertRaises(CorruptPairingError):
-                store.save(self.record(b"one"))
-
-    def test_save_interrupted_preserves_previous_records(self):
-        with tempfile.TemporaryDirectory() as directory:
-            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
-            first = self.record(b"one")
-            store.save(first)
-            with patch("gpu_link_network_pin.os.replace", side_effect=OSError("interrupted")):
-                with self.assertRaises(PairingStoreError):
-                    store.save(self.record(b"two"))
-            self.assertEqual(store.load(), {first.pin: first})
-            self.assertEqual(list(Path(directory).glob(".pairing-*")), [])
-
-    def test_several_records_and_forget_one(self):
+    def test_corrupt_record_is_isolated_and_forget_recovers(self):
         with tempfile.TemporaryDirectory() as directory:
             store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
             first, second = self.record(b"one"), self.record(b"two")
             store.save(first)
             store.save(second)
-            self.assertEqual(store.load(), {first.pin: first, second.pin: second})
+            store._record_path(first.pin).write_bytes(b"{")
+            with self.assertRaisesRegex(CorruptPairingError, "Forget this pairing"):
+                store.load(first.pin)
+            self.assertEqual(store.load(second.pin), second)
+            records, unreadable = store.list_records()
+            self.assertEqual(records, {second.pin: second})
+            self.assertEqual(unreadable, [store._record_path(first.pin)])
             self.assertTrue(store.forget(first.pin))
-            self.assertEqual(store.load(), {second.pin: second})
+            self.assertIsNone(store.load(first.pin))
+
+    def test_duplicate_save_and_missing_forget(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
+            record = self.record(b"one")
+            store.save(record)
+            with self.assertRaises(PairingStoreError):
+                store.save(record)
+            self.assertFalse(store.forget("0" * 64))
+            self.assertEqual(store.load(record.pin), record)
+
+    def test_strict_record_fields_and_duplicates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
+            record = self.record(b"one")
+            store.save(record)
+            path = store._record_path(record.pin)
+            original = path.read_text()
+            for bad in (original.replace('"pairing_version": 1, ', ''),
+                        original.replace('"key":', '"key": "' + '0' * 64 + '", "key":'),
+                        original.replace(record.pin, "0" * 64),
+                        original.replace(record.key.hex(), "invalid")):
+                path.write_text(bad)
+                with self.assertRaises(CorruptPairingError):
+                    store.load(record.pin)
+            path.write_text(original)
+            self.assertEqual(store.load(record.pin), record)
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_permissions_and_symlink_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
+            record = self.record(b"one")
+            store.save(record)
+            path = store._record_path(record.pin)
+            os.chmod(path, 0o644)
+            with self.assertRaises(CorruptPairingError):
+                store.load(record.pin)
+            os.chmod(path, 0o600)
+            path.rename(path.with_suffix(".target"))
+            path.symlink_to(path.with_suffix(".target"))
+            with self.assertRaises(PairingStoreError):
+                store.load(record.pin)
+            with self.assertRaises(CorruptPairingError):
+                store.forget(record.pin)
+
+    def test_oversized_record_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
+            record = self.record(b"one")
+            store.save(record)
+            store._record_path(record.pin).write_bytes(b"x" * 4097)
+            with self.assertRaises(CorruptPairingError):
+                store.load(record.pin)
+
+    def test_read_failure_is_distinct(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
+            record = self.record(b"one")
+            store.save(record)
+            with patch("gpu_link_network_pin.os.fstat", side_effect=OSError("read failed")):
+                with self.assertRaisesRegex(PairingStoreError, "Could not read"):
+                    store.load(record.pin)
 
     def test_unavailable_credentials_refuse_work(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(PairingStoreError):
-                PinKeyStore(Path(directory) / "pairings").load()
+                PinKeyStore(Path(directory) / "pairings").load("0" * 64)
 
     @staticmethod
     def record(leaf):
