@@ -1,0 +1,114 @@
+package os.opos.launcher;
+
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class PlayLinkListenerTest {
+    private static final class Socket implements PlayLinkListener.SocketPort {
+        final InetAddress peer;
+        final InetSocketAddress local;
+        boolean closed;
+        Socket(String peer) throws Exception {
+            this.peer = InetAddress.getByName(peer);
+            local = new InetSocketAddress("192.168.1.2", 8767);
+        }
+        public InetAddress peer() { return peer; }
+        public int peerScope() { return 0; }
+        public InetSocketAddress local() { return local; }
+        public void close() { closed = true; }
+    }
+
+    private static void check(boolean condition) { if (!condition) throw new AssertionError(); }
+
+    public static void main(String[] args) throws Exception {
+        long[] now = {0};
+        boolean[] acceptClosed = {false};
+        List<PlayLinkListener.TlsPort.Callback> handshakes = new ArrayList<>();
+        List<String> received = new ArrayList<>();
+        PlayLinkListener.PendingEnrolment pending = new PlayLinkListener.PendingEnrolment() {
+            PlayLinkListener.SocketPort holder;
+            public boolean claim(PlayLinkListener.SocketPort socket, long deadline) {
+                if (holder != null) return false;
+                check(deadline == now[0] + PlayLinkListener.REVEAL_MS);
+                holder = socket;
+                return true;
+            }
+            public void release(PlayLinkListener.SocketPort socket) { if (holder == socket) holder = null; }
+            public void evict() { holder = null; }
+            public void stop() { holder = null; }
+        };
+        var prefix = new PeerAdmission.Prefix(InetAddress.getByName("192.168.1.2"), 24, 0);
+        var owner = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true, List.of(prefix));
+        List<PeerAdmission.Interface> interfaces = List.of(owner);
+        PlayLinkListener listener = new PlayLinkListener(() -> now[0], () -> acceptClosed[0] = true,
+                (socket, protocols, callback) -> {
+                    check(protocols.length == 1 && protocols[0].equals("TLSv1.3"));
+                    handshakes.add(callback);
+                }, (socket, method, target, headers, body) -> received.add(method + " " + target), owner, prefix, pending);
+
+        Socket outside = new Socket("192.168.2.4");
+        listener.accepted(outside, interfaces);
+        check(outside.closed && handshakes.isEmpty());
+
+        Socket stalled = new Socket("192.168.1.4");
+        listener.accepted(stalled, interfaces);
+        now[0] = PlayLinkListener.HANDSHAKE_MS;
+        listener.poll(interfaces);
+        check(stalled.closed);
+        handshakes.get(0).complete(true);
+        check(listener.activeCount() == 0);
+
+        List<Socket> flood = new ArrayList<>();
+        for (int i = 0; i < PlayLinkListener.MAX_HANDSHAKES; i++) {
+            Socket socket = new Socket("192.168.1.4");
+            flood.add(socket);
+            listener.accepted(socket, interfaces);
+        }
+        Socket excess = new Socket("192.168.1.4");
+        listener.accepted(excess, interfaces);
+        check(excess.closed && listener.activeCount() == PlayLinkListener.MAX_HANDSHAKES);
+
+        for (int i = 0; i < flood.size(); i++) handshakes.get(i + 1).complete(true);
+        Socket samePeer = new Socket("192.168.1.4");
+        listener.accepted(samePeer, interfaces);
+        check(samePeer.closed && listener.activeCount() == PlayLinkListener.MAX_PER_PEER);
+
+        var overlap = new PeerAdmission.Interface("bt0", PeerAdmission.Kind.OTHER, true,
+                List.of(new PeerAdmission.Prefix(InetAddress.getByName("192.168.1.9"), 24, 0)));
+        listener.poll(List.of(owner, overlap));
+        check(listener.activeCount() == 0 && flood.stream().allMatch(socket -> socket.closed));
+
+        Socket badHost = new Socket("192.168.1.4");
+        listener.accepted(badHost, interfaces);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        listener.read(badHost, "GET /v1/hello HTTP/1.1\r\nHost: example.local:8767\r\n\r\n".getBytes());
+        check(badHost.closed && received.isEmpty());
+
+        Socket valid = new Socket("192.168.1.4");
+        listener.accepted(valid, interfaces);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        listener.read(valid, "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n".getBytes());
+        check(valid.closed && received.equals(List.of("GET /v1/hello")));
+
+        Socket oversized = new Socket("192.168.1.4");
+        listener.accepted(oversized, interfaces);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        listener.read(oversized, "POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\nContent-Length: 1025\r\n\r\n".getBytes());
+        check(oversized.closed && received.size() == 1);
+
+        Socket enrol = new Socket("192.168.1.4");
+        listener.accepted(enrol, interfaces);
+        handshakes.get(handshakes.size() - 1).complete(true);
+        listener.read(enrol, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        check(enrol.closed && received.size() == 2);
+
+        Socket open = new Socket("192.168.1.4");
+        listener.accepted(open, interfaces);
+        listener.stop();
+        check(open.closed && acceptClosed[0] && listener.activeCount() == 0);
+        System.out.println("PlayLinkListenerTest: OK");
+    }
+}

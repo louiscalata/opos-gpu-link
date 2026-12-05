@@ -11,6 +11,17 @@ public final class NsdRegistrationStateTest {
         public void unregister(NsdRegistrationState.Callback callback) { withdrawals.add(callback); }
     }
     public static void main(String[] args) {
+        long[] now = {0};
+        Fake timed = new Fake();
+        NsdRegistrationState timedState = new NsdRegistrationState(timed, () -> now[0]);
+        var timedStart = new InterfacePollState.Decision(List.of(), false, true, false);
+        timedState.apply(timedStart);
+        timed.registrations.get(0).failure();
+        timedState.retryDue();
+        check(timed.registrations.size() == 1);
+        now[0] = NsdRegistrationState.RETRY_BACKOFF_MS[0];
+        timedState.retryDue();
+        check(timed.registrations.size() == 2);
         Fake fake = new Fake();
         NsdRegistrationState state = new NsdRegistrationState(fake);
         var start = new InterfacePollState.Decision(List.of(), false, true, false);

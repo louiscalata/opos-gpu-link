@@ -10,6 +10,9 @@ import java.security.cert.X509Certificate;
 import java.util.Date;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLServerSocket;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 
 final class PlayTlsIdentity {
     private static final String STORE = "AndroidKeyStore";
@@ -62,6 +65,26 @@ final class PlayTlsIdentity {
             }
         };
         return new Result(PlayTlsPolicy.load(source));
+    }
+
+    static synchronized SSLContext serverContext(Context appContext) throws Exception {
+        load(appContext);
+        KeyStore store = KeyStore.getInstance(STORE);
+        store.load(null);
+        KeyManagerFactory managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        managers.init(store, null);
+        SSLContext context = SSLContext.getInstance("TLSv1.3");
+        context.init(managers.getKeyManagers(), null, null);
+        return context;
+    }
+
+    static SSLServerSocket serverSocket(Context appContext, InetAddress address, int port) throws Exception {
+        SSLServerSocket server = (SSLServerSocket) serverContext(appContext).getServerSocketFactory()
+                .createServerSocket();
+        server.setEnabledProtocols(PlayTlsPolicy.PROTOCOLS.clone());
+        // gpu_link_server.py MAX_CONNECTIONS bounds the kernel accept backlog.
+        server.bind(new InetSocketAddress(address, port), 12);
+        return server;
     }
 
     // Call only after the next successful pairing has durably replaced the old records.
