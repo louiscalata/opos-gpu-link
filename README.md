@@ -25,13 +25,13 @@ Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 | Nemotron 3.5 Bolt | MacBook GPU over USB-C | 62.52 | 63.29 |
 | AceInstruct 1.5B | On the phone | 5.16 | 2.53 |
 
-Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate. Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.
+Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate. Decode rates measure token generation, not total answer time. One question per temperature. MacBook rates use total tokens ÷ decode time (Nano: 5 samples per rate. Bolt: 7 cool, 14 hot). This compares different models on different devices.
 
-Source: Flip6 USB-C decode measurements, logs, and install and rehearsal receipt. [Facts and source references](docs/facts/gpu-link-facts.json).
+Source: Flip6 USB-C decode measurements summarized in the facts file. Raw logs and the receipt are unpublished. [Facts and source references](docs/facts/gpu-link-facts.json).
 
 Installed APK SHA-256: `c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701`.
 
-Official signing certificate SHA-256: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
+Installed APK signing certificate SHA-256: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
 
 Physical cable disconnect, cover rendering and TalkBack speech were not verified on this build. Older checks below retain their measured build IDs.
 
