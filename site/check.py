@@ -214,7 +214,33 @@ def luminance(color):
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 
 
+def palette_sources(css):
+    sources = {}
+    screen_css = css.split("@media print", 1)[0]
+    literals = re.findall(r"#[0-9a-fA-F]{6}\b", screen_css)
+    for value in set(literal.upper() for literal in literals):
+        if sum(literal.upper() == value for literal in literals) > 1:
+            fail("tokens.css", f"duplicate source color {value}")
+    for name, value in re.findall(r"--((?:light|dark)-[a-z]+):\s*([^;]+);", screen_css):
+        if name in sources:
+            fail("tokens.css", f"duplicate source token --{name}")
+        sources[name] = value.strip()
+
+    return sources
+
+
+def resolve_color(value, sources, seen=()):
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        return value[1:].upper()
+    reference = re.fullmatch(r"var\(--([a-z-]+)\)", value)
+    if reference and reference[1] in sources and reference[1] not in seen:
+        return resolve_color(sources[reference[1]], sources, (*seen, reference[1]))
+    fail("tokens.css", f"invalid color source {value}")
+    return None
+
+
 def check_contrast(css):
+    sources = palette_sources(css)
     palettes = {}
     selectors = {
         "light": ':root[data-theme="light"]',
@@ -227,7 +253,13 @@ def check_contrast(css):
         if not palette:
             fail("tokens.css", f"{theme}: missing color palette")
             continue
-        colors = dict(re.findall(r"--([a-z]+):\s*#([0-9a-fA-F]{6})\s*;", palette[1]))
+        colors = {}
+        for name, value in re.findall(r"--([a-z]+):\s*([^;]+);", palette[1]):
+            if theme != "print" and value.strip() != f"var(--{'light' if theme == 'system light' else theme}-{name})":
+                fail("tokens.css", f"{theme}: --{name} must reference its source token")
+            color = resolve_color(value.strip(), sources)
+            if color:
+                colors[name] = color
         palettes[theme] = {name: value.upper() for name, value in colors.items()}
         # Hairlines are decorative. Control edges must be distinguishable.
         for fg in ("ink", "muted", "live", "working", "error", "edge"):
@@ -359,8 +391,8 @@ def main():
         fail("assets", f"shared styles, script, fonts and branding exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total > 446_000:  # Palette mirror checks and stylesheet links; next KB.
-        fail("site", f"site must be at most 446 KB ({total:,} bytes)")
+    if total > 448_000:  # Source-token resolution and duplicate checks; next KB.
+        fail("site", f"site must be at most 448 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))

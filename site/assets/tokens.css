@@ -1,42 +1,63 @@
-/* Edit only this file to re-theme the site; check.py verifies HTML color mirrors. */
+/* Edit only this file to re-theme the site: edit the source values at the top; check.py verifies HTML color mirrors. */
+:root {
+  --light-bg: #F2F1EC;
+  --light-surface: #FBFAF6;
+  --light-ink: #161916;
+  --light-muted: #4D554F;
+  --light-edge: #777B74;
+  --light-hairline: #C4C2BA;
+  --light-live: #146539;
+  --light-working: #7A5B00;
+  --light-error: #A53028;
+  --dark-bg: #101110;
+  --dark-surface: #171917;
+  --dark-ink: var(--light-bg);
+  --dark-muted: #BCBFB8;
+  --dark-edge: #737871;
+  --dark-hairline: #434743;
+  --dark-live: #8FF0AE;
+  --dark-working: #E2C36A;
+  --dark-error: #FF827A;
+}
+
 .palette-light, :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #F2F1EC;
-  --surface: #FBFAF6;
-  --ink: #161916;
-  --muted: #4D554F;
-  --edge: #777B74;
-  --hairline: #C4C2BA;
-  --live: #146539;
-  --working: #7A5B00;
-  --error: #A53028;
+  --bg: var(--light-bg);
+  --surface: var(--light-surface);
+  --ink: var(--light-ink);
+  --muted: var(--light-muted);
+  --edge: var(--light-edge);
+  --hairline: var(--light-hairline);
+  --live: var(--light-live);
+  --working: var(--light-working);
+  --error: var(--light-error);
 }
 
 .palette-dark, :root, :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #101110;
-  --surface: #171917;
-  --ink: #F2F1EC;
-  --muted: #BCBFB8;
-  --edge: #737871;
-  --hairline: #434743;
-  --live: #8FF0AE;
-  --working: #E2C36A;
-  --error: #FF827A;
+  --bg: var(--dark-bg);
+  --surface: var(--dark-surface);
+  --ink: var(--dark-ink);
+  --muted: var(--dark-muted);
+  --edge: var(--dark-edge);
+  --hairline: var(--dark-hairline);
+  --live: var(--dark-live);
+  --working: var(--dark-working);
+  --error: var(--dark-error);
 }
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     color-scheme: light;
-    --bg: #F2F1EC;
-    --surface: #FBFAF6;
-    --ink: #161916;
-    --muted: #4D554F;
-    --edge: #777B74;
-    --hairline: #C4C2BA;
-    --live: #146539;
-    --working: #7A5B00;
-    --error: #A53028;
+    --bg: var(--light-bg);
+    --surface: var(--light-surface);
+    --ink: var(--light-ink);
+    --muted: var(--light-muted);
+    --edge: var(--light-edge);
+    --hairline: var(--light-hairline);
+    --live: var(--light-live);
+    --working: var(--light-working);
+    --error: var(--light-error);
   }
 }
 
