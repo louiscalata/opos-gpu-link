@@ -166,8 +166,10 @@ class SaladDefaultJudge(unittest.TestCase):
         with _env(), patch.dict(salad._DEFAULT, {}, clear=True), \
                 patch.object(salad.PerplexityJudge, "from_env", staticmethod(slow_from_env)):
             threads = [threading.Thread(target=salad.default_judge) for _ in range(5)]
-            for t in threads: t.start()
-            for t in threads: t.join()
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
         self.assertEqual(len(built), 1)
 
     def test_judge_runs_on_the_cpu_by_default(self):
