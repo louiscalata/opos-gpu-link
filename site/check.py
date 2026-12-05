@@ -285,8 +285,9 @@ def main():
         fail("assets", f"shared styles, script, fonts and branding exceed the resource budget ({resources} bytes)")
 
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
-    if total > 430_000:
-        fail("site", f"site must be at most 430 KB ({total:,} bytes)")
+    # Full-resolution, lossless build captures are included in the total budget.
+    if total > 950_000:
+        fail("site", f"site must be at most 950 KB ({total:,} bytes)")
 
     if errors:
         print("\n".join(errors))

@@ -867,3 +867,10 @@ figcaption { font-size: .875rem; line-height: 1.5; }
   :root[data-reader] .closing { display: block; break-inside: avoid; }
   :root[data-reader] .closing > * + * { margin-block-start: var(--space-2); }
 }
+
+/* Compact results retain wrapping at narrow widths and larger text sizes. */
+.speed-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.speed-table caption { text-align: left; margin-block-end: var(--space-2); }
+.speed-table th, .speed-table td { padding: var(--space-2); border-bottom: 1px solid var(--hairline); text-align: left; overflow-wrap: anywhere; }
+.speed-table th:first-child { width: 60%; }
+.speed-table small { display: block; font-weight: normal; }

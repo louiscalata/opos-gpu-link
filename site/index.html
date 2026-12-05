@@ -103,30 +103,40 @@
 </section>
 </section>
 <p class="note">The public phone service runs one phone model in Termux. Multiple phone models require the separate OPOS host app and local model files.</p>
+<section class="block" aria-labelledby="speeds">
+  <h2 id="speeds">Measured USB-C speeds</h2>
+  <p>Build <a href="https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00"><code>68352ae</code></a> on Galaxy Z Flip6 main, connected to an M5 Pro MacBook.</p>
+  <table class="speed-table">
+    <caption>Decode speed in tokens per second (tok/s)</caption>
+    <thead><tr><th scope="col">Model / runs on</th><th scope="col">Cool</th><th scope="col">Hot</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">NVIDIA Llama 3.1 Nemotron Nano 4B <small>MacBook GPU over USB-C</small></th><td>81.20</td><td>81.88</td></tr>
+      <tr><th scope="row">Nemotron 3.5 Bolt <small>MacBook GPU over USB-C</small></th><td>62.52</td><td>63.29</td></tr>
+      <tr><th scope="row">AceInstruct 1.5B <small>On the phone</small></th><td>5.16</td><td>2.53</td></tr>
+    </tbody>
+  </table>
+  <p>Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate.</p>
+  <p>Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.</p>
+  <p class="source">Source: SPEEDFLIP measurements and decode logs. <a href="https://github.com/louiscalata/opos-gpu-link/blob/site/final-68352ae/docs/facts/gpu-link-facts.json">Facts and source references</a>.</p>
+</section>
 <section class="block">
   <h2>Answer rows on the phone</h2>
   <div class="paired captures">
     <figure class="app-captures">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/flip6-d2efd27-front-page.png" data-light-capture>
-        <img src="assets/flip6-dark-front-page.png" width="480" height="245" alt="Galaxy Z Flip6 Front Page crop with completion checks on two answer rows." loading="lazy">
-      </picture>
-      <figcaption>Front Page with two completed answer rows.</figcaption>
+      <img src="assets/flip6-68352ae-done.png" width="1080" height="2640" alt="Galaxy Z Flip6 on build 68352ae: USB-C Connected with Nano, Bolt, AceInstruct and Mini answer rows completed." loading="lazy">
+      <figcaption>Front Page with all answer rows completed.</figcaption>
     </figure>
-  <figure class="app-captures">
-    <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/flip6-d2efd27-retry.png" data-light-capture>
-        <img src="assets/flip6-dark-retry.png" width="480" height="123" alt="Galaxy Z Flip6 crop with Retry buttons on two stopped phone model rows." loading="lazy">
-    </picture>
-    <figcaption>Two stopped phone model rows with Retry available.</figcaption>
-  </figure>
+    <figure class="app-captures">
+      <img src="assets/flip6-68352ae-waiting.png" width="1080" height="2640" alt="Galaxy Z Flip6 on build 68352ae: USB-C Waiting after Stop, with Bolt completed and Retry available on the other rows." loading="lazy">
+      <figcaption>Waiting after Stop, with Retry available.</figcaption>
+    </figure>
   </div>
-  <p class="note">Galaxy Z Flip6 main screen. Dark captures show build 67d8855. Light captures show the earlier build d2efd27. Both Dark images were resized and cropped. The Front Page crop blanks the device band and omits the Bolt row. The Retry crop uses resizing and cropping only. <a href="compatibility.html#results">See verified runs by build</a>.</p>
+  <p class="note">Dark captures show build 68352ae on the Galaxy Z Flip6 main screen. The supplied captures mask the phone owner label; all other pixels are preserved. <a href="compatibility.html#results">See verified runs by build</a>.</p>
 </section>
 <section class="block">
   <h2>Devices</h2>
   <div class="edition-grid devices">
-    <article class="frame"><h3>Galaxy Z Flip6</h3><p class="readout-result"><strong class="done status-mark">10/10</strong><span class="readout-detail">Rehearsal steps · Main</span></p><p>Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements.</p></article>
+    <article class="frame"><h3>Galaxy Z Flip6</h3><p class="readout-result"><strong class="done status-mark">10/10</strong><span class="readout-detail">Rehearsal steps · Main</span></p><p>Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries. Historical results: Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY. On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements.</p></article>
     <article class="frame"><h3>Galaxy Z Fold 8</h3><p class="readout-result"><strong class="done status-mark">10/10</strong><span class="readout-detail">Historical rehearsal · Inner</span></p><p>Historical results include 10/10 on the inner screen on 1596fbf and on the outer screen on 469f4b8.</p></article>
     <article class="frame runtime-card"><h3>Computer with a local model server</h3><p class="readout-result"><span>NVIDIA Nemotron</span> <span>llama.cpp</span></p><p>The NVIDIA presentation setup uses NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) through llama.cpp Metal on an M5 Pro MacBook.</p></article>
   </div>
