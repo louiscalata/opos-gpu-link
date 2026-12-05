@@ -9,7 +9,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** A bounded log of corrections that can be applied to notebook memory. */
 final class NotebookCorrections {
@@ -98,12 +100,11 @@ final class NotebookCorrections {
     static String improve(String memory, List<Entry> entries) {
         List<Entry> sorted = new ArrayList<>(entries);
         sorted.sort(OLDEST_FIRST);
-        for (int index = 0; index < sorted.size(); index++) {
-            Entry entry = sorted.get(index);
+        for (Entry entry : sorted) {
             if (entry.count < PROMOTE_AT) continue;
             if (memory == null || !memory.contains(entry.right)) {
                 if (memory != null && (entry.wrong.isEmpty() || !memory.contains(entry.wrong))
-                        && hasLaterReplacement(memory, entry.right, sorted, index + 1)) continue;
+                        && hasReplacementInMemory(memory, entry.right, entries)) continue;
                 memory = NoteActions.correct(memory, entry.wrong, entry.right);
             } else if (!entry.wrong.isEmpty() && !entry.right.contains(entry.wrong)) {
                 memory = memory.replace(entry.wrong, entry.right);
@@ -119,13 +120,19 @@ final class NotebookCorrections {
         return NotebookMemory.fit(memory, NotebookMemory.MAX_BYTES);
     }
 
-    private static boolean hasLaterReplacement(String memory, String wording,
-                                               List<Entry> sorted, int start) {
-        for (int i = start; i < sorted.size(); i++) {
-            Entry entry = sorted.get(i);
-            if (entry.count >= PROMOTE_AT && entry.wrong.equals(wording)) {
-                wording = entry.right;
-                if (memory.contains(wording)) return true;
+    private static boolean hasReplacementInMemory(String memory, String wording,
+                                                  List<Entry> entries) {
+        List<String> pending = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        pending.add(wording);
+        seen.add(wording);
+        for (int i = 0; i < pending.size(); i++) {
+            String current = pending.get(i);
+            for (Entry entry : entries) {
+                if (entry.count >= PROMOTE_AT && entry.wrong.equals(current) && seen.add(entry.right)) {
+                    if (memory.contains(entry.right)) return true;
+                    pending.add(entry.right);
+                }
             }
         }
         return false;

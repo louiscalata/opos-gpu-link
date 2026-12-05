@@ -102,9 +102,13 @@ public final class NotebookCorrectionUiTest {
         }
         equal("Alex", memory.read("3"));
         equal(NotebookCorrectionUi.SaveResult.SAVED,
-                second.save(memory, corrections, 2L * promoteAt + 1));
+                first.save(memory, corrections, 2L * promoteAt + 1));
+        equal("Alex", memory.read("3"));
+        equal(NotebookCorrectionUi.SaveResult.SAVED,
+                second.save(memory, corrections, 2L * promoteAt + 2));
         equal("Alex", memory.read("3"));
         equal(promoteAt + 1, corrections.list("3").get(0).count);
+        equal(promoteAt + 1, corrections.list("3").get(1).count);
 
         corruptAfterRecord[0] = true;
         equal(NotebookCorrectionUi.SaveResult.NOT_MEASURED, draft.save(memory, corrections, 100));
