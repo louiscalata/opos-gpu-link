@@ -270,6 +270,12 @@ public final class MainActivity extends Activity {
             showBattery(intent);
         }
     };
+    private final DatelineClock datelineClock = new DatelineClock();
+    private final BroadcastReceiver dayReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            refreshEditionDate();
+        }
+    };
     private TextView cableBannerTitle, cableBannerBody;
     private LinearLayout cableBanner;
     private Button connectionHelp;
@@ -4243,6 +4249,15 @@ public final class MainActivity extends Activity {
                 : registerReceiver(batteryReceiver,
                         new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         showBattery(battery);
+        IntentFilter day = new IntentFilter(Intent.ACTION_DATE_CHANGED);
+        day.addAction(Intent.ACTION_TIME_CHANGED);
+        day.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(dayReceiver, day, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(dayReceiver, day);
+        }
+        refreshEditionDate();
         awaitingReplugSnapshot = false;
         LinkWatcherService.start(this);
         if (foldRestored) {
@@ -4280,6 +4295,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        refreshEditionDate();
         refreshReducedMotion();
         updateBusFrames(false);
         lastCollapseFraction = -1f;
@@ -4325,6 +4341,7 @@ public final class MainActivity extends Activity {
         revealSubmittedQuestion = false;
         unregisterReceiver(cableReceiver);
         unregisterReceiver(batteryReceiver);
+        unregisterReceiver(dayReceiver);
         handler.removeCallbacks(poll);
         resultsScroll.removeCallbacks(settleDeviceBand);
         pageReader.nextRestore();
@@ -10498,6 +10515,7 @@ public final class MainActivity extends Activity {
 
     private String editionLabel() {
         LocalDate date = LocalDate.now();
+        datelineClock.shown(date);
         return typography.readerEnabled()
                 ? getString(R.string.reader_edition, Dateline.dateLabel(date), ComputerWords.PC)
                 : Dateline.format(date, ComputerWords.PC);
@@ -10526,6 +10544,13 @@ public final class MainActivity extends Activity {
         updateDeviceKickers();
         updateNotesTab();
         refreshTimelineLabels();
+    }
+
+    /** Re-sets the edition line only when the calendar day has changed since it was drawn. */
+    private void refreshEditionDate() {
+        if (!datelineClock.stale(LocalDate.now())) return;
+        if (dateline != null) pcLabelled(dateline, editionLabel());
+        if (frontDateline != null) pcLabelled(frontDateline, editionLabel());
     }
 
     private void refreshTimelineLabels() {
