@@ -141,7 +141,7 @@ class HealthCliTests(unittest.TestCase):
             def tick(self):
                 return []
             def close(self):
-                for command, port, options, key in self.calls:
+                for _command, _port, options, key in self.calls:
                     owner.assertTrue(key.is_file())
                     owner.assertFalse(options['stdout'].closed)
                 for server in self.servers:
