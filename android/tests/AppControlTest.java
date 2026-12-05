@@ -128,6 +128,18 @@ public final class AppControlTest {
             check(activity.contains(view + ".setFilterTouchesWhenObscured(true);"),
                     view + " ignores obscured taps");
         }
+        // Allow and Not now are built by PairingSheetBuilder; the activity must hand it the real
+        // handlers, and the builder must keep ignoring obscured taps on both.
+        check(activity.contains("PairingSheetBuilder.installActions(actions, model, paper, ink,"),
+                "pairing buttons come from PairingSheetBuilder.installActions");
+        check(activity.contains("() -> pairingAction(\"allow\"), () -> pairingAction(\"deny\")"),
+                "Allow and Not now call pairingAction with their proofs");
+        String sheetBuilder = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/PairingSheetBuilder.java"));
+        check(sheetBuilder.contains("button.setFilterTouchesWhenObscured(true);"),
+                "pairing buttons ignore obscured taps");
+        check(activity.contains("sheet.setFilterTouchesWhenObscured(true);"),
+                "pairing sheet ignores obscured taps");
         check(activity.contains("positive.setFilterTouchesWhenObscured(true);"),
                 "dialog positive button ignores obscured taps");
         check(activity.contains("AppControl.readKey(getFilesDir())"), "key read from files dir");
