@@ -87,7 +87,7 @@ final class AnswerStoreTest {
             }
             ops++;
         }
-        if (scenarios < 14 || ops < 240) throw new AssertionError("fixture too small: " + scenarios + "/" + ops);
+        if (scenarios < 16 || ops < 260) throw new AssertionError("fixture too small: " + scenarios + "/" + ops);
         failedWriteLeavesMemoryUnchanged();
         failedAppendAndNoteLeaveMemoryUnchanged();
         mutableSpeedIsRefused();

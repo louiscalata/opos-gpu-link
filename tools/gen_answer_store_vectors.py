@@ -167,7 +167,9 @@ LOAD_SCENARIOS = {
     "load_damaged_only": [
         ("saved", ID1, rec(ID1, "g1", "failed", seq=1, rev=3, error="BAD")),
         ("saved", ID2, rec(ID2, "g2", "cancelled", seq=2, rev=4, ended_ms=9)),
-        ("load",), ask("g1"), ask("m2"), ("snapshot",),
+        ("saved", ID3, rec(ID3, "g3", "paused", text="Kept", seq=3, rev=5)),
+        ("load",), ask("g1"), ask("m2"), ("begin", ID3, None), ("snapshot",),
+        ("load",), ask("g1"), ("snapshot",),
     ],
     "load_write_failure": [
         ("saved", ID1, rec(ID1, "gpu", "loading", seq=1, rev=2)),
@@ -177,6 +179,17 @@ LOAD_SCENARIOS = {
         ("fail_write",), ask("phone"), ("rev",),
         ask("phone", "Next question"), ("rev",),
         ("load",), ("rev",), ("snapshot",),
+    ],
+    "load_retry_noop": [
+        ("saved", ID1, rec(ID1, "gpu", "loading", seq=1, rev=2)),
+        ("saved", ID2, rec(ID2, "g1", "answering", text="Half", seq=2, rev=3)),
+        ("fail_write",), ("load",), note(ID2, model="Computer model"), ("rev",), note(ID2, model="Computer model"),
+    ],
+    "load_retry_self": [
+        ("saved", ID1, rec(ID1, "gpu", "loading", seq=1, rev=2)),
+        ("saved", ID2, rec(ID2, "g1", "answering", text="Half", seq=2, rev=3)),
+        ("fail_write",), ("load",), ("begin", ID1, None), ("rev",), note(ID2, model="Computer model"),
+        ("load",), ("snapshot",),
     ],
 }
 
