@@ -19,6 +19,18 @@ public final class SpanStatsModelTest {
         check(!model.equals(new SpanStatsModel(3, model.linkState(), model.lanes())));
         check(!model.equals(new SpanStatsModel(2, DeviceLayoutPolicy.LinkState.CABLE_OUT, model.lanes())));
         check(!model.equals(new SpanStatsModel(2, model.linkState(), List.of(done))));
+        // The stats pane names a finished lane's status; its elapsed time stays on the answer card.
+        check(SpanStatsModel.laneStatus("Done · 12.3 s").equals("Done"));
+        check(SpanStatsModel.laneStatus("Done · 4.0 s (may include cable pause)").equals("Done"));
+        check(SpanStatsModel.laneStatus(AnswerTimingPolicy.DONE_UNMEASURED).equals("Done"));
+        check(SpanStatsModel.laneStatus("Done · saved time not available").equals("Done"));
+        check(SpanStatsModel.laneStatus(AnswerTimingPolicy.doneLabel(8200L, 0, false, true)).equals("Done"));
+        check(SpanStatsModel.laneStatus("Stopped · 3.1 s").equals("Stopped"));
+        check(SpanStatsModel.laneStatus("  Done  ").equals("Done"));
+        check(SpanStatsModel.laneStatus("Streaming…").equals("Streaming…"));
+        check(SpanStatsModel.laneStatus("Paused — cable out").equals("Paused — cable out"));
+        check(SpanStatsModel.laneStatus("Doneness check").equals("Doneness check"));
+        check(SpanStatsModel.laneStatus(null).isEmpty());
         System.out.println("SpanStatsModelTest: OK");
     }
 

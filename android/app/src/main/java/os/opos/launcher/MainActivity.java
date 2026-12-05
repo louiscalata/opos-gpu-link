@@ -10688,7 +10688,7 @@ public final class MainActivity extends Activity {
             PaneViews article = paneViews.get(pane);
             if (article != null) {
                 lanes.add(new SpanStatsModel.Lane(article.kicker.getText().toString(),
-                        article.state.getText().toString(), article.words));
+                        SpanStatsModel.laneStatus(article.state.getText().toString()), article.words));
             }
         }
         spanStats.render(new SpanStatsModel(heatStatus, deviceLinkState, lanes));
