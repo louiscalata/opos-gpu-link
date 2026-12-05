@@ -58,7 +58,7 @@
 <section><h2 id="retention-and-deletion">Retention and deletion</h2>
 <p>Your data stays on your devices until you delete it or a history limit removes older entries. Clearing the Android app does not erase the separate Termux service or computer files; delete those copies separately.</p>
 <dl class="facts">
-<div><dt>Android app</dt><dd>The app keeps up to 50 history entries. History → Clear removes only its saved history list, not other preferences such as the latest question, or Termux copies. Notes remain until deleted. Clear Android app storage or uninstall GPU Link to remove all its notes, history, settings and control key.</dd></div>
+<div><dt>Android app</dt><dd>The app keeps up to 50 history entries. History → Clear history removes only its saved history list, not other preferences such as the latest question, or Termux copies. Notes remain until deleted. Clear Android app storage or uninstall GPU Link to remove all its notes, history, settings and control key.</dd></div>
 <div><dt>Termux service</dt><dd>Plain-text questions and answers are stored in <code>ai-answer-*.json</code> under <code>~/.local/state/opos</code>. The service normally retains up to 50 answers, removing older finished records as new ones arrive. Damaged <code>.bad-*</code> copies can remain. Stop the service and delete its answer files and damaged copies to erase this history. Delete the whole service state directory to erase all its state, including pairing.</dd></div>
 <div><dt>Computer pairing</dt><dd>Stop the companion and delete its per-phone <code>.key</code> files: by default in <code>~/.config/opos-gpu-link</code>, or <code>%LOCALAPPDATA%\OPOS\GPU Link</code> on Windows.</dd></div>
 </dl>
@@ -67,7 +67,7 @@
 </section>
 <section><h2 id="local-logs">Local logs</h2>
 <p>Local logs may contain text processed by model servers. Managed server logs remain until a later launch of the same server type on the same port overwrites them, or you delete them. Stop the companion and model servers before deleting logs and rotated copies.</p>
-<p>Standard companion workers suppress question and answer text in status output; the phone service suppresses HTTP request logs. Explicitly enabling worker text output (<code>show_text</code>) emits questions and answer chunks. The managed llama.cpp launch requests <code>-lv 4</code>, below debug prompt-logging verbosity; this is a setting, not a guarantee about third-party binaries. Managed MLX and separately started servers use their own logging defaults.</p>
+<p>The companion suppresses question and answer text in its status output, and the phone service suppresses HTTP request logs. The managed llama.cpp launch requests <code>-lv 4</code>, below debug prompt-logging verbosity; this is a setting, not a guarantee about third-party binaries. Managed MLX and separately started servers use their own logging defaults.</p>
 <dl class="facts">
 <div><dt>Managed server logs</dt><dd><code>llama-server-*.log</code> and <code>mlx-server-*.log</code> are in the companion’s <code>logs</code> directory: beside the source scripts, or inside the packaged app’s data directory.</dd></div>
 <div><dt>Packaged data directories</dt><dd>Mac: <code>~/Library/Application Support/OPOS GPU Link</code>. Windows: <code>%LOCALAPPDATA%\OPOS\GPU Link</code>. Linux: <code>~/.local/share/opos-gpu-link</code>.</dd></div>
