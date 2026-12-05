@@ -40,8 +40,7 @@ final class PlayLinkSocketRunner implements AutoCloseable {
             catch (RuntimeException failure) {
                 try { listener.poll(null); }
                 catch (RuntimeException ignored) {
-                    try { listener.stop(); }
-                    catch (RuntimeException stopFailure) { closed = true; }
+                    close();
                 }
             }
         }, 2, 2, TimeUnit.SECONDS);
@@ -123,10 +122,12 @@ final class PlayLinkSocketRunner implements AutoCloseable {
     @Override public void close() {
         closed = true;
         try { server.close(); } catch (IOException ignored) { }
-        listener.stop();
-        timers.shutdownNow();
-        workers.shutdownNow();
-        handshakes.shutdownNow();
+        try { listener.stop(); }
+        finally {
+            timers.shutdownNow();
+            workers.shutdownNow();
+            handshakes.shutdownNow();
+        }
     }
 
     static final class Port implements PlayLinkListener.SocketPort {

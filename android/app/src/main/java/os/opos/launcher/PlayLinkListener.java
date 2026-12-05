@@ -17,6 +17,8 @@ final class PlayLinkListener {
     static final long REQUEST_MS = 10_000;
     // phone-service/src/opos/gpu_link_server.py: WRITE_SECONDS.
     static final long WRITE_MS = 10_000;
+    // gpu_link_proto.py: _WORK and _LANE_WORK allow wait=20; gpu_link_server.py: WRITE_SECONDS.
+    static final long HANDLER_AND_WRITE_MS = 20_000 + WRITE_MS;
     static final long HEADER_MS = 5_000;
     static final int MAX_CONNECTIONS = 12;
     static final int MAX_LINE = 2_000;
@@ -59,6 +61,7 @@ final class PlayLinkListener {
     private final PeerAdmission.Interface owner;
     private final PeerAdmission.Prefix local;
     private final PendingEnrolment pending;
+    private final long windowDeadline;
     private final Map<SocketPort, Connection> active = new HashMap<>();
     private boolean stopped;
     private SocketPort pendingSocket;
@@ -69,7 +72,7 @@ final class PlayLinkListener {
 
     PlayLinkListener(Clock clock, AcceptPort acceptPort, TlsPort tls, Requests requests,
                      PeerAdmission.Interface owner, PeerAdmission.Prefix local,
-                     PendingEnrolment pending) {
+                     PendingEnrolment pending, long windowDeadline) {
         this.clock = clock;
         this.acceptPort = acceptPort;
         this.tls = tls;
@@ -77,6 +80,7 @@ final class PlayLinkListener {
         this.owner = owner;
         this.local = local;
         this.pending = pending;
+        this.windowDeadline = windowDeadline;
     }
 
     synchronized void accepted(SocketPort socket, List<PeerAdmission.Interface> interfaces) {
@@ -114,7 +118,7 @@ final class PlayLinkListener {
         try { retained = requests.received(socket, request.method, request.target, request.headers, request.body); }
         finally {
             synchronized (this) {
-                if (!retained || socket != pendingSocket && request.enrol) close(socket);
+                if (!retained || socket != pendingSocket) close(socket);
             }
         }
     }
@@ -145,7 +149,8 @@ final class PlayLinkListener {
     synchronized void poll(List<PeerAdmission.Interface> interfaces) {
         for (Connection connection : new ArrayList<>(active.values())) {
             if (PeerAdmission.closeOnPoll(owner, local, interfaces) || expired(connection)
-                    || connection.socket == pendingSocket && clock.now() >= (npSent ? revealDeadline : npDeadline))
+                    || connection.socket == pendingSocket && clock.now() >= Math.min(windowDeadline,
+                            npSent ? revealDeadline : npDeadline))
                 close(connection.socket);
         }
     }
@@ -176,11 +181,6 @@ final class PlayLinkListener {
         if (clock.now() >= revealDeadline) { close(socket); return false; }
         revealed = true;
         revealDeadline = Long.MAX_VALUE;
-        Connection connection = active.get(socket);
-        if (connection != null) {
-            connection.requestDeadline = Long.MAX_VALUE;
-            connection.headerDeadline = Long.MAX_VALUE;
-        }
         return true;
     }
 
@@ -193,12 +193,19 @@ final class PlayLinkListener {
         return socket == pendingSocket && active.containsKey(socket);
     }
 
+    synchronized void outputStarted(SocketPort socket) {
+        Connection connection = active.get(socket);
+        if (connection != null && connection.handedOff)
+            connection.requestDeadline = clock.now() + WRITE_MS;
+    }
+
     synchronized long readRemaining(SocketPort socket) {
         Connection connection = active.get(socket);
         if (connection == null) return 0;
         long deadline = Math.min(connection.requestDeadline,
                 connection.headersDone ? Long.MAX_VALUE : connection.headerDeadline);
-        if (socket == pendingSocket) deadline = Math.min(deadline, npSent ? revealDeadline : npDeadline);
+        if (socket == pendingSocket) deadline = Math.min(deadline,
+                Math.min(windowDeadline, npSent ? revealDeadline : npDeadline));
         return deadline == Long.MAX_VALUE ? REQUEST_MS : Math.max(0, deadline - clock.now());
     }
 
@@ -280,7 +287,8 @@ final class PlayLinkListener {
         if (buffer.length - pos < size) return null;
         if (parts[0].equals("POST") && parts[1].equals("/v1/enrol")) {
             if (!"application/json".equals(headers.get("content-type"))
-                    || connection.socket == pendingSocket || !pending.claim(connection.socket)) {
+                    || clock.now() >= windowDeadline || connection.socket == pendingSocket
+                    || !pending.claim(connection.socket)) {
                 close(connection.socket); return null;
             }
         }
@@ -294,7 +302,7 @@ final class PlayLinkListener {
             revealed = false;
         }
         connection.handedOff = true;
-        connection.requestDeadline = enrol ? Long.MAX_VALUE : clock.now() + WRITE_MS;
+        connection.requestDeadline = enrol ? windowDeadline : clock.now() + HANDLER_AND_WRITE_MS;
         connection.buffer = new byte[0];
         connection.headersDone = true;
         connection.headerDeadline = Long.MAX_VALUE;

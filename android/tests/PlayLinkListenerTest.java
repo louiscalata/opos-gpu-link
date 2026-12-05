@@ -45,7 +45,7 @@ public final class PlayLinkListenerTest {
                 (socket, protocols, callback) -> {
                     check(protocols.length == 1 && protocols[0].equals("TLSv1.3"));
                     handshakes.add(callback);
-                }, (socket, method, target, headers, body) -> { received.add(method + " " + target); return target.equals("/v1/enrol"); }, owner, prefix, pending);
+        }, (socket, method, target, headers, body) -> { received.add(method + " " + target); return target.equals("/v1/enrol"); }, owner, prefix, pending, Long.MAX_VALUE);
 
         Socket outside = new Socket("192.168.2.4");
         listener.accepted(outside, interfaces);
@@ -168,7 +168,7 @@ public final class PlayLinkListenerTest {
 
         PlayLinkListener continuing = new PlayLinkListener(() -> now[0], () -> { },
                 (socket, protocols, callback) -> callback.complete(true),
-                (socket, method, target, headers, body) -> true, owner, prefix, pending);
+                (socket, method, target, headers, body) -> true, owner, prefix, pending, now[0] + PlayLinkListener.REQUEST_MS);
         Socket sequence = new Socket("192.168.1.4");
         continuing.accepted(sequence, interfaces);
         continuing.read(sequence, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
@@ -179,6 +179,9 @@ public final class PlayLinkListenerTest {
         check(!continuing.revealReceived(sequence));
         continuing.read(sequence, "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n".getBytes());
         check(!sequence.closed);
+        now[0] += PlayLinkListener.REQUEST_MS;
+        continuing.poll(interfaces);
+        check(sequence.closed);
         continuing.stop();
 
         Socket open = new Socket("192.168.1.4");
@@ -193,13 +196,17 @@ public final class PlayLinkListenerTest {
                     entered.countDown();
                     try { resume.await(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
                     return false;
-                }, owner, prefix, pending);
+                }, owner, prefix, pending, Long.MAX_VALUE);
         Socket blocked = new Socket("192.168.1.4");
         blocking.accepted(blocked, interfaces);
         Thread reader = new Thread(() -> blocking.read(blocked,
                 "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n".getBytes()));
         reader.start();
         check(entered.await(2, java.util.concurrent.TimeUnit.SECONDS));
+        now[0] += 20_000;
+        blocking.poll(interfaces);
+        check(!blocked.closed);
+        blocking.outputStarted(blocked);
         now[0] += PlayLinkListener.WRITE_MS;
         blocking.poll(interfaces);
         check(blocked.closed && blocking.activeCount() == 0);
