@@ -222,7 +222,7 @@ public final class DeviceBandLineTest {
         equal(257, computer.getMeasuredWidth());
         equal(276 + statusPadding, status.getMeasuredWidth());
 
-        // Reference names stack at 843 px and fit inline at 844 px.
+        // Reference names stack at 843 px and fit inline at 844 px, each plus the status padding.
         for (DeviceLayoutPolicy.LinkState state : DeviceLayoutPolicy.LinkState.values()) {
             band.update(name, name, state, palette, 0.8f);
             measure(band, 843 + statusPadding);
