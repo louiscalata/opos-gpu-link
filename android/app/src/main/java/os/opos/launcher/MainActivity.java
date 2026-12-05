@@ -2198,6 +2198,7 @@ public final class MainActivity extends Activity {
             return;
         }
         String phone = "Phone";
+        boolean running = composerStop();
         String mastheadStatus = FormFactorLayoutPolicy.flipLedgerCover(panel)
                 ? FlipLedgerPolicy.mastheadStatus(offline, running,
                         getString(R.string.ledger_cover_offline),
