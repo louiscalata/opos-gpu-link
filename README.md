@@ -7,11 +7,33 @@
 
 Compare answers from a local phone model and an optional computer model over USB-C. Multiple phone models require the separate OPOS host app and local model files.
 
-[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (dark, build 67d8855)](site/assets/flip6-dark-front-page.png) · [Light capture (build d2efd27)](site/assets/flip6-d2efd27-front-page.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
+[Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (build 68352ae)](docs/captures/flip6-68352ae-done.png) · [Waiting after Stop](docs/captures/flip6-68352ae-waiting.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
 ![The phone service and computer companion exchange questions and answers over USB-C. The companion uses a local model server such as llama.cpp. The phone app shows answers on the Front Page.](docs/diagrams/system.svg)
 
 The Android app shows each answer in its own row.
+
+## Final demo build and measured speeds
+
+Build [68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) is the final demo build. Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.
+
+Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
+
+| Model | Runs on | Cool decode tok/s | Hot decode tok/s |
+| --- | --- | ---: | ---: |
+| NVIDIA Llama 3.1 Nemotron Nano 4B | MacBook GPU over USB-C | 81.20 | 81.88 |
+| Nemotron 3.5 Bolt | MacBook GPU over USB-C | 62.52 | 63.29 |
+| AceInstruct 1.5B | On the phone | 5.16 | 2.53 |
+
+Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate. Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.
+
+Source: Flip6 USB-C decode measurements, logs, and install and rehearsal receipt. [Facts and source references](docs/facts/gpu-link-facts.json).
+
+Installed APK SHA-256: `c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701`.
+
+Official signing certificate SHA-256: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
+
+Physical cable disconnect, cover rendering and TalkBack speech were not verified on this build. Older checks below retain their measured build IDs.
 
 ## Status
 
@@ -25,29 +47,31 @@ The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
 
-The two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
+In the earlier 3 December 2026 rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
 
 The NVIDIA presentation lineup replaces the primary computer lane with NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0. Bolt remains the second computer model. The phone lead is NVIDIA AceInstruct 1.5B and the phone pool contains NVIDIA Nemotron Mini 4B. See the [deployment runbook](docs/demo-runbook.md).
 
-## Verification
+## Historical verification
 
 Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
 
-On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or ANR lines and 0.00 MiB swap growth. The build remained installed after the run.
+On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth. The build remained installed after the run.
 
-The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.
+The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed.
 
-On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.
 
-On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [results by build](https://louiscalata.github.io/opos-gpu-link/compatibility.html#results).
+On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows. On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured.
+
+On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified. See the [device test procedure](HANDS-ON-RUNSHEET.md) and [results by build](https://louiscalata.github.io/opos-gpu-link/compatibility.html#results).
 
 ## What you will see
 
-The two-lane rehearsal used these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. The light capture is from the earlier build d2efd27.
+Build 68352ae uses these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Full-size captures are linked at the top of this page.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |
-| Computer | Gemma 4 26B-A4B (QAT Q4_0) | Google | Computer's GPU model |
+| Computer | NVIDIA Llama 3.1 Nemotron Nano 4B | NVIDIA | Computer's GPU model |
 | Computer | NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) | NVIDIA | Second computer lane |
 | Phone lead | NVIDIA AceInstruct 1.5B | NVIDIA | Lead phone model |
 | Phone `m1` | Nemotron Mini 4B | NVIDIA | Phone model |
@@ -71,7 +95,7 @@ For optional startup after reboot, see [the Termux:Boot instructions](phone-serv
 
 ### Add the computer’s GPU model (optional)
 
-The managed companion defaults to llama.cpp, which the two-lane setup uses on Metal. See [companion setup](companion/SETUP.md#start-the-companion) for connecting to a local model server. The steps below cover the earlier Nemotron setup.
+The managed companion defaults to llama.cpp (used on Metal for the two-lane setup). See [companion setup](companion/SETUP.md#start-the-companion) for other local servers. The steps below cover the earlier Nemotron setup with MLX.
 
 1. Launch the companion. For MLX on Apple silicon, start from the checkout root with `MLX_PYTHON` set to the Python executable in your MLX environment and `MLX_MODEL` set to the local model directory.
 
@@ -92,16 +116,16 @@ See [companion setup](companion/SETUP.md#start-the-companion) to use a running l
 ## What you can do
 
 - Compare how models explain the same topic, then open the full answer you want to read.
-- Save a copy in the app’s Notes and open **Rewrite** and choose **Tidy prose** or **Shorten to bullets** with a local on-device model. Ask uses your configured phone model endpoint. Rewrite requires the phone model server to be available at `http://127.0.0.1:8080/v1/chat/completions`. Review the rewrite before accepting it.
+- Save an answer to Notes, open **Rewrite**, and choose **Tidy prose** or **Shorten to bullets** using the phone’s local model. Ask uses your configured phone model endpoint. Rewrite requires the phone model server to be available at `http://127.0.0.1:8080/v1/chat/completions`. Review the rewrite before accepting it.
 - Choose Front Page, Bus, or Mixed to change how you scan the scoreboard.
 
 ## Accessibility
 
-Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
+Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
 
 ## USB debugging and privacy
 
-Approving USB debugging grants the trusted computer Android Debug Bridge access, which can include installing apps and running shell commands. GPU Link uses ADB to forward a connection over USB-C. Comparing pairing codes and choosing **Allow** is a separate step. The paired computer receives the questions sent to it and the answers it generates locally.
+Approving USB debugging grants the trusted computer Android Debug Bridge access, which can include installing apps and running shell commands. GPU Link uses ADB to forward a connection over USB-C. Comparing pairing codes and choosing **Allow** is a separate step. The paired computer receives the questions sent to it and returns its locally generated answers over USB-C.
 
 Approve debugging on a computer you trust. Android's developer options let you revoke debugging authorizations. Other apps on the phone can read questions and answers and can submit, stop or retry questions. During default first pairing, another app can approve its own computer. See the [security policy](SECURITY.md#known-limits) for recovery steps.
 
@@ -130,11 +154,11 @@ This inventory covers previously recorded GGUF files. The MLX quick start uses a
 | Phone `m1` | [NVIDIA Nemotron Mini 4B Instruct, Q4_K_M](https://huggingface.co/bartowski/Nemotron-Mini-4B-Instruct-GGUF) (community quant) | `Nemotron-Mini-4B-Instruct-Q4_K_M.gguf` | 2.70 GB (2,697,387,072 bytes) | `2bf02846dbd45e9580b9338b90505fb54e00d185713d4b7f06699e2d5d298e48` | NVIDIA Community Model License |
 | Earlier phone baseline | [LFM2 1.2B (Liquid AI)](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF) | `LFM2-1.2B-Q4_K_M.gguf` | 0.73 GB (730,893,248 bytes) | `55175400e3f509a9616227afeffd58d87e80b9f628a5d3d54ada884d85221fed` | [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/blob/main/LICENSE) |
 
-### Demo computer model
+### Rehearsal computer model
 
 | Where | Model | File | Size | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
-| Computer (demo) | [Gemma 4 26B-A4B QAT Q4_0 (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` | Apache-2.0 |
+| Computer (rehearsal) | [Gemma 4 26B-A4B QAT Q4_0 (Google)](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | `gemma-4-26B_q4_0-it.gguf` | 14.44 GB (14,439,363,584 bytes) | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` | Apache-2.0 |
 
 ## NVIDIA primary computer model
 

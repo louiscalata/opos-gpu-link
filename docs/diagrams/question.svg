@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 238" role="img" aria-labelledby="title desc">
-<title id="title">Question lifecycle</title><desc id="desc">Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. Unplugging pauses the computer rows after the link times out, keeping the text shown. Replugging can resume them if the companion and paused turn are still available.</desc>
+<title id="title">Question lifecycle</title><desc id="desc">Phone models answer one at a time. Computer models can answer when connected. Each answer streams into its own row. If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available.</desc>
 <style>
 :root { --surface: #fbfaf6; --ink: #161916; }
 @media (prefers-color-scheme: dark) {
@@ -12,22 +12,22 @@ rect, path, circle { stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: ro
 rect { fill: var(--surface); }
 path { fill: none; }
 circle { fill: var(--surface); }
-text { fill: var(--ink); font: 12.5px ui-monospace, monospace; }
+text { fill: var(--ink); font-family: ui-monospace, monospace; font-weight: 500; }
 </style>
 <rect x="77" y="8" width="166" height="34"/>
-<rect x="10" y="72" width="142" height="44"/>
-<rect x="168" y="72" width="142" height="44"/>
+<rect x="10" y="68" width="142" height="52"/>
+<rect x="168" y="68" width="142" height="52"/>
 <rect x="44" y="152" width="232" height="34"/>
-<path d="M160 42v14H80v16m-4-6 4 5 4-5m76-10h80v16m-4-6 4 5 4-5M80 116v36m-4-6 4 5 4-5m156-30v36m-4-6 4 5 4-5"/>
+<path d="M160 42v14H80v12m-4-6 4 5 4-5m76-6h80v12m-4-6 4 5 4-5M80 120v32m-4-6 4 5 4-5m156-26v32m-4-6 4 5 4-5"/>
 <circle cx="160" cy="56" r="3"/>
 <circle cx="80" cy="132" r="3"/>
 <circle cx="240" cy="132" r="3"/>
-<text x="90" y="30">Ask one question</text>
-<text x="21" y="90">Phone models</text>
-<text x="21" y="107">One at a time</text>
-<text x="178" y="90">Computer models</text>
-<text x="178" y="107">If connected</text>
-<text x="55" y="174">Stream to scoreboard rows</text>
-<text x="24" y="207">Unplug → computer rows pause</text>
-<text x="24" y="225">Replug → may continue</text>
+<text font-size="13" x="90" y="30">Ask one question</text>
+<text font-size="13" x="21" y="90">Phone models</text>
+<text font-size="13" x="21" y="107">One at a time</text>
+<text font-size="13" x="178" y="90">Computer models</text>
+<text font-size="13" x="178" y="107">If connected</text>
+<text font-size="13" x="55" y="174">Stream to scoreboard rows</text>
+<text font-size="13" x="24" y="207">Unplug → computer rows can pause</text>
+<text font-size="13" x="24" y="225">Replug → may continue</text>
 </svg>
