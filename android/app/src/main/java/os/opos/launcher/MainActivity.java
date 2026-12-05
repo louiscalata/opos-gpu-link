@@ -275,6 +275,7 @@ public final class MainActivity extends Activity {
     private LinearLayout cableBanner;
     private Button connectionHelp;
     private LinearLayout deviceBand, devicePhone, deviceComputer;
+    private TextView columnHeadingPhone, columnHeadingComputer;
     private DeviceBandLine frontDeviceBand;
     private TextView devicePhoneKicker, devicePhoneName, deviceComputerKicker,
             deviceComputerName, deviceLink;
@@ -607,6 +608,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        loadUiStrings();
         loadDesignPreview(getIntent());
         shownConfig = new Configuration(getResources().getConfiguration());
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -1940,7 +1942,9 @@ public final class MainActivity extends Activity {
             setupFoldLedger();
         } else {
             ViewGroup scoreParent = (ViewGroup) deviceBand.getParent();
-            int scoreIndex = scoreParent.indexOfChild(coverMode ? question : deviceBand) + 1;
+            boolean questionFirst = (coverMode || DesignTokens.active != null)
+                    && question.getParent() == scoreParent;
+            int scoreIndex = scoreParent.indexOfChild(questionFirst ? question : deviceBand) + 1;
             scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
@@ -2179,7 +2183,8 @@ public final class MainActivity extends Activity {
                             MeasureSpec.getSize(widthMeasureSpec),
                             MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED,
                             getPaddingLeft() + getPaddingRight(), dp(formFactor.foldGutterDp),
-                            dp(formFactor.ledgerWidthDp));
+                            dp(formFactor.ledgerWidthDp),
+                            DesignTokens.active != null && DesignTokens.active.foldAnswerColumns > 1);
                     foldLedgerScroll.getLayoutParams().width = widths.ledger();
                     foldGutter.getLayoutParams().width = widths.gutter();
                     ViewGroup.LayoutParams spineParams = foldSpine.getLayoutParams();
@@ -2232,7 +2237,8 @@ public final class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     dp(getResources().getConfiguration().screenHeightDp)));
         } else {
-            View lead = panel == DeviceProfile.Kind.FOLD8_OUTER ? question : deviceBand;
+            View lead = panel == DeviceProfile.Kind.FOLD8_OUTER || DesignTokens.active != null
+                    ? question : deviceBand;
             resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(lead) + 1);
             if (DesignTokens.active != null && DesignTokens.active.foldHistory) {
                 foldHistory = new LinearLayout(this);
@@ -3909,8 +3915,11 @@ public final class MainActivity extends Activity {
                 columns.addView(rightColumn, rightParams);
                 answers.addView(columns, columnsParams);
                 if (foldSplit() && DesignTokens.active != null) {
-                    leftColumn.addView(columnHeading(devicePhoneName));
-                    rightColumn.addView(columnHeading(deviceComputerName));
+                    columnHeadingPhone = columnHeading(R.string.device_phone_kicker);
+                    columnHeadingComputer = columnHeading(R.string.device_computer_kicker);
+                    leftColumn.addView(columnHeadingPhone);
+                    rightColumn.addView(columnHeadingComputer);
+                    refreshColumnHeadings();
                 }
                 for (String pane : ordered) {
                     JSONObject lane = paneOf(snapshot, pane);
@@ -6528,6 +6537,7 @@ public final class MainActivity extends Activity {
         }
         setIfChanged(devicePhoneName, DeviceLayoutPolicy.phoneName(configuredName, Build.MODEL,
                 getString(R.string.device_phone_name)));
+        refreshColumnHeadings();
         deviceBand.setContentDescription(getString(DeviceLayoutPolicy.description(deviceLinkState),
                 devicePhoneName.getText().toString(),
                 ComputerWords.title(ComputerWords.current())));
@@ -6580,6 +6590,7 @@ public final class MainActivity extends Activity {
                 hasVisibleStreamingPcAnswer()) : suppliedProjection;
         deviceLinkState = projection.band;
         setIfChanged(deviceComputerName, name);
+        refreshColumnHeadings();
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         if (!frontPageEnabled) {
             String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
@@ -7380,7 +7391,10 @@ public final class MainActivity extends Activity {
     }
 
     private void setMainStatus(String text) {
-        if (isAnswerProgressStatus(text)) text = getString(R.string.ready_to_ask);
+        if (isAnswerProgressStatus(text)) {
+            text = DesignTokens.active != null && isAnsweringStatus(text)
+                    ? getString(R.string.lane_answering) : getString(R.string.ready_to_ask);
+        }
         setIfChanged(status, text);
         refreshFrontPageMasthead();
         applyTone(status);
@@ -7389,6 +7403,11 @@ public final class MainActivity extends Activity {
             setIfChanged(expandedStatus, text);
             applyTone(expandedStatus);
         }
+    }
+
+    private boolean isAnsweringStatus(String text) {
+        String value = text == null ? "" : text.trim();
+        return value.equals(getString(R.string.streaming)) || value.equals(getString(R.string.thinking));
     }
 
     private boolean isAnswerProgressStatus(String text) {
@@ -9851,12 +9870,27 @@ public final class MainActivity extends Activity {
         fillHistoryRows();
     }
 
-    private TextView columnHeading(TextView source) {
-        TextView heading = labelText(source == null ? "" : source.getText().toString());
+    private TextView columnHeading(int kicker) {
+        TextView heading = labelText(getString(kicker));
+        heading.setTag(kicker);
         heading.setTextColor(parseHex(palette.label()));
         heading.setPadding(0, 0, 0, dp(Space.S));
-        heading.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        heading.setAccessibilityHeading(true);
         return heading;
+    }
+
+    /** Column headings follow the device band: the kicker, then the live phone or computer name. */
+    private void refreshColumnHeadings() {
+        refreshColumnHeading(columnHeadingPhone, devicePhoneName);
+        refreshColumnHeading(columnHeadingComputer, deviceComputerName);
+    }
+
+    private void refreshColumnHeading(TextView heading, TextView name) {
+        if (heading == null || !(heading.getTag() instanceof Integer)) return;
+        String kicker = getString((Integer) heading.getTag());
+        String value = name == null ? "" : name.getText().toString().trim();
+        String text = value.isEmpty() || value.equalsIgnoreCase(kicker) ? kicker : kicker + " · " + value;
+        setIfChanged(heading, text);
     }
 
     /** Fold inner: the newest saved questions under the scoreboard, hidden when there are none. */
@@ -9880,6 +9914,17 @@ public final class MainActivity extends Activity {
             line.setMaxLines(2);
             line.setEllipsize(TextUtils.TruncateAt.END);
             row.addView(line);
+            row.setMinimumHeight(dp(ThumbBarPolicy.MIN_TOUCH_TARGET_DP));
+            row.setFocusable(true);
+            row.setClickable(true);
+            BackIssue mapped = BackIssue.from(issue);
+            String savedHeadline = mapped.headline == null ? "" : mapped.headline.trim();
+            row.setContentDescription(savedHeadline.isEmpty()
+                    ? getString(R.string.history_open_untitled_description, issueDate(issue.askedAtMs))
+                    : getString(R.string.history_open_description, savedHeadline,
+                            issueDate(issue.askedAtMs)));
+            final HistoryStore.Issue opened = issue;
+            row.setOnClickListener(view -> showBackIssue(opened));
             foldHistory.addView(row);
         }
     }
@@ -10542,6 +10587,16 @@ public final class MainActivity extends Activity {
      * Debug builds only: {@code --es design_option <id>} picks a redesign look and
      * {@code --es design_cable in|out} pins the cable state for host screenshots.
      */
+    private void loadUiStrings() {
+        UiStrings.tabAsk = getString(R.string.tab_ask);
+        UiStrings.tabNotes = getString(R.string.reader_notes_label);
+        UiStrings.tabInfo = getString(R.string.info_title);
+        UiStrings.answering = getString(R.string.lane_answering);
+        UiStrings.whereComputer = getString(R.string.where_computer);
+        UiStrings.wherePhone = getString(R.string.where_phone);
+        UiStrings.secondsFormat = getString(R.string.elapsed_seconds_format);
+    }
+
     private void loadDesignPreview(Intent intent) {
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
             DesignTokens.active = null;

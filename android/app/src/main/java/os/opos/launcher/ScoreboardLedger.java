@@ -70,7 +70,7 @@ final class ScoreboardLedger {
             String pane = lane.pane == null ? "" : lane.pane;
             String model = ModelDisplay.label(lane.label);
             String where = DeviceLayoutPolicy.side(pane, null) == DeviceLayoutPolicy.Side.COMPUTER
-                    ? "MacBook" : "phone";
+                    ? UiStrings.whereComputer : UiStrings.wherePhone;
             rows.add(new Row(pane, model, where, state(lane), lane.elapsedMs,
                     Math.max(0, lane.words)));
         }
@@ -102,7 +102,7 @@ final class ScoreboardLedger {
     static boolean phoneLaneQueued(List<Row> rows) {
         if (rows == null) return false;
         for (Row row : rows) {
-            if (row != null && "phone".equals(row.where) && row.state == State.QUEUED) {
+            if (row != null && UiStrings.wherePhone.equals(row.where) && row.state == State.QUEUED) {
                 return true;
             }
         }
