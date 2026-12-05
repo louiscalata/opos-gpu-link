@@ -6,8 +6,7 @@ import shutil
 import subprocess
 import unittest
 
-from tests.test_computer_words import NoNetwork, PAGE, _constants, _snapshot
-
+from tests.test_computer_words import PAGE, NoNetwork, _constants, _snapshot
 
 NODE_HARNESS = r"""
 'use strict';

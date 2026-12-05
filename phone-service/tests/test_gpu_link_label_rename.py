@@ -12,6 +12,7 @@ from unittest import mock
 from opos.ai_answers import AnswerStore
 from opos.gpu_link import LinkService
 from opos.store import Store
+
 from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
 
 OLD, NEW = "M5 Pro PC", "M5 Pro MacBook Pro"

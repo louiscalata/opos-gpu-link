@@ -10,6 +10,7 @@ from unittest import mock
 
 try:
     from opos import ai_model_pool, ai_page
+
     from tests import test_ai_page as _page
 except ImportError as missing:  # the repo copy has no host app
     _page = None

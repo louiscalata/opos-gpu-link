@@ -42,6 +42,7 @@ class SnapshotFallbackTest(unittest.TestCase):
             from opos.ai_answers import AnswerStore
             from opos.gpu_link import LinkService
             from opos.store import Store
+
             from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
         except ImportError as missing:
             self.skipTest(f"needs the host app: {missing}")

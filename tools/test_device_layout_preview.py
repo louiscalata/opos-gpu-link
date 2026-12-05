@@ -1,18 +1,18 @@
 """Offline checks for the four static layout mocks."""
 
 import importlib.util
-from pathlib import Path
 import struct
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
-
 
 SCRIPT = Path(__file__).with_name("device-layout-preview.py")
 SPEC = importlib.util.spec_from_file_location("device_layout_preview", SCRIPT)
 preview = importlib.util.module_from_spec(SPEC)
 import sys
+
 sys.modules[SPEC.name] = preview
 SPEC.loader.exec_module(preview)
 

@@ -13,7 +13,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-
 SPEC = importlib.util.spec_from_file_location("gpu_link_soak", Path(__file__).with_name("gpu-link-soak.py"))
 assert SPEC is not None and SPEC.loader is not None
 soak = importlib.util.module_from_spec(SPEC)

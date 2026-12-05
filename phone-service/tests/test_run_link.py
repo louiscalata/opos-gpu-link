@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import socket
 import sys
 import tempfile
 import threading
-import os
 import unittest
 from pathlib import Path
 from unittest import mock

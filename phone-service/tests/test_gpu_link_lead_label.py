@@ -14,13 +14,14 @@ from tests.phone_host import require_phone_host
 
 require_phone_host()
 
-from opos import ai_answers, ai_page, assist, gpu_link_proto as proto
+from opos import ai_answers, ai_page, assist
+from opos import gpu_link_proto as proto
 from opos.ai_answers import AnswerStore
 from opos.gpu_link import LinkService
 from opos.store import Store
+
 from tests.ai_page_support import ROUTE
 from tests.gpu_link_fake_pc import Clock, FakePC, RandomBytes
-
 
 FALLBACK = "Small (fallback for Original)"
 
