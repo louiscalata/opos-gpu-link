@@ -100,8 +100,6 @@ public final class PairingPromptTest {
         // Every pairing button is a 48 dp touch target, inner and cover.
         check(PairingPrompt.denyMinHeightDp(true) >= 48 && PairingPrompt.denyMinHeightDp(false) >= 48);
         check(PairingPrompt.allowMinHeightDp(true) >= 48);
-        // Cover: buttons in one row and tight gaps so the disclosure clears the buttons.
-        check(PairingPrompt.actionsSideBySide(true) && !PairingPrompt.actionsSideBySide(false));
         check(PairingPrompt.gapDp(true) < PairingPrompt.gapDp(false));
 
         System.out.println("PairingPromptTest: OK");

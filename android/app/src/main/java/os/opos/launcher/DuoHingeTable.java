@@ -2,34 +2,30 @@ package os.opos.launcher;
 
 import java.util.Locale;
 
-/**
- * Surface Duo hinge fallback table.
- */
+/** Surface Duo hinge fallback table. */
 final class DuoHingeTable {
-    private DuoHingeTable() {
+    private static final int DUO_TASKBAR_PX = 68;
+
+    private DuoHingeTable() {}
+
+    static boolean supports(String manufacturer, String model) {
+        String normalized = normalize(model);
+        return "microsoft".equals(normalize(manufacturer))
+                && ("surface duo".equals(normalized) || "surface duo 2".equals(normalized));
     }
 
-    static SpanGeometry geometry(String manufacturer, String model, int windowW, int windowH) {
-        if (!matchesMicrosoft(manufacturer)) {
-            return SpanGeometry.NONE;
-        }
-        String normalizedModel = normalize(model);
-        if ("surface duo".equals(normalizedModel)) {
-            if (windowW == 2784 && windowH == 1800) {
-                return SpanGeometry.of(windowW, windowH, 1350, 0, 1434, 1800);
+    static SpanGeometry geometry(String manufacturer, String model, int displayW, int displayH,
+                                 int windowW, int windowH) {
+        if (!supports(manufacturer, model) || displayW != windowW) return SpanGeometry.NONE;
+        if ("surface duo".equals(normalize(model))) {
+            if (displayW == 2784 && displayH == 1800
+                    && windowH >= displayH - DUO_TASKBAR_PX && windowH <= displayH) {
+                return SpanGeometry.of(windowW, windowH, 1350, 0, 1434, windowH);
             }
-            return SpanGeometry.NONE;
-        }
-        if ("surface duo 2".equals(normalizedModel)) {
-            if (windowW == 2754 && windowH == 1892) {
-                return SpanGeometry.of(windowW, windowH, 1344, 0, 1410, 1892);
-            }
+        } else if (displayW == 2754 && displayH == 1892 && windowH == displayH) {
+            return SpanGeometry.of(windowW, windowH, 1344, 0, 1410, windowH);
         }
         return SpanGeometry.NONE;
-    }
-
-    private static boolean matchesMicrosoft(String manufacturer) {
-        return "microsoft".equals(normalize(manufacturer));
     }
 
     private static String normalize(String value) {
