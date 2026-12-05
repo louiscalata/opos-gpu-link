@@ -4308,7 +4308,7 @@ public final class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(8));
-        TextView explanation = bodyText(getString(ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL)
+        TextView explanation = bodyText(getString(ReportEmail.explanationHasEmail(ReportEmail.DEVELOPER_EMAIL)
                 ? R.string.report_answer_explanation : R.string.report_answer_explanation_email_not_set));
         explanation.setPadding(0, 0, 0, dp(8));
         form.addView(explanation);
@@ -10315,7 +10315,7 @@ public final class MainActivity extends Activity {
         destination.setText(emailSet
                 ? getString(R.string.report_email_to, ReportEmail.DEVELOPER_EMAIL)
                 : getString(R.string.report_email_not_set));
-        sendReports.setEnabled(saved > 0 && emailSet);
+        sendReports.setEnabled(ReportEmail.canSend(saved, ReportEmail.DEVELOPER_EMAIL));
         deleteReports.setEnabled(saved > 0);
     }
 
@@ -10345,21 +10345,42 @@ public final class MainActivity extends Activity {
             summary.append("\n\n").append(getString(R.string.report_share_entry,
                     time, report.model, report.reason, note, report.answer));
         }
+        File directory = new File(getCacheDir(), "report-attachments");
+        if (!directory.isDirectory() && !directory.mkdirs()) {
+            showReportEmailUnavailable();
+            return;
+        }
+        File attachment = new File(directory, "report-" + java.util.UUID.randomUUID() + ".txt");
+        try {
+            ReportEmail.writeAttachment(attachment, summary.toString());
+        } catch (IOException failed) {
+            showReportEmailUnavailable();
+            return;
+        }
+        android.net.Uri uri = new android.net.Uri.Builder().scheme("content")
+                .authority(ReportAttachmentProvider.AUTHORITY)
+                .appendPath(attachment.getName()).build();
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_EMAIL, new String[]{ReportEmail.DEVELOPER_EMAIL});
         send.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.report_email_subject, reports.size()));
-        send.putExtra(Intent.EXTRA_TEXT, summary.toString());
-        // The mailto selector limits the share sheet to email apps.
+        send.putExtra(Intent.EXTRA_TEXT, getString(R.string.report_email_body));
+        send.putExtra(Intent.EXTRA_STREAM, uri);
+        send.setClipData(ClipData.newRawUri("answer-reports.txt", uri));
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         send.setSelector(new Intent(Intent.ACTION_SENDTO,
                 android.net.Uri.parse(ReportEmail.mailto(ReportEmail.DEVELOPER_EMAIL))));
         try {
             startActivity(Intent.createChooser(send, getString(R.string.send_reports)));
-        } catch (android.content.ActivityNotFoundException unavailable) {
-            showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                    .setMessage(R.string.report_share_unavailable)
-                    .setPositiveButton(R.string.close, null));
+        } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+            showReportEmailUnavailable();
         }
+    }
+
+    private void showReportEmailUnavailable() {
+        showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setMessage(R.string.report_share_unavailable)
+                .setPositiveButton(R.string.close, null));
     }
 
     private void confirmDeleteReports(Dialog info) {

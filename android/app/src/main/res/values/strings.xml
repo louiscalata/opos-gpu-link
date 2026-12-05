@@ -151,10 +151,11 @@
         <item quantity="other">%d reports saved on this phone</item>
     </plurals>
     <string name="send_reports">Email all saved reports to the developer</string>
-    <string name="send_reports_message">This opens an email app with a draft addressed to %1$s. The draft includes all saved reports: saved answer text (up to 4,000 characters each), model names, reasons, notes, and report dates and times. The email app receives this text when it opens. If you send it, the developer also receives your email address, and your name if your email account includes one. You choose whether to send the email.</string>
+    <string name="send_reports_message">This opens an email app with a draft addressed to %1$s. The draft attaches all saved reports as a text file: saved answer text (up to 4,000 characters each), model names, reasons, notes, and report dates and times. The email app can read the attachment when it opens. If you send it, the developer also receives your email address, and your name if your email account includes one. You choose whether to send the email.</string>
     <string name="send_reports_confirm">Open email</string>
     <string name="report_email_not_set">Report email: not set. Reports stay on this phone.</string>
     <string name="report_email_to">Report email: %1$s. You choose whether to send saved reports.</string>
+    <string name="report_email_body">Saved answer reports are attached.</string>
     <string name="report_email_subject">GPU Link answer reports (%1$d)</string>
     <string name="delete_reports">Delete all reports</string>
     <string name="delete_reports_title">Delete all reports?</string>

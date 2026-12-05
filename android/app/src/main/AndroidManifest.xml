@@ -41,6 +41,9 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/OposTheme" />
+        <provider android:name=".ReportAttachmentProvider"
+            android:authorities="os.opos.launcher.report_attachment"
+            android:exported="false" android:grantUriPermissions="true" />
         <service
             android:name=".LinkWatcherService"
             android:exported="false"

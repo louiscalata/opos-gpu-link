@@ -1,10 +1,15 @@
 package os.opos.launcher;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
 /** Where answer reports go: the developer's email address, sent through the phone's own email app. */
 final class ReportEmail {
     /**
      * The developer's report address. Empty means not set: reports stay on the phone and
-     * cannot be sent. Set this one constant before a Play release.
+     * cannot be sent.
      */
     static final String DEVELOPER_EMAIL = "josephlouiscalata@gmail.com";
 
@@ -25,6 +30,14 @@ final class ReportEmail {
             if (c <= ' ' || c >= 0x7f || "<>()[]\\,;:\"?&#%/".indexOf(c) >= 0) return false;
         }
         return true;
+    }
+
+    static boolean canSend(int saved, String address) { return saved > 0 && isSet(address); }
+
+    static boolean explanationHasEmail(String address) { return isSet(address); }
+
+    static void writeAttachment(File file, String text) throws IOException {
+        Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** The mailto URI that limits the share sheet to email apps. */

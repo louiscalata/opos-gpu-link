@@ -1,8 +1,14 @@
 package os.opos.launcher;
 
 final class ReportEmailTest {
-    public static void main(String[] args) {
-        check(ReportEmail.DEVELOPER_EMAIL.isEmpty() || ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL));
+    public static void main(String[] args) throws Exception {
+        check("josephlouiscalata@gmail.com".equals(ReportEmail.DEVELOPER_EMAIL));
+        check(ReportEmail.isSet(ReportEmail.DEVELOPER_EMAIL));
+        check(ReportEmail.canSend(1, ReportEmail.DEVELOPER_EMAIL));
+        check(!ReportEmail.canSend(0, ReportEmail.DEVELOPER_EMAIL));
+        check(!ReportEmail.canSend(1, ""));
+        check(ReportEmail.explanationHasEmail(ReportEmail.DEVELOPER_EMAIL));
+        check(!ReportEmail.explanationHasEmail(""));
         check(!ReportEmail.isSet(""));
         check(!ReportEmail.isSet(null));
         check(ReportEmail.isSet("reports@example.com"));
@@ -24,6 +30,15 @@ final class ReportEmailTest {
             throw new AssertionError("an unset address must not make a mailto URI");
         } catch (IllegalArgumentException expected) {
             // expected
+        }
+        java.io.File attachment = java.io.File.createTempFile("report-email-", ".txt");
+        try {
+            String maximumAnswers = "é".repeat(AnswerReports.MAX_REPORTS
+                    * AnswerReports.MAX_ANSWER_CHARS);
+            ReportEmail.writeAttachment(attachment, maximumAnswers);
+            check(maximumAnswers.equals(java.nio.file.Files.readString(attachment.toPath())));
+        } finally {
+            attachment.delete();
         }
         System.out.println("ReportEmailTest OK");
     }
