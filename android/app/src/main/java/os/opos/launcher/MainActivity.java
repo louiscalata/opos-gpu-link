@@ -4249,9 +4249,8 @@ public final class MainActivity extends Activity {
                 : registerReceiver(batteryReceiver,
                         new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         showBattery(battery);
-        IntentFilter day = new IntentFilter(Intent.ACTION_DATE_CHANGED);
-        day.addAction(Intent.ACTION_TIME_CHANGED);
-        day.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        IntentFilter day = new IntentFilter();
+        for (String action : DatelineClock.CHANGE_ACTIONS) day.addAction(action);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(dayReceiver, day, Context.RECEIVER_NOT_EXPORTED);
         } else {
