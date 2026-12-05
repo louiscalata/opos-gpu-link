@@ -188,18 +188,25 @@ final class PlayLinkWorkTest {
             public String model(String id, String pane) { return "0".repeat(64); }
             public AnswerStore.Answer current(String id, String pane, AnswerStore answers) { return answers.current(pane); }
         };
+        CountDownLatch waiting = new CountDownLatch(1);
         PlayLinkWork work = new PlayLinkWork(new AnswerHost(() -> store, lanes), source, lanes,
-                () -> System.nanoTime() / 1e9);
+                () -> System.nanoTime() / 1e9, (monitor, nanos) -> {
+                    waiting.countDown();
+                    monitor.wait();
+                });
         AtomicReference<PlayLinkWork.Result> result = new AtomicReference<>();
         Thread poller = new Thread(() -> result.set(work.work("a", "gpu", 1)));
         poller.start();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (poller.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) Thread.yield();
-        check(poller.getState() == Thread.State.TIMED_WAITING);
-        store.ask("gpu", "question", "model", null);
-        work.changed();
-        poller.join(50);
-        check(result.get() != null && result.get().status == 200);
+        try {
+            check(waiting.await(2, TimeUnit.SECONDS));
+            store.ask("gpu", "question", "model", null);
+            work.changed();
+            poller.join(2000);
+            check(result.get() != null && result.get().status == 200);
+        } finally {
+            work.changed();
+            poller.join(2000);
+        }
     }
 
     private static void stoppedFailureRetries() throws Exception {

@@ -10,6 +10,10 @@ import java.util.function.DoubleSupplier;
 
 /** The signed core's work route, before reply signing. */
 final class PlayLinkWork {
+    interface PollWait {
+        void await(Object monitor, long nanos) throws InterruptedException;
+    }
+
     interface Source {
         boolean known(String computerId);
         /** Return a model only when this computer may use this lane. */
@@ -38,6 +42,7 @@ final class PlayLinkWork {
     private final Source source;
     private final LinkLanes lanes;
     private final DoubleSupplier clock;
+    private final PollWait pollWait;
     private final Map<String, Long> polls = new HashMap<>();
     private final Map<String, Delivery> deliveries = new HashMap<>();
 
@@ -54,10 +59,15 @@ final class PlayLinkWork {
     }
 
     PlayLinkWork(AnswerHost host, Source source, LinkLanes lanes, DoubleSupplier clock) {
+        this(host, source, lanes, clock, TimeUnit.NANOSECONDS::timedWait);
+    }
+
+    PlayLinkWork(AnswerHost host, Source source, LinkLanes lanes, DoubleSupplier clock, PollWait pollWait) {
         this.host = host;
         this.source = source;
         this.lanes = lanes;
         this.clock = clock;
+        this.pollWait = pollWait;
     }
 
     synchronized void changed() { notifyAll(); }
@@ -116,7 +126,7 @@ final class PlayLinkWork {
                 waited = true;
                 try {
                     // gpu_link.py _work checks every 0.1 seconds as well as on notification.
-                    TimeUnit.NANOSECONDS.timedWait(this, Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(100)));
+                    pollWait.await(this, Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(100)));
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return empty();
