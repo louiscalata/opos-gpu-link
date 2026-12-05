@@ -68,7 +68,7 @@ final class LinkLanes implements AnswerHost.Lanes {
 
     /**
      * Run one lane call. A stopped lane refuses it; {@link #stop} waits for calls already running. Calls must
-     * not nest: a call that runs another on its own lane is refused partway through while a stop waits.
+     * not nest: a call that runs another lane call is refused partway through while a stop waits.
      */
     <T> T run(String pane, Call<T> call) throws IOException {
         Lane lane = lane(pane);
@@ -86,7 +86,10 @@ final class LinkLanes implements AnswerHost.Lanes {
         }
     }
 
-    /** The lane's one lease, made for {@code answerId} if the lane has none. */
+    /**
+     * The lane's one lease, made for {@code answerId} if the lane has none. The id source must be
+     * thread-safe: it is asked on every offer, outside the lock, even when no lease is made.
+     */
     Lease offer(String pane, String answerId) throws Stopped {
         Lane lane = lane(pane);
         // The id is made outside the lock, so a slow id source cannot hold up stop.
