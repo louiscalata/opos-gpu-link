@@ -146,6 +146,78 @@ public final class PairingFilesTest {
         check(files.load().computers.size() == 2, "two records");
         files.forget(first.id());
         check(files.load().computers.size() == 1, "forget matching one");
+        Path edge = Files.createTempDirectory("pairing-edge-test");
+        PairingFiles aes = new PairingFiles(edge,
+                new GcmAead(new javax.crypto.spec.SecretKeySpec(new byte[32], "AES")), AnswerFiles.CHANNEL_SYNC);
+        for (int i = 0; i < PairingFiles.FORMAT_LIMIT; i++) {
+            byte[] key = new byte[32]; key[0] = (byte) i;
+            aes.save(new PairingState.Computer("a".repeat(PairingFiles.MAX_LABEL_BYTES), key));
+        }
+        check(aes.load().computers.size() == PairingFiles.FORMAT_LIMIT, "maximum round trip");
+        byte[] full = Files.readAllBytes(edge.resolve(PairingFiles.NAME));
+        try { aes.save(computer(99)); throw new AssertionError("format limit"); }
+        catch (IOException expected) { }
+        check(Arrays.equals(full, Files.readAllBytes(edge.resolve(PairingFiles.NAME))), "limit unchanged");
+        Path backup = edge.resolve("." + PairingFiles.NAME + ".stale.bak");
+        Files.write(backup, full);
+        aes.load(); check(!Files.exists(backup), "backup sweep");
+        Files.write(backup, full);
+        aes.forget(aes.load().computers.get(0).id());
+        check(!Files.exists(backup), "forget backup");
+        Files.write(backup, full);
+        aes.clear(); check(!Files.exists(backup), "clear backup");
+        files.clear(); files.save(first);
+        byte[] good = Files.readAllBytes(path);
+        AnswerFiles.Aead broken = new AnswerFiles.Aead() {
+            public byte[] seal(byte[] aad, byte[] plain) throws IOException { return fake.seal(aad, plain); }
+            public byte[] open(byte[] aad, byte[] sealed) { throw new IllegalStateException("key"); }
+        };
+        try { new PairingFiles(dir, broken, AnswerFiles.CHANNEL_SYNC).load();
+            throw new AssertionError("key failure"); } catch (IOException expected) { }
+        check(Arrays.equals(good, Files.readAllBytes(path)), "key failure retained");
+        PairingFiles fresh = new PairingFiles(dir, fake, AnswerFiles.CHANNEL_SYNC, true);
+        check(fresh.load().status == PairingFiles.Status.NONE, "new key clears records");
+        check(fresh.load().status == PairingFiles.Status.NONE, "new key once");
+        files.save(first);
+        PairingFiles failedDelete = new PairingFiles(dir, fake, d -> { throw new IOException("sync"); });
+        try { failedDelete.forget(first.id()); throw new AssertionError("forget sync"); }
+        catch (IOException expected) { }
+        PairingFiles retry = new PairingFiles(dir, fake, AnswerFiles.CHANNEL_SYNC);
+        retry.forget(first.id());
+        check(retry.load().status == PairingFiles.Status.NONE, "forget retry");
+        file(dir, fake, plain(1, 1, 1, 32, true));
+        byte[] damagedBytes = Files.readAllBytes(path);
+        try { files.save(first); throw new AssertionError("save damage"); } catch (IOException expected) { }
+        try { files.forget(first.id()); throw new AssertionError("forget damage"); } catch (IOException expected) { }
+        check(Arrays.equals(damagedBytes, Files.readAllBytes(path)), "damage unchanged");
+        for (byte[] invalid : List.of(new byte[] {(byte) 0xc3, 0x28}, new byte[] {0},
+                "e\u0301".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                new byte[] {(byte) 0xe2, (byte) 0x80, (byte) 0xae})) {
+            ByteArrayOutputStream badBytes = new ByteArrayOutputStream();
+            DataOutputStream bad = new DataOutputStream(badBytes);
+            bad.writeInt(1); bad.writeInt(1); bad.writeShort(invalid.length); bad.write(invalid);
+            bad.writeByte(32); bad.write(new byte[32]);
+            file(dir, fake, badBytes.toByteArray()); damaged(files);
+        }
+        ByteArrayOutputStream duplicates = new ByteArrayOutputStream();
+        DataOutputStream dup = new DataOutputStream(duplicates);
+        dup.writeInt(1); dup.writeInt(2);
+        for (int i = 0; i < 2; i++) {
+            dup.writeShort(1); dup.writeByte('a'); dup.writeByte(32); dup.write(new byte[32]);
+        }
+        file(dir, fake, duplicates.toByteArray()); damaged(files);
+        files.clear();
+        try { files.save(new PairingState.Computer("bad\ud800", new byte[32]));
+            throw new AssertionError("surrogate"); } catch (IOException expected) { }
+        check(files.load().status == PairingFiles.Status.NONE, "invalid save unchanged");
+        aes.save(first);
+        byte[] wrongAad = new GcmAead(new javax.crypto.spec.SecretKeySpec(new byte[32], "AES"))
+                .seal(new byte[] {1}, plain(1, 1, 1, 32, false));
+        byte[] wrongBody = Arrays.copyOf("GLP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                4 + wrongAad.length);
+        System.arraycopy(wrongAad, 0, wrongBody, 4, wrongAad.length);
+        Files.write(edge.resolve(PairingFiles.NAME), wrongBody);
+        damaged(aes);
         System.out.println("PairingFilesTest passed");
     }
 }

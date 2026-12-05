@@ -2,14 +2,15 @@
 package os.opos.launcher;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.CharBuffer;
+import java.text.Normalizer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -28,17 +29,19 @@ import java.util.Set;
 final class PairingFiles implements PairingState.Saver {
     /** Maximum record count accepted by this file format, not a pairing policy. */
     static final int FORMAT_LIMIT = 16;
-    /** Pairing labels have no separate protocol cap yet; limit stored UTF-8 to 255 bytes. */
-    static final int MAX_LABEL_BYTES = 255;
+    /** Protocol label cap from the Play pairing design. */
+    static final int MAX_LABEL_BYTES = 64;
     static final String NAME = "paired-computers.bin";
     private static final byte[] MAGIC = "GLP1".getBytes(StandardCharsets.US_ASCII);
     private static final int VERSION = 1;
-    private static final int MAX_PLAIN = 8 + FORMAT_LIMIT * (2 + MAX_LABEL_BYTES + 32);
+    private static final int MAX_PLAIN = 8 + FORMAT_LIMIT * (2 + MAX_LABEL_BYTES + 1 + PairingState.SECRET_BYTES);
     private static final int MAX_FILE = MAGIC.length + GcmAead.IV_BYTES + MAX_PLAIN + 16;
     private static final SecureRandom RANDOM = new SecureRandom();
     private final Path dir;
     private final AnswerFiles.Aead aead;
     private final AnswerFiles.DirSync sync;
+    private boolean newKey;
+    /** Fault injection for host tests. */
     interface Faults { void at(String step) throws IOException; }
     Faults faults = step -> { };
 
@@ -53,14 +56,24 @@ final class PairingFiles implements PairingState.Saver {
     }
 
     PairingFiles(Path dir, AnswerFiles.Aead aead, AnswerFiles.DirSync sync) {
+        this(dir, aead, sync, false);
+    }
+
+    PairingFiles(Path dir, AnswerFiles.Aead aead, AnswerFiles.DirSync sync, boolean newKey) {
         this.dir = dir;
         this.aead = aead;
         this.sync = sync;
+        this.newKey = newKey;
     }
 
     synchronized Result load() throws IOException {
         Files.createDirectories(dir);
         sweep();
+        if (newKey) {
+            clear();
+            newKey = false;
+            return new Result(Status.NONE, Collections.emptyList());
+        }
         byte[] body;
         try (InputStream in = Files.newInputStream(dir.resolve(NAME))) {
             body = readBounded(in);
@@ -78,8 +91,10 @@ final class PairingFiles implements PairingState.Saver {
             plain = aead.open(aad(), sealed);
             List<PairingState.Computer> records = decode(plain);
             return records == null ? damaged() : new Result(Status.SAVED, records);
-        } catch (AnswerFiles.AuthException | RuntimeException bad) {
+        } catch (AnswerFiles.AuthException bad) {
             return damaged();
+        } catch (RuntimeException bad) {
+            throw new IOException("pairing key", bad);
         } finally {
             Arrays.fill(body, (byte) 0);
             Arrays.fill(sealed, (byte) 0);
@@ -95,16 +110,19 @@ final class PairingFiles implements PairingState.Saver {
             if (record.id().equals(computer.id())) throw new IOException("duplicate computer id");
         }
         records.add(computer);
-        write(records);
+        write(records, current.computers, true);
     }
 
     @Override public synchronized void forget(String id) throws IOException {
         Result current = load();
         if (current.status == Status.DAMAGED) throw new IOException("pairing record damaged");
         List<PairingState.Computer> records = new ArrayList<>(current.computers);
-        if (!records.removeIf(c -> c.id().equals(id))) return;
+        if (!records.removeIf(c -> c.id().equals(id))) {
+            if (current.status == Status.NONE) sync.sync(dir);
+            return;
+        }
         if (records.isEmpty()) clear();
-        else write(records);
+        else write(records, current.computers, true);
     }
 
     @Override public synchronized void clear() throws IOException {
@@ -114,7 +132,8 @@ final class PairingFiles implements PairingState.Saver {
         sync.sync(dir);
     }
 
-    private void write(List<PairingState.Computer> records) throws IOException {
+    private void write(List<PairingState.Computer> records, List<PairingState.Computer> previous,
+                       boolean rollback) throws IOException {
         byte[] plain = encode(records);
         byte[] sealed;
         try {
@@ -131,10 +150,8 @@ final class PairingFiles implements PairingState.Saver {
         byte[] random = new byte[8];
         RANDOM.nextBytes(random);
         StringBuilder suffix = new StringBuilder();
-        for (byte b : random) suffix.append(String.format("%02x", b & 255));
+        for (byte value : random) suffix.append(String.format("%02x", value & 255));
         Path temp = dir.resolve("." + NAME + "." + suffix + ".tmp");
-        Path old = dir.resolve(NAME);
-        Path backup = dir.resolve("." + NAME + "." + suffix + ".bak");
         boolean moved = false;
         try {
             try (FileOutputStream out = new FileOutputStream(temp.toFile())) {
@@ -143,84 +160,116 @@ final class PairingFiles implements PairingState.Saver {
                 faults.at("sync");
                 out.getFD().sync();
             }
-            if (Files.exists(old)) Files.copy(old, backup);
             faults.at("move");
-            Files.move(temp, old, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temp, dir.resolve(NAME), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
             moved = true;
             sync.sync(dir);
-            Files.deleteIfExists(backup);
         } catch (IOException failure) {
-            if (moved) {
+            if (moved && rollback) {
                 try {
-                    if (Files.exists(backup)) Files.move(backup, old, StandardCopyOption.ATOMIC_MOVE,
-                            StandardCopyOption.REPLACE_EXISTING);
-                    else Files.deleteIfExists(old);
-                    sync.sync(dir);
-                } catch (IOException rollback) { failure.addSuppressed(rollback); }
+                    if (previous.isEmpty()) clear();
+                    else write(previous, Collections.emptyList(), false);
+                } catch (IOException undo) { failure.addSuppressed(undo); }
             }
             throw failure;
         } finally {
             Arrays.fill(body, (byte) 0);
-            Files.deleteIfExists(temp);
-            Files.deleteIfExists(backup);
+            try { Files.deleteIfExists(temp); } catch (IOException ignored) { }
         }
     }
 
     private static byte[] encode(List<PairingState.Computer> records) throws IOException {
         if (records.size() > FORMAT_LIMIT) throw new IOException("format limit");
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(VERSION);
-        out.writeInt(records.size());
-        for (PairingState.Computer computer : records) {
-            byte[] label = computer.label.getBytes(StandardCharsets.UTF_8);
-            if (label.length == 0 || label.length > MAX_LABEL_BYTES || !validLabel(label)) throw new IOException("label");
-            byte[] key = computer.key();
+        byte[][] labels = new byte[records.size()][];
+        int size = 8;
+        try {
+            for (int i = 0; i < records.size(); i++) {
+                String name = records.get(i).label;
+                if (!validLabel(name)) throw new IOException("label");
+                try {
+                    ByteBuffer encoded = StandardCharsets.UTF_8.newEncoder()
+                            .onMalformedInput(CodingErrorAction.REPORT).encode(CharBuffer.wrap(name));
+                    labels[i] = new byte[encoded.remaining()];
+                    encoded.get(labels[i]);
+                } catch (CharacterCodingException e) { throw new IOException("label", e); }
+                if (labels[i].length > MAX_LABEL_BYTES) throw new IOException("label");
+                size += 2 + labels[i].length + 1 + PairingState.SECRET_BYTES;
+            }
+            if (size > MAX_PLAIN) throw new IOException("format limit");
+            ByteBuffer out = ByteBuffer.allocate(size);
             try {
-                out.writeShort(label.length);
-                out.write(label);
-                out.writeByte(key.length);
-                out.write(key);
-            } finally { Arrays.fill(key, (byte) 0); Arrays.fill(label, (byte) 0); }
+                out.putInt(VERSION).putInt(records.size());
+                for (int i = 0; i < records.size(); i++) {
+                    byte[] key = records.get(i).key();
+                    try {
+                        out.putShort((short) labels[i].length).put(labels[i]);
+                        out.put((byte) key.length).put(key);
+                    } finally { Arrays.fill(key, (byte) 0); }
+                }
+                return out.array();
+            } catch (RuntimeException bad) {
+                Arrays.fill(out.array(), (byte) 0);
+                throw bad;
+            }
+        } finally {
+            for (byte[] label : labels) if (label != null) Arrays.fill(label, (byte) 0);
         }
-        return bytes.toByteArray();
     }
 
     private static List<PairingState.Computer> decode(byte[] plain) {
+        List<byte[]> keys = new ArrayList<>();
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(plain));
             if (in.readInt() != VERSION) return null;
             int count = in.readInt();
             if (count < 1 || count > FORMAT_LIMIT) return null;
-            List<PairingState.Computer> records = new ArrayList<>();
+            List<String> names = new ArrayList<>();
             Set<String> ids = new HashSet<>();
             for (int i = 0; i < count; i++) {
                 int length = in.readUnsignedShort();
                 if (length == 0 || length > MAX_LABEL_BYTES) return null;
                 byte[] label = new byte[length];
-                in.readFully(label);
-                if (!validLabel(label)) return null;
-                String name = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(label)).toString();
-                Arrays.fill(label, (byte) 0);
+                String name;
+                try {
+                    in.readFully(label);
+                    name = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(label)).toString();
+                } finally { Arrays.fill(label, (byte) 0); }
+                if (!validLabel(name)) return null;
                 if (in.readUnsignedByte() != PairingState.SECRET_BYTES) return null;
                 byte[] key = new byte[PairingState.SECRET_BYTES];
-                PairingState.Computer computer;
-                try {
-                    in.readFully(key);
-                    computer = new PairingState.Computer(name, key);
-                } finally { Arrays.fill(key, (byte) 0); }
-                if (!ids.add(computer.id())) return null;
-                records.add(computer);
+                keys.add(key);
+                in.readFully(key);
+                if (!ids.add(keyId(key))) return null;
+                names.add(name);
             }
-            return in.available() == 0 ? records : null;
-        } catch (IOException | RuntimeException bad) { return null; }
+            if (in.available() != 0) return null;
+            List<PairingState.Computer> records = new ArrayList<>();
+            for (int i = 0; i < keys.size(); i++) records.add(new PairingState.Computer(names.get(i), keys.get(i)));
+            return records;
+        } catch (IOException | RuntimeException | java.security.NoSuchAlgorithmException bad) { return null; }
+        finally { for (byte[] key : keys) Arrays.fill(key, (byte) 0); }
     }
 
-    private static boolean validLabel(byte[] label) {
-        try {
-            String value = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(label)).toString();
-            return !value.isEmpty() && value.indexOf('\0') < 0;
-        } catch (CharacterCodingException bad) { return false; }
+    private static String keyId(byte[] key) throws java.security.NoSuchAlgorithmException {
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(key);
+        StringBuilder id = new StringBuilder(16);
+        for (int i = 0; i < 8; i++) id.append(String.format(java.util.Locale.ROOT, "%02x", digest[i]));
+        Arrays.fill(digest, (byte) 0);
+        return id.toString();
+    }
+
+    private static boolean validLabel(String value) {
+        if (value == null || value.isEmpty() || !Normalizer.isNormalized(value, Normalizer.Form.NFC)) return false;
+        for (int i = 0; i < value.length();) {
+            int c = value.codePointAt(i);
+            int type = Character.getType(c);
+            if (type == Character.CONTROL || type == Character.FORMAT || type == Character.LINE_SEPARATOR
+                    || type == Character.PARAGRAPH_SEPARATOR || type == Character.UNASSIGNED
+                    || type == Character.SURROGATE) return false;
+            i += Character.charCount(c);
+        }
+        return true;
     }
 
     private static byte[] aad() {
@@ -243,8 +292,10 @@ final class PairingFiles implements PairingState.Saver {
     }
 
     private void sweep() throws IOException {
-        try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir, "." + NAME + ".*.tmp")) {
-            for (Path path : entries) Files.deleteIfExists(path);
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir, "." + NAME + ".*")) {
+            boolean removed = false;
+            for (Path path : entries) removed |= Files.deleteIfExists(path);
+            if (removed) sync.sync(dir);
         }
     }
 

@@ -29,12 +29,18 @@ final class AnswerKeystore {
                 new GcmAead(key(ALIAS)), System::currentTimeMillis, AnswerKeystore::fsyncDir);
     }
 
-    static Key key(String alias) throws IOException {
+    static final class KeyResult {
+        final Key key;
+        final boolean created;
+        KeyResult(Key key, boolean created) { this.key = key; this.created = created; }
+    }
+
+    static KeyResult keyResult(String alias) throws IOException {
         try {
             KeyStore store = KeyStore.getInstance("AndroidKeyStore");
             store.load(null);
             Key existing = store.getKey(alias, null);
-            if (existing != null) return existing;
+            if (existing != null) return new KeyResult(existing, false);
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
             generator.init(new KeyGenParameterSpec.Builder(alias,
                     KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
@@ -43,12 +49,14 @@ final class AnswerKeystore {
                     .setKeySize(256)
                     .setRandomizedEncryptionRequired(true)
                     .build());
-            return generator.generateKey();
+            return new KeyResult(generator.generateKey(), true);
         } catch (GeneralSecurityException | java.security.ProviderException e) {
             // ProviderException (unchecked) covers an unreachable keystore service.
-            throw new IOException("answer key", e);
+            throw new IOException("key " + alias, e);
         }
     }
+
+    static Key key(String alias) throws IOException { return keyResult(alias).key; }
 
     static void fsyncDir(java.nio.file.Path dir) throws IOException {
         try {

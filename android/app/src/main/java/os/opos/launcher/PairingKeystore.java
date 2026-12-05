@@ -12,7 +12,8 @@ final class PairingKeystore {
     private PairingKeystore() {}
 
     static PairingFiles files(Context context) throws IOException {
+        AnswerKeystore.KeyResult key = AnswerKeystore.keyResult(ALIAS);
         return new PairingFiles(new File(context.getNoBackupFilesDir(), "pairing").toPath(),
-                new GcmAead(AnswerKeystore.key(ALIAS)), AnswerKeystore::fsyncDir);
+                new GcmAead(key.key), AnswerKeystore::fsyncDir, key.created);
     }
 }
