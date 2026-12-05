@@ -22,6 +22,13 @@ public final class NotesPageLayoutTest {
         check(!NotesPageLayout.stackActions(360, requiredWidth));
         check(!NotesPageLayout.stackActions(357, requiredWidth));
         check(NotesPageLayout.stackActions(356, requiredWidth));
+        int[] widths = {discard, rewrite, save};
+        check(NotesPageLayout.visibleActionWidth(widths, new boolean[]{true, false, true})
+                == discard + save);
+        check(!NotesPageLayout.stackActions(discard + save,
+                NotesPageLayout.visibleActionWidth(widths, new boolean[]{true, false, true})));
+        check(NotesPageLayout.stackActions(discard + save,
+                NotesPageLayout.visibleActionWidth(widths, new boolean[]{true, true, true})));
         check(NotesPageLayout.overlayBottom(66, 0) == 66);
         check(NotesPageLayout.overlayBottom(66, 431) == 431);
         check(NotesPageLayout.overlayBottom(66, 50) == 66);

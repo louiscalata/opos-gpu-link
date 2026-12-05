@@ -1771,8 +1771,8 @@ public final class MainActivity extends Activity {
         paneViews.put("gpu", prepareArticle("gpu", gpuCard, gpuHeading, gpuState, gpuAnswer));
         paneViews.put("phone", prepareArticle("phone", phoneCard, phoneHeading,
                 phoneState, phoneAnswer));
-        paneOrder.add("gpu");
-        paneOrder.add("phone");
+        paneOrder.addAll(PlayUiScope.visiblePanes(AppFlavor.PLAY,
+                java.util.Arrays.asList("gpu", "phone")));
         columns = new LinearLayout(this);
         columns.setOrientation(LinearLayout.HORIZONTAL);
         leftColumn = new LinearLayout(this);
@@ -1843,6 +1843,8 @@ public final class MainActivity extends Activity {
         rewriteButton.setId(R.id.notes_rewrite);
         rewriteButton.setContentDescription(getString(R.string.rewrite_button));
         rewriteButton.setOnClickListener(view -> showRewriteChoices());
+        rewriteButton.setVisibility(PlayUiScope.showsRewrite(AppFlavor.PLAY)
+                ? View.VISIBLE : View.GONE);
         notebookControls.addView(rewriteButton, touchParams());
         notesCard.addView(notebookControls);
         notes.setText(legacyMigrationComplete ? "" : getPreferences(MODE_PRIVATE).getString(
@@ -2008,7 +2010,8 @@ public final class MainActivity extends Activity {
             computers.add(BusSpineModel.fromLane(BusSpineModel.Kind.MAC_MODEL, lane));
         }
         if (!computers.isEmpty()) mac = computers.get(0);
-        List<BusSpineModel.Stop> phones = BusSpineModel.phoneStops(lanes, coverMode);
+        List<BusSpineModel.Stop> phones = PlayUiScope.showsLane(AppFlavor.PLAY, "phone")
+                ? BusSpineModel.phoneStops(lanes, coverMode) : Collections.emptyList();
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
         JSONObject pending = link == null ? null : link.optJSONObject("pending");
@@ -2955,6 +2958,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showRewriteChoices() {
+        if (!PlayUiScope.showsRewrite(AppFlavor.PLAY)) return;
         if (notes == null || notes.length() == 0) return;
         rewriteReturnFocus = getCurrentFocus();
         InputMethodManager keyboard = getSystemService(InputMethodManager.class);
@@ -3070,6 +3074,7 @@ public final class MainActivity extends Activity {
     }
 
     private void runRewritePreset(RewriteRequest.Mode mode, RewriteRequest.Shape shape) {
+        if (!PlayUiScope.showsRewrite(AppFlavor.PLAY)) return;
         if (panelRewrite != null || (rewriteFuture != null && !rewriteFuture.isDone())) return;
         rewriteMode = mode;
         rewriteShape = shape;
@@ -3654,7 +3659,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                int requiredWidth = 0;
+                int[] widths = new int[getChildCount()];
+                boolean[] visible = new boolean[getChildCount()];
                 for (int i = 0; i < getChildCount(); i++) {
                     Button button = (Button) getChildAt(i);
                     LayoutParams params = (LayoutParams) button.getLayoutParams();
@@ -3664,13 +3670,16 @@ public final class MainActivity extends Activity {
                             button.getCompoundPaddingLeft() + button.getCompoundPaddingRight(),
                             dp(48));
                     params.weight = coverMode && i == 0 ? 0f : 1f;
-                    requiredWidth += params.width;
+                    widths[i] = params.width;
+                    visible[i] = button.getVisibility() != View.GONE;
                 }
+                int requiredWidth = NotesPageLayout.visibleActionWidth(widths, visible);
                 boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
                         && NotesPageLayout.stackActions(MeasureSpec.getSize(widthSpec), requiredWidth);
                 setOrientation(stack ? VERTICAL : HORIZONTAL);
                 if (stack) {
                     for (int i = 0; i < getChildCount(); i++) {
+                        if (!visible[i]) continue;
                         LayoutParams params = (LayoutParams) getChildAt(i).getLayoutParams();
                         params.width = LayoutParams.MATCH_PARENT;
                         params.weight = 0f;
@@ -3687,6 +3696,8 @@ public final class MainActivity extends Activity {
         Button rewrite = outlineButton(getString(R.string.notes_menu_rewrite));
         rewrite.setEnabled(!body.trim().isEmpty());
         rewrite.setOnClickListener(view -> showRewriteChoices());
+        rewrite.setVisibility(PlayUiScope.showsRewrite(AppFlavor.PLAY)
+                ? View.VISIBLE : View.GONE);
         noteRewriteAction = rewrite;
         actions.addView(rewrite, weightedTouchParams());
         Button save = outlineButton(getString(R.string.notes_save_action));
@@ -4424,9 +4435,11 @@ public final class MainActivity extends Activity {
             if (saved.bodyFocused()) notes.requestFocus();
             restoreNoteSelection(notes, saved.bodyStart(), saved.bodyEnd());
         }
-        if (restoredTarget) bindRewriteUndo(saved.appliedRewrite());
+        if (restoredTarget && PlayUiScope.showsRewrite(AppFlavor.PLAY))
+            bindRewriteUndo(saved.appliedRewrite());
         RewriteDraft rewrite = saved.rewrite();
-        if (rewrite != null && restoredTarget && notesPageRoot != null
+        if (rewrite != null && PlayUiScope.showsRewrite(AppFlavor.PLAY)
+                && restoredTarget && notesPageRoot != null
                 && rewrite.source().contentEquals(notes.getText())) {
             showRewriteChoices();
             rewriteMode = rewrite.mode();
@@ -4624,7 +4637,8 @@ public final class MainActivity extends Activity {
                 modelsInOrder.add(pane);
             }
         }
-        return PaneKeys.orderedPanes(modelsInOrder);
+        List<String> ordered = PaneKeys.orderedPanes(modelsInOrder);
+        return PlayUiScope.visiblePanes(AppFlavor.PLAY, ordered);
     }
 
     private static JSONObject paneOf(JSONObject data, String pane) {
@@ -5129,9 +5143,9 @@ public final class MainActivity extends Activity {
             if (!paneViews.containsKey(pane)) paneViews.put(pane, createExtraArticle(pane));
         }
         List<String> available = paneNames(data);
-        List<String> chosen = displayPinned && !displayedPanes.isEmpty()
+        List<String> chosen = PlayUiScope.visiblePanes(AppFlavor.PLAY, displayPinned && !displayedPanes.isEmpty()
                 ? displayedPanes : PcPausePolicy.visiblePanes(paneOrder,
-                laneSelection.selected(available, readyPanes(data)), cableConnected);
+                laneSelection.selected(available, readyPanes(data)), cableConnected));
         List<String> desired = new ArrayList<>();
         if (chosen.contains("gpu")) desired.add("gpu");
         if (chosen.contains("phone")) desired.add("phone");
@@ -6643,6 +6657,8 @@ public final class MainActivity extends Activity {
         content.addView(setup);
         Button phone = outlineButton(getString(R.string.welcome_ask_phone));
         phone.setOnClickListener(view -> dialog.dismiss());
+        phone.setVisibility(PlayUiScope.showsLane(AppFlavor.PLAY, "phone")
+                ? View.VISIBLE : View.GONE);
         content.addView(phone);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
@@ -7754,6 +7770,7 @@ public final class MainActivity extends Activity {
      * longer the lane's latest, so a double tap or a replayed request cannot cancel a fresh answer.
      */
     private void retryLane(String pane, boolean automatic) {
+        if (!PlayUiScope.showsLane(AppFlavor.PLAY, pane)) return;
         if (snapshot == null || !reachable || isBusy() || quitting) return;
         JSONObject answer = answerOf(snapshot, pane);
         if (answer == null || answer.optString("id").isEmpty()) return;
@@ -9607,7 +9624,8 @@ public final class MainActivity extends Activity {
         List<String> result = new ArrayList<>();
         result.add("phone");
         for (String pane : available) {
-            if (PaneKeys.extra(pane) && !PaneKeys.pc(pane)) result.add(pane);
+            if (PaneKeys.extra(pane) && PlayUiScope.showsLane(AppFlavor.PLAY, pane)
+                    && !PaneKeys.pc(pane)) result.add(pane);
         }
         result.add("gpu");
         for (String pane : available) {
@@ -9616,7 +9634,7 @@ public final class MainActivity extends Activity {
         for (String pane : laneSelection.missingComputerExtras(available, readyPanes(snapshot))) {
             if (!result.contains(pane)) result.add(pane);
         }
-        return result;
+        return PlayUiScope.visiblePanes(AppFlavor.PLAY, result);
     }
 
     private String modelLabel(String pane, JSONObject view) {
@@ -9738,7 +9756,8 @@ public final class MainActivity extends Activity {
             modelLabels.clear();
             modelMetaViews.clear();
             modelRows.removeAllViews();
-            addModelSection(getString(R.string.phone_heading));
+            if (PlayUiScope.showsLane(AppFlavor.PLAY, "phone"))
+                addModelSection(getString(R.string.phone_heading));
             for (String pane : grouped) {
                 if (PaneKeys.pc(pane)) continue;
                 addModelRow(pane);
@@ -12064,6 +12083,8 @@ public final class MainActivity extends Activity {
                 notebookControls.addView(notebookToolbarRow, 0, touchParams());
             }
             notebookToolbarRow.setVisibility(View.VISIBLE);
+            if (!PlayUiScope.showsRewrite(AppFlavor.PLAY))
+                rewriteButton.setVisibility(View.GONE);
             ViewParent rewriteParent = rewriteButton.getParent();
             if (rewriteParent instanceof ViewGroup && rewriteParent != notebookToolbarRow) {
                 ((ViewGroup) rewriteParent).removeView(rewriteButton);
