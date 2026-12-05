@@ -6,7 +6,7 @@ import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.util.List;
 
-/** Validates the raw Host field values against the listener socket. */
+/** Validates Host field values after the caller removes leading and trailing field whitespace. */
 public final class HostHeaderValidator {
     public enum Reason { ACCEPTED, MISSING, REPEATED, MALFORMED, DESTINATION_MISMATCH }
 
@@ -15,7 +15,7 @@ public final class HostHeaderValidator {
     public static Reason validate(List<String> values, InetSocketAddress bound) {
         if (values == null || values.isEmpty()) return Reason.MISSING;
         if (values.size() != 1) return Reason.REPEATED;
-        if (bound == null || bound.getAddress() == null) return Reason.MALFORMED;
+        if (bound == null || bound.getAddress() == null) throw new IllegalArgumentException("bound address required");
         String value = values.get(0);
         if (value == null || value.isEmpty()) return Reason.MALFORMED;
         InetAddress expected = bound.getAddress();
@@ -40,19 +40,11 @@ public final class HostHeaderValidator {
         try {
             InetAddress parsed;
             if (ipv6) {
-                int percent = address.indexOf('%');
-                String literal = percent < 0 ? address : address.substring(0, percent);
-                if (!literal.matches("[0-9a-fA-F:]+") || !literal.contains(":"))
-                    return Reason.MALFORMED;
-                if (percent >= 0 && !address.substring(percent + 1).matches("[1-9][0-9]*"))
-                    return Reason.MALFORMED;
-                parsed = InetAddress.getByName(literal);
+                byte[] bytes = parseIpv6(address);
+                if (bytes == null) return Reason.MALFORMED;
+                parsed = InetAddress.getByAddress(bytes);
                 if (!(parsed instanceof Inet6Address)) return Reason.MALFORMED;
-                Inet6Address six = (Inet6Address) expected;
-                if (six.isLinkLocalAddress()) {
-                    if (percent < 0 || !address.substring(percent + 1).equals(Integer.toString(six.getScopeId())))
-                        return Reason.DESTINATION_MISMATCH;
-                } else if (percent >= 0) return Reason.MALFORMED;
+                if (!(expected instanceof Inet6Address)) return Reason.DESTINATION_MISMATCH;
             } else {
                 String[] octets = address.split("\\.", -1);
                 if (octets.length != 4) return Reason.MALFORMED;
@@ -70,5 +62,34 @@ public final class HostHeaderValidator {
         } catch (UnknownHostException exception) {
             return Reason.MALFORMED;
         }
+    }
+
+    private static byte[] parseIpv6(String literal) {
+        if (literal.indexOf('%') >= 0 || !literal.matches("[0-9a-fA-F:]+")) return null;
+        int compression = literal.indexOf("::");
+        if (compression >= 0 && literal.indexOf("::", compression + 2) >= 0) return null;
+        String[] groups = literal.split(":", -1);
+        byte[] bytes = new byte[16];
+        int count = 0;
+        for (String group : groups) {
+            if (group.isEmpty()) continue;
+            if (group.length() > 4 || count >= 8) return null;
+            int value = Integer.parseInt(group, 16);
+            bytes[count * 2] = (byte) (value >>> 8);
+            bytes[count * 2 + 1] = (byte) value;
+            count++;
+        }
+        if (compression < 0) {
+            if (count != 8 || literal.startsWith(":") || literal.endsWith(":")) return null;
+        } else {
+            if (count >= 8 || (literal.startsWith(":") && !literal.startsWith("::"))
+                    || (literal.endsWith(":") && !literal.endsWith("::"))
+                    || literal.contains(":::")) return null;
+            int left = compression == 0 ? 0 : literal.substring(0, compression).split(":").length;
+            int right = count - left;
+            System.arraycopy(bytes, left * 2, bytes, (8 - right) * 2, right * 2);
+            for (int i = left * 2; i < (8 - right) * 2; i++) bytes[i] = 0;
+        }
+        return bytes;
     }
 }
