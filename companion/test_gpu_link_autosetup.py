@@ -3,23 +3,23 @@
 import contextlib
 import errno
 import io
-from concurrent.futures import ThreadPoolExecutor
-from threading import Event
+import json
 import os
+import subprocess
 import sys
 import tarfile
-import subprocess
 import tempfile
 import time
-import json
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gpu_link_autosetup as a  # noqa: E402
-from gpu_link_worker import proto  # noqa: E402
+import gpu_link_autosetup as a
+from gpu_link_worker import proto
 
 
 def runner_for(table):
@@ -1170,6 +1170,7 @@ class Security(unittest.TestCase):
 
     def test_preflight_and_stream_requests_include_bearer(self):
         import http.client
+
         import gpu_link_worker
         import opos_gpu_link as link
         seen, connections = [], []
