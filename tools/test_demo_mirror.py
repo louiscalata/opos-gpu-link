@@ -664,6 +664,24 @@ printf() {
         self.assertEqual((self.root / "finder-args").read_text().splitlines(),
                          ["--model", "SM-F741U1", "--model", "SM-F971U", "--dry-run"])
 
+    def test_finder_wrapper_forwards_arguments(self):
+        wrapper = self.root / "demo_mirror.command"
+        shutil.copy2(LAUNCHER.with_suffix(".command"), wrapper)
+        sibling = self.root / LAUNCHER.name
+        sibling.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$TRACE/finder-args"\n')
+        sibling.chmod(0o755)
+        for args, expected in (
+                (("--stop",), ["--stop"]),
+                (("--status",), ["--status"]),
+                (("-h",), ["-h"]),
+                (("--help", "extra argument"), ["--help", "extra argument"]),
+                ((), ["--model", "SM-F741U1", "--model", "SM-F971U"])):
+            with self.subTest(args=args):
+                result = subprocess.run([str(wrapper), *args], cwd="/", env=self.env,
+                                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=3)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((self.root / "finder-args").read_text().splitlines(), expected)
+
     def test_stale_state_is_silently_removed(self):
         self.state.mkdir(mode=0o700, parents=True)
         (self.state / "phone-2.pid").write_text("1\nstale start\n/bin/sleep\n")
