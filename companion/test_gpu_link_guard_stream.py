@@ -227,7 +227,7 @@ class GuardStreamTests(unittest.TestCase):
             self.finish(worker.ServerSource(job("b" * 32), URL, "model", budget))
         self.assertEqual(len(fake.requests), 5)
         seeds = [request["seed"] for request in fake.requests]
-        self.assertTrue(all(left != right for left, right in zip(seeds, seeds[1:])))
+        self.assertTrue(all(left != right for left, right in zip(seeds, seeds[1:], strict=False)))
 
     def test_unicode_byte_limit_keeps_a_valid_bounded_safe_prefix(self):
         # Distinct CJK characters avoid synthetic repeated-phrase heuristics.

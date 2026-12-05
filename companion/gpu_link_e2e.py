@@ -381,16 +381,16 @@ def _run(args, out_path, receipt_file) -> int:
                        "seconds": round(r["elapsed"], 2),
                        "words_per_s": round(len(r["data"].decode("utf-8", "replace").split()) / max(r["elapsed"], 0.01), 1),
                        "degenerate": degenerate_text(r["data"].decode("utf-8", "replace"))}
-                      for l, r in zip(rt.lanes, full)]}
+                      for l, r in zip(rt.lanes, full, strict=False)]}
         ok &= all(r["done"] and r["data"] for r in full)
         ok &= not any(l["degenerate"] for l in receipt["answers_concurrent"]["lanes"])
         cut, _ = parallel(lambda l: stream(link, l, "", stop_after_bytes=400,
                                           model_backend=model_backend), rt.lanes)
         resumed, _ = parallel(lambda l: stream(
-            link, l, next(c for c, ln in zip(cut, rt.lanes) if ln is l)["data"].decode("utf-8", "replace"),
+            link, l, next(c for c, ln in zip(cut, rt.lanes, strict=False) if ln is l)["data"].decode("utf-8", "replace"),
             model_backend=model_backend), rt.lanes)
         replug = []
-        for lane, c, r in zip(rt.lanes, cut, resumed):
+        for lane, c, r in zip(rt.lanes, cut, resumed, strict=False):
             replug.append({"lane": lane["id"], "partial_bytes": len(c["data"]), "resumed_bytes": len(r["data"]),
                            "resume_finished": r["done"], "resume_starts_with_partial": r["data"].startswith(c["data"])})
         receipt["unplug_replug"] = replug

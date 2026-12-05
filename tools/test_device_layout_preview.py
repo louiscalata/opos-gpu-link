@@ -400,7 +400,7 @@ class DeviceLayoutPreviewTest(unittest.TestCase):
                     if op.kind == "text" and op.args[2] in preview.place_preview_lanes()}
         order = ["AceInstruct 1.5B", "Nemotron 3.5 Bolt", "Nemotron Mini 4B", "Qwen3.5-2B",
                  "LFM2 1.2B (baseline)", "Granite 4.1 3B"]
-        for first, second in zip(order, order[1:]):
+        for first, second in zip(order, order[1:], strict=False):
             self.assertLess(headings[first], headings[second])
         self.assertEqual(len(headings), 6)
         self.assertNotIn("Scroll for more answers", scene.svg())

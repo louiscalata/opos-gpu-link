@@ -401,7 +401,7 @@ class HoldBookkeepingTests(unittest.TestCase):
         for _ in range(60):
             reactor._recovered()
             clock[0] += 0.1
-        gaps = [b - a for a, b in zip(probes, probes[1:])]
+        gaps = [b - a for a, b in zip(probes, probes[1:], strict=False)]
         self.assertTrue(gaps and all(gap >= 2.5 - 1e-9 for gap in gaps), gaps)
 
     def test_cancel_or_a_new_run_resets_the_budget(self):
