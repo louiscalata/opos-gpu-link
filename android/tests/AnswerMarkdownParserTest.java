@@ -432,6 +432,8 @@ public final class AnswerMarkdownParserTest {
             {"- \\*\\*text\nnext", "\u2022 **text\nnext"},
             {"- **a\\*b\nnext", "\u2022 **a*b\nnext"},
             {"- **`code` lead\nnext", "\u2022 **code lead\nnext"},
+            {"- **a\\_b\nnext", "\u2022 **a_b\nnext"},
+            {"- **\u00a0x\nnext", "\u2022 **\u00a0x\nnext"},
         };
         for (String[] literal : more) {
             AnswerMarkdownParser.Result result = AnswerMarkdownParser.parse(literal[0], true, false);
@@ -440,6 +442,10 @@ public final class AnswerMarkdownParserTest {
                 if (mark.kind == AnswerMarkdownParser.BOLD) throw new AssertionError("Bold: " + literal[0]);
             }
         }
+        // The streaming last line is the inline parser's: a non-breaking space after the stars keeps them.
+        AnswerMarkdownParser.Result streamingTail = AnswerMarkdownParser.parse("- **\u00a0x", true, true);
+        equal("\u2022 **\u00a0x", streamingTail.text);
+        equal(0, streamingTail.marks.size());
         // Later lists and quotes keep their ranges once the asterisks are removed.
         AnswerMarkdownParser.Result later = AnswerMarkdownParser.parse(
                 "- **first\n- second *italic*\n> quoted", true, false);

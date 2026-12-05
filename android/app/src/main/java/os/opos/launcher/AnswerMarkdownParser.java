@@ -226,7 +226,9 @@ final class AnswerMarkdownParser {
                 }
             }
 
-            if (listPrefix != null && line.startsWith("**", bodyStart)) leadStars.set(lines.size());
+            if (listPrefix != null && !provisionalLine && plainBoldLead(line, bodyStart)) {
+                leadStars.set(lines.size());
+            }
             addLine(blockText, lines, (listPrefix == null ? "" : listPrefix)
                     + line.substring(bodyStart), heading, false, false, quote,
                     listPrefix, listIndent, listDepth);
@@ -280,7 +282,7 @@ final class AnswerMarkdownParser {
             if (answer && format.listPrefix != null && leadStars.get(lineIndex)) {
                 int lead = unclosedLead(text, marks, renderedStart, renderedEnd,
                         renderedStart + format.listPrefix.length());
-                if (lead >= 0) unclosedLeads.add(new int[] {renderedStart, renderedEnd, lead});
+                if (lead >= 0) unclosedLeads.add(new int[] {lead, renderedEnd});
             }
             if (format.listPrefix != null) {
                 if (paragraphEnd > renderedStart) {
@@ -297,9 +299,21 @@ final class AnswerMarkdownParser {
         }
         for (int k = unclosedLeads.size() - 1; k >= 0; k--) {
             int[] lead = unclosedLeads.get(k);
-            closeLead(text, marks, lists, quotes, lead[2], lead[1]);
+            closeLead(text, marks, lists, quotes, lead[0], lead[1]);
         }
         return new Result(text.toString(), marks, lists, quotes);
+    }
+
+    /** A source list body that is "**" then text with no other asterisk, backtick or backslash. */
+    private static boolean plainBoldLead(String line, int bodyStart) {
+        if (!line.startsWith("**", bodyStart) || bodyStart + 2 >= line.length()) return false;
+        char first = line.charAt(bodyStart + 2);
+        if (Character.isWhitespace(first) || Character.isSpaceChar(first)) return false;
+        for (int i = bodyStart + 2; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (ch == '*' || ch == '`' || ch == '\\') return false;
+        }
+        return true;
     }
 
     /**
@@ -311,7 +325,8 @@ final class AnswerMarkdownParser {
     private static int unclosedLead(StringBuilder text, List<Mark> marks, int lineStart,
                                     int lineEnd, int body) {
         if (body + 2 >= lineEnd || text.charAt(body) != '*' || text.charAt(body + 1) != '*'
-                || Character.isWhitespace(text.charAt(body + 2))) return -1;
+                || Character.isWhitespace(text.charAt(body + 2))
+                || Character.isSpaceChar(text.charAt(body + 2))) return -1;
         for (int i = body + 2; i < lineEnd; i++) {
             char ch = text.charAt(i);
             if (ch == '*' || ch == '`' || ch == '\\') return -1;
