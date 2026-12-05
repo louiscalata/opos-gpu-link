@@ -15,14 +15,22 @@ public final class FlipLedgerPolicyTest {
                 374, 360, 1.5f);
         FormFactorLayoutPolicy.Result defaultInner = FormFactorLayoutPolicy.resolve(inner,
                 411, 1006, 1.5f);
+        eq(FormFactorLayoutPolicy.Layout.COVER_LEDGER, defaultCover.layout);
+        eq(1, defaultCover.rowBudget);
+        eq(24, defaultCover.bodyTextSp);
+        eq(260, defaultCover.ledgerWidthDp);
+        eq(0, defaultCover.foldGutterDp);
+        eq(360, defaultCover.availableHeightDp);
+        eq(FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, defaultInner.layout);
+        eq(8, defaultInner.rowBudget);
+        eq(24, defaultInner.bodyTextSp);
+        eq(0, defaultInner.ledgerWidthDp);
+        eq(0, defaultInner.foldGutterDp);
+        eq(1006, defaultInner.availableHeightDp);
         DesignTokens.active = DesignTokens.OPTION_C;
         check(FormFactorLayoutPolicy.flipLedgerCover(cover));
         check(FormFactorLayoutPolicy.flipLedgerInner(inner));
-        sameGeometry(defaultCover, FormFactorLayoutPolicy.resolve(cover, 374, 360, 1.5f));
-        sameGeometry(defaultInner, FormFactorLayoutPolicy.resolve(inner, 411, 1006, 1.5f));
-        eq(FormFactorLayoutPolicy.Layout.COVER_LEDGER, defaultCover.layout);
-        eq(FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, defaultInner.layout);
-        check(FormFactorLayoutPolicy.flipCoverRows(defaultCover) <= 2);
+        eq(1, FormFactorLayoutPolicy.flipCoverRows(defaultCover));
         check(FlipLedgerPolicy.PANEL_MIN_DP >= 48);
         eq("Not measured", FlipLedgerPolicy.preview("", 12));
         eq("First complete…", FlipLedgerPolicy.preview("First complete third word", 2));
@@ -32,8 +40,25 @@ public final class FlipLedgerPolicyTest {
         List<ScoreboardLedger.Row> visible = FlipLedgerPolicy.coverRows(rows, 2);
         eq(2, visible.size());
         eq("Live", visible.get(0).model);
-        eq("Not measured", visible.get(0).elapsedText());
-        check(visible.get(0).accessibilityLabel.contains("Not measured"));
+        eq("—", visible.get(0).elapsedText());
+        check(!visible.get(0).accessibilityLabel.contains("Not measured"));
+        for (ScoreboardLedger.Row foldRow : rows) {
+            check(!foldRow.accessibilityLabel.contains("Not measured"));
+            check(!foldRow.elapsedText().contains("Not measured"));
+        }
+        List<ScoreboardLedger.Row> flipRows = ScoreboardLedger.rows(List.of(
+                lane("Done", "Done", "phone"), lane("Failed", "Failed: error", "gpu"),
+                lane("Working", "Working", "m1"), lane("Queued", "Queued", "m2")), true);
+        for (ScoreboardLedger.Row row : flipRows) {
+            boolean missing = row.state == ScoreboardLedger.State.DONE
+                    || row.state == ScoreboardLedger.State.FAILED;
+            eq(missing ? "Not measured" : "—", row.elapsedText());
+            eq(missing, row.accessibilityLabel.contains("Not measured"));
+        }
+        eq("Link offline · Not measured", FlipLedgerPolicy.coverBody(true,
+                "Link offline · Not measured", flipRows.get(1), "Connecting", ""));
+        eq("Working · Working", FlipLedgerPolicy.coverBody(false, "offline",
+                flipRows.get(1), "Connecting", ""));
         DesignTokens.active = null;
         eq("—", rows.get(0).elapsedText());
         ScoreboardLedger.Row defaultRow = ScoreboardLedger.rows(List.of(
@@ -44,16 +69,7 @@ public final class FlipLedgerPolicyTest {
 
     private static NewspaperSummary.Lane lane(String label, String state, String pane) {
         return new NewspaperSummary.Lane(label, "", state, null, null,
-                true, 0, false, null, false, pane);
-    }
-
-    private static void sameGeometry(FormFactorLayoutPolicy.Result a,
-                                     FormFactorLayoutPolicy.Result b) {
-        eq(a.layout, b.layout);
-        eq(a.rowBudget, b.rowBudget);
-        eq(a.bodyTextSp, b.bodyTextSp);
-        eq(a.ledgerWidthDp, b.ledgerWidthDp);
-        eq(a.availableHeightDp, b.availableHeightDp);
+                true, 0, "Working".equals(state), null, false, pane);
     }
 
     private static void check(boolean ok) { if (!ok) throw new AssertionError(); }

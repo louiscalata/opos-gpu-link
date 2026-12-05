@@ -31,21 +31,24 @@ final class ScoreboardLedger {
         final State state;
         final Long elapsedMs;
         final int words;
+        final boolean flipMissingReading;
         final String accessibilityLabel;
 
         private Row(String pane, String model, String where, State state,
-                    Long elapsedMs, int words) {
+                    Long elapsedMs, int words, boolean flipLedger) {
             this.pane = pane;
             this.model = model;
             this.where = where;
             this.state = state;
             this.elapsedMs = elapsedMs;
             this.words = words;
-            this.accessibilityLabel = label(model, where, state, elapsedMs, words);
+            this.flipMissingReading = flipLedger && (state == State.DONE || state == State.FAILED);
+            this.accessibilityLabel = label(model, where, state, elapsedMs, words,
+                    flipMissingReading);
         }
 
         String elapsedText() {
-            return elapsedMs == null && DesignTokens.active != null
+            return elapsedMs == null && flipMissingReading
                     ? UiStrings.notMeasured : elapsedMs == null ? "—" : NewspaperSummary.seconds(elapsedMs);
         }
     }
@@ -69,6 +72,10 @@ final class ScoreboardLedger {
     private ScoreboardLedger() {}
 
     static List<Row> rows(List<NewspaperSummary.Lane> lanes) {
+        return rows(lanes, false);
+    }
+
+    static List<Row> rows(List<NewspaperSummary.Lane> lanes, boolean flipLedger) {
         List<Row> rows = new ArrayList<>();
         if (lanes == null) return rows;
         for (NewspaperSummary.Lane lane : lanes) {
@@ -78,7 +85,7 @@ final class ScoreboardLedger {
             String where = DeviceLayoutPolicy.side(pane, null) == DeviceLayoutPolicy.Side.COMPUTER
                     ? computerWhere() : UiStrings.wherePhone;
             rows.add(new Row(pane, model, where, state(lane), lane.elapsedMs,
-                    Math.max(0, lane.words)));
+                    Math.max(0, lane.words), flipLedger));
         }
         rows.sort(Comparator.comparingInt((Row row) -> rank(row.state))
                 .thenComparingLong(row -> row.state == State.DONE && row.elapsedMs != null
@@ -147,17 +154,17 @@ final class ScoreboardLedger {
     }
 
     private static String label(String model, String where, State state,
-                                Long elapsedMs, int words) {
+                                Long elapsedMs, int words, boolean flipMissingReading) {
         StringBuilder result = new StringBuilder(model).append(", ").append(where)
                 .append(", ").append(state.word().toLowerCase(Locale.US));
         if (elapsedMs != null) {
             result.append(", ").append(String.format(Locale.US,
                     UiStrings.accessibilitySecondsFormat,
                     Math.max(0, elapsedMs) / 1000.0));
-        } else if (DesignTokens.active != null) {
+        } else if (flipMissingReading) {
             result.append(", ").append(UiStrings.notMeasured);
         }
-        result.append(", ").append(words == 0 && DesignTokens.active != null
+        result.append(", ").append(words == 0 && flipMissingReading
                 ? UiStrings.notMeasured : String.format(Locale.US, words == 1
                 ? UiStrings.accessibilityWordFormat : UiStrings.accessibilityWordsFormat, words));
         return result.toString();

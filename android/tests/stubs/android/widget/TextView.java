@@ -54,7 +54,7 @@ public class TextView extends View {
         int widthFloor = minWidth >= 0 ? minWidth : minEms * height;
         width = Math.max(width, Math.max(widthFloor, minimumWidth));
         setMeasuredDimension(resolveSize(width, widthSpec),
-                resolveSize(height, heightSpec));
+                resolveSize(Math.max(height, minHeight), heightSpec));
     }
     public Typeface getTypeface() { return typeface; }
     public void setLetterSpacing(float value) { letterSpacing = value; paint.setLetterSpacing(value); }

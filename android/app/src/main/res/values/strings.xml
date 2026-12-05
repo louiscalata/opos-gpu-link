@@ -445,6 +445,7 @@
     <string name="ledger_accessibility_word_format">%d word</string>
     <string name="ledger_accessibility_words_format">%d words</string>
     <string name="ledger_not_measured">Not measured</string>
+    <string name="ledger_cover_offline">Link offline · Not measured</string>
     <string name="ledger_cover_answer">ANSWER</string>
     <string name="ledger_cover_status">STATUS</string>
     <string name="ledger_cover_open_answer">Open answer</string>

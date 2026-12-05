@@ -7,6 +7,7 @@ import java.util.List;
 /** The active look's short cover page shows the most useful answer first. */
 final class FlipLedgerPolicy {
     static final int PANEL_MIN_DP = CoverScreenPolicy.MIN_ACTION_ROW_DP;
+    static final int COVER_BODY_LINES = 3;
 
     private FlipLedgerPolicy() {}
 
@@ -24,6 +25,15 @@ final class FlipLedgerPolicy {
             case DONE -> 3;
             case STOPPED -> 4;
         };
+    }
+
+    static String coverBody(boolean offline, String offlineText, ScoreboardLedger.Row row,
+                            String status, String answer) {
+        if (offline) return offlineText;
+        if (row == null) return status.isEmpty() ? UiStrings.notMeasured : status;
+        String body = row.model + " · " + row.state.word();
+        return row.state == ScoreboardLedger.State.DONE
+                ? body + "\n" + preview(answer, 6) : body;
     }
 
     static String preview(String answer, int words) {

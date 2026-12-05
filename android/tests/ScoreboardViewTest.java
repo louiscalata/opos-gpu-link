@@ -155,6 +155,13 @@ public final class ScoreboardViewTest {
             throw new AssertionError("Compact scoreboard did not preserve touch targets");
         }
 
+        show(ledger, lane("GPU model", "Working", "gpu"));
+        ledger.onMeasure(width, height);
+        if (ledger.getChildAt(1).getContentDescription().toString().contains("Not measured")
+                || detailText(ledger, 0).contains("Not measured")) {
+            throw new AssertionError("Working row claimed a missing reading");
+        }
+
         metrics.scaledDensity = 1.5f;
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("Granite 4.1 3B Instruct Long", "Done", "gpu", 1000L, 4),
@@ -227,5 +234,11 @@ public final class ScoreboardViewTest {
         java.lang.reflect.Field field = ScoreboardView.class.getDeclaredField(fieldName);
         field.setAccessible(true);
         return ((android.text.StaticLayout) field.get(view)).getText().toString();
+    }
+
+    private static String detailText(ScoreboardView view, int row) throws Exception {
+        java.lang.reflect.Field field = ScoreboardView.class.getDeclaredField("details");
+        field.setAccessible(true);
+        return ((android.text.StaticLayout[]) field.get(view))[row].getText().toString();
     }
 }

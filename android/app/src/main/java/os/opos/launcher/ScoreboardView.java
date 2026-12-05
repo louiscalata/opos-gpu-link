@@ -290,8 +290,8 @@ final class ScoreboardView extends ViewGroup {
                     - (int) Math.ceil(LedgerRetryPolicy.textOffset(retryWidths[i], gap)));
             names[i] = textLayout(row.model, serif, textSizePx, rowTextWidth, true);
             CharSequence metadata = row.where;
-            if (row.elapsedMs != null || row.words > 0 || DesignTokens.active != null) {
-                String words = row.words == 0 && DesignTokens.active != null
+            if (row.elapsedMs != null || row.words > 0 || row.flipMissingReading) {
+                String words = row.words == 0 && row.flipMissingReading
                         ? UiStrings.notMeasured : getResources().getQuantityString(
                         R.plurals.answer_comparison_words, row.words, row.words);
                 metadata = getContext().getString(R.string.answer_comparison_byline,
