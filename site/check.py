@@ -159,8 +159,10 @@ class Page(HTMLParser):
 
     def parse(self):
         content = self.path.read_bytes()
-        if b"<!-- DEVELOPER-EMAIL: NOT SET -->" in content:
-            print(f"WARNING: {self.path.name}: developer email is not set; replace before Play Store submission.")
+        if self.path.name == "privacy.html" and (
+            b"<!-- DEVELOPER-EMAIL: NOT SET -->" in content or b"Developer email: not set" in content
+        ):
+            fail(self.path.name, "remove the developer email placeholder")
         self.feed(content.decode("utf-8"))
         self.close()
         for tag, where in self.stack:
