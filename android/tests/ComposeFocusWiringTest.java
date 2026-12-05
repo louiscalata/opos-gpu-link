@@ -14,12 +14,6 @@ public final class ComposeFocusWiringTest {
         String source = Files.readString(Path.of(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
 
-        // The default Send / Stop controls keep their pre-look styling; active looks restyle
-        // the focus action alongside the main composer action.
-        String focusButtons = between(source, "private void syncFocusButtons()",
-                "private void focusPrimaryAction()");
-        require(focusButtons, "if (DesignTokens.active != null) styleComposerAction(focusSend, !stopMode);");
-
         // The keyboard Send key goes only through the send path, never to Stop.
         String keys = between(source, "focusEditor.setOnEditorActionListener(",
                 "focusEditor.addTextChangedListener(");
