@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** The computer lanes: one lease per lane, a bounded stop, and a resume that leaves running lanes alone. */
 final class LinkLanesTest {
@@ -13,8 +14,11 @@ final class LinkLanesTest {
         oneLeasePerLane();
         stopWaitsForACallInFlight();
         aBusyLaneNeverStops();
+        aReplacedResumeSkipsLanesThatNeverStopped();
+        anInterruptedStopKeepsBusyLanesRunning();
         aReplacedStoreEndsTheLeases();
         checkAgainWithRealLanes();
+        aFailedScanKeepsTheLeases();
         System.out.println("LinkLanesTest: OK");
     }
 
@@ -45,21 +49,15 @@ final class LinkLanesTest {
         LinkLanes lanes = lanes(5000);
         CountDownLatch inCall = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Thread call = new Thread(() -> {
-            try {
-                lanes.run("g1", () -> {
-                    inCall.countDown();
-                    await(release);
-                    return null;
-                });
-            } catch (IOException e) {
-                throw new AssertionError(e);
-            }
-        });
-        call.start();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread call = worker(failure, () -> lanes.run("g1", () -> {
+            inCall.countDown();
+            await(release);
+            return null;
+        }));
         if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
         List<String> stopped = Collections.synchronizedList(new ArrayList<>());
-        Thread stopper = new Thread(() -> {
+        Thread stopper = worker(failure, () -> {
             try {
                 lanes.stop();
                 stopped.add("stopped");
@@ -67,13 +65,11 @@ final class LinkLanesTest {
                 stopped.add("failed");
             }
         });
-        stopper.start();
-        stopper.join(300);
-        if (!stopper.isAlive()) throw new AssertionError("stop should wait for the call in flight");
+        waitUntilStopped(lanes, "gpu");
+        if (!stopper.isAlive() || !stopped.isEmpty()) throw new AssertionError("stop should wait for the call");
         refused(lanes, "gpu");
         release.countDown();
-        stopper.join(5000);
-        call.join(5000);
+        finish(failure, stopper, call);
         if (!stopped.equals(Collections.singletonList("stopped"))) throw new AssertionError("stop: " + stopped);
         refused(lanes, "g1");
         lanes.resume(false);
@@ -91,18 +87,12 @@ final class LinkLanesTest {
         CountDownLatch inCall = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         String[] result = new String[1];
-        Thread call = new Thread(() -> {
-            try {
-                result[0] = lanes.run("g2", () -> {
-                    inCall.countDown();
-                    await(release);
-                    return lanes.lease("g2").id;
-                });
-            } catch (IOException e) {
-                result[0] = "refused";
-            }
-        });
-        call.start();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread call = worker(failure, () -> result[0] = lanes.run("g2", () -> {
+            inCall.countDown();
+            await(release);
+            return lanes.lease("g2").id;
+        }));
         if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
         try {
             lanes.stop();
@@ -120,10 +110,75 @@ final class LinkLanesTest {
             throw new AssertionError("resume after a failed stop keeps every lease and adds none");
         }
         release.countDown();
-        call.join(5000);
-        if (call.isAlive() || !busyLease.id.equals(result[0])) {
+        finish(failure, call);
+        if (!busyLease.id.equals(result[0])) {
             throw new AssertionError("the busy call should finish with its own lease: " + result[0]);
         }
+    }
+
+    /** Even when told the store was replaced, resume does not touch a lane that never stopped. */
+    private static void aReplacedResumeSkipsLanesThatNeverStopped() throws Exception {
+        LinkLanes lanes = lanes(100);
+        lanes.offer("gpu", "0000000000e1");
+        LinkLanes.Lease busyLease = lanes.offer("g3", "0000000000e2");
+        CountDownLatch inCall = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread call = worker(failure, () -> lanes.run("g3", () -> {
+            inCall.countDown();
+            await(release);
+            return null;
+        }));
+        if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
+        try {
+            lanes.stop();
+            throw new AssertionError("stop must fail while a lane is busy");
+        } catch (IOException expected) {
+        }
+        lanes.resume(true);
+        if (lanes.lease("g3") != busyLease || lanes.lease("gpu") != null) {
+            throw new AssertionError("only lanes that stopped lose their leases");
+        }
+        release.countDown();
+        finish(failure, call);
+    }
+
+    /** An interrupted stop fails, keeps the interrupt, and leaves the busy lane and every lease as they were. */
+    private static void anInterruptedStopKeepsBusyLanesRunning() throws Exception {
+        LinkLanes lanes = lanes(10_000);
+        LinkLanes.Lease lead = lanes.offer("gpu", "0000000000f1");
+        LinkLanes.Lease busyLease = lanes.offer("g1", "0000000000f2");
+        CountDownLatch inCall = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread call = worker(failure, () -> lanes.run("g1", () -> {
+            inCall.countDown();
+            await(release);
+            return null;
+        }));
+        if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
+        List<String> stopped = Collections.synchronizedList(new ArrayList<>());
+        Thread stopper = worker(failure, () -> {
+            try {
+                lanes.stop();
+                stopped.add("stopped");
+            } catch (IOException e) {
+                stopped.add(Thread.currentThread().isInterrupted() ? "failed, interrupted" : "failed");
+            }
+        });
+        waitUntilStopped(lanes, "gpu");
+        stopper.interrupt();
+        stopper.join(5000);
+        if (stopper.isAlive() || !stopped.equals(Collections.singletonList("failed, interrupted"))) {
+            throw new AssertionError("an interrupted stop fails and keeps the interrupt: " + stopped);
+        }
+        if (!"more".equals(lanes.run("g1", () -> "more")) || lanes.offer("g1", "0000000000f3") != busyLease) {
+            throw new AssertionError("the busy lane keeps running with its lease");
+        }
+        lanes.resume(false);
+        if (lanes.offer("gpu", "0000000000f4") != lead) throw new AssertionError("resume keeps the lead lease");
+        release.countDown();
+        finish(failure, call);
     }
 
     private static void aReplacedStoreEndsTheLeases() throws Exception {
@@ -133,9 +188,10 @@ final class LinkLanesTest {
         lanes.stop();
         lanes.resume(true);
         if (lanes.lease("gpu") != null || lanes.lease("g3") != null) throw new AssertionError("old leases end");
-        lanes.resume(true);
         LinkLanes.Lease fresh = lanes.offer("gpu", "0000000000c1");
         if (fresh.id.equals(old.id)) throw new AssertionError("a new lease gets a new id");
+        lanes.resume(true);
+        if (lanes.lease("gpu") != fresh) throw new AssertionError("a second resume keeps leases made since");
     }
 
     /** Check again stops the real lanes, ends their leases when the store is replaced, and resumes them. */
@@ -152,32 +208,86 @@ final class LinkLanesTest {
         LinkLanes.Lease lease = lanes.offer("gpu", "0000000000aa");
         CountDownLatch inCall = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Thread call = new Thread(() -> {
-            try {
-                lanes.run("g1", () -> {
-                    inCall.countDown();
-                    await(release);
-                    return null;
-                });
-            } catch (IOException e) {
-                throw new AssertionError(e);
-            }
-        });
-        call.start();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread call = worker(failure, () -> lanes.run("g1", () -> {
+            inCall.countDown();
+            await(release);
+            return null;
+        }));
         if (!inCall.await(5, TimeUnit.SECONDS)) throw new AssertionError("the call did not start");
         AnswerStore blocked = host.store();
         if (host.checkAgain() || host.store() != blocked || opens[0] != 1 || lanes.lease("gpu") != lease) {
             throw new AssertionError("a busy lane must stop the check without a scan, keeping the lease");
         }
-        lanes.offer("gpu", "0000000000ab");
         release.countDown();
-        call.join(5000);
+        finish(failure, call);
         if (!host.checkAgain() || opens[0] != 2 || lanes.lease("gpu") != null) {
             throw new AssertionError("a clean check replaces the store and ends the old lease");
         }
-        if (lanes.offer("gpu", "0000000000ac") == null) {
-            throw new AssertionError("lanes take work again after the check");
+        LinkLanes.Lease next = lanes.offer("gpu", "0000000000ac");
+        if (next.id.equals(lease.id) || !next.answerId.equals("0000000000ac")) {
+            throw new AssertionError("lanes take new work after the check");
         }
+    }
+
+    /** A stop that works followed by a scan that fails keeps every lease and starts every lane again. */
+    private static void aFailedScanKeepsTheLeases() throws Exception {
+        LinkLanes lanes = lanes(100);
+        int[] opens = {0};
+        AnswerHost host = new AnswerHost(() -> {
+            if (++opens[0] > 1) throw new IOException("still blocked");
+            return AnswerStore.load(record -> { }, () -> 0L, () -> "0000000000d9",
+                    Collections.singletonList(AnswerStore.Saved.unreadable("0000000000ba")));
+        }, lanes);
+        AnswerStore blocked = host.store();
+        LinkLanes.Lease lead = lanes.offer("gpu", "0000000000ba");
+        LinkLanes.Lease extra = lanes.offer("g2", "0000000000bb");
+        if (host.checkAgain() || opens[0] != 2 || host.store() != blocked) {
+            throw new AssertionError("a failed scan keeps the blocked store");
+        }
+        if (lanes.lease("gpu") != lead || lanes.lease("g2") != extra) throw new AssertionError("leases are kept");
+        for (String pane : LinkLanes.PANES) {
+            if (!pane.equals(lanes.run(pane, () -> pane))) throw new AssertionError("lanes run again: " + pane);
+        }
+    }
+
+    private interface Body {
+        void run() throws Exception;
+    }
+
+    /** Start a thread whose failure is kept for {@link #finish}. */
+    private static Thread worker(AtomicReference<Throwable> failure, Body body) {
+        Thread thread = new Thread(() -> {
+            try {
+                body.run();
+            } catch (Throwable t) {
+                failure.compareAndSet(null, t);
+            }
+        });
+        thread.start();
+        return thread;
+    }
+
+    private static void finish(AtomicReference<Throwable> failure, Thread... threads) throws Exception {
+        for (Thread thread : threads) {
+            thread.join(5000);
+            if (thread.isAlive()) throw new AssertionError("a worker did not finish");
+        }
+        if (failure.get() != null) throw new AssertionError("a worker failed", failure.get());
+    }
+
+    /** Wait, with a deadline, until stop has marked the lane stopped. */
+    private static void waitUntilStopped(LinkLanes lanes, String pane) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            try {
+                lanes.run(pane, () -> null);
+            } catch (LinkLanes.Stopped stopped) {
+                return;
+            }
+            Thread.sleep(5);
+        }
+        throw new AssertionError("stop never reached " + pane);
     }
 
     private static void await(CountDownLatch latch) throws IOException {

@@ -84,7 +84,8 @@ final class AnswerHost {
             AnswerStore current;
             synchronized (this) {
                 if (store == null) {
-                    // Nothing can have used a store that was never opened, so the first open is the scan.
+                    // Lanes take their answers from the store, so with none open they hold nothing from it
+                    // and the first open is the scan.
                     try {
                         store = opener.open();
                     } catch (IOException stillBlocked) {

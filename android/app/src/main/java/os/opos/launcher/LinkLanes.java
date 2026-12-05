@@ -14,8 +14,9 @@ import java.util.function.Supplier;
 /**
  * The computer lanes that run answers: the lead lane {@code gpu} and the extra lanes {@code g1} to
  * {@code g3}, each with at most one lease, as phone-service {@code gpu_link.LinkService} keeps them.
- * Lane work (work, text and status requests) runs through {@link #run}, so {@link #stop} can wait for it
- * before Check again scans the files. A lane that is still busy when the wait ends was never stopped:
+ * Check again stops and resumes them. Nothing runs lane work yet: the work, text and status routes come
+ * in later pieces, and every lane write they make must go through {@link #run} so {@link #stop} can wait
+ * for it before the files are scanned. A lane that is still busy when the wait ends was never stopped:
  * it keeps its lease and its call, and {@link #resume} leaves it alone.
  */
 final class LinkLanes implements AnswerHost.Lanes {
@@ -65,7 +66,10 @@ final class LinkLanes implements AnswerHost.Lanes {
         for (String pane : PANES) lanes.put(pane, new Lane());
     }
 
-    /** Run one lane call. A stopped lane refuses it; {@link #stop} waits for calls already running. */
+    /**
+     * Run one lane call. A stopped lane refuses it; {@link #stop} waits for calls already running. Calls must
+     * not nest: a call that runs another on its own lane is refused partway through while a stop waits.
+     */
     <T> T run(String pane, Call<T> call) throws IOException {
         Lane lane = lane(pane);
         synchronized (this) {
@@ -83,11 +87,15 @@ final class LinkLanes implements AnswerHost.Lanes {
     }
 
     /** The lane's one lease, made for {@code answerId} if the lane has none. */
-    synchronized Lease offer(String pane, String answerId) throws Stopped {
+    Lease offer(String pane, String answerId) throws Stopped {
         Lane lane = lane(pane);
-        if (lane.stopped) throw new Stopped(pane);
-        if (lane.lease == null) lane.lease = new Lease(leaseIds.get(), answerId);
-        return lane.lease;
+        // The id is made outside the lock, so a slow id source cannot hold up stop.
+        String id = leaseIds.get();
+        synchronized (this) {
+            if (lane.stopped) throw new Stopped(pane);
+            if (lane.lease == null) lane.lease = new Lease(id, answerId);
+            return lane.lease;
+        }
     }
 
     synchronized Lease lease(String pane) {
@@ -103,9 +111,10 @@ final class LinkLanes implements AnswerHost.Lanes {
     }
 
     /**
-     * Refuse new calls on every lane and wait, up to {@link #STOP_MILLIS}, for calls in flight. Leases are
-     * kept until {@link #resume} knows whether the store was replaced. Lanes still busy at the deadline go
-     * back to running, and stop fails, so Check again does not scan.
+     * Refuse new calls and offers on every lane and wait, up to {@link #STOP_MILLIS}, for calls in flight.
+     * Stop does not end leases (a computer may still end its own with {@link #drop}); {@link #resume} ends
+     * them only if the store was replaced. Lanes still busy at the deadline go back to running, and stop
+     * fails, so Check again does not scan. An interrupted stop fails the same way.
      */
     @Override
     public void stop() throws IOException {
