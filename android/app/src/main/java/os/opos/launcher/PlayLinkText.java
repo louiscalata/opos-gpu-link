@@ -52,8 +52,6 @@ final class PlayLinkText {
         String owner = laneOwners.get(pane);
         if (owner != null && !owner.equals(computer) && Objects.equals(owners.get(new Key(owner, pane)), leaseId)) return false;
         owners.put(new Key(computer, pane), leaseId);
-        Pending speed = pending.get(new Key(computer, pane));
-        if (speed != null && !speed.answerId.equals(lease.answerId)) pending.remove(new Key(computer, pane));
         laneOwners.put(pane, computer);
         modelLabels.put(new Key(computer, pane), modelLabel);
         computerLabels.put(new Key(computer, pane), computerLabel);
@@ -72,7 +70,7 @@ final class PlayLinkText {
                         if (lease != null && lease.id.equals(id)) {
                             AnswerStore store = host.store();
                             AnswerStore.Answer answer = store.get(lease.answerId);
-                            if (answer != null && (answer.state.equals("loading") || answer.state.equals("answering")))
+                            if (answer != null && !AnswerStore.FINAL.contains(answer.state))
                                 store.cancel(lease.answerId);
                             lanes.drop(pane, id);
                         }

@@ -50,7 +50,9 @@ final class PlayLinkTextTest {
         eq(500, route.text("computer-a", id, raw(post(0, "A", true))).status());
         eq(id, lanes.lease("gpu").id);
         eq(200, route.text("computer-a", id, raw(post(0, "A", false))).status());
-        eq(400, route.text("computer-a", id, raw(post(1, "", false))).status());
+        PlayLinkText.Result empty = route.text("computer-a", id, raw(post(1, "", false)));
+        eq(400, empty.status());
+        eq("text", empty.error());
         eq(409, route.text("computer-a", id, raw(post(3, "X", false))).status());
         eq("{\"stored\":1}", body(route.text("computer-a", id, raw(post(3, "X", false)))));
         eq(200, route.status("computer-a", "gpu", raw(status(id, "busy", null, ",\"lead_label\":\"Lead\"")), 2).status());
@@ -102,14 +104,21 @@ final class PlayLinkTextTest {
         now[0] = 3.0;
         eq(200, route.status("computer-a", "gpu", raw(status(live, "busy", null, ",\"lead_label\":\"Later\"")), 2).status());
         eq("Later", store.get(fourth.id).model);
+        long laterRev = store.get(fourth.id).rev;
+        now[0] = 4.2;
+        eq(200, route.status("computer-a", "gpu", raw(status(live, "busy", null, ",\"lead_label\":\"Later\"")), 2).status());
+        eq(laterRev, store.get(fourth.id).rev);
+        now[0] = 4.5;
+        eq(200, route.status("computer-a", "gpu", raw(status(live, "busy", null, ",\"lead_label\":\"After unchanged\"")), 2).status());
+        eq("After unchanged", store.get(fourth.id).model);
         eq(200, route.status("computer-a", "gpu", raw(noMetrics(live, "")), 2).status());
-        eq("Later", route.leadLabel("computer-a"));
+        eq("After unchanged", route.leadLabel("computer-a"));
         eq("{\"cancel\":null,\"proto\":2}", body(route.status("computer-a", "gpu", raw(noMetrics(live, "")), 2)));
         eq(400, route.status("computer-a", "gpu", raw(status(live, "busy", null, "")
                 .replace("\"tokens\":4", "\"tokens\":9223372036854775808")), 2).status());
         lanes.drop("gpu", live);
         eq(404, route.status("computer-a", "gpu", raw(noMetrics(live, "")), 2).status());
-        eq(3.0, route.lastStatus("computer-a", "gpu"));
+        eq(4.5, route.lastStatus("computer-a", "gpu"));
         lanes.stop();
         eq(500, route.status("computer-a", "gpu", raw(noMetrics(live, "")), 2).status());
         lanes.resume(true);
@@ -159,12 +168,16 @@ final class PlayLinkTextTest {
                 ",\"lead_label\":\"Stale label\"")), 2).status());
         lanes.drop("gpu", staleLease);
         store.cancel(stale.id);
+        String staleModel = store.get(stale.id).model;
+        long staleRevision = store.get(stale.id).rev;
         AnswerStore.Answer replacement = store.ask("gpu", "Replacement", "Model", null);
         store.begin(replacement.id, null);
         String replacementLease = lanes.offer("gpu", replacement.id).id;
         route.bind("computer-a", "gpu", replacementLease, "Model", "Computer A");
         eq(200, route.text("computer-a", replacementLease, raw(post(0, "A", false))).status());
         eq("Model", store.get(replacement.id).model);
+        eq(staleModel, store.get(stale.id).model);
+        eq(staleRevision, store.get(stale.id).rev);
         fault[0] = true;
         try { route.forget("computer-a"); throw new AssertionError("expected write failure"); }
         catch (IOException expected) { eq(replacementLease, lanes.lease("gpu").id); }
@@ -208,6 +221,13 @@ final class PlayLinkTextTest {
         eq(activeLease, lanes.lease("g1").id);
         route.forget("computer-b");
         eq("cancelled", store.get(active.id).state);
+        AnswerStore.Answer paused = store.ask("gpu", "Paused", "Model", null);
+        store.begin(paused.id, null);
+        String pausedLease = lanes.offer("gpu", paused.id).id;
+        route.bind("computer-a", "gpu", pausedLease, "Model", "Computer A");
+        store.pause(paused.id);
+        route.forget("computer-a");
+        eq("cancelled", store.get(paused.id).state);
         AnswerStore.Answer recovering = store.ask("gpu", "Recover", "Model", null);
         store.begin(recovering.id, null);
         String recoveryLease = lanes.offer("gpu", recovering.id).id;
