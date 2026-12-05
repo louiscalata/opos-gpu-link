@@ -61,7 +61,7 @@ QUESTIONS = (
 )
 PRESETS = tuple(
     {"label": label, "question": question}
-    for label, question in zip(("Why the sky is blue", "A welcoming garden", "A long guide (20 sections)"), QUESTIONS)
+    for label, question in zip(("Why the sky is blue", "A welcoming garden", "A long guide (20 sections)"), QUESTIONS, strict=False)
 )
 POOL_PANES = tuple(pane for pane in ai_answers.PANES if pane != "phone" and pane not in ai_answers.PC_PANES)
 LINK_ACTIONS = ("allow", "deny", "reopen", "forget", "control_check")

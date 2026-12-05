@@ -2888,7 +2888,7 @@ class Runtime:
                               sha256=row["sha256"], available=good)
                 self.catalog_entries[model.name] = row
                 (available if good else catalog).append(model)
-        for server, lane in zip(self.servers, self.lanes):
+        for server, lane in zip(self.servers, self.lanes, strict=False):
             record = getattr(server, "launch", None)
             if not isinstance(record, dict):  # A partial/legacy launcher cannot be supervised.
                 continue

@@ -2593,7 +2593,7 @@ class FanoutTests(unittest.TestCase):
                 deadline = time.monotonic() + 8
                 while time.monotonic() < deadline:
                     if all(source.snapshot()[0] == ("first-" + model).encode()
-                           for source, model in zip(sources, models)):
+                           for source, model in zip(sources, models, strict=False)):
                         break
                     time.sleep(0.02)
                 self.assertEqual([source.snapshot()[0].decode() for source in sources],

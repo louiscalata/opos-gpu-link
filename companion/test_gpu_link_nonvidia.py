@@ -64,7 +64,7 @@ class Detection(unittest.TestCase):
                 (ARC, "Intel", True), (NVIDIA, "NVIDIA", True)]
         text = "".join(pci(name, kind=kind) for (name, _, _), kind in zip(
             rows, ("VGA compatible controller", "Display controller", "VGA compatible controller",
-                   "Display controller", "3D controller")))
+                   "Display controller", "3D controller"), strict=False))
         text += pci("VMware SVGA II Adapter") + pci("Intel Corporation I225", kind="Ethernet controller")
         self.assertEqual(a.parse_lspci(text), [
             {"name": name, "vendor": vendor, "discrete": discrete} for name, vendor, discrete in rows])

@@ -3281,7 +3281,7 @@ def arguments(argv=None):
                 fields = value.split(":", 2)
                 if len(fields) != 3:
                     raise ValueError
-                models.append(dict(zip(("id", "label", "maker"), fields), gpu=None))
+                models.append(dict(zip(("id", "label", "maker"), fields, strict=False), gpu=None))
         args.extra_models = proto.parse_advertise(proto.dumps({"models": models}))
         if any(model["id"] == args.model for model in args.extra_models):
             raise ValueError("extra model duplicates main")
