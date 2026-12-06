@@ -9,10 +9,13 @@ import java.util.List;
 final class RetryControls {
     private RetryControls() {}
 
-    static boolean laneEnabled(String pane, Boolean cableConnected, boolean laneReady,
+    static boolean ready(String pane, boolean play, Boolean cableConnected, boolean laneReady) {
+        return laneReady && (play || !PaneKeys.pc(pane) || !Boolean.FALSE.equals(cableConnected));
+    }
+
+    static boolean laneEnabled(String pane, boolean play, Boolean cableConnected, boolean laneReady,
                                boolean reachable, boolean acting, boolean quitting) {
-        return reachable && !acting && !quitting && laneReady
-                && (!PaneKeys.pc(pane) || !Boolean.FALSE.equals(cableConnected));
+        return reachable && !acting && !quitting && ready(pane, play, cableConnected, laneReady);
     }
 
     static void mirrorLaneRetry(Button inspector, Button lane, boolean offline) {

@@ -31,6 +31,11 @@ public final class AnswerFailureLabelTest {
         equal("Could not finish on this phone. Try again.", string(strings, "phone_failed"));
         equal("Could not finish on the computer. Try again.", string(strings, "gpu_failed"));
         equal("Paused. Resumes when the computer is back.", string(strings, "gpu_paused"));
+        String interruption = string(strings, "gpu_interrupted");
+        equal("Interrupted. Tap Retry to ask again.", interruption);
+        equal(UiPalette.Tone.PAUSED, UiPalette.tone(interruption));
+        checkPauseChrome(strings);
+        equal("Use Retry to restart", string(strings, "lane_resume_prompt"));
         equal("Could not read answer · Retry", string(strings, "answer_garbled"));
         // These two stay neutral for every computer: a legacy Mac label such as "M5 Pro PC"
         // classifies as PC, so the template must never be able to put "PC" on a Mac's card.
@@ -57,6 +62,56 @@ public final class AnswerFailureLabelTest {
                 string(strings, "answer_id_missing"));
         equal("No answer appeared.", string(strings, "answer_id_missing_no_retry"));
         System.out.println("AnswerFailureLabelTest: OK");
+    }
+
+    private static void checkPauseChrome(Document strings) {
+        boolean interrupted = PcPausePolicy.interrupted("gpu", "paused", "interrupted");
+        boolean resumable = PcPausePolicy.interrupted("gpu", "paused", "");
+        for (boolean cable : new boolean[] {true, false}) {
+            equal("Interrupted. Tap Retry to ask again.",
+                    pauseHeader(strings, cable, interrupted, false, false));
+            equal("", pauseBanner(cable, false));
+        }
+        equal("Paused. Resumes when the computer is back.",
+                pauseHeader(strings, true, resumable, true, true));
+        equal("", pauseBanner(true, true));
+        equal("Paused · plug the cable back in",
+                pauseHeader(strings, false, resumable, true, true));
+        equal("Cable out. Computer answer paused. Plug the cable back in with the companion "
+                + "running. The rest of the answer may differ.", pauseBanner(false, true));
+        checkMixedPauseChrome(strings);
+    }
+
+    private static void checkMixedPauseChrome(Document strings) {
+        boolean interrupted = PcPausePolicy.interrupted("g1", "paused", "interrupted");
+        equal("Paused · plug the cable back in",
+                pauseHeader(strings, false, interrupted, true, true));
+        equal("Paused. Resumes when the computer is back.",
+                pauseHeader(strings, true, interrupted, true, true));
+        equal("Cable out. Computer answer paused. Plug the cable back in with the companion "
+                + "running. The rest of the answer may differ.", pauseBanner(false, true));
+        equal(R.string.lane_resume_prompt,
+                PcPausePolicy.recoveryPrompt("g1", "paused", "interrupted", false));
+        equal(R.string.lane_reconnect_prompt,
+                PcPausePolicy.recoveryPrompt("g2", "paused", "", false));
+    }
+
+    private static String pauseHeader(Document strings, boolean cable, boolean interrupted,
+            boolean resumableWork, boolean showResumablePause) {
+        int id = PcPausePolicy.header(cable, interrupted, resumableWork, showResumablePause);
+        String name = switch (id) {
+            case R.string.gpu_interrupted -> "gpu_interrupted";
+            case R.string.gpu_paused -> "gpu_paused";
+            case R.string.paused_plug_cable -> "paused_plug_cable";
+            case R.string.info_usb_disconnected -> "info_usb_disconnected";
+            default -> throw new AssertionError("Unexpected header resource: " + id);
+        };
+        return ComputerWords.apply(string(strings, name), ComputerWords.COMPUTER);
+    }
+
+    private static String pauseBanner(boolean cable, boolean resumableWork) {
+        return LinkBanner.showBanner(cable, resumableWork)
+                ? LinkBanner.description(ComputerWords.COMPUTER) : "";
     }
 
     private static String string(Document document, String name) {

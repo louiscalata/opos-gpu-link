@@ -40,7 +40,7 @@ public final class LinkWatcherService extends Service {
     private static final long POLL_DELAY_MS = 2000;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
-    private final AiClient client = new AiClient();
+    private final AiLink client = AiLinks.create();
     private final Runnable poll = this::refreshPairing;
     private boolean announced;
     private boolean destroyed;
@@ -84,6 +84,7 @@ public final class LinkWatcherService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        AiLinks.attach(this);
         notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(WATCH_CHANNEL,
                 getString(R.string.watcher_channel), NotificationManager.IMPORTANCE_LOW));
@@ -102,7 +103,7 @@ public final class LinkWatcherService extends Service {
                 .setSmallIcon(R.drawable.ic_status).setContentTitle(getText(R.string.ready))
                 .setContentIntent(home).setOngoing(true).setShowWhen(false).build();
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(WATCH_ID, ready, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            startForeground(WATCH_ID, ready, ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST);
         } else {
             startForeground(WATCH_ID, ready);
         }

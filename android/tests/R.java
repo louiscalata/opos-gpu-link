@@ -38,6 +38,12 @@ final class R {
         static final int answer_comparison_words = 12004;
     }
     static final class string {
+        static final int play_pair_a_computer = 20001;
+        static final int reopen_pc = 20002;
+        static final int play_allow_this_computer = 20003;
+        static final int play_decline_pairing = 20004;
+        static final int play_cancel_pairing_request = 20005;
+        static final int forget_saved_pairing = 20006;
         static final int scoreboard_phone_queue = 12005;
         static final int lane_retry_description = 12006;
         static final int stale_snapshot = 12012;
@@ -92,5 +98,9 @@ final class R {
                 info_credits_software=48, info_credits_software_value=49, info_font_licenses=50,
                 info_credits_app=51, info_credits_app_value=52,
                 info_credits_licenses=53, info_credits_licenses_value=54;
+        static final int gpu_paused = 59, gpu_interrupted = 60, lane_paused = 61,
+                lane_reconnect_prompt = 62, lane_resume_prompt = 63;
+        static final int paused_plug_cable = 64, info_usb_disconnected = 65;
+        static final int answer_store_unreadable = 55, answer_store_damaged = 56, answer_store_check = 57, answer_store_still_blocked = 58;
     }
 }

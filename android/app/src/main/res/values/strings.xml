@@ -64,6 +64,12 @@
     <string name="pairing_closed_title">Pairing requests closed</string>
     <string name="allow_pc">Allow this PC</string>
     <string name="reopen_pc">Allow pairing again</string>
+    <string name="play_pair_a_computer">Pair a computer</string>
+    <string name="play_reported_computer_name">Name this computer reports: %1$s</string>
+    <string name="play_forget_reported_computer">Forget this computer: %1$s, %2$s</string>
+    <string name="play_allow_this_computer">Allow this computer</string>
+    <string name="play_decline_pairing">Decline pairing</string>
+    <string name="play_cancel_pairing_request">Cancel pairing request</string>
     <string name="pairing_reopen_no_change">There are no pairing refusals to clear.</string>
     <string name="question_label">Ask a question</string>
     <string name="question_hint">Ask the models…</string>
@@ -90,6 +96,7 @@
     <string name="lane_resume_prompt">Use Retry to restart</string>
     <string name="lane_paused">Paused</string>
     <string name="gpu_paused">Paused. Resumes when the computer is back.</string>
+    <string name="gpu_interrupted">Interrupted. Tap Retry to ask again.</string>
     <string name="gpu_resumed">GPU answer resumed</string>
     <string name="answer_done">Done</string>
     <string name="answers_failed">Answer failed.</string>
@@ -231,6 +238,10 @@
     <string name="lane_retry_stopped">↻ Retry</string>
     <string name="lane_retry_stuck">Taking too long · Retry</string>
     <string name="answer_garbled">Could not read answer · Retry</string>
+    <string name="answer_store_unreadable">Could not read a saved answer. New questions to computer models are blocked.</string>
+    <string name="answer_store_damaged">A saved answer could not be used. New questions to computer models are blocked.</string>
+    <string name="answer_store_check">Check saved answers again</string>
+    <string name="answer_store_still_blocked">New questions to computer models are still blocked.</string>
     <string name="lane_retry_description">Retry %1$s with the same question</string>
     <string name="lane_retry_description_garbled">Could not read the answer. Retry %1$s with the same question</string>
     <string name="lane_retry_description_stuck">Taking too long. Retry %1$s with the same question</string>
@@ -387,6 +398,7 @@
     <string name="forget_saved_pairing_title">Forget this computer?</string>
     <string name="forget_saved_pairing">Forget this computer</string>
     <string name="forget_pairing_message">%1$s\n\nThis removes the saved pairing. Any active GPU answer may pause. To use its GPU again, compare a new code and tap Allow.</string>
+    <string name="forget_pairing_message_with_id">%1$s\n%2$s\n\nThis removes the saved pairing and pauses any unfinished answer from this computer. To use its GPU again, compare a new code and tap Allow.</string>
     <string name="layout_front_description">A flat ledger with a horizontal device band.</string>
     <string name="layout_bus_description">A vertical spine links MacBook, USB-C and phone models.</string>
     <string name="notes_row_delete">Delete</string>

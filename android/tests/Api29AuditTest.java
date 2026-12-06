@@ -18,7 +18,9 @@ public final class Api29AuditTest {
                     + "|\\bPath\\s*\\.\\s*of\\s*\\("
                     + "|\\bObjects\\s*\\.\\s*(?:requireNonNullElse|requireNonNullElseGet|checkIndex|checkFromToIndex|checkFromIndexSize)\\s*\\("
                     + "|\\.\\s*(?:isBlank|strip|stripLeading|stripTrailing|stripIndent|repeat|lines|toList|formatted|indent|transform|translateEscapes|readAllBytes|transferTo)\\s*\\("
-                    + "|\\bOptional(?:Int|Long|Double)?\\b");
+                    + "|\\bOptional(?:Int|Long|Double)?\\b"
+                    // Android's Pattern refuses this flag at run time.
+                    + "|\\bUNICODE_CHARACTER_CLASS\\b");
 
     public static void main(String[] args) throws IOException {
         blocked("List.of(\"x\")");
@@ -33,6 +35,7 @@ public final class Api29AuditTest {
         blocked("Optional<String> value");
         blocked("Files.readString(path)");
         blocked("Path.of(name)");
+        blocked("Pattern.compile(p, Pattern.UNICODE_CHARACTER_CLASS)");
         allowed("LeadingWhitespace.strip(line)");
         allowed("text.isEmpty()");
         allowed("// List.of(1)\nString note = \"text.isBlank()\";");
