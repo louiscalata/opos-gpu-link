@@ -10008,6 +10008,7 @@ public final class MainActivity extends Activity {
         row.addView(details, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         TextView toggle = bodyText("");
+        keepColor(toggle);
         toggle.setGravity(Gravity.CENTER);
         toggle.setFocusable(true);
         toggle.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -10087,6 +10088,8 @@ public final class MainActivity extends Activity {
             toggleBackground.setColor(parseHex(palette.selectionFill(on)));
             toggleBackground.setStroke(cardStrokePx(), themeColor(R.color.newspaper_stroke));
             toggle.setBackground(toggleBackground);
+            setIfChanged(toggle, getString(on ? R.string.model_toggle_on : R.string.model_toggle_off));
+            toggle.setTextColor(parseHex(palette.selectionText(on)));
             toggle.setTag(R.id.model_toggle_selected, on);
             toggle.setContentDescription(modelLabel(pane, view));
         }
