@@ -6751,6 +6751,7 @@ public final class MainActivity extends Activity {
         renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisiblePcWork(), linkState);
         if (infoDialog != null && infoDialog.isShowing()) {
             updateInfoPcRows(infoDialog, gpu, connection);
+            updateInfoModelRows(infoDialog);
         }
         applyErrorView();
     }
@@ -10521,8 +10522,7 @@ public final class MainActivity extends Activity {
         for (String pane : panes) {
             JSONObject model = paneOf(snapshot, pane);
             modelNames.add(modelLabel(pane, model));
-            modelReadiness.add(reachable && !offline && model != null && model.optBoolean("ready")
-                    ? getString(R.string.ready_to_ask) : getString(R.string.model_not_ready));
+            modelReadiness.add(infoModelReadiness(pane, model));
         }
         String name = pc == null ? pcWords(R.string.info_no_pc)
                 : pcLabel(gpu).isEmpty() ? pcWords(R.string.pc) : pcLabel(gpu);
@@ -10571,6 +10571,24 @@ public final class MainActivity extends Activity {
                         showFontLicenses();
                     }
                 });
+        // The Computer and Models headings each occupy two children with their dividers.
+        int firstModelRow = sections.get(0).rows.size() + 4;
+        content.setTag(R.id.info_content, (Runnable) () -> {
+            for (int i = 0; i < panes.size(); i++) {
+                View child = content.getChildAt(firstModelRow + i);
+                if (!(child instanceof LinearLayout)) continue;
+                LinearLayout row = (LinearLayout) child;
+                View detail = row.getChildAt(row.getChildCount() - 1);
+                if (!(detail instanceof TextView)) continue;
+                TextView value = (TextView) detail;
+                String pane = panes.get(i);
+                String readiness = infoModelReadiness(pane, paneOf(snapshot, pane));
+                if (readiness.contentEquals(value.getText())) continue;
+                setIfChanged(value, readiness);
+                String label = sections.get(1).rows.get(i).label;
+                row.setContentDescription(label.isEmpty() ? readiness : label + ": " + readiness);
+            }
+        });
         TextView forgetError = new TextView(this);
         forgetError.setId(R.id.info_forget_error);
         forgetError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -10607,6 +10625,19 @@ public final class MainActivity extends Activity {
         int themeRowAt = themeRow == null ? -1 : display.indexOfChild(themeRow);
         display.addView(choices, themeRowAt >= 0 ? themeRowAt + 1 : display.getChildCount());
         bindSettingsLists(choices);
+    }
+
+    private String infoModelReadiness(String pane, JSONObject model) {
+        boolean cableReady = !PaneKeys.pc(pane)
+                || !Boolean.FALSE.equals(cableConnected) && !awaitingReplugSnapshot;
+        return reachable && !offline && cableReady && model != null && model.optBoolean("ready")
+                ? getString(R.string.ready_to_ask) : getString(R.string.model_not_ready);
+    }
+
+    private void updateInfoModelRows(Dialog dialog) {
+        View content = dialog.findViewById(R.id.info_content);
+        Object update = content == null ? null : content.getTag(R.id.info_content);
+        if (update instanceof Runnable) ((Runnable) update).run();
     }
 
     private void applyReaderPreference(Dialog dialog, int revealId) {
