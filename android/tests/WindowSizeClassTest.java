@@ -65,12 +65,19 @@ public final class WindowSizeClassTest {
         eq(DeviceProfile.Kind.FOLD8_INNER, wide.kind);
         eq(0, wide.window.gutterPx());
         eq(1.5f, wide.window.fontScale());
+
+        var book = new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, false,
+                SpanGeometry.of(800, 1728, 400, 0, 400, 1728));
+        DeviceProfile compactInner = profile(400, 864, OPENED, book);
+        eq(DeviceProfile.Kind.FOLD8_INNER, compactInner.kind);
+        eq(CoverScreenPolicy.Mode.COMPACT, FormFactorLayoutPolicy.pageMode(compactInner));
     }
 
     private static void physicalPanes() {
         SpanGeometry geometry = SpanGeometry.of(2000, 1600, 800, 0, 872, 1600);
         var hinge = new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, true, geometry);
         DeviceProfile wide = profile(1000, 800, OPENED, hinge);
+        eq(DeviceProfile.Kind.FOLD8_INNER, wide.kind);
         eq(SEPARATING_TWO_PANE, wide.window.family());
         eq(EXPANDED, wide.window.width());
         eq(72, wide.window.gutterPx());
@@ -82,6 +89,8 @@ public final class WindowSizeClassTest {
         eq(1, DeviceLayoutPolicy.columns(wide.widthDp, false, 4));
         eq(FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE,
                 FormFactorLayoutPolicy.resolve(wide, 800).layout);
+        eq(CoverScreenPolicy.Mode.COMPACT, FormFactorLayoutPolicy.pageMode(wide));
+        eq(DeviceProfile.Kind.GENERIC, profile(1000, 800, UNKNOWN, hinge).kind);
 
         var small = new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, true,
                 SpanGeometry.of(800, 900, 350, 0, 380, 900));
@@ -97,12 +106,15 @@ public final class WindowSizeClassTest {
         SpanGeometry geometry = SpanGeometry.of(2000, 1600, 1000, 0, 1000, 1600);
         var crease = new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, true, geometry);
         DeviceProfile profile = profile(1000, 800, OTHER, crease);
+        eq(DeviceProfile.Kind.FOLD8_INNER, profile.kind);
         eq(SEPARATING_TWO_PANE, profile.window.family());
         eq(0, profile.window.gutterPx());
         eq(new WindowSizeClass.Pane(0, 1000), profile.window.split().left());
         eq(new WindowSizeClass.Pane(1000, 2000), profile.window.split().right());
         eq(500, profile.widthDp);
         eq(1, DeviceLayoutPolicy.columns(profile.widthDp, false, 4));
+        eq(FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE,
+                FormFactorLayoutPolicy.resolve(profile, 800).layout);
         eq(SpanPolicy.Mode.NONE, SpanPolicy.resolve(geometry, 320));
     }
 

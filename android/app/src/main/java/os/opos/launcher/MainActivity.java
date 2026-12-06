@@ -3202,7 +3202,7 @@ public final class MainActivity extends Activity {
         if (previewReady) {
             content.addView(headingText(getString(R.string.rewrite_preview_title)));
             LinearLayout comparison = new LinearLayout(this);
-            boolean columns = NotesPageLayout.split(panel) || (rewritePanelWidthDp() >= 400
+            boolean columns = NotesPageLayout.split(panel, formFactor.layout) || (rewritePanelWidthDp() >= 400
                     && getResources().getConfiguration().fontScale <= 1.2f);
             comparison.setOrientation(columns ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
             addRewriteComparison(comparison, R.string.rewrite_before_label, rewriteSource, false, columns);
@@ -3929,7 +3929,7 @@ public final class MainActivity extends Activity {
         if (typography.readerEnabled()) readerTextStyle.apply(noteEditorForm);
         setNoteEditorVisible(true);
         noteEditorForm.requestFocus();
-        if (!NotesPageLayout.split(panel)) notesNotebookScroll.scrollTo(0, 0);
+        if (!NotesPageLayout.split(panel, formFactor.layout)) notesNotebookScroll.scrollTo(0, 0);
     }
 
     private void updateCoverEditorChrome() {
@@ -12025,9 +12025,9 @@ public final class MainActivity extends Activity {
     }
 
     private void setNoteEditorVisible(boolean editor) {
-        boolean split = notesPanes != null && NotesPageLayout.split(panel);
+        boolean split = notesPanes != null && NotesPageLayout.split(panel, formFactor.layout);
         if (notesPanes != null) {
-            int listWeight = NotesPageLayout.listPercent(panel);
+            int listWeight = NotesPageLayout.listPercent(panel, formFactor.layout);
             notesCard.setLayoutParams(new LinearLayout.LayoutParams(0, -1, listWeight));
             LinearLayout.LayoutParams detail = new LinearLayout.LayoutParams(0, -1,
                     split ? 100 - listWeight : 100);

@@ -4,6 +4,9 @@ package os.opos.launcher;
 final class FormFactorLayoutPolicy {
     enum Layout { COVER_LEDGER, CANDYBAR_FRONT_PAGE, TWO_PANE }
 
+    private static final int FOLD_GUTTER_DP = 32;
+    private static final int MIN_FOLD_READING_WIDTH_FOR_TWO_COLUMNS_DP = 480;
+
     static final class Result {
         final Layout layout;
         final int rowBudget;
@@ -33,14 +36,12 @@ final class FormFactorLayoutPolicy {
         }
         float scale = profile.window.fontScale();
         int height = availableHeightDp;
-        if (profile.kind == DeviceProfile.Kind.FOLD8_INNER) {
-            int gutter = 32;
-            int ledger = clamp(widthDp / 3, 300, 360);
+        if (wideFoldInner(profile)) {
             int rows = Math.max(1, (int) ((height - 220) / (52 * scale)));
             return new Result(Layout.TWO_PANE, rows, Math.max(14, Math.round(16 * scale)),
-                    ledger, gutter, height);
+                    foldLedgerWidthDp(widthDp), FOLD_GUTTER_DP, height);
         }
-        if (profile.kind == DeviceProfile.Kind.FOLD8_OUTER) {
+        if (profile.kind == DeviceProfile.Kind.FOLD8_OUTER || profile.kind == DeviceProfile.Kind.FOLD8_INNER) {
             int rows = Math.max(1, (int) ((height - 260) / (56 * scale)));
             return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
                     Math.max(14, Math.round(16 * scale)), Math.min(280, widthDp - 32), 0, height);
@@ -65,9 +66,15 @@ final class FormFactorLayoutPolicy {
         return switch (profile.kind) {
             case FLIP6_COVER -> CoverScreenPolicy.Mode.COVER;
             case FOLD8_OUTER -> CoverScreenPolicy.Mode.COMPACT;
-            case FOLD8_INNER -> CoverScreenPolicy.Mode.WIDE;
+            case FOLD8_INNER -> wideFoldInner(profile) ? CoverScreenPolicy.Mode.WIDE : CoverScreenPolicy.Mode.COMPACT;
             case GENERIC, FLIP6_INNER -> CoverScreenPolicy.frontPageMode(profile.widthDp, profile.heightDp);
         };
+    }
+
+    private static boolean wideFoldInner(DeviceProfile profile) {
+        return profile.kind == DeviceProfile.Kind.FOLD8_INNER
+                && profile.window.split() == null
+                && profile.window.width() != WindowSizeClass.Size.COMPACT;
     }
 
     static boolean flipLedgerCover(DeviceProfile profile) {
@@ -93,7 +100,10 @@ final class FormFactorLayoutPolicy {
     static int answerColumns(DeviceProfile.Kind kind, Layout layout, int widthDp,
                              boolean cover, int laneCount) {
         if (foldSplit(kind, layout) && DesignTokens.active != null) {
-            return DesignTokens.active.foldAnswerColumns;
+            int readingWidthDp = widthDp - foldLedgerWidthDp(widthDp) - FOLD_GUTTER_DP;
+            if (readingWidthDp >= MIN_FOLD_READING_WIDTH_FOR_TWO_COLUMNS_DP) {
+                return DesignTokens.active.foldAnswerColumns;
+            }
         }
         if (kind == DeviceProfile.Kind.FOLD8_INNER || kind == DeviceProfile.Kind.FOLD8_OUTER) return 1;
         return DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
@@ -116,7 +126,7 @@ final class FormFactorLayoutPolicy {
         return new FoldWidths(split, ledger, gap, Math.min(ledger, ledgerCap));
     }
 
-    private static int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
+    private static int foldLedgerWidthDp(int widthDp) {
+        return Math.max(300, Math.min(360, widthDp / 3));
     }
 }
