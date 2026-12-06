@@ -7646,7 +7646,14 @@ public final class MainActivity extends Activity {
 
     private void syncErrorVisibility() {
         if (error == null) return;
-        if (compactValidationError != 0) setIfChanged(error, getString(compactValidationError));
+        if (compactValidationError != 0) {
+            String validation = getString(compactValidationError);
+            if (TextUtils.isEmpty(error.getText())) {
+                setIfChanged(error, validation);
+            } else if (!validation.contentEquals(error.getText())) {
+                compactValidationError = 0;
+            }
+        }
         boolean shownInRecovery = resetAskCopy != null && resetAskCopy.getVisibility() == View.VISIBLE
                 && getString(R.string.answer_ack_uncertain).contentEquals(error.getText());
         error.setVisibility(TextUtils.isEmpty(error.getText()) || shownInRecovery ? View.GONE : View.VISIBLE);
@@ -7864,10 +7871,11 @@ public final class MainActivity extends Activity {
         int validationError = text.isEmpty() ? R.string.enter_question
                 : text.getBytes(StandardCharsets.UTF_8).length > 4096 ? R.string.question_too_long : 0;
         if (validationError != 0) {
-            error.setText(validationError);
             if (compact) {
                 compactValidationError = validationError;
                 applyErrorView();
+            } else {
+                error.setText(validationError);
             }
             return false;
         }
