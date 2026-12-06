@@ -11039,6 +11039,16 @@ public final class MainActivity extends Activity {
                     @Override public void openFontLicenses() {
                         showFontLicenses();
                     }
+
+                    @Override public boolean openPrivacyPolicy() {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                                    getString(R.string.info_privacy_url))));
+                            return true;
+                        } catch (android.content.ActivityNotFoundException unavailable) {
+                            return false;
+                        }
+                    }
                 });
         TextView forgetError = new TextView(this);
         forgetError.setId(R.id.info_forget_error);

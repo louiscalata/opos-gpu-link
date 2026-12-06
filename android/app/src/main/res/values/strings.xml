@@ -142,6 +142,10 @@
     <string name="info_credits_licenses_value">The full font license texts ship in the app source under android/third_party/fonts and in the APK.</string>
     <string name="info_font_licenses">Read full font license texts</string>
     <string name="info_font_licenses_unavailable">The font licenses could not be opened.</string>
+    <string name="info_privacy_policy">Privacy policy</string>
+    <string name="info_privacy_open_description">Open the privacy policy in your browser</string>
+    <string name="info_privacy_unavailable">Could not open the privacy policy. Copy this link:\n%1$s</string>
+    <string name="info_privacy_url" translatable="false">https://louiscalata.github.io/opos-gpu-link/privacy.html</string>
     <string name="info_field_name">Name</string>
     <string name="info_field_id">ID</string>
     <string name="info_field_status">Status</string>
