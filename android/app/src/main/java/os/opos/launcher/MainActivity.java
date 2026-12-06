@@ -7151,7 +7151,8 @@ public final class MainActivity extends Activity {
         infoPcConnection = connection == null ? Connection.UNKNOWN : connection;
         TextView view = dialog.findViewById(R.id.info_pc_status);
         if (view == null) throw new IllegalStateException("Info PC status view was not built");
-        setIfChanged(view, infoPcStatus(infoPcConnection));
+        InfoPageBuilder.setRowValue(view, getString(R.string.info_field_status),
+                infoPcStatus(infoPcConnection));
         view.setTextColor(parseHex(palette.colorForTone(SettingsPcState.tone(infoPcConnection))));
     }
 

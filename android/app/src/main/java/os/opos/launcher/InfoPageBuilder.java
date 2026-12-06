@@ -150,9 +150,9 @@ final class InfoPageBuilder {
                 if (!section.credits) value.setId(valueId(row.label));
                 if (row.mono) value.setTypeface(typography.metrics);
                 line.addView(value);
-                setRowValue(line, value, row.label, row.value);
+                setRowValue(value, row.label, row.value);
                 if (section == sections.get(InfoSections.MODELS_SECTION)) {
-                    modelRows.put(panes.next(), text -> setRowValue(line, value, row.label, text));
+                    modelRows.put(panes.next(), text -> setRowValue(value, row.label, text));
                 }
                 if (section.credits && root.getChildCount() > 0) {
                     View separator = new View(context);
@@ -176,8 +176,9 @@ final class InfoPageBuilder {
         return modelRows;
     }
 
-    private static void setRowValue(View row, TextView value, String label, String text) {
+    static void setRowValue(TextView value, String label, String text) {
         if (!text.contentEquals(value.getText())) value.setText(text);
+        View row = (View) value.getParent();
         String description = label.isEmpty() ? text : label + ": " + text;
         if (!description.equals(row.getContentDescription())) row.setContentDescription(description);
     }

@@ -110,14 +110,18 @@ final class InfoSectionsTest {
         scrollContent.addView(new TextView(context), scrollContent.indexOfChild(forget) + 1);
         TextView bolt = modelValue(scrollContent, "Bolt");
         TextView ace = modelValue(scrollContent, "Ace");
-        assertModelRow(bolt, "Bolt", "Ready to ask");
-        assertModelRow(ace, "Ace", "Not ready");
+        assertRowValue(bolt, "Bolt", "Ready to ask");
+        assertRowValue(ace, "Ace", "Not ready");
         modelRows.get("gpu").accept("Ready to ask");
-        assertModelRow(bolt, "Bolt", "Ready to ask");
-        assertModelRow(ace, "Ace", "Ready to ask");
+        assertRowValue(bolt, "Bolt", "Ready to ask");
+        assertRowValue(ace, "Ace", "Ready to ask");
         modelRows.get("phone").accept("Not ready");
-        assertModelRow(bolt, "Bolt", "Not ready");
-        assertModelRow(ace, "Ace", "Ready to ask");
+        assertRowValue(bolt, "Bolt", "Not ready");
+        assertRowValue(ace, "Ace", "Ready to ask");
+        TextView status = (TextView) scrollContent.findViewById(R.id.info_pc_status);
+        assertRowValue(status, "Status", "Connected");
+        InfoPageBuilder.setRowValue(status, "Status", "Checking…");
+        assertRowValue(status, "Status", "Checking…");
         android.widget.RadioButton openDyslexic = (android.widget.RadioButton)
                 scrollContent.findViewById(R.id.reader_open_dyslexic);
         equal("OpenDyslexic", openDyslexic.getText());
@@ -212,9 +216,9 @@ final class InfoSectionsTest {
         throw new AssertionError("Missing model row for " + name);
     }
 
-    private static void assertModelRow(TextView value, String label, String readiness) {
-        equal(readiness, value.getText());
-        equal(label + ": " + readiness, ((View) value.getParent()).getContentDescription());
+    private static void assertRowValue(TextView value, String label, String text) {
+        equal(text, value.getText());
+        equal(label + ": " + text, ((View) value.getParent()).getContentDescription());
     }
 
     private static void checkTypefaceCredits(String value) throws java.io.IOException {
