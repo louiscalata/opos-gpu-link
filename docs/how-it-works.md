@@ -14,7 +14,7 @@ The public phone service supports one local model. Multiple phone models require
 
 The companion sends a shared key with its pairing request. Compare the six-digit code in the phone’s “Pair with …?” prompt with the code in the companion’s terminal or, for a windowed launch, its Pairing code dialog. Tap **Allow** if the codes match. The shared key signs authenticated work requests and replies. The paired companion also delivers a separate pairing-control key to the Android app.
 
-Android's USB debugging approval is separate. Each phone approves its own pairing. Simulations cover the companion serving two USB-connected phones. Two physical phones at once have not been verified. See [pairing and privacy](../README.md#usb-debugging-and-privacy) and [security limits](../SECURITY.md#known-limits).
+Android's USB debugging approval is separate. Each phone approves its own pairing. Simulations cover the companion serving two USB-connected phones. Two physical phones had only a brief rehearsal. See [pairing and privacy](../README.md#usb-debugging-and-privacy) and [security limits](../SECURITY.md#known-limits).
 
 ## One question's journey
 

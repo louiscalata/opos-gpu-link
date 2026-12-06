@@ -115,7 +115,7 @@ The managed companion defaults to llama.cpp (used on Metal for the two-lane setu
 
 2. Compare the six-digit code in the phone’s “Pair with …?” prompt with the code in the companion’s terminal or, for a windowed launch, its Pairing code dialog. Tap **Allow** on the phone only if they match. Ask a question once the computer's GPU model is ready.
 
-For two phones, connect both and pass `--serial` once per phone when starting the companion. Compare codes and approve pairing on each phone separately. Running both at once has passed simulated checks only and has not been verified on two physical phones. Keep device identifiers out of public reports.
+For two phones, connect both and pass `--serial` once per phone when starting the companion. Compare codes and approve pairing on each phone separately. On 6 December 2026, build 751eb7d passed a mirror rehearsal on two physical phones with a live question on each. Tests with simulated phones check queueing and coordination. A long run and simultaneous answers remain unverified on two physical phones. Keep device identifiers out of public reports.
 
 See [companion setup](companion/SETUP.md#start-the-companion) to use a running local model server, and [connection troubleshooting](companion/SETUP.md#unplugging-and-troubleshooting).
 
