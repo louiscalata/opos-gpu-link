@@ -217,7 +217,7 @@ remain bounded by the pairing-window deadline. This table is normative:
 | **Codes do not match** on the computer | Already charged | Closed | Freed | Open if units remain, else closed |
 | Displayed decline on the phone | Already charged | Closed | Freed | Closed |
 | **Cancel pairing request** on the phone | Already charged if accepted | Closed | Freed | Closed |
-| Both records saved (`phone-ready` sent) | Already charged | Kept for the status gate | Freed | Closed |
+| Both records saved (`phone-ready` sent) | Already charged | Closed after `phone-ready` verification | Freed | Closed |
 | Window deadline | Unchanged | Pending attempt closed | Freed | Closed |
 
 The single pending slot is visible on the phone even before Reveal. **Cancel pairing request** evicts a
@@ -309,7 +309,10 @@ sequenceDiagram
   Companion->>Phone: companion-saved tag
   Phone->>Phone: recheck unlocked and request ID, save record
   Phone-->>Companion: phone-ready tag
-  Companion->>Phone: signed status readiness check
+  Companion->>Companion: verify phone-ready, close pairing TLS, reload saved credentials
+  Companion->>Phone: unsigned hello over fresh pinned TLS
+  Phone-->>Companion: signing epoch
+  Companion->>Phone: signed status readiness check over fresh pinned TLS
   Phone-->>Companion: signed ready status, work may start
 ```
 
@@ -353,8 +356,10 @@ a save, or work by itself. **Codes do not match** on the computer cancels the at
 closes the connection. The companion then verifies `phone-confirm`,
 then saves its record and sends `companion-saved`. The phone verifies that message, repeats the unlocked and
 request checks at commit, saves its record, and sends `phone-ready`. Neither side saves before the two-way
-confirmation MAC exchange. Each honest endpoint must reload its own durable record and complete a fresh
-signed status exchange over pinned TLS before accepting work. The MAC checks key possession and transcript
+confirmation MAC exchange. After verifying `phone-ready`, the companion closes the pairing connection.
+Each honest endpoint must reload its own durable record. The companion verifies the saved pin on a fresh
+TLS connection, obtains the epoch via unsigned hello, then completes a signed status exchange over another
+fresh pinned TLS connection before work starts. The MAC checks key possession and transcript
 agreement; it does not independently prove the other endpoint's disk state. A disconnect or partial save
 leaves no usable trust until both records pass that work gate. A rogue
 candidate knows the revealed key and can authenticate its own false `phone-approved`, so MACs cannot replace the
