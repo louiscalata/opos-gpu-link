@@ -50,6 +50,7 @@ public final class LinkWatcherService extends Service {
     private String notifiedLabel;
     private int notifiedSeconds = Integer.MIN_VALUE;
     private NotificationManager notifications;
+    private AndroidPlayLink play;
 
     static void start(Context context) {
         try {
@@ -85,6 +86,7 @@ public final class LinkWatcherService extends Service {
     public void onCreate() {
         super.onCreate();
         AiLinks.attach(this);
+        if (AppFlavor.PLAY) return;
         notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(WATCH_CHANNEL,
                 getString(R.string.watcher_channel), NotificationManager.IMPORTANCE_LOW));
@@ -257,6 +259,11 @@ public final class LinkWatcherService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (AppFlavor.PLAY) {
+            if (play == null || play.stopped()) play = new AndroidPlayLink(this);
+            play.start();
+            return START_NOT_STICKY;
+        }
         // Re-evaluate a cable already attached when the owner grants notifications.
         updateConnection(readUsbState());
         handler.removeCallbacks(poll);
@@ -266,6 +273,12 @@ public final class LinkWatcherService extends Service {
 
     @Override
     public void onDestroy() {
+        if (AppFlavor.PLAY) {
+            if (play != null) play.close();
+            network.shutdownNow();
+            super.onDestroy();
+            return;
+        }
         destroyed = true;
         handler.removeCallbacks(poll);
         network.shutdownNow();

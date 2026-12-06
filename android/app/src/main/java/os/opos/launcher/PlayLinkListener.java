@@ -279,7 +279,9 @@ final class PlayLinkListener {
         }
     }
 
-    synchronized void stop() {
+    synchronized void stop() { stop(true); }
+
+    synchronized void stop(boolean stopPairing) {
         if (stopped) return;
         stopped = true;
         windowDeadline = Long.MIN_VALUE;
@@ -288,7 +290,7 @@ final class PlayLinkListener {
         for (SocketPort socket : new ArrayList<>(active.keySet())) {
             try { close(socket); } catch (RuntimeException error) { if (failure == null) failure = error; }
         }
-        try { pending.stop(); } catch (RuntimeException error) { if (failure == null) failure = error; }
+        try { if (stopPairing) pending.stop(); } catch (RuntimeException error) { if (failure == null) failure = error; }
         if (failure != null) throw failure;
     }
 

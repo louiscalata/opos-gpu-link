@@ -378,14 +378,11 @@ final class PlayLink {
             } else if ("retry".equals(action)) {
                 retry(map);
             } else if (LINK_ACTIONS.contains(action)) {
-                if (runtime == null) throw new Refusal("GPU Link is off.");
+                if (runtime == null || "reopen".equals(action)) throw new Refusal("GPU Link is off.");
                 if ("forget".equals(action)) {
                     Object id = map.get("expect");
                     if (!(id instanceof String) || !runtime.forget((String) id))
                         throw new Refusal("That is a different computer now.");
-                } else if ("reopen".equals(action)) {
-                    if (runtime.pairing.openWindow() != PairingState.Open.OPENED)
-                        throw new Refusal("GPU Link is off.");
                 } else if ("control_check".equals(action)) {
                     if (!runtime.ready("gpu")) throw new Refusal("GPU Link is off.");
                 } else {

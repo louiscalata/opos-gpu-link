@@ -33,7 +33,7 @@ final class PlayLinkSocketRunner implements AutoCloseable {
                 Executors.newSingleThreadScheduledExecutor());
     }
 
-    private static ExecutorService connectionWorkers() {
+    static ExecutorService connectionWorkers() {
         return new ThreadPoolExecutor(PlayLinkListener.MAX_CONNECTIONS, PlayLinkListener.MAX_CONNECTIONS,
                 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(PlayLinkListener.MAX_CONNECTIONS),
                 new ThreadPoolExecutor.AbortPolicy());
@@ -125,10 +125,14 @@ final class PlayLinkSocketRunner implements AutoCloseable {
         }
     }
 
-    @Override public void close() {
+    @Override public void close() { close(true); }
+
+    void closeBinding() { close(false); }
+
+    private void close(boolean stopPairing) {
         if (!closed.compareAndSet(false, true)) return;
         try { server.close(); } catch (IOException ignored) { }
-        try { listener.stop(); }
+        try { listener.stop(stopPairing); }
         finally {
             timers.shutdownNow();
             workers.shutdownNow();

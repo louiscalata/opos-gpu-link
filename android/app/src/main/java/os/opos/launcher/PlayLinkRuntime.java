@@ -117,6 +117,20 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
         } finally { host.endUse(); }
     }
 
+    long leaseRemainingMillis() {
+        double now = clock.getAsDouble();
+        long remaining = 0;
+        for (PlayLinkTick.Computer computer : computers()) {
+            for (PlayLinkTick.Lane lane : computer.lanes.values()) {
+                var lease = lane.lease;
+                if (lease == null || lease.failed || lease.sent == null) continue;
+                double last = lane.lastStatus == null ? lease.sent : Math.max(lease.sent, lane.lastStatus);
+                remaining = Math.max(remaining, (long) ((last + PlayLinkTick.LINK_SECONDS - now) * 1000));
+            }
+        }
+        return remaining;
+    }
+
     void listenerStopped() throws IOException {
         synchronized (text) { core.resetSessions(); }
         work.invalidate();
@@ -184,9 +198,22 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
             view.put("lead_label", text.leadLabel(row.id));
             computers.add(view);
         }
-        if (computers.isEmpty()) return null;
+        PairingState.View view = pairing.view();
+        if (computers.isEmpty() && !view.windowOpen && view.closed == PairingState.Closed.NEVER_OPENED)
+            return null;
         Map<String, Object> link = new LinkedHashMap<>();
         link.put("computers", computers);
+        link.put("enrol", view.windowOpen ? "open"
+                : view.closed == PairingState.Closed.EXPIRED ? "closed" : "idle");
+        if (view.code != null && view.slot == PairingState.Slot.SHOWING_CODE) {
+            Map<String, Object> prompt = new LinkedHashMap<>();
+            prompt.put("code", view.code);
+            prompt.put("label", view.reportedLabel);
+            prompt.put("request_id", LinkProto.hex(view.requestId()));
+            prompt.put("seconds", Math.max(0, (long) Math.ceil(pairing.windowDeadline() / 1000.0
+                    - clock.getAsDouble())));
+            link.put("pending", prompt);
+        }
         // The existing single-row panel can display a computer unambiguously only when there is one.
         link.put("pc", computers.size() == 1 ? computers.get(0) : null);
         return link;

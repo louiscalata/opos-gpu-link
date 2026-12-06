@@ -3,6 +3,7 @@ package os.opos.launcher;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.BindException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -11,6 +12,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.LongSupplier;
@@ -30,6 +33,8 @@ final class PlayLinkServerTest {
         discovery();
         rebind(false);
         rebind(true);
+        multipleBindings();
+        refusedBind();
         rollback();
         System.out.println("PlayLinkServerTest: OK");
     }
@@ -42,6 +47,12 @@ final class PlayLinkServerTest {
         check(Arrays.equals(body(phone.response), frame("challenge", requestId(), phoneNonce())), "challenge");
         phone.enrol(candidate, "reveal", key(), nonce());
         check(phone.response == null, "reveal waits for the owner");
+        var prompt = (Map<?, ?>) phone.server.runtime.snapshot().get("pending");
+        check(LinkProto.hex(requestId()).equals(prompt.get("request_id"))
+                && PairingPrompt.validCode((String) prompt.get("code"))
+                && ((Number) prompt.get("seconds")).longValue() == WINDOW / 1000,
+                "UI snapshot contains the current approval identity and deadline before the first pairing");
+        check(!phone.server.approve(new byte[PlayPair.REQUEST_ID_BYTES]), "stale prompt cannot approve");
         check(phone.server.approve(requestId()), "approve displayed code");
         check(Arrays.equals(body(phone.response), frame("phone-approved", tag("phone-approved"))), "approved");
         phone.enrol(candidate, "companion-confirm", tag("companion-confirm"));
@@ -110,6 +121,16 @@ final class PlayLinkServerTest {
                 "stop pauses the leased turn");
         phone.server.reconcile(false);
         check(phone.server.listener() == null, "paused turn alone does not keep listener running");
+
+        var queued = phone.store.ask("g2", "Queued question", "Model", null);
+        phone.server.reconcile(false);
+        phone.server.stop();
+        var unchanged = phone.store.get(queued.id);
+        check("waiting".equals(unchanged.state) && unchanged.error == null,
+                "unleased turn remains eligible in the queue after stop");
+        phone.server.reconcile(false);
+        check(phone.server.listener() != null, "queued work is still wanted after a later start");
+        phone.server.stop();
     }
 
     private static void pairingWindows() throws Exception {
@@ -209,6 +230,77 @@ final class PlayLinkServerTest {
         phone.server.stop();
     }
 
+    private static void multipleBindings() throws Exception {
+        var phone = new Phone();
+        var usb = tether("172.16.1.2");
+        phone.interfaces = List.of(phone.owner, usb);
+        check(phone.server.openPairingWindow() == PairingState.Open.OPENED, "open on both bindings");
+        var wifiBinding = binding(phone.owner);
+        var usbBinding = binding(usb);
+        var wifiListener = phone.server.listener(wifiBinding);
+        var usbListener = phone.server.listener(usbBinding);
+        var usbSocket = phone.sockets.get(usbBinding);
+        check(wifiListener != null && usbListener != null && wifiListener != usbListener
+                && phone.sockets.size() == 2 && phone.registers == 1, "two bindings, one registration");
+        check(phone.server.tetherAddresses().equals(List.of("172.16.1.2")), "tether address exposed");
+        var first = phone.connect();
+        phone.enrol(first, "commit", label(), commitment());
+
+        var second = new PlayLinkListenerTest.Socket("172.16.1.3", "172.16.1.2");
+        usbListener.accepted(second, phone.interfaces);
+        check(!second.closed, "USB peer accepted");
+        byte[] commit = frame("commit", label(), commitment());
+        var request = new ByteArrayOutputStream();
+        request.writeBytes(bytes("POST /v1/play/enrol HTTP/1.1\r\nHost: 172.16.1.2:8767\r\n"
+                + "Content-Type: application/octet-stream\r\nContent-Length: " + commit.length + "\r\n\r\n"));
+        request.writeBytes(commit);
+        usbListener.read(second, request.toByteArray());
+        check(second.closed && !first.closed, "both bindings share one pending enrolment slot");
+
+        var replacement = tether("172.16.1.9");
+        phone.interfaces = List.of(phone.owner, replacement);
+        phone.server.tick(false);
+        check(usbSocket.closed && phone.server.listener(usbBinding) == null
+                && phone.server.listener(binding(replacement)) != null
+                && phone.server.listener(wifiBinding) == wifiListener && !first.closed,
+                "only the changed binding is replaced");
+        phone.enrol(first, "reveal", key(), nonce());
+        check(phone.server.approve(requestId()), "first binding retains the shared pending approval");
+        phone.server.stop();
+    }
+
+    private static void refusedBind() throws Exception {
+        var phone = new Phone();
+        phone.wildcard = true;
+        try {
+            phone.server.start();
+            throw new AssertionError("wildcard should be refused");
+        } catch (IOException expected) {
+            check(phone.socket.closed && phone.server.listener() == null && phone.registers == 0,
+                    "wildcard socket closed before serving or advertising");
+        }
+        phone.wildcard = false;
+        var usb = tether("172.16.1.2");
+        phone.collision = binding(usb);
+        phone.interfaces = List.of(phone.owner, usb);
+        phone.server.reconcile(true);
+        check(phone.server.bindCollision() && phone.server.listener(binding(phone.owner)) != null
+                && phone.server.listener(phone.collision) == null, "collision reported while Wi-Fi stays usable");
+        phone.collision = null;
+        phone.server.tick(true);
+        check(!phone.server.bindCollision() && phone.server.listener(binding(usb)) != null, "collision retried");
+        phone.server.stop();
+    }
+
+    private static PeerAdmission.Interface tether(String address) throws IOException {
+        var prefix = new PeerAdmission.Prefix(InetAddress.getByName(address), 24, 0);
+        return new PeerAdmission.Interface("rndis0", PeerAdmission.Kind.USB, true, List.of(prefix));
+    }
+
+    private static InterfacePollState.Binding binding(PeerAdmission.Interface iface) {
+        return new InterfacePollState.Binding(iface.name(), iface.prefixes().get(0));
+    }
+
     private static void rollback() throws Exception {
         var phone = new Phone();
         phone.rejectAccept = true;
@@ -216,12 +308,11 @@ final class PlayLinkServerTest {
             phone.server.openPairingWindow();
             throw new AssertionError("accept executor rejection expected");
         } catch (RejectedExecutionException expected) { }
-        check(phone.socket.closed && phone.executor.isShutdown() && phone.unregisters == 1
+        check(phone.socket.closed && phone.executor.isShutdown() && phone.unregisters == 0
                 && phone.server.listener() == null && !phone.server.runtime.pairing.windowActive(), "rollback");
-        phone.registration.success();
         phone.rejectAccept = false;
         phone.server.start();
-        check(phone.registers == 2 && !phone.socket.closed, "restart after rollback");
+        check(phone.registers == 1 && !phone.socket.closed, "restart after rollback");
         phone.server.stop();
     }
 
@@ -243,6 +334,9 @@ final class PlayLinkServerTest {
         boolean connectHandshake = true;
         byte[] response;
         BoundSocket socket;
+        final Map<InterfacePollState.Binding, BoundSocket> sockets = new HashMap<>();
+        InterfacePollState.Binding collision;
+        boolean wildcard;
         InetAddress advertisedAddress;
         ScheduledThreadPoolExecutor executor;
         Callback handshake;
@@ -262,8 +356,13 @@ final class PlayLinkServerTest {
                         var value = new byte[length];
                         value[0] = (byte) ++epochs;
                         return value;
-                    }, "OPOS phone", () -> socket = new BoundSocket(
-                            interfaces.get(0).prefixes().get(0).address()),
+                    }, "OPOS phone", binding -> {
+                        if (binding.equals(collision)) throw new BindException("fixture collision");
+                        socket = new BoundSocket(wildcard ? InetAddress.getByName("0.0.0.0")
+                                : binding.prefix().address());
+                        sockets.put(binding, socket);
+                        return socket;
+                    },
                     () -> { throw new AssertionError("real engine in TLS-less fixture"); }, () -> interfaces,
                     this, hex(vector("commitment").get("cert_fp")), () -> now, () -> unlocked, () -> {
                         executor = new ScheduledThreadPoolExecutor(1) {
