@@ -28,6 +28,9 @@ DEFAULT_PORT = 47867
 HANDSHAKE_LIMIT = 4
 HANDSHAKE_TIMEOUT = 3
 CERT_LIMIT = 16 * 1024
+CERT_PREFACE = b"OPOS-WL-CERT 1 "
+SESSION_LINE = b"OPOS-WL-SESSION 1\n"
+CONTROL_LIMIT = 64
 
 
 def certificate_der(path: Path) -> bytes:
@@ -158,6 +161,15 @@ class WirelessSession(network.NetworkPC):
             authority.epoch += 1
             self.session_epoch = authority.epoch
 
+    @classmethod
+    def for_enrolment(cls, sock, record, port, label, binding, deadline, *, loopback=False):
+        session = cls(sock, record, port, label, binding, SessionAuthority(), loopback=loopback)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Wireless enrolment expired")
+        session.request_limit = min(session.request_limit, remaining / 2)
+        return session
+
     def _check_address(self, address, port, subnets):
         if not self.loopback or not Binding(address, subnets[0]).eligible(loopback=True):
             super()._check_address(address, port, subnets)
@@ -233,6 +245,45 @@ class WirelessSession(network.NetworkPC):
         return network.NetworkPC._read_reply(response, deadline)
 
 
+def _receive(sock, length, deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Wireless control frame expired")
+    sock.settimeout(remaining)
+    return sock.recv(length)
+
+
+def read_line(sock, deadline):
+    line = bytearray()
+    for _ in range(CONTROL_LIMIT):
+        chunk = _receive(sock, 1, deadline)
+        if not chunk:
+            break
+        line.extend(chunk)
+        if chunk == b"\n":
+            return bytes(line)
+    return b""
+
+
+def _read_candidate(sock, deadline):
+    line = read_line(sock, deadline)
+    if not line.startswith(CERT_PREFACE):
+        raise ValueError("Wireless certificate preface required")
+    length = line[len(CERT_PREFACE):-1]
+    if not length.isdigit() or len(length) > len(str(CERT_LIMIT)) or length.startswith(b"0"):
+        raise ValueError("Invalid wireless certificate length")
+    size = int(length)
+    if size > CERT_LIMIT:
+        raise ValueError("Wireless certificate too large")
+    certificate = bytearray()
+    while len(certificate) < size:
+        chunk = _receive(sock, size - len(certificate), deadline)
+        if not chunk:
+            raise ValueError("Incomplete wireless certificate")
+        certificate.extend(chunk)
+    return bytes(certificate)
+
+
 def _close_socket(sock):
     try:
         sock.shutdown(socket.SHUT_RDWR)
@@ -245,8 +296,8 @@ class WirelessListener:
     def __init__(
         self, identity: Identity, phones: Callable[[], dict[str, TrustedPhone]], label: str,
         on_session: Callable[[WirelessSession], None], advertiser, *, port=DEFAULT_PORT,
-        enrolment_certificate: Callable[[], bytes | None] = lambda: None,
-        on_enrolment: Callable[[ssl.SSLSocket, bytes], None] | None = None,
+        enrolment_open: Callable[[], bool] = lambda: False,
+        on_enrolment: Callable[[ssl.SSLSocket, bytes, Binding, int], bool] | None = None,
         handshake_limit=HANDSHAKE_LIMIT, handshake_timeout=HANDSHAKE_TIMEOUT,
         loopback=False,
     ):
@@ -256,7 +307,7 @@ class WirelessListener:
             raise ValueError("Wireless handshake limits must be positive")
         self.identity, self.phones, self.label = identity, phones, label
         self.on_session, self.advertiser, self.port = on_session, advertiser, port
-        self.enrolment_certificate, self.on_enrolment = enrolment_certificate, on_enrolment
+        self.enrolment_open, self.on_enrolment = enrolment_open, on_enrolment
         self.handshake_limit, self.handshake_timeout = handshake_limit, handshake_timeout
         self.loopback = loopback
         self.lock = threading.RLock()
@@ -273,6 +324,12 @@ class WirelessListener:
                 self.close()
                 if binding is not None:
                     self._bind(binding)
+            if self.sessions:
+                trusted = self.phones()
+                for pin, session in tuple(self.sessions.items()):
+                    if session.stop.is_set() or pin not in trusted:
+                        session.retire()
+                        del self.sessions[pin]
             listener = self.listener
         if listener is None:
             return
@@ -322,10 +379,17 @@ class WirelessListener:
         sock = raw
         owned = True
         try:
-            phones = self.phones()
-            candidate = self.enrolment_certificate() if self.on_enrolment is not None else None
-            trusted = tuple(phone.certificate for phone in phones.values())
-            context = self.identity.server_context(trusted + ((candidate,) if candidate else ()))
+            pairing = self.on_enrolment is not None
+            if pairing:
+                if not self.enrolment_open():
+                    return
+                candidate = _read_candidate(raw, deadline)
+                if not self.enrolment_open():
+                    return
+                trusted = (candidate,)
+            else:
+                trusted = tuple(phone.certificate for phone in self.phones().values())
+            context = self.identity.server_context(trusted)
             with self.lock:
                 if raw not in self.pending or time.monotonic() >= deadline:
                     return
@@ -337,33 +401,34 @@ class WirelessListener:
             sock.settimeout(remaining)
             sock.do_handshake()
             leaf = sock.getpeercert(binary_form=True)
+            if pairing:
+                if candidate == leaf and self.enrolment_open():
+                    self.on_enrolment(sock, leaf, binding, port)
+                return
+            if read_line(sock, deadline) != SESSION_LINE:
+                return
             pin = hashlib.sha256(leaf).hexdigest()
-            phone = self.phones().get(pin)
             with self.lock:
-                if raw not in self.pending or time.monotonic() >= deadline:
+                phone = self.phones().get(pin)
+                if (raw not in self.pending or time.monotonic() >= deadline or phone is None
+                        or phone.certificate != leaf or phone.pairing.pin != pin):
                     return
-                if phone and phone.certificate == leaf and phone.pairing.pin == pin:
-                    previous = self.sessions.get(pin)
-                    if previous is not None:
-                        previous.retire()
-                    if pin not in self.authorities:
-                        self.authorities[pin] = SessionAuthority()
-                    session = WirelessSession(sock, phone.pairing, port, self.label, binding, self.authorities[pin],
-                                              loopback=self.loopback)
-                    self.sessions[pin] = session
-                    self.pending.pop(raw)
-                    owned = False
-                else:
-                    session = None
-            if session is not None:
-                try:
-                    self.on_session(session)
-                except Exception:
-                    session.retire()
-                    raise
-            elif candidate == leaf and self.enrolment_certificate() == leaf:
-                self.on_enrolment(sock, leaf)  # Borrowed socket, separate from work admission.
-        except (OSError, ValueError, pinning.PairingStoreError):
+                previous = self.sessions.get(pin)
+                if previous is not None:
+                    previous.retire()
+                if pin not in self.authorities:
+                    self.authorities[pin] = SessionAuthority()
+                session = WirelessSession(sock, phone.pairing, port, self.label, binding, self.authorities[pin],
+                                          loopback=self.loopback)
+                self.sessions[pin] = session
+                self.pending.pop(raw)
+                owned = False
+            try:
+                self.on_session(session)
+            except Exception:
+                session.retire()
+                raise
+        except (OSError, ValueError, http.client.HTTPException, worker.ToolError, pinning.PairingStoreError):
             pass
         finally:
             with self.lock:
