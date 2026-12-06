@@ -6,7 +6,7 @@ final class HomeNotebook {
 
     private HomeNotebook() {}
 
-    static NotebookStore.Notebook ensure(NotebookStore store, NotebookMemory memory,
+    static NotebookStore.Notebook ensure(NotebookStore store, NotebookChats chats, NotebookMemory memory,
                                          NotebookCorrections corrections, String title, long nowMs) {
         NotebookStore.Notebook byTitle = null;
         for (NotebookStore.Notebook book : store.notebooks()) {
@@ -18,7 +18,7 @@ final class HomeNotebook {
                 != NotebookStore.TitleValidation.VALID) return null;
 
         NotebookStore.Notebook home = new NotebookStore.Notebook(HOME_NOTEBOOK_ID, nowMs, title);
-        NotebookOwnedRecords.clear(memory, corrections, home.id);
+        NotebookCleanup.clearOwnedRecords(chats, memory, corrections, home.id);
         store.upsert(home);
         return home;
     }

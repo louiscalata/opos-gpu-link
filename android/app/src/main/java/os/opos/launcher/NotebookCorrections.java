@@ -10,14 +10,18 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** A bounded log of corrections that can be applied to notebook memory. */
 final class NotebookCorrections {
     static final int MAX_TEXT_BYTES = 256;
     static final int MAX_ENTRIES = 64;
     static final int PROMOTE_AT = 2;
+    static final int UNREADABLE = -1;
+    private static final int MAX_REPLACEMENT_CANDIDATES = MAX_ENTRIES * 4;
     private static final String PREFIX = "notebook_corrections_v1_";
     private static final Comparator<Entry> OLDEST_FIRST = Comparator.comparingLong(e -> e.lastAtMs);
 
@@ -38,34 +42,43 @@ final class NotebookCorrections {
 
     NotebookCorrections(HistoryStore.Store store) { this.store = store; }
 
-    void record(String notebookId, String wrong, String right, long atMs) {
+    /** Returns the saved pair count, zero for ignored wording, or UNREADABLE for corrupt data. */
+    int record(String notebookId, String wrong, String right, long atMs) {
         String key = key(notebookId);
         wrong = wrong == null ? "" : wrong.trim();
         right = right == null ? "" : right.trim();
-        if (right.isEmpty() || wrong.equalsIgnoreCase(right)) return;
+        if (right.isEmpty() || wrong.equalsIgnoreCase(right)) return 0;
         wrong = cut(wrong);
         right = cut(right);
-        if (right.isEmpty() || wrong.equalsIgnoreCase(right)) return;
+        if (right.isEmpty() || wrong.equalsIgnoreCase(right)) return 0;
 
         synchronized (store) {
             List<Entry> entries = decode(store.get(key));
+            if (entries == null) return UNREADABLE;
             for (int i = 0; i < entries.size(); i++) {
                 Entry entry = entries.get(i);
                 if (entry.wrong.equalsIgnoreCase(wrong) && entry.right.equalsIgnoreCase(right)) {
                     int count = entry.count == Integer.MAX_VALUE ? entry.count : entry.count + 1;
                     entries.set(i, new Entry(entry.wrong, entry.right, count, atMs));
                     save(key, entries);
-                    return;
+                    return count;
                 }
             }
             entries.add(new Entry(wrong, right, 1, atMs));
             if (entries.size() > MAX_ENTRIES) entries.remove(Collections.min(entries, OLDEST_FIRST));
             save(key, entries);
+            return 1;
         }
     }
 
     List<Entry> list(String notebookId) {
+        List<Entry> entries = measuredList(notebookId);
+        return entries == null ? Collections.emptyList() : entries;
+    }
+
+    List<Entry> measuredList(String notebookId) {
         List<Entry> entries = decode(store.get(key(notebookId)));
+        if (entries == null) return null;
         entries.sort(OLDEST_FIRST.reversed());
         return Collections.unmodifiableList(entries);
     }
@@ -95,12 +108,52 @@ final class NotebookCorrections {
         for (Entry entry : sorted) {
             if (!entry.wrong.isEmpty()) newestBySource.put(entry.wrong, entry);
         }
+        sorted.removeIf(entry -> !entry.wrong.isEmpty() && newestBySource.get(entry.wrong) != entry);
         for (Entry entry : sorted) {
-            if (entry.wrong.isEmpty() || newestBySource.remove(entry.wrong, entry)) {
+            if (memory == null || !memory.contains(entry.right)) {
+                if (memory != null && (entry.wrong.isEmpty() || !memory.contains(entry.wrong))
+                        && hasReplacementInMemory(memory, entry, sorted)) continue;
                 memory = NoteActions.correct(memory, entry.wrong, entry.right);
+            } else if (!entry.wrong.isEmpty()) {
+                memory = replaceWording(memory, entry);
             }
         }
         return NotebookMemory.fit(memory, NotebookMemory.MAX_BYTES);
+    }
+
+    private static String replaceWording(String text, Entry entry) {
+        if (!entry.right.contains(entry.wrong) || !text.contains(entry.right)) {
+            return text.replace(entry.wrong, entry.right);
+        }
+        // Leave already corrected occurrences alone when the right wording includes the wrong wording.
+        String[] parts = text.split(java.util.regex.Pattern.quote(entry.right), -1);
+        for (int i = 0; i < parts.length; i++) {
+            parts[i] = parts[i].replace(entry.wrong, entry.right);
+        }
+        return String.join(entry.right, parts);
+    }
+
+    private static boolean hasReplacementInMemory(String memory, Entry original,
+                                                  List<Entry> entries) {
+        List<String> pending = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        pending.add(original.right);
+        seen.add(original.right);
+        for (int i = 0; i < pending.size(); i++) {
+            String current = pending.get(i);
+            for (Entry entry : entries) {
+                if (entry == original || entry.count < PROMOTE_AT || entry.wrong.isEmpty()
+                        || !current.contains(entry.wrong)) continue;
+                String replacement = replaceWording(current, entry);
+                if (memory.contains(replacement)) return true;
+                // Substring rules can grow wording indefinitely. Bound the search on the UI thread.
+                if (replacement.length() <= NotebookMemory.MAX_BYTES
+                        && pending.size() < MAX_REPLACEMENT_CANDIDATES && seen.add(replacement)) {
+                    pending.add(replacement);
+                }
+            }
+        }
+        return false;
     }
 
     void clear(String notebookId) {
@@ -151,7 +204,7 @@ final class NotebookCorrections {
             }
             if (input.available() != 0) throw new IOException("Unexpected correction data");
         } catch (IllegalArgumentException | IOException ignored) {
-            entries.clear();
+            return null;
         }
         return entries;
     }
