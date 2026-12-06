@@ -6,6 +6,8 @@ final class WindowSizeClass {
     static final int EXPANDED_WIDTH_DP = 840;
     static final int MEDIUM_HEIGHT_DP = 480;
     static final int EXPANDED_HEIGHT_DP = 900;
+    private static final int COVER_MAX_SIDE_DP = 400;
+    private static final int COVER_MAX_SIDE_WITH_HINGE_DP = 432;
 
     enum Size { COMPACT, MEDIUM, EXPANDED }
     enum Family { DEFAULT_COMPACT, DEFAULT_MEDIUM, DEFAULT_EXPANDED, COVER_COMPACT, SEPARATING_TWO_PANE }
@@ -35,7 +37,7 @@ final class WindowSizeClass {
     }
 
     static Result classify(int widthDp, int heightDp, float fontScale,
-                           DeviceProfile.Posture posture, Feature feature) {
+                           DeviceProfile.Posture posture, Feature feature, boolean hasHingeSensor) {
         Size width = widthOf(widthDp);
         Size height = heightDp < MEDIUM_HEIGHT_DP ? Size.COMPACT
                 : heightDp < EXPANDED_HEIGHT_DP ? Size.MEDIUM : Size.EXPANDED;
@@ -50,8 +52,10 @@ final class WindowSizeClass {
         boolean shortNarrow = widthDp > 0 && heightDp > 0
                 && width == Size.COMPACT && height == Size.COMPACT;
         // The cover may report no folding feature. An open device's short window is a resize.
+        int coverMaxSideDp = hasHingeSensor ? COVER_MAX_SIDE_WITH_HINGE_DP : COVER_MAX_SIDE_DP;
         if (shortNarrow && feature == null && (posture == DeviceProfile.Posture.CLOSED
-                || (posture == DeviceProfile.Posture.UNKNOWN && Math.max(widthDp, heightDp) <= 400))) {
+                || (posture == DeviceProfile.Posture.UNKNOWN
+                && Math.max(widthDp, heightDp) <= coverMaxSideDp))) {
             return new Result(width, height, Family.COVER_COMPACT, scale, null);
         }
         Family family = switch (width) {

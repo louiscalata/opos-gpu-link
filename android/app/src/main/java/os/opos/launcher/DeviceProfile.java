@@ -24,7 +24,7 @@ final class DeviceProfile {
                                   Posture posture, WindowSizeClass.Feature feature,
                                   boolean hasHingeSensor) {
         WindowSizeClass.Result window = WindowSizeClass.classify(widthDp, heightDp, fontScale,
-                posture, feature);
+                posture, feature, hasHingeSensor);
         if (window.split() != null && density > 0) {
             int paneWidthDp = Math.max(1, (int) (window.split().primaryPane().widthPx() / density));
             return new DeviceProfile(Kind.GENERIC, paneWidthDp, heightDp, density, window);

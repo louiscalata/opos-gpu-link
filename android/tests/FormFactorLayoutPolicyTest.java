@@ -26,6 +26,7 @@ public final class FormFactorLayoutPolicyTest {
         check(insetOuter.rowBudget >= 1 && insetOuter.rowBudget < 7);
         foldSplitTracksMeasuredWidth();
         flipProfiles();
+        flipInnerColumns();
         System.out.println("FormFactorLayoutPolicyTest: OK");
     }
 
@@ -59,12 +60,42 @@ public final class FormFactorLayoutPolicyTest {
             flip(411, 1006, scale, DeviceProfile.Posture.OPENED,
                     FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, CoverScreenPolicy.Mode.FULL);
             flip(1006, 411, scale, DeviceProfile.Posture.OPENED,
-                    FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, CoverScreenPolicy.Mode.WIDE);
+                    FormFactorLayoutPolicy.Layout.TWO_PANE, CoverScreenPolicy.Mode.WIDE);
         }
         flip(360, 374, 1.5f, DeviceProfile.Posture.UNKNOWN,
                 FormFactorLayoutPolicy.Layout.COVER_LEDGER, CoverScreenPolicy.Mode.COVER);
         flip(360, 440, 1.5f, DeviceProfile.Posture.OPENED,
                 FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, CoverScreenPolicy.Mode.COMPACT);
+    }
+
+    private static void flipInnerColumns() {
+        DesignTokens.active = DesignTokens.OPTION_C;
+        var horizontalFold = new WindowSizeClass.Feature(WindowSizeClass.Orientation.HORIZONTAL, true,
+                SpanGeometry.of(822, 2012, 0, 1006, 822, 1006));
+        DeviceProfile portrait = DeviceProfile.identify(411, 1006, 2f, 1.5f,
+                DeviceProfile.Posture.OTHER, horizontalFold, false);
+        var verticalFold = new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, false,
+                SpanGeometry.of(1600, 720, 800, 0, 800, 720));
+        DeviceProfile landscape = DeviceProfile.identify(800, 360, 2f, 1.5f,
+                DeviceProfile.Posture.OPENED, verticalFold, false);
+        var compact = FormFactorLayoutPolicy.resolve(portrait, portrait.heightDp);
+        var medium = FormFactorLayoutPolicy.resolve(landscape, landscape.heightDp);
+
+        eq(WindowSizeClass.Family.DEFAULT_COMPACT, portrait.window.family());
+        eq(WindowSizeClass.Family.DEFAULT_MEDIUM, landscape.window.family());
+        check(FormFactorLayoutPolicy.flipLedgerInner(portrait));
+        check(FormFactorLayoutPolicy.flipLedgerInner(landscape));
+        eq(FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, compact.layout);
+        eq(FormFactorLayoutPolicy.Layout.TWO_PANE, medium.layout);
+        eq(compact.bodyTextSp, medium.bodyTextSp);
+        eq(1, FormFactorLayoutPolicy.answerColumns(portrait.kind, compact.layout,
+                portrait.widthDp, false, 2));
+        eq(2, FormFactorLayoutPolicy.answerColumns(landscape.kind, medium.layout,
+                landscape.widthDp, false, 2));
+        eq(1, FormFactorLayoutPolicy.answerColumns(landscape.kind, medium.layout,
+                landscape.widthDp, false, 1));
+        check(!FormFactorLayoutPolicy.foldSplit(landscape.kind, medium.layout));
+        DesignTokens.active = null;
     }
 
     private static void flip(int width, int height, float scale, DeviceProfile.Posture posture,
