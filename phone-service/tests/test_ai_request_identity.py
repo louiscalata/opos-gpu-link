@@ -34,6 +34,18 @@ class RequestIdentity(unittest.TestCase):
         self.assertEqual(reloaded.get(second["id"])["request_id"], request_id)
         self.assertNotIn("request_id", reloaded.get(legacy["id"]))
 
+    def test_context_survives_reload_and_stays_with_its_request(self):
+        first = self.answers.ask("gpu", "Same question", request_id="a1" * 16, notebook_context="First")
+        self.answers.begin(first["id"])
+        self.answers.pause(first["id"])
+        second = self.answers.ask("gpu", "Same question", request_id="a2" * 16, notebook_context="Second")
+        reloaded = ai_answers.AnswerStore(Store(self.root))
+        self.assertEqual(reloaded.notebook_context(first["id"]), "First")
+        self.assertEqual(reloaded.notebook_context(second["id"]), "Second")
+        for answer in reloaded.snapshot()["answers"]:
+            self.assertEqual(answer["question"], "Same question")
+            self.assertNotIn("notebook_context", answer)
+
     def test_invalid_identifier_never_creates_a_record(self):
         for invalid in ("", "A" * 32, "a" * 31, "a" * 33, "g" * 32, 1, [], True):
             with self.subTest(invalid=invalid):
@@ -93,6 +105,31 @@ with tempfile.TemporaryDirectory() as directory:
                                   "panes": ["phone"], "request_id": "a4" * 16,
                                   "request_id_epoch": page.request_epoch})
         assert status == 200 and answers.latest("phone")["question"] == "Fresh"
+        answers.fail(answers.latest("phone")["id"], "test")
+        for request_id, context, error in (
+            (None, "context", "valid request identifier"),
+            ("c1" * 16, None, "must be text"),
+            ("c2" * 16, "é" * 3000 + "a", "6,000 bytes"),
+        ):
+            payload = {"action": "ask", "question": "Typed?", "panes": ["phone"],
+                       "notebook_context": context}
+            if request_id is not None:
+                payload["request_id"] = request_id
+            status, refusal = ai_page.post(payload)
+            assert status == 400 and error in refusal["error"], refusal
+        context = "Notebook context for the full host."
+        status, _ = ai_page.post({"action": "ask", "question": "Typed?", "panes": ["phone"],
+                                  "request_id": "c3" * 16, "notebook_context": context})
+        assert status == 200
+        answer = answers.latest("phone")
+        assert answer["question"] == "Typed?" and "notebook_context" not in answer
+        worker = ai_page.PhoneWorker(answers, answer["id"])
+        route = object()
+        with mock.patch.object(ai_page, "_route", return_value=route), \
+             mock.patch.object(ai_page._DECODE_GATE, "phone_turn", return_value=True), \
+             mock.patch.object(worker, "_read") as read:
+            assert worker._work() is None
+            read.assert_called_once_with(route, context)
 for disappearing in ("g1", "m1"):
     with tempfile.TemporaryDirectory() as directory:
         answers = ai_answers.AnswerStore(Store(Path(directory)))
