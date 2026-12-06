@@ -788,6 +788,8 @@ class LinkService:
                                   where=self._pc[0])
                     speed["values"].update(values)
                     self._note_speed(live["answer"], pane=pane)
+                if live["wireless"]:
+                    live["seen"] = self._clock()
             elif live["wireless"] and status["lease"] is None:
                 misses = live["misses"]
             elif live["sent"] is not None:
@@ -928,6 +930,7 @@ class LinkService:
             "id": lease,
             "answer": answer["id"],
             "sent": None,
+            "seen": None,
             "failed": False,
             "misses": 0,
             "model": model_id,
@@ -1005,10 +1008,14 @@ class LinkService:
         self._note_speed(answer_id, final=post["done"], pane=pane)
         if answer["bytes"] > stored_bytes or answer["state"] in answers_api.FINAL:
             self._answer_write_faults.discard(answer_id)
+        if live["wireless"]:
+            live["seen"] = self._clock()
+        elif not post["done"]:
+            live["sent"] = self._clock()
         if post["done"]:
             self._remember(lease, "done", post, answer["bytes"])
         else:
-            live.update(sent=self._clock(), misses=0)
+            live["misses"] = 0
         self._changed.notify_all()
         return Reply(200, (), proto.text_reply(answer["bytes"]))
 
@@ -1029,9 +1036,14 @@ class LinkService:
                     continue
                 if lease is not None:
                     last = lease["sent"]
-                    status_at = self._last_status if pane == "gpu" else self._extra_last_status.get(pane)
-                    if last is not None and status_at is not None:
-                        last = max(last, status_at)
+                    if lease["wireless"]:
+                        seen = lease["seen"]
+                        if seen is not None:
+                            last = seen if last is None else max(last, seen)
+                    elif last is not None:
+                        status_at = self._last_status if pane == "gpu" else self._extra_last_status.get(pane)
+                        if status_at is not None:
+                            last = max(last, status_at)
                     model_id = self._model_hash if pane == "gpu" else self._advertised.get(pane, {}).get("id")
                     stale = model_id is not None and lease["model"] != model_id
                     if lease["failed"] or stale or (last is not None and self._clock() - last >= LINK_SECONDS):
