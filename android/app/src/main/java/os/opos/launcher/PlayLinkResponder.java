@@ -21,16 +21,25 @@ final class PlayLinkResponder {
             case 500 -> "Internal Server Error";
             default -> throw new IllegalArgumentException("Unsupported status " + reply.status);
         };
-        String head = "HTTP/1.1 " + reply.status + " " + phrase + "\r\n"
-                + "Content-Length: " + reply.body.length + "\r\n"
-                + "Connection: close\r\n"
-                + "Content-Type: application/json\r\n"
-                + "Cache-Control: no-store\r\n";
+        String headers = "Connection: close\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n";
         // gpu_link.py appends X-Link-Mac to signed replies.
-        if (reply.mac != null) head += "X-Link-Mac: " + reply.mac + "\r\n";
-        byte[] prefix = (head + "\r\n").getBytes(StandardCharsets.US_ASCII);
-        byte[] response = Arrays.copyOf(prefix, prefix.length + reply.body.length);
-        System.arraycopy(reply.body, 0, response, prefix.length, reply.body.length);
+        if (reply.mac != null) headers += "X-Link-Mac: " + reply.mac + "\r\n";
+        return encode(reply.status + " " + phrase, headers, reply.body);
+    }
+
+    static byte[] enrolment(byte[] body, boolean decline) {
+        // gpu_link_network_mode.py: _receive accepts a closing response only for phone-declined.
+        String headers = "Content-Type: application/octet-stream\r\nCache-Control: no-store\r\n";
+        if (decline) headers += "Connection: close\r\n";
+        return encode("200 OK", headers, body);
+    }
+
+    private static byte[] encode(String status, String headers, byte[] body) {
+        String head = "HTTP/1.1 " + status + "\r\nContent-Length: " + body.length
+                + "\r\n" + headers + "\r\n";
+        byte[] prefix = head.getBytes(StandardCharsets.US_ASCII);
+        byte[] response = Arrays.copyOf(prefix, prefix.length + body.length);
+        System.arraycopy(body, 0, response, prefix.length, body.length);
         return response;
     }
 }

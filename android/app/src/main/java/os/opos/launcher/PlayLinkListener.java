@@ -58,7 +58,14 @@ final class PlayLinkListener {
     }
     interface Requests { boolean received(SocketPort socket, String method, String target,
                                           Map<String, String> headers, byte[] body, ResponseWriter writer); }
-    interface ResponseWriter { void write(byte[] response) throws IOException; }
+    interface ResponseWriter {
+        void write(byte[] response) throws IOException;
+        // Enrolment transitions run on TLS completion, before another request can be read.
+        default void writeEnrolment(byte[] response, boolean challenge, boolean decline) throws IOException {
+            throw new IOException("Enrolment response output unavailable");
+        }
+        default void abort() { }
+    }
     interface PendingEnrolment {
         boolean claim(SocketPort socket);
         void release(SocketPort socket);
@@ -167,7 +174,21 @@ final class PlayLinkListener {
         boolean retained = false;
         try {
             retained = requests.received(socket, request.method, request.target, request.headers, request.body,
-                    response -> writeResponse(socket, request, response));
+                    new ResponseWriter() {
+                        public void write(byte[] response) throws IOException {
+                            writeResponse(socket, request, response, false, false);
+                        }
+                        public void writeEnrolment(byte[] response, boolean challenge, boolean decline)
+                                throws IOException {
+                            writeResponse(socket, request, response, challenge, decline);
+                        }
+                        public void abort() {
+                            synchronized (PlayLinkListener.this) {
+                                Connection connection = active.get(socket);
+                                if (connection != null && connection.request == request) close(socket);
+                            }
+                        }
+                    });
         } finally {
             synchronized (this) {
                 Connection connection = active.get(socket);
@@ -177,7 +198,8 @@ final class PlayLinkListener {
         }
     }
 
-    private void writeResponse(SocketPort socket, Request request, byte[] response) throws IOException {
+    private void writeResponse(SocketPort socket, Request request, byte[] response,
+                               boolean challenge, boolean decline) throws IOException {
         if (response.length == 0) throw new IOException("Empty response");
         synchronized (this) {
             Connection connection = active.get(socket);
@@ -186,7 +208,15 @@ final class PlayLinkListener {
             outputStarted(socket);
         }
         try {
-            tls.write(socket, response, () -> readRemaining(socket), () -> responseWritten(socket));
+            tls.write(socket, response, () -> readRemaining(socket), () -> {
+                synchronized (this) {
+                    Connection connection = active.get(socket);
+                    if (connection == null || connection.request != request) return;
+                    if (challenge) npIssued(socket);
+                    if (decline) closeWindow();
+                    else responseWritten(socket);
+                }
+            });
         } catch (IOException | RuntimeException failure) {
             disconnected(socket);
             throw failure;
