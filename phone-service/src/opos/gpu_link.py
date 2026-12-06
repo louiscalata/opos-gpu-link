@@ -489,6 +489,8 @@ class LinkService:
         if kind == "advertise":
             return self._advertise(proto.parse_advertise(body))
         if kind == "work":
+            if len(route) == 3:
+                return self._waiting_work()
             return self._work(route[1])
         if kind == "lane_work":
             return self._work(route[2], route[1])
@@ -862,7 +864,18 @@ class LinkService:
             self._changed.wait(min(0.1, remaining))
         return Reply(204)
 
-    def _offer(self, pane: str = "gpu") -> Reply | None:
+    def _waiting_work(self) -> Reply:
+        """Offer new or explicitly retried work without refreshing an active lease."""
+        self._check_model()
+        if self._model_cache_fault:
+            return _error(500, "state")
+        if self._model["state"] == "ready":
+            reply = self._offer(waiting_only=True)
+            if reply is not None:
+                return reply
+        return Reply(204)
+
+    def _offer(self, pane: str = "gpu", *, waiting_only: bool = False) -> Reply | None:
         if self._ending_answer is not None or self._ending_extra:
             self._end_pc_answer()
         old = self._get_lease(pane)
@@ -872,9 +885,11 @@ class LinkService:
             if answer is None or answer["state"] not in ("loading", "answering") or old["model"] != model_id:
                 self._pause(pane)
                 old = None
+        if waiting_only and old is not None:
+            return None
         if old is None:
             answer = self._answers.current(pane)
-            if answer is None:
+            if answer is None or (waiting_only and answer["state"] != "waiting"):
                 return None
             if answer["state"] in ("loading", "answering"):
                 try:

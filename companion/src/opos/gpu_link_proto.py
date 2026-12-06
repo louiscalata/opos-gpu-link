@@ -11,6 +11,7 @@ import re
 
 LEGACY_PROTO = 1
 PROTO = 2
+WIRELESS_WORK_TARGET = "/v1/work?wait=0&waiting=1"
 CODE_PREFIX = b"opos-link-v1-code"
 REQUEST_PREFIX = b"opos-link-v1"
 REPLY_PREFIX = b"opos-link-v1-reply"
@@ -254,6 +255,8 @@ def parse_target(method: str, target: str) -> tuple:
         match = _LANE_WORK.fullmatch(target)
         if match:
             return ("lane_work", match[1], int(match[2]))
+        if target == WIRELESS_WORK_TARGET:
+            return ("work", 0, "waiting")
         match = _WORK.fullmatch(target)
         if match:
             return ("work", int(match[1]))
