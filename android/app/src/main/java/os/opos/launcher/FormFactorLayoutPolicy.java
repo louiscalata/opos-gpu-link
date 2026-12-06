@@ -38,6 +38,11 @@ final class FormFactorLayoutPolicy {
             return new Result(Layout.TWO_PANE, rows, Math.max(14, Math.round(16 * scale)),
                     ledger, gutter, height);
         }
+        if (profile.kind == DeviceProfile.Kind.DUO_PANEL && DesignTokens.active != null) {
+            int rows = Math.max(1, (int) ((height - 260) / (56 * scale)));
+            return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
+                    Math.max(14, Math.round(16 * scale)), Math.min(280, widthDp - 32), 0, height);
+        }
         if (profile.kind == DeviceProfile.Kind.FOLD8_OUTER) {
             int rows = Math.max(1, (int) ((height - 260) / (56 * scale)));
             return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
@@ -65,6 +70,9 @@ final class FormFactorLayoutPolicy {
     }
 
     static CoverScreenPolicy.Mode pageMode(DeviceProfile profile, Result result, int displayId) {
+        if (profile.kind == DeviceProfile.Kind.DUO_PANEL && DesignTokens.active != null) {
+            return CoverScreenPolicy.Mode.COMPACT;
+        }
         if (profile.kind == DeviceProfile.Kind.GENERIC
                 || profile.kind == DeviceProfile.Kind.FLIP6_INNER) {
             return CoverScreenPolicy.select(profile.widthDp, profile.heightDp, displayId);
@@ -76,7 +84,45 @@ final class FormFactorLayoutPolicy {
         };
     }
 
+    static int answerColumns(DeviceProfile.Kind panel, boolean foldFrontPage, boolean foldSplit,
+                             int widthDp, boolean cover, int laneCount) {
+        if (foldSplit && DesignTokens.active != null) return DesignTokens.active.foldAnswerColumns;
+        if (panel == DeviceProfile.Kind.DUO_PANEL && DesignTokens.active != null) {
+            // The Duo page stays in one pane; its content uses two answer columns at 600 dp.
+            return DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
+        }
+        return foldFrontPage ? 1 : DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
+    }
+
+    static boolean answerColumnHeadings(DeviceProfile.Kind panel, int columns) {
+        return columns == 2 && DesignTokens.active != null
+                && (panel == DeviceProfile.Kind.DUO_PANEL
+                    || panel == DeviceProfile.Kind.FOLD8_INNER
+                    || panel == DeviceProfile.Kind.FOLD8_OUTER);
+    }
+
+    static boolean refreshForResultsResize(int width, int oldWidth, int height, int oldHeight) {
+        return height != oldHeight || DesignTokens.active != null && width != oldWidth;
+    }
+
+    static int answerGapDp(int index) {
+        return DesignTokens.active != null ? (index == 0 ? 0 : Space.S) : LaneCardLayout.gapDp(index);
+    }
+
     record FoldWidths(int split, int ledger, int gutter, int ledgerContent) {}
+
+    static FoldWidths defaultFoldWidths(int start, int width, int gutter, int ledgerCap,
+                                        int creaseLeft, int creaseRight, int creaseHeight) {
+        int center = start + width / 2;
+        int creaseWidth = creaseRight - creaseLeft;
+        int creaseCenter = creaseLeft + creaseWidth / 2;
+        if (creaseHeight > creaseWidth && creaseCenter > start && creaseCenter < start + width) {
+            center = creaseCenter;
+            gutter = Math.max(gutter, creaseWidth);
+        }
+        int left = Math.max(0, center - start - gutter / 2);
+        return new FoldWidths(width, left, gutter, Math.min(left, ledgerCap));
+    }
 
     static FoldWidths foldWidths(int specSize, boolean bounded, int padding, int gutter, int ledgerCap) {
         return foldWidths(specSize, bounded, padding, gutter, ledgerCap, false);

@@ -185,6 +185,11 @@ final class CoverScreenPolicy {
         return keyboardVisible ? KEYBOARD_COMPOSER_ROW_DP : COMPOSER_ROW_DP;
     }
 
+    static int composerRowDp(boolean keyboardVisible, boolean active) {
+        return composerRowDp(keyboardVisible)
+                + (active && !keyboardVisible ? 2 * (Space.S - Space.XS) : 0);
+    }
+
     static int laneRetryVerticalPaddingDp(boolean cover) {
         return cover ? Space.M : Space.S;
     }

@@ -2,6 +2,7 @@ package os.opos.launcher;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.View;
 import android.view.WindowInsets;
@@ -27,6 +28,7 @@ final class SpanStatsView extends ScrollView {
     private UiPalette styledPalette;
     private TypeChoice styledType;
     private boolean styledReader;
+    private boolean styledLedger;
     private float styledFontScale;
     private SpanStatsModel lastModel;
     private TextView heat, link;
@@ -50,8 +52,8 @@ final class SpanStatsView extends ScrollView {
                 bottom = bars.bottom;
                 right = bars.right;
             }
-            column.setPadding(basePaddingPx, basePaddingPx + top, basePaddingPx + right,
-                    basePaddingPx + bottom);
+            int padding = DesignTokens.active == null ? basePaddingPx : dp(Space.L);
+            column.setPadding(padding, padding + top, padding + right, padding + bottom);
             return insets;
         });
     }
@@ -61,13 +63,20 @@ final class SpanStatsView extends ScrollView {
         this.typography = typography;
         this.palette = palette;
         float fontScale = getResources().getConfiguration().fontScale;
+        boolean ledger = DesignTokens.active != null;
         if (styledPalette != null && palette.light() == styledPalette.light() && typography.choice().equals(styledType)
-                && typography.readerEnabled() == styledReader && fontScale == styledFontScale) return;
+                && typography.readerEnabled() == styledReader && fontScale == styledFontScale
+                && ledger == styledLedger) return;
         styledPalette = palette;
         styledType = typography.choice();
         styledReader = typography.readerEnabled();
+        styledLedger = ledger;
         styledFontScale = fontScale;
         setBackgroundColor(Color.parseColor(palette.paper()));
+        if (ledger) {
+            column.setPadding(dp(Space.L), dp(Space.L), dp(Space.L), dp(Space.L));
+            requestApplyInsets();
+        }
         rebuild();
         if (lastModel != null) bind(lastModel);
     }
@@ -89,6 +98,18 @@ final class SpanStatsView extends ScrollView {
         title.setTextColor(Color.parseColor(palette.ink()));
         column.addView(title);
 
+        if (DesignTokens.active != null) {
+            LinearLayout heatCard = ledgerCard(R.string.span_heat);
+            heat = text();
+            heat.setPadding(dp(Space.S), dp(Space.S), dp(Space.S), dp(Space.S));
+            heatCard.addView(heat, new LinearLayout.LayoutParams(
+                    LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+            LinearLayout linkCard = ledgerCard(R.string.span_link);
+            link = text();
+            linkCard.addView(link);
+            return;
+        }
+
         heat = text();
         heat.setTypeface(typography.interSemibold);
         heat.setPadding(dp(8), dp(4), dp(8), dp(4));
@@ -106,6 +127,26 @@ final class SpanStatsView extends ScrollView {
     private void bind(SpanStatsModel model) {
         int status = model.heatStatus();
         boolean known = HeatMeter.known(status);
+        if (DesignTokens.active != null) {
+            String missing = getContext().getString(R.string.span_not_measured);
+            heat.setText(known ? getContext().getString(HeatMeter.label(false),
+                    getContext().getString(HeatMeter.word(status))) : missing);
+            heat.setContentDescription(known ? getContext().getString(R.string.heat_description,
+                    getContext().getString(HeatMeter.word(status))) : missing);
+            heat.setTextColor(Color.parseColor(HeatMeter.textColor(status, palette)));
+            String chip = HeatMeter.chipColor(status, palette);
+            heat.setBackgroundColor(chip == null ? Color.TRANSPARENT : Color.parseColor(chip));
+            link.setText(DeviceLayoutPolicy.oneLine(
+                    getContext().getString(DeviceLayoutPolicy.linkLabel(model.linkState()))));
+            link.setTextColor(Color.parseColor(
+                    DeviceLayoutPolicy.linkColor(model.linkState(), palette)));
+            while (rows.size() > model.lanes().size()) {
+                column.removeView(rows.remove(rows.size() - 1).section());
+            }
+            while (rows.size() < model.lanes().size()) addRow();
+            for (int i = 0; i < rows.size(); i++) bindRow(rows.get(i), model.lanes().get(i));
+            return;
+        }
         heat.setVisibility(known ? VISIBLE : GONE);
         if (known) {
             String temperature = getContext().getString(HeatMeter.word(status));
@@ -126,6 +167,16 @@ final class SpanStatsView extends ScrollView {
     }
 
     private void addRow() {
+        if (DesignTokens.active != null) {
+            LinearLayout section = ledgerCard(R.string.span_lane_status);
+            TextView name = (TextView) section.getChildAt(0);
+            TextView state = text();
+            TextView words = text();
+            section.addView(state);
+            section.addView(words);
+            rows.add(new Row(section, name, state, words));
+            return;
+        }
         LinearLayout section = new LinearLayout(getContext());
         section.setOrientation(LinearLayout.VERTICAL);
         View rule = new View(getContext());
@@ -148,6 +199,21 @@ final class SpanStatsView extends ScrollView {
     }
 
     private void bindRow(Row row, SpanStatsModel.Lane lane) {
+        if (DesignTokens.active != null) {
+            row.name().setText(lane.name().isEmpty()
+                    ? getContext().getString(R.string.span_lane_status) : lane.name());
+            row.state().setText(lane.state());
+            row.state().setTextColor(Color.parseColor(palette.colorForTone(
+                    UiPalette.tone(lane.state()))));
+            String status = SpanStatsModel.laneStatus(lane.state());
+            boolean showWords = lane.words() > 0 || "Done".equals(status)
+                    || ErrorCopy.errorLine(lane.state());
+            row.words().setVisibility(showWords ? VISIBLE : GONE);
+            if (showWords) row.words().setText(getResources().getQuantityString(
+                    R.plurals.answer_comparison_words, lane.words(), lane.words()));
+            row.words().setTextColor(Color.parseColor(palette.label()));
+            return;
+        }
         row.name().setText(lane.name());
         row.state().setText(lane.state());
         row.state().setTextColor(Color.parseColor(palette.colorForTone(UiPalette.tone(lane.state()))));
@@ -163,6 +229,29 @@ final class SpanStatsView extends ScrollView {
         typography.state(view);
         view.setTextColor(Color.parseColor(palette.ink()));
         return view;
+    }
+
+    private LinearLayout ledgerCard(int labelId) {
+        LinearLayout section = new LinearLayout(getContext());
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(dp(Space.L), dp(Space.L), dp(Space.L), dp(Space.L));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.parseColor(palette.surface()));
+        background.setStroke(getResources().getDimensionPixelSize(R.dimen.card_stroke),
+                Color.parseColor(palette.stroke()));
+        background.setCornerRadius(dp(Space.L));
+        section.setBackground(background);
+        TextView label = text();
+        label.setText(labelId);
+        label.setTextColor(Color.parseColor(palette.label()));
+        label.setAccessibilityHeading(true);
+        label.setPadding(0, 0, 0, dp(Space.S));
+        section.addView(label);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(Space.S);
+        column.addView(section, params);
+        return section;
     }
 
     private int dp(int value) {

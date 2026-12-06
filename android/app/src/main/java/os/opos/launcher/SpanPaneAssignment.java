@@ -11,8 +11,10 @@ final class SpanPaneAssignment {
 
     enum Section {
         MASTHEAD,
+        SCOREBOARD,
         ANSWERS,
         COMPOSER,
+        PAIRING,
         STATS,
         HEAT,
         WORKING
@@ -29,8 +31,10 @@ final class SpanPaneAssignment {
                 case WORKING:
                     return Pane.RIGHT;
                 case MASTHEAD:
+                case SCOREBOARD:
                 case ANSWERS:
                 case COMPOSER:
+                case PAIRING:
                 default:
                     return Pane.LEFT;
             }

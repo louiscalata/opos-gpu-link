@@ -35,6 +35,12 @@ public final class FormFactorLayoutPolicyTest {
     }
 
     private static void foldSplitTracksMeasuredWidth() {
+        eq(new FormFactorLayoutPolicy.FoldWidths(2394, 1161, 72, 810),
+                FormFactorLayoutPolicy.defaultFoldWidths(0, 2394, 72, 810, 0, 0, 0));
+        eq(new FormFactorLayoutPolicy.FoldWidths(2394, 1250, 100, 810),
+                FormFactorLayoutPolicy.defaultFoldWidths(0, 2394, 72, 810, 1250, 1350, 1800));
+        eq(new FormFactorLayoutPolicy.FoldWidths(1120, 524, 72, 524),
+                FormFactorLayoutPolicy.defaultFoldWidths(40, 1120, 72, 810, 0, 0, 0));
         eq(new FormFactorLayoutPolicy.FoldWidths(2394, 810, 72, 810),
                 FormFactorLayoutPolicy.foldWidths(2394, true, 0, 72, 810, true));
         eq(new FormFactorLayoutPolicy.FoldWidths(1120, 524, 72, 524),

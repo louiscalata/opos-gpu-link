@@ -8,6 +8,8 @@ public final class SpanPaneAssignmentTest {
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.MASTHEAD, SpanPolicy.Mode.NONE) == SpanPaneAssignment.Pane.LEFT);
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.ANSWERS, SpanPolicy.Mode.NONE) == SpanPaneAssignment.Pane.LEFT);
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.COMPOSER, SpanPolicy.Mode.NONE) == SpanPaneAssignment.Pane.LEFT);
+        check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.SCOREBOARD, SpanPolicy.Mode.NONE) == SpanPaneAssignment.Pane.LEFT);
+        check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.PAIRING, SpanPolicy.Mode.NONE) == SpanPaneAssignment.Pane.LEFT);
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.STATS, SpanPolicy.Mode.NONE) == SpanPaneAssignment.Pane.LEFT);
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.HEAT, SpanPolicy.Mode.NONE) == SpanPaneAssignment.Pane.LEFT);
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.WORKING, SpanPolicy.Mode.NONE) == SpanPaneAssignment.Pane.LEFT);
@@ -15,6 +17,8 @@ public final class SpanPaneAssignmentTest {
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.MASTHEAD, SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.ANSWERS, SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.COMPOSER, SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
+        check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.SCOREBOARD, SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
+        check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.PAIRING, SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.LEFT);
 
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.STATS, SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.RIGHT);
         check(SpanPaneAssignment.paneFor(SpanPaneAssignment.Section.HEAT, SpanPolicy.Mode.SIDE_BY_SIDE) == SpanPaneAssignment.Pane.RIGHT);

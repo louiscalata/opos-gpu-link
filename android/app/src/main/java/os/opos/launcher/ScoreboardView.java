@@ -290,12 +290,15 @@ final class ScoreboardView extends ViewGroup {
                     - (int) Math.ceil(LedgerRetryPolicy.textOffset(retryWidths[i], gap)));
             names[i] = textLayout(row.model, serif, textSizePx, rowTextWidth, true);
             CharSequence metadata = row.where;
-            if (row.elapsedMs != null || row.words > 0) {
+            if (row.elapsedMs != null || row.words > 0 || DesignTokens.active != null
+                    && (row.state == ScoreboardLedger.State.DONE
+                        || row.state == ScoreboardLedger.State.FAILED)) {
                 String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
                         row.words, row.words);
+                String elapsed = row.answerElapsedText(getContext().getString(R.string.span_not_measured));
                 metadata = getContext().getString(R.string.answer_comparison_byline,
-                        row.where, row.elapsedText(), words);
-                metadata = typography.metricText(metadata.toString(), row.elapsedText(), words);
+                        row.where, elapsed, words);
+                metadata = typography.metricText(metadata.toString(), elapsed, words);
             }
             if (stale(row)) metadata = getContext().getString(R.string.stale_snapshot);
             details[i] = textLayout(metadata, typography.readerEnabled() ? serif : mono, textSizePx * .9f, rowTextWidth, true);
@@ -439,10 +442,13 @@ final class ScoreboardView extends ViewGroup {
         int fastestHeight = fastestLayout == null ? 0 : fastestLayout.getHeight();
         int longestHeight = longestLayout == null ? 0 : longestLayout.getHeight();
         int textHeight = Math.max(fastestHeight, longestHeight);
+        boolean actionableSummary = textHeight > 0 && DesignTokens.active != null;
+        int targetMinimum = actionableSummary
+                ? (int) Math.ceil(48f * getResources().getDisplayMetrics().density
+                        + (compactSummary ? 0 : gap)) : 0;
         summaryBoxHeight = textHeight == 0 ? 0 : compactSummary
-                ? Math.max((int) Math.ceil(48f * getResources().getDisplayMetrics().density),
-                        (int) Math.ceil(textHeight + 2 * gap))
-                : (int) Math.ceil(textHeight + 3 * gap);
+                ? Math.max(targetMinimum, (int) Math.ceil(textHeight + 2 * gap))
+                : Math.max(targetMinimum, (int) Math.ceil(textHeight + 3 * gap));
         summaryHeight = stackSummary ? 2 * summaryBoxHeight : summaryBoxHeight;
         CharSequence fastestDescription = fastestLayout == null ? null : compactSummary
                 ? summaryText(R.string.ledger_fastest_inline,

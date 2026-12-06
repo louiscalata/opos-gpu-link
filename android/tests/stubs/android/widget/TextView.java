@@ -28,6 +28,7 @@ public class TextView extends View {
         this.text = text;
         textSetCount++;
     }
+    public void setText(int id) { setText(getContext().getString(id)); }
     private final android.graphics.Paint paint = new android.graphics.Paint(0);
     public void setTextSize(float size) { paint.setTextSize(size * getResources().getDisplayMetrics().scaledDensity); }
     public void setTextSize(int unit, float size) {
@@ -50,7 +51,7 @@ public class TextView extends View {
         // Model a descender with horizontal overhang without changing the advance.
         float overhang = useBoundsForWidth && text.toString().endsWith("g") ? 3f : 0f;
         int width = (int) Math.ceil(advance + overhang) + left + right;
-        int height = Math.round(getTextSize() * 1.25f);
+        int height = Math.round(getTextSize() * 1.25f) + top + bottom;
         int widthFloor = minWidth >= 0 ? minWidth : minEms * height;
         width = Math.max(width, Math.max(widthFloor, minimumWidth));
         setMeasuredDimension(resolveSize(width, widthSpec),

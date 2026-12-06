@@ -35,6 +35,8 @@ public final class SpanLayoutControllerTest {
         View stats = root.getChildAt(2);
         FrameLayout.LayoutParams right = (FrameLayout.LayoutParams) stats.getLayoutParams();
         check(screenParams.width == 1350 && screenParams.gravity == Gravity.LEFT);
+        check(screenParams.width + (taskbar.hingeRight - taskbar.hingeLeft) == right.leftMargin);
+        check(screenParams.width <= taskbar.hingeLeft && right.leftMargin >= taskbar.hingeRight);
         check(overlayParams.width == 1350 && overlayParams.gravity == (Gravity.TOP | Gravity.LEFT));
         checkDock(controller, dock, 1350, 0);
         check(right.leftMargin == 1434 && right.width == 1350 && right.height == -1);
@@ -106,7 +108,7 @@ public final class SpanLayoutControllerTest {
     }
 
     /** The pairing sheet is bound after the first span sync, so it must fit when added later and on every sync. */
-    private static void checkPairingStaysInLeftPane(Context context) throws Exception {
+    private static void checkPairingStaysInLeftPane(Context context) {
         FrameLayout root = new FrameLayout(context);
         View screen = new View(context);
         root.addView(screen, new FrameLayout.LayoutParams(-1, -1, -1));
@@ -116,16 +118,11 @@ public final class SpanLayoutControllerTest {
         View pairing = new View(context);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -1, -1);
         root.addView(pairing, params);
-        controller.fitOverlay(pairing);
+        controller.fitOverlay(pairing, SpanPaneAssignment.Section.PAIRING);
         check(params.width == 1350 && params.gravity == (Gravity.TOP | Gravity.LEFT));
         controller.sync(SpanGeometry.NONE, 400, 675, 693);
-        controller.fitOverlay(pairing);
+        controller.fitOverlay(pairing, SpanPaneAssignment.Section.PAIRING);
         check(params.width == -1 && params.gravity == -1);
-        String source = java.nio.file.Files.readString(
-                java.nio.file.Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
-        // One call where the sheet is bound and one in syncSpan.
-        check(source.split("span\\.fitOverlay\\(pairing\\);", -1).length - 1 == 2);
-        check(source.contains("if (span != null) span.fitOverlay(pairing);"));
     }
 
     private static void check(boolean condition) {

@@ -47,6 +47,14 @@ final class ScoreboardLedger {
         String elapsedText() {
             return elapsedMs == null ? "—" : NewspaperSummary.seconds(elapsedMs);
         }
+
+        String answerElapsedText(String missing) {
+            if (DesignTokens.active != null && elapsedMs == null
+                    && (state == State.DONE || state == State.STOPPED || state == State.FAILED)) {
+                return missing;
+            }
+            return elapsedText();
+        }
     }
 
     static final class DisplayRows {
