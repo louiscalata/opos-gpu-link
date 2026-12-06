@@ -405,7 +405,7 @@
   },
   "apk_sha256": {
     "value": "26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15",
-    "source": "histfix-20261206/install-fold-751eb7d.sh:8; histfix-20261206/fold-install.out:5; demo-final PROGRESS.md:39,40",
+    "source": "histfix-20261206/install-fold-751eb7d.sh:8; histfix-20261206/fold-install.out:5; histfix-20261206/flip-install.out:5; demo-final PROGRESS.md:39",
     "checks": {
       "README.md": "APK SHA-256 of build {build}: `{value}`\\.",
       "docs/demo-day-sheet.md": "APK SHA-256: `{value}`\\.",
