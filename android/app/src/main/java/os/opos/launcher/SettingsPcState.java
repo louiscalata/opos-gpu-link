@@ -3,8 +3,13 @@ package os.opos.launcher;
 /** The PC rows in Settings are derived from one snapshot. */
 final class SettingsPcState {
     enum Connection { UNKNOWN, USB_DISCONNECTED, PAIRING, CONNECTED,
-        PREPARING, DISCONNECTED }
+        PREPARING, DISCONNECTED, UNAVAILABLE }
     enum Pairing { UNKNOWN, REQUESTED, CLOSED, SAVED, NONE }
+
+    static Connection infoConnection(Connection connection, Boolean cableConnected, boolean offline) {
+        if (Boolean.FALSE.equals(cableConnected)) return Connection.USB_DISCONNECTED;
+        return offline ? Connection.UNAVAILABLE : connection;
+    }
 
     /** Only CONNECTED earns green; all other connection states use ink. */
     static UiPalette.Tone tone(Connection connection) {
@@ -37,8 +42,8 @@ final class SettingsPcState {
         if (!hasPc && (status == Connection.CONNECTED || status == Connection.PREPARING)) {
             status = hasLink ? Connection.DISCONNECTED : Connection.UNKNOWN;
         }
+        String id = hasPc ? PcFingerprint.normalized(fingerprint) : "";
         return new SettingsPcState(hasPc && label != null ? label.trim() : "",
-                hasPc ? PcFingerprint.normalized(fingerprint) : "",
-                status, pairing, hasPc && reachable);
+                id, status, pairing, reachable && !id.isEmpty());
     }
 }

@@ -6668,7 +6668,7 @@ public final class MainActivity extends Activity {
             // No fresh snapshot: never claim CONNECTED, but keep the pause banner for work on screen.
             renderLinkBanner(false, hasVisiblePcWork());
             if (infoDialog != null && infoDialog.isShowing()) {
-                if (awaitingReplugSnapshot) setInfoPcStatus(infoDialog, Connection.UNKNOWN);
+                setInfoPcStatus(infoDialog, Connection.UNKNOWN);
                 updateInfoModelRows(infoDialog);
             }
             return;
@@ -7136,9 +7136,9 @@ public final class MainActivity extends Activity {
     }
 
     private String infoPcStatus(Connection connection) {
-        if (offline) return getString(R.string.info_unavailable);
         switch (connection) {
             case USB_DISCONNECTED: return getString(R.string.info_usb_disconnected);
+            case UNAVAILABLE: return getString(R.string.info_unavailable);
             case PAIRING: return getString(R.string.info_pairing_requested);
             case CONNECTED: return getString(R.string.info_pc_connected);
             case PREPARING: return getString(R.string.info_pc_preparing);
@@ -7149,11 +7149,12 @@ public final class MainActivity extends Activity {
 
     private void setInfoPcStatus(Dialog dialog, Connection connection) {
         infoPcConnection = connection == null ? Connection.UNKNOWN : connection;
+        Connection status = SettingsPcState.infoConnection(infoPcConnection, cableConnected, offline);
         TextView view = dialog.findViewById(R.id.info_pc_status);
         if (view == null) throw new IllegalStateException("Info PC status view was not built");
         InfoPageBuilder.setRowValue(view, getString(R.string.info_field_status),
-                infoPcStatus(infoPcConnection));
-        view.setTextColor(parseHex(palette.colorForTone(SettingsPcState.tone(infoPcConnection))));
+                infoPcStatus(status));
+        view.setTextColor(parseHex(palette.colorForTone(SettingsPcState.tone(status))));
     }
 
     private String infoPairingStatus(SettingsPcState.Pairing pairing) {
@@ -10572,8 +10573,9 @@ public final class MainActivity extends Activity {
         }
         String name = pc == null ? pcWords(R.string.info_no_pc)
                 : pcLabel(gpu).isEmpty() ? pcWords(R.string.pc) : pcLabel(gpu);
+        Connection status = SettingsPcState.infoConnection(pcState.connection, cableConnected, offline);
         List<InfoSections.Section> sections = InfoSections.build(name,
-                pc == null ? "" : pcFingerprint(pc), infoPcStatus(pcConnection(gpu)),
+                pc == null ? "" : pcFingerprint(pc), infoPcStatus(status),
                 infoPairingStatus(pcState.pairing), "", false,
                 models.values().toArray(new String[0]), modelReadiness.toArray(new String[0]),
                 appVersionName(), getString(R.string.info_text_size_value,

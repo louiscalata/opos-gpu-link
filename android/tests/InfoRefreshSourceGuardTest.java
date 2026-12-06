@@ -34,6 +34,13 @@ public final class InfoRefreshSourceGuardTest {
                         && source.contains("InfoPageBuilder.setRowValue(infoDialog.findViewById(R.id.info_theme_value),"
                                 + "getString(R.string.info_field_theme),getString(UiSettings.themeCaption(choice)));"),
                 "Live Name, ID, Pairing and Theme updates must refresh their parent descriptions");
+        check(source.contains("Connectionstatus=SettingsPcState.infoConnection("
+                                + "infoPcConnection,cableConnected,offline);")
+                        && source.contains("infoPcStatus(status));")
+                        && source.contains("SettingsPcState.tone(status)")
+                        && source.contains("caseUSB_DISCONNECTED:returngetString(R.string.info_usb_disconnected);")
+                        && source.contains("caseUNAVAILABLE:returngetString(R.string.info_unavailable);"),
+                "Info status text and tone must use the same cable and availability state");
         System.out.println("InfoRefreshSourceGuardTest: OK");
     }
 

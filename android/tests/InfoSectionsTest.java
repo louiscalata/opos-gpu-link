@@ -100,6 +100,7 @@ final class InfoSectionsTest {
         equal("ID", noId.get(0).rows.get(1).label);
         equal("", noId.get(0).rows.get(1).value);
         check(noId.get(0).rows.get(1).mono);
+        assertPartialModels(context, noId);
         var modelRows = InfoPageBuilder.build(context, scrollContent, noId,
                 java.util.List.of("phone", "gpu"), new Typography(context), 1, 0,
                 2, 3, LayoutChoice.FRONT_PAGE, choice -> {}, new InfoPageBuilder.ReaderListener() {
@@ -216,6 +217,25 @@ final class InfoSectionsTest {
                 "Dark", "Layout",
                 "Pair again", "Forget this MacBook", controls,
                 InfoSections.credits(id -> creditsText.get(id).replace("\\n", "\n")));
+    }
+
+    private static void assertPartialModels(android.content.Context context,
+            java.util.List<InfoSections.Section> sections) {
+        LinearLayout computerOnly = new LinearLayout(context);
+        var noModels = InfoPageBuilder.build(context, computerOnly, sections.subList(0, 1),
+                java.util.List.of(), new Typography(context), 1, 0, 2, 3,
+                LayoutChoice.FRONT_PAGE, choice -> {}, null);
+        check(noModels.isEmpty());
+        check(computerOnly.findViewById(R.id.info_pc) != null);
+
+        LinearLayout modelContent = new LinearLayout(context);
+        var oneModel = InfoPageBuilder.build(context, modelContent, sections.subList(0, 2),
+                java.util.List.of("phone"), new Typography(context), 1, 0, 2, 3,
+                LayoutChoice.FRONT_PAGE, choice -> {}, null);
+        equal(java.util.Set.of("phone"), oneModel.keySet());
+        oneModel.get("phone").accept("Not ready");
+        assertRowValue(modelValue(modelContent, "Bolt"), "Bolt", "Not ready");
+        assertRowValue(modelValue(modelContent, "Ace"), "Ace", "Not ready");
     }
 
     private static TextView modelValue(LinearLayout content, String name) {

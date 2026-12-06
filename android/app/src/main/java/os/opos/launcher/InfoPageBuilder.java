@@ -29,6 +29,8 @@ final class InfoPageBuilder {
             InfoDisplayLayoutRow.Listener listener, ReaderListener readerListener) {
         Map<String, Consumer<String>> modelRows = new LinkedHashMap<>();
         var panes = modelPanes.iterator();
+        InfoSections.Section models = sections.size() > InfoSections.MODELS_SECTION
+                ? sections.get(InfoSections.MODELS_SECTION) : null;
         // Rows belong inside the Info content container. (Climbing getParent() to the top
         // attached them to the window's DecorView, where they overlapped the page and took taps.)
         for (InfoSections.Section section : sections) {
@@ -151,7 +153,7 @@ final class InfoPageBuilder {
                 if (row.mono) value.setTypeface(typography.metrics);
                 line.addView(value);
                 setRowValue(value, row.label, row.value);
-                if (section == sections.get(InfoSections.MODELS_SECTION)) {
+                if (section == models && panes.hasNext()) {
                     modelRows.put(panes.next(), text -> setRowValue(value, row.label, text));
                 }
                 if (section.credits && root.getChildCount() > 0) {
@@ -185,9 +187,8 @@ final class InfoPageBuilder {
     }
 
     static void updateForgetAction(View action, SettingsPcState state, boolean busy) {
-        boolean canForget = state.canForget && !state.fingerprint.isEmpty();
-        action.setVisibility(canForget ? View.VISIBLE : View.GONE);
-        action.setEnabled(canForget && !busy);
+        action.setVisibility(state.canForget ? View.VISIBLE : View.GONE);
+        action.setEnabled(state.canForget && !busy);
     }
 
     static android.graphics.drawable.GradientDrawable outline(int paper, int rule, int width) {

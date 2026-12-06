@@ -22,10 +22,11 @@ public final class SettingsPcStateTest {
         InfoPageBuilder.updateForgetAction(forget, paired, true);
         equal(View.VISIBLE, forget.getVisibility());
         check(!forget.isEnabled());
-        for (String fingerprint : new String[]{"", "invalid"}) {
+        for (String fingerprint : new String[]{null, "", "invalid"}) {
             SettingsPcState noFingerprint = SettingsPcState.from(true, true, false, false,
                     "MacBook", fingerprint, SettingsPcState.Connection.CONNECTED, true);
             equal("", noFingerprint.fingerprint);
+            check(!noFingerprint.canForget);
             InfoPageBuilder.updateForgetAction(forget, noFingerprint, false);
             equal(View.GONE, forget.getVisibility());
             check(!forget.isEnabled());
@@ -64,6 +65,18 @@ public final class SettingsPcStateTest {
         equal(View.GONE, forget.getVisibility());
         check(!forget.isEnabled());
 
+        equal(SettingsPcState.Connection.USB_DISCONNECTED, SettingsPcState.infoConnection(
+                SettingsPcState.Connection.UNKNOWN, false, true));
+        equal(SettingsPcState.Connection.USB_DISCONNECTED, SettingsPcState.infoConnection(
+                SettingsPcState.Connection.CONNECTED, false, true));
+        equal(SettingsPcState.Connection.UNAVAILABLE, SettingsPcState.infoConnection(
+                SettingsPcState.Connection.CONNECTED, true, true));
+        equal(SettingsPcState.Connection.UNAVAILABLE, SettingsPcState.infoConnection(
+                SettingsPcState.Connection.CONNECTED, null, true));
+        equal(SettingsPcState.Connection.CONNECTED, SettingsPcState.infoConnection(
+                SettingsPcState.Connection.CONNECTED, true, false));
+        equal(SettingsPcState.Connection.UNKNOWN, SettingsPcState.infoConnection(
+                SettingsPcState.Connection.UNKNOWN, null, false));
         for (SettingsPcState.Connection connection : SettingsPcState.Connection.values()) {
             UiPalette.Tone expected = connection == SettingsPcState.Connection.CONNECTED
                     ? UiPalette.Tone.OK : UiPalette.Tone.NEUTRAL;
