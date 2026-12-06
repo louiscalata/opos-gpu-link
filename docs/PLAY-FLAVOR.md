@@ -267,6 +267,23 @@ USB-forwarded TCP connection used for other requests. [gpu_link_proto.py L65-L68
 [gpu_link_proto.py L303-L310](../phone-service/src/opos/gpu_link_proto.py#L303-L310),
 [AdbBridge L725-L729](../companion/opos_gpu_link.py#L725-L729).
 
+**Pairing messages on the wire.** The companion sends each step in its own HTTP/1.1 POST to
+`/v1/play/enrol` with `Content-Type: application/octet-stream` on the holding TLS connection.
+Each flavor refuses the other flavor's enrolment route. Sideload uses `/v1/enrol`. The enrolment
+request body limit is 1,024 bytes. Request and response bodies use `F(V) || F(step) || F(field)...`,
+where `V` is the ASCII string `play-pair-v1`, step names are ASCII, and each field uses the same
+four-byte big-endian length prefix as the hash inputs. The companion sends `commit` (label of 1 to
+64 bytes, 32-byte `C`), `reveal` (32-byte `key`, 32-byte `Nc`), `companion-confirm` (32-byte tag),
+then `companion-saved` (32-byte tag). The phone replies to those requests in order with HTTP 200,
+`Content-Length`, and a framed `challenge` (16-byte request ID, 32-byte `Np`),
+`phone-approved` or `phone-declined` (32-byte tag), `phone-confirm` (32-byte tag), and
+`phone-ready` (32-byte tag), respectively. Approval lets the exchange continue. Each step can occur
+only once, and a request that arrives before the previous response is fully written closes the
+connection. The listener checks each length prefix against its limit and the remaining body before
+reading the field. It rejects a wrong version, unknown or out-of-order step, wrong field count or
+size, and trailing bytes. A refusal closes the connection according to the table above. The Python
+reference is `companion/gpu_link_network_mode.py` and `companion/gpu_link_play_pair.py`.
+
 ```mermaid
 sequenceDiagram
   actor Owner
@@ -316,9 +333,8 @@ carries one 32-byte tag:
 `step` is exactly one of the ASCII strings `phone-approved`, `phone-declined`, `companion-confirm`,
 `phone-confirm`, `companion-saved`, or `phone-ready`; the step string is the decision, so no other decision
 field exists. `key` is the 32 raw key bytes. `request_id` (16 bytes), `C` (32 bytes), `Nc`, `Np`, and
-`cert_fp` (32 bytes each) are framed as raw bytes, never as hex or base64 text. On the wire, binary fields
-are lowercase hex in JSON and are decoded before framing. Receivers compare tags in constant time and reject
-any mismatched transcript or tag.
+`cert_fp` (32 bytes each) are framed as raw bytes in the MAC. The wire format above also uses raw
+bytes for binary fields. Receivers compare tags in constant time and reject any mismatched transcript or tag.
 
 Receivers reject, before any hashing, a `C`, `key`, `Nc`, `Np`, tag, or `cert_fp` that is not exactly 32 bytes
 after decoding, a request ID that is not exactly 16 bytes, and an `L` that is empty, longer than 64 bytes, not
@@ -370,6 +386,14 @@ Obtain an external security review of the revised enrolment protocol before rele
 The listener has a bounded accept queue, capped concurrent TLS handshakes and pre-HTTP buffering, a per-peer
 admission limit, one owner-evictable pending enrolment slot with the absolute reveal deadline, and an absolute
 handshake deadline. It closes `accept()` and all active sockets on stop.
+
+The listener drives an `SSLEngine` and closes the connection if raw bytes read from the peer before
+the handshake finishes exceed `MAX_HANDSHAKE_BYTES`. The chosen default is 49,935 bytes,
+`3 * (5 + 16384 + 256)`. RFC 8446 sections 5.1 and 5.2 define a 5-byte record header, a plaintext
+record limit of 16,384 bytes, and up to 256 bytes of ciphertext expansion. The budget allows one
+maximum-size record each for ClientHello, an optional compatibility ChangeCipherSpec, and the client
+Finished. The server does not request a client certificate. After the handshake the transport reads
+one TLS record at a time, and the existing HTTP limits apply to the plaintext.
 
 Right after each `accept()` and before the TLS handshake, the listener checks the peer, and closes the
 connection without reading from it if any check fails:
