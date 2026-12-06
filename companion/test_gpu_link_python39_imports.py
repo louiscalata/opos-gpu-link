@@ -15,6 +15,7 @@ MODULES = (
     "gpu_link_paths",
     "gpu_link_pins",
     "gpu_link_discover",
+    "gpu_link_network_discovery",
     "gpu_link_health",
     "gpu_link_guard",
     "gpu_link_e2e",
