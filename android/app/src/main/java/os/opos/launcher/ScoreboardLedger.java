@@ -9,13 +9,18 @@ import java.util.Locale;
 /** Pure scoreboard rows derived from the current answer snapshot. */
 final class ScoreboardLedger {
     enum State {
-        DONE("Done"), WORKING("Working"), WARMING("Preparing model"), QUEUED("Queued"),
-        PAUSED("Paused"), STOPPED("Stopped"), FAILED("Failed");
+        DONE, WORKING, WARMING, QUEUED, PAUSED, STOPPED, FAILED;
 
-        final String word;
-
-        State(String word) {
-            this.word = word;
+        String word() {
+            return switch (this) {
+                case DONE -> UiStrings.ledgerDone;
+                case WORKING -> UiStrings.ledgerWorking;
+                case WARMING -> UiStrings.ledgerWarming;
+                case QUEUED -> UiStrings.ledgerQueued;
+                case PAUSED -> UiStrings.ledgerPaused;
+                case STOPPED -> UiStrings.ledgerStopped;
+                case FAILED -> UiStrings.ledgerFailed;
+            };
         }
     }
 
@@ -26,21 +31,25 @@ final class ScoreboardLedger {
         final State state;
         final Long elapsedMs;
         final int words;
+        final boolean flipMissingReading;
         final String accessibilityLabel;
 
         private Row(String pane, String model, String where, State state,
-                    Long elapsedMs, int words) {
+                    Long elapsedMs, int words, boolean flipLedger) {
             this.pane = pane;
             this.model = model;
             this.where = where;
             this.state = state;
             this.elapsedMs = elapsedMs;
             this.words = words;
-            this.accessibilityLabel = label(model, where, state, elapsedMs, words);
+            this.flipMissingReading = flipLedger && (state == State.DONE || state == State.FAILED);
+            this.accessibilityLabel = label(model, where, state, elapsedMs, words,
+                    flipMissingReading);
         }
 
         String elapsedText() {
-            return elapsedMs == null ? "—" : NewspaperSummary.seconds(elapsedMs);
+            return elapsedMs == null && flipMissingReading
+                    ? UiStrings.notMeasured : elapsedMs == null ? "—" : NewspaperSummary.seconds(elapsedMs);
         }
     }
 
@@ -63,6 +72,10 @@ final class ScoreboardLedger {
     private ScoreboardLedger() {}
 
     static List<Row> rows(List<NewspaperSummary.Lane> lanes) {
+        return rows(lanes, false);
+    }
+
+    static List<Row> rows(List<NewspaperSummary.Lane> lanes, boolean flipLedger) {
         List<Row> rows = new ArrayList<>();
         if (lanes == null) return rows;
         for (NewspaperSummary.Lane lane : lanes) {
@@ -70,9 +83,9 @@ final class ScoreboardLedger {
             String pane = lane.pane == null ? "" : lane.pane;
             String model = ModelDisplay.label(lane.label);
             String where = DeviceLayoutPolicy.side(pane, null) == DeviceLayoutPolicy.Side.COMPUTER
-                    ? "MacBook" : "phone";
+                    ? computerWhere() : UiStrings.wherePhone;
             rows.add(new Row(pane, model, where, state(lane), lane.elapsedMs,
-                    Math.max(0, lane.words)));
+                    Math.max(0, lane.words), flipLedger));
         }
         rows.sort(Comparator.comparingInt((Row row) -> rank(row.state))
                 .thenComparingLong(row -> row.state == State.DONE && row.elapsedMs != null
@@ -85,6 +98,8 @@ final class ScoreboardLedger {
         Row longest = null;
         int timed = 0;
         int counted = 0;
+        int firstWordCount = -1;
+        boolean variedWordCounts = false;
         if (!cover) for (Row row : rows) {
             if (row.state != State.DONE) continue;
             if (row.elapsedMs != null) {
@@ -93,16 +108,19 @@ final class ScoreboardLedger {
             }
             if (row.words > 0) {
                 counted++;
+                if (firstWordCount < 0) firstWordCount = row.words;
+                else if (row.words != firstWordCount) variedWordCounts = true;
                 if (longest == null || row.words > longest.words) longest = row;
             }
         }
-        return new DisplayRows(rows, timed >= 2 ? fastest : null, counted >= 2 ? longest : null);
+        return new DisplayRows(rows, timed >= 2 ? fastest : null,
+                counted >= 2 && (DesignTokens.active == null || variedWordCounts) ? longest : null);
     }
 
     static boolean phoneLaneQueued(List<Row> rows) {
         if (rows == null) return false;
         for (Row row : rows) {
-            if (row != null && "phone".equals(row.where) && row.state == State.QUEUED) {
+            if (row != null && UiStrings.wherePhone.equals(row.where) && row.state == State.QUEUED) {
                 return true;
             }
         }
@@ -136,14 +154,25 @@ final class ScoreboardLedger {
     }
 
     private static String label(String model, String where, State state,
-                                Long elapsedMs, int words) {
+                                Long elapsedMs, int words, boolean flipMissingReading) {
         StringBuilder result = new StringBuilder(model).append(", ").append(where)
-                .append(", ").append(state.word.toLowerCase(Locale.US));
+                .append(", ").append(state.word().toLowerCase(Locale.US));
         if (elapsedMs != null) {
-            result.append(", ").append(String.format(Locale.US, "%.1f seconds",
+            result.append(", ").append(String.format(Locale.US,
+                    UiStrings.accessibilitySecondsFormat,
                     Math.max(0, elapsedMs) / 1000.0));
+        } else if (flipMissingReading) {
+            result.append(", ").append(UiStrings.notMeasured);
         }
-        result.append(", ").append(words).append(" words");
+        result.append(", ").append(String.format(Locale.US, words == 1
+                ? UiStrings.accessibilityWordFormat : UiStrings.accessibilityWordsFormat, words));
         return result.toString();
+    }
+
+    private static String computerWhere() {
+        if (DesignTokens.active == null) return UiStrings.whereComputer;
+        String kind = ComputerWords.current();
+        return ComputerWords.COMPUTER.equals(kind) ? UiStrings.whereComputer
+                : ComputerWords.title(kind);
     }
 }

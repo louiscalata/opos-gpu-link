@@ -44,7 +44,14 @@ def column_threshold() -> int:
 
 def android_int_constant(path: Path, name: str) -> int:
     source = path.read_text(encoding="utf-8")
-    match = re.search(rf"\b{name}\s*=\s*(\d+)\s*;", source)
+    literal = r"\b{}\s*=\s*(\d+)\s*;"
+    match = re.search(literal.format(re.escape(name)), source)
+    if not match:
+        alias = re.search(rf"\b{re.escape(name)}\s*=\s*(\w+)\.(\w+)\s*;", source)
+        if alias:
+            target_class, name = alias.groups()
+            path = path.with_name(f"{target_class}.java")
+            match = re.search(literal.format(re.escape(name)), path.read_text(encoding="utf-8"))
     if not match:
         raise RuntimeError(f"{path.stem}.{name} is missing")
     return int(match.group(1))

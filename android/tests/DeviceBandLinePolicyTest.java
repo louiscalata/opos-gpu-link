@@ -54,10 +54,12 @@ public final class DeviceBandLinePolicyTest {
 
     private static void matchesBaseline(int width, float density, String phoneName) {
         int gap = Math.round(Space.XS * density);
-        for (float scale : new float[]{0.8f, 1f, 1.5f}) {
+        for (float scale : new float[]{0.8f, 1f, 1.3f, 1.5f}) {
             float textSize = TypeConfig.body().size(scale >= 1.5f) * density * scale;
             int readable = Math.round(8 * textSize);
-            for (String label : new String[]{"USB-C Connected", "USB-C Paused", "USB-C Waiting"}) {
+            int widest = textWidth("USB-C Connected", textSize);
+            for (String label : new String[]{"USB-C Connected", "USB-C Paused", "USB-C Waiting",
+                    "USB-C Error"}) {
                 int status = textWidth(label, textSize);
                 int side = (width - Math.min(width, status)) / 2;
                 int nameSpace = side - 3 * gap;
@@ -70,6 +72,14 @@ public final class DeviceBandLinePolicyTest {
                     equal(baselineFit(width, phone, status, computer, gap, readable),
                             DeviceBandLinePolicy.fit(width, phone, status, computer, gap,
                                     readable, false));
+                    DeviceBandLinePolicy.Fit before = baselineFit(width, computer, status,
+                            phone, gap, readable);
+                    DeviceBandLinePolicy.Fit after = DeviceBandLinePolicy.fit(width, computer,
+                            status, phone, gap, readable, false, widest);
+                    if (status == widest) equal(before, after);
+                    if (computer == before.computerWidth()) equal(computer, after.computerWidth());
+                    equal(baselineFit(width, computer, widest, phone, gap, readable).stacked(),
+                            after.stacked());
                 }
             }
         }

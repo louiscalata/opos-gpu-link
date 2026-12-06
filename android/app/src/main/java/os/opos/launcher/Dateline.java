@@ -16,8 +16,8 @@ final class Dateline {
     }
 
     static String format(LocalDate date, String computer) {
-        return dateLabel(date).toUpperCase(Locale.US)
-                + ComputerWords.apply(" \u00b7 PHONE + PC GPU EDITION", computer);
+        return String.format(Locale.US, UiStrings.editionFormat, dateLabel(date), computer)
+                .toUpperCase(Locale.US);
     }
 
     static String dateLabel(LocalDate date) {

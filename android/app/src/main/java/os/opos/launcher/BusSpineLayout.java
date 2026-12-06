@@ -29,6 +29,7 @@ final class BusSpineLayout extends LinearLayout {
     private final LinearLayout macGroup;
     private final LinearLayout phoneGroup;
     private boolean mixed;
+    private int coverRowLimit = Integer.MAX_VALUE;
     private final Paint branch = new Paint(0);
     private List<BusSpineModel.Stop> stops = Collections.emptyList();
 
@@ -46,7 +47,8 @@ final class BusSpineLayout extends LinearLayout {
         group.setOrientation(VERTICAL);
         TextView heading = new TextView(getContext());
         heading.setText(getContext().getString(label));
-        heading.setTypeface(getResources().getFont(R.font.noto_serif_bold));
+        heading.setTypeface(getResources().getFont(DesignTokens.active != null
+                ? R.font.inter_semibold : R.font.noto_serif_bold));
         heading.setAccessibilityHeading(true);
         heading.setPadding(dp(Space.S), dp(Space.XS), dp(Space.S), dp(Space.XS));
         group.addView(heading);
@@ -174,6 +176,20 @@ final class BusSpineLayout extends LinearLayout {
                 row.setPadding(row.getPaddingLeft(), row.getPaddingTop(), right, row.getPaddingBottom());
             }
         }
+        applyCoverRowLimit();
+    }
+
+    void limitCoverRows(int limit) {
+        if (!cover || DesignTokens.active == null) return;
+        coverRowLimit = Math.max(0, limit);
+        applyCoverRowLimit();
+    }
+
+    private void applyCoverRowLimit() {
+        if (!cover || DesignTokens.active == null) return;
+        for (int i = 0; i < rows.size(); i++) {
+            rows.get(i).setVisibility(i < coverRowLimit ? VISIBLE : GONE);
+        }
     }
 
     @Override protected void dispatchDraw(Canvas canvas) {
@@ -198,7 +214,8 @@ final class BusSpineLayout extends LinearLayout {
     private void addRow() {
         int index = rows.size();
         BusRow row = new BusRow(getContext());
-        row.setTypeface(getResources().getFont(R.font.noto_serif_regular));
+        row.setTypeface(getResources().getFont(DesignTokens.active != null
+                ? R.font.inter_regular : R.font.noto_serif_regular));
         row.setMaxLines(cover ? 2 : 3);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(Space.S), dp(cover ? Space.XS : Space.S),
@@ -235,7 +252,7 @@ final class BusSpineLayout extends LinearLayout {
         FrameStateDrawable drawable = frames.get(stopIndex);
         drawable.setFrame(frame);
         drawable.setRetried(retried);
-        drawable.setShowQueuedEdge(ScoreboardLedger.State.QUEUED.word.equals(stops.get(stopIndex).state)
+        drawable.setShowQueuedEdge(ScoreboardLedger.State.QUEUED.word().equals(stops.get(stopIndex).state)
                 && !stops.get(stopIndex).pane.isEmpty());
         rows.get(stopIndex).invalidate();
     }

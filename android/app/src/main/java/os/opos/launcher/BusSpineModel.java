@@ -57,7 +57,7 @@ final class BusSpineModel {
         String contentDescription() {
             FrameStatePolicy.Frame frame = FrameStatePolicy.resolve(frameState, false, false, 0, 0);
             String spokenState = frame.accessibilityState.isEmpty()
-                    || ScoreboardLedger.State.WARMING.word.equals(state) ? state : frame.accessibilityState;
+                    || ScoreboardLedger.State.WARMING.word().equals(state) ? state : frame.accessibilityState;
             return model + ", " + spokenState + ", " + time + ", " + words + " words";
         }
     }
@@ -65,7 +65,8 @@ final class BusSpineModel {
     private BusSpineModel() {}
 
     static String phoneLabel(CharSequence name, String format, String fallback) {
-        return name.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))
+        return fallback.contentEquals(name)
+                || name.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))
                 ? fallback : String.format(format, name);
     }
 
@@ -74,7 +75,7 @@ final class BusSpineModel {
                 : ScoreboardLedger.State.QUEUED;
         String answer = lane.included ? lane.answer : "";
         return new Stop(kind, clean(lane.pane), ModelDisplay.label(lane.label),
-                lane.included ? state.word : lane.state,
+                lane.included ? state.word() : lane.state,
                 lane.elapsedMs == null ? "—" : NewspaperSummary.seconds(lane.elapsedMs),
                 lane.included ? lane.words : 0, answer, answer, false,
                 FrameStatePolicy.laneState(state));
