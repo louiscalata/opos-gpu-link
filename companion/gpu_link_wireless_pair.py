@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 import gpu_link_network_mode as network
 import gpu_link_play_pair as play_pair
-from gpu_link_network_pin import PairingRecord
+from gpu_link_network_pin import PairingRecord, PairingStoreError
 from gpu_link_wireless_listener import WirelessSession, read_line
 from gpu_link_worker import ToolError
 from opos import gpu_link_proto as proto
@@ -90,6 +90,7 @@ class PairingWindow:
         self.lock = threading.Lock()
         self.remaining_attempts = MAX_BAD_ATTEMPTS
         self.claimed = self.saved = False
+        self.save_error = None
         self.finished = threading.Event()
 
     def open(self):
@@ -128,7 +129,11 @@ class PairingWindow:
             with self.lock:
                 if self.finished.is_set() or self.clock() >= self.deadline:
                     return False
-                store.save(certificate, record)
+                try:
+                    store.save(certificate, record)
+                except (OSError, ValueError, PairingStoreError) as error:
+                    self.save_error = type(error).__name__
+                    raise
                 self.saved = True
             sock.sendall(SAVED)
             return True

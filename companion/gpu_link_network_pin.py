@@ -84,6 +84,7 @@ class PinKeyStore:
     def __init__(self, path: Path, protector: CredentialProtector | None = None):
         self.path = path
         self.protector = protector
+        self.replace_existing = False
 
     def _protector(self) -> CredentialProtector:
         if self.protector is None:
@@ -192,7 +193,12 @@ class PinKeyStore:
                 handle.write(sealed)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.link(temporary, path)
+            try:
+                os.link(temporary, path)
+            except FileExistsError:
+                if not self.replace_existing:
+                    raise
+                os.replace(temporary, path)
         except FileExistsError as error:
             raise PairingStoreError("Saved pairing already exists") from error
         except OSError as error:

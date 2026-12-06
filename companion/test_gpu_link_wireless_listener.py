@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import errno
 import queue
 import socket
 import ssl
@@ -13,12 +14,22 @@ from unittest.mock import Mock, patch
 
 import gpu_link_network_mode as network
 import gpu_link_network_pin as pinning
+import gpu_link_wireless_cli as cli
 import gpu_link_worker as worker
 import opos
 from gpu_link_network_discovery import LocalSubnet
 from gpu_link_wireless_cli import FileProtector
 from gpu_link_wireless_listener import CERT_PREFACE, SESSION_LINE, Binding, Identity, WirelessListener, certificate_der
-from gpu_link_wireless_pair import CODE, CONFIRM_YES, ENROL, SAVED, PairingWindow, base64url, comparison_code
+from gpu_link_wireless_pair import (
+    CODE,
+    CONFIRM_YES,
+    ENROL,
+    SAVED,
+    PairingLink,
+    PairingWindow,
+    base64url,
+    comparison_code,
+)
 from gpu_link_wireless_store import WirelessPairings
 from opos import gpu_link_proto as proto
 from opos_gpu_link import main
@@ -29,6 +40,68 @@ EPOCH = b"b" * proto.EPOCH_BYTES
 LEASE = b"c" * proto.LEASE_BYTES
 WORK = "/v1/work?wait=0"
 WIRELESS_WORK = "/v1/work?wait=0&waiting=1"
+
+
+class ListenerRecoveryTest(unittest.TestCase):
+    def make_listener(self, **kwargs):
+        listener = WirelessListener(Mock(), Mock(), "Studio computer", Mock(), Mock(),
+                                    port=0, loopback=True, **kwargs)
+        self.addCleanup(listener.close)
+        return listener
+
+    def test_five_consecutive_accept_errors_rebind_on_the_next_poll(self):
+        listener = self.make_listener()
+        first, second, raw = Mock(), Mock(), Mock()
+        first.getsockname.return_value = second.getsockname.return_value = (BINDING.address, 0)
+        error = OSError(errno.EMFILE, "limit")
+        first.accept.side_effect = [error] * 4 + [TimeoutError()] + [error] * 4 + [
+            (raw, (BINDING.address, 0)),
+        ] + [error] * 5
+        second.accept.side_effect = TimeoutError()
+
+        with patch.object(socket, "socket", side_effect=[first, second]) as create, \
+                patch.object(listener, "_admit") as admit:
+            for _ in range(14):
+                listener.poll(BINDING)
+                first.close.assert_not_called()
+            listener.poll(BINDING)
+            first.close.assert_called_once()
+            create.assert_called_once()
+            listener.poll(BINDING)
+            self.assertEqual(create.call_count, 2)
+
+        admit.assert_called_once_with(first, BINDING, raw, BINDING.address)
+        second.accept.assert_called_once()
+
+    def test_accept_handles_socket_timeout_when_distinct_from_timeout_error(self):
+        class LegacySocketTimeoutError(OSError):
+            pass
+
+        listener = self.make_listener()
+        sock = Mock()
+        sock.getsockname.return_value = (BINDING.address, 0)
+        sock.accept.side_effect = LegacySocketTimeoutError()
+        with patch.object(socket, "timeout", LegacySocketTimeoutError), \
+                patch.object(socket, "socket", return_value=sock):
+            for _ in range(5):
+                listener.poll(BINDING)
+        sock.close.assert_not_called()
+
+    def test_same_bind_error_is_reported_once_per_thirty_seconds(self):
+        now = 0
+        emit = Mock()
+        listener = self.make_listener(emit=emit, clock=lambda: now)
+        sock = Mock()
+        sock.bind.side_effect = OSError(errno.EADDRINUSE, "busy")
+        with patch.object(socket, "socket", return_value=sock):
+            listener.poll(BINDING)
+            now = 29.9
+            listener.poll(BINDING)
+            emit.assert_called_once_with(f"Wireless bind failed at {BINDING.address} (EADDRINUSE).")
+            now = 30
+            listener.poll(BINDING)
+        self.assertEqual(emit.call_count, 2)
+        self.assertEqual(emit.call_args_list[0], emit.call_args_list[1])
 
 
 class ListenerTest(unittest.TestCase):
@@ -189,10 +262,11 @@ class ListenerTest(unittest.TestCase):
         phone.sendall(ENROL + base64url(window.link.challenge).encode("ascii") + b"\n")
         return phone, window
 
-    def enrolment_replies(self, stream, status=200, signature=True):
-        self.reply(stream, "/v1/hello", proto.hello_body("Studio computer", EPOCH, proto_version=proto.PROTO))
+    def enrolment_replies(self, stream, status=200, signature=True, *, usb_key=KEY):
+        self.reply(stream, "/v1/hello", proto.hello_body("Studio computer", EPOCH, proto_version=proto.PROTO),
+                   usb_key=usb_key)
         payload = proto.dumps({"cancel": None, "proto": proto.PROTO}) if status == 200 else b""
-        proof = self.reply(stream, "/v1/status", payload, status, signature)
+        proof = self.reply(stream, "/v1/status", payload, status, signature, usb_key=usb_key)
         self.assertIsNone(proto.parse_status(proof)["lease"])
 
     def test_enrolment_proves_usb_trust_and_then_accepts_only_the_saved_certificate(self):
@@ -251,13 +325,67 @@ class ListenerTest(unittest.TestCase):
                 self.assertTrue(window.finished.is_set())
                 self.assertEqual(self.store.phones(), {})
 
+    def test_cli_pairs_same_leaf_again_with_new_record_and_owner_only_permissions(self):
+        self.store.forget(self.phone.pin)
+        path = self.store.records._record_path(self.phone.pin)
+        args = Mock(data_dir=self.store.path.parent, label="Studio computer")
+        previous = None
+        next_key = b"d" * proto.KEY_BYTES
+        enrol = PairingWindow.__call__
+
+        def enrol_over_loopback(window, *args, **kwargs):
+            return enrol(window, *args, loopback=True, **kwargs)
+
+        def use_loopback_listener(*_, enrolment_open, on_enrolment, **_options):
+            self.listener.enrolment_open = enrolment_open
+            self.listener.on_enrolment = on_enrolment
+            return self.listener
+
+        def pair_once(usb_key, response, expected, previous):
+            self.listener.poll(BINDING)
+            self.port = args.wireless_port = self.listener.listener.getsockname()[1]
+            emit = Mock()
+
+            def scan_link(link, **_options):
+                if not isinstance(link, PairingLink):
+                    return
+                with self.tls(self.phone, candidate=self.phone_der) as phone, \
+                        phone.makefile("rwb", buffering=0) as stream:
+                    pinning.verify_leaf(phone, self.companion.pin)
+                    stream.write(ENROL + base64url(link.challenge).encode("ascii") + b"\n")
+                    self.enrolment_replies(stream, usb_key=usb_key)
+                    self.assertEqual(stream.readline(), CODE)
+                    self.assertEqual(self.store.records.load(self.phone.pin), previous)
+                    stream.write(response)
+                    self.assertEqual(stream.readline(), SAVED if expected == 0 else b"")
+
+            with patch.object(cli, "InterfacePoll", return_value=lambda: BINDING), \
+                    patch.object(cli.Identity, "load_or_create", return_value=self.companion), \
+                    patch.object(cli, "WirelessListener", side_effect=use_loopback_listener), \
+                    patch.object(PairingWindow, "__call__", enrol_over_loopback), \
+                    patch.object(cli, "system_advertiser"), patch("builtins.print", side_effect=scan_link):
+                self.assertEqual(cli.pair_phone(args, self.store, emit, lambda: usb_key,
+                                                prompt=lambda *_: True), expected)
+            return emit.call_args.args[0]
+
+        for usb_key, response, expected in ((KEY, CONFIRM_YES, 0), (next_key, b"OPOS-WL-CONFIRM 1 no\n", 2),
+                                            (next_key, CONFIRM_YES, 0)):
+            with self.subTest(expected=expected, first_pairing=previous is None):
+                message = pair_once(usb_key, response, expected, previous)
+                if expected == 0:
+                    previous = pinning.PairingRecord(proto.pc_id(usb_key), self.phone.pin, usb_key,
+                                                     network.PAIRING_VERSION)
+                    self.assertEqual(message, "Wireless phone paired.")
+                self.assertEqual(self.store.records.load(self.phone.pin), previous)
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
     def test_store_ignores_damaged_anchor_and_rejects_mismatched_leaf(self):
         with self.assertRaises(pinning.CorruptPairingError):
             self.store.save(certificate_der(self.unknown.certificate), self.record)
         (self.store.path / f"{self.phone.pin}.pem").write_text("damaged", encoding="ascii")
         self.assertEqual(self.store.phones(), {})
 
-    def reply(self, stream, target, payload=None, status=200, signature=True, *, service=None):
+    def reply(self, stream, target, payload=None, status=200, signature=True, *, service=None, usb_key=KEY):
         request = stream.readline().decode().strip()
         method, path, version = request.split()
         self.assertEqual((path, version), (target, "HTTP/1.1"))
@@ -267,7 +395,7 @@ class ListenerTest(unittest.TestCase):
             headers[name.lower()] = value
         self.assertEqual(headers["connection"], "keep-alive")
         self.assertEqual(headers["host"], f"127.0.0.1:{self.port}")
-        self.assertEqual(headers["x-link-pc"], proto.pc_id(KEY))
+        self.assertEqual(headers["x-link-pc"], proto.pc_id(usb_key))
         body = stream.read(int(headers.get("content-length", 0)))
         if service is not None:
             message = Message()
@@ -284,9 +412,9 @@ class ListenerTest(unittest.TestCase):
         reply = f"HTTP/1.1 {status} Result\r\nContent-Length: {len(payload)}\r\n".encode()
         if "x-link-nonce" in headers:
             nonce = bytes.fromhex(headers["x-link-nonce"])
-            self.assertEqual(headers["x-link-mac"], proto.request_mac(KEY, EPOCH, method, target, "", nonce, body))
+            self.assertEqual(headers["x-link-mac"], proto.request_mac(usb_key, EPOCH, method, target, "", nonce, body))
             if signature is not None:
-                mac = proto.reply_mac(KEY, nonce, status, "", payload) if signature else "0" * 64
+                mac = proto.reply_mac(usb_key, nonce, status, "", payload) if signature else "0" * 64
                 reply += f"X-Link-Mac: {mac}\r\n".encode()
         stream.write(reply + b"\r\n" + payload)
         return body

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import http.client
 import ipaddress
@@ -27,10 +28,16 @@ from opos import gpu_link_proto as proto
 DEFAULT_PORT = 47867
 HANDSHAKE_LIMIT = 4
 HANDSHAKE_TIMEOUT = 3
+ACCEPT_ERROR_LIMIT = 5
+BIND_ERROR_INTERVAL = 30
 CERT_LIMIT = 16 * 1024
 CERT_PREFACE = b"OPOS-WL-CERT 1 "
 SESSION_LINE = b"OPOS-WL-SESSION 1\n"
 CONTROL_LIMIT = 64
+
+
+class IdentityCreationError(worker.ToolError):
+    pass
 
 
 def certificate_der(path: Path) -> bytes:
@@ -59,13 +66,18 @@ class Identity:
                 paths = [staging / name for name in ("identity.pem", "identity-private.pem")]
                 for path in paths:
                     path.touch(mode=0o600, exist_ok=False)
-                runner(
-                    ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
-                     "-nodes", "-days", "3650", "-subj", "/CN=OPOS GPU Link",
-                     "-out", str(paths[0]), "-keyout", str(paths[1])],
-                    check=True, timeout=10, stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                )
+                try:
+                    runner(
+                        ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                         "-nodes", "-days", "3650", "-subj", "/CN=OPOS GPU Link",
+                         "-out", str(paths[0]), "-keyout", str(paths[1])],
+                        check=True, timeout=10, stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace",
+                    )
+                except subprocess.CalledProcessError as error:
+                    lines = (error.stderr or "").splitlines()
+                    detail = f": {lines[-1]}" if lines else ""
+                    raise IdentityCreationError(f"Could not create the wireless identity{detail}") from error
                 for path in paths:
                     path.chmod(0o600)
                 try:
@@ -299,7 +311,7 @@ class WirelessListener:
         enrolment_open: Callable[[], bool] = lambda: False,
         on_enrolment: Callable[[ssl.SSLSocket, bytes, Binding, int], bool] | None = None,
         handshake_limit=HANDSHAKE_LIMIT, handshake_timeout=HANDSHAKE_TIMEOUT,
-        loopback=False,
+        loopback=False, emit=lambda _message: None, clock=time.monotonic,
     ):
         if not (1 <= port <= 65535 or loopback and port == 0):
             raise ValueError("Invalid wireless port")
@@ -310,8 +322,11 @@ class WirelessListener:
         self.enrolment_open, self.on_enrolment = enrolment_open, on_enrolment
         self.handshake_limit, self.handshake_timeout = handshake_limit, handshake_timeout
         self.loopback = loopback
+        self.emit, self.clock = emit, clock
         self.lock = threading.RLock()
         self.binding = self.listener = None
+        self.accept_errors = 0
+        self.bind_errors = {}
         self.pending = {}
         self.sessions = {}
         self.authorities = {}
@@ -322,8 +337,11 @@ class WirelessListener:
         with self.lock:
             if binding != self.binding:
                 self.close()
-                if binding is not None:
+            if self.listener is None and binding is not None:
+                try:
                     self._bind(binding)
+                except OSError as error:
+                    self._report_bind_error(binding, error)
             if self.sessions:
                 trusted = self.phones()
                 for pin, session in tuple(self.sessions.items()):
@@ -335,14 +353,29 @@ class WirelessListener:
             return
         try:
             raw, address = listener.accept()
-        except TimeoutError:
-            return
+        except (TimeoutError, socket.timeout):  # noqa: UP041
+            raw = None
         except OSError:
             with self.lock:
                 if listener is self.listener:
-                    raise
+                    self.accept_errors += 1
+                    if self.accept_errors >= ACCEPT_ERROR_LIMIT:
+                        self._close_listener()
+                        self.advertiser.stop()
             return
-        self._admit(listener, binding, raw, address[0])
+        with self.lock:
+            if listener is self.listener:
+                self.accept_errors = 0
+        if raw is not None:
+            self._admit(listener, binding, raw, address[0])
+
+    def _report_bind_error(self, binding, error):
+        name = errno.errorcode.get(error.errno, type(error).__name__)
+        message = f"Wireless bind failed at {binding.address} ({name})."
+        now = self.clock()
+        if now >= self.bind_errors.get(message, float("-inf")) + BIND_ERROR_INTERVAL:
+            self.bind_errors[message] = now
+            self.emit(message)
 
     def _bind(self, binding):
         family = socket.AF_INET6 if ":" in binding.address else socket.AF_INET
@@ -436,12 +469,20 @@ class WirelessListener:
             if owned:
                 _close_socket(sock)
 
+    def _close_listener(self):
+        listener, self.listener = self.listener, None
+        self.accept_errors = 0
+        if listener is not None:
+            try:
+                listener.close()
+            except OSError:
+                pass
+
     def close(self):
         with self.lock:
             was_listening = self.listener is not None
-            if was_listening:
-                self.listener.close()
-                self.listener = self.binding = None
+            self._close_listener()
+            self.binding = None
             for sock in self.pending.values():
                 _close_socket(sock)
             self.pending.clear()
