@@ -890,6 +890,17 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual(self.answers.get(answer["id"])["state"], "answering")
         self.assertEqual(self.pc.text(lease, len("partial"), " answer", True, "stop").status, 200)
 
+    def test_wireless_lease_expires_after_delivery_without_activity(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        self.assertEqual(self.waiting_work().status, 200)
+        self.wait_connections(0)
+        self.assertEqual(self.answers.get(answer["id"])["state"], "loading")
+
+        self.clock.advance(2.5)
+        self.link.tick()
+        self.assertEqual(self.answers.get(answer["id"])["state"], "paused")
+
     def test_wireless_lease_expires_despite_lease_less_statuses(self):
         self.enrolled()
         answer = self.answers.ask("gpu", "question")
@@ -938,6 +949,22 @@ class ListenerTests(unittest.TestCase):
         self.clock.advance(0.5)
         self.link.tick()
         self.assertEqual(self.answers.get(answer["id"])["state"], "paused")
+
+    def test_lease_less_statuses_preserve_wireless_activity_after_delivery(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        lease = self.pc.data(self.waiting_work())["lease"]
+        self.wait_connections(0)
+
+        self.clock.advance(2)
+        self.assertEqual(self.pc.text(lease, 0, "partial").status, 200)
+        self.clock.advance(0.5)
+        self.assertEqual(self.pc.status("loading").status, 200)
+        self.wireless_status()
+
+        self.clock.advance(0.5)
+        self.link.tick()
+        self.assertEqual(self.answers.get(answer["id"])["state"], "answering")
 
     def test_usb_lease_still_pauses_after_two_lease_less_statuses(self):
         self.enrolled()
