@@ -37,6 +37,7 @@ public final class WirelessClientProtocolTest {
 
     public static void main(String[] args) throws Exception {
         parser();
+        ipv6Literals();
         pairingLaunch();
         lifecycle();
         relay();
@@ -70,6 +71,35 @@ public final class WirelessClientProtocolTest {
         WirelessPairing.preface(wire, new byte[] {1, 2, 3});
         check(java.util.Arrays.equals(wire.toByteArray(), join(WirelessPairing.ascii("OPOS-WL-CERT 1 3\n"),
                 new byte[] {1, 2, 3})));
+    }
+
+    private static void ipv6Literals() throws Exception {
+        HexFormat hex = HexFormat.of();
+        for (String host : new String[] {
+                "a:", ":", "::::", "dead:beef:", "1:2:3", "fd00::1::2", "fd00:1:2:3:4:5:6:7:8",
+                "fd000::1", "fd00:0000:0000:0000:0000:0000:0000:00001", "fd00:::1", "fd00:1:",
+                "[fd00::1]", "fd00::1%wlan0", "fd00::192.168.1.8", "::ffff:c0a8:108",
+                "fd00:1:2:3:4:5:6::7", "2001:db8::1", "::1" }) {
+            rejects(IllegalArgumentException.class,
+                    () -> WirelessPairing.parse(QR.replace("192.168.1.8", host), 199));
+        }
+        for (String[] literal : new String[][] {
+                {"fd00::1", "fd000000000000000000000000000001"},
+                {"FD00::1", "fd000000000000000000000000000001"},
+                {"fdab:cdef:1234::5", "fdabcdef123400000000000000000005"},
+                {"fd00:abcd:0002:0034:0567:8978:bcde:000f", "fd00abcd0002003405678978bcde000f"},
+                {"fd00:1:2:3:4:5:6::", "fd000001000200030004000500060000"} }) {
+            var address = WirelessPairing.parse(QR.replace("192.168.1.8", literal[0]), 199).peer().address();
+            eq(literal[1], hex.formatHex(address.getAddress()));
+        }
+        for (String[] literal : new String[][] {
+                {"2001:db8::1", "20010db8000000000000000000000001"},
+                {"::1", "00000000000000000000000000000001"} }) {
+            byte[] bytes = WirelessPairing.ipv6Bytes(literal[0]);
+            eq(literal[1], hex.formatHex(bytes));
+            var address = InetAddress.getByAddress(bytes);
+            check(!WirelessPairing.eligible(address));
+        }
     }
 
     private static void pairingLaunch() throws Exception {

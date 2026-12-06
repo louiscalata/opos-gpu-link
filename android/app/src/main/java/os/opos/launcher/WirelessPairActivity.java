@@ -18,20 +18,20 @@ public final class WirelessPairActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        client = WirelessClient.get(this);
+        if (!client.enabled()) {
+            showError(R.string.wireless_pair_disabled);
+            return;
+        }
         WirelessPairing.Invitation invite;
         try {
             invite = WirelessPairing.fromIntent(getIntent(), now());
-        } catch (IllegalArgumentException invalid) {
+        } catch (RuntimeException invalid) {
             showError(R.string.wireless_pair_invalid);
             return;
         }
         if (invite == null) {
             finish();
-            return;
-        }
-        client = WirelessClient.get(this);
-        if (!client.enabled()) {
-            showError(R.string.wireless_pair_disabled);
             return;
         }
         if (!client.unlocked()) {
@@ -98,10 +98,12 @@ public final class WirelessPairActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        if (choice != null) choice.complete(false);
-        if (client != null) client.cancelPairing(attempt);
-        if (dialog != null) dialog.dismiss();
-        finish();
+        if (!isChangingConfigurations()) {
+            if (choice != null) choice.complete(false);
+            if (client != null) client.cancelPairing(attempt);
+            if (dialog != null) dialog.dismiss();
+            finish();
+        }
         super.onStop();
     }
 

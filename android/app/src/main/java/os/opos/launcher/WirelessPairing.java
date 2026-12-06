@@ -67,9 +67,9 @@ final class WirelessPairing {
         if (address == null || address.length() > 39 || port == null || !port.matches("[1-9][0-9]{0,4}")) throw invalid();
         try {
             InetAddress literal;
-            if (address.indexOf(':') >= 0 && address.matches("[0-9a-fA-F:]+")) {
-                // With a colon and this alphabet, InetAddress parses a literal without DNS.
-                literal = InetAddress.getByName(address);
+            if (address.indexOf(':') >= 0) {
+                // Decode the IPv6 literal into bytes without calling a resolver.
+                literal = InetAddress.getByAddress(ipv6Bytes(address));
                 if (literal.getAddress().length != 16) throw invalid();
             } else {
                 String[] octets = address.split("\\.", -1);
@@ -86,6 +86,30 @@ final class WirelessPairing {
             return new Peer(literal, Integer.parseInt(port), fingerprint);
         } catch (UnknownHostException ex) {
             throw invalid();
+        }
+    }
+
+    static byte[] ipv6Bytes(String address) {
+        String[] halves = address.split("::", -1);
+        if (halves.length > 2) throw invalid();
+        boolean compressed = halves.length == 2;
+        String[] left = halves[0].isEmpty() ? new String[0] : halves[0].split(":", -1);
+        String[] right = compressed && !halves[1].isEmpty() ? halves[1].split(":", -1) : new String[0];
+        int groups = left.length + right.length;
+        if (compressed ? groups >= 8 : groups != 8) throw invalid();
+
+        byte[] bytes = new byte[16];
+        writeIpv6Groups(left, bytes, 0);
+        writeIpv6Groups(right, bytes, bytes.length - right.length * 2);
+        return bytes;
+    }
+
+    private static void writeIpv6Groups(String[] groups, byte[] bytes, int offset) {
+        for (String group : groups) {
+            if (!group.matches("[0-9a-fA-F]{1,4}")) throw invalid();
+            int value = Integer.parseInt(group, 16);
+            bytes[offset++] = (byte) (value >> 8);
+            bytes[offset++] = (byte) value;
         }
     }
 
