@@ -23,7 +23,7 @@
 
 ## Readiness check
 
-**Confirm:** Run preflight with both phones idle only if the two-phone setup passed rehearsal on the demo build. Otherwise use the Flip6 alone: verify its installed APK against the trusted receipt and go on to prompt 1 below.
+**Confirm:** Run preflight with both phones idle only if the two-phone setup passed rehearsal on the demo build and neither phone was set aside. Otherwise use the Flip6 alone: verify its installed APK against the trusted receipt and go on to prompt 1 below.
 
 Look for **READY** and review each **WARN**. The presentation Mac checks its clock and may warn if network time is unavailable. The preflight computer checks GitHub and warns of revision drift or unavailability if the installed APK matches the trusted digest. For **NOT READY**, review failures, adjust and recheck. If preflight does not end with **READY**, use only the Flip6.
 
