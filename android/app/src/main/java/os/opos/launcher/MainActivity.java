@@ -2254,6 +2254,12 @@ public final class MainActivity extends Activity {
                 title.setId(R.id.title);
                 title.setMinHeight(dp(48));
                 title.setGravity(Gravity.CENTER_VERTICAL);
+                var logo = getDrawable(R.drawable.ic_opos);
+                if (logo != null) {
+                    logo.setBounds(0, 0, dp(28), dp(28));
+                    title.setCompoundDrawablesRelative(logo, null, null, null);
+                    title.setCompoundDrawablePadding(dp(8));
+                }
                 title.setFocusable(true);
                 title.setContentDescription(getString(R.string.masthead_menu_description,
                         getString(R.string.app_name)));
