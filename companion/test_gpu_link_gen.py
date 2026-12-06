@@ -8,8 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gpu_link_autosetup as a  # noqa: E402
-import gpu_link_gen as g  # noqa: E402
+import gpu_link_autosetup as a
+import gpu_link_gen as g
 
 
 FIELDS = {

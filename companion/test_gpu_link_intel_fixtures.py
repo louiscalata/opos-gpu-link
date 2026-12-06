@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gpu_link_autosetup as a  # noqa: E402
+import gpu_link_autosetup as a
 
 SMI_RTX = "NVIDIA GeForce RTX 3050 Laptop GPU, 4096, 3500, 566.36\n"
 
