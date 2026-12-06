@@ -155,7 +155,11 @@ final class ScoreboardView extends ViewGroup {
     }
 
     private View addSummaryTarget() {
-        View target = new View(getContext());
+        View target = new View(getContext()) {
+            @Override public CharSequence getAccessibilityClassName() {
+                return isClickable() ? Button.class.getName() : super.getAccessibilityClassName();
+            }
+        };
         target.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         target.setScreenReaderFocusable(true);
         target.setVisibility(GONE);

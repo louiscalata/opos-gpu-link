@@ -144,6 +144,11 @@ public final class ScoreboardViewTest {
                 || fastest.getBottom() != ledger.getMeasuredHeight()) {
             throw new AssertionError("Default summaries became actions or changed geometry");
         }
+        String buttonRole = lastRow.getAccessibilityClassName().toString();
+        if (buttonRole.contentEquals(fastest.getAccessibilityClassName())
+                || buttonRole.contentEquals(longest.getAccessibilityClassName())) {
+            throw new AssertionError("Non-actionable comparison tiles have the row button role");
+        }
 
         ledger.setCompact(true);
         ledger.onMeasure(width, height);
@@ -169,6 +174,10 @@ public final class ScoreboardViewTest {
                 || !fastest.isFocusable() || !longest.isFocusable()
                 || !summaryClicks.equals(List.of("gpu", "phone"))) {
             throw new AssertionError("Compact scoreboard did not preserve touch targets");
+        }
+        if (!buttonRole.contentEquals(fastest.getAccessibilityClassName())
+                || !buttonRole.contentEquals(longest.getAccessibilityClassName())) {
+            throw new AssertionError("Actionable comparison tiles need the same button role as rows");
         }
 
         show(ledger, lane("Nemotron Mini 4B", WorkingIndicator.STREAMING, "phone", null, 0));

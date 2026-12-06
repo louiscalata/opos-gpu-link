@@ -101,6 +101,7 @@ public class View implements ViewParent {
     public Resources getResources() { return resources == null ? context.getResources() : resources; }
     public void setResources(Resources resources) { this.resources = resources; }
     public void setImportantForAccessibility(int mode) {}
+    public CharSequence getAccessibilityClassName() { return View.class.getName(); }
     public void setAccessibilityLiveRegion(int mode) {}
     public void setContentDescription(CharSequence value) { contentDescription = value; }
     public CharSequence getContentDescription() { return contentDescription; }
