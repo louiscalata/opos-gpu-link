@@ -191,8 +191,9 @@ same certificate after restart, and locked handshake on physical minSdk 29 and t
 ### Owner-opened pairing
 
 On an unlocked phone, **Pair a computer** opens a pairing window of design parameter
-`PAIR_WINDOW_DURATION` and starts the service/listener if needed. Set that parameter before implementation;
-it is not a measured duration. Enrolment outside the window is refused without spending a challenge unit.
+`PAIR_WINDOW_DURATION` and starts the service/listener if needed. The owner set `PAIR_WINDOW_DURATION` to
+120 seconds on December 5, 2026. It is not a measured duration. Enrolment outside the window is refused
+without spending a challenge unit.
 Within each owner-opened window, `MAX_CHALLENGES_PER_WINDOW = 3` is a phone-wide cap across all peers and
 interfaces. A Commit is **accepted** only when a window is open, the single pending slot is free, the unit
 count is below the cap, and the Commit passes every length and label check. The phone charges one unit
