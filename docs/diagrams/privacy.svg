@@ -12,17 +12,17 @@ rect, path, circle { stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: ro
 rect { fill: var(--surface); }
 path { fill: none; }
 circle { fill: var(--surface); }
-text { fill: var(--ink); font: 12.5px ui-monospace, monospace; }
+text { fill: var(--ink); font-family: ui-monospace, monospace; font-weight: 500; }
 </style>
 <rect x="6" y="8" width="150" height="86"/>
 <rect x="164" y="8" width="150" height="86"/>
 <path d="M81 94v38h158V94m-4 6 4-5 4 5m-166 0 4-5 4 5"/>
 <circle cx="81" cy="132" r="3"/>
 <circle cx="239" cy="132" r="3"/>
-<text x="15" y="32">Phone</text>
-<text x="15" y="56">Phone inference</text>
-<text x="15" y="78">Notes and Rewrite</text>
-<text x="173" y="32">Paired computer</text>
-<text x="173" y="67">Model server</text>
-<text x="30" y="153">Question and answer over USB-C</text>
+<text font-size="13" x="15" y="32">Phone</text>
+<text font-size="13" x="15" y="56">Phone inference</text>
+<text font-size="13" x="15" y="78">Notes and Rewrite</text>
+<text font-size="13" x="173" y="32">Paired computer</text>
+<text font-size="13" x="173" y="67">Model server</text>
+<text font-size="13" x="30" y="153">Question and answer over USB-C</text>
 </svg>

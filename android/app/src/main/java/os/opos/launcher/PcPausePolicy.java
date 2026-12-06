@@ -18,6 +18,19 @@ final class PcPausePolicy {
                 || Boolean.FALSE.equals(cableConnected) && openState(state));
     }
 
+    static boolean paused(String pane, String state, String id, ComputerLinkState link) {
+        return PaneKeys.pc(pane) && ("paused".equals(state)
+                || openState(state) && link.pauseTransport(pane, id) != null);
+    }
+
+    static boolean wifiPaused(String pane, String state, String id, ComputerLinkState link) {
+        return openState(state) && link.pauseTransport(pane, id) == ComputerLinkState.Transport.WIFI;
+    }
+
+    static int wifiRecoveryPrompt() {
+        return R.string.wifi_drop_recovery;
+    }
+
     static String textToDisplay(String pane, String state, boolean currentRequest,
                                 String previous, String incoming) {
         if (PaneKeys.pc(pane) && currentRequest && openState(state)

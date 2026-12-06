@@ -14,6 +14,15 @@
     <string name="device_band_cable_out">%1$s and %2$s: cable out</string>
     <string name="device_band_paused">%1$s and %2$s: connection paused</string>
     <string name="device_band_error">%1$s and %2$s: connection error</string>
+    <string name="device_link_wifi_connected">Wi-Fi\nConnected</string>
+    <string name="device_band_wifi_connected">%1$s connected to %2$s over Wi-Fi</string>
+    <string name="device_band_wifi_waiting">%1$s waiting for %2$s over Wi-Fi</string>
+    <string name="wifi_link_waiting">Wi-Fi\nWaiting</string>
+    <string name="wifi_link_error">Wi-Fi\nError</string>
+    <string name="wifi_answer_paused">Paused · Wi-Fi dropped</string>
+    <string name="wifi_paused_heading">Wi-Fi dropped · %1$s answer paused</string>
+    <string name="wifi_paused_description">%1$s. %2$s</string>
+    <string name="wifi_drop_recovery">The Wi-Fi link dropped. Retry, or connect the USB cable.</string>
     <string name="device_computer_kicker">COMPUTER</string>
     <string name="device_computer_name">Computer</string>
     <string name="heat_cool">cool</string>
@@ -421,6 +430,15 @@
     <string name="welcome_open_phone">Open the phone to finish pairing</string>
     <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
     <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Models.</string>
+    <string name="wireless_preview">Wireless (preview)</string>
+    <string name="wireless_forget">Forget wireless computer</string>
+    <string name="wireless_pair_title">Pair over Wi-Fi</string>
+    <string name="wireless_pair_compare">Check that the computer shows %1$s. Allow only if the codes match.</string>
+    <string name="wireless_pair_allow">Allow</string>
+    <string name="wireless_pair_deny">Deny</string>
+    <string name="wireless_pair_disabled">Turn on Wireless (preview) in OPOS Settings, then scan the code again.</string>
+    <string name="wireless_pair_invalid">This wireless pairing link is invalid or expired.</string>
+    <string name="wireless_pair_failed">Wireless pairing did not complete. Check Wi-Fi and start a new pairing window on the computer.</string>
 </resources>
 
 

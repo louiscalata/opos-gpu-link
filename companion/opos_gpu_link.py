@@ -3184,8 +3184,12 @@ class MultiCompanion:
 
 
 def arguments(argv=None):
+    from gpu_link_wireless_cli import add_arguments as add_wireless_arguments
+    from gpu_link_wireless_cli import validate_arguments as validate_wireless_arguments
+
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0] or None)
     add_backend_argument(parser)
+    add_wireless_arguments(parser)
     parser.add_argument("--serial", action="append",
                         help="authorized USB adb device serial; repeat for more than one phone")
     parser.add_argument("--phone-name", action="append", default=[], metavar="SERIAL=NAME",
@@ -3219,6 +3223,7 @@ def arguments(argv=None):
     parser.add_argument("--reset-pairing", action="store_true",
                         help="while stopped, remove only --serial's saved key; never contacts adb")
     args = parser.parse_args(argv)
+    validate_wireless_arguments(args, parser)
     args.serials = tuple(args.serial or ())
     if len(set(args.serials)) != len(args.serials):
         parser.error("--serial values must be unique")
@@ -3254,14 +3259,15 @@ def arguments(argv=None):
         explicit_url, port, args.probe_url, args.allow_protected_port,
     ):
         parser.error("protected backend port requires the exact URL in --probe-url and --allow-protected-port")
-    if args.backend == MLX.name and not args.reset_pairing:
+    wireless_management = args.wireless_pair or args.wireless_forget is not None or args.wireless_list
+    if args.backend == MLX.name and not args.reset_pairing and not wireless_management:
         if explicit_url is None:
             parser.error("--backend mlx needs --server or --lm-url; use gpu_link_autosetup.py to start MLX")
         args.model = args.model or MLX.default_model
     args.auto_discover = explicit_url is None
     if args.reset_pairing and len(args.serials) != 1:
         parser.error("--reset-pairing requires exactly one explicit --serial")
-    if not args.reset_pairing and (not args.model or len(args.model) > 128):
+    if not (args.reset_pairing or wireless_management) and (not args.model or len(args.model) > 128):
         parser.error("set --model or OPOS_GPU_LINK_MODEL (1 to 128 characters)")
     try:
         if args.models_file is not None:
@@ -3372,6 +3378,20 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
             data_dir = default_data_dir()
     args.data_dir = Path(data_dir)
     args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
+    if args.wireless or args.wireless_pair or args.wireless_forget is not None or args.wireless_list:
+        from gpu_link_wireless_cli import run as run_wireless
+
+        if args.wireless_pair:
+            key_store = KeyStore(args.key_dir, args.serial)
+
+            def load_usb_key():
+                try:
+                    return key_store.load()
+                except CompanionError:
+                    raise ToolError("Could not open the saved USB pairing") from None
+
+            return run_wireless(args, load_usb_key=load_usb_key)
+        return run_wireless(args)
     computer_noun()  # one short local query now, never on the Tk thread or a worker later
     if args.auto_discover:
         backends = gpu_link_discover.discover(args.probe_url, args.allow_protected_port)

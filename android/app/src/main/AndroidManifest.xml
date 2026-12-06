@@ -4,6 +4,7 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="os.opos.launcher.permission.CABLE_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -41,6 +42,18 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/OposTheme" />
+        <activity
+            android:name=".WirelessPairActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/OposTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="opos-gpulink" android:host="pair" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".LinkWatcherService"
             android:exported="false"

@@ -13,7 +13,7 @@ Write local clock times. Mark each row **PASS**, **FAIL**, or **NOT_RUN** only a
 Use the [two-phone setup](docs/TWO-PHONE-DEMO.md) and confirm both authorized USB serials with the companion's adb. Keep the companion and both model listeners running between phones.
 
 1. On each phone, turn on both computer models and both phone models in **Models**. Ask one question and record the result for each model after it shows Done with answer text.
-2. Ask a second question on the phone you will use for Stop. Tap **Stop** while the second computer model is active. Retry that row and verify that the other completed computer answer keeps its text.
+2. Ask a second question on the phone you use for the Stop check. Tap **Stop** while the second computer model is active. Retry that row and verify that the other completed computer answer keeps its text.
 3. With both phones answering, disconnect one phone mid-answer. Confirm the other phone continues and the disconnected phone keeps its visible prefix. Replug and verify the paused answer continues from that prefix.
 
 | Phone | First phone model | Second phone model | Lead computer model | Extra computer model |
@@ -23,25 +23,25 @@ Use the [two-phone setup](docs/TWO-PHONE-DEMO.md) and confirm both authorized US
 
 ## 1. Flip screens and new-computer prompt
 
-**Goal:** Check the inner front page, Info, and Settings; the closed cover front page; and a new-computer pairing prompt on the cover.
+**Goal:** Check the inner Front Page, Info, and Settings; the closed cover Front Page; and a new-computer pairing prompt on the cover.
 
 **Preconditions:** Phone unfolded, unlocked, cool; cable connected; app and companion running. A new-computer prompt needs a computer this phone has not paired with. If none is available, mark that row NOT_RUN. Do not remove a saved pairing to create a prompt.
 
 **Steps:**
 
-1. On the inner screen, inspect the front page and scroll through the cards. At 1.5× font size, open **Info** and check that About fits. With TalkBack, check that the USB-C requirement is read once and focus moves to Phone model. Save an Info screenshot. Close Info, then open **Settings** and inspect its rows.
-2. Fold closed and wake the cover. Inspect the front page, its cards, and controls. Repeat the Info fit, TalkBack, and screenshot checks on the cover. Unfold.
+1. On the inner screen, inspect the Front Page and scroll through the cards. At 1.5× font size, open **Info** and check that About fits. With TalkBack, check that the USB-C requirement is read once and focus moves to Phone model. Save an Info screenshot. Close Info, then open **Settings** and inspect its rows.
+2. Fold closed and wake the cover. Inspect the Front Page, its cards, and controls. Repeat the Info fit, TalkBack, and screenshot checks on the cover. Unfold.
 3. If available, connect a genuinely unpaired computer with authorized ADB while the phone is unfolded. Start its companion from the quick start. USB debugging approval is separate from GPU Link pairing. Trigger the GPU Link pairing request while unfolded. Take the section 8 inner shot from this computer. Fold closed while the prompt is live. Check that the title, computer name, code, **Allow**, and **Not now** fit. Take the section 8 cover shot. Compare codes before any **Allow** tap. If this was a second computer, tap **Not now** and return to the test MacBook. If this was the first pairing for the test MacBook, tap **Allow** only after the codes match.
 
 **PASS:** Text and controls are readable, reachable, and not clipped. About fits on both displays at 1.5× font size. TalkBack reads the USB-C requirement once, then moves to Phone model. Info and Settings open and close. The new-computer prompt fits on the cover and matches the companion's code.
 
 | Check | Time | Result | Note |
 | --- | --- | --- | --- |
-| Inner front page | ____ | ____ | ____ |
+| Inner Front Page | ____ | ____ | ____ |
 | Inner Info | ____ | ____ | screenshot: ____ |
 | Cover Info | ____ | ____ | screenshot: ____ |
 | Settings | ____ | ____ | ____ |
-| Closed cover front page | ____ | ____ | ____ |
+| Closed cover Front Page | ____ | ____ | ____ |
 | New-computer cover prompt | ____ | ____ | ____ |
 
 ## 2. Live Stop re-check
@@ -155,7 +155,7 @@ rmdir "$COPY_DIR"
 
 **Steps:**
 
-1. On the front page, ask a question and check that the selected cards stream text. Tap **Stop**, open Info and Settings, then fold the phone and check the cover screen. Record any stall.
+1. On the Front Page, ask a question and check that the selected cards stream text. Tap **Stop**, open Info and Settings, then fold the phone and check the cover screen. Record any stall.
 2. Return to idle and repeat the sequence once.
 3. Repeat the inner screen checks while recording. `screenrecord` records one display. Each file is limited to three minutes. Start the second clip as soon as the first command ends. Pull both files to the MacBook and play them. Finish the inner recording before folding. Record a separate cover clip with `--display-id <cover_id>`, or film the fold externally.
 

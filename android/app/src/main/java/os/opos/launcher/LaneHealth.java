@@ -89,11 +89,20 @@ final class LaneHealth {
 
     Verdict observe(String pane, String id, String state, String error, long size,
                     String text, String question, boolean laneReady, long nowMs) {
+        return observe(pane, id, state, error, size, text, question, laneReady, nowMs, null);
+    }
+
+    Verdict observe(String pane, String id, String state, String error, long size,
+                    String text, String question, boolean laneReady, long nowMs,
+                    ComputerLinkState link) {
         if (id == null || id.isEmpty() || state == null || state.isEmpty()) {
             seen.remove(pane);
             lastReady.remove(pane);
             readySinceMs.remove(pane);
             return new Verdict(Status.IDLE, false, false);
+        }
+        if (link != null && PcPausePolicy.wifiPaused(pane, state, id, link)) {
+            return new Verdict(Status.PAUSED, true, false);
         }
         Seen previous = seen.get(pane);
         boolean wasGarbled = previous != null && previous.id.equals(id) && previous.garbled;
@@ -106,14 +115,16 @@ final class LaneHealth {
         previous.garbled = wasGarbled || "garbled".equals(error) || AnswerGuard.reason(text) != null;
         long quiet = nowMs - previous.changedAtMs;
         boolean pc = PaneKeys.pc(pane);
-        boolean cableBack = !Boolean.FALSE.equals(lastCable);
+        boolean wifi = link != null && link.answerTransport(pane, id) == ComputerLinkState.Transport.WIFI;
+        Boolean answerSignal = wifi ? link.answerSignal(pane, id) : lastCable;
+        boolean cableBack = !Boolean.FALSE.equals(answerSignal);
         // After a replug the PC needs its grace period counted from the replug, not from the pull.
-        long cableQuiet = Math.min(quiet, Math.max(0, nowMs - cableSinceMs));
+        long cableQuiet = wifi ? quiet : Math.min(quiet, Math.max(0, nowMs - cableSinceMs));
         String key = pane + "|" + (question == null ? "" : question);
-        // Quiet time alone is not proof of a stall, so the automatic retry waits for a cable
-        // that is known to be connected; an unknown cable only ever offers the manual button.
+        // Automatic computer retries require a confirmed link for this answer.
         boolean autoLeft = !id.equals(stoppedIds.get(pane)) && !autoSpent.contains(key) && laneReady
-                && (!pc || Boolean.TRUE.equals(lastCable));
+                && (!pc || Boolean.TRUE.equals(answerSignal))
+                && (link == null || RetryControls.allowsSubmission(pane, id, true, link));
         Long readySince = readySinceMs.get(pane);
         if (readySince == null || !java.util.Objects.equals(lastReady.get(pane), laneReady)
                 || nowMs < readySince) {
