@@ -6648,6 +6648,7 @@ public final class MainActivity extends Activity {
         try {
             historyStore.upsert(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
                     lastSubmittedQuestion, historyTiming, historyElapsed, lanes, anyInterrupted, sourceId));
+            fillHistoryRows();
             fillFoldHistory();
         } catch (IllegalArgumentException failure) {
             error.setText(R.string.history_save_failed);
