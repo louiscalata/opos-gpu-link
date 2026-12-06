@@ -50,7 +50,12 @@ public final class NotebookChatMembershipTest {
         notebooks.upsert(new NotebookStore.Notebook("2", 1000, "Second"));
         equal(true, NotebookChatMembership.recordIfOwned(chats, notebooks, openNotesOwner, "11", 2000));
         equal("1", chats.notebookOf("11"));
-        equal(false, NotebookChatMembership.recordIfOwned(chats, notebooks, closedNotesOwner, "12", 3000));
+        boolean notesOpen = false;
+        String homeOwnerAtAdmission = NotebookChatMembership.ownerAtSend(notesOpen, "2");
+        notesOpen = true;
+        equal("2", NotebookChatMembership.ownerAtSend(notesOpen, "2"));
+        equal(false, NotebookChatMembership.recordIfOwned(
+                chats, notebooks, homeOwnerAtAdmission, "12", 3000));
         equal("", chats.notebookOf("12"));
         notebooks.deleteNotebook("1");
         equal(false, NotebookChatMembership.recordIfOwned(chats, notebooks, openNotesOwner, "13", 4000));

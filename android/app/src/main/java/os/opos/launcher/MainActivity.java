@@ -537,6 +537,7 @@ public final class MainActivity extends Activity {
         final JSONObject before;
         final JSONArray requested;
         final String question, draft, requestEpoch;
+        final String notebookId;
         final long startedAtMs, submittedAtWallMs, draftRevision;
         final boolean retrying;
         final AskRecoveryPolicy.Attempt attempt;
@@ -544,7 +545,8 @@ public final class MainActivity extends Activity {
 
         PendingAsk(JSONObject before, JSONArray requested, String question,
                    long startedAtMs, long submittedAtWallMs, boolean retrying,
-                   String draft, long draftRevision, String requestId, String requestEpoch) {
+                   String draft, long draftRevision, String requestId, String requestEpoch,
+                   String notebookId) {
             this.before = before;
             this.requested = requested;
             this.question = question;
@@ -553,6 +555,7 @@ public final class MainActivity extends Activity {
             this.retrying = retrying;
             this.draft = draft;
             this.requestEpoch = requestEpoch;
+            this.notebookId = notebookId;
             this.draftRevision = draftRevision;
             List<String> panes = new ArrayList<>();
             for (int i = 0; i < requested.length(); i++) panes.add(requested.optString(i));
@@ -582,7 +585,7 @@ public final class MainActivity extends Activity {
                     ? record.startedAtMs : 0;
             return new PendingAsk(before, requested, record.attempt.question, started,
                     record.submittedAtWallMs, record.retrying, null, -1,
-                    record.attempt.requestId, "");
+                    record.attempt.requestId, "", "");
         }
     }
 
@@ -5853,7 +5856,7 @@ public final class MainActivity extends Activity {
             lastSubmittedQuestion = acceptedQuestion;
             rememberStarts(data, pendingAsk.requested, acceptedQuestion,
                     pendingAsk.startedAtMs, pendingAsk.submittedAtWallMs,
-                    pendingAsk.retrying, pendingAsk.before,
+                    pendingAsk.retrying, pendingAsk.notebookId, pendingAsk.before,
                     new HashSet<>(decision.advancedPanes));
             pendingAsk.bound = true;
             clearDraftIfUntouched(pendingAskToken, pendingAsk.draft, pendingAsk.draftRevision);
@@ -9147,7 +9150,9 @@ public final class MainActivity extends Activity {
                 ? new PendingAsk(retryChecked == null ? beforeAtTap : retryChecked,
                         body.optJSONArray("panes"), sentQuestion, startedAtMs,
                         submittedAtWallMs, retrying, draftAtSubmission, submittedRevision,
-                        body.optString("request_id", ""), body.optString("request_id_epoch", "")) : null;
+                        body.optString("request_id", ""), body.optString("request_id_epoch", ""),
+                        retrying ? "" : NotebookChatMembership.ownerAtSend(
+                                notesPageRoot != null, activeNotebookId)) : null;
         long attemptOwner = 0;
         if (sentQuestion != null && !needsReconcile) {
             SharedPreferences preferences = getPreferences(MODE_PRIVATE);
@@ -9361,7 +9366,7 @@ public final class MainActivity extends Activity {
                 lastSubmittedQuestion = acceptedQuestion;
                 rememberStarts(outcome.updated, submitted.requested, acceptedQuestion,
                         submitted.startedAtMs, submitted.submittedAtWallMs, submitted.retrying,
-                        submitted.before, null);
+                        submitted.notebookId, submitted.before, null);
                 clearDraftIfUntouched(token, submitted.draft, submitted.draftRevision);
             }
             if (draftSendToken == token) draftSendToken = 0;
@@ -9487,7 +9492,7 @@ public final class MainActivity extends Activity {
     private void rememberStarts(JSONObject updated, JSONArray requested,
                                 String sentQuestion, long startedAtMs,
                                 long submittedAtWallMs, boolean retrying,
-                                JSONObject before, Set<String> bindablePanes) {
+                                String notebookId, JSONObject before, Set<String> bindablePanes) {
         if (requested == null) return;
         questionStartedAtMs = startedAtMs;
         overallElapsedMs = -1;
@@ -9508,7 +9513,7 @@ public final class MainActivity extends Activity {
             }
             displayPinned = true;
             archivedIssueId = "";
-            askNotebookId = NotebookChatMembership.ownerAtSend(notesPageRoot != null, activeNotebookId);
+            askNotebookId = notebookId;
         }
         latestRequestAtWallMs = submittedAtWallMs;
         latestRequestAtElapsedMs = SystemClock.elapsedRealtime();
