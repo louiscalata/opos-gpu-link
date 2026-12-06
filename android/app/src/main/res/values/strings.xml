@@ -431,6 +431,7 @@
     <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Model Selection.</string>
     <string name="model_toggle_on">On</string>
     <string name="model_toggle_off">Off</string>
+    <string name="ledger_dark_theme">Ledger uses a dark theme</string>
     <string name="tab_ask">Ask</string>
     <string name="lane_answering">Answering</string>
     <string name="where_computer">MacBook</string>

@@ -11693,6 +11693,12 @@ public final class MainActivity extends Activity {
 
     private void bindSettingsLists(LinearLayout themeList) {
         themeList.removeAllViews();
+        if (DesignTokens.active == DesignTokens.OPTION_C) {
+            TextView note = bodyText(getString(R.string.ledger_dark_theme));
+            note.setPadding(0, dp(coverMode ? Space.XS : Space.S), 0, 0);
+            themeList.addView(note);
+            return;
+        }
         String currentTheme = uiSettings.themePreference();
         String[] themes = {UiSettings.THEME_DARK, UiSettings.THEME_LIGHT, UiSettings.THEME_SYSTEM};
         for (String id : themes) {
