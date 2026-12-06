@@ -174,7 +174,7 @@ class PinKeyStore:
                 unreadable.append(path)
         return records, unreadable
 
-    def save(self, record: PairingRecord) -> None:
+    def save(self, record: PairingRecord, *, replace: bool = False) -> None:
         record.validate()
         path = self._record_path(record.pin)
         data = {"instance_id": record.instance_id, "pin": record.pin,
@@ -192,7 +192,12 @@ class PinKeyStore:
                 handle.write(sealed)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.link(temporary, path)
+            try:
+                os.link(temporary, path)
+            except FileExistsError:
+                if not replace:
+                    raise
+                os.replace(temporary, path)
         except FileExistsError as error:
             raise PairingStoreError("Saved pairing already exists") from error
         except OSError as error:

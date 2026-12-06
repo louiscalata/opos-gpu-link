@@ -33,7 +33,7 @@ class PairingWindowTest(unittest.TestCase):
             call.session.hello(),
             call.session.socket.settimeout(self.window.deadline - self.now),
             call.session.socket.sendall(CODE),
-            call.store.save(b"certificate", record),
+            call.store.save(b"certificate", record, replace=True),
             call.session.socket.sendall(SAVED),
         ])
 

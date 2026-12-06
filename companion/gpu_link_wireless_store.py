@@ -24,7 +24,7 @@ class WirelessPairings:
     def _matches_identity(record):
         return record.instance_id in (record.pin, proto.pc_id(record.key))
 
-    def save(self, certificate: bytes, record: PairingRecord):
+    def save(self, certificate: bytes, record: PairingRecord, *, replace: bool = False):
         """Save after owner approval. The protected record commits trust."""
         record.validate()
         pin = hashlib.sha256(certificate).hexdigest()
@@ -47,7 +47,7 @@ class WirelessPairings:
             except FileExistsError:
                 if certificate_der(path) != certificate:
                     raise CorruptPairingError("Saved wireless certificate does not match") from None
-        self.records.save(record)
+        self.records.save(record, replace=replace)
 
     def phones(self) -> dict[str, TrustedPhone]:
         records, _ = self.records.list_records()

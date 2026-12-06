@@ -15,7 +15,7 @@ import gpu_link_qr
 from gpu_link_network_pin import PairingStoreError
 from gpu_link_wireless_advertise import system_advertiser
 from gpu_link_wireless_interfaces import InterfacePoll
-from gpu_link_wireless_listener import DEFAULT_PORT, Identity, WirelessListener
+from gpu_link_wireless_listener import DEFAULT_PORT, Identity, IdentityCreationError, WirelessListener
 from gpu_link_wireless_pair import PairingWindow, base64url
 from gpu_link_wireless_store import WirelessPairings
 from gpu_link_worker import AnswerWorker, ServerSource, ToolError
@@ -98,9 +98,11 @@ def pair_phone(args, pairings, emit, load_usb_key, *, prompt=confirm_owner):
 
     listener = WirelessListener(identity, pairings.phones, args.label, lambda _session: None,
                                 system_advertiser(), port=args.wireless_port,
-                                enrolment_open=window.open, on_enrolment=enrol)
+                                enrolment_open=window.open, on_enrolment=enrol, emit=emit)
     try:
         listener.poll(binding)
+        if listener.listener is None:
+            return 2
         link = window.link
         print(link, flush=True)
         print(gpu_link_qr.render(str(link).encode("ascii")), flush=True)
@@ -114,9 +116,14 @@ def pair_phone(args, pairings, emit, load_usb_key, *, prompt=confirm_owner):
                     return 2
                 next_poll = time.monotonic() + INTERFACE_POLL_SECONDS
             listener.poll(binding)
+            if listener.listener is None:
+                time.sleep(max(0, min(next_poll, window.deadline) - time.monotonic()))
     finally:
         window.cancel()
         listener.close()
+    if window.save_error is not None:
+        emit(f"Could not save the pairing ({window.save_error}).")
+        return 2
     emit("Wireless phone paired." if window.saved else "Wireless pairing window closed without approval.")
     return 0 if window.saved else 2
 
@@ -144,7 +151,7 @@ def serve(args, pairings, emit):
         identity.server_context(())
         admitted = queue.SimpleQueue()
         listener = WirelessListener(identity, pairings.phones, args.label, admitted.put,
-                                    system_advertiser(), port=args.wireless_port)
+                                    system_advertiser(), port=args.wireless_port, emit=emit)
         emit("Wireless certificate SHA-256 " + identity.pin)
         emit("Waiting for an eligible address on the selected Wi-Fi interface.")
         next_poll = 0
@@ -161,7 +168,10 @@ def serve(args, pairings, emit):
                 time.sleep(INTERFACE_POLL_SECONDS)
                 continue
             listener.poll(binding)
-            if binding != announced:
+            ready = listener.listener is not None
+            if not ready:
+                announced = None
+            elif binding != announced:
                 emit(f"Wireless listener ready at {binding.address} (port {args.wireless_port}).")
                 announced = binding
             workers = [thread for thread in workers if thread.is_alive()]
@@ -171,6 +181,8 @@ def serve(args, pairings, emit):
                     thread = threading.Thread(target=serve_session, args=(session, args, emit), daemon=True)
                     thread.start()
                     workers.append(thread)
+            if not ready:
+                time.sleep(max(0, next_poll - time.monotonic()))
     finally:
         if listener is not None:
             listener.close()
@@ -182,6 +194,12 @@ def serve(args, pairings, emit):
 def run(args, *, load_usb_key=None):
     def emit(message):
         print("GPU Link: " + message, flush=True)
+
+    major, minor = sys.version_info[:2]
+    if (major, minor) < (3, 10):
+        print(f"GPU Link: Wireless mode needs Python 3.10 or newer; this is Python {major}.{minor}. "
+              "Start it with a newer python3.", file=sys.stderr)
+        return 2
 
     try:
         pairings = WirelessPairings(args.data_dir, FileProtector())
@@ -198,6 +216,9 @@ def run(args, *, load_usb_key=None):
         return serve(args, pairings, emit)
     except KeyboardInterrupt:
         return 130
+    except IdentityCreationError as error:
+        print(f"GPU Link: {error}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, ToolError, PairingStoreError, subprocess.SubprocessError) as error:
         print(f"GPU Link: Wireless operation failed ({type(error).__name__}).", file=sys.stderr)
         return 2
