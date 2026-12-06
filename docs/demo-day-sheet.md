@@ -3,7 +3,7 @@
 **Confirm:** Check on the demo build before presenting or follow the stated fallback.
 
 <!-- DEMO-BUILD-SLOT -->
-**Confirm:** Demo build: _not designated yet_. APK SHA-256: _not designated yet_.
+**Confirm:** Demo build: `751eb7d`. APK SHA-256: `26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15`. Installed on the Flip6 and the Fold 8 on 6 December 2026, each with a matching hash.
 
 ## Before leaving
 

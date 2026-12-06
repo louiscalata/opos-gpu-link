@@ -20,8 +20,8 @@ tools/demo_preflight.sh --build-commit "$DEMO_BUILD_COMMIT" --apk-sha256 "$DEMO_
 Set `PREFLIGHT_SSH_HOST` to the SSH host or alias of the presentation Mac. Set `DEMO_BUILD_COMMIT` to the full source commit and `DEMO_APK_SHA256` to the SHA-256 of the Mac-signed APK from the trusted deployment receipt or build output. Each presentation phone must use that signed artifact. The Android package reports a fixed version, so its installed APK hash is the verification. The checker compares the installed APK with the trusted receipt digest and reports live upstream drift or unavailability as a warning. Set `BOLT_GGUF` to the absolute Bolt GGUF path on the Mac and verify that the running LaunchAgent names the NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 GGUF in `--model-path`. Preserve the verified LaunchAgent. For a new llama.cpp agent, pass both pinned GGUFs with `--model-path` and `--extra-model-path`, and repeat `--serial` for both phones. The stock deploy script refuses an agent with multiple phone targets or explicit extra model mappings. Keep the signed artifact and its source commit together at build time. Use `--adb /path/to/adb` if the existing companion’s adb is missing from its LaunchAgent arguments.
 
 <!-- DEMO-BUILD-SLOT -->
-- Demo build: _not designated yet_
-- APK SHA-256: _not designated yet_
+- Demo build: `751eb7d` (full commit `751eb7dfc588bb233a50316ad1481f8d34365ac3`, not pushed to GitHub as of 6 December 2026)
+- APK SHA-256: `26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15`
 
 ## Readiness check
 
