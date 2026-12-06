@@ -404,10 +404,19 @@
     }
   },
   "apk_sha256": {
+    "value": "26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15",
+    "source": "histfix-20261206/install-fold-751eb7d.sh:8; histfix-20261206/fold-install.out:5; demo-final PROGRESS.md:39,40",
+    "checks": {
+      "README.md": "APK SHA-256 of build {build}: `{value}`\\.",
+      "docs/demo-day-sheet.md": "APK SHA-256: `{value}`\\.",
+      "docs/demo-runbook.md": "- APK SHA-256: `{value}`"
+    }
+  },
+  "apk_sha256_measured": {
     "value": "c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701",
     "source": "BANDFLIP-evidence/receipt.txt:6",
     "checks": {
-      "README.md": "{value}"
+      "README.md": "APK SHA-256 of build {measured_build}, measured above: `{value}`\\."
     }
   },
   "send_recovery": {
@@ -554,13 +563,23 @@
     }
   },
   "build": {
+    "value": "751eb7d",
+    "source": "histfix-20261206/src HEAD; demo-final PROGRESS.md:39,40",
+    "checks": {
+      "README.md": "Build {value} is the demo build\\.",
+      "site/changelog.html": "<h2>Demo build {value}</h2>",
+      "docs/demo-day-sheet.md": "Demo build: `{value}`\\.",
+      "docs/demo-runbook.md": "- Demo build: `{value}`"
+    }
+  },
+  "measured_build": {
     "value": "68352ae",
     "source": "BANDFLIP-evidence/receipt.txt:1",
     "checks": {
-      "README.md": "{value}",
-      "site/index.html": "{value}",
-      "site/compatibility.html": "{value}",
-      "site/changelog.html": "{value}"
+      "README.md": "Measured on build {value}: Galaxy Z Flip6 main",
+      "site/index.html": "Measured on build <a href=\"https://github\\.com/louiscalata/opos-gpu-link/commit/{value}[0-9a-f]+\"><code>{value}</code></a>",
+      "site/compatibility.html": "Measured on build <a href=\"https://github\\.com/louiscalata/opos-gpu-link/commit/{value}[0-9a-f]+\"><code>{value}</code></a>",
+      "site/changelog.html": "<h2>Build {value} rehearsal</h2>"
     }
   },
   "final_captures": {
@@ -656,9 +675,9 @@
   },
   "certificate_sha256": {
     "value": "341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb",
-    "source": "BANDFLIP-evidence/receipt.txt:7",
+    "source": "BANDFLIP-evidence/receipt.txt:7; histfix-20261206/install-fold-751eb7d.sh:9; demo-final PROGRESS.md:39",
     "checks": {
-      "README.md": "{value}"
+      "README.md": "Official signing certificate SHA-256, both builds: `{value}`\\."
     }
   },
   "final_done_alt": {

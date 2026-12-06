@@ -13,9 +13,13 @@ Compare answers from a local phone model and an optional computer model over USB
 
 The Android app shows each answer in its own row.
 
-## Final demo build and measured speeds
+## Demo build and measured speeds
 
-Build [68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) is the final demo build. Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.
+Build 751eb7d is the demo build. Compared with 68352ae it adds the redesign (#361, #364, #400), the layouts decided by window size, posture and folding features (#409, #413, #417), the fixes #339 and #340 and the cleanups #326 and #330, and it makes the redesign's Ledger look (option C) the default. It also shows the OPOS logo beside the title and the state of each unfinished row, includes fixes to the main screen and to the Info, History, Settings and Model Selection screens, and shortens the launcher label to GPU Link. It has no wireless connection; it connects over USB-C only. On 6 December 2026 it passed a one-phone and a two-phone mirror rehearsal, each with a live question, and the preflight check reported READY with 0 failures and 7 warnings. Its commit was not pushed to GitHub as of 6 December 2026, so it is not linked here.
+
+Build 751eb7d was built and signed with the official certificate below on 6 December 2026. That day it was installed on the Galaxy Z Flip6 and the Galaxy Z Fold 8, and each installed hash matched the APK SHA-256 below. On each phone, a run of 10 questions was recorded as 10 of 10. On the Fold 8, 39 of the 40 answers held the expected number; the Flip6 answer text was not measured.
+
+Measured on build 68352ae: Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries. The speeds below were measured on 68352ae and were not re-measured on 751eb7d.
 
 Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 
@@ -27,13 +31,15 @@ Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 
 Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate. Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.
 
-Source: Flip6 USB-C decode measurements, logs, and install and rehearsal receipt. [Facts and source references](docs/facts/gpu-link-facts.json).
+Source: Flip6 USB-C decode measurements, logs, and install and rehearsal receipt for 68352ae. [Facts and source references](docs/facts/gpu-link-facts.json).
 
-Installed APK SHA-256: `c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701`.
+APK SHA-256 of build 751eb7d: `26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15`.
 
-Official signing certificate SHA-256: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
+APK SHA-256 of build 68352ae, measured above: `c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701`.
 
-Physical cable disconnect, cover rendering and TalkBack speech were not verified on this build. Older checks below retain their measured build IDs.
+Official signing certificate SHA-256, both builds: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
+
+Physical cable disconnect, cover rendering and TalkBack speech were not verified on 68352ae. On 751eb7d, physical cable disconnect and reconnect, a hand fold, the Flip6 cover screen, TalkBack speech, the Info screen with no MacBook paired and the look of the mirror window were not verified; a simulated close of the Fold 8 kept the app in front. Older checks below retain their measured build IDs.
 
 ## Status
 
