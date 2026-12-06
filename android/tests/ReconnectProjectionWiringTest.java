@@ -6,22 +6,27 @@ import java.nio.file.Path;
 public final class ReconnectProjectionWiringTest {
     public static void main(String[] args) throws Exception {
         String source = Files.readString(Path.of(
-                "app/src/main/java/os/opos/launcher/MainActivity.java"));
-        String status = between(source, "private void renderStatus()", "private void renderDeviceBand(");
-        String band = between(source, "private void renderDeviceBand(boolean linkConnected,",
-                "private void styleDeviceBand()");
-        String connection = between(source, "private Connection pcConnection(", "private String infoPairingStatus(");
-        int checking = band.indexOf("awaitingReplugSnapshot\n"
-                + "                ? DeviceLayoutPolicy.snapshotState(cableConnected, false, false, false, false)");
-        if (checking < 0 || band.indexOf(": suppliedProjection == null", checking) < 0
-                || band.indexOf("hasVisibleStreamingPcAnswer()", checking) < 0) {
-            throw new AssertionError("Replug must put both Fold band projections into the waiting state");
+                "app/src/main/java/os/opos/launcher/MainActivity.java")).replaceAll("\\s+", "");
+        String band = between(source, "privatevoidrenderDeviceBand(booleanlinkConnected,",
+                "privatevoidstyleDeviceBand()");
+        if (!band.contains("booleanerrorState=offline||")
+                || !band.contains("projection=awaitingReplugSnapshot&&!offline"
+                        + "?DeviceLayoutPolicy.snapshotState(cableConnected,false,false,false,false)")
+                || !band.contains("errorState,hasVisibleStreamingPcAnswer()")) {
+            throw new AssertionError("The Fold band must use the offline projection after a failed replug poll");
         }
-        if (!connection.contains("if (awaitingReplugSnapshot || !reachable || gpu == null) return Connection.UNKNOWN;")
-                || !connection.contains("default: return getString(R.string.info_unknown)")
-                || !status.contains("setInfoPcStatus(infoDialog, Connection.UNKNOWN)")
-                || !status.contains("updateInfoPcRows(infoDialog, gpu, connection)")) {
-            throw new AssertionError("Info must show checking while the replug snapshot is pending");
+        String info = between(source, "privateStringinfoPcStatus(", "privatevoidsetInfoPcStatus(");
+        if (!info.contains("{if(offline)returngetString(R.string.info_unavailable);switch(connection)")
+                || !info.contains("caseCONNECTED:returngetString(R.string.info_pc_connected);")
+                || !info.contains("default:returngetString(R.string.info_unknown);")) {
+            throw new AssertionError("Info must distinguish an offline poll from checking and connected");
+        }
+        String poll = between(source, "privatevoidrefresh()", "privatestaticlongpollDelay(");
+        String snapshot = between(source, "privatevoidshowSnapshot(JSONObjectdata,",
+                "if(data.optBoolean(\"locked\"))");
+        if (!poll.contains("reachable=false;showOffline(failure);schedule(2000);")
+                || !snapshot.contains("if(continuity==null){setOffline(false);awaitingReplugSnapshot=false;}")) {
+            throw new AssertionError("Polling must continue and a fresh snapshot must clear the replug flag");
         }
         System.out.println("ReconnectProjectionWiringTest: OK");
     }

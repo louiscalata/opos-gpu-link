@@ -6829,7 +6829,7 @@ public final class MainActivity extends Activity {
         if (name.isEmpty()) name = computerLabel(pending);
         if (name.isEmpty()) name = ComputerWords.title(ComputerWords.current());
         boolean errorState = offline || pc != null && "error".equals(pc.optString("state"));
-        DeviceLayoutPolicy.SnapshotState projection = awaitingReplugSnapshot
+        DeviceLayoutPolicy.SnapshotState projection = awaitingReplugSnapshot && !offline
                 ? DeviceLayoutPolicy.snapshotState(cableConnected, false, false, false, false)
                 : suppliedProjection == null
                 ? DeviceLayoutPolicy.snapshotState(
@@ -7137,6 +7137,7 @@ public final class MainActivity extends Activity {
     }
 
     private String infoPcStatus(Connection connection) {
+        if (offline) return getString(R.string.info_unavailable);
         switch (connection) {
             case USB_DISCONNECTED: return getString(R.string.info_usb_disconnected);
             case PAIRING: return getString(R.string.info_pairing_requested);
