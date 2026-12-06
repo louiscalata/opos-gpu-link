@@ -55,6 +55,10 @@ final class ScoreboardLedger {
         String bylineElapsedText() {
             return elapsedMs == null && !flipMissingReading ? "" : elapsedText();
         }
+
+        boolean isQueuedPhone() {
+            return state == State.QUEUED && UiStrings.wherePhone.equals(where);
+        }
     }
 
     static final class DisplayRows {
@@ -124,7 +128,7 @@ final class ScoreboardLedger {
     static boolean phoneLaneQueued(List<Row> rows) {
         if (rows == null) return false;
         for (Row row : rows) {
-            if (row != null && UiStrings.wherePhone.equals(row.where) && row.state == State.QUEUED) {
+            if (row != null && row.isQueuedPhone()) {
                 return true;
             }
         }

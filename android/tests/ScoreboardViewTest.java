@@ -23,6 +23,7 @@ public final class ScoreboardViewTest {
         String mostWordsInline = TestStrings.string("ledger_longest_inline");
         String readerMostWords = TestStrings.string("reader_ledger_longest_block");
         String untimedByline = TestStrings.string("answer_comparison_byline_untimed");
+        String phoneQueue = TestStrings.string("scoreboard_phone_queue");
         if (!"Most words\\nVerbose · 3 words".equals(
                 String.format(readerMostWords, "Verbose", "3 words"))) {
             throw new AssertionError("Wrong reader tile wording");
@@ -30,6 +31,7 @@ public final class ScoreboardViewTest {
         Context context = new Context() {
             @Override public android.content.res.Resources getResources() { return resources; }
             @Override public String getString(int id) {
+                if (id == R.string.scoreboard_phone_queue) return phoneQueue;
                 return id == R.string.stale_snapshot ? "Last received" : super.getString(id);
             }
             @Override public String getString(int id, Object... args) {
@@ -259,6 +261,29 @@ public final class ScoreboardViewTest {
         if (ledger.getMeasuredHeight() != touchingHeight + 8) {
             throw new AssertionError("Active-look scoreboard rows need an 8dp gap");
         }
+
+        show(ledger, lane("Active phone", "Working", "phone"),
+                lane("Queued computer", "Queued", "gpu"),
+                lane("Queued phone", "Queued", "m1"));
+        ledger.setPhoneLaneQueued(true);
+        ledger.onMeasure(width, height);
+        View queuedPhone = ledger.getChildAt(5);
+        if (!phoneQueue.equals(summaryText(ledger, "waitingLayout"))
+                || !queuedPhone.getContentDescription().toString().endsWith(", " + phoneQueue)
+                || ledger.getChildAt(1).getContentDescription().toString().contains(phoneQueue)
+                || ledger.getChildAt(3).getContentDescription().toString().contains(phoneQueue)) {
+            throw new AssertionError("Phone queue footer must be announced only on the queued phone row");
+        }
+        ledger.setOffline(true);
+        if (queuedPhone.getContentDescription().toString().contains(phoneQueue)) {
+            throw new AssertionError("Offline row announced the hidden phone queue footer");
+        }
+        ledger.setOffline(false);
+        ledger.setPhoneLaneQueued(false);
+        if (queuedPhone.getContentDescription().toString().contains(phoneQueue)) {
+            throw new AssertionError("Row announced the phone queue footer after it was hidden");
+        }
+
         DesignTokens.active = null;
         show(ledger);
         ledger.onMeasure(width, height);

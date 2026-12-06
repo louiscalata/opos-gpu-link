@@ -219,11 +219,13 @@ final class ScoreboardView extends ViewGroup {
 
     private void updateRowDescriptions() {
         if (displayRows == null) return;
+        boolean announcePhoneQueue = showsPhoneQueue();
         for (int i = 0; i < displayRows.rows.size(); i++) {
             ScoreboardLedger.Row row = displayRows.rows.get(i);
             String description = stale(row) ? row.model + ", " + row.where + ", "
                     + getContext().getString(R.string.stale_snapshot) : row.accessibilityLabel;
             if (row.state == ScoreboardLedger.State.PAUSED) description += ", " + pausePrompt.apply(row.pane);
+            if (announcePhoneQueue && row.isQueuedPhone()) description += ", " + phoneQueueLabel;
             rowTarget(i).setContentDescription(description);
         }
     }
@@ -235,9 +237,16 @@ final class ScoreboardView extends ViewGroup {
     }
 
     void setPhoneLaneQueued(boolean queued) {
-        phoneLaneQueued = queued;
+        if (phoneLaneQueued != queued) {
+            phoneLaneQueued = queued;
+            updateRowDescriptions();
+        }
         requestLayout();
         invalidate();
+    }
+
+    private boolean showsPhoneQueue() {
+        return !offline && phoneLaneQueued && displayRows != null && !displayRows.rows.isEmpty();
     }
 
     void setRowClickListener(RowClickListener listener) {
@@ -263,7 +272,6 @@ final class ScoreboardView extends ViewGroup {
         textSizePx = 12f * scaled;
         rowHeightPx = Math.max(48f * density, textSizePx * 2.4f);
         int rows = displayRows == null ? 0 : displayRows.rows.size();
-        boolean waitingLine = !offline && phoneLaneQueued && rows > 0;
         float width = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
         float gap = 8f * density;
         int contentWidth = Math.max(1, (int) (width - 2 * gap - textSizePx));
@@ -277,7 +285,7 @@ final class ScoreboardView extends ViewGroup {
         recovery = new StaticLayout[rows];
         Typeface serif = typography.face(TypeConfig.body().face);
         sharedFrame.setReaderMarks(typography.readerEnabled());
-        waitingLayout = waitingLine
+        waitingLayout = showsPhoneQueue()
                 ? textLayout(phoneQueueLabel, serif, textSizePx, Math.max(1, (int) width), true) : null;
         float top = getPaddingTop();
         float rowGap = DesignTokens.active == null || compact ? 0 : Space.S * density;
