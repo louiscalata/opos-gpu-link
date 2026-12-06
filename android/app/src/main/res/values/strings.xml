@@ -41,7 +41,6 @@
     <string name="waiting_for_cable">Waiting for the USB cable</string>
     <string name="gpu_pausing">Connection lost · pausing…</string>
     <string name="pairing_pending">Pair your PC to use its GPU</string>
-    <string name="pairing_title">Pair this PC?</string>
     <string name="pairing_request">Compare this code with the one on %1$s. If they match, tap %2$s.</string>
     <string name="pairing_unnamed_computer">the %1$s</string>
     <string name="pairing_notification_title">Pair with %1$s?</string>
@@ -62,7 +61,6 @@
     <string name="pairing_disclosure">If allowed, this PC can see what you ask the GPU model and keeps a copy of the model file.</string>
     <string name="pairing_closed">New PC requests are paused. You can allow pairing again.</string>
     <string name="pairing_closed_title">Pairing requests closed</string>
-    <string name="allow_pc">Allow this PC</string>
     <string name="reopen_pc">Allow pairing again</string>
     <string name="pairing_reopen_no_change">There are no pairing refusals to clear.</string>
     <string name="question_label">Ask a question</string>
@@ -421,6 +419,7 @@
     <string name="welcome_open_phone">Open the phone to finish pairing</string>
     <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
     <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Models.</string>
+    <string name="span_live_stats">Live stats</string>
 </resources>
 
 

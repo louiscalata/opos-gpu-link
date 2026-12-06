@@ -221,12 +221,15 @@ public final class ComposeFocusWiringTest {
         // prompt in the same root, so it is hidden, not only TalkBack-hidden, while the prompt
         // shows, and re-decided wherever the prompt's visibility changes.
         forbid(dock, "dockStepsAside(");
-        if (count(source, "pairing.setVisibility(") != 2) {
+        // renderPairing, hidePairingUi and the Notes page re-decide the prompt's visibility;
+        // PairingSheetBuilder.setModalVisibility is the only writer.
+        if (count(source, "PairingSheetBuilder.setModalVisibility(") != 3) {
             throw new AssertionError("Pairing prompt visibility writers changed");
         }
+        forbid(source, "pairing.setVisibility(");
         String render = between(source, "private void renderPairing(JSONObject link)",
                 "private void ");
-        before(render, "pairing.setVisibility(showModal ? View.VISIBLE : View.GONE);",
+        before(render, "PairingSheetBuilder.setModalVisibility(pairing, notesPageRoot, showModal);",
                 "applyDockVisibility();");
         // The request flag is set before the dock rule runs, and
         // pairingShowing() reads that flag (not the view's visibility), so the dock never
@@ -254,7 +257,8 @@ public final class ComposeFocusWiringTest {
         // Hidden before the editor is put away, so its finish restores nothing over the prompt.
         before(render, "applyDockVisibility();", "if (showModal) putFocusAwayForPairing();");
         String hidePairing = between(source, "private void hidePairingUi()", "\n    }\n");
-        before(hidePairing, "pairing.setVisibility(View.GONE);", "applyDockVisibility();");
+        before(hidePairing, "PairingSheetBuilder.setModalVisibility(pairing, notesPageRoot, false);",
+                "applyDockVisibility();");
         require(finish, "applyDockVisibility();");
         System.out.println("ComposeFocusWiringTest: OK");
     }
