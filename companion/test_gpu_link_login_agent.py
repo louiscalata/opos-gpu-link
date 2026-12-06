@@ -1,8 +1,8 @@
 import plistlib
 import tempfile
 import unittest
-from types import SimpleNamespace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import gpu_link_login_agent as agent
@@ -104,6 +104,7 @@ class LoginAgentTest(unittest.TestCase):
     def test_sigterm_unwinds_so_owned_servers_stop(self):
         import os
         import signal
+
         import gpu_link_autosetup as autosetup
         previous = signal.getsignal(signal.SIGTERM)
         try:

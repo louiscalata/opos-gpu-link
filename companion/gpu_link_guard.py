@@ -8,7 +8,6 @@ from __future__ import annotations
 import re
 import unicodedata
 
-
 DEFAULT_MAX_BYTES = 12288
 TAIL_WINDOW_CHARS = 1024
 QUARANTINE_CHARS = 512

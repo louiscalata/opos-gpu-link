@@ -9,9 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import gpu_link_worker as worker
 import gpu_link_autosetup as setup
 import gpu_link_health as health
+import gpu_link_worker as worker
 import opos_gpu_link as link
 import test_gpu_link_runtime_integration as integration
 

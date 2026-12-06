@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Watchdog policy tests using only injected clocks and fake child processes."""
 import subprocess
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import gpu_link_health as health
-
 
 PORT = 38441
 COMMAND = ["fake", "--host", "127.0.0.1", "--port", str(PORT)]

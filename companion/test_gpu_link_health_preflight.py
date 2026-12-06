@@ -2,17 +2,24 @@
 """Preflight policy with files, fake processes, fake counters and fake HTTP only."""
 import errno
 import hashlib
-import socket
 import json
+import socket
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from gpu_link_health import (Model, Preflight, headroom, memory_headroom,
-                             preflight_port_free,
-                             _http_deadline, warmup_text, server_healthy)
+from gpu_link_health import (
+    Model,
+    Preflight,
+    _http_deadline,
+    headroom,
+    memory_headroom,
+    preflight_port_free,
+    server_healthy,
+    warmup_text,
+)
 
 
 class PreflightTests(unittest.TestCase):

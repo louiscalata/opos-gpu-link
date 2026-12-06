@@ -1,8 +1,8 @@
 """Launcher guard wiring with in-memory children and no sockets/model runtime."""
 import hashlib
 import http.client
-import queue
 import json
+import queue
 import signal
 import subprocess
 import tempfile
