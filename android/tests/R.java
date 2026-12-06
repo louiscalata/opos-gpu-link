@@ -38,6 +38,13 @@ final class R {
         static final int answer_comparison_words = 12004;
     }
     static final class string {
+        static final int device_link_wifi_connected = 12013;
+        static final int device_band_wifi_connected = 12014;
+        static final int device_band_wifi_waiting = 12015;
+        static final int wifi_link_waiting = 12016;
+        static final int wifi_link_error = 12017;
+        static final int wifi_answer_paused = 12018;
+        static final int wifi_drop_recovery = 12019;
         static final int scoreboard_phone_queue = 12005;
         static final int lane_retry_description = 12006;
         static final int stale_snapshot = 12012;

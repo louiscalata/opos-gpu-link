@@ -104,6 +104,16 @@ final class DeviceLayoutPolicy {
         }
     }
 
+    static int linkLabel(LinkState state, boolean wifi) {
+        if (!wifi) return linkLabel(state);
+        switch (state) {
+            case CONNECTED: return R.string.device_link_wifi_connected;
+            case PAUSED: return R.string.wifi_answer_paused;
+            case ERROR: return R.string.wifi_link_error;
+            default: return R.string.wifi_link_waiting;
+        }
+    }
+
     /** TalkBack sentence for the band; formats with the phone name, then the computer name. */
     static int description(LinkState state) {
         switch (state) {
@@ -113,6 +123,12 @@ final class DeviceLayoutPolicy {
             case ERROR: return R.string.device_band_error;
             default: return R.string.device_band_waiting;
         }
+    }
+
+    static int description(LinkState state, boolean wifi) {
+        if (wifi && state == LinkState.CONNECTED) return R.string.device_band_wifi_connected;
+        if (wifi && state == LinkState.WAITING) return R.string.device_band_wifi_waiting;
+        return description(state);
     }
 
     static String phoneName(String configured, String model, String fallback) {
