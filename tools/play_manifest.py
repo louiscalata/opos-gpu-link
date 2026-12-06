@@ -55,6 +55,7 @@ def transform(text):
     for name in (
         "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
         "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+        "android.permission.ACCESS_NETWORK_STATE",
     ):
         if _named(root, "uses-permission", name):
             raise ValueError(f"unexpected existing {name} permission")
@@ -85,6 +86,9 @@ def transform(text):
         + "\n"
         + indent
         + original.replace("FOREGROUND_SERVICE_SPECIAL_USE", "CHANGE_WIFI_MULTICAST_STATE")
+        + "\n"
+        + indent
+        + original.replace("FOREGROUND_SERVICE_SPECIAL_USE", "ACCESS_NETWORK_STATE")
     )
     text = text[: special.start()] + replacement + text[special.end() :]
     text = _remove_line(text, _element(text, "uses-permission", "android.permission.RECEIVE_BOOT_COMPLETED"))

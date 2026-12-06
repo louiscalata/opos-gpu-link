@@ -29,7 +29,6 @@ final class PlayAiLink implements AiLink {
     private final PlayLink link;
     private final AnswerHost host;
     private final LinkLanes lanes;
-    private PlayLinkRuntime runtime;
 
     private PlayAiLink() {
         lanes = new LinkLanes(() -> hex(LinkProto.LEASE_BYTES));
@@ -50,24 +49,28 @@ final class PlayAiLink implements AiLink {
         return shared;
     }
 
-    synchronized PlayLinkRuntime runtime() {
-        Context context = app;
-        if (runtime == null && context != null && AppFlavor.PLAY) {
-            try {
-                runtime = new PlayLinkRuntime(PairingKeystore.files(context), host, lanes,
-                        () -> SystemClock.elapsedRealtime() / 1000.0, PlayAiLink::randomBytes, "OPOS phone");
-                link.attach(runtime);
-            } catch (IOException | RuntimeException unavailable) {
-                // A later action can retry opening the saved pairings.
-            }
-        }
-        return runtime;
+    synchronized PlayLinkServer createServer(PlayLinkServer.SocketSource sockets,
+            PlayLinkSocketRunner.Interfaces interfaces, NsdRegistrationState.Port nsd,
+            PlayTlsIdentity.Result identity, java.util.function.BooleanSupplier unlocked,
+            java.util.function.Supplier<PlayLinkServer.Executors> executors) throws IOException {
+        PairingFiles files = PairingKeystore.files(app);
+        PlayPairingReset reset = PlayTlsIdentity.preparePairings(app, identity, files);
+        PlayLinkServer server = new PlayLinkServer(reset.saved, files, host, lanes,
+                () -> SystemClock.elapsedRealtime() / 1000.0, PlayAiLink::randomBytes, "OPOS phone",
+                sockets, identity.context::createSSLEngine, interfaces, nsd, identity.certificateFingerprint,
+                SystemClock::elapsedRealtime,
+                unlocked, executors, PlayLinkConfig.PAIR_WINDOW_DURATION_MS, null);
+        server.setPairingReset(reset);
+        return server;
+    }
+
+    void attach(PlayLinkServer server) {
+        link.attach(server.runtime);
     }
 
     @Override
     public JSONObject getSnapshot() throws IOException, JSONException {
         try {
-            runtime();
             return toJson(link.snapshot());
         } catch (IOException | RuntimeException unreadable) {
             throw new AiClient.ApiException(500, "The phone could not read the answers.", false, 0, "", "", "");
@@ -76,9 +79,13 @@ final class PlayAiLink implements AiLink {
 
     @Override
     public JSONObject post(JSONObject body) throws IOException, JSONException {
+        String action = body == null ? "" : body.optString("action");
+        if (("ask".equals(action) || "retry".equals(action)) && !AndroidPlayLink.ready()) {
+            throw new AiClient.ApiException(409, app.getString(R.string.play_link_start_failed),
+                    true, 0, "", "", "");
+        }
         PlayLink.Reply reply;
         try {
-            runtime();
             reply = link.post(body == null ? null : fromJson(body));
         } catch (RuntimeException fault) {
             // Over HTTP a server fault arrives as a 500; callers handle only IOException and JSONException.

@@ -43,6 +43,9 @@ class PlayManifestTests(unittest.TestCase):
         result = parsed(transform(MANIFEST.read_text(encoding="utf-8")))
         original_permissions = {node.get(NAME) for node in original.findall("uses-permission")}
         result_permissions = {node.get(NAME) for node in result.findall("uses-permission")}
+        self.assertNotIn("android.permission.ACCESS_NETWORK_STATE", original_permissions)
+        original_service = named(original.find("application"), "service", ".LinkWatcherService")[0]
+        self.assertEqual(original_service.get(ANDROID + "foregroundServiceType"), "specialUse")
         self.assertEqual(
             result_permissions,
             (
@@ -55,6 +58,7 @@ class PlayManifestTests(unittest.TestCase):
             | {
                 "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
                 "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+                "android.permission.ACCESS_NETWORK_STATE",
             },
         )
         app = result.find("application")
@@ -107,6 +111,7 @@ class PlayManifestTests(unittest.TestCase):
         for permission in (
             "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
             "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+            "android.permission.ACCESS_NETWORK_STATE",
         ):
             with self.subTest(permission=permission):
                 root = parsed(INLINE)

@@ -2,10 +2,14 @@
 package os.opos.launcher;
 
 import java.io.IOException;
+import java.net.BindException;
 import java.net.Inet6Address;
 import java.net.ServerSocket;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
@@ -18,10 +22,10 @@ import javax.net.ssl.SSLEngine;
 
 /** Lifecycle calls, periodic ticks and NSD callbacks run on the same owner thread. */
 final class PlayLinkServer {
-    private static final int PORT = 8767; // docs/PLAY-FLAVOR.md, transport design.
+    static final int PORT = 8767; // docs/PLAY-FLAVOR.md, transport design.
 
     /** Opens a fresh socket already bound to one eligible address on the Play link port. */
-    interface SocketSource { ServerSocket open() throws IOException; }
+    interface SocketSource { ServerSocket open(InterfacePollState.Binding binding) throws IOException; }
 
     /** Fresh, owned executors per start. Accept must run off the owner thread. */
     record Executors(ExecutorService accept, ExecutorService readers, ExecutorService requests,
@@ -39,17 +43,12 @@ final class PlayLinkServer {
         final Executors executors;
         final PlayLinkListener listener;
         final PlayLinkSocketRunner runner;
-        final PlayEnrolBridge enrol;
-        final InterfacePollState.Binding binding;
         volatile Throwable failure;
 
-        Run(Executors executors, PlayLinkListener listener, PlayLinkSocketRunner runner,
-            PlayEnrolBridge enrol, InterfacePollState.Binding binding) {
+        Run(Executors executors, PlayLinkListener listener, PlayLinkSocketRunner runner) {
             this.executors = executors;
             this.listener = listener;
             this.runner = runner;
-            this.enrol = enrol;
-            this.binding = binding;
         }
 
         void serve() {
@@ -72,17 +71,12 @@ final class PlayLinkServer {
     private final LongSupplier clock;
     private final long pairWindowDuration;
     private final PlayLinkListener.TlsPort testTls;
-    private Run run;
-
-    PlayLinkServer(PairingFiles files, AnswerHost host, LinkLanes lanes, DoubleSupplier runtimeClock,
-                   IntFunction<byte[]> random, String phoneLabel, SocketSource sockets,
-                   Supplier<SSLEngine> engines, PlayLinkSocketRunner.Interfaces interfaces,
-                   NsdRegistrationState.Port nsd, byte[] fingerprint, LongSupplier clock,
-                   BooleanSupplier unlocked, Supplier<Executors> executors, long pairWindowDuration)
-            throws IOException {
-        this(files.load().computers, files, host, lanes, runtimeClock, random, phoneLabel, sockets, engines,
-                interfaces, nsd, fingerprint, clock, unlocked, executors, pairWindowDuration, null);
-    }
+    private volatile PlayEnrolBridge enrol;
+    private final Map<InterfacePollState.Binding, Run> runs = new LinkedHashMap<>();
+    private final List<InterfacePollState.Binding> collisions = new ArrayList<>();
+    private List<String> tetherAddresses = Collections.emptyList();
+    private boolean wifiOverlap;
+    private PlayPairingReset pairingReset;
 
     PlayLinkServer(List<PairingState.Computer> saved, PairingState.Saver saver, AnswerHost host,
                    LinkLanes lanes, DoubleSupplier runtimeClock, IntFunction<byte[]> random,
@@ -116,47 +110,81 @@ final class PlayLinkServer {
     }
 
     void start() throws IOException {
-        checkAccept();
-        if (run != null) return;
-        ServerSocket socket = null;
-        Executors threads = null;
-        try {
-            socket = Objects.requireNonNull(sockets.open());
-            List<PeerAdmission.Interface> current = interfaces.current();
-            var address = socket.getInetAddress();
-            List<InterfacePollState.Binding> bindings = new ArrayList<>();
-            for (var binding : InterfacePollState.available(current).bindings()) {
-                if (matches(address, binding.prefix())) bindings.add(binding);
+        List<PeerAdmission.Interface> current = interfaces.current();
+        var available = InterfacePollState.available(current);
+        wifiOverlap = available.wifiOverlap();
+        List<String> tether = new ArrayList<>();
+        if (current != null) {
+            for (var iface : current) {
+                if (iface == null || !iface.up() || iface.kind() != PeerAdmission.Kind.USB
+                        || iface.prefixes() == null) continue;
+                for (var prefix : iface.prefixes()) {
+                    if (prefix != null && PeerAdmission.eligible(prefix.address(), iface.kind()))
+                        tether.add(prefix.address().getHostAddress());
+                }
             }
-            if (socket.getLocalPort() != PORT || bindings.size() != 1)
-                throw new IOException("No unique eligible Play link binding on port " + PORT);
-            var binding = bindings.get(0);
-            var owner = current.stream().filter(iface -> iface != null
-                    && binding.interfaceName().equals(iface.name())).findFirst().orElseThrow();
+        }
+        tetherAddresses = tether;
+        var bindings = available.bindings();
+        boolean hadBindings = !runs.isEmpty();
+        var iterator = runs.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            Run run = entry.getValue();
+            if (!bindings.contains(entry.getKey()) || run.failure != null) {
+                iterator.remove();
+                close(run);
+            } else {
+                run.runner.poll(current);
+            }
+        }
+        if (enrol == null) enrol = new PlayEnrolBridge(pairing);
+        collisions.clear();
+        try {
+            if (hadBindings && runs.isEmpty()) runtime.listenerStopped();
+            for (var binding : bindings) {
+                if (runs.containsKey(binding)) continue;
+                var owner = current.stream().filter(iface -> binding.interfaceName().equals(iface.name()))
+                        .findFirst().orElseThrow();
+                try {
+                    runs.put(binding, bind(binding, owner));
+                } catch (BindException collision) {
+                    collisions.add(binding);
+                }
+            }
+        } finally {
+            nsd.apply(discovery.update(new ArrayList<>(runs.keySet())));
+        }
+    }
+
+    private Run bind(InterfacePollState.Binding binding, PeerAdmission.Interface owner) throws IOException {
+        ServerSocket socket = Objects.requireNonNull(sockets.open(binding));
+        Executors threads = null;
+        Run next = null;
+        try {
+            var address = socket.getInetAddress();
+            if (socket.getLocalPort() != PORT || address == null || address.isAnyLocalAddress()
+                    || !matches(address, binding.prefix())) {
+                throw new IOException("Socket did not bind to the eligible Play link address");
+            }
             threads = Objects.requireNonNull(executors.get());
             var tls = new PlayLinkTlsAdapter(engines, threads.handshakes());
-            var enrol = new PlayEnrolBridge(pairing);
             var listener = new PlayLinkListener(clock::getAsLong, () -> { },
-                    testTls == null ? tls : testTls, new PlayLinkRequests(runtime.core, enrol),
+                    testTls == null ? tls : testTls, new PlayLinkRequests(runtime.core, enrol, runtime::leaseChanged),
                     owner, binding.prefix(), enrol, pairWindowDuration);
             var runner = new PlayLinkSocketRunner(socket, interfaces, listener, tls,
                     threads.readers(), threads.requests(), threads.timers(), false);
-            Run next = new Run(threads, listener, runner, enrol, binding);
-            run = next;
+            next = new Run(threads, listener, runner);
             long deadline = pairing.windowDeadline();
             if (deadline != Long.MIN_VALUE) listener.openWindow(deadline);
-            applyDiscovery(bindings);
             threads.accept().execute(next::serve);
+            return next;
         } catch (IOException | RuntimeException failure) {
-            try {
-                if (run != null) stop();
-                else {
-                    pairing.stop();
-                    try { if (socket != null) socket.close(); }
-                    finally { if (threads != null) threads.close(); }
-                }
-            } catch (IOException | RuntimeException cleanup) {
-                failure.addSuppressed(cleanup);
+            if (next != null) close(next);
+            else {
+                try { socket.close(); }
+                catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+                finally { if (threads != null) threads.close(); }
             }
             throw failure;
         }
@@ -167,83 +195,87 @@ final class PlayLinkServer {
                 && (!(address instanceof Inet6Address v6) || v6.getScopeId() == prefix.scopeId());
     }
 
-    private void applyDiscovery(List<InterfacePollState.Binding> bindings) {
-        // The NSD port advertises the injected socket only while its binding is eligible.
-        nsd.apply(discovery.update(bindings));
+    void setPairingReset(PlayPairingReset reset) {
+        pairingReset = reset;
+        pairing.onPaired(reset::paired);
     }
 
-    boolean discoveryFailed() { return nsd.failed(); }
+    boolean newLinkKeyNotice() { return pairingReset != null && pairingReset.noticePending(); }
 
-    /** The owner calls this on the design's two-second interface cadence and on network changes. */
+    boolean discoveryFailed() { return nsd.failed(); }
+    boolean bindCollision() { return !collisions.isEmpty(); }
+    boolean wifiOverlap() { return wifiOverlap; }
+    boolean hasBindings() { return !runs.isEmpty(); }
+    List<String> tetherAddresses() { return tetherAddresses; }
+
     void tick(boolean visible) throws IOException {
-        checkAccept();
-        try {
+        if (wanted(visible)) {
+            start();
             runtime.tick();
-        } finally {
-            try {
-                List<PeerAdmission.Interface> current;
-                try { current = interfaces.current(); }
-                catch (RuntimeException unavailable) { current = null; }
-                var bindings = InterfacePollState.available(current).bindings();
-                if (run != null) {
-                    if (bindings.contains(run.binding)) run.runner.poll(current);
-                    else stop();
-                }
-                if (!bindings.isEmpty()) reconcile(visible);
-            } finally { nsd.retryDue(); }
+            nsd.retryDue();
+        } else {
+            stop();
         }
     }
 
-    private void checkAccept() throws IOException {
-        if (run == null || run.failure == null) return;
-        var error = new IOException("Play link accept failed", run.failure);
-        try { stop(); }
-        catch (IOException | RuntimeException cleanup) { error.addSuppressed(cleanup); }
-        throw error;
+    private void close(Run run) {
+        try { run.runner.closeBinding(); }
+        finally { run.executors.close(); }
     }
 
     void stop() throws IOException {
-        Run previous = run;
-        if (previous == null) return;
-        run = null;
+        boolean started = enrol != null;
         try {
-            previous.runner.close();
+            for (Run run : runs.values()) close(run);
         } finally {
-            previous.executors.accept().shutdownNow();
+            runs.clear();
+            PlayEnrolBridge bridge = enrol;
+            enrol = null;
+            if (bridge != null) bridge.stop();
+            else pairing.stop();
+            collisions.clear();
+            tetherAddresses = Collections.emptyList();
+            wifiOverlap = false;
             discovery.stop();
             try { nsd.stop(); }
-            finally { runtime.listenerStopped(); }
+            finally { if (started) runtime.listenerStopped(); }
         }
     }
 
     PairingState.Open openPairingWindow() throws IOException {
-        checkAccept();
-        if (run == null) {
-            PairingState.Open result = pairing.openWindow();
-            if (result == PairingState.Open.OPENED) start();
-            return result;
+        PairingState.Open result = pairing.openWindow();
+        if (result != PairingState.Open.OPENED) return result;
+        try {
+            for (Run run : runs.values()) run.listener.openWindow(pairing.windowDeadline());
+            start();
+        } catch (IOException | RuntimeException failure) {
+            cancelPairingWindow();
+            throw failure;
         }
-        synchronized (run.listener) {
-            run.listener.expireWindow();
-            PairingState.Open result = pairing.openWindow();
-            if (result == PairingState.Open.OPENED) {
-                try { run.listener.openWindow(pairing.windowDeadline()); }
-                catch (RuntimeException failure) {
-                    run.listener.ownerEvict();
-                    throw failure;
-                }
-            }
-            return result;
-        }
+        return result;
     }
 
-    boolean approve(byte[] request) { return run != null && run.enrol.approve(request); }
+    boolean approve(byte[] request) {
+        PlayEnrolBridge bridge = enrol;
+        return bridge != null && bridge.approve(request);
+    }
 
-    boolean decline(byte[] request) { return run != null && run.enrol.decline(request); }
+    boolean decline(byte[] request) {
+        PlayEnrolBridge bridge = enrol;
+        return bridge != null && bridge.decline(request);
+    }
 
     void cancelPairingWindow() {
-        if (run != null) run.listener.ownerEvict();
+        pairing.cancel();
+        for (Run run : runs.values()) run.listener.closeWindow();
     }
 
-    PlayLinkListener listener() { return run == null ? null : run.listener; }
+    PlayLinkListener listener() {
+        return runs.isEmpty() ? null : runs.values().iterator().next().listener;
+    }
+
+    PlayLinkListener listener(InterfacePollState.Binding binding) {
+        Run run = runs.get(binding);
+        return run == null ? null : run.listener;
+    }
 }

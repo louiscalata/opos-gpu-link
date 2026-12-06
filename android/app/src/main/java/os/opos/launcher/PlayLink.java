@@ -332,15 +332,22 @@ final class PlayLink {
             still.body.put("code", STILL_BLOCKED);
             return still;
         }
+        Object action = data instanceof Map ? ((Map<?, ?>) data).get("action") : null;
+        boolean changesLease = "cancel".equals(action) || "retry".equals(action) || "forget".equals(action);
+        PlayLinkRuntime affected = null;
         host.beginUse();
         try {
-            return apply(data);
+            synchronized (this) {
+                if (changesLease) affected = runtime;
+                return apply(data);
+            }
         } finally {
             host.endUse();
+            if (affected != null) affected.leaseChanged();
         }
     }
 
-    private synchronized Reply apply(Object data) {
+    private Reply apply(Object data) {
         if (!(data instanceof Map)) return error(400, "Choose an AI mode action.");
         Map<?, ?> map = (Map<?, ?>) data;
         String proofId = null;
@@ -378,14 +385,11 @@ final class PlayLink {
             } else if ("retry".equals(action)) {
                 retry(map);
             } else if (LINK_ACTIONS.contains(action)) {
-                if (runtime == null) throw new Refusal("GPU Link is off.");
+                if (runtime == null || "reopen".equals(action)) throw new Refusal("GPU Link is off.");
                 if ("forget".equals(action)) {
                     Object id = map.get("expect");
                     if (!(id instanceof String) || !runtime.forget((String) id))
                         throw new Refusal("That is a different computer now.");
-                } else if ("reopen".equals(action)) {
-                    if (runtime.pairing.openWindow() != PairingState.Open.OPENED)
-                        throw new Refusal("GPU Link is off.");
                 } else if ("control_check".equals(action)) {
                     if (!runtime.ready("gpu")) throw new Refusal("GPU Link is off.");
                 } else {
