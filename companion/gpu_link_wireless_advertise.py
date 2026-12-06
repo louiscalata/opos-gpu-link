@@ -21,7 +21,7 @@ class Advertiser:
         if self.command:
             try:
                 self.process = self.runner(
-                    [*self.command, "OPOS GPU Link", SERVICE_TYPE, str(port), f"v={proto.PROTO}"],
+                    [*self.command, str(port), f"v={proto.PROTO}"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )
             except OSError:
@@ -42,9 +42,9 @@ class Advertiser:
 
 def system_advertiser(system=None, which=shutil.which, runner=subprocess.Popen):
     system = system or platform.system()
-    command = ()
+    service = ("OPOS GPU Link", SERVICE_TYPE)
     if system == "Darwin":
-        command = ("/usr/bin/dns-sd", "-R")
-    elif system == "Linux" and (avahi := which("avahi-publish")):
-        command = (avahi, "-s")
-    return Advertiser(command, runner)
+        return Advertiser(("/usr/bin/dns-sd", "-R", *service, "local."), runner)
+    if system == "Linux" and (avahi := which("avahi-publish")):
+        return Advertiser((avahi, "-s", *service), runner)
+    return Advertiser(runner=runner)
