@@ -14,6 +14,19 @@ PHONE_PORT = 8765
 PHONE_HOST = f"127.0.0.1:{PHONE_PORT}"
 PANES = ("phone", "gpu", "m1", "m2", "m3", "m4", "g1", "g2", "g3")
 MAX_RESPONSE = 8 * 1024 * 1024
+API_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError, http.client.HTTPException)
+
+
+class PhoneReplyError(ValueError):
+    pass
+
+
+class AskNotSentError(ValueError):
+    pass
+
+
+class AskUnconfirmedError(ValueError):
+    pass
 
 
 def pane_views(snapshot):
@@ -26,12 +39,14 @@ def missing_ready(snapshot, panes):
     return [pane for pane in panes if views.get(pane, {}).get("ready") is not True]
 
 
-def pending_answers(snapshot, panes, request_id, question):
+def pending_answers(snapshot, panes, request_id, question, *, receipt=None):
     views = pane_views(snapshot)
     pending = []
     for pane in panes:
         answer = views.get(pane, {}).get("answer") or {}
-        if answer.get("request_id") != request_id or answer.get("question") != question:
+        same_answer = (answer.get("id") == receipt[pane] if receipt is not None
+                       else answer.get("request_id") == request_id)
+        if not same_answer or answer.get("question") != question:
             pending.append(pane)
         elif answer.get("state") in ("failed", "cancelled"):
             raise ValueError(f"{pane} {answer['state']} during smoke question")
@@ -59,10 +74,10 @@ class Phone:
             connection.request(method, path, json.dumps(body) if body is not None else None, headers)
             response = connection.getresponse()
             if response.status != 200:
-                raise ValueError(f"Phone {method} returned HTTP {response.status}")
+                raise PhoneReplyError(f"Phone {method} returned HTTP {response.status}")
             data = response.read(MAX_RESPONSE + 1)
             if len(data) > MAX_RESPONSE:
-                raise ValueError("Phone response exceeded the size limit")
+                raise PhoneReplyError("Phone response exceeded the size limit")
             return data
         finally:
             connection.close()
@@ -71,33 +86,66 @@ class Phone:
         match = re.search(rb'<meta\s+name="opos-token"\s+content="([A-Za-z0-9_-]+)"',
                           self.request("GET", "/ai"))
         if match is None:
-            raise ValueError("Phone AI token unavailable")
+            raise PhoneReplyError("Phone AI token unavailable")
         self.token = match[1].decode("ascii")
 
     def api(self, body=None):
         return json.loads(self.request("GET" if body is None else "POST", "/api/ai", body))
 
 
+def legacy_receipt(before, after, panes, question):
+    old = pane_views(before)
+    new = pane_views(after)
+    old_ids = [(view.get("answer") or {}).get("id") for view in old.values()]
+    receipt = {}
+    for pane in panes:
+        answer = new.get(pane, {}).get("answer") or {}
+        ident = answer.get("id")
+        if (answer.get("request_id") is not None or answer.get("question") != question
+                or not isinstance(ident, str) or not ident
+                or ident in old_ids or ident in receipt.values()):
+            raise AskUnconfirmedError(f"Phone did not return a fresh Ask receipt for {pane}")
+        receipt[pane] = ident
+    return receipt
+
+
 def check(phone, panes, question, timeout, *, sleep=time.sleep, monotonic=time.monotonic):
-    phone.unlock()
-    snapshot = phone.api()
-    if missing := missing_ready(snapshot, panes):
-        raise ValueError(f"Phone panes are unavailable: {', '.join(missing)}")
+    try:
+        phone.unlock()
+        before = phone.api()
+        missing = missing_ready(before, panes)
+    except PhoneReplyError as exc:
+        raise AskNotSentError(str(exc)) from None
+    except API_ERRORS:
+        raise AskNotSentError("Could not read phone AI readiness") from None
+    if missing:
+        raise AskNotSentError(f"Phone panes are unavailable: {', '.join(missing)}")
     if question is None:
         return
-    version = snapshot.get("request_id_version")
-    if version not in (1, 2):
-        raise ValueError("Phone does not support identified Ask")
+    version = before.get("request_id_version")
+    legacy = version is None and before.get("request_id_epoch") is None
+    if not legacy and (type(version) is not int or version not in (1, 2)):
+        raise AskNotSentError("Phone advertised an unsupported request ID version")
     request_id = uuid.uuid4().hex
     body = {"action": "ask", "question": question, "panes": panes, "request_id": request_id}
     if version == 2:
-        epoch = snapshot.get("request_id_epoch")
+        epoch = before.get("request_id_epoch")
         if not isinstance(epoch, str) or not re.fullmatch(r"[0-9a-f]{32}", epoch):
-            raise ValueError("Phone has no valid request epoch")
+            raise AskNotSentError("Phone has no valid request epoch")
         body["request_id_epoch"] = epoch
     deadline = monotonic() + timeout
-    snapshot = phone.api(body)
-    while pending := pending_answers(snapshot, panes, request_id, question):
+    try:
+        snapshot = phone.api(body)
+        receipt = None
+        if legacy:
+            views = pane_views(snapshot)
+            if all((views.get(pane, {}).get("answer") or {}).get("request_id") is None for pane in panes):
+                receipt = legacy_receipt(before, snapshot, panes, question)
+    except AskUnconfirmedError:
+        raise
+    except API_ERRORS:
+        raise AskUnconfirmedError("Phone did not confirm the Ask submission") from None
+    while pending := pending_answers(snapshot, panes, request_id, question, receipt=receipt):
         if monotonic() >= deadline:
             raise ValueError(f"Smoke question did not complete on: {', '.join(pending)}")
         sleep(1)
@@ -128,7 +176,9 @@ def main(argv=None):
             raise ValueError("adb did not allocate a valid forward port")
         local = f"tcp:{port}"
         check(Phone(port), args.panes, question, args.timeout)
-    except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException, subprocess.SubprocessError) as exc:
+    except AskNotSentError as exc:
+        error = f"Ask not sent: {exc}" if question is not None else str(exc)
+    except (*API_ERRORS, subprocess.SubprocessError) as exc:
         error = str(exc)
     finally:
         if local is not None:
