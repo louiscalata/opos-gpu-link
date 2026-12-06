@@ -36,6 +36,17 @@ public final class NotebookContextTest {
         equal(question, NotebookContext.forNotebook(memory, corrections, "invalid", "  " + question));
         equal("", NotebookContext.forNotebook(memory, corrections, null, null));
 
+        String multiline = "Line1\r\nLine2";
+        Map<String, String> contextual = AskPayload.fields(multiline, 1, "", memory, corrections, "1");
+        equal(multiline, contextual.get("question"));
+        equal("Notebook memory:\n- The office is in Lyon\n- The office is open"
+                + "\n\nQuestion:\nLine1\nLine2", contextual.get("notebook_context"));
+        Map<String, String> plain = AskPayload.fields(multiline, 1, "", memory, corrections, "2");
+        equal(multiline, plain.get("question"));
+        equal(false, plain.containsKey("notebook_context"));
+        equal("Notebook memory:\nfirst\nsecond\n\nQuestion:\nLine1\nLine2\t🌿",
+                NotebookContext.forModel("Line1\rLine\u00002\t🌿", "first\r\nsecond", null));
+
         String heading = "Notebook memory:\n";
         String separator = "\n\nQuestion:\n";
         int available = NotebookContext.MAX_BYTES - NotebookMemory.bytes(heading + separator);

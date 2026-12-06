@@ -13,7 +13,7 @@ public final class HomeNotebookTest {
         reuseByTitleWhenReservedIdAbsent();
         reuseByReservedIdWhenItExists();
         noSecondHomeAndLegacyUntouched();
-        fullStoreReportsFailure();
+        fullStoreSendsWithoutNotebookContext();
         askTargeting();
         homeContextIsItsOwn();
         System.out.println("HomeNotebookTest: OK");
@@ -80,7 +80,7 @@ public final class HomeNotebookTest {
         equal(10L, legacy.createdAtMs);
     }
 
-    private static void fullStoreReportsFailure() {
+    private static void fullStoreSendsWithoutNotebookContext() {
         NotebookStore store = store();
         for (int i = 1; i <= NotebookStore.MAX_NOTEBOOKS; i++) {
             store.upsert(new NotebookStore.Notebook(Integer.toString(i), i, "Book " + i));
@@ -93,6 +93,14 @@ public final class HomeNotebookTest {
         for (NotebookStore.Notebook book : store.notebooks()) {
             check(!TITLE.equals(book.title));
         }
+
+        String target = HomeNotebook.targetForAsk(false, "3", outcome);
+        check(target == null);
+        String question = "Can I still ask?";
+        Map<String, String> payload = AskPayload.fields(question, 1, "", null, null, target);
+        equal(question, payload.get("question"));
+        check(payload.get("request_id").matches("[0-9a-f]{32}"));
+        check(!payload.containsKey("notebook_context"));
     }
 
     private static void askTargeting() {

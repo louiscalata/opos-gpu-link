@@ -7556,11 +7556,6 @@ public final class MainActivity extends Activity {
         boolean notesPageOpen = notesPageRoot != null;
         NotebookStore.Notebook home = notesPageOpen ? null : ensureHomeNotebook();
         String notebookId = HomeNotebook.targetForAsk(notesPageOpen, activeNotebookId, home);
-        if (!notesPageOpen && notebookId == null) {
-            error.setText(R.string.notes_home_notebook_full);
-            applyErrorView();
-            return false;
-        }
         JSONObject body = action("ask");
         try {
             body.put("panes", panes);
