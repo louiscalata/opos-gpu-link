@@ -147,8 +147,6 @@ public final class MainActivity extends Activity {
     /** Admitted answer actions outlive a rebuilt activity; only this worker uses SEND_CLIENT. */
     private static final ExecutorService ANSWER_NETWORK = Executors.newSingleThreadExecutor();
     private static final AiClient SEND_CLIENT = new AiClient();
-    private static final PhoneServiceStartup PHONE_STARTUP =
-            new PhoneServiceStartup(SystemClock::elapsedRealtime);
     private static final AskLane<SendOutcome> SEND_LANE = new AskLane<>(
             ANSWER_NETWORK, new Handler(Looper.getMainLooper())::post);
     private record LaneAction(String retryPane, String previousId, String automaticQuestion,
@@ -180,7 +178,7 @@ public final class MainActivity extends Activity {
     private final AtomicBoolean rewriteCancelled = new AtomicBoolean();
     private final AiClient client = new AiClient();
     private final PhoneServiceConnection phoneConnection = new PhoneServiceConnection(
-            this, PHONE_STARTUP, new PhoneServiceConnection.Host() {
+            this, PhoneServiceStartup.INSTANCE, new PhoneServiceConnection.Host() {
                 @Override public void schedule(long delayMs) { MainActivity.this.schedule(delayMs); }
                 @Override public void probePhonePort() { MainActivity.this.probePhonePort(); }
                 @Override public void checkApi() { refresh(); }
@@ -4847,15 +4845,15 @@ public final class MainActivity extends Activity {
         polling = true;
         updateButtons();
         network.execute(() -> {
-            PhoneServiceStartup.Port port = PhoneServiceStartup.probe();
-            handler.post(() -> finishPhoneProbe(port));
+            PhoneServiceStartup.Ports ports = PhoneServiceStartup.probe(PhoneServiceStartup::probePort);
+            handler.post(() -> finishPhoneProbe(ports));
         });
     }
 
-    private void finishPhoneProbe(PhoneServiceStartup.Port port) {
+    private void finishPhoneProbe(PhoneServiceStartup.Ports ports) {
         polling = false;
         if (!visible || !resumed || isBusy() || quitting) return;
-        phoneConnection.finishProbe(port);
+        phoneConnection.finishProbe(ports);
     }
 
     private void showPhoneStartupStatus(int message) {

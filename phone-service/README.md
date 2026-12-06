@@ -33,9 +33,20 @@ In the full OPOS setup, the phone's lead card is AceInstruct 1.5B by NVIDIA. Its
 
 ### Start the existing OPOS stack from the Android app
 
-If the phone already has an executable `$HOME/bin/opos-start`, OPOS GPU Link can run it through Termux when the app opens or you tap Reconnect. It checks the phone's loopback port 8765 first and leaves an existing listener alone. This uses the exported command service in Termux from F-Droid or GitHub. The separate Google Play build does not expose that service. [Termux RUN_COMMAND documentation](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent)
+When OPOS GPU Link opens or you tap Reconnect, it checks the phone's loopback ports 8765 and 8767. If both are listening, it uses the running service. If either port refuses the connection, the app uses Termux to run the existing GPU Link start command in the background.
 
-On each phone, open Termux and run:
+Use Termux from F-Droid or GitHub. The app runs an executable `$HOME/bin/opos-start-gpulink` first and uses an executable `$HOME/bin/gpulink-up.sh` if the first command is unavailable. Termux 0.109 or later can report a missing start command to the app. The separate Google Play build does not expose the command service. [Termux RUN_COMMAND documentation](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent)
+
+On each phone, open Termux and check that one of the GPU Link start commands is executable.
+
+```sh
+if { [ -f "$HOME/bin/opos-start-gpulink" ] && [ -x "$HOME/bin/opos-start-gpulink" ]; } ||
+   { [ -f "$HOME/bin/gpulink-up.sh" ] && [ -x "$HOME/bin/gpulink-up.sh" ]; }; then
+    printf '%s\n' 'The GPU Link start command is ready.'
+fi
+```
+
+Run these commands in Termux to allow requests from apps with the Android permission.
 
 ```sh
 mkdir -p "$HOME/.termux"
@@ -45,13 +56,13 @@ printf '\nallow-external-apps = true\n' >> "$HOME/.termux/termux.properties"
 termux-reload-settings
 ```
 
-Open OPOS GPU Link and allow the Termux command permission when prompted. If the prompt does not appear, open Android Settings, then **Apps → OPOS GPU Link → Permissions → Additional permissions**. Allow **Run commands in Termux environment**, then return to the app and tap **Reconnect**. Android may only prompt while the phone service is stopped.
+Open OPOS GPU Link and allow the Termux command permission when prompted. If the prompt does not appear, open Android Settings, then **Apps → OPOS GPU Link → Permissions → Additional permissions**. Allow **Run commands in Termux environment**, then return to the app and tap **Reconnect**. The app only asks for permission when it needs to start the GPU Link service.
 
 ### Optional startup after reboot with Termux:Boot
 
 Install [Termux:Boot](https://github.com/termux/termux-boot) from the same source as Termux and open it once. In Termux, create `$HOME/.termux/boot/` and add a shell script that starts your local model server, waits until the configured model is ready, then runs `run_link.py` from the copied service directory with the same arguments you tested manually. Use absolute paths or paths based on `$HOME` inside the script, and make it executable. Reboot and unlock the phone, then open Ask and check that the phone model answers.
 
-For a phone with the full OPOS stack, use `exec "$HOME/bin/opos-start"` as the boot script's command in place of the stand-alone startup steps above. If you enable boot startup, wait for it to finish before opening OPOS GPU Link after a reboot.
+For a phone with the full OPOS stack, use `exec "$HOME/bin/opos-start-gpulink"` as the boot script's command. If your installation provides `gpulink-up.sh` instead, use `exec "$HOME/bin/gpulink-up.sh"`. If you enable boot startup, wait for it to finish before opening OPOS GPU Link after a reboot.
 
 
 ## Pairing controls

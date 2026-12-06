@@ -18,6 +18,7 @@ final class PhoneServiceConnection {
     private final PhoneServiceStartup startup;
     private final Host host;
     private boolean connectRequested;
+    private boolean checkReadiness;
     private boolean mayRequestPermission = true;
     private boolean permissionPending;
 
@@ -38,7 +39,7 @@ final class PhoneServiceConnection {
     private void connect() {
         connectRequested = true;
         mayRequestPermission = true;
-        host.showStatus(R.string.connecting);
+        host.showStatus(startup.waiting() ? R.string.phone_service_starting : R.string.connecting);
         host.schedule(0);
     }
 
@@ -52,10 +53,17 @@ final class PhoneServiceConnection {
         return true;
     }
 
-    void finishProbe(PhoneServiceStartup.Port port) {
+    void finishProbe(PhoneServiceStartup.Ports ports) {
+        if (!connectRequested && !startup.waiting() && !ports.ready()) {
+            host.schedule(2000);
+            return;
+        }
         connectRequested = false;
-        switch (startup.advance(context, port, mayRequestPermission)) {
-            case CHECK_API -> host.checkApi();
+        switch (startup.advance(context, ports, mayRequestPermission)) {
+            case CHECK_API -> {
+                checkReadiness = false;
+                host.checkApi();
+            }
             case STARTING -> {
                 host.showStatus(R.string.phone_service_starting);
                 host.schedule(PhoneServiceStartup.POLL_MS);
@@ -65,6 +73,7 @@ final class PhoneServiceConnection {
                 host.requestPermissions(new String[]{PhoneServiceStartup.PERMISSION}, TERMUX_PERMISSION_REQUEST);
             }
             case MISSING -> fail(R.string.phone_service_termux_missing);
+            case MISSING_STARTER -> fail(R.string.phone_service_starter_missing);
             case DENIED -> fail(R.string.phone_service_permission_denied);
             case TIMED_OUT -> fail(R.string.phone_service_start_timeout);
             case FAILED -> fail(R.string.phone_service_start_failed);
@@ -74,7 +83,7 @@ final class PhoneServiceConnection {
     void permissionResult(int requestCode) {
         if (requestCode != TERMUX_PERMISSION_REQUEST) return;
         permissionPending = false;
-        // Recheck both the port and the current grant after the permission dialog.
+        // Recheck readiness and the current grant after the permission dialog.
         mayRequestPermission = false;
         connectRequested = true;
         host.schedule(0);
@@ -89,10 +98,11 @@ final class PhoneServiceConnection {
     }
 
     boolean needsProbe() {
-        return connectRequested || startup.waiting();
+        return connectRequested || startup.waiting() || checkReadiness;
     }
 
     private void fail(int detail) {
+        checkReadiness = true;
         host.showFailure(detail);
         host.schedule(2000);
     }

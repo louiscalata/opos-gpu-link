@@ -52,6 +52,7 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Observe USB data cable changes and local GPU pairing requests so the owner can open the models screen." />
         </service>
+        <receiver android:name=".PhoneServiceStartup$CommandResultReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

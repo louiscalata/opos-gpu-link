@@ -4,11 +4,15 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
-import static os.opos.launcher.PhoneServiceStartup.Port.*;
+import os.opos.launcher.PhoneServiceStartup.Ports;
+
+import static os.opos.launcher.PhoneServiceStartupTest.*;
 
 public final class PhoneServiceConnectionTest {
     public static void main(String[] args) {
-        launchPollsUntilListener();
+        launchPollsUntilBothListeners();
+        readyLaunchAndReconnectSkipDispatch();
+        missingStarterShowsSetupInstruction();
         launchShowsMissingTermuxInstruction();
         permissionDenialShowsSettingsInstruction();
         permissionGrantRechecksPortBeforeDispatch();
@@ -16,7 +20,7 @@ public final class PhoneServiceConnectionTest {
         System.out.println("PhoneServiceConnectionTest: OK");
     }
 
-    private static void launchPollsUntilListener() {
+    private static void launchPollsUntilBothListeners() {
         Host host = new Host();
         host.connection.launch();
         eq("Checking the models…", host.status);
@@ -26,15 +30,52 @@ public final class PhoneServiceConnectionTest {
         eq(1, host.phone.starts);
         eq(0, host.apiChecks);
 
+        host.ports = API_ONLY;
         host.runScheduledPoll(250);
         eq("Starting phone service…", host.status);
+        eq(0, host.apiChecks);
+        host.connection.reconnect();
+        eq("Starting phone service…", host.status);
+        host.runScheduledPoll(0);
         eq(1, host.phone.starts);
-        host.port = LISTENING;
+        eq(0, host.apiChecks);
+        host.ports = READY;
         host.runScheduledPoll(250);
-        eq(3, host.portChecks);
+        eq(4, host.portChecks);
         eq(1, host.apiChecks);
         eq(1, host.phone.starts);
         eq(null, host.scheduledDelay);
+    }
+
+    private static void readyLaunchAndReconnectSkipDispatch() {
+        Host host = new Host();
+        host.ports = READY;
+        host.connection.launch();
+        host.runScheduledPoll(0);
+        eq(1, host.apiChecks);
+        host.connection.reconnect();
+        host.runScheduledPoll(0);
+        eq(2, host.apiChecks);
+        eq(0, host.phone.starts);
+    }
+
+    private static void missingStarterShowsSetupInstruction() {
+        Host host = new Host();
+        host.ports = API_ONLY;
+        host.connection.launch();
+        host.runScheduledPoll(0);
+        eq("Starting phone service…", host.status);
+        host.phone.startup.onCommandResult(resultFor(
+                host.phone.command, 0, "opos-gpu-link-starter-missing\n"));
+        host.runScheduledPoll(250);
+        eq("Set up the GPU Link start command in Termux, then tap Reconnect.", host.instruction);
+        host.runScheduledPoll(2000);
+        eq(0, host.apiChecks);
+        eq(1, host.phone.starts);
+        host.ports = READY;
+        host.runScheduledPoll(2000);
+        eq(1, host.apiChecks);
+        eq(1, host.phone.starts);
     }
 
     private static void launchShowsMissingTermuxInstruction() {
@@ -46,8 +87,8 @@ public final class PhoneServiceConnectionTest {
         eq(0, host.phone.starts);
         eq(0, host.permissionRequests);
         host.runScheduledPoll(2000);
-        eq(1, host.portChecks);
-        eq(1, host.apiChecks);
+        eq(2, host.portChecks);
+        eq(0, host.apiChecks);
     }
 
     private static void permissionDenialShowsSettingsInstruction() {
@@ -85,7 +126,7 @@ public final class PhoneServiceConnectionTest {
         eq(2, host.portChecks);
         eq(1, host.phone.starts);
         eq("Starting phone service…", host.status);
-        host.port = LISTENING;
+        host.ports = READY;
         host.runScheduledPoll(250);
         eq(1, host.apiChecks);
 
@@ -94,7 +135,7 @@ public final class PhoneServiceConnectionTest {
         alreadyListening.connection.launch();
         alreadyListening.runScheduledPoll(0);
         alreadyListening.phone.allowed = true;
-        alreadyListening.port = LISTENING;
+        alreadyListening.ports = READY;
         alreadyListening.connection.permissionResult(alreadyListening.permissionRequestCode);
         alreadyListening.runScheduledPoll(0);
         eq(1, alreadyListening.apiChecks);
@@ -115,15 +156,16 @@ public final class PhoneServiceConnectionTest {
         eq("The phone service did not start in time. Tap Reconnect.", host.instruction);
         eq(0, host.apiChecks);
         eq(2000L, host.scheduledDelay);
-        eq(false, host.connection.needsProbe());
+        eq(true, host.connection.needsProbe());
 
+        host.ports = API_ONLY;
         host.connection.reconnect();
         eq("Checking the models…", host.status);
         eq(null, host.instruction);
         host.runScheduledPoll(0);
         eq("Starting phone service…", host.status);
         eq(2, host.phone.starts);
-        host.port = LISTENING;
+        host.ports = READY;
         host.runScheduledPoll(250);
         eq(1, host.apiChecks);
     }
@@ -137,7 +179,7 @@ public final class PhoneServiceConnectionTest {
     private static final class Host implements PhoneServiceConnection.Host {
         final PhoneServiceStartupTest.Fixture phone = new PhoneServiceStartupTest.Fixture();
         final PhoneServiceConnection connection = new PhoneServiceConnection(phone, phone.startup, this);
-        PhoneServiceStartup.Port port = REFUSED;
+        Ports ports = DOWN;
         Long scheduledDelay;
         String status;
         String instruction;
@@ -162,7 +204,7 @@ public final class PhoneServiceConnectionTest {
 
         @Override public void probePhonePort() {
             portChecks++;
-            connection.finishProbe(port);
+            connection.finishProbe(ports);
         }
 
         @Override public void checkApi() { refresh(); }
@@ -185,6 +227,7 @@ public final class PhoneServiceConnectionTest {
                 case R.string.connecting -> "connecting";
                 case R.string.phone_service_starting -> "phone_service_starting";
                 case R.string.phone_service_termux_missing -> "phone_service_termux_missing";
+                case R.string.phone_service_starter_missing -> "phone_service_starter_missing";
                 case R.string.phone_service_permission_denied -> "phone_service_permission_denied";
                 case R.string.phone_service_start_timeout -> "phone_service_start_timeout";
                 default -> throw new AssertionError("Unexpected resource " + resource);
