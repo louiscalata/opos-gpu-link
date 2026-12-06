@@ -1,3 +1,4 @@
+import os
 import plistlib
 import tempfile
 import unittest
@@ -101,8 +102,8 @@ class LoginAgentTest(unittest.TestCase):
             agent.rotate_logs(root, max_bytes=10)
             self.assertEqual(current.read_bytes(), b"small")
 
+    @unittest.skipIf(os.name == "nt", "Windows SIGTERM terminates the test runner instead of unwinding")
     def test_sigterm_unwinds_so_owned_servers_stop(self):
-        import os
         import signal
         import gpu_link_autosetup as autosetup
         previous = signal.getsignal(signal.SIGTERM)

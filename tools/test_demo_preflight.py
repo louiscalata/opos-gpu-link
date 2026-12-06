@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -120,6 +121,7 @@ class DemoPreflightParsingTests(unittest.TestCase):
         self.assertIsNone(ntp_bounds("timed out"))
 
 
+@unittest.skipIf(os.name == "nt", "macOS preflight requires POSIX user IDs and filesystem statistics")
 class MacPreflightTests(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(TemporaryDirectory())
