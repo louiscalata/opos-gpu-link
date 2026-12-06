@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+package os.opos.launcher;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.DoubleSupplier;
+import java.util.function.IntFunction;
+
+/** In-process Play link state shared by the UI and the signed routes. */
+final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source {
+    final PairingState pairing;
+    final PlayLinkServiceCore core;
+    private final AnswerHost host;
+    private final PlayLinkText text;
+    private final PlayLinkWork work;
+    private final DoubleSupplier clock;
+
+    PlayLinkRuntime(PairingFiles files, AnswerHost host, LinkLanes lanes, DoubleSupplier clock,
+                    IntFunction<byte[]> random, String phoneLabel) throws IOException {
+        this.host = host;
+        this.clock = clock;
+        // The design leaves PAIR_WINDOW_DURATION and the listener's certificate unset on this base.
+        pairing = PairingState.savedOnly(files.load().computers, files);
+        text = new PlayLinkText(host, lanes, clock, true);
+        work = new PlayLinkWork(host, this, lanes, clock);
+        core = new PlayLinkServiceCore(new PlayLinkServiceCore.Keys() {
+            public byte[] find(String id) {
+                PairingState.Computer computer = pairing.computer(id);
+                return computer == null ? null : computer.key();
+            }
+
+            public String label(String id) {
+                PairingState.Computer computer = pairing.computer(id);
+                return computer == null ? null : computer.label;
+            }
+        }, clock, random, phoneLabel, work, text, new PlayLinkTick(clock, this));
+    }
+
+    @Override public boolean known(String id) { return pairing.computer(id) != null; }
+
+    @Override public String model(String id, String pane) {
+        // The main work reply requires the model SHA-256. Status supplies a label only.
+        return (String) text.model(id, pane).get("id");
+    }
+
+    @Override public PlayLinkWork.Model offerModel(String id, String pane) {
+        Map<?, ?> model = text.model(id, pane);
+        return new PlayLinkWork.Model((String) model.get("id"), (String) model.get("label"));
+    }
+
+    @Override public AnswerStore.Answer current(String id, String pane, AnswerStore store) {
+        AnswerStore.Answer answer = store.current(pane);
+        if (answer == null) return null;
+        if (answer.computerId == null) return answer.text.isEmpty() ? answer : null;
+        return id.equals(answer.computerId) ? answer : null;
+    }
+
+    boolean ready(String pane) {
+        for (PairingState.View.SavedComputer computer : pairing.view().computers) {
+            if (core.live(computer.id) && model(computer.id, pane) != null) return true;
+        }
+        return false;
+    }
+
+    void changed() { work.changed(); }
+
+    void cancelled(AnswerStore.Answer answer) {
+        text.cancelled(answer);
+        work.changed();
+    }
+
+    boolean forget(String id) throws IOException {
+        if (!pairing.forget(id)) return false;
+        core.forget(id);
+        return true;
+    }
+
+    void tick() throws IOException {
+        // A process can stop after removing a pairing but before clearing its unfinished answer.
+        host.beginUse();
+        try {
+            AnswerStore store = host.store();
+            for (AnswerStore.Answer answer : store.snapshot().answers) {
+                if (answer.computerId != null && !"interrupted".equals(answer.error)
+                        && !AnswerStore.FINAL.contains(answer.state)
+                        && !known(answer.computerId)) core.forget(answer.computerId);
+            }
+        } finally { host.endUse(); }
+        core.tick();
+    }
+
+    @Override public List<PlayLinkTick.Computer> computers() {
+        List<PlayLinkTick.Computer> result = new ArrayList<>();
+        for (PairingState.View.SavedComputer computer : pairing.view().computers) {
+            synchronized (text) {
+                List<PlayLinkTick.Lane> lanes = new ArrayList<>();
+                for (String pane : LinkLanes.PANES) lanes.add(lane(computer.id, pane));
+                result.add(new PlayLinkTick.Computer(computer.id, computer.label, lanes,
+                        text.displayStatus(computer.id, "gpu")));
+            }
+        }
+        return result;
+    }
+
+    private PlayLinkTick.Lane lane(String id, String pane) {
+        String model = model(id, pane);
+        Map<String, Object> status = text.displayStatus(id, pane);
+        Number speed = (Number) status.get("tps");
+        AnswerStore.Answer answer = null;
+        try {
+            AnswerStore.Answer current = host.store().current(pane);
+            if (current != null && id.equals(current.computerId)) answer = current;
+        } catch (IOException unreadable) {
+            // Display and maintenance have no answer data if the store cannot be opened.
+        }
+        return new PlayLinkTick.Lane(pane, model, "gpu".equals(pane) ? text.leadLabel(id) : offerModel(id, pane).label(),
+                (String) status.get("state"), text.lastStatus(id, pane), speed == null ? null : speed.doubleValue(),
+                work.delivery(id, pane), answer == null ? null : answer.id, answer == null ? null : answer.state);
+    }
+
+    @Override public void pause(String id, String pane, String answerId, PlayLinkTick.Lane expected)
+            throws IOException {
+        synchronized (text) {
+            if (!Objects.equals(expected.lastStatus, text.lastStatus(id, pane))
+                    || !Objects.equals(expected.modelId, model(id, pane))) return;
+            work.pause(id, pane, answerId, expected.lease);
+        }
+    }
+
+    Map<String, Object> snapshot() {
+        List<Map<String, Object>> computers = new ArrayList<>();
+        for (PlayLinkTick.Row row : core.snapshot()) {
+            Map<String, Object> view = new LinkedHashMap<>(row.status);
+            view.put("id", row.id);
+            view.put("label", row.label);
+            view.put("live", core.live(row.id));
+            view.put("main_live", row.mainLive);
+            view.put("lead_label", text.leadLabel(row.id));
+            computers.add(view);
+        }
+        if (computers.isEmpty()) return null;
+        Map<String, Object> link = new LinkedHashMap<>();
+        link.put("computers", computers);
+        // The existing single-row panel can display a computer unambiguously only when there is one.
+        link.put("pc", computers.size() == 1 ? computers.get(0) : null);
+        return link;
+    }
+
+    PlayLinkTick.Model displayModel(String pane) {
+        for (PlayLinkTick.Row row : core.snapshot()) {
+            for (PlayLinkTick.Model model : row.models) {
+                if (model.pane.equals(pane) && !model.id.isEmpty() && core.live(row.id)) return model;
+            }
+        }
+        return null;
+    }
+}

@@ -104,6 +104,9 @@ final class LaneHealth {
         }
         // Latch corruption to this answer ID: a moving tail must not turn a bad answer good.
         previous.garbled = wasGarbled || "garbled".equals(error) || AnswerGuard.reason(text) != null;
+        if ("paused".equals(state) && "interrupted".equals(error)) {
+            return new Verdict(Status.PAUSED, true, false);
+        }
         long quiet = nowMs - previous.changedAtMs;
         boolean pc = PaneKeys.pc(pane);
         boolean cableBack = !Boolean.FALSE.equals(lastCable);

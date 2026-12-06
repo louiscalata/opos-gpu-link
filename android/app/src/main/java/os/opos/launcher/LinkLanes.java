@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 
 /**
  * The computer lanes that run answers: the lead lane {@code gpu} and the extra lanes {@code g1} to
- * {@code g3}, each with at most one lease, as phone-service {@code gpu_link.LinkService} keeps them.
+ * {@code g3}, with leases keyed by computer.
  * Check again stops and resumes them. Nothing runs lane work yet: the work, text and status routes come
  * in later pieces, and every lane write they make must go through {@link #run} so {@link #stop} can wait
  * for it before the files are scanned. A lane that is still busy when the wait ends was never stopped:
@@ -49,7 +49,7 @@ final class LinkLanes implements AnswerHost.Lanes {
     private static final class Lane {
         boolean stopped;
         int busy;
-        Lease lease;
+        final Map<String, Lease> leases = new LinkedHashMap<>();
     }
 
     private final Map<String, Lane> lanes = new LinkedHashMap<>();
@@ -87,29 +87,42 @@ final class LinkLanes implements AnswerHost.Lanes {
     }
 
     /**
-     * The lane's one lease, made for {@code answerId} if the lane has none. The id source must be
+     * The computer's lease on this lane, made for {@code answerId} if it has none. The id source must be
      * thread-safe: it is asked on every offer, outside the lock, even when no lease is made.
      */
     Lease offer(String pane, String answerId) throws Stopped {
+        return offer("", pane, answerId);
+    }
+
+    Lease offer(String computerId, String pane, String answerId) throws Stopped {
         Lane lane = lane(pane);
         // The id is made outside the lock, so a slow id source cannot hold up stop.
         String id = leaseIds.get();
         synchronized (this) {
             if (lane.stopped) throw new Stopped(pane);
-            if (lane.lease == null) lane.lease = new Lease(id, answerId);
-            return lane.lease;
+            if (!lane.leases.containsKey(computerId)) lane.leases.put(computerId, new Lease(id, answerId));
+            return lane.leases.get(computerId);
         }
     }
 
     synchronized Lease lease(String pane) {
-        return lane(pane).lease;
+        return lease("", pane);
+    }
+
+    synchronized Lease lease(String computerId, String pane) {
+        return lane(pane).leases.get(computerId);
     }
 
     /** End the lease if it is still the lane's; returns whether it was. */
     synchronized boolean drop(String pane, String leaseId) {
+        return drop("", pane, leaseId);
+    }
+
+    synchronized boolean drop(String computerId, String pane, String leaseId) {
         Lane lane = lane(pane);
-        if (lane.lease == null || !lane.lease.id.equals(leaseId)) return false;
-        lane.lease = null;
+        Lease lease = lane.leases.get(computerId);
+        if (lease == null || !lease.id.equals(leaseId)) return false;
+        lane.leases.remove(computerId);
         return true;
     }
 
@@ -150,7 +163,7 @@ final class LinkLanes implements AnswerHost.Lanes {
         for (Lane lane : lanes.values()) {
             if (!lane.stopped) continue;
             lane.stopped = false;
-            if (replaced) lane.lease = null;
+            if (replaced) lane.leases.clear();
         }
     }
 

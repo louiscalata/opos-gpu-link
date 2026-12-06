@@ -4,6 +4,11 @@ public final class LaneHealthTest {
     private static final String Q = "How does a pc work";
 
     public static void main(String[] args) {
+        LaneHealth forgotten = new LaneHealth();
+        forgotten.observeCable(true, 1_000);
+        LaneHealth.Verdict interrupted = forgotten.observe("gpu", "forgotten", "paused",
+                "interrupted", 64, "a".repeat(64), Q, true, 1_000);
+        check(interrupted.retryVisible && !interrupted.autoRetryDue);
         long t = 1_000;
         // A growing answer is never stuck.
         LaneHealth h = new LaneHealth();
