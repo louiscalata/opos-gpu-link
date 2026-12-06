@@ -4,6 +4,7 @@ import os
 import ssl
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -76,8 +77,8 @@ class NetworkPinTest(unittest.TestCase):
             store = PinKeyStore(Path(directory) / "pairings", PlainTestProtector())
             record = self.record(b"one")
             store.save(record)
-            with self.assertRaises(PairingStoreError):
-                store.save(record)
+            with self.assertRaisesRegex(PairingStoreError, "Saved pairing already exists"):
+                store.save(replace(record, instance_id="replacement"))
             self.assertFalse(store.forget("0" * 64))
             self.assertEqual(store.load(record.pin), record)
 

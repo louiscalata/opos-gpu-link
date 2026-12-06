@@ -326,6 +326,7 @@ class WirelessListener:
         self.lock = threading.RLock()
         self.binding = self.listener = None
         self.accept_errors = 0
+        self.last_accept_error_report = float("-inf")
         self.bind_errors = {}
         self.pending = {}
         self.sessions = {}
@@ -345,7 +346,7 @@ class WirelessListener:
             if self.sessions:
                 trusted = self.phones()
                 for pin, session in tuple(self.sessions.items()):
-                    if session.stop.is_set() or pin not in trusted:
+                    if session.stop.is_set() or pin not in trusted or session.key != trusted[pin].pairing.key:
                         session.retire()
                         del self.sessions[pin]
             listener = self.listener
@@ -355,13 +356,14 @@ class WirelessListener:
             raw, address = listener.accept()
         except (TimeoutError, socket.timeout):  # noqa: UP041
             raw = None
-        except OSError:
+        except OSError as error:
             with self.lock:
                 if listener is self.listener:
                     self.accept_errors += 1
                     if self.accept_errors >= ACCEPT_ERROR_LIMIT:
                         self._close_listener()
                         self.advertiser.stop()
+                        self._report_accept_error(error)
             return
         with self.lock:
             if listener is self.listener:
@@ -373,9 +375,19 @@ class WirelessListener:
         name = errno.errorcode.get(error.errno, type(error).__name__)
         message = f"Wireless bind failed at {binding.address} ({name})."
         now = self.clock()
-        if now >= self.bind_errors.get(message, float("-inf")) + BIND_ERROR_INTERVAL:
+        self.bind_errors = {text: reported for text, reported in self.bind_errors.items()
+                            if now < reported + BIND_ERROR_INTERVAL}
+        if message not in self.bind_errors:
             self.bind_errors[message] = now
             self.emit(message)
+
+    def _report_accept_error(self, error):
+        now = self.clock()
+        if now >= self.last_accept_error_report + BIND_ERROR_INTERVAL:
+            self.last_accept_error_report = now
+            name = errno.errorcode.get(error.errno, type(error).__name__)
+            self.emit(f"Wireless listener closed after repeated accept errors ({name}). "
+                      "It restarts at the next interface check.")
 
     def _bind(self, binding):
         family = socket.AF_INET6 if ":" in binding.address else socket.AF_INET
@@ -392,6 +404,7 @@ class WirelessListener:
             listener.close()
             raise
         self.listener, self.binding = listener, binding
+        self.bind_errors.clear()
 
     def _admit(self, listener, binding, raw, peer):
         with self.lock:

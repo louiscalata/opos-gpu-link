@@ -84,7 +84,6 @@ class PinKeyStore:
     def __init__(self, path: Path, protector: CredentialProtector | None = None):
         self.path = path
         self.protector = protector
-        self.replace_existing = False
 
     def _protector(self) -> CredentialProtector:
         if self.protector is None:
@@ -175,7 +174,7 @@ class PinKeyStore:
                 unreadable.append(path)
         return records, unreadable
 
-    def save(self, record: PairingRecord) -> None:
+    def save(self, record: PairingRecord, *, replace: bool = False) -> None:
         record.validate()
         path = self._record_path(record.pin)
         data = {"instance_id": record.instance_id, "pin": record.pin,
@@ -196,7 +195,7 @@ class PinKeyStore:
             try:
                 os.link(temporary, path)
             except FileExistsError:
-                if not self.replace_existing:
+                if not replace:
                     raise
                 os.replace(temporary, path)
         except FileExistsError as error:

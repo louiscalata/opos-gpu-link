@@ -99,8 +99,6 @@ def pair_phone(args, pairings, emit, load_usb_key, *, prompt=confirm_owner):
     listener = WirelessListener(identity, pairings.phones, args.label, lambda _session: None,
                                 system_advertiser(), port=args.wireless_port,
                                 enrolment_open=window.open, on_enrolment=enrol, emit=emit)
-    replace_existing = pairings.records.replace_existing
-    pairings.records.replace_existing = True
     try:
         listener.poll(binding)
         if listener.listener is None:
@@ -122,7 +120,6 @@ def pair_phone(args, pairings, emit, load_usb_key, *, prompt=confirm_owner):
                 time.sleep(max(0, min(next_poll, window.deadline) - time.monotonic()))
     finally:
         window.cancel()
-        pairings.records.replace_existing = replace_existing
         listener.close()
     if window.save_error is not None:
         emit(f"Could not save the pairing ({window.save_error}).")

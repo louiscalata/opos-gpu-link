@@ -130,7 +130,7 @@ class PairingWindow:
                 if self.finished.is_set() or self.clock() >= self.deadline:
                     return False
                 try:
-                    store.save(certificate, record)
+                    store.save(certificate, record, replace=True)
                 except (OSError, ValueError, PairingStoreError) as error:
                     self.save_error = type(error).__name__
                     raise
