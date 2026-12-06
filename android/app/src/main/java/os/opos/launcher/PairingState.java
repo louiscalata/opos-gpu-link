@@ -309,10 +309,25 @@ final class PairingState {
         if (windowMillis == 0) return Open.UNAVAILABLE;
         if (!unlocked.getAsBoolean()) return Open.LOCKED;
         if (closed == null) return Open.ALREADY_OPEN;
+        long now = clockMillis.getAsLong();
+        if (now >= Long.MAX_VALUE - windowMillis) return Open.UNAVAILABLE;
+        windowEnd = now + windowMillis;
         closed = null;
-        windowEnd = clockMillis.getAsLong() + windowMillis;
         units = 0;
         return Open.OPENED;
+    }
+
+    synchronized List<String> savedIds() {
+        return new ArrayList<>(computers.keySet());
+    }
+
+    synchronized boolean windowActive() {
+        return closed == null && clockMillis.getAsLong() < windowEnd;
+    }
+
+    synchronized long windowDeadline() {
+        expire();
+        return closed == null ? windowEnd : Long.MIN_VALUE;
     }
 
     /**

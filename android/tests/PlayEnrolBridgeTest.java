@@ -262,7 +262,7 @@ final class PlayEnrolBridgeTest {
         }
     }
 
-    private static byte[] frame(String step, byte[]... fields) {
+    static byte[] frame(String step, byte[]... fields) {
         var out = new ByteArrayOutputStream();
         out.writeBytes(field(ascii("play-pair-v1")));
         out.writeBytes(field(ascii(step)));
@@ -274,7 +274,7 @@ final class PlayEnrolBridgeTest {
         return ByteBuffer.allocate(Integer.BYTES + value.length).putInt(value.length).put(value).array();
     }
 
-    private static void readVectors() throws Exception {
+    static void readVectors() throws Exception {
         // The first successful rows share a transcript, including the NFC label.
         for (String line : Files.readAllLines(Path.of("tests/fixtures/play-pair-vectors.tsv"))) {
             if (!line.contains("\t->\tout=")) continue;
@@ -288,16 +288,16 @@ final class PlayEnrolBridgeTest {
         }
     }
 
-    private static Map<String, String> vector(String name) { return vectors.get(name); }
+    static Map<String, String> vector(String name) { return vectors.get(name); }
     private static byte[] ascii(String text) { return text.getBytes(StandardCharsets.US_ASCII); }
-    private static byte[] hex(String value) { return HexFormat.of().parseHex(value); }
-    private static byte[] label() { return hex(vector("commitment").get("label")); }
-    private static byte[] key() { return hex(vector("commitment").get("key")); }
-    private static byte[] nonce() { return hex(vector("commitment").get("nc")); }
-    private static byte[] commitment() { return hex(vector("commitment").get("out")); }
-    private static byte[] phoneNonce() { return hex(vector("phone-approved").get("np")); }
-    private static byte[] requestId() { return hex(vector("phone-approved").get("request_id")); }
-    private static byte[] tag(String step) { return hex(vector(step).get("out")); }
+    static byte[] hex(String value) { return HexFormat.of().parseHex(value); }
+    static byte[] label() { return hex(vector("commitment").get("label")); }
+    static byte[] key() { return hex(vector("commitment").get("key")); }
+    static byte[] nonce() { return hex(vector("commitment").get("nc")); }
+    static byte[] commitment() { return hex(vector("commitment").get("out")); }
+    static byte[] phoneNonce() { return hex(vector("phone-approved").get("np")); }
+    static byte[] requestId() { return hex(vector("phone-approved").get("request_id")); }
+    static byte[] tag(String step) { return hex(vector(step).get("out")); }
 
     private static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);

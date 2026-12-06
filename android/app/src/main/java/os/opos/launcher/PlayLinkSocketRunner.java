@@ -42,6 +42,12 @@ final class PlayLinkSocketRunner implements AutoCloseable {
     PlayLinkSocketRunner(ServerSocket server, Interfaces interfaces, PlayLinkListener listener,
                          PlayLinkTlsAdapter tls, ExecutorService workers, ExecutorService handlers,
                          ScheduledExecutorService timers) {
+        this(server, interfaces, listener, tls, workers, handlers, timers, true);
+    }
+
+    PlayLinkSocketRunner(ServerSocket server, Interfaces interfaces, PlayLinkListener listener,
+                         PlayLinkTlsAdapter tls, ExecutorService workers, ExecutorService handlers,
+                         ScheduledExecutorService timers, boolean schedulePoll) {
         this.server = server;
         this.interfaces = interfaces;
         this.listener = listener;
@@ -50,7 +56,7 @@ final class PlayLinkSocketRunner implements AutoCloseable {
         this.handlers = handlers;
         this.timers = timers;
         // .design.md: interface poll every two seconds.
-        timers.scheduleAtFixedRate(() -> {
+        if (schedulePoll) timers.scheduleAtFixedRate(() -> {
             if (closed.get()) return;
             try { listener.poll(interfaces.current()); }
             catch (RuntimeException failure) {
@@ -60,6 +66,10 @@ final class PlayLinkSocketRunner implements AutoCloseable {
                 }
             }
         }, 2, 2, TimeUnit.SECONDS);
+    }
+
+    void poll(List<PeerAdmission.Interface> current) {
+        if (!closed.get()) listener.poll(current);
     }
 
     void serve() throws IOException {

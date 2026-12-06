@@ -71,6 +71,7 @@ final class PlayLinkListener {
     interface PendingEnrolment {
         boolean claim(SocketPort socket);
         void release(SocketPort socket);
+        default boolean windowOpen() { return true; }
         void evict();
         void stop();
     }
@@ -262,7 +263,12 @@ final class PlayLinkListener {
         return parse(connection);
     }
 
+    synchronized void expireWindow() {
+        if (clock.now() >= windowDeadline) closeWindow();
+    }
+
     synchronized void poll(List<PeerAdmission.Interface> interfaces) {
+        expireWindow();
         for (Connection connection : new ArrayList<>(active.values())) {
             if (PeerAdmission.closeOnPoll(owner, local, interfaces) || expired(connection)) {
                 try { close(connection.socket); }
@@ -514,7 +520,10 @@ final class PlayLinkListener {
                 npDeadline = Long.MAX_VALUE;
                 npSent = false;
             }
-            try { pending.release(socket); }
+            try {
+                pending.release(socket);
+                if (pendingSocket == null && !pending.windowOpen()) windowDeadline = Long.MIN_VALUE;
+            }
             finally { socket.close(); }
         }
     }

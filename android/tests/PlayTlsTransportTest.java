@@ -183,21 +183,25 @@ public final class PlayTlsTransportTest {
             byte[] request = {1, 2, 3};
             try (var socket = new EngineSocket(client, request)) {
                 var server = serverContext.createSSLEngine();
-                var transport = new PlayTlsTransport(socket, server);
-                transport.handshake();
-                byte[] received = new byte[request.length];
-                check(transport.read(received, () -> 1) == request.length && Arrays.equals(received, request),
-                        "real client plaintext reached the server transport");
-                byte[] response = new byte[client.getSession().getApplicationBufferSize() * 2];
-                Arrays.fill(response, (byte) 42);
+                var handshakes = java.util.concurrent.Executors.newSingleThreadExecutor();
                 var timers = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
-                boolean[] complete = {false};
-                try {
-                    transport.write(response, () -> PlayLinkListener.WRITE_MS, timers, () -> complete[0] = true);
+                try (var adapter = new PlayLinkTlsAdapter(() -> server, handshakes)) {
+                    var port = adapter.port(socket, timers);
+                    adapter.begin(port, PlayTlsPolicy.PROTOCOLS, success -> {});
+                    check(port.handshake.await(PlayLinkListener.HANDSHAKE_MS,
+                            java.util.concurrent.TimeUnit.MILLISECONDS) && port.handshakeOk,
+                            "adapter completed the in-memory TLS handshake");
+                    byte[] received = new byte[request.length];
+                    check(port.transport.read(received, () -> 1) == request.length && Arrays.equals(received, request),
+                            "real client plaintext reached the server transport");
+                    byte[] response = new byte[client.getSession().getApplicationBufferSize() * 2];
+                    Arrays.fill(response, (byte) 42);
+                    boolean[] complete = {false};
+                    adapter.write(port, response, () -> PlayLinkListener.WRITE_MS, () -> complete[0] = true);
                     check(complete[0] && Arrays.equals(socket.receive(), response), "client decrypted the full response");
                     complete[0] = false;
                     try {
-                        transport.write(response, () -> 0, timers, () -> complete[0] = true);
+                        adapter.write(port, response, () -> 0, () -> complete[0] = true);
                         throw new AssertionError("expected write timeout");
                     } catch (SocketTimeoutException expected) {
                         check(socket.isClosed() && !complete[0], "expired response closes without completing");
