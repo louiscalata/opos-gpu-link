@@ -139,7 +139,6 @@ class SessionAuthority:
         self.lock = threading.Lock()
         self.epoch = 0
         self.active_lease = None
-        self.paused_lease = None
 
 
 class WirelessSession(network.NetworkPC):
@@ -172,7 +171,6 @@ class WirelessSession(network.NetworkPC):
             if self.stop.is_set():
                 return
             if self.session_epoch == self.authority.epoch and self.authority.active_lease is not None:
-                self.authority.paused_lease = self.authority.active_lease
                 self.authority.active_lease = None
                 self.interrupted = True
             self.stop.set()
@@ -183,6 +181,10 @@ class WirelessSession(network.NetworkPC):
             raise worker.StopRequested
 
     def send(self, method, target, body=b"", signed=True):
+        if method == "GET" and target.startswith("/v1/work?"):
+            if target != "/v1/work?wait=0":
+                raise worker.ToolError("Wireless work requires a nonblocking poll")
+            target = proto.WIRELESS_WORK_TARGET
         with self.exchange_lock:
             with self.authority.lock:
                 self._check_live()
@@ -201,11 +203,8 @@ class WirelessSession(network.NetworkPC):
                 raise
 
     def _accept_current_reply(self, target, body, status, value):
-        if status == 200 and target.startswith("/v1/work?"):
-            lease = value["lease"]
-            if lease == self.authority.paused_lease or value["partial"]:
-                return 204, {}
-            self.authority.active_lease = lease
+        if status == 200 and target == proto.WIRELESS_WORK_TARGET:
+            self.authority.active_lease = value["lease"]
         elif target.endswith("/text"):
             if status == 404 or (status == 200 and self._final_ack(body, value)):
                 self.authority.active_lease = None

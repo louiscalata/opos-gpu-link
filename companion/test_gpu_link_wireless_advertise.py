@@ -28,7 +28,7 @@ class AdvertiserTest(unittest.TestCase):
         first.wait.assert_called_once()
         calls = [call.args[0] for call in runner.call_args_list]
         self.assertEqual(calls, [
-            ["/usr/bin/dns-sd", "-R", "OPOS GPU Link", SERVICE_TYPE, str(port), f"v={proto.PROTO}"]
+            ["/usr/bin/dns-sd", "-R", "OPOS GPU Link", SERVICE_TYPE, "local.", str(port), f"v={proto.PROTO}"]
             for port in (first_port, second_port)
         ])
         listener.poll(None)
