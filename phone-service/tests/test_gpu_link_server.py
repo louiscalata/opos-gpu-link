@@ -825,6 +825,86 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual((active["state"], active["text"]), ("answering", "partial"))
         self.assertEqual(self.pc.text(lease, len("partial"), " answer", True, "stop").status, 200)
 
+    def waiting_work(self):
+        return self.pc.request("GET", "/v1/work?wait=0&waiting=1")
+
+    def test_waiting_poll_holds_active_usb_answer(self):
+        self.enrolled()
+        self.answers.ask("gpu", "question")
+        lease = self.pc.data(self.pc.work())["lease"]
+        self.assertEqual(self.pc.text(lease, 0, "partial").status, 200)
+
+        self.assertEqual(self.waiting_work().status, 204)
+        self.assertEqual(self.pc.text(lease, len("partial"), " answer", True, "stop").status, 200)
+
+    def test_waiting_poll_holds_paused_wireless_answer(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        lease = self.pc.data(self.waiting_work())["lease"]
+        self.assertEqual(self.pc.text(lease, 0, "partial").status, 200)
+        self.wait_connections(0)
+        self.clock.advance(2.5)
+        self.link.tick()
+        self.assertEqual(self.answers.get(answer["id"])["state"], "paused")
+
+        self.assertEqual(self.waiting_work().status, 204)
+        paused = self.answers.get(answer["id"])
+        self.assertEqual((paused["state"], paused["text"]), ("paused", "partial"))
+
+    def test_waiting_poll_offers_waiting_answer_with_wireless_lease(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        self.assertEqual(answer["state"], "waiting")
+
+        reply = self.waiting_work()
+        self.assertEqual(reply.status, 200)
+        work = self.pc.data(reply)
+        self.assertEqual(work["question"], "question")
+        self.assertEqual(self.link._lease["id"].hex(), work["lease"])
+        self.assertTrue(self.link._lease["wireless"])
+        self.assertEqual(self.answers.get(answer["id"])["state"], "loading")
+
+    def test_lease_less_wireless_status_preserves_active_wireless_answer(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        lease = self.pc.data(self.waiting_work())["lease"]
+        self.assertEqual(self.pc.text(lease, 0, "partial").status, 200)
+
+        self.clock.advance(1)
+        self.wireless_status("idle")
+        self.clock.advance(1)
+        self.wireless_status()
+        self.assertEqual(self.answers.get(answer["id"])["state"], "answering")
+        self.assertEqual(self.pc.text(lease, len("partial"), " answer", True, "stop").status, 200)
+
+    def test_lease_less_usb_status_preserves_active_wireless_answer(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        lease = self.pc.data(self.waiting_work())["lease"]
+        self.assertEqual(self.pc.text(lease, 0, "partial").status, 200)
+
+        self.clock.advance(1)
+        self.assertEqual(self.pc.status("loading").status, 200)
+        self.clock.advance(1)
+        self.assertEqual(self.pc.status("loading").status, 200)
+        self.assertEqual(self.answers.get(answer["id"])["state"], "answering")
+        self.assertEqual(self.pc.text(lease, len("partial"), " answer", True, "stop").status, 200)
+
+    def test_usb_poll_replaces_active_wireless_lease(self):
+        self.enrolled()
+        answer = self.answers.ask("gpu", "question")
+        lease = self.pc.data(self.waiting_work())["lease"]
+        self.assertEqual(self.pc.text(lease, 0, "partial").status, 200)
+
+        reply = self.pc.work()
+        self.assertEqual(reply.status, 200)
+        work = self.pc.data(reply)
+        self.assertNotEqual(work["lease"], lease)
+        self.assertEqual(work["partial"], "partial")
+        self.assertEqual(self.pc.text(lease, len("partial"), "stale").status, 404)
+        self.assertEqual(self.pc.text(work["lease"], len("partial"), " answer", True, "stop").status, 200)
+        self.assertEqual(self.answers.get(answer["id"])["text"], "partial answer")
+
     def test_signed_status_text_errors_and_model_responses(self):
         self.enrolled()
         self.assertEqual(self.pc.work().status, 204)

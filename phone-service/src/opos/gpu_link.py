@@ -788,6 +788,8 @@ class LinkService:
                                   where=self._pc[0])
                     speed["values"].update(values)
                     self._note_speed(live["answer"], pane=pane)
+            elif live["wireless"] and status["lease"] is None:
+                misses = live["misses"]
             elif live["sent"] is not None:
                 misses = live["misses"] + 1
                 if misses >= 2:
