@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 
 /** Conservative text-shape checks, not a check that an answer is factually correct. */
 final class AnswerGuard {
-    /** UTF-16 characters; deliberately above an ordinary short demo answer. */
+    /** UTF-16 characters; deliberately above an ordinary short answer. */
     static final int MAX_CHARS = 24_000;
     static final int TAIL_CHARS = 4_096;
     private static final int MAX_PERIOD = 64;

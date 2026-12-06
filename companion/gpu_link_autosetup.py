@@ -84,7 +84,7 @@ CPU_BUDGET_MB = 2000
 IGPU_BUDGET_CAP_MB = 3500
 SLOTS = 2
 MAX_EXTRAS = 2
-# A demo wants snappy answers: by default cap the main model's file size even
+# By default cap the main model's file size for responsive answers even
 # when more memory is free (OPOS_GPU_LINK_MAX_MODEL_MB or --budget-mb changes it).
 DEMO_MAX_MB = int(os.environ.get("OPOS_GPU_LINK_MAX_MODEL_MB", "10000"))
 
@@ -94,7 +94,7 @@ MAKERS = (("nemotron", "NVIDIA"), ("aceinstruct", "NVIDIA"), ("minitron", "NVIDI
           ("phi", "Microsoft"), ("lfm", "Liquid AI"), ("smollm", "Hugging Face"),
           ("granite", "IBM"), ("deepseek", "DeepSeek"), ("glm", "Z.ai"))
 SKIP_GGUF = re.compile(r"(mmproj|embed|rerank|vocab|clip|whisper|-0000[2-9]-of-|dflash|draft|eagle|speculat)", re.I)
-# Coder / math / tool-tuned models are poor demo answerers for general questions.
+# Coder / math / tool-tuned models are poor answerers for general questions.
 CODER = re.compile(r"(coder|codestral|codegemma|codellama|starcoder|devstral|[-_.]code[-_.]|math|prover)", re.I)
 
 
@@ -986,7 +986,7 @@ def pick_model(budget_mb: int, local, catalog=None, prefer=None, max_mb=None):
     best_catalog = next((c for c in catalog if need_mb(c["size_mb"]) <= budget_mb), None)
     if fits:
         best_local = max(fits, key=lambda m: m["size_mb"])
-        # Prefer a local file unless the catalog one is much bigger (better demo).
+        # Prefer a local file unless the catalog one is much bigger.
         if best_catalog is None or best_local["size_mb"] >= best_catalog["size_mb"] * 0.5:
             return "local", best_local
     if best_catalog is not None:
@@ -1004,7 +1004,7 @@ def pick_model(budget_mb: int, local, catalog=None, prefer=None, max_mb=None):
 
 
 def pick_extras(budget_left_mb: int, main, local, catalog=None, limit=MAX_EXTRAS):
-    """Choose up to `limit` smaller extra lanes (the demo's g1/g2).
+    """Choose up to `limit` smaller extra lanes (g1/g2).
 
     Each extra is a chat model no bigger than ~the main one, from a maker not yet
     used, that still fits in the memory left. Local files first, else the catalog.

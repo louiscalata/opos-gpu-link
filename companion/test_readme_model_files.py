@@ -13,7 +13,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
         readme = README.read_text(encoding="utf-8")
         cls.current = readme.split("## What you will see\n", 1)[1].split("\n## ", 1)[0]
         cls.section = readme.split("## Recorded model files\n", 1)[1].split("\n## ", 1)[0]
-        current_files, demo_files = cls.section.split("### Demo computer model\n", 1)
+        current_files, demo_files = cls.section.split("### Gemma computer model\n", 1)
 
         def table(part):
             lines = [line for line in part.splitlines() if line.startswith("| ")]
@@ -69,7 +69,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
 
     def test_gemma_demo_has_recorded_size_and_digest(self):
         self.assertEqual(len(self.demo_rows), 1)
-        row = self.demo_rows["Computer (demo)"]
+        row = self.demo_rows["Computer (Gemma)"]
         self.assertEqual(row[2], "`gemma-4-26B_q4_0-it.gguf`")
         self.assertEqual(row[3], "14.44 GB (14,439,363,584 bytes)")
         self.assertEqual(row[4], "`3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d`")
