@@ -80,6 +80,9 @@ public final class ScoreboardViewTest {
         int width = View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY);
         int height = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
         ledger.onMeasure(width, height);
+        if (!"Last received".equals(detailText(ledger, 0))) {
+            throw new AssertionError("Offline row did not show the last-received label");
+        }
         ledger.onDraw(new Canvas());
         if (!frames.isEmpty()) throw new AssertionError("Offline row still drew its live frame");
         ledger.setOffline(false);
@@ -158,21 +161,23 @@ public final class ScoreboardViewTest {
             throw new AssertionError("Compact scoreboard did not preserve touch targets");
         }
 
-        show(ledger, lane("GPU model", "Working", "gpu"));
+        show(ledger, lane("Nemotron Mini 4B", WorkingIndicator.STREAMING, "phone", null, 0));
         ledger.onMeasure(width, height);
-        if (ledger.getChildAt(1).getContentDescription().toString().contains("Not measured")
-                || detailText(ledger, 0).contains("Not measured")) {
-            throw new AssertionError("Working row claimed a missing reading");
+        if (!"phone · Working".equals(detailText(ledger, 0))) {
+            throw new AssertionError("Wrong working row metadata: " + detailText(ledger, 0));
+        }
+        String workingDescription = ledger.getChildAt(1).getContentDescription().toString();
+        if (!workingDescription.contains("phone, working") || workingDescription.contains("Not measured")) {
+            throw new AssertionError("Wrong working row description: " + workingDescription);
         }
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
-                lane("Empty", "Done", "gpu", null, 0),
+                lane("Empty", "Done", "phone", null, 0),
                 lane("Failed", "Failed: error", "phone", null, 0)), true), true));
         ledger.onMeasure(width, height);
-        for (int i = 0; i < 2; i++) {
-            if (!detailText(ledger, i).contains("0 words")
-                    || !detailText(ledger, i).contains("Not measured")) {
-                throw new AssertionError("Zero words became a missing reading");
-            }
+        if (!"phone · Not measured · 0 words".equals(detailText(ledger, 0))
+                || !"phone · Failed · Not measured · 0 words".equals(detailText(ledger, 1))) {
+            throw new AssertionError("Wrong done or failed metadata: "
+                    + detailText(ledger, 0) + " / " + detailText(ledger, 1));
         }
 
         ledger.setCompact(false);

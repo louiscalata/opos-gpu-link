@@ -289,12 +289,14 @@ final class ScoreboardView extends ViewGroup {
             int rowTextWidth = Math.max(1, contentWidth
                     - (int) Math.ceil(LedgerRetryPolicy.textOffset(retryWidths[i], gap)));
             names[i] = textLayout(row.model, serif, textSizePx, rowTextWidth, true);
-            CharSequence metadata = row.where;
+            String place = row.state == ScoreboardLedger.State.DONE
+                    ? row.where : row.where + " · " + row.state.word();
+            CharSequence metadata = place;
             if (row.elapsedMs != null || row.words > 0 || row.flipMissingReading) {
                 String words = getResources().getQuantityString(
                         R.plurals.answer_comparison_words, row.words, row.words);
                 metadata = getContext().getString(R.string.answer_comparison_byline,
-                        row.where, row.elapsedText(), words);
+                        place, row.elapsedText(), words);
                 metadata = typography.metricText(metadata.toString(), row.elapsedText(), words);
             }
             if (stale(row)) metadata = getContext().getString(R.string.stale_snapshot);
