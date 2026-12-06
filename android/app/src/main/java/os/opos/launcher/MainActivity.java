@@ -771,6 +771,7 @@ public final class MainActivity extends Activity {
             // One draft: a change made to the card field while the editor is open (a Send
             // acknowledged, a failed question handed back) shows in the editor at once.
             @Override public void afterTextChanged(Editable text) {
+                clearCompactValidationError();
                 syncPromptToFocusEditor();
                 int notice = draftSendNotice();
                 if (sendState.draftChanged(text.toString())) {
@@ -800,7 +801,7 @@ public final class MainActivity extends Activity {
         applyScreenSize();
         applyInsets();
         applyUi();
-        send.setOnClickListener(view -> askModels());
+        send.setOnClickListener(view -> askModels(true));
         stop.setOnClickListener(view -> stopAnswers());
         retry.setOnClickListener(view -> retryFailed());
         reconnect.setOnClickListener(view -> {
@@ -7624,8 +7625,18 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private int compactValidationError;
+
+    private void clearCompactValidationError() {
+        if (compactValidationError == 0) return;
+        if (getString(compactValidationError).contentEquals(error.getText())) error.setText("");
+        compactValidationError = 0;
+        applyErrorView();
+    }
+
     private void syncErrorVisibility() {
         if (error == null) return;
+        if (compactValidationError != 0) setIfChanged(error, getString(compactValidationError));
         boolean shownInRecovery = resetAskCopy != null && resetAskCopy.getVisibility() == View.VISIBLE
                 && getString(R.string.answer_ack_uncertain).contentEquals(error.getText());
         error.setVisibility(TextUtils.isEmpty(error.getText()) || shownInRecovery ? View.GONE : View.VISIBLE);
@@ -7808,9 +7819,13 @@ public final class MainActivity extends Activity {
     }
 
     private boolean askModels() {
+        return askModels(false);
+    }
+
+    private boolean askModels(boolean compact) {
         // A bare "again" or "retry" would reach the models with no history; send the real question.
         return sendQuestion(FollowUpPolicy.resolve(prompt.getText().toString(),
-                lastSubmittedQuestion), false);
+                lastSubmittedQuestion), false, compact);
     }
 
     private void retryFailed() {
@@ -7830,14 +7845,20 @@ public final class MainActivity extends Activity {
     }
 
     private boolean sendQuestion(String text, boolean failedOnly) {
+        return sendQuestion(text, failedOnly, false);
+    }
+
+    private boolean sendQuestion(String text, boolean failedOnly, boolean compact) {
         if (snapshot == null || !reachable || isBusy() || quitting || pairingPending
                 || askRecovery.unresolved() || awaitingAnswerId()) return false;
-        if (text.isEmpty()) {
-            error.setText(R.string.enter_question);
-            return false;
-        }
-        if (text.getBytes(StandardCharsets.UTF_8).length > 4096) {
-            error.setText(R.string.question_too_long);
+        int validationError = text.isEmpty() ? R.string.enter_question
+                : text.getBytes(StandardCharsets.UTF_8).length > 4096 ? R.string.question_too_long : 0;
+        if (validationError != 0) {
+            error.setText(validationError);
+            if (compact) {
+                compactValidationError = validationError;
+                applyErrorView();
+            }
             return false;
         }
         if (composerStop()) return false;
@@ -7884,7 +7905,9 @@ public final class MainActivity extends Activity {
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }
-        return sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly);
+        boolean sent = sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly);
+        if (sent) clearCompactValidationError();
+        return sent;
     }
 
 
