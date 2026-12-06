@@ -245,7 +245,7 @@ main:focus { outline: none; }
 .prose > section, .explain-grid > section, details.frame, .trust, .closing { border-top: 1px solid var(--divider); padding-top: var(--space-4); }
 
 .app-captures { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-3); border: 1px solid var(--hairline); background: var(--surface); }
-.app-captures img { display: block; width: 100%; max-width: 117px; height: auto; margin-inline: auto; }
+.app-captures img { display: block; width: 100%; max-width: 240px; height: auto; margin-inline: auto; }
 .captures { align-items: start; }
 .captures figure { max-width: 480px; }
 .captures + .note { margin-top: var(--space-3); }
