@@ -2881,20 +2881,6 @@ public final class MainActivity extends Activity {
         return labels;
     }
 
-    @SuppressWarnings("unchecked")
-    private void jumpTimeline() {
-        List<NotebookTimeline.Tick> ticks = (List<NotebookTimeline.Tick>) notebookTimeline.getTag();
-        if (ticks == null || ticks.isEmpty()) return;
-        String[] labels = new String[ticks.size()];
-        for (int i = 0; i < ticks.size(); i++) labels[i] = timelineLabel(ticks.get(i));
-        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_timeline)
-                .setItems(labels, (dialog, which) -> {
-                    int index = ticks.get(which).index;
-                    List<NotebookStore.Note> rows = notebookStore.notes(activeNotebookId);
-                    if (index >= 0 && index < rows.size()) openNote(rows.get(index));
-                }));
-    }
-
     private void showNoteMenu() {
         String move = getString(R.string.notes_menu_move);
         String delete = getString(R.string.notes_menu_delete);
@@ -10793,10 +10779,6 @@ public final class MainActivity extends Activity {
         return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, cardStrokePx());
     }
 
-    private void applyCardStroke(View card, UiPalette.Tone tone) {
-        if (card != null) card.setBackground(panelDrawable(palette.cardStroke(tone)));
-    }
-
     private void applyLaneFrameStroke(View card, CharSequence state) {
         applyLaneFrameStroke(card, state, false);
     }
@@ -10881,11 +10863,6 @@ public final class MainActivity extends Activity {
             }
         }
         return getString(R.string.app_name);
-    }
-
-    private void detachLaneFrame(View card) {
-        ValueAnimator animator = laneStrokeAnimations.remove(card);
-        if (animator != null) animator.cancel();
     }
 
     private static final class LaneStrokeDrawable extends android.graphics.drawable.Drawable {
@@ -11402,21 +11379,6 @@ public final class MainActivity extends Activity {
             }
         }
         return null;
-    }
-
-    private boolean canRestoreDockAccessibilityFocus(View target) {
-        if (!target.isAttachedToWindow() || !target.isShown()
-                || !target.isImportantForAccessibility()) return false;
-        boolean inDock = false;
-        for (View view = target; view != null; ) {
-            if (view == bottomDock) inDock = true;
-            if (view.getWidth() == 0 || view.getHeight() == 0
-                    || view.getImportantForAccessibility()
-                    == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return false;
-            ViewParent parent = view.getParent();
-            view = parent instanceof View ? (View) parent : null;
-        }
-        return inDock;
     }
 
     private int collapsedDockReserve() {
