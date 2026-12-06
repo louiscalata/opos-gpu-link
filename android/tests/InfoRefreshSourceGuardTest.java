@@ -19,6 +19,12 @@ public final class InfoRefreshSourceGuardTest {
                         && source.contains("}else{modelRows.forEach((pane,setValue)->"
                                 + "setValue.accept(infoModelReadiness(pane,paneOf(snapshot,pane))));}"),
                 "Pane or label changes must rebuild at the current scroll position; readiness stays in place");
+        String locked = source.substring(source.indexOf("if(data.optBoolean(\"locked\"))"),
+                source.indexOf("JSONObjectphone=data.optJSONObject(\"phone\");",
+                        source.indexOf("if(data.optBoolean(\"locked\"))")));
+        check(locked.contains("snapshot=null;")
+                        && locked.contains("updateInfoPcRows(infoDialog,null,pcConnection(null));"),
+                "A locked snapshot must refresh the computer group using the cleared snapshot");
         System.out.println("InfoRefreshSourceGuardTest: OK");
     }
 

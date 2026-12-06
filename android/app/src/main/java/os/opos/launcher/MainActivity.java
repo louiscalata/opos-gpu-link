@@ -5133,9 +5133,8 @@ public final class MainActivity extends Activity {
             applyComposerState();
             setMainStatus(getString(R.string.phone_locked));
             if (infoDialog != null && infoDialog.isShowing()) {
-                setInfoPcStatus(infoDialog, Connection.UNKNOWN);
+                updateInfoPcRows(infoDialog, null, pcConnection(null));
                 updateInfoModelRows(infoDialog);
-                infoDialog.findViewById(R.id.info_forget_pc).setVisibility(View.GONE);
             }
             for (PaneViews pane : paneViews.values()) {
                 setLaneState(pane.state, pane.card, getString(R.string.phone_locked));
