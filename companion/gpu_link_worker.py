@@ -676,9 +676,10 @@ class ServerSource:
     def _run(self):
         try:
             turns, empty_turns = 0, 0
+            salad = self._new_salad() if self.guard_enabled else None
             with self.lock:
                 self.guard = GuardState(initial_text=self.data.decode(), max_bytes=proto.MAX_ANSWER_BYTES,
-                                        salad=self._new_salad()) if self.guard_enabled else None
+                                        salad=salad) if self.guard_enabled else None
                 self.generated_bytes = len(self.data)
             while not self.stop.is_set():
                 with self.lock:
@@ -728,9 +729,10 @@ class ServerSource:
                     return
                 self.seed, self.safer_sampling = seed, True
                 turns, empty_turns = 0, 0
+                salad = self._new_salad() if self.guard_enabled else None
                 with self.lock:
                     self.guard = GuardState(initial_text=self.data.decode(), max_bytes=proto.MAX_ANSWER_BYTES,
-                                            salad=self._new_salad()) if self.guard_enabled else None
+                                            salad=salad) if self.guard_enabled else None
                     self.generated_bytes = len(self.data)
         except (OSError, ValueError, ToolError, http.client.HTTPException, KeyError, TypeError, AttributeError):
             with self.lock:

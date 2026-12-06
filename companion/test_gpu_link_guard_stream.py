@@ -130,6 +130,48 @@ class GuardStreamTests(unittest.TestCase):
             _, _, _, _, error = self.finish(source)
         self.assertTrue(error)
 
+    def test_snapshots_continue_during_judge_discovery(self):
+        bad = [event(PROSE), event("@" * 200)]
+
+        def check_snapshot(blocked_call, expected_text):
+            judging = threading.Event()
+            release = threading.Event()
+            judge_returned = threading.Event()
+            calls = 0
+
+            def default_judge():
+                nonlocal calls
+                calls += 1
+                if calls == blocked_call:
+                    judging.set()
+                    release.wait(5)
+                    judge_returned.set()
+                return None
+
+            fake = FakeHTTP(lambda _body, index: bad if index == 0 else answer("The display reads it."))
+            with patch.object(worker.gpu_link_salad, "default_judge", default_judge), \
+                    patch.object(worker.http.client, "HTTPConnection", fake):
+                source = worker.ServerSource(job(), URL, "model")
+                snapshots = []
+                reader = threading.Thread(target=lambda: snapshots.append(source.snapshot()), daemon=True)
+                try:
+                    self.assertTrue(judging.wait(2), "judge discovery did not start")
+                    reader.start()
+                    reader.join(1)
+                    self.assertFalse(reader.is_alive(), "snapshot blocked on judge discovery")
+                    self.assertFalse(judge_returned.is_set(), "judge returned before the snapshot was checked")
+                    self.assertEqual(snapshots[0][:2], (expected_text, False))
+                finally:
+                    release.set()
+                    source.close()
+                    if reader.ident is not None:
+                        reader.join(2)
+
+        with self.subTest(phase="startup"):
+            check_snapshot(1, b"")
+        with self.subTest(phase="retry"):
+            check_snapshot(2, PROSE.encode())
+
     def test_first_garble_closes_early_and_retries_from_trimmed_prefix(self):
         bad = [event(PROSE), event("@" * 200), event("must never be consumed")]
         fake = FakeHTTP(lambda _body, index: bad if index == 0 else answer("The display reads it."))
