@@ -38,6 +38,12 @@ final class R {
         static final int answer_comparison_words = 12004;
     }
     static final class string {
+        static final int connecting = 12017;
+        static final int phone_service_starting = 12018;
+        static final int phone_service_termux_missing = 12019;
+        static final int phone_service_permission_denied = 12020;
+        static final int phone_service_start_timeout = 12021;
+        static final int phone_service_start_failed = 12022;
         static final int scoreboard_phone_queue = 12005;
         static final int lane_retry_description = 12006;
         static final int stale_snapshot = 12012;

@@ -114,7 +114,7 @@ public final class PhoneServiceStartupTest {
         }
     }
 
-    private static final class Fixture extends Context {
+    static final class Fixture extends Context {
         long now = 100;
         final PhoneServiceStartup startup = new PhoneServiceStartup(() -> now);
         boolean installed = true, exported = true, allowed = true;

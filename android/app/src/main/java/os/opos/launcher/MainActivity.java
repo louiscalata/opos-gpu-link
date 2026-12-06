@@ -149,7 +149,6 @@ public final class MainActivity extends Activity {
     private static final AiClient SEND_CLIENT = new AiClient();
     private static final PhoneServiceStartup PHONE_STARTUP =
             new PhoneServiceStartup(SystemClock::elapsedRealtime);
-    private static final int TERMUX_PERMISSION_REQUEST = 420;
     private static final AskLane<SendOutcome> SEND_LANE = new AskLane<>(
             ANSWER_NETWORK, new Handler(Looper.getMainLooper())::post);
     private record LaneAction(String retryPane, String previousId, String automaticQuestion,
@@ -180,9 +179,17 @@ public final class MainActivity extends Activity {
     private final AtomicReference<HttpURLConnection> rewriteConnection = new AtomicReference<>();
     private final AtomicBoolean rewriteCancelled = new AtomicBoolean();
     private final AiClient client = new AiClient();
-    private boolean phoneConnectRequested;
-    private boolean phoneMayRequestPermission = true;
-    private boolean phonePermissionPending;
+    private final PhoneServiceConnection phoneConnection = new PhoneServiceConnection(
+            this, PHONE_STARTUP, new PhoneServiceConnection.Host() {
+                @Override public void schedule(long delayMs) { MainActivity.this.schedule(delayMs); }
+                @Override public void probePhonePort() { MainActivity.this.probePhonePort(); }
+                @Override public void checkApi() { refresh(); }
+                @Override public void showStatus(int message) { showPhoneStartupStatus(message); }
+                @Override public void showFailure(int detail) { phoneStartupFailed(detail); }
+                @Override public void requestPermissions(String[] permissions, int requestCode) {
+                    MainActivity.this.requestPermissions(permissions, requestCode);
+                }
+            });
     private int phoneStartupDetail;
     private final AskRecoveryPolicy askRecovery = new AskRecoveryPolicy();
     private final AnswerTimingPolicy answerTiming = new AnswerTimingPolicy();
@@ -627,7 +634,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        phonePermissionPending = state != null && state.getBoolean("termux_permission_pending");
+        phoneConnection.restorePermissionPending(state != null && state.getBoolean("termux_permission_pending"));
         loadUiStrings();
         loadDesignPreview(getIntent());
         shownConfig = new Configuration(getResources().getConfiguration());
@@ -807,7 +814,7 @@ public final class MainActivity extends Activity {
         retry.setOnClickListener(view -> retryFailed());
         reconnect.setOnClickListener(view -> {
             pairingFailure.clear();
-            connectPhoneService();
+            phoneConnection.reconnect();
         });
         resetAsk.setOnClickListener(view -> resetAskTracking());
         info.setOnClickListener(view -> showInfo());
@@ -902,7 +909,7 @@ public final class MainActivity extends Activity {
                         Math.max(0, Math.min(end, length)));
             });
         }
-        if (!phonePermissionPending) connectPhoneService();
+        phoneConnection.launch();
     }
 
     private void applyInsets() {
@@ -4522,7 +4529,7 @@ public final class MainActivity extends Activity {
         // onRestoreInstanceState has finished before a retained result can clear the draft.
         SEND_LANE.attach(sendListener);
         ACTION_LANE.attach(actionListener);
-        if (phoneConnectRequested || PHONE_STARTUP.waiting()) schedule(0);
+        phoneConnection.resume();
     }
 
     @Override
@@ -4679,7 +4686,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
-        state.putBoolean("termux_permission_pending", phonePermissionPending);
+        state.putBoolean("termux_permission_pending", phoneConnection.permissionPending());
         if (composeFocus.editing() && focusEditor != null) {
             state.putInt("compose_selection_start", focusEditor.getSelectionStart());
             state.putInt("compose_selection_end", focusEditor.getSelectionEnd());
@@ -4801,17 +4808,8 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh() {
-        if (!visible || polling || isBusy() || quitting || phonePermissionPending) return;
-        if (phoneConnectRequested || PHONE_STARTUP.waiting()) {
-            if (!resumed) return;
-            polling = true;
-            updateButtons();
-            network.execute(() -> {
-                PhoneServiceStartup.Port port = PhoneServiceStartup.probe();
-                handler.post(() -> finishPhoneProbe(port));
-            });
-            return;
-        }
+        if (!visible || polling || isBusy() || quitting || phoneConnection.permissionPending()) return;
+        if (phoneConnection.pollPhonePort(resumed)) return;
         polling = true;
         long generation = laneActionGeneration;
         long cableGeneration = CABLE_SNAPSHOTS.generation();
@@ -4845,59 +4843,40 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void connectPhoneService() {
-        phoneConnectRequested = true;
-        phoneMayRequestPermission = true;
-        phoneStartupDetail = 0;
-        setIfChanged(error, "");
-        applyErrorView();
-        setMainStatus(getString(R.string.connecting));
+    private void probePhonePort() {
+        polling = true;
         updateButtons();
-        schedule(0);
+        network.execute(() -> {
+            PhoneServiceStartup.Port port = PhoneServiceStartup.probe();
+            handler.post(() -> finishPhoneProbe(port));
+        });
     }
 
     private void finishPhoneProbe(PhoneServiceStartup.Port port) {
         polling = false;
         if (!visible || !resumed || isBusy() || quitting) return;
-        phoneConnectRequested = false;
-        PhoneServiceStartup.State state = PHONE_STARTUP.advance(this, port, phoneMayRequestPermission);
-        switch (state) {
-            case CHECK_API -> refresh();
-            case STARTING -> {
-                reachable = false;
-                setIfChanged(error, "");
-                applyErrorView();
-                setMainStatus(getString(R.string.phone_service_starting));
-                updateButtons();
-                schedule(PhoneServiceStartup.POLL_MS);
-            }
-            case NEEDS_PERMISSION -> {
-                phonePermissionPending = true;
-                requestPermissions(new String[]{PhoneServiceStartup.PERMISSION}, TERMUX_PERMISSION_REQUEST);
-            }
-            case MISSING -> phoneStartupFailed(R.string.phone_service_termux_missing);
-            case DENIED -> phoneStartupFailed(R.string.phone_service_permission_denied);
-            case TIMED_OUT -> phoneStartupFailed(R.string.phone_service_start_timeout);
-            case FAILED -> phoneStartupFailed(R.string.phone_service_start_failed);
-        }
+        phoneConnection.finishProbe(port);
+    }
+
+    private void showPhoneStartupStatus(int message) {
+        if (message == R.string.connecting) phoneStartupDetail = 0;
+        if (message == R.string.phone_service_starting) reachable = false;
+        setIfChanged(error, "");
+        applyErrorView();
+        setMainStatus(getString(message));
+        updateButtons();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != TERMUX_PERMISSION_REQUEST) return;
-        phonePermissionPending = false;
-        // Recheck both the port and the current grant after the permission dialog.
-        phoneMayRequestPermission = false;
-        phoneConnectRequested = true;
-        schedule(0);
+        phoneConnection.permissionResult(requestCode);
     }
 
     private void phoneStartupFailed(int detail) {
         phoneStartupDetail = detail;
         reachable = false;
         showOffline(null);
-        schedule(2000);
     }
 
     private static long pollDelay(JSONObject data) {
@@ -7779,8 +7758,8 @@ public final class MainActivity extends Activity {
         send.setEnabled(reachable && !isBusy() && !quitting && !running && !waitingForId
                 && !ambiguous && !pairingPending && canAsk);
         stop.setEnabled(reachable && !isBusy() && !quitting && running);
-        reconnect.setEnabled(offline && !polling && !isBusy() && !phoneConnectRequested
-                && !phonePermissionPending && !PHONE_STARTUP.waiting());
+        reconnect.setEnabled(offline && !polling && !isBusy() && !phoneConnection.needsProbe()
+                && !phoneConnection.permissionPending());
         resetAsk.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
         resetAskCopy.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
         resetAsk.setEnabled(ambiguous && !isBusy() && !quitting);
