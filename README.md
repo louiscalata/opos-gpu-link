@@ -25,9 +25,9 @@ Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 
 | Model | Runs on | Cool decode tok/s | Hot decode tok/s |
 | --- | --- | ---: | ---: |
-| NVIDIA Llama 3.1 Nemotron Nano 4B | MacBook GPU over USB-C | 81.20 | 81.88 |
-| Nemotron 3.5 Bolt | MacBook GPU over USB-C | 62.52 | 63.29 |
-| AceInstruct 1.5B | On the phone | 5.16 | 2.53 |
+| NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0 | MacBook GPU over USB-C | 81.20 | 81.88 |
+| NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context) | MacBook GPU over USB-C | 62.52 | 63.29 |
+| NVIDIA AceInstruct 1.5B | Phone | 5.16 | 2.53 |
 
 Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate. Decode rates measure token generation, not total answer time. MacBook rates pool logged decode samples across matched segments. This compares different models on different devices.
 
