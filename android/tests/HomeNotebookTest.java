@@ -144,6 +144,31 @@ public final class HomeNotebookTest {
         check(withOther.contains("Berlin"));
         check(!withOther.contains("Paris"));
         check(!withOther.contains("Lyon"));
+
+        String epoch = "a".repeat(32);
+        Map<String, String> payload = AskPayload.fields(
+                question, 2, epoch, memory, corrections, target);
+        equal(question, payload.get("question"));
+        equal(withHome, payload.get("notebook_context"));
+        equal(epoch, payload.get("request_id_epoch"));
+        check(payload.get("request_id").matches("[0-9a-f]{32}"));
+        check(AskPayload.matchesQuestion(payload.get("question"), question));
+        check(!AskPayload.matchesQuestion(payload.get("question"), withHome));
+
+        Map<String, String> anotherAsk = AskPayload.fields(
+                question, 1, epoch, memory, corrections, otherId);
+        equal(withOther, anotherAsk.get("notebook_context"));
+        check(!anotherAsk.get("request_id").equals(payload.get("request_id")));
+        check(!anotherAsk.containsKey("request_id_epoch"));
+        equal(Map.of("question", question), AskPayload.fields(
+                question, 0, epoch, memory, corrections, target));
+        for (String emptyTarget : new String[]{null, "8"}) {
+            Map<String, String> plain = AskPayload.fields(
+                    question, 2, epoch, memory, corrections, emptyTarget);
+            equal(question, plain.get("question"));
+            check(plain.containsKey("request_id"));
+            check(!plain.containsKey("notebook_context"));
+        }
     }
 
     private static NotebookStore store() {

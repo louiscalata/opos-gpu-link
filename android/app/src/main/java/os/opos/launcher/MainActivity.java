@@ -104,7 +104,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.text.DateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -436,6 +435,8 @@ public final class MainActivity extends Activity {
     private LaneSelection laneSelection;
     private HistoryStore historyStore;
     private NotebookStore notebookStore;
+    private NotebookMemory notebookMemory;
+    private NotebookCorrections notebookCorrections;
     private String activeNotebookId = NotebookMigration.DEFAULT_NOTEBOOK_ID;
     private LinearLayout notebookControls, notebookList, notebookHeaderRow, notebookToolbarRow;
     private ScrollView notesNotebookScroll, notebookRowsScroll;
@@ -633,7 +634,7 @@ public final class MainActivity extends Activity {
                 preferences.edit().putBoolean(key, value).apply();
             }
         });
-        historyStore = new HistoryStore(new HistoryStore.Store() {
+        HistoryStore.Store notesStore = new HistoryStore.Store() {
             @Override public String get(String key) { return preferences.getString(key, null); }
             @Override public void update(Map<String, String> values, List<String> removals) {
                 SharedPreferences.Editor edit = preferences.edit();
@@ -643,29 +644,13 @@ public final class MainActivity extends Activity {
                 for (String key : removals) edit.remove(key);
                 edit.apply();
             }
-        });
-        notebookStore = new NotebookStore(new HistoryStore.Store() {
-            @Override public String get(String key) { return preferences.getString(key, null); }
-            @Override public void update(Map<String, String> values, List<String> removals) {
-                SharedPreferences.Editor edit = preferences.edit();
-                for (Map.Entry<String, String> value : values.entrySet()) {
-                    edit.putString(value.getKey(), value.getValue());
-                }
-                for (String key : removals) edit.remove(key);
-                edit.apply();
-            }
-        });
-        legacyMigrationComplete = NotebookMigration.migrate(new HistoryStore.Store() {
-            @Override public String get(String key) { return preferences.getString(key, null); }
-            @Override public void update(Map<String, String> values, List<String> removals) {
-                SharedPreferences.Editor edit = preferences.edit();
-                for (Map.Entry<String, String> value : values.entrySet()) {
-                    edit.putString(value.getKey(), value.getValue());
-                }
-                for (String key : removals) edit.remove(key);
-                edit.apply();
-            }
-        }, notebookStore, System.currentTimeMillis());
+        };
+        historyStore = new HistoryStore(notesStore);
+        notebookStore = new NotebookStore(notesStore);
+        notebookMemory = new NotebookMemory(notesStore);
+        notebookCorrections = new NotebookCorrections(notesStore);
+        legacyMigrationComplete = NotebookMigration.migrate(notesStore, notebookStore,
+                System.currentTimeMillis());
         suppressedIssueId = preferences.getString(HistoryStore.SUPPRESSED, "");
         restoreLatestIds();
         if (!SEND_LANE.busy() && preferences.getBoolean(PREF_UNRESOLVED_ASK, false)
@@ -5291,8 +5276,7 @@ public final class MainActivity extends Activity {
             if (expected == null && !id.isEmpty()
                     && (allowedUncertainIds == null || allowedUncertainIds.contains(pane))
                     && !id.equals(previousAnswerIds.get(pane))
-                    && (lastSubmittedQuestion.isEmpty()
-                    || lastSubmittedQuestion.equals(answer.optString("question")))) {
+                    && AskPayload.matchesQuestion(lastSubmittedQuestion, answer.optString("question"))) {
                 latestRequestIds.put(pane, id);
                 if (questionStartedAtMs > 0) answerStarts.put(id, questionStartedAtMs);
                 expected = id;
@@ -7579,16 +7563,11 @@ public final class MainActivity extends Activity {
         }
         JSONObject body = action("ask");
         try {
-            // Both the model input and the echoed answer identity currently use this field.
-            body.put("question", text);
             body.put("panes", panes);
-            int requestVersion = snapshot.optInt("request_id_version", 0);
-            if (requestVersion == 1 || requestVersion == 2) {
-                body.put("request_id", UUID.randomUUID().toString().replace("-", ""));
-                String epoch = snapshot.optString("request_id_epoch", "");
-                if (requestVersion == 2 && epoch.matches("[0-9a-f]{32}")) {
-                    body.put("request_id_epoch", epoch);
-                }
+            for (Map.Entry<String, String> field : AskPayload.fields(text,
+                    snapshot.optInt("request_id_version", 0), snapshot.optString("request_id_epoch", ""),
+                    notebookMemory, notebookCorrections, notebookId).entrySet()) {
+                body.put(field.getKey(), field.getValue());
             }
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);

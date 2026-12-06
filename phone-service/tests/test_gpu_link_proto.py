@@ -646,6 +646,18 @@ class ProtoTests(unittest.TestCase):
         self.assert_error("too_long", proto.work_reply, LEASE, MODEL, "a" * 32769, "b" * 32768)
         self.assert_error("too_long", proto.work_reply, LEASE, MODEL, "🙂" * 8192, "🙂" * 8192)
 
+    def test_maximum_escaped_context_fits_work_reply_limit(self):
+        question = '"' * proto.MAX_QUESTION_BYTES
+        context = "\\" * proto.MAX_NOTEBOOK_CONTEXT_BYTES
+        partial = "\n" * proto.MAX_ANSWER_BYTES
+        for encode, model in ((proto.work_reply, MODEL), (proto.extra_work_reply, "local-model")):
+            with self.subTest(encode=encode.__name__):
+                raw = encode(LEASE, model, question, partial, notebook_context=context)
+                self.assertLessEqual(len(raw), proto.WORK_REPLY_LIMIT)
+                value = proto.loads(raw, proto.WORK_REPLY_LIMIT)
+                self.assertEqual((value["question"], value["partial"], value["notebook_context"]),
+                                 (question, partial, context))
+
     def test_work_reply_text_validation(self):
         for index in (2, 3):
             for char in [chr(value) for value in range(32) if value not in (9, 10)] + ["\ud800", "\udfff"]:

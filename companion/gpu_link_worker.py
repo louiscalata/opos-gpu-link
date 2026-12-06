@@ -208,6 +208,10 @@ def checked_reply(target, status, raw):
                 proto.extra_work_reply(lease, value.get("model_id"), value.get("question"), value.get("partial"))
             if any(clean(value[field]) != value[field] for field in ("question", "partial")):
                 raise ValueError
+            if "notebook_context" in value:
+                proto.check_notebook_context(value["notebook_context"])
+                keys.add("notebook_context")
+            return {field: value[field] for field in keys}
         elif status == 200 and target == "/v1/app-control":
             keys = {"key"}
             if not valid_app_control_key(value.get("key")):
@@ -317,6 +321,8 @@ class PC:
     def send(self, method, target, body=b"", signed=True):
         headers = {"Host": "localhost", "Accept-Encoding": "identity", "Connection": "close",
                    "X-Link-Proto": str(proto.PROTO)}
+        if method == "GET" and "/work?" in target:
+            headers[proto.NOTEBOOK_CONTEXT_HEADER] = "1"
         if method == "POST":
             headers["Content-Type"] = "application/json"
         nonce = os.urandom(proto.NONCE_BYTES)
@@ -633,7 +639,8 @@ class ServerSource:
             with self.lock:
                 self.sock = wire
 
-        messages = default_system_message([{"role": "user", "content": self.job["question"]}])
+        prompt = self.job.get("notebook_context") or self.job["question"]
+        messages = default_system_message([{"role": "user", "content": prompt}])
         if prefix:
             messages.append({"role": "assistant", "content": prefix})
         body = {"model": self.model, "messages": messages, "stream": True, "stream_options": {"include_usage": True}}

@@ -488,10 +488,9 @@ class LinkService:
             return self._record_status(status, route[1], proto_version=version)
         if kind == "advertise":
             return self._advertise(proto.parse_advertise(body))
-        if kind == "work":
-            return self._work(route[1])
-        if kind == "lane_work":
-            return self._work(route[2], route[1])
+        if kind in ("work", "lane_work"):
+            pane, wait = ("gpu", route[1]) if kind == "work" else (route[1], route[2])
+            return self._work(wait, pane, include_context=headers.get(proto.NOTEBOOK_CONTEXT_HEADER) == "1")
         if kind == "text":
             return self._text(route[1], body)
         if kind == "app_control":
@@ -837,7 +836,7 @@ class LinkService:
         for pane in self._extra_polls:
             self._extra_polls[pane] += 1
 
-    def _work(self, wait: int, pane: str = "gpu") -> Reply:
+    def _work(self, wait: int, pane: str = "gpu", *, include_context: bool = False) -> Reply:
         if pane == "gpu":
             self._poll += 1
             generation = self._poll
@@ -853,7 +852,7 @@ class LinkService:
                 if self._model_cache_fault:
                     return _error(500, "state")
             if (pane == "gpu" and self._model["state"] == "ready") or (pane != "gpu" and pane in self._advertised):
-                reply = self._offer(pane)
+                reply = self._offer(pane, include_context=include_context)
                 if reply is not None:
                     return reply
             remaining = min(deadline - time.monotonic(), logical_deadline - self._clock())
@@ -862,7 +861,7 @@ class LinkService:
             self._changed.wait(min(0.1, remaining))
         return Reply(204)
 
-    def _offer(self, pane: str = "gpu") -> Reply | None:
+    def _offer(self, pane: str = "gpu", *, include_context: bool = False) -> Reply | None:
         if self._ending_answer is not None or self._ending_extra:
             self._end_pc_answer()
         old = self._get_lease(pane)
@@ -886,8 +885,9 @@ class LinkService:
             if answer["state"] not in ("waiting", "paused"):
                 return _error(400, "request")
         lease = self._rand(16)
-        body = (proto.work_reply(lease, model_id, answer["question"], answer["text"])
-                if pane == "gpu" else proto.extra_work_reply(lease, model_id, answer["question"], answer["text"]))
+        context = self._answers.notebook_context(answer["id"]) if include_context else None
+        encode_work = proto.work_reply if pane == "gpu" else proto.extra_work_reply
+        body = encode_work(lease, model_id, answer["question"], answer["text"], notebook_context=context)
         if old is None:
             try:
                 started = (self._answers.begin(answer["id"]) if pane == "gpu"
