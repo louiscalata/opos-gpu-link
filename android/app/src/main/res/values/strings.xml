@@ -257,6 +257,8 @@
     <string name="reader_timing_label">Timing</string>
     <string name="reader_ledger_fastest_block">Fastest\n%1$s · %2$s</string>
     <string name="reader_ledger_longest_block">Most words\n%1$s · %2$s</string>
+    <string name="reader_ledger_fastest_inline">Fastest · %1$s · %2$s</string>
+    <string name="reader_ledger_longest_inline">Most words · %1$s · %2$s</string>
     <string name="reader_mode">Reader mode</string>
     <string name="reader_mode_description">Dyslexia-friendly type for the whole app. Works offline.</string>
     <string name="reader_font_open_dyslexic">OpenDyslexic</string>
@@ -383,6 +385,8 @@
     <string name="cover_all_model_lanes">All model lanes</string>
     <string name="ledger_fastest_block">FASTEST\n%1$s · %2$s</string>
     <string name="ledger_longest_block">MOST WORDS\n%1$s · %2$s</string>
+    <string name="ledger_fastest_inline">FASTEST · %1$s · %2$s</string>
+    <string name="ledger_longest_inline">MOST WORDS · %1$s · %2$s</string>
     <string name="scoreboard_title">Scoreboard</string>
     <string name="scoreboard_phone_queue">Phone queue · one model at a time</string>
     <string name="forget_saved_mac_title">Forget this MacBook?</string>
@@ -430,4 +434,14 @@
     <string name="where_computer">MacBook</string>
     <string name="where_phone">phone</string>
     <string name="elapsed_seconds_format">%.1f s</string>
+    <string name="ledger_state_done">Done</string>
+    <string name="ledger_state_working">Working</string>
+    <string name="ledger_state_warming">Preparing model</string>
+    <string name="ledger_state_queued">Queued</string>
+    <string name="ledger_state_paused">Paused</string>
+    <string name="ledger_state_stopped">Stopped</string>
+    <string name="ledger_state_failed">Failed</string>
+    <string name="ledger_accessibility_seconds_format">%.1f seconds</string>
+    <string name="ledger_accessibility_word_format">%d word</string>
+    <string name="ledger_accessibility_words_format">%d words</string>
 </resources>

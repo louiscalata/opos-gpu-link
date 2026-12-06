@@ -1922,6 +1922,7 @@ public final class MainActivity extends Activity {
         frontScoreboard.setRetriedLane(this::retriedLane);
         frontScoreboard.setPausePrompt(this::pausePrompt);
         frontScoreboard.setReducedMotion(reduceMotionEnabled);
+        refreshScoreboardCompact();
         frontScoreboard.setId(R.id.scoreboard);
         frontScoreboard.setAccessibilityPaneTitle(getString(R.string.scoreboard_title));
         frontScoreboard.setRowRetryListener(pane -> retryLane(pane, false));
@@ -2265,6 +2266,8 @@ public final class MainActivity extends Activity {
         int height = resultsScroll.getHeight();
         int available = height > 0 ? Math.round(height / profile.density) : config.screenHeightDp;
         FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, available);
+        refreshScoreboardCompact(foldFrontPage()
+                && result.layout == FormFactorLayoutPolicy.Layout.TWO_PANE);
         if (result.layout != formFactor.layout) return;
         boolean widthBudgetChanged = result.ledgerWidthDp != formFactor.ledgerWidthDp
                 || result.foldGutterDp != formFactor.foldGutterDp;
@@ -2278,6 +2281,16 @@ public final class MainActivity extends Activity {
                 splitParams.height = paneHeight;
                 foldReadingSplit.setLayoutParams(splitParams);
             }
+        }
+    }
+
+    private void refreshScoreboardCompact() {
+        refreshScoreboardCompact(foldSplit());
+    }
+
+    private void refreshScoreboardCompact(boolean split) {
+        if (frontScoreboard != null) {
+            frontScoreboard.setCompact(DesignTokens.active != null && !split);
         }
     }
 
@@ -9178,8 +9191,14 @@ public final class MainActivity extends Activity {
         if (focusStopMode == null || focusStopMode != stopMode) {
             focusStopMode = stopMode;
             focusSend.setText(stopMode ? R.string.stop : R.string.send);
-            if (stopMode) styleChromeOutline(focusSend);
-            else stylePrimaryButton(focusSend);
+            FocusActionStyle.apply(DesignTokens.active != null, stopMode, focusSend,
+                    new FocusActionStyle.Styles() {
+                        @Override public void primary(Button button) { stylePrimaryButton(button); }
+                        @Override public void outline(Button button) { styleChromeOutline(button); }
+                        @Override public void composer(Button button, boolean primary) {
+                            styleComposerAction(button, primary);
+                        }
+                    });
         }
         focusSend.setEnabled(stopMode ? stop.isEnabled() : send.isEnabled());
     }
@@ -10595,6 +10614,18 @@ public final class MainActivity extends Activity {
         UiStrings.whereComputer = getString(R.string.where_computer);
         UiStrings.wherePhone = getString(R.string.where_phone);
         UiStrings.secondsFormat = getString(R.string.elapsed_seconds_format);
+        UiStrings.editionFormat = getString(R.string.reader_edition);
+        UiStrings.ledgerDone = getString(R.string.ledger_state_done);
+        UiStrings.ledgerWorking = getString(R.string.ledger_state_working);
+        UiStrings.ledgerWarming = getString(R.string.ledger_state_warming);
+        UiStrings.ledgerQueued = getString(R.string.ledger_state_queued);
+        UiStrings.ledgerPaused = getString(R.string.ledger_state_paused);
+        UiStrings.ledgerStopped = getString(R.string.ledger_state_stopped);
+        UiStrings.ledgerFailed = getString(R.string.ledger_state_failed);
+        UiStrings.accessibilitySecondsFormat = getString(
+                R.string.ledger_accessibility_seconds_format);
+        UiStrings.accessibilityWordFormat = getString(R.string.ledger_accessibility_word_format);
+        UiStrings.accessibilityWordsFormat = getString(R.string.ledger_accessibility_words_format);
     }
 
     private void loadDesignPreview(Intent intent) {
@@ -10728,6 +10759,7 @@ public final class MainActivity extends Activity {
         if (busSpine != null) refreshBusSpine();
         if (frontDateline != null) frontDateline.setTextColor(themeColor(R.color.newspaper_ink));
         if (frontScoreboard != null) {
+            refreshScoreboardCompact();
             frontScoreboard.updatePalette(themeColor(R.color.newspaper_ink),
                     themeColor(R.color.newspaper_ok), themeColor(R.color.newspaper_error));
             updateFrontPageScoreboard(timingLanes == null
@@ -11125,7 +11157,8 @@ public final class MainActivity extends Activity {
         applyTone(status);
         applyErrorView();
         styleErrorButton(retry, retry != null && retry.getVisibility() == View.VISIBLE);
-        if (send != null) stylePrimaryButton(send);
+        if (send != null) styleComposerAction(send, true);
+        if (stop != null && DesignTokens.active != null) styleComposerAction(stop, false);
         if (prompt != null) {
             prompt.setBackground(panelDrawable(palette.stroke()));
             prompt.setHintTextColor(themeColor(R.color.you_asked_label));
@@ -11144,7 +11177,17 @@ public final class MainActivity extends Activity {
     private void stylePrimaryButton(Button button) {
         GradientDrawable fill = new GradientDrawable();
         fill.setColor(themeColor(R.color.newspaper_ink));
+        DesignTokens look = DesignTokens.active;
+        if (look != null) {
+            fill.setCornerRadius(look.radiusDp * getResources().getDisplayMetrics().density);
+        }
         styleButton(button, themeColor(R.color.newspaper_paper), fill);
+    }
+
+    private void styleComposerAction(Button button, boolean primary) {
+        if (primary) stylePrimaryButton(button);
+        else styleChromeOutline(button);
+        if (DesignTokens.active != null) FlatButtonStyle.apply(button);
     }
 
     private void styleChromeOutline(Button button) {

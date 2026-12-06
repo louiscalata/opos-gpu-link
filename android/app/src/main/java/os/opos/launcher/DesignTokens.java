@@ -46,7 +46,15 @@ final class DesignTokens {
         this.foldHistory = foldHistory;
     }
 
-    static final DesignTokens[] OPTIONS = {};
+    /** Option C, Ledger. */
+    static final DesignTokens OPTION_C = new DesignTokens("c", false,
+            "#0F1512", "#17201B", "#1F2A24", "#F2F1EC", "#A9B3AC",
+            "#6C7A71", "#2A3630", "#4FD08A", "#FF6B63", "#26322B", "#F2F1EC",
+            16f, true, 2, true);
+    /** The app icon: the Two-Part Check mark (tile, short stroke, long stroke). */
+    static final String[] ICON = {"#0F1512", "#F2F1EC", "#17804A"};
+
+    static final DesignTokens[] OPTIONS = {OPTION_C};
 
     static DesignTokens forId(String id) {
         for (DesignTokens option : OPTIONS) if (option.id.equals(id)) return option;
@@ -59,6 +67,7 @@ final class DesignTokens {
     }
 
     static boolean allowed(String rgbHex) {
+        for (String color : ICON) if (color.equalsIgnoreCase(rgbHex)) return true;
         for (DesignTokens option : OPTIONS) {
             for (String color : option.colors()) if (color.equalsIgnoreCase(rgbHex)) return true;
         }

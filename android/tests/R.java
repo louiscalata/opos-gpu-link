@@ -46,6 +46,10 @@ final class R {
         static final int ledger_longest_block = 12009;
         static final int reader_ledger_fastest_block = 12010;
         static final int reader_ledger_longest_block = 12011;
+        static final int ledger_fastest_inline = 12013;
+        static final int ledger_longest_inline = 12014;
+        static final int reader_ledger_fastest_inline = 12015;
+        static final int reader_ledger_longest_inline = 12016;
         public static final int layout_front_description = 9001;
         public static final int layout_bus_description = 9002;
         static final int layout_mixed = 1001, layout_mixed_computer = 1002,
