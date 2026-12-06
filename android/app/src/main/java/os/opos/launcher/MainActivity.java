@@ -2630,8 +2630,8 @@ public final class MainActivity extends Activity {
         notebookHeaderRow.removeAllViews();
         List<NotebookStore.Notebook> books = notebookStore.notebooks();
         if (books.isEmpty()) {
-            notebookStore.upsert(new NotebookStore.Notebook(NotebookMigration.DEFAULT_NOTEBOOK_ID,
-                    System.currentTimeMillis(), NotebookMigration.DEFAULT_NOTEBOOK_TITLE));
+            NotebookMigration.createDefault(notebookStore, notebookMemory, notebookCorrections,
+                    System.currentTimeMillis());
         }
         ensureHomeNotebook();
         books = notebookStore.notebooks();
@@ -3498,8 +3498,8 @@ public final class MainActivity extends Activity {
                     List<NotebookStore.Notebook> remaining = notebookStore.notebooks();
                     if (remaining.isEmpty()) {
                         activeNotebookId = NotebookMigration.DEFAULT_NOTEBOOK_ID;
-                        notebookStore.upsert(new NotebookStore.Notebook(activeNotebookId,
-                                System.currentTimeMillis(), NotebookMigration.DEFAULT_NOTEBOOK_TITLE));
+                        NotebookMigration.createDefault(notebookStore, notebookMemory,
+                                notebookCorrections, System.currentTimeMillis());
                     } else activeNotebookId = remaining.get(0).id;
                     notes.setText("");
                     renderNotebookList();
@@ -7510,8 +7510,8 @@ public final class MainActivity extends Activity {
     }
 
     private NotebookStore.Notebook ensureHomeNotebook() {
-        return HomeNotebook.ensure(notebookStore, getString(R.string.notebook_home_title),
-                System.currentTimeMillis());
+        return HomeNotebook.ensure(notebookStore, notebookMemory, notebookCorrections,
+                getString(R.string.notebook_home_title), System.currentTimeMillis());
     }
 
     private boolean sendQuestion(String text, boolean failedOnly) {

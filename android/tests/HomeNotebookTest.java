@@ -17,12 +17,13 @@ public final class HomeNotebookTest {
         askTargeting();
         homeContextIsItsOwn();
         deletedNotebookContextStaysEmpty();
+        missingFixedNotebooksDiscardOrphanedContext();
         System.out.println("HomeNotebookTest: OK");
     }
 
     private static void firstEnsureCreatesOneHome() {
         NotebookStore store = store();
-        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, TITLE, 100L);
+        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, null, null, TITLE, 100L);
         equal(HomeNotebook.HOME_NOTEBOOK_ID, outcome.id);
         equal(TITLE, outcome.title);
         equal(100L, outcome.createdAtMs);
@@ -32,8 +33,8 @@ public final class HomeNotebookTest {
 
     private static void secondEnsureIsANoOp() {
         NotebookStore store = store();
-        NotebookStore.Notebook first = HomeNotebook.ensure(store, TITLE, 100L);
-        NotebookStore.Notebook second = HomeNotebook.ensure(store, TITLE, 900L);
+        NotebookStore.Notebook first = HomeNotebook.ensure(store, null, null, TITLE, 100L);
+        NotebookStore.Notebook second = HomeNotebook.ensure(store, null, null, TITLE, 900L);
         equal(first.id, second.id);
         equal(first.title, second.title);
         equal(first.createdAtMs, second.createdAtMs);
@@ -43,7 +44,7 @@ public final class HomeNotebookTest {
     private static void reuseByTitleWhenReservedIdAbsent() {
         NotebookStore store = store();
         store.upsert(new NotebookStore.Notebook("7", 50L, TITLE));
-        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, TITLE, 100L);
+        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, null, null, TITLE, 100L);
         equal("7", outcome.id);
         equal(1, store.notebooks().size());
         check(!store.hasNotebookId(HomeNotebook.HOME_NOTEBOOK_ID));
@@ -53,7 +54,7 @@ public final class HomeNotebookTest {
         NotebookStore store = store();
         store.upsert(new NotebookStore.Notebook(HomeNotebook.HOME_NOTEBOOK_ID, 50L, "Other"));
         store.upsert(new NotebookStore.Notebook("7", 60L, TITLE));
-        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, TITLE, 100L);
+        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, null, null, TITLE, 100L);
         equal(HomeNotebook.HOME_NOTEBOOK_ID, outcome.id);
         equal("Other", outcome.title);
         equal(2, store.notebooks().size());
@@ -64,8 +65,8 @@ public final class HomeNotebookTest {
         store.upsert(new NotebookStore.Notebook(NotebookMigration.DEFAULT_NOTEBOOK_ID, 10L,
                 NotebookMigration.DEFAULT_NOTEBOOK_TITLE));
         store.upsert(new NotebookStore.Notebook("2", 20L, "Work"));
-        HomeNotebook.ensure(store, TITLE, 100L);
-        HomeNotebook.ensure(store, TITLE, 200L);
+        HomeNotebook.ensure(store, null, null, TITLE, 100L);
+        HomeNotebook.ensure(store, null, null, TITLE, 200L);
         equal(3, store.notebooks().size());
         int homes = 0;
         for (NotebookStore.Notebook book : store.notebooks()) {
@@ -87,7 +88,7 @@ public final class HomeNotebookTest {
             store.upsert(new NotebookStore.Notebook(Integer.toString(i), i, "Book " + i));
         }
         int before = store.notebooks().size();
-        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, TITLE, 100L);
+        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, null, null, TITLE, 100L);
         check(outcome == null);
         equal(before, store.notebooks().size());
         check(!store.hasNotebookId(HomeNotebook.HOME_NOTEBOOK_ID));
@@ -107,7 +108,7 @@ public final class HomeNotebookTest {
     private static void askTargeting() {
         NotebookStore store = store();
         store.upsert(new NotebookStore.Notebook("7", 50L, TITLE));
-        NotebookStore.Notebook home = HomeNotebook.ensure(store, TITLE, 100L);
+        NotebookStore.Notebook home = HomeNotebook.ensure(store, null, null, TITLE, 100L);
         equal("7", HomeNotebook.targetForAsk(false, "3", home));
         equal("7", HomeNotebook.targetForAsk(false, null, home));
         equal("7", HomeNotebook.targetForAsk(false, "", home));
@@ -130,7 +131,7 @@ public final class HomeNotebookTest {
         NotebookMemory memory = new NotebookMemory(store);
         NotebookCorrections corrections = new NotebookCorrections(store);
 
-        String homeId = HomeNotebook.ensure(notebooks, TITLE, 100L).id;
+        String homeId = HomeNotebook.ensure(notebooks, memory, corrections, TITLE, 100L).id;
         String otherId = "2";
         notebooks.upsert(new NotebookStore.Notebook(otherId, 50L, "Work"));
 
@@ -140,7 +141,7 @@ public final class HomeNotebookTest {
         memory.write(otherId, "- The office is in Berlin");
 
         String question = "Where is the office?";
-        NotebookStore.Notebook home = HomeNotebook.ensure(notebooks, TITLE, 100L);
+        NotebookStore.Notebook home = HomeNotebook.ensure(notebooks, memory, corrections, TITLE, 100L);
         String target = HomeNotebook.targetForAsk(false, otherId, home);
         String withHome = NotebookContext.forNotebook(memory, corrections, target, question);
         check(withHome.contains(NotebookMemory.HEADING.trim()));
@@ -189,7 +190,7 @@ public final class HomeNotebookTest {
         NotebookStore.Notebook defaultBook = new NotebookStore.Notebook(
                 defaultId, 10L, NotebookMigration.DEFAULT_NOTEBOOK_TITLE);
         notebooks.upsert(defaultBook);
-        String homeId = HomeNotebook.ensure(notebooks, TITLE, 20L).id;
+        String homeId = HomeNotebook.ensure(notebooks, memory, corrections, TITLE, 20L).id;
         String question = "Where is the office?";
 
         for (String id : List.of(defaultId, homeId)) {
@@ -206,7 +207,7 @@ public final class HomeNotebookTest {
 
         NotebookOwnedRecords.clear(memory, corrections, homeId);
         notebooks.deleteNotebook(homeId);
-        equal(homeId, HomeNotebook.ensure(notebooks, TITLE, 40L).id);
+        equal(homeId, HomeNotebook.ensure(notebooks, memory, corrections, TITLE, 40L).id);
 
         for (String id : List.of(defaultId, homeId)) {
             equal("", memory.read(id));
@@ -214,6 +215,34 @@ public final class HomeNotebookTest {
             equal(question, NotebookContext.forNotebook(memory, corrections, id, question));
             check(!AskPayload.fields(question, 1, "", memory, corrections, id)
                     .containsKey("notebook_context"));
+        }
+    }
+
+    private static void missingFixedNotebooksDiscardOrphanedContext() {
+        HistoryStore.Store preferences = preferences();
+        NotebookStore notebooks = new NotebookStore(preferences);
+        NotebookMemory memory = new NotebookMemory(preferences);
+        NotebookCorrections corrections = new NotebookCorrections(preferences);
+        String defaultId = NotebookMigration.DEFAULT_NOTEBOOK_ID;
+        String homeId = HomeNotebook.HOME_NOTEBOOK_ID;
+        String question = "Where is the office?";
+
+        for (String id : List.of(defaultId, homeId)) {
+            memory.write(id, "The office is in Paris");
+            corrections.record(id, "Paris", "Nantes", 1);
+            corrections.record(id, "Paris", "Nantes", 2);
+            check(NotebookContext.forNotebook(memory, corrections, id, question).contains("Nantes"));
+        }
+        equal(List.of(), notebooks.notebooks());
+
+        NotebookMigration.createDefault(notebooks, memory, corrections, 10L);
+        check(notebooks.hasNotebookId(defaultId));
+        equal(homeId, HomeNotebook.ensure(notebooks, memory, corrections, TITLE, 20L).id);
+
+        for (String id : List.of(defaultId, homeId)) {
+            equal("", memory.read(id));
+            equal(List.of(), corrections.list(id));
+            equal(question, NotebookContext.forNotebook(memory, corrections, id, question));
         }
     }
 

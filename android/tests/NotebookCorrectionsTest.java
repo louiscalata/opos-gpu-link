@@ -79,6 +79,13 @@ public final class NotebookCorrectionsTest {
         equal("", NotebookCorrections.rules(List.of(pending), 100));
         equal("better better\n\n😀", NotebookCorrections.improve("wrong wrong", entries));
 
+        NotebookCorrections.Entry hours =
+                new NotebookCorrections.Entry("", "Office opens at nine", 2, 10);
+        NotebookCorrections.Entry entrance =
+                new NotebookCorrections.Entry("", "Use the side entrance", 2, 20);
+        equal("Office opens at nine\n\nUse the side entrance",
+                NotebookCorrections.improve("", List.of(entrance, hours)));
+
         String office = "The office is in Paris";
         NotebookCorrections.Entry lyon = new NotebookCorrections.Entry("Paris", "Lyon", 2, 1);
         NotebookCorrections.Entry nantes = new NotebookCorrections.Entry("Paris", "Nantes", 2, 2);

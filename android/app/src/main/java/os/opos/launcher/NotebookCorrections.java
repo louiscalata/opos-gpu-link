@@ -92,9 +92,11 @@ final class NotebookCorrections {
         sorted.removeIf(entry -> entry.count < PROMOTE_AT);
         sorted.sort(OLDEST_FIRST);
         Map<String, Entry> newestBySource = new HashMap<>();
-        for (Entry entry : sorted) newestBySource.put(entry.wrong, entry);
         for (Entry entry : sorted) {
-            if (newestBySource.remove(entry.wrong, entry)) {
+            if (!entry.wrong.isEmpty()) newestBySource.put(entry.wrong, entry);
+        }
+        for (Entry entry : sorted) {
+            if (entry.wrong.isEmpty() || newestBySource.remove(entry.wrong, entry)) {
                 memory = NoteActions.correct(memory, entry.wrong, entry.right);
             }
         }
