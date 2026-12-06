@@ -13,9 +13,9 @@ Compare answers from a local phone model and an optional computer model over USB
 
 The Android app shows each answer in its own row.
 
-## Final demo build and measured speeds
+## Demo build and measured speeds
 
-Build [68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) is the final demo build. Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries.
+Build [68352ae](https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00) is the demo build. The Galaxy Z Flip6 main screen passed all 10 rehearsal steps on 68352ae. No question was lost or had to be sent again.
 
 Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 
@@ -47,7 +47,7 @@ The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug
 
 Local model inference and bundled fonts make the setup offline-capable by design. Install the tools and provision model files before going offline.
 
-In the earlier 3 December 2026 rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
+In the 3 December 2026 rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before those rehearsals, Bolt ran first through MLX and then through llama.cpp. Build d2efd27 used Gemma alone.
 
 The NVIDIA presentation lineup replaces the primary computer lane with NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0. Bolt remains the second computer model. The phone lead is NVIDIA AceInstruct 1.5B and the phone pool contains NVIDIA Nemotron Mini 4B. See the [deployment runbook](docs/demo-runbook.md).
 
