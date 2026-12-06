@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 final class AndroidPlayLink {
     private static final String CHANNEL = "play_computer_link";
@@ -85,6 +86,7 @@ final class AndroidPlayLink {
         if (shown) {
             visible.add(activity);
             hasVisibleActivity = true;
+            if (active != null && active.server != null) activity.renderPlayPairingNotice(active.server);
             ensureStarted(activity, null);
         } else {
             visible.remove(activity);
@@ -172,7 +174,12 @@ final class AndroidPlayLink {
 
     private void open(PlayLinkServer initialized) {
         server = initialized;
-        server.runtime.onLeaseChanged(() -> handler.post(this::updateLeaseLocks));
+        server.runtime.onLeaseChanged(() -> PlayLeaseLocks.updateOnOwner(
+                Looper.myLooper() == handler.getLooper(),
+                task -> {
+                    if (!handler.post(task)) throw new RejectedExecutionException("Link handler stopped");
+                }, this::updateLeaseLocks));
+        for (MainActivity activity : visible) activity.renderPlayPairingNotice(server);
         try {
             connectivity.registerNetworkCallback(new NetworkRequest.Builder()
                     .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), callback, handler);

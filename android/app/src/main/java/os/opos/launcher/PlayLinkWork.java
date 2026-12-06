@@ -100,6 +100,12 @@ final class PlayLinkWork {
                 && text.bind(computerId, pane, result.lease.id, result.model, label);
     }
 
+    synchronized boolean canDeliver(String computerId, String pane, LinkLanes.Lease offered) {
+        Double activity = leaseActivity(computerId, pane);
+        return activity != null && lease(computerId, pane) == offered
+                && clock.getAsDouble() - activity < PlayLinkTick.LINK_SECONDS;
+    }
+
     synchronized Double leaseActivity(String computerId, String pane) {
         Delivery delivery = deliveries.get(computerId + ":" + pane);
         if (delivery == null || delivery.failed || lease(computerId, pane) != delivery.lease) return null;

@@ -190,6 +190,15 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
+            <TextView
+                android:id="@+id/play_pairing_notice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:padding="16dp"
+                android:textColor="@color/newspaper_ink"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/pairing_closed"
                 android:layout_width="match_parent"

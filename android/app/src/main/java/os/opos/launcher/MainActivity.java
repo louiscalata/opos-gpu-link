@@ -244,7 +244,7 @@ public final class MainActivity extends Activity {
     };
 
     private View screen, pairing, pairingClosed, answersNotice;
-    private TextView answersNoticeText;
+    private TextView answersNoticeText, playPairingNotice;
     private Button answersCheck;
     private ScrollView resultsScroll;
     private final Runnable settleDeviceBand = this::clearDeviceBand;
@@ -714,6 +714,7 @@ public final class MainActivity extends Activity {
         pairingClosed = findViewById(R.id.pairing_closed);
         answersNotice = findViewById(R.id.answers_notice);
         answersNoticeText = findViewById(R.id.answers_notice_text);
+        playPairingNotice = findViewById(R.id.play_pairing_notice);
         answersCheck = findViewById(R.id.answers_check);
         status = findViewById(R.id.connection);
         error = findViewById(R.id.error);
@@ -5602,6 +5603,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderPairing(JSONObject link) {
+        if (AppFlavor.PLAY) renderPlayPairingNotice(AndroidPlayLink.currentServer());
         JSONObject pending = link == null ? null : link.optJSONObject("pending");
         boolean closed = link != null && "closed".equals(link.optString("enrol"));
         if (AppFlavor.PLAY && playPairDialog != null && playPairDialog.isShowing()) {
@@ -5818,6 +5820,7 @@ public final class MainActivity extends Activity {
             if (reopen != null) typography.retry(reopen);
         }
         if (answersNoticeText != null) typography.body(answersNoticeText, typography.bodySp());
+        if (playPairingNotice != null) typography.body(playPairingNotice, typography.bodySp());
         if (answersCheck != null) typography.retry(answersCheck);
     }
 
@@ -6939,7 +6942,7 @@ public final class MainActivity extends Activity {
         if (AppFlavor.PLAY) {
             updatePlayComputerRows(dialog, link == null ? null : link.optJSONArray("computers"));
             if (infoPlayTransport != null) {
-                String transport = playTransportText();
+                String transport = withPlayPairingNotice(playTransportText());
                 setIfChanged(infoPlayTransport, transport);
                 infoPlayTransport.setVisibility(transport.isEmpty() ? View.GONE : View.VISIBLE);
             }
@@ -8203,9 +8206,13 @@ public final class MainActivity extends Activity {
         return withPlayPairingNotice(status.isEmpty() ? message : message + "\n\n" + status);
     }
 
+    void renderPlayPairingNotice(PlayLinkServer server) {
+        if (server != null) PlayPairingNotice.render(playPairingNotice, server.newLinkKeyNotice(),
+                () -> getString(R.string.play_pair_new_link_key));
+    }
+
     private String withPlayPairingNotice(String message) {
-        PlayLinkServer server = AppFlavor.PLAY ? AndroidPlayLink.currentServer() : null;
-        if (server == null || !server.newLinkKeyNotice()) return message;
+        if (!AppFlavor.PLAY || playPairingNotice.getVisibility() != View.VISIBLE) return message;
         String notice = getString(R.string.play_pair_new_link_key);
         return message.isEmpty() ? notice : notice + "\n\n" + message;
     }

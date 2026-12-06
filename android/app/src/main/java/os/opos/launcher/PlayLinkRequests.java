@@ -61,6 +61,10 @@ final class PlayLinkRequests implements PlayLinkListener.Requests {
     }
 
     static void writeReply(PlayLinkServiceCore.Reply reply, PlayLinkListener.ResponseWriter writer) {
+        if (reply.canDeliver != null && !reply.canDeliver.getAsBoolean()) {
+            reply.failed.run();
+            return;
+        }
         byte[] response = PlayLinkResponder.encode(reply);
         try {
             writer.write(response);

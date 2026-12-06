@@ -80,13 +80,11 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
     void cancelled(AnswerStore.Answer answer) {
         text.cancelled(answer);
         work.changed();
-        leaseChanged();
     }
 
     boolean forget(String id) throws IOException {
         if (!pairing.forget(id)) return false;
         core.forget(id);
-        leaseChanged();
         return true;
     }
 

@@ -23,7 +23,7 @@ final class PlayLeaseLocksTest {
         System.out.println("PlayLeaseLocksTest: OK");
     }
 
-    private static final class FakeLocks implements PlayLeaseLocks.Port, PlayLeaseLocks.Owner {
+    static final class FakeLocks implements PlayLeaseLocks.Port, PlayLeaseLocks.Owner {
         long remaining;
         long delay;
         Runnable expiry;

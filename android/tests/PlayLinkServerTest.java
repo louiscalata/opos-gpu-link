@@ -14,7 +14,11 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.LongSupplier;
 
@@ -30,6 +34,7 @@ final class PlayLinkServerTest {
         enrolAndSignedStatus();
         wantedAndStop();
         leaseTransitions();
+        delayedLockOwner();
         pairingWindows();
         discovery();
         rebind(false);
@@ -175,11 +180,107 @@ final class PlayLinkServerTest {
             var cancelled = phone.store.ask("g1", "Another question", "Model", null);
             phone.signed(computer, epoch, 5, "GET", "/v1/lanes/g1/work?wait=0", EMPTY);
             check(updates.get(updates.size() - 1) == ttl, "next lease holds locks");
-            runtime.cancelled(phone.store.get(cancelled.id));
+            check(phone.link.post(Map.of("action", "cancel", "id", cancelled.id)).status == 200,
+                    "local cancellation succeeds");
             check(updates.get(updates.size() - 1) == 0, "cancel releases immediately without a poll");
         } finally {
             phone.server.stop();
         }
+    }
+
+    private static void delayedLockOwner() throws Exception {
+        var computer = new PairingState.Computer("Computer", key());
+        var phone = new Phone(computer);
+        var posts = new LinkedBlockingQueue<Runnable>();
+        var worker = Executors.newSingleThreadExecutor(task -> {
+            var thread = new Thread(task);
+            thread.setDaemon(true);
+            return thread;
+        });
+        var port = new PlayLeaseLocksTest.FakeLocks();
+        var locks = new PlayLeaseLocks(port, port);
+        Thread owner = Thread.currentThread();
+        var runtime = phone.server.runtime;
+        long ttl = (long) (PlayLinkTick.LINK_SECONDS * 1000);
+        phone.server.start();
+        try {
+            runtime.onLeaseChanged(() -> PlayLeaseLocks.updateOnOwner(Thread.currentThread() == owner,
+                    posts::add, () -> locks.update(true, runtime.leaseRemainingMillis())));
+            byte[] epoch = phone.hello(computer.id());
+            check(posts.isEmpty(), "owner updates inline");
+            phone.signed(computer, epoch, 1, "POST", "/v1/advertise",
+                    bytes("{\"models\":[{\"id\":\"alpha\",\"label\":\"Alpha\",\"maker\":\"Maker\",\"gpu\":null}]}"));
+            phone.store.ask("g1", "Question", "Model", null);
+            phone.beforeReply = () -> check(port.remaining == ttl - 500, "locks held before writing work");
+            var offer = new FutureTask<>(() -> {
+                phone.signed(computer, epoch, 2, "GET", "/v1/lanes/g1/work?wait=0", EMPTY);
+                return (String) LinkProto.loads(body(phone.response), LinkProto.STATUS_BODY_LIMIT).get("lease");
+            });
+            worker.execute(offer);
+            Runnable acquire = waitingUpdate(posts, offer);
+            check(phone.response == null && port.remaining == 0, "no work delivered during owner delay");
+            phone.now += 500;
+            acquire.run();
+            waitingUpdate(posts, offer).run(); // Delivery establishes the new activity time.
+            String lease = offer.get(5, TimeUnit.SECONDS);
+            check(lease != null && port.delay == ttl, "delivery schedules expiry at the lease deadline");
+
+            phone.beforeReply = () -> check(port.remaining == 0, "locks released before completion reply");
+            var complete = new FutureTask<Void>(() -> {
+                phone.signed(computer, epoch, 3, "POST", "/v1/runs/" + lease + "/text",
+                        bytes("{\"offset\":0,\"text\":\"done\",\"done\":true,\"finish\":\"stop\"}"));
+                return null;
+            });
+            worker.execute(complete);
+            Runnable release = waitingUpdate(posts, complete);
+            check(port.remaining > 0 && phone.response == null, "completion waits for the owner");
+            release.run();
+            complete.get(5, TimeUnit.SECONDS);
+            check(port.remaining == 0 && port.expiry == null, "completion returns with locks released");
+
+            var cancelled = phone.store.ask("g1", "Another question", "Model", null);
+            phone.beforeReply = () -> { };
+            phone.signed(computer, epoch, 4, "GET", "/v1/lanes/g1/work?wait=0", EMPTY);
+            var cancel = new FutureTask<Void>(() -> {
+                check(phone.link.post(Map.of("action", "cancel", "id", cancelled.id)).status == 200,
+                    "local cancellation succeeds");
+                return null;
+            });
+            worker.execute(cancel);
+            release = waitingUpdate(posts, cancel);
+            check(port.remaining > 0, "cancel waits for the owner");
+            release.run();
+            cancel.get(5, TimeUnit.SECONDS);
+            check(port.remaining == 0 && port.expiry == null, "cancel returns with locks released");
+
+            phone.store.ask("g1", "Expired question", "Model", null);
+            phone.beforeReply = () -> { throw new AssertionError("expired work written"); };
+            var expired = new FutureTask<Void>(() -> {
+                byte[] nonce = new byte[LinkProto.NONCE_BYTES];
+                nonce[0] = 5;
+                String target = "/v1/lanes/g1/work?wait=0";
+                String signature = LinkProto.request_mac(computer.key(), epoch, "GET", target, "", nonce, EMPTY);
+                phone.send(phone.connect(), "GET", target, phone.signedHeaders(computer, nonce, signature), EMPTY);
+                return null;
+            });
+            worker.execute(expired);
+            acquire = waitingUpdate(posts, expired);
+            phone.now += ttl;
+            acquire.run();
+            waitingUpdate(posts, expired).run();
+            expired.get(5, TimeUnit.SECONDS);
+            check(phone.response == null && port.remaining == 0, "expired offer sends no work");
+        } finally {
+            worker.shutdownNow();
+            phone.server.stop();
+        }
+    }
+
+    private static Runnable waitingUpdate(LinkedBlockingQueue<Runnable> posts, FutureTask<?> request)
+            throws InterruptedException {
+        Runnable update = posts.poll(5, TimeUnit.SECONDS);
+        check(update != null && !request.isDone(), "request waits for the posted lock update");
+        return update;
     }
 
     private static void pairingWindows() throws Exception {
@@ -371,6 +472,7 @@ final class PlayLinkServerTest {
         final PeerAdmission.Interface owner;
         List<PeerAdmission.Interface> interfaces;
         final PlayLinkServer server;
+        final PlayLink link;
         final AnswerStore store;
         final LinkLanes lanes;
         long now;
@@ -399,7 +501,8 @@ final class PlayLinkServerTest {
             interfaces = List.of(owner);
             store = new AnswerStore(record -> {}, () -> now, () -> String.format("%012x", ++next));
             lanes = new LinkLanes(() -> String.format("%032x", ++next));
-            server = new PlayLinkServer(saved, this, new AnswerHost(() -> store, lanes), lanes,
+            var host = new AnswerHost(() -> store, lanes);
+            server = new PlayLinkServer(saved, this, host, lanes,
                     () -> now / 1000.0, length -> {
                         if (length == PlayPair.SECRET_BYTES) return phoneNonce();
                         if (length == PlayPair.REQUEST_ID_BYTES && saved.isEmpty()) return requestId();
@@ -422,6 +525,8 @@ final class PlayLinkServerTest {
                         };
                         return new PlayLinkServer.Executors(executor, executor, executor, executor, executor);
                     }, WINDOW, this);
+            link = new PlayLink(host, "boot", "epoch");
+            link.attach(server.runtime);
         }
 
         PlayLinkListenerTest.Socket connect() throws Exception {
@@ -439,10 +544,13 @@ final class PlayLinkServerTest {
             byte[] nonce = new byte[LinkProto.NONCE_BYTES];
             nonce[0] = (byte) count;
             String signature = LinkProto.request_mac(computer.key(), epoch, method, target, "", nonce, data);
-            String headers = "X-Link-Pc: " + computer.id() + "\r\nX-Link-Proto: " + LinkProto.PROTO
-                    + "\r\nX-Link-Nonce: " + HexFormat.of().formatHex(nonce) + "\r\nX-Link-Mac: " + signature + "\r\n";
-            send(connect(), method, target, headers, data);
+            send(connect(), method, target, signedHeaders(computer, nonce, signature), data);
             check(wire(response).startsWith("HTTP/1.1 200"), "signed request accepted " + target);
+        }
+
+        private String signedHeaders(PairingState.Computer computer, byte[] nonce, String signature) {
+            return "X-Link-Pc: " + computer.id() + "\r\nX-Link-Proto: " + LinkProto.PROTO
+                    + "\r\nX-Link-Nonce: " + HexFormat.of().formatHex(nonce) + "\r\nX-Link-Mac: " + signature + "\r\n";
         }
 
         void enrol(PlayLinkListenerTest.Socket peer, String step, byte[]... fields) {

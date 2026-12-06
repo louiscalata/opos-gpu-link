@@ -332,15 +332,22 @@ final class PlayLink {
             still.body.put("code", STILL_BLOCKED);
             return still;
         }
+        Object action = data instanceof Map ? ((Map<?, ?>) data).get("action") : null;
+        boolean changesLease = "cancel".equals(action) || "retry".equals(action) || "forget".equals(action);
+        PlayLinkRuntime affected = null;
         host.beginUse();
         try {
-            return apply(data);
+            synchronized (this) {
+                if (changesLease) affected = runtime;
+                return apply(data);
+            }
         } finally {
             host.endUse();
+            if (affected != null) affected.leaseChanged();
         }
     }
 
-    private synchronized Reply apply(Object data) {
+    private Reply apply(Object data) {
         if (!(data instanceof Map)) return error(400, "Choose an AI mode action.");
         Map<?, ?> map = (Map<?, ?>) data;
         String proofId = null;

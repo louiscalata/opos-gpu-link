@@ -21,6 +21,10 @@ final class PlayLinkStartupTest {
             var item = strings.item(i);
             resources.put(item.getAttributes().getNamedItem("name").getNodeValue(), item.getTextContent());
         }
+        String notice = resources.get("play_pair_new_link_key");
+        check(!resources.get("play_link_notification_title").contains(notice)
+                && !resources.get("play_link_notification_body").contains(notice),
+                "new-key copy stays off the foreground notification");
         start(resources.get("play_pair_new_link_key"), false, false);
         start(resources.get("play_pair_new_link_key"), true, false);
         start(resources.get("play_pair_new_link_key"), false, true);
@@ -61,9 +65,23 @@ final class PlayLinkStartupTest {
                 check(store.applied && reset.saved.isEmpty(), "old pairing removed before opening listeners");
                 check(reset.noticePending() && "This phone has a new link key. Computers paired before must "
                         .concat("forget this phone and pair again.").equals(notice), "exact pending notice");
+                var standing = new android.widget.TextView();
+                var alert = new android.view.View();
+                PlayPairingNotice.render(standing, reset.noticePending(), () -> notice);
+                check(standing.getVisibility() == android.view.View.VISIBLE
+                        && notice.contentEquals(standing.getText()), "standing pairing notice before listening");
                 calls.add("listen");
+                alert.setVisibility(android.view.View.GONE);
+                check(standing.getVisibility() == android.view.View.VISIBLE
+                        && notice.contentEquals(standing.getText()), "closing the alert leaves the notice visible");
+                var reopened = new android.widget.TextView();
+                PlayPairingNotice.render(reopened, reset.noticePending(), () -> notice);
+                check(reopened.getVisibility() == android.view.View.VISIBLE
+                        && notice.contentEquals(reopened.getText()), "returning to pairing shows the same notice");
                 reset.paired();
-                check(store.acknowledged && !reset.noticePending(), "successful pairing clears notice");
+                PlayPairingNotice.render(standing, reset.noticePending(), () -> notice);
+                check(store.acknowledged && standing.getVisibility() == android.view.View.GONE
+                        && standing.getText().length() == 0, "successful pairing removes the standing notice");
             }, result -> calls.add(result.name()));
 
             Runnable completion = owner.poll(5, TimeUnit.SECONDS);

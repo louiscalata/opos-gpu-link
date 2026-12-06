@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package os.opos.launcher;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+
 final class PlayLeaseLocks {
+    static void updateOnOwner(boolean onOwner, Executor owner, Runnable update) {
+        if (onOwner) update.run();
+        else CompletableFuture.runAsync(update, owner).join();
+    }
+
     interface Port {
         void holdFor(long remainingMillis);
         void release();
