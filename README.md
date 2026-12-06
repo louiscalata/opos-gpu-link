@@ -39,7 +39,7 @@ APK SHA-256 of build 68352ae, measured above: `c5e49d4e497316f4ee2bfe490b59d3f56
 
 Official signing certificate SHA-256, both builds: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
 
-Physical cable disconnect, cover rendering and TalkBack speech were not verified on 68352ae. On 751eb7d, physical cable disconnect and reconnect, a hand fold, the Flip6 cover screen, TalkBack speech, the Info screen with no MacBook paired and the look of the mirror window were not verified; a simulated close of the Fold 8 kept the app in front. Older checks below retain their measured build IDs.
+Physical cable disconnect, cover rendering and TalkBack speech were not verified on 68352ae. On 751eb7d, physical cable disconnect and reconnect, a real hand close, TalkBack (including speech), the Info screen with no MacBook paired and the look of the mirror window were not verified. A simulated close of the Fold 8 kept the app in front. A simulated close of the Flip6 (`cmd device_state state 0`, twice, 16 to 20 seconds each, then reset) left the app process alive (same pid, crash buffer 0) and the phone awake and unlocked; the cover display showed the phone's own cover home screen, not the OPOS app, and after the reset the app was back in front. Older checks below retain their measured build IDs.
 
 ## Status
 
