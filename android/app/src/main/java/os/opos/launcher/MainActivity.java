@@ -395,6 +395,7 @@ public final class MainActivity extends Activity {
     private boolean expandedWorkingAnimated;
     private ScrollView expandedScroll;
     private Button expandedSaveToNotes;
+    private CodeCopyControl expandedCopyCode;
     private NewspaperLayoutDecision.FollowTail expandedFollow;
     private boolean expandedTouching;
     private boolean expandedWasPaused;
@@ -4359,6 +4360,13 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
         body.topMargin = dp(Space.L);
         page.addView(expandedScroll, body);
+        CodeCopyControl copyCode = new CodeCopyControl(outlineButton(getString(R.string.code_copy)),
+                (rows, picked) -> showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                        .setTitle(R.string.code_copy_choose)
+                        .setItems(rows, (ignored, which) -> picked.accept(which))),
+                message -> showTextNotice(dialog.getWindow(), message, Toast.LENGTH_SHORT, true));
+        expandedCopyCode = copyCode;
+        page.addView(copyCode.view(), touchParams());
         expandedSaveToNotes = outlineButton(getString(R.string.save_to_notes));
         expandedSaveToNotes.setOnClickListener(view -> saveCardToNotes(pane));
         page.addView(expandedSaveToNotes, touchParams());
@@ -4370,6 +4378,7 @@ public final class MainActivity extends Activity {
         }
         dialog.setContentView(page);
         dialog.setOnDismissListener(ignored -> {
+            copyCode.release();
             if (articleDialog == dialog) {
                 articleDialog = null;
                 expandedPane = null;
@@ -4381,6 +4390,7 @@ public final class MainActivity extends Activity {
                 expandedByline = null;
                 expandedScroll = null;
                 expandedSaveToNotes = null;
+                expandedCopyCode = null;
                 busInspectorRetry = null;
                 expandedFollow = null;
                 expandedTouching = false;
@@ -4435,6 +4445,8 @@ public final class MainActivity extends Activity {
     private void updateExpanded(PaneViews article) {
         if (!article.pane.equals(expandedPane) || expandedAnswer == null) return;
         expandedSaveToNotes.setVisibility(canSaveAnswer(article) ? View.VISIBLE : View.GONE);
+        expandedCopyCode.update(coverMode ? "" : article.rawAnswer,
+                PcPausePolicy.openState(article.lastRenderedState), provisionalAnswer(article.answer));
         setIfChanged(expandedTitle, article.heading.getText().toString());
         copyByline(expandedByline, article.byline);
         expandedWorkingSpans.line = "";
