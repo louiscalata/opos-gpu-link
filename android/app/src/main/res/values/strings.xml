@@ -48,6 +48,7 @@
     <string name="pairing_notification_title_unnamed">Pair with this computer?</string>
     <string name="pairing_notification_text">Compare with your computer: %1$s. Tap to choose.</string>
     <string name="pairing_code_label">Pairing code</string>
+    <string name="play_pairing_reported_name">Name this computer reports: %1$s</string>
     <string name="pairing_sheet_title">Pair with %1$s?</string>
     <string name="pairing_sheet_instruction">Check that the same code is on the computer</string>
     <string name="pairing_sheet_allow">Allow</string>
