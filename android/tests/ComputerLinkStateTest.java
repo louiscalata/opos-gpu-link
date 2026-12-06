@@ -29,7 +29,9 @@ public final class ComputerLinkStateTest {
 
         ComputerLinkState both = new ComputerLinkState(true, true, health.snapshot());
         equal(USB, both.preferredTransport());
-        equal(WIFI, new ComputerLinkState(true, false, health.snapshot()).preferredTransport());
+        ComputerLinkState attachedWithWifiOnly = new ComputerLinkState(true, false, health.snapshot());
+        equal(WIFI, attachedWithWifiOnly.preferredTransport());
+        check(!ComputerLinkState.usbPreferred(true, false));
         equal(WIFI, new ComputerLinkState(null, true, health.snapshot()).preferredTransport());
         check(!PcPausePolicy.paused("gpu", "answering", "answer-1", both));
         check(!PcPausePolicy.paused("gpu", "answering", "answer-1", wifi));

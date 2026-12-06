@@ -2,7 +2,6 @@ package os.opos.launcher;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Intent;
 import android.os.Bundle;
 
 import java.io.IOException;
@@ -19,16 +18,15 @@ public final class WirelessPairActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Intent intent = getIntent();
-        if (!Intent.ACTION_VIEW.equals(intent.getAction()) || !intent.hasCategory(Intent.CATEGORY_BROWSABLE)) {
-            finish();
-            return;
-        }
         WirelessPairing.Invitation invite;
         try {
-            invite = WirelessPairing.parse(intent.getDataString(), now());
+            invite = WirelessPairing.fromIntent(getIntent(), now());
         } catch (IllegalArgumentException invalid) {
             showError(R.string.wireless_pair_invalid);
+            return;
+        }
+        if (invite == null) {
+            finish();
             return;
         }
         client = WirelessClient.get(this);

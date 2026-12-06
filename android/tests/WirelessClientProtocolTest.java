@@ -1,5 +1,8 @@
 package os.opos.launcher;
 
+import android.content.Intent;
+import android.net.Uri;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -34,8 +37,10 @@ public final class WirelessClientProtocolTest {
 
     public static void main(String[] args) throws Exception {
         parser();
+        pairingLaunch();
         lifecycle();
         relay();
+        workRelay();
         pairingFrames();
         tlsSession();
         System.out.println("WirelessClientProtocolTest: OK");
@@ -65,6 +70,16 @@ public final class WirelessClientProtocolTest {
         WirelessPairing.preface(wire, new byte[] {1, 2, 3});
         check(java.util.Arrays.equals(wire.toByteArray(), join(WirelessPairing.ascii("OPOS-WL-CERT 1 3\n"),
                 new byte[] {1, 2, 3})));
+    }
+
+    private static void pairingLaunch() throws Exception {
+        var expected = WirelessPairing.parse(QR, 199);
+        var fromScanner = new Intent(Intent.ACTION_VIEW, Uri.parse(QR));
+        eq(expected, WirelessPairing.fromIntent(fromScanner, 199));
+        eq(expected, WirelessPairing.fromIntent(fromScanner.addCategory(Intent.CATEGORY_BROWSABLE), 199));
+        check(WirelessPairing.fromIntent(new Intent("other", Uri.parse(QR)), 199) == null);
+        rejects(IllegalArgumentException.class,
+                () -> WirelessPairing.fromIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(QR + "#extra")), 199));
     }
 
     private static void lifecycle() throws Exception {
@@ -108,7 +123,8 @@ public final class WirelessClientProtocolTest {
         try (ServerSocket local = listener()) {
             FutureTask<Void> fake = run(() -> {
                 try (Socket socket = local.accept()) {
-                    eq(request, read(socket.getInputStream(), request.length()));
+                    String relayed = request.replace("\r\n\r\n", "\r\nX-Link-Relay: wireless\r\n\r\n");
+                    eq(relayed, read(socket.getInputStream(), relayed.length()));
                     WirelessPairing.send(socket.getOutputStream(), OK);
                 }
             });
@@ -126,6 +142,7 @@ public final class WirelessClientProtocolTest {
                 request.replace("Content-Length: 2", "Content-Length: 2049"),
                 request.replace("Content-Length: 2", "Transfer-Encoding: chunked"),
                 request.replace("Content-Length: 2", "Content-Length: 2\r\ncontent-length: 2"),
+                request.replace("Host: localhost", "Host: localhost\r\nX-Link-Relay: usb"),
                 request.replace("Host: localhost", "Host: " + "a".repeat(8000)),
                 request.replace("Host: localhost", "Host: localhost\r\n"
                         + java.util.stream.IntStream.range(0, 40).mapToObj(i -> "X-" + i + ": y")
@@ -139,6 +156,48 @@ public final class WirelessClientProtocolTest {
         }
     }
 
+    private static void workRelay() throws Exception {
+        String target = "/v1/work?wait=0&waiting=1";
+        // This fixture comes from WirelessSession.send with synthetic signing inputs.
+        String request = "GET " + target + " HTTP/1.1\r\n"
+                + "Content-Length: 0\r\n"
+                + "Host: 192.168.1.8:47867\r\n"
+                + "Accept-Encoding: identity\r\n"
+                + "Connection: keep-alive\r\n"
+                + "X-Link-Proto: 2\r\n"
+                + "X-Link-Pc: 66687aadf862bd77\r\n"
+                + "X-Link-Nonce: 000000000000000000000000\r\n"
+                + "X-Link-Mac: 40c5909a88ffee3aef56189a8bc451262b4431ddb63184440f6f21225f4c9636\r\n"
+                + "\r\n";
+        String body = "{\"lease\":\"00000000000000000000000000000000\","
+                + "\"model_sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\","
+                + "\"question\":\"Question\","
+                + "\"partial\":\"\"}";
+        String reply = "HTTP/1.1 200 OK\r\nContent-Length: " + body.length()
+                + "\r\nX-Link-Mac: 6136b32b1918c296eef2ad91cc675eaf65970e564fbbbcd08f6968b59e52695b\r\n\r\n" + body;
+        try (ServerSocket local = listener()) {
+            FutureTask<Void> backend = run(() -> {
+                try (Socket socket = local.accept()) {
+                    String relayed = request.replace("Host: 192.168.1.8:47867", "Host: localhost");
+                    eq(relayed, read(socket.getInputStream(), relayed.length()));
+                    WirelessPairing.send(socket.getOutputStream(), reply);
+                }
+            });
+            ByteArrayOutputStream response = new ByteArrayOutputStream();
+            exchange(request, response, () -> connect(local));
+            backend.get(5, TimeUnit.SECONDS);
+            eq(reply.replace("\r\n\r\n", "\r\nConnection: keep-alive\r\n\r\n"),
+                    response.toString(java.nio.charset.StandardCharsets.US_ASCII));
+        }
+        for (String old : new String[] {"/v1/work?wait=0", "/v1/lanes/g1/work?wait=0",
+                "/v1/work?waiting=1&wait=0", "/v1/work?wait=0&waiting=1&extra=1"}) {
+            ByteArrayOutputStream response = new ByteArrayOutputStream();
+            rejects(WirelessRelay.Refused.class, () -> exchange(request.replace(target, old), response,
+                    () -> { throw new AssertionError("Opened loopback on refused work"); }));
+            check(response.toString(java.nio.charset.StandardCharsets.US_ASCII).startsWith("HTTP/1.1 403 "));
+        }
+    }
+
     private static void pairingFrames() throws Exception {
         var invite = WirelessPairing.parse(QR.replace("e=200", "e=" + (System.currentTimeMillis() / 1000 + 120)), 0);
         for (boolean allow : new boolean[] {true, false}) {
@@ -146,7 +205,8 @@ public final class WirelessClientProtocolTest {
                 FutureTask<Void> backend = run(() -> {
                     for (String request : new String[] {
                             "GET /v1/hello HTTP/1.1\r\nHost: localhost\r\n\r\n",
-                            "POST /v1/status HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\n{}" }) {
+                            "POST /v1/status HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n"
+                                    + "X-Link-Relay: wireless\r\n\r\n{}" }) {
                         try (Socket server = local.accept()) {
                             eq(request, read(server.getInputStream(), request.length()));
                             WirelessPairing.send(server.getOutputStream(), OK);

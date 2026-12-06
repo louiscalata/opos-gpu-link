@@ -13,8 +13,12 @@ final class ComputerLinkState {
         this.wireless = wireless;
     }
 
+    static boolean usbPreferred(Boolean cable, boolean usbHealthy) {
+        return Boolean.TRUE.equals(cable) && usbHealthy;
+    }
+
     Transport preferredTransport() {
-        if (Boolean.TRUE.equals(cable) && usbHealthy) return Transport.USB;
+        if (usbPreferred(cable, usbHealthy)) return Transport.USB;
         return wireless.healthy ? Transport.WIFI : null;
     }
 

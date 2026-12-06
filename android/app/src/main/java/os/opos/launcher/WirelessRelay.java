@@ -18,8 +18,8 @@ final class WirelessRelay {
     private static final int HEADER_BYTES = 8000;
     private static final int HEADER_LINES = 40;
     private static final int REPLY_BYTES = 65536;
-    private static final Pattern WORK = Pattern.compile(
-            "/v1/(?:lanes/g[1-3]/)?work\\?wait=(?:[0-9]|1[0-9]|20)");
+    private static final String WORK = "/v1/work?wait=0&waiting=1";
+    private static final String RELAY_HEADER = "x-link-relay";
     private static final Pattern STATUS = Pattern.compile("/v1/(?:lanes/g[1-3]/)?status");
     private static final Pattern TEXT = Pattern.compile("/v1/runs/[0-9a-f]{32}/text");
     private static final Pattern LOOPBACK_HOST = Pattern.compile("(?:127\\.0\\.0\\.1|localhost)(?::[0-9]{1,5})?");
@@ -113,7 +113,7 @@ final class WirelessRelay {
     private static Route route(String method, String target) throws Refused {
         if ("GET".equals(method)) {
             if ("/v1/hello".equals(target)) return Route.HELLO;
-            if (WORK.matcher(target).matches()) return Route.WORK;
+            if (WORK.equals(target)) return Route.WORK;
         } else if ("POST".equals(method)) {
             if (STATUS.matcher(target).matches()) return Route.STATUS;
             if (TEXT.matcher(target).matches()) return Route.TEXT;
@@ -130,7 +130,7 @@ final class WirelessRelay {
         if (value(headers, "host").isEmpty() || headers.containsKey("range")
                 || headers.containsKey("expect") || headers.containsKey("upgrade")
                 || headers.containsKey("trailer") || headers.containsKey("proxy-connection")
-                || headers.containsKey("te")) throw new Refused();
+                || headers.containsKey("te") || headers.containsKey(RELAY_HEADER)) throw new Refused();
         String connection = value(headers, "connection");
         if (!connection.isEmpty() && !connection.equalsIgnoreCase("keep-alive")
                 && !connection.equalsIgnoreCase("close")) throw new Refused();
@@ -153,6 +153,9 @@ final class WirelessRelay {
                 wire = "Host: localhost\r\n";
             }
             out.write(WirelessPairing.ascii(wire));
+        }
+        if (request.route() == Route.STATUS) {
+            out.write(WirelessPairing.ascii("X-Link-Relay: wireless\r\n"));
         }
         out.write(WirelessPairing.ascii("\r\n"));
         out.write(request.body());

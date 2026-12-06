@@ -1,5 +1,7 @@
 package os.opos.launcher;
 
+import android.content.Intent;
+
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -36,6 +38,10 @@ final class WirelessPairing {
         boolean current(long now) {
             return now < expiry;
         }
+    }
+
+    static Invitation fromIntent(Intent intent, long now) {
+        return Intent.ACTION_VIEW.equals(intent.getAction()) ? parse(intent.getDataString(), now) : null;
     }
 
     static Invitation parse(String uri, long now) {

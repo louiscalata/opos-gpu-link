@@ -762,6 +762,36 @@ class ListenerTests(unittest.TestCase):
         for extra in (b"Host: localhost\r\n", b" X-Folded: yes\r\n", b"X-A: a\x00b\r\n", b"X-A: a\tb\r\n"):
             self.assert_status(self.raw(b"GET /v1/hello HTTP/1.1\r\nHost: localhost\r\n" + extra + b"\r\n"), 400)
 
+    def test_wireless_status_does_not_count_as_usb_readiness(self):
+        self.enrolled()
+        body = proto.dumps(dict(state="ready", lease=None, copied=None, total=None,
+                                gpu=None, tokens=None, tps=None, error=None))
+
+        def wireless_status():
+            method, target, headers, body_bytes = self.pc.prepare("POST", "/v1/status", body)
+            headers["X-Link-Relay"] = "wireless"
+            reply = self.pc.send(method, target, headers, body_bytes)
+            self.pc.verify(reply, target, bytes.fromhex(headers["X-Link-Nonce"]))
+            self.assertEqual(reply.status, 200)
+            return self.link.snapshot()["pc"]
+
+        wifi = wireless_status()
+        self.assertTrue(wifi["live"])
+        self.assertEqual(wifi["state"], "ready")
+        self.assertFalse(wifi["usb_ready"])
+
+        self.assertEqual(self.pc.status("ready").status, 200)
+        self.assertTrue(wireless_status()["usb_ready"])
+        self.clock.advance(0.5)
+        self.assertTrue(wireless_status()["usb_ready"])
+        self.clock.advance(2)
+        self.assertFalse(wireless_status()["usb_ready"])
+
+        self.assertEqual(self.pc.status("ready").status, 200)
+        self.assertTrue(self.link.snapshot()["pc"]["usb_ready"])
+        self.assertEqual(self.pc.status("idle").status, 200)
+        self.assertFalse(wireless_status()["usb_ready"])
+
     def test_signed_status_text_errors_and_model_responses(self):
         self.enrolled()
         self.assertEqual(self.pc.work().status, 204)

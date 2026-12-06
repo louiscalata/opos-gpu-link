@@ -6878,8 +6878,9 @@ public final class MainActivity extends Activity {
     }
 
     private ComputerLinkState computerLink(JSONObject gpu) {
-        return new ComputerLinkState(cableConnected, usbConnection(gpu) == Connection.CONNECTED,
-                WirelessLinkHealth.INSTANCE.snapshot());
+        boolean usbHealthy = WirelessClient.get(this).enabled()
+                ? WirelessClient.usbReady(gpu) : usbConnection(gpu) == Connection.CONNECTED;
+        return new ComputerLinkState(cableConnected, usbHealthy, WirelessLinkHealth.INSTANCE.snapshot());
     }
 
     private boolean checkingUsbReplug() {

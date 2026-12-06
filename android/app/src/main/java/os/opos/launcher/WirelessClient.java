@@ -64,7 +64,7 @@ final class WirelessClient {
     private boolean work;
     private boolean polling;
     private boolean interactive;
-    private boolean usbObserved;
+    private boolean snapshotObserved;
     private volatile boolean usbPreferred;
     private int delay = 1;
     private int candidate;
@@ -94,7 +94,7 @@ final class WirelessClient {
         settings.edit().putBoolean(ENABLED, enabled).apply();
         if (!enabled) {
             cancelPairing();
-            usbObserved = false;
+            snapshotObserved = false;
             work = false;
         }
         refresh();
@@ -105,7 +105,7 @@ final class WirelessClient {
         cancelPairing();
         settings.edit().remove(ADDRESS).remove(PORT).remove(PIN).apply();
         saved = null;
-        usbObserved = false;
+        snapshotObserved = false;
         work = false;
         refresh();
     }
@@ -193,7 +193,7 @@ final class WirelessClient {
                 if (!enabled() || saved == null) return;
                 work = false;
                 usbPreferred = false;
-                usbObserved = snapshot != null;
+                snapshotObserved = snapshot != null;
                 if (snapshot != null) {
                     for (String pane : PANES) {
                         JSONObject answer = WirelessWorkPolicy.answer(snapshot, pane);
@@ -203,11 +203,8 @@ final class WirelessClient {
                             break;
                         }
                     }
-                    JSONObject gpu = snapshot.optJSONObject("gpu");
-                    JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
-                    JSONObject pc = link == null ? null : link.optJSONObject("pc");
-                    usbPreferred = Boolean.TRUE.equals(LinkWatcherService.cableConnected(context))
-                            && pc != null && pc.optBoolean("live") && gpu.optBoolean("ready");
+                    usbPreferred = ComputerLinkState.usbPreferred(LinkWatcherService.cableConnected(context),
+                            usbReady(snapshot.optJSONObject("gpu")));
                 }
                 refresh();
                 main.removeCallbacks(poll);
@@ -216,8 +213,14 @@ final class WirelessClient {
         });
     }
 
+    static boolean usbReady(JSONObject gpu) {
+        JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
+        JSONObject pc = link == null ? null : link.optJSONObject("pc");
+        return pc != null && Boolean.TRUE.equals(pc.opt("usb_ready"));
+    }
+
     private void start() {
-        if (session != null || enrolment != null || wifi == null || saved == null || !usbObserved || usbPreferred) return;
+        if (session != null || enrolment != null || wifi == null || saved == null || !snapshotObserved || usbPreferred) return;
         WirelessWifi selected = wifi;
         ArrayList<WirelessPairing.Peer> addresses = new ArrayList<>(discovery.hints());
         if (selected.allows(saved) && !addresses.contains(saved)) addresses.add(saved);
