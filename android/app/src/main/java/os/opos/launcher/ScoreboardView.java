@@ -251,6 +251,12 @@ final class ScoreboardView extends ViewGroup {
         invalidate();
     }
 
+    static String comparisonByline(Context context, String place, String elapsed, String words) {
+        return elapsed.isEmpty()
+                ? context.getString(R.string.answer_comparison_byline_untimed, place, words)
+                : context.getString(R.string.answer_comparison_byline, place, elapsed, words);
+    }
+
     @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         float density = getResources().getDisplayMetrics().density;
         float scaled = getResources().getDisplayMetrics().scaledDensity;
@@ -292,12 +298,12 @@ final class ScoreboardView extends ViewGroup {
             String place = row.state == ScoreboardLedger.State.DONE
                     ? row.where : row.where + " · " + row.state.word();
             CharSequence metadata = place;
-            if (row.elapsedMs != null || row.words > 0 || row.flipMissingReading) {
+            String elapsed = row.bylineElapsedText();
+            if (!elapsed.isEmpty() || row.words > 0) {
                 String words = getResources().getQuantityString(
                         R.plurals.answer_comparison_words, row.words, row.words);
-                metadata = getContext().getString(R.string.answer_comparison_byline,
-                        place, row.elapsedText(), words);
-                metadata = typography.metricText(metadata.toString(), row.elapsedText(), words);
+                metadata = typography.metricText(comparisonByline(getContext(), place, elapsed, words),
+                        elapsed, words);
             }
             if (stale(row)) metadata = getContext().getString(R.string.stale_snapshot);
             details[i] = textLayout(metadata, typography.readerEnabled() ? serif : mono, textSizePx * .9f, rowTextWidth, true);

@@ -12,12 +12,17 @@ public final class ScoreboardViewTest {
         android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
         android.content.res.Resources resources = new android.content.res.Resources() {
             @Override public android.util.DisplayMetrics getDisplayMetrics() { return metrics; }
+            @Override public String getQuantityString(int id, int quantity, Object... args) {
+                if (id == R.plurals.answer_comparison_words && quantity == 1) return "1 word";
+                return super.getQuantityString(id, quantity, args);
+            }
         };
         String fastestBlock = TestStrings.string("ledger_fastest_block").replace("\\n", "\n");
         String mostWordsBlock = TestStrings.string("ledger_longest_block").replace("\\n", "\n");
         String fastestInline = TestStrings.string("ledger_fastest_inline");
         String mostWordsInline = TestStrings.string("ledger_longest_inline");
         String readerMostWords = TestStrings.string("reader_ledger_longest_block");
+        String untimedByline = TestStrings.string("answer_comparison_byline_untimed");
         if (!"Most words\\nVerbose · 3 words".equals(
                 String.format(readerMostWords, "Verbose", "3 words"))) {
             throw new AssertionError("Wrong reader tile wording");
@@ -30,6 +35,9 @@ public final class ScoreboardViewTest {
             @Override public String getString(int id, Object... args) {
                 if (id == R.string.answer_comparison_byline) {
                     return String.format("%s · %s · %s", args);
+                }
+                if (id == R.string.answer_comparison_byline_untimed) {
+                    return String.format(untimedByline, args);
                 }
                 if (id == R.string.ledger_fastest_block) return String.format(fastestBlock, args);
                 if (id == R.string.ledger_longest_block) return String.format(mostWordsBlock, args);
@@ -169,6 +177,20 @@ public final class ScoreboardViewTest {
         String workingDescription = ledger.getChildAt(1).getContentDescription().toString();
         if (!workingDescription.contains("phone, working") || workingDescription.contains("Not measured")) {
             throw new AssertionError("Wrong working row description: " + workingDescription);
+        }
+        show(ledger, lane("Nemotron Mini 4B", WorkingIndicator.STREAMING, "phone", null, 1));
+        ledger.onMeasure(width, height);
+        if (!"phone · Working · 1 word".equals(detailText(ledger, 0))) {
+            throw new AssertionError("Wrong untimed streaming metadata: " + detailText(ledger, 0));
+        }
+        String streamingDescription = ledger.getChildAt(1).getContentDescription().toString();
+        if (!streamingDescription.endsWith(", phone, working, 1 word")) {
+            throw new AssertionError("Wrong untimed streaming description: " + streamingDescription);
+        }
+        show(ledger, lane("Nemotron Mini 4B", WorkingIndicator.STREAMING, "phone", 1200L, 2));
+        ledger.onMeasure(width, height);
+        if (!"phone · Working · 1.2 s · 2 words".equals(detailText(ledger, 0))) {
+            throw new AssertionError("Wrong timed streaming metadata: " + detailText(ledger, 0));
         }
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("Empty", "Done", "phone", null, 0),

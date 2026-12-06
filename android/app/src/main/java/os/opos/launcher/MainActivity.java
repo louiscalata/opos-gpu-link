@@ -2517,11 +2517,11 @@ public final class MainActivity extends Activity {
             article.heading.setEllipsize(null);
             String words = getResources().getQuantityString(R.plurals.answer_comparison_words,
                     row.words, row.words);
-            String metrics = getString(R.string.answer_comparison_byline,
-                    row.where, row.elapsedText(), words);
+            String elapsed = row.bylineElapsedText();
+            String metrics = ScoreboardView.comparisonByline(this, row.where, elapsed, words);
             if (!metrics.contentEquals(article.byline.getText())
                     || typography.readerEnabled() != (article.byline.getText() instanceof Spanned)) {
-                article.byline.setText(typography.metricText(metrics, row.elapsedText(), words));
+                article.byline.setText(typography.metricText(metrics, elapsed, words));
             }
             article.byline.setVisibility(View.VISIBLE);
             article.byline.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

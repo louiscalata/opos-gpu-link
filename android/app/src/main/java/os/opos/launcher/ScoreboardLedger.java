@@ -51,6 +51,10 @@ final class ScoreboardLedger {
             return elapsedMs == null && flipMissingReading
                     ? UiStrings.notMeasured : elapsedMs == null ? "—" : NewspaperSummary.seconds(elapsedMs);
         }
+
+        String bylineElapsedText() {
+            return elapsedMs == null && !flipMissingReading ? "" : elapsedText();
+        }
     }
 
     static final class DisplayRows {
