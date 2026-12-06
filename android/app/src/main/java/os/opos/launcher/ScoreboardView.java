@@ -77,7 +77,8 @@ final class ScoreboardView extends ViewGroup {
         ink = inkColor;
         success = successColor;
         error = errorColor;
-        waitingStroke = 0xFF5C5C5C;
+        waitingStroke = DesignTokens.active == null ? 0xFF5C5C5C
+                : UiPalette.argb(DesignTokens.active.hairline);
         setWillNotDraw(false);
         phoneQueueLabel = context.getString(R.string.scoreboard_phone_queue);
         this.frameForRow = frameForRow;
@@ -353,7 +354,8 @@ final class ScoreboardView extends ViewGroup {
             float gap = 8f * density;
             float start = left + gap;
             float textTop = top + (height - names[i].getHeight() - details[i].getHeight()) / 2f;
-            int color = row.state == ScoreboardLedger.State.DONE ? FrameStateDrawable.WHITE : ink;
+            int color = row.state == ScoreboardLedger.State.DONE && DesignTokens.active == null
+                    ? FrameStateDrawable.WHITE : ink;
             if (retryLabels[i] != null) {
                 drawRetry(canvas, retryLabels[i], retryTarget(i), top, height, gap, color);
             }
@@ -436,8 +438,17 @@ final class ScoreboardView extends ViewGroup {
         float density = getResources().getDisplayMetrics().density;
         float halfStroke = density / 2f;
         paint.setStrokeWidth(density);
-        canvas.drawRect(x + halfStroke, top + gap + halfStroke,
-                x + summaryWidth - halfStroke, top + summaryBoxHeight - halfStroke, paint);
+        DesignTokens look = DesignTokens.active;
+        if (look != null) {
+            float radius = look.radiusDp * density;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(UiPalette.argb(look.raised));
+            canvas.drawRoundRect(x, top + gap, x + summaryWidth, top + summaryBoxHeight,
+                    radius, radius, paint);
+        } else {
+            canvas.drawRect(x + halfStroke, top + gap + halfStroke,
+                    x + summaryWidth - halfStroke, top + summaryBoxHeight - halfStroke, paint);
+        }
         drawTextLayout(canvas, text, x + gap, top + 2 * gap, ink);
     }
 

@@ -217,7 +217,8 @@ public final class MainActivity extends Activity {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (!LinkWatcherService.ACTION_CABLE_CHANGED.equals(intent.getAction())) return;
-            Boolean observed = intent.hasExtra(LinkWatcherService.EXTRA_CONNECTED)
+            Boolean observed = designCable != null ? designCable
+                    : intent.hasExtra(LinkWatcherService.EXTRA_CONNECTED)
                     ? intent.getBooleanExtra(LinkWatcherService.EXTRA_CONNECTED, false)
                     : LinkWatcherService.cableConnected(context);
             if (!CABLE_SNAPSHOTS.observe(observed)) return;
@@ -274,6 +275,7 @@ public final class MainActivity extends Activity {
     private LinearLayout cableBanner;
     private Button connectionHelp;
     private LinearLayout deviceBand, devicePhone, deviceComputer;
+    private TextView columnHeadingPhone, columnHeadingComputer;
     private DeviceBandLine frontDeviceBand;
     private TextView devicePhoneKicker, devicePhoneName, deviceComputerKicker,
             deviceComputerName, deviceLink;
@@ -322,6 +324,7 @@ public final class MainActivity extends Activity {
     private LinearLayout foldReadingSplit;
     private View foldGutter;
     private String readingLane = "";
+    private LinearLayout foldHistory;
     private final FoldingWindow foldingWindow = new FoldingWindow();
     private DeviceProfile.Posture posture = DeviceProfile.Posture.UNKNOWN;
     private DeviceProfile.Kind panel;
@@ -605,6 +608,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        loadUiStrings();
+        loadDesignPreview(getIntent());
         shownConfig = new Configuration(getResources().getConfiguration());
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         ComputerWords.restore(getPreferences(MODE_PRIVATE).getString("computer_noun", ComputerWords.COMPUTER));
@@ -804,7 +809,7 @@ public final class MainActivity extends Activity {
         }
         if (carried != null && carried.snapshot() != null) {
             foldRestored = true;
-            cableConnected = LinkWatcherService.cableConnected(this);
+            cableConnected = designCable != null ? designCable : LinkWatcherService.cableConnected(this);
             reachable = true;
             JSONObject data = carried.snapshot();
             continuity.restoreLanes((pane, laneState, text) -> {
@@ -1255,7 +1260,7 @@ public final class MainActivity extends Activity {
         LinearLayout composer = composerView();
         LinearLayout row = findViewById(R.id.input_row);
         if (composer != null) {
-            composer.setBackgroundColor(themeColor(R.color.newspaper_paper));
+            composer.setBackground(dockBackground());
             composer.setClipChildren(false);
             composer.setClipToPadding(false);
             int vertical = dp(Space.S);
@@ -1266,7 +1271,7 @@ public final class MainActivity extends Activity {
             row.setClipChildren(false);
             row.setClipToPadding(false);
             row.setPadding(dp(1), dp(1), dp(1), dp(1));
-            row.setBackgroundColor(themeColor(R.color.newspaper_paper));
+            row.setBackgroundColor(dockColor());
         }
         LinearLayout.LayoutParams promptParams = prompt.getLayoutParams() instanceof LinearLayout.LayoutParams
                 ? (LinearLayout.LayoutParams) prompt.getLayoutParams()
@@ -1937,7 +1942,9 @@ public final class MainActivity extends Activity {
             setupFoldLedger();
         } else {
             ViewGroup scoreParent = (ViewGroup) deviceBand.getParent();
-            int scoreIndex = scoreParent.indexOfChild(coverMode ? question : deviceBand) + 1;
+            boolean questionFirst = (coverMode || DesignTokens.active != null)
+                    && question.getParent() == scoreParent;
+            int scoreIndex = scoreParent.indexOfChild(questionFirst ? question : deviceBand) + 1;
             scoreParent.addView(frontScoreboard, scoreIndex, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
@@ -2176,7 +2183,8 @@ public final class MainActivity extends Activity {
                             MeasureSpec.getSize(widthMeasureSpec),
                             MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED,
                             getPaddingLeft() + getPaddingRight(), dp(formFactor.foldGutterDp),
-                            dp(formFactor.ledgerWidthDp));
+                            dp(formFactor.ledgerWidthDp),
+                            DesignTokens.active != null && DesignTokens.active.foldAnswerColumns > 1);
                     foldLedgerScroll.getLayoutParams().width = widths.ledger();
                     foldGutter.getLayoutParams().width = widths.gutter();
                     ViewGroup.LayoutParams spineParams = foldSpine.getLayoutParams();
@@ -2203,12 +2211,23 @@ public final class MainActivity extends Activity {
             detach(answers);
             foldSpine.addView(deviceBand);
             foldSpine.addView(frontScoreboard);
+            if (DesignTokens.active != null && DesignTokens.active.foldHistory) {
+                foldHistory = new LinearLayout(this);
+                foldHistory.setOrientation(LinearLayout.VERTICAL);
+                foldHistory.setPadding(0, dp(Space.XL), 0, dp(Space.S));
+                foldSpine.addView(foldHistory, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                fillFoldHistory();
+            }
             reading.addView(question);
             reading.addView(answers);
             foldLedgerScroll.addView(foldSpine, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START));
             foldReadingScroll.addView(reading);
+            if (DesignTokens.active != null) {
+                reading.post(() -> reading.setPadding(0, 0, 0, collapsedDockReserve() + dp(Space.S)));
+            }
             split.addView(foldLedgerScroll, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.MATCH_PARENT));
             split.addView(foldGutter, new LinearLayout.LayoutParams(0, 1));
@@ -2218,8 +2237,18 @@ public final class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     dp(getResources().getConfiguration().screenHeightDp)));
         } else {
-            View lead = panel == DeviceProfile.Kind.FOLD8_OUTER ? question : deviceBand;
+            View lead = panel == DeviceProfile.Kind.FOLD8_OUTER || DesignTokens.active != null
+                    ? question : deviceBand;
             resultsContent.addView(frontScoreboard, resultsContent.indexOfChild(lead) + 1);
+            if (DesignTokens.active != null && DesignTokens.active.foldHistory) {
+                foldHistory = new LinearLayout(this);
+                foldHistory.setOrientation(LinearLayout.VERTICAL);
+                foldHistory.setPadding(0, dp(Space.XL), 0, dp(Space.S));
+                resultsContent.addView(foldHistory, resultsContent.indexOfChild(frontScoreboard) + 1,
+                        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT));
+                fillFoldHistory();
+            }
         }
         resultsScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -2258,7 +2287,8 @@ public final class MainActivity extends Activity {
         List<ScoreboardLedger.Row> rows = ScoreboardLedger.rows(lanes);
         frontScoreboard.setRows(ScoreboardLedger.display(rows, coverMode));
         frontScoreboard.setPhoneLaneQueued(ScoreboardLedger.phoneLaneQueued(rows));
-        boolean singleAnswer = foldFrontPage();
+        boolean singleAnswer = foldFrontPage() && !(foldSplit() && DesignTokens.active != null
+                && DesignTokens.active.foldAllAnswers);
         String visibleLane = readingLane;
         if (singleAnswer) {
             if (!displayableFoldAnswer(visibleLane)) {
@@ -2300,7 +2330,7 @@ public final class MainActivity extends Activity {
             article.byline.setVisibility(View.VISIBLE);
             article.byline.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             article.byline.setTextColor(row.state == ScoreboardLedger.State.DONE
-                    ? Color.WHITE : parseHex(palette.label()));
+                    && DesignTokens.active == null ? Color.WHITE : parseHex(palette.label()));
             if (article.pane.equals(expandedPane) && expandedByline != null) {
                 setIfChanged(expandedTitle, row.model);
                 copyByline(expandedByline, article.byline);
@@ -3849,7 +3879,8 @@ public final class MainActivity extends Activity {
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
         columns.removeAllViews();
-        int columnCount = foldFrontPage() ? 1 : DeviceLayoutPolicy.columns(
+        int columnCount = foldSplit() && DesignTokens.active != null
+                ? DesignTokens.active.foldAnswerColumns : foldFrontPage() ? 1 : DeviceLayoutPolicy.columns(
                 getResources().getConfiguration().screenWidthDp, coverMode, paneOrder.size());
         if (coverMode && !frontPageEnabled) {
             arrangeCoverArticles();
@@ -3883,6 +3914,13 @@ public final class MainActivity extends Activity {
                 rightParams.leftMargin = dp(LaneCardLayout.CARD_GAP_DP);
                 columns.addView(rightColumn, rightParams);
                 answers.addView(columns, columnsParams);
+                if (foldSplit() && DesignTokens.active != null) {
+                    columnHeadingPhone = columnHeading(R.string.device_phone_kicker);
+                    columnHeadingComputer = columnHeading(R.string.device_computer_kicker);
+                    leftColumn.addView(columnHeadingPhone);
+                    rightColumn.addView(columnHeadingComputer);
+                    refreshColumnHeadings();
+                }
                 for (String pane : ordered) {
                     JSONObject lane = paneOf(snapshot, pane);
                     DeviceLayoutPolicy.Side side = DeviceLayoutPolicy.side(pane,
@@ -3891,8 +3929,10 @@ public final class MainActivity extends Activity {
                             leftColumn.getChildCount(), rightColumn.getChildCount());
                     LinearLayout target = placed == DeviceLayoutPolicy.Side.PHONE
                             ? leftColumn : rightColumn;
+                    boolean first = target.getChildCount() == 0
+                            || target.getChildCount() == 1 && foldSplit() && DesignTokens.active != null;
                     putWrapCard(target, paneViews.get(pane).card, LaneCardLayout.MIN_LANE_DP,
-                            target.getChildCount() == 0 ? 0 : LaneCardLayout.CARD_GAP_DP);
+                            first ? 0 : LaneCardLayout.CARD_GAP_DP);
                 }
             }
         }
@@ -4235,7 +4275,7 @@ public final class MainActivity extends Activity {
         } else {
             registerReceiver(cableReceiver, filter, LinkWatcherService.CABLE_PERMISSION, null);
         }
-        cableConnected = LinkWatcherService.cableConnected(this);
+        cableConnected = designCable != null ? designCable : LinkWatcherService.cableConnected(this);
         CABLE_SNAPSHOTS.observe(cableConnected);
         Intent battery = Build.VERSION.SDK_INT >= 33
                 ? registerReceiver(batteryReceiver,
@@ -6372,6 +6412,7 @@ public final class MainActivity extends Activity {
         try {
             historyStore.upsert(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
                     lastSubmittedQuestion, historyTiming, historyElapsed, lanes, anyInterrupted, sourceId));
+            fillFoldHistory();
         } catch (IllegalArgumentException failure) {
             error.setText(R.string.history_save_failed);
         }
@@ -6496,6 +6537,7 @@ public final class MainActivity extends Activity {
         }
         setIfChanged(devicePhoneName, DeviceLayoutPolicy.phoneName(configuredName, Build.MODEL,
                 getString(R.string.device_phone_name)));
+        refreshColumnHeadings();
         deviceBand.setContentDescription(getString(DeviceLayoutPolicy.description(deviceLinkState),
                 devicePhoneName.getText().toString(),
                 ComputerWords.title(ComputerWords.current())));
@@ -6548,6 +6590,7 @@ public final class MainActivity extends Activity {
                 hasVisibleStreamingPcAnswer()) : suppliedProjection;
         deviceLinkState = projection.band;
         setIfChanged(deviceComputerName, name);
+        refreshColumnHeadings();
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
         if (!frontPageEnabled) {
             String description = getString(DeviceLayoutPolicy.description(deviceLinkState),
@@ -7348,7 +7391,10 @@ public final class MainActivity extends Activity {
     }
 
     private void setMainStatus(String text) {
-        if (isAnswerProgressStatus(text)) text = getString(R.string.ready_to_ask);
+        if (isAnswerProgressStatus(text)) {
+            text = DesignTokens.active != null && isAnsweringStatus(text)
+                    ? getString(R.string.lane_answering) : getString(R.string.ready_to_ask);
+        }
         setIfChanged(status, text);
         refreshFrontPageMasthead();
         applyTone(status);
@@ -7357,6 +7403,11 @@ public final class MainActivity extends Activity {
             setIfChanged(expandedStatus, text);
             applyTone(expandedStatus);
         }
+    }
+
+    private boolean isAnsweringStatus(String text) {
+        String value = text == null ? "" : text.trim();
+        return value.equals(getString(R.string.streaming)) || value.equals(getString(R.string.thinking));
     }
 
     private boolean isAnswerProgressStatus(String text) {
@@ -9819,6 +9870,65 @@ public final class MainActivity extends Activity {
         fillHistoryRows();
     }
 
+    private TextView columnHeading(int kicker) {
+        TextView heading = labelText(getString(kicker));
+        heading.setTag(kicker);
+        heading.setTextColor(parseHex(palette.label()));
+        heading.setPadding(0, 0, 0, dp(Space.S));
+        heading.setAccessibilityHeading(true);
+        return heading;
+    }
+
+    /** Column headings follow the device band: the kicker, then the live phone or computer name. */
+    private void refreshColumnHeadings() {
+        refreshColumnHeading(columnHeadingPhone, devicePhoneName);
+        refreshColumnHeading(columnHeadingComputer, deviceComputerName);
+    }
+
+    private void refreshColumnHeading(TextView heading, TextView name) {
+        if (heading == null || !(heading.getTag() instanceof Integer)) return;
+        String kicker = getString((Integer) heading.getTag());
+        String value = name == null ? "" : name.getText().toString().trim();
+        String text = value.isEmpty() || value.equalsIgnoreCase(kicker) ? kicker : kicker + " · " + value;
+        setIfChanged(heading, text);
+    }
+
+    /** Fold inner: the newest saved questions under the scoreboard, hidden when there are none. */
+    private void fillFoldHistory() {
+        if (foldHistory == null) return;
+        foldHistory.removeAllViews();
+        List<HistoryStore.Issue> issues = historyStore.list();
+        foldHistory.setVisibility(issues.isEmpty() ? View.GONE : View.VISIBLE);
+        if (issues.isEmpty()) return;
+        foldHistory.addView(labelText(getString(R.string.history_title)));
+        for (int i = 0; i < Math.min(4, issues.size()); i++) {
+            HistoryStore.Issue issue = issues.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, dp(Space.S), 0, dp(Space.S));
+            TextView date = stateText(issueDate(issue.askedAtMs));
+            typography.tabular(date);
+            date.setTextColor(parseHex(palette.label()));
+            row.addView(date);
+            TextView line = bodyText(issue.question);
+            line.setMaxLines(2);
+            line.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(line);
+            row.setMinimumHeight(dp(ThumbBarPolicy.MIN_TOUCH_TARGET_DP));
+            row.setFocusable(true);
+            row.setClickable(true);
+            BackIssue mapped = BackIssue.from(issue);
+            String savedHeadline = mapped.headline == null ? "" : mapped.headline.trim();
+            row.setContentDescription(savedHeadline.isEmpty()
+                    ? getString(R.string.history_open_untitled_description, issueDate(issue.askedAtMs))
+                    : getString(R.string.history_open_description, savedHeadline,
+                            issueDate(issue.askedAtMs)));
+            final HistoryStore.Issue opened = issue;
+            row.setOnClickListener(view -> showBackIssue(opened));
+            foldHistory.addView(row);
+        }
+    }
+
     private void fillHistoryRows() {
         if (historyRows == null) return;
         historyRows.removeAllViews();
@@ -10473,6 +10583,43 @@ public final class MainActivity extends Activity {
         return "unknown".equalsIgnoreCase(label) ? "" : label;
     }
 
+    /**
+     * Debug builds only: {@code --es design_option <id>} picks a redesign look and
+     * {@code --es design_cable in|out} pins the cable state for host screenshots.
+     */
+    private void loadUiStrings() {
+        UiStrings.tabAsk = getString(R.string.tab_ask);
+        UiStrings.tabNotes = getString(R.string.reader_notes_label);
+        UiStrings.tabInfo = getString(R.string.info_title);
+        UiStrings.answering = getString(R.string.lane_answering);
+        UiStrings.whereComputer = getString(R.string.where_computer);
+        UiStrings.wherePhone = getString(R.string.where_phone);
+        UiStrings.secondsFormat = getString(R.string.elapsed_seconds_format);
+    }
+
+    private void loadDesignPreview(Intent intent) {
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            DesignTokens.active = null;
+            designCable = null;
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences("design_preview", MODE_PRIVATE);
+        SharedPreferences.Editor edit = prefs.edit();
+        for (String key : new String[]{"design_option", "design_cable"}) {
+            if (intent != null && intent.hasExtra(key)) edit.putString(key, intent.getStringExtra(key));
+        }
+        edit.commit();
+        DesignTokens.active = DesignTokens.forId(prefs.getString("design_option", ""));
+        String cable = prefs.getString("design_cable", "");
+        designCable = "in".equals(cable) ? Boolean.TRUE : "out".equals(cable) ? Boolean.FALSE : null;
+    }
+
+    private static volatile Boolean designCable;
+
+    static Boolean designCable() {
+        return designCable;
+    }
+
     private int themeColor(int resId) {
         if (resId == R.color.newspaper_paper) return parseHex(palette.paper());
         if (resId == R.color.newspaper_ink) return parseHex(palette.ink());
@@ -10481,6 +10628,23 @@ public final class MainActivity extends Activity {
         if (resId == R.color.newspaper_error) return parseHex(palette.error());
         if (resId == R.color.newspaper_ok) return parseHex(palette.ok());
         return getColor(resId);
+    }
+
+    /** The ask dock sits one tonal step above the page in a redesign look. */
+    private int dockColor() {
+        return parseHex(palette.raised());
+    }
+
+    /** The ask dock: one tonal step up with a hairline along its top edge in a redesign look. */
+    private android.graphics.drawable.Drawable dockBackground() {
+        DesignTokens look = DesignTokens.active;
+        if (look == null) return new android.graphics.drawable.ColorDrawable(dockColor());
+        android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{
+                        new android.graphics.drawable.ColorDrawable(parseHex(look.hairline)),
+                        new android.graphics.drawable.ColorDrawable(dockColor())});
+        layers.setLayerInset(1, 0, Math.max(1, Math.round(getResources().getDisplayMetrics().density)), 0, 0);
+        return layers;
     }
 
     private static int parseHex(String hex) {
@@ -10606,8 +10770,11 @@ public final class MainActivity extends Activity {
 
     private GradientDrawable panelDrawable(String strokeHex, int strokeWidthPx) {
         GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(themeColor(R.color.newspaper_paper));
-        drawable.setStroke(Math.max(1, strokeWidthPx), parseHex(strokeHex));
+        DesignTokens look = DesignTokens.active;
+        drawable.setColor(look != null ? parseHex(look.surface) : themeColor(R.color.newspaper_paper));
+        drawable.setStroke(Math.max(1, strokeWidthPx), parseHex(look != null
+                && strokeHex.equals(palette.stroke()) ? look.hairline : strokeHex));
+        if (look != null) drawable.setCornerRadius(look.radiusDp * getResources().getDisplayMetrics().density);
         return drawable;
     }
 
@@ -10684,9 +10851,11 @@ public final class MainActivity extends Activity {
         for (PaneViews pane : paneViews.values()) {
             if (pane.card != card) continue;
             boolean done = stroke.kind == LaneFrameStroke.Kind.DONE;
-            pane.heading.setTextColor(done ? Color.WHITE : themeColor(R.color.newspaper_ink));
-            pane.byline.setTextColor(done ? Color.WHITE : themeColor(R.color.newspaper_ink));
-            pane.answer.setTextColor(done ? Color.WHITE : themeColor(R.color.newspaper_ink));
+            boolean onGreen = done && DesignTokens.active == null;
+            pane.heading.setTextColor(onGreen ? Color.WHITE : themeColor(R.color.newspaper_ink));
+            pane.byline.setTextColor(onGreen ? Color.WHITE : DesignTokens.active != null
+                    ? themeColor(R.color.you_asked_label) : themeColor(R.color.newspaper_ink));
+            pane.answer.setTextColor(onGreen ? Color.WHITE : themeColor(R.color.newspaper_ink));
             break;
         }
     }
@@ -10725,6 +10894,7 @@ public final class MainActivity extends Activity {
         private final int green, red;
         private float width;
         private final float markTextSize;
+        private final float density;
         private final android.graphics.DashPathEffect pausedDash =
                 new android.graphics.DashPathEffect(new float[] {6f, 4f}, 0f);
         private LaneFrameStroke.Kind kind;
@@ -10736,6 +10906,7 @@ public final class MainActivity extends Activity {
                            int alpha, boolean paused,
                            float scaledDensity, Typography typography) {
             this.typography = typography;
+            density = scaledDensity;
             this.green = green; this.red = red; this.width = width;
             this.kind = kind;
             markTextSize = 12f * scaledDensity;
@@ -10755,6 +10926,11 @@ public final class MainActivity extends Activity {
             android.graphics.Rect rect = getBounds();
             bounds.set(width / 2f, width / 2f, rect.width() - width / 2f,
                     rect.height() - width / 2f);
+            DesignTokens look = DesignTokens.active;
+            if (look != null) {
+                drawDesigned(canvas, look);
+                return;
+            }
             if (kind == LaneFrameStroke.Kind.DONE) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(FrameStateDrawable.DONE_FILL);
@@ -10780,6 +10956,42 @@ public final class MainActivity extends Activity {
                 return;
             }
             paint.setPathEffect(null);
+        }
+
+        private void drawDesigned(Canvas canvas, DesignTokens look) {
+            float radius = look.radiusDp * density;
+            paint.setPathEffect(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(UiPalette.argb(look.surface));
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.min(width, density * 1.5f));
+            paint.setPathEffect(paused ? pausedDash : null);
+            int edge = kind == LaneFrameStroke.Kind.ERROR ? red
+                    : kind == LaneFrameStroke.Kind.ACTIVE ? UiPalette.argb(look.ink)
+                    : UiPalette.argb(look.hairline);
+            paint.setColor(edge);
+            paint.setAlpha(kind == LaneFrameStroke.Kind.ACTIVE ? alpha : 255);
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            paint.setAlpha(255);
+            paint.setPathEffect(null);
+            if (kind == LaneFrameStroke.Kind.DONE || kind == LaneFrameStroke.Kind.ERROR || paused) {
+                String mark = paused ? "‖" : kind == LaneFrameStroke.Kind.DONE ? "✓" : "✕";
+                int disc = kind == LaneFrameStroke.Kind.DONE ? green
+                        : kind == LaneFrameStroke.Kind.ERROR ? red : UiPalette.argb(look.ink);
+                float size = Math.max(width * LaneFrameStroke.MARK_SIZE_STROKE_RATIO,
+                        markTextSize * LaneFrameStroke.MARK_SIZE_TEXT_RATIO) * 1.25f;
+                float inset = Math.max(radius / 2f, 8f * density);
+                float left = bounds.right - inset - size;
+                float top = bounds.top + inset;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(disc);
+                canvas.drawCircle(left + size / 2f, top + size / 2f, size / 2f, paint);
+                paint.setColor(UiPalette.argb(look.surface));
+                paint.setStyle(Paint.Style.STROKE);
+                FrameStateDrawable.drawMark(canvas, paint, mark, left + size * 0.1f, top + size * 0.1f,
+                        size * 0.8f);
+            }
         }
 
         private void drawCornerMark(Canvas canvas, LaneFrameStroke.Kind kind) {
@@ -10921,8 +11133,8 @@ public final class MainActivity extends Activity {
         }
         LinearLayout composer = composerView();
         LinearLayout row = findViewById(R.id.input_row);
-        if (composer != null) composer.setBackgroundColor(themeColor(R.color.newspaper_paper));
-        if (row != null) row.setBackgroundColor(themeColor(R.color.newspaper_paper));
+        if (composer != null) composer.setBackground(dockBackground());
+        if (row != null) row.setBackgroundColor(dockColor());
         if (info != null) styleChromeOutline(info);
         if (settings != null) styleChromeOutline(settings);
         if (settingsDialog != null && settingsDialog.isShowing()) applyPaletteToDialog(settingsDialog);

@@ -29,7 +29,7 @@ final class NewspaperSummary {
     }
 
     static String seconds(long millis) {
-        return String.format(Locale.US, "%.1f s", Math.max(0, millis) / 1000.0);
+        return String.format(Locale.US, UiStrings.secondsFormat, Math.max(0, millis) / 1000.0);
     }
 
     static final class Lane {

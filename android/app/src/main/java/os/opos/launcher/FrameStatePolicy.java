@@ -43,7 +43,7 @@ final class FrameStatePolicy {
         if (state == State.PAUSED || paused) return new Frame(Style.DASHED, 255, false, "‖", "paused");
         if (state == State.ANSWERING) {
             int alpha = reducedMotion ? ANSWERING_MAX_ALPHA : breathingAlpha(elapsedMs);
-            return new Frame(Style.ACTIVE, alpha, !reducedMotion, "", "Answering");
+            return new Frame(Style.ACTIVE, alpha, !reducedMotion, "", UiStrings.answering);
         }
         return new Frame(Style.WHITE, 255, false, "", "");
     }

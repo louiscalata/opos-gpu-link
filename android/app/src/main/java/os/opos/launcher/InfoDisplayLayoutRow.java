@@ -25,7 +25,8 @@ final class InfoDisplayLayoutRow {
         for (LayoutChoice choice : LayoutChoice.values()) {
             RadioRow option = radioRow(context, "", ink, paper, rule, textSizeSp, 48);
             options[index++] = option;
-            option.setTypeface(context.getResources().getFont(R.font.noto_serif_regular));
+            option.setTypeface(context.getResources().getFont(DesignTokens.active != null
+                    ? R.font.inter_regular : R.font.noto_serif_regular));
             updateOption(option, choice, current[0], context);
             option.setOnClickListener(view -> {
                 current[0] = choice;

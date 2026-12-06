@@ -425,6 +425,9 @@
     <string name="welcome_open_phone">Open the phone to finish pairing</string>
     <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
     <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Models.</string>
+    <string name="tab_ask">Ask</string>
+    <string name="lane_answering">Answering</string>
+    <string name="where_computer">MacBook</string>
+    <string name="where_phone">phone</string>
+    <string name="elapsed_seconds_format">%.1f s</string>
 </resources>
-
-

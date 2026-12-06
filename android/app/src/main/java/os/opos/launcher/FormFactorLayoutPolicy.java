@@ -79,10 +79,17 @@ final class FormFactorLayoutPolicy {
     record FoldWidths(int split, int ledger, int gutter, int ledgerContent) {}
 
     static FoldWidths foldWidths(int specSize, boolean bounded, int padding, int gutter, int ledgerCap) {
+        return foldWidths(specSize, bounded, padding, gutter, ledgerCap, false);
+    }
+
+    /** With {@code tightLedger} the ledger keeps only its capped content width and answers take the rest. */
+    static FoldWidths foldWidths(int specSize, boolean bounded, int padding, int gutter, int ledgerCap,
+                                 boolean tightLedger) {
         int split = bounded ? specSize : 2 * ledgerCap + gutter + padding;
         int width = Math.max(0, split - padding);
         int gap = Math.min(width, gutter);
         int ledger = width / 2 - gap / 2;
+        if (tightLedger) ledger = Math.min(ledger, ledgerCap);
         return new FoldWidths(split, ledger, gap, Math.min(ledger, ledgerCap));
     }
 
