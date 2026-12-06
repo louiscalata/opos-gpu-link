@@ -11,6 +11,7 @@ public final class WindowSizeClassTest {
         defaultPhone();
         foldableShapes();
         physicalPanes();
+        separatingCrease();
         System.out.println("WindowSizeClassTest: OK");
     }
 
@@ -89,9 +90,20 @@ public final class WindowSizeClassTest {
         noGap(new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, false, geometry));
         noGap(new WindowSizeClass.Feature(WindowSizeClass.Orientation.HORIZONTAL, true, geometry));
         noGap(new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, true,
-                SpanGeometry.of(2000, 1600, 800, 0, 800, 1600)));
-        noGap(new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, true,
                 SpanGeometry.of(2000, 1600, 800, 32, 872, 1600)));
+    }
+
+    private static void separatingCrease() {
+        SpanGeometry geometry = SpanGeometry.of(2000, 1600, 1000, 0, 1000, 1600);
+        var crease = new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, true, geometry);
+        DeviceProfile profile = profile(1000, 800, OTHER, crease);
+        eq(SEPARATING_TWO_PANE, profile.window.family());
+        eq(0, profile.window.gutterPx());
+        eq(new WindowSizeClass.Pane(0, 1000), profile.window.split().left());
+        eq(new WindowSizeClass.Pane(1000, 2000), profile.window.split().right());
+        eq(500, profile.widthDp);
+        eq(1, DeviceLayoutPolicy.columns(profile.widthDp, false, 4));
+        eq(SpanPolicy.Mode.NONE, SpanPolicy.resolve(geometry, 320));
     }
 
     private static void noGap(WindowSizeClass.Feature feature) {

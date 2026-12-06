@@ -52,12 +52,11 @@ final class FoldingWindow implements AutoCloseable {
                                 ? WindowSizeClass.Orientation.HORIZONTAL : WindowSizeClass.Orientation.VERTICAL;
                         SpanGeometry geometry = SpanGeometry.of(window.width(), window.height(),
                                 rect.left, rect.top, rect.right, rect.bottom);
+                        var feature = new WindowSizeClass.Feature(orientation, separating, geometry);
                         State candidate = new State(foldState == flat ? DeviceProfile.Posture.OPENED
-                                : DeviceProfile.Posture.OTHER,
-                                new WindowSizeClass.Feature(orientation, separating, geometry));
+                                : DeviceProfile.Posture.OTHER, feature);
                         if (current == UNKNOWN) current = candidate;
-                        if (orientation == WindowSizeClass.Orientation.VERTICAL && separating
-                                && SpanPolicy.verticalHinge(geometry)) {
+                        if (feature.separatesVerticalPanes()) {
                             current = candidate;
                             break;
                         }

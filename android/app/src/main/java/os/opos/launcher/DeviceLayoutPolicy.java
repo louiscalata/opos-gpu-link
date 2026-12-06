@@ -7,6 +7,8 @@ import java.util.Map;
 
 /** Layout and link wording shared by the inner page and the Flip cover. */
 final class DeviceLayoutPolicy {
+    static final int TWO_COLUMN_MIN_WIDTH_DP = WindowSizeClass.MEDIUM_WIDTH_DP;
+
     enum Side { PHONE, COMPUTER, UNKNOWN }
     enum LinkState { CONNECTED, CABLE_OUT, PAUSED, ERROR, WAITING }
 
@@ -30,7 +32,7 @@ final class DeviceLayoutPolicy {
     }
 
     static int columns(int widthDp, boolean cover, int laneCount) {
-        return !cover && widthDp >= WindowSizeClass.MEDIUM_WIDTH_DP && laneCount > 1 ? 2 : 1;
+        return !cover && widthDp >= TWO_COLUMN_MIN_WIDTH_DP && laneCount > 1 ? 2 : 1;
     }
 
     /** The service's kind is authoritative for extra lanes; known pane keys are the fallback. */
