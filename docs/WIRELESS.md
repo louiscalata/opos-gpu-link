@@ -8,7 +8,7 @@ The listener binds one RFC1918 IPv4 or unique-local IPv6 address on that interfa
 
 Run `--wireless-pair --wireless-interface NAME --serial SERIAL` with the USB serial you previously paired. The companion reads that saved USB pairing through the existing store. The phone can be unplugged. This command runs one pairing window and exits. If the port is occupied, stop the listener first or use a different `--wireless-port` for pairing.
 
-Scan the terminal QR code or enter the address, port, fingerprint, challenge and expiry shown in the terminal. The short hexadecimal fingerprint prefix is for comparison. Manual entry requires the full fingerprint for TLS verification. The QR contains the ASCII link `opos-gpulink://pair?v=1&h=<address>&p=<port>&fp=<fingerprint>&c=<challenge>&e=<expiry>`. The fingerprint is the SHA-256 of the companion's DER leaf certificate. The challenge is 16 random bytes. Both fields use base64url without padding. The expiry is Unix seconds. IPv6 literals in the `h` query field are unbracketed and have no zone ID.
+On Android, open Settings and turn on **Wireless (preview)**, then scan the terminal QR code with the phone unlocked. Compare the code on both screens and approve on both. In Settings, **Forget wireless computer** removes the saved peer from the phone. Use the companion's forget command to revoke its copy of the pairing. The short hexadecimal fingerprint prefix is for comparison. Manual entry requires the full fingerprint for TLS verification. The QR contains the ASCII link `opos-gpulink://pair?v=1&h=<address>&p=<port>&fp=<fingerprint>&c=<challenge>&e=<expiry>`. The fingerprint is the SHA-256 of the companion's DER leaf certificate. The challenge is 16 random bytes. Both fields use base64url without padding. The expiry is Unix seconds. IPv6 literals in the `h` query field are unbracketed and have no zone ID.
 
 The companion generates a self-signed identity using `openssl` and keeps it in owner-only files in the companion state directory. Pairing control lines are ASCII with a single LF terminator. The phone dials the selected address, and the exchange runs in this order.
 
@@ -31,4 +31,6 @@ Physical Wi-Fi behavior, latency and power are **Not measured**.
 ## Open questions
 
 - Cable-free first pairing is outside wireless v1. The Play flavor has its own first-pairing flow.
-- Phone-side QR entry, certificate preface, comparison and session frames require the phone implementation. This companion closes enrolment with no saved pairing on missing proof or approval.
+- The Android app accepts QR links. The parser supports the printed fields, and a manual-entry screen remains open.
+- The pairing protocol closes after the phone sends approval. A subsequent pinned session shows that the companion accepted the enrolment.
+- The shared phone-service status does not identify the transport that produced it. Simultaneous USB and Wi-Fi priority and interrupted-lease behavior need a device check.

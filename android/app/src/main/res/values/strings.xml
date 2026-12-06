@@ -430,6 +430,15 @@
     <string name="welcome_open_phone">Open the phone to finish pairing</string>
     <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
     <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Models.</string>
+    <string name="wireless_preview">Wireless (preview)</string>
+    <string name="wireless_forget">Forget wireless computer</string>
+    <string name="wireless_pair_title">Pair over Wi-Fi</string>
+    <string name="wireless_pair_compare">Check that the computer shows %1$s. Allow only if the codes match.</string>
+    <string name="wireless_pair_allow">Allow</string>
+    <string name="wireless_pair_deny">Deny</string>
+    <string name="wireless_pair_disabled">Turn on Wireless (preview) in OPOS Settings, then scan the code again.</string>
+    <string name="wireless_pair_invalid">This wireless pairing link is invalid or expired.</string>
+    <string name="wireless_pair_failed">Wireless pairing did not complete. Check Wi-Fi and start a new pairing window on the computer.</string>
 </resources>
 
 

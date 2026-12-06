@@ -4235,6 +4235,7 @@ public final class MainActivity extends Activity {
                 getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = true;
+        WirelessClient.get(this).visible(true);
         if (panelRewrite != null) finishPanelRewrite();
         IntentFilter filter = new IntentFilter(LinkWatcherService.ACTION_CABLE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) {
@@ -4327,6 +4328,7 @@ public final class MainActivity extends Activity {
         stopWorkingAnimation();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = false;
+        WirelessClient.get(this).visible(false);
         handler.removeCallbacks(checkPanelRewrite);
         CABLE_SNAPSHOTS.invalidate();
         revealSubmittedQuestion = false;
@@ -10332,6 +10334,33 @@ public final class MainActivity extends Activity {
         int themeRowAt = themeRow == null ? -1 : display.indexOfChild(themeRow);
         display.addView(choices, themeRowAt >= 0 ? themeRowAt + 1 : display.getChildCount());
         bindSettingsLists(choices);
+        bindWirelessSettings(pairingRows);
+    }
+
+    private void bindWirelessSettings(LinearLayout rows) {
+        WirelessClient wireless = WirelessClient.get(this);
+        android.widget.Switch preview = new android.widget.Switch(this);
+        preview.setText(R.string.wireless_preview);
+        preview.setTextColor(themeColor(R.color.newspaper_ink));
+        preview.setMinHeight(dp(48));
+        typography.body(preview, typography.bodySp());
+        preview.setChecked(wireless.enabled());
+        preview.setFilterTouchesWhenObscured(true);
+        preview.setOnCheckedChangeListener((button, checked) -> wireless.enable(checked));
+        rows.addView(preview);
+        if (wireless.paired()) {
+            Button forget = new Button(this);
+            forget.setText(R.string.wireless_forget);
+            forget.setMinHeight(dp(48));
+            typography.body(forget, typography.bodySp());
+            styleChromeOutline(forget);
+            forget.setFilterTouchesWhenObscured(true);
+            forget.setOnClickListener(view -> {
+                wireless.forget();
+                rows.removeView(forget);
+            });
+            rows.addView(forget);
+        }
     }
 
     private void applyReaderPreference(Dialog dialog, int revealId) {
