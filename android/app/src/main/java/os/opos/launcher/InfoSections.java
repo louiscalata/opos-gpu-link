@@ -67,6 +67,10 @@ final class InfoSections {
 
     private InfoSections() {}
 
+    static int themeCaption(boolean ledger, String preference) {
+        return UiSettings.themeCaption(ledger ? UiSettings.THEME_DARK : preference);
+    }
+
     static List<Section> build(String computerName, String computerId, String computerStatus,
                                 String pairingStatus, String pairingControls, boolean controlsError,
                                 String[] modelNames, String[] modelReadiness, String appVersion,

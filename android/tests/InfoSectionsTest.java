@@ -52,6 +52,13 @@ final class InfoSectionsTest {
                 values.put(key, value);
             }
         });
+        for (String theme : java.util.List.of(
+                UiSettings.THEME_LIGHT, UiSettings.THEME_SYSTEM, UiSettings.THEME_DARK)) {
+            check(settings.setTheme(theme));
+            equal(R.string.settings_theme_dark, InfoSections.themeCaption(true, settings.themePreference()));
+            equal(UiSettings.themeCaption(theme), InfoSections.themeCaption(false, settings.themePreference()));
+            equal(theme, settings.themePreference());
+        }
         String monoLabel = TestStrings.string("reader_font_mono");
         java.util.function.IntFunction<String> fontLabel = id -> {
             if (id == R.string.reader_font_open_dyslexic) return "OpenDyslexic";
