@@ -10,7 +10,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 public final class PlayLinkListenerTest {
-    private static final class Socket implements PlayLinkListener.SocketPort {
+    static final class Socket implements PlayLinkListener.SocketPort {
         final InetAddress peer;
         final InetSocketAddress local;
         boolean closed;
@@ -45,8 +45,13 @@ public final class PlayLinkListenerTest {
     }
 
     private static byte[] pairingPost(String route, String contentType, byte[] body) {
+        return pairingPost(route, contentType, "", body);
+    }
+
+    private static byte[] pairingPost(String route, String contentType, String extraHeaders, byte[] body) {
         byte[] header = ("POST " + route + " HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: " + contentType + "\r\nContent-Length: " + body.length + "\r\n\r\n")
+                + "Content-Type: " + contentType + "\r\nContent-Length: " + body.length + "\r\n"
+                + extraHeaders + "\r\n")
                 .getBytes(StandardCharsets.US_ASCII);
         byte[] request = Arrays.copyOf(header, header.length + body.length);
         System.arraycopy(body, 0, request, header.length, body.length);
@@ -342,6 +347,7 @@ public final class PlayLinkListenerTest {
         checkPairingSequence(owner, prefix, pending);
         checkPostRoutes(owner, prefix, pending);
         checkHttpBoundaries(owner, prefix, pending);
+        checkRangeHeaders(owner, prefix, pending);
         System.out.println("PlayLinkListenerTest: OK");
     }
 
@@ -460,11 +466,41 @@ public final class PlayLinkListenerTest {
         listener.stop();
     }
 
-    private static Socket readySocket(PlayLinkListener listener, PeerAdmission.Interface owner) throws Exception {
+    static Socket readySocket(PlayLinkListener listener, PeerAdmission.Interface owner) throws Exception {
         Socket socket = new Socket("192.168.1.4");
         listener.accepted(socket, List.of(owner));
         check(!socket.closed);
         return socket;
+    }
+
+    private static void checkRangeHeaders(PeerAdmission.Interface owner, PeerAdmission.Prefix prefix,
+                                          PlayLinkListener.PendingEnrolment pending) throws Exception {
+        List<String> ranges = new ArrayList<>();
+        var listener = new PlayLinkListener(() -> 0, () -> { },
+                (socket, protocols, callback) -> callback.complete(true),
+                (socket, method, target, headers, body, writer) -> {
+                    ranges.add(headers.get("range"));
+                    return false;
+                }, owner, prefix, pending, PlayLinkListener.REVEAL_MS);
+        listener.openWindow(PlayLinkListener.REVEAL_MS);
+        String get = "GET /v1/models HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n";
+        String range = "bytes=0-1 ";
+        String field = "RaNgE: " + range + "\r\n";
+        Socket socket = readySocket(listener, owner);
+        listener.read(socket, (get + field + "\r\n").getBytes(StandardCharsets.US_ASCII));
+        check(socket.closed && ranges.equals(List.of(range)));
+
+        socket = readySocket(listener, owner);
+        listener.read(socket, pairingPost(PLAY_ENROL, "application/octet-stream", field, COMMIT));
+        check(socket.closed && ranges.equals(List.of(range)));
+
+        for (String rejected : List.of(field + "range: bytes=0-1", "Range : bytes=0-1",
+                field + "Transfer-Encoding: chunked")) {
+            socket = readySocket(listener, owner);
+            listener.read(socket, (get + rejected + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            check(socket.closed && ranges.equals(List.of(range)));
+        }
+        listener.stop();
     }
 
     private static void checkHttpBoundaries(PeerAdmission.Interface owner, PeerAdmission.Prefix prefix,

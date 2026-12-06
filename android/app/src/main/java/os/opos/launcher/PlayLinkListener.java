@@ -371,14 +371,19 @@ final class PlayLinkListener {
                 close(connection.socket); return null;
             }
             String name = field.substring(0, colon).toLowerCase(java.util.Locale.ROOT);
-            String value = field.substring(colon + 1).trim();
+            String value = field.substring(colon + 1);
+            // gpu_link_server.py _headers() retains trailing spaces in the signed Range value.
+            value = name.equals("range") ? value.replaceFirst("^ +", "") : value.trim();
             if (headers.putIfAbsent(name, value) != null) { close(connection.socket); return null; }
             if (name.equals("host")) hosts.add(value);
             pos = end + 2;
         }
         connection.headersDone = true;
         if (HostHeaderValidator.validate(hosts, connection.socket.local()) != HostHeaderValidator.Reason.ACCEPTED
-                || headers.containsKey("transfer-encoding") || headers.containsKey("range")) { close(connection.socket); return null; }
+                || headers.containsKey("transfer-encoding") || enrol && headers.containsKey("range")) {
+            close(connection.socket);
+            return null;
+        }
         String length = headers.get("content-length");
         if (parts[0].equals("POST") && length == null || length != null && !length.matches("0|[1-9][0-9]{0,8}")) {
             close(connection.socket); return null;
