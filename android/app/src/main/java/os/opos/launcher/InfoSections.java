@@ -6,6 +6,8 @@ import java.util.List;
 
 /** Display-ready grouping for the Info page; values come from the existing Info state. */
 final class InfoSections {
+    static final int MODELS_SECTION = 1;
+
     static final class Row {
         final String label;
         final String value;

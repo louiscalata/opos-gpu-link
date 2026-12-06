@@ -119,6 +119,7 @@ import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import os.opos.launcher.SettingsPcState.Connection;
 
@@ -5064,6 +5065,7 @@ public final class MainActivity extends Activity {
         updateModelSelectionRows();
         if (infoDialog != null && infoDialog.isShowing()) {
             setInfoPcStatus(infoDialog, Connection.UNKNOWN);
+            updateInfoModelRows(infoDialog);
             infoDialog.findViewById(R.id.info_forget_pc).setVisibility(View.GONE);
         }
         hidePairingUi();
@@ -5132,6 +5134,7 @@ public final class MainActivity extends Activity {
             setMainStatus(getString(R.string.phone_locked));
             if (infoDialog != null && infoDialog.isShowing()) {
                 setInfoPcStatus(infoDialog, Connection.UNKNOWN);
+                updateInfoModelRows(infoDialog);
                 infoDialog.findViewById(R.id.info_forget_pc).setVisibility(View.GONE);
             }
             for (PaneViews pane : paneViews.values()) {
@@ -6665,8 +6668,9 @@ public final class MainActivity extends Activity {
         if (!reachable || snapshot == null) {
             // No fresh snapshot: never claim CONNECTED, but keep the pause banner for work on screen.
             renderLinkBanner(false, hasVisiblePcWork());
-            if (awaitingReplugSnapshot && infoDialog != null && infoDialog.isShowing()) {
-                setInfoPcStatus(infoDialog, Connection.UNKNOWN);
+            if (infoDialog != null && infoDialog.isShowing()) {
+                if (awaitingReplugSnapshot) setInfoPcStatus(infoDialog, Connection.UNKNOWN);
+                updateInfoModelRows(infoDialog);
             }
             return;
         }
@@ -10518,6 +10522,8 @@ public final class MainActivity extends Activity {
         infoDialog = dialog;
         infoPcConnection = Connection.UNKNOWN;
         dialog.setOnDismissListener(ignored -> {
+            View content = dialog.findViewById(R.id.info_content);
+            content.setTag(R.id.info_content, null);
             if (infoDialog == dialog) infoDialog = null;
             if (frontThumbBar != null) {
                 frontThumbBar.setSelectedDestination(ThumbBarPolicy.Destination.ASK);
@@ -10582,7 +10588,7 @@ public final class MainActivity extends Activity {
         LinearLayout content = dialog.findViewById(R.id.info_content);
         content.removeAllViews();
         if (layoutPreference == null) layoutPreference = new LayoutPreference(getPreferences(MODE_PRIVATE));
-        InfoPageBuilder.build(this, content, sections, typography,
+        Map<String, Consumer<String>> modelRows = InfoPageBuilder.build(this, content, sections, panes, typography,
                 themeColor(R.color.newspaper_ink), themeColor(R.color.newspaper_paper),
                 themeColor(R.color.you_asked_label),
                 themeColor(R.color.newspaper_stroke), layoutPreference.get(), this::selectDisplayLayout,
@@ -10603,24 +10609,8 @@ public final class MainActivity extends Activity {
                         showFontLicenses();
                     }
                 });
-        // The Computer and Models headings each occupy two children with their dividers.
-        int firstModelRow = sections.get(0).rows.size() + 4;
-        content.setTag(R.id.info_content, (Runnable) () -> {
-            for (int i = 0; i < panes.size(); i++) {
-                View child = content.getChildAt(firstModelRow + i);
-                if (!(child instanceof LinearLayout)) continue;
-                LinearLayout row = (LinearLayout) child;
-                View detail = row.getChildAt(row.getChildCount() - 1);
-                if (!(detail instanceof TextView)) continue;
-                TextView value = (TextView) detail;
-                String pane = panes.get(i);
-                String readiness = infoModelReadiness(pane, paneOf(snapshot, pane));
-                if (readiness.contentEquals(value.getText())) continue;
-                setIfChanged(value, readiness);
-                String label = sections.get(1).rows.get(i).label;
-                row.setContentDescription(label.isEmpty() ? readiness : label + ": " + readiness);
-            }
-        });
+        content.setTag(R.id.info_content, (Runnable) () -> modelRows.forEach((pane, setValue) ->
+                setValue.accept(infoModelReadiness(pane, paneOf(snapshot, pane)))));
         TextView forgetError = new TextView(this);
         forgetError.setId(R.id.info_forget_error);
         forgetError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);

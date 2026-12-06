@@ -1,5 +1,9 @@
 package os.opos.launcher;
 
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
 final class InfoSectionsTest {
     public static void main(String[] args) throws Exception {
         java.util.List<InfoSections.Section> sections = sections(java.util.List.of());
@@ -89,7 +93,8 @@ final class InfoSectionsTest {
         equal("ID", noId.get(0).rows.get(1).label);
         equal("", noId.get(0).rows.get(1).value);
         check(noId.get(0).rows.get(1).mono);
-        InfoPageBuilder.build(context, scrollContent, noId, new Typography(context), 1, 0,
+        var modelRows = InfoPageBuilder.build(context, scrollContent, noId,
+                java.util.List.of("phone", "gpu"), new Typography(context), 1, 0,
                 2, 3, LayoutChoice.FRONT_PAGE, choice -> {}, new InfoPageBuilder.ReaderListener() {
                     @Override public void changeMode(boolean enabled) {
                         settings.setReaderMode(enabled);
@@ -101,6 +106,18 @@ final class InfoSectionsTest {
 
                     @Override public void openFontLicenses() { licensesOpened[0] = true; }
                 });
+        View forget = scrollContent.findViewById(R.id.info_forget_pc);
+        scrollContent.addView(new TextView(context), scrollContent.indexOfChild(forget) + 1);
+        TextView bolt = modelValue(scrollContent, "Bolt");
+        TextView ace = modelValue(scrollContent, "Ace");
+        assertModelRow(bolt, "Bolt", "Ready to ask");
+        assertModelRow(ace, "Ace", "Not ready");
+        modelRows.get("gpu").accept("Ready to ask");
+        assertModelRow(bolt, "Bolt", "Ready to ask");
+        assertModelRow(ace, "Ace", "Ready to ask");
+        modelRows.get("phone").accept("Not ready");
+        assertModelRow(bolt, "Bolt", "Not ready");
+        assertModelRow(ace, "Ace", "Ready to ask");
         android.widget.RadioButton openDyslexic = (android.widget.RadioButton)
                 scrollContent.findViewById(R.id.reader_open_dyslexic);
         equal("OpenDyslexic", openDyslexic.getText());
@@ -183,6 +200,21 @@ final class InfoSectionsTest {
                 "Dark", "Layout",
                 "Pair again", "Forget this MacBook", controls,
                 InfoSections.credits(id -> creditsText.get(id).replace("\\n", "\n")));
+    }
+
+    private static TextView modelValue(LinearLayout content, String name) {
+        for (int i = 0; i < content.getChildCount(); i++) {
+            if (content.getChildAt(i) instanceof LinearLayout row
+                    && row.getChildAt(0) instanceof TextView label && name.contentEquals(label.getText())) {
+                return (TextView) row.getChildAt(1);
+            }
+        }
+        throw new AssertionError("Missing model row for " + name);
+    }
+
+    private static void assertModelRow(TextView value, String label, String readiness) {
+        equal(readiness, value.getText());
+        equal(label + ": " + readiness, ((View) value.getParent()).getContentDescription());
     }
 
     private static void checkTypefaceCredits(String value) throws java.io.IOException {
