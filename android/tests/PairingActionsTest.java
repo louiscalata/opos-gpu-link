@@ -128,6 +128,39 @@ public final class PairingActionsTest {
         check(retainedAllow.perform(lockAfterRender) == null
                 && lockAfterRender.view().slot == PairingState.Slot.SHOWING_CODE,
                 "retained Allow refuses locked phone");
+        unlocked[0] = true;
+        check(((PairingState.Reply) retainedAllow.perform(lockAfterRender)).step == PairingState.Step.OK,
+                "the same rendered Allow succeeds after unlock");
+        check(lockAfterRender.companionConfirm(lockedConnection, new byte[32]).step == PairingState.Step.OK,
+                "the companion confirms after Allow");
+        unlocked[0] = false;
+        check(lockAfterRender.companionSaved(lockedConnection, new byte[32]).step == PairingState.Step.ENDED
+                && lockAfterRender.view().computers.isEmpty(),
+                "locking before save leaves no paired computer");
+        PairingState reordered = savedState(3);
+        PairingActions oldRows = new PairingActions(reordered.view(), true);
+        String selected = oldRows.actions.get(2).computerId;
+        String other = oldRows.actions.get(3).computerId;
+        check(oldRows.actions.get(1).perform(reordered).equals(Boolean.TRUE), "earlier row removed");
+        check(reordered.openWindow() == PairingState.Open.OPENED, "new computer window opened");
+        Object addedConnection = new Object();
+        check(reordered.commit(addedConnection, "New computer", new byte[32]).outcome
+                == PairingState.Commit.ACCEPTED, "new computer accepted");
+        check(reordered.reveal(addedConnection, new byte[32], new byte[32]) == PairingState.Step.OK,
+                "new computer code shown");
+        check(reordered.approve(reordered.view().requestId()).step == PairingState.Step.OK,
+                "new computer approved");
+        check(reordered.companionConfirm(addedConnection, new byte[32]).step == PairingState.Step.OK,
+                "new computer confirmed");
+        check(reordered.companionSaved(addedConnection, new byte[32]).step == PairingState.Step.OK,
+                "new computer saved");
+        String added = reordered.view().computers.get(2).id;
+        check(oldRows.actions.get(2).perform(reordered).equals(Boolean.TRUE)
+                && reordered.computer(selected) == null && reordered.computer(other) != null
+                && reordered.computer(added) != null,
+                "Forget uses the selected ID after another computer is added");
+        check(oldRows.actions.get(2).perform(reordered).equals(Boolean.FALSE)
+                && reordered.computer(other) != null, "stale selected ID is refused");
         PairingState full = savedState(16);
         PairingActions.Action open = new PairingActions(full.view(), true).actions.get(0);
         check(!open.enabled && open.perform(full) == null && !full.view().windowOpen,
@@ -163,7 +196,16 @@ public final class PairingActionsTest {
             key[0] = (byte) (i + 1);
             saved.add(new PairingState.Computer("Computer", key));
         }
-        return new PairingState(saved, 1000, () -> 0, n -> new byte[n], () -> true, null,
+        final int[] sequence = {0};
+        return new PairingState(saved, 1000, () -> 0, n -> {
+            byte[] bytes = new byte[n];
+            bytes[0] = (byte) ++sequence[0];
+            return bytes;
+        }, () -> true, new PairingState.Checks() {
+                    public String code(PairingState.Attempt attempt, byte[] key, byte[] nc) { return "000123"; }
+                    public boolean tag(PairingState.Attempt attempt, String step, byte[] tag) { return true; }
+                    public byte[] phoneTag(PairingState.Attempt attempt, String step) { return new byte[32]; }
+                },
                 new PairingState.Saver() {
                     public void save(PairingState.Computer computer) {}
                     public void forget(String id) {}

@@ -485,20 +485,47 @@ final class PairingStateTest {
         expect(f.state.commit("a", LABEL, C), PairingState.Commit.WINDOW_CLOSED);
         check(f.state.openWindow() == PairingState.Open.OPENED && f.view().unitsCharged == 0,
                 "Allow pairing again opens a fresh window");
-        f.accept("a");
+        PairingState.CommitResult cancelled = f.accept("a");
+        byte[] cancelledRequest = cancelled.requestId();
         check("a".equals(f.state.cancel()), "cancel works before a code shows and names the connection");
         PairingState.View v = f.view();
         check(!v.windowOpen && v.closed == PairingState.Closed.CANCELLED && v.slot == PairingState.Slot.FREE,
                 "cancel frees the slot and closes the window");
+        check(v.requestId() == null && v.code == null, "cancel clears the visible request");
+        check(f.state.reveal("a", KEY, NC) == PairingState.Step.ENDED,
+                "cancelled Reveal cannot resume");
         f.opened();
+        f.shown("new");
+        check(f.state.approve(cancelledRequest) == null && f.state.decline(cancelledRequest) == null
+                && f.view().slot == PairingState.Slot.SHOWING_CODE && f.view().unitsCharged == 1,
+                "cancelled request cannot act on a new displayed attempt");
+        f.state.end("new");
         f.accept("b");
         f.state.end("b");
         check(f.state.cancel() == null && !f.view().windowOpen,
                 "a cancel that lands after the candidate left still closes the window");
         f.opened();
-        f.confirmed("c");
+        byte[] commitment = C.clone();
+        commitment[1] = 7;
+        byte[] nonce = NC.clone();
+        nonce[1] = 9;
+        PairingState.CommitResult result = f.state.commit("c", LABEL, commitment);
+        check(result.outcome == PairingState.Commit.ACCEPTED, "nonzero commitment accepted");
+        step(f.state.reveal("c", KEY, nonce), PairingState.Step.OK, "nonzero nonce revealed");
+        PairingState.Attempt confirmed = f.checkedAttempt;
+        check(confirmed.commitment()[1] == 7 && confirmed.nc()[1] == 9,
+                "nonzero secrets exist before cancel");
+        check(f.state.approve(f.view().requestId()) != null, "owner allows nonzero attempt");
+        step(f.state.companionConfirm("c", tagFor("companion-confirm")), PairingState.Step.OK,
+                "companion confirms nonzero attempt");
         check("c".equals(f.state.cancel()) && f.view().closed == PairingState.Closed.CANCELLED,
                 "cancel works up to the save");
+        check(Arrays.equals(confirmed.requestId(), new byte[16])
+                && Arrays.equals(confirmed.np(), new byte[32])
+                && Arrays.equals(confirmed.commitment(), new byte[32])
+                && Arrays.equals(confirmed.key(), new byte[32])
+                && Arrays.equals(confirmed.nc(), new byte[32]),
+                "cancel erases a revealed attempt's secrets");
     }
 
     private static void listenerStop() {
