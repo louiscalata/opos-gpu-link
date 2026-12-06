@@ -31,9 +31,27 @@ Without it, the phone lane shows as not ready and questions go to the computer.
 
 In the full OPOS setup, the phone's lead card is AceInstruct 1.5B by NVIDIA. Its pool has `m1` Nemotron Mini 4B by NVIDIA, `m2` Qwen3.5-2B by Qwen (Alibaba), `m3` LFM2 1.2B by Liquid AI (the baseline comparison), and `m4` Granite 4.1 3B by IBM. This stand-alone service does not load the pool. Those cards need the full OPOS phone app and its local model files; those files are not included here.
 
+### Start the existing OPOS stack from the Android app
+
+If the phone already has an executable `$HOME/bin/opos-start`, OPOS GPU Link can run it through Termux when the app opens or you tap Reconnect. It checks the phone's loopback port 8765 first and leaves an existing listener alone. This uses the exported command service in Termux from F-Droid or GitHub. The separate Google Play build does not expose that service. [Termux RUN_COMMAND documentation](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent)
+
+On each phone, open Termux and run:
+
+```sh
+mkdir -p "$HOME/.termux"
+touch "$HOME/.termux/termux.properties"
+sed -i '/^[[:space:]]*allow-external-apps[[:space:]]*=/d' "$HOME/.termux/termux.properties"
+printf '\nallow-external-apps = true\n' >> "$HOME/.termux/termux.properties"
+termux-reload-settings
+```
+
+Open OPOS GPU Link and allow the Termux command permission when prompted. If the prompt does not appear, open Android Settings, then **Apps → OPOS GPU Link → Permissions → Additional permissions**. Allow **Run commands in Termux environment**, then return to the app and tap **Reconnect**. Android may only prompt while the phone service is stopped.
+
 ### Optional startup after reboot with Termux:Boot
 
 Install [Termux:Boot](https://github.com/termux/termux-boot) from the same source as Termux and open it once. In Termux, create `$HOME/.termux/boot/` and add a shell script that starts your local model server, waits until the configured model is ready, then runs `run_link.py` from the copied service directory with the same arguments you tested manually. Use absolute paths or paths based on `$HOME` inside the script, and make it executable. Reboot and unlock the phone, then open Ask and check that the phone model answers.
+
+For a phone with the full OPOS stack, use `exec "$HOME/bin/opos-start"` as the boot script's command in place of the stand-alone startup steps above. If you enable boot startup, wait for it to finish before opening OPOS GPU Link after a reboot.
 
 
 ## Pairing controls
