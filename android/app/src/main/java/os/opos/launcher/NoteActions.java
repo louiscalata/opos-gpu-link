@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /** What a person can do to a note, and the memory correction; each action returns new values. */
 final class NoteActions {
@@ -12,8 +13,29 @@ final class NoteActions {
 
     private NoteActions() {}
 
+    enum Edit { APPEND, TAG }
+
+    record EditDraft(Edit action, String noteId, String text) {
+        static EditDraft restore(String action, String noteId, String text, String activeNoteId) {
+            if (action == null || noteId == null || !noteId.matches("[0-9]{1,19}")
+                    || !Objects.equals(noteId, activeNoteId) || text == null) return null;
+            try {
+                return new EditDraft(Edit.valueOf(action), noteId, text);
+            } catch (IllegalArgumentException invalid) {
+                return null;
+            }
+        }
+    }
+
     static NotebookStore.Note append(NotebookStore.Note note, String addition) {
-        return copy(note, NotesDrop.append(note.text, addition), note.tags, note.linkIds);
+        return append(note, note.title, note.text, addition);
+    }
+
+    static NotebookStore.Note append(NotebookStore.Note note, String title, String body,
+                                     String addition) {
+        if (note == null || addition == null || addition.trim().isEmpty()) return note;
+        return new NotebookStore.Note(note.id, note.notebookId, note.createdAtMs, title.trim(),
+                NotesDrop.append(body, addition), note.tags, note.linkIds);
     }
 
     /** Adding a tag the note already has, in any letter case, changes nothing. */
@@ -39,7 +61,8 @@ final class NoteActions {
                          String model, String question,
                          String answer, String timestamp) {
         return new NotebookStore.Note(noteId, notebookId, System.currentTimeMillis(),
-                NotesDrop.format(model, question, answer, timestamp),
+                NotebookMemory.prefixWithinBytes(NotesDrop.format(model, question, answer, timestamp),
+                        NotebookStore.MAX_TEXT_BYTES),
                 Collections.emptyList(), Collections.singletonList(issueId));
     }
 
@@ -48,7 +71,11 @@ final class NoteActions {
      * question limit. Empty when no note has text that fits.
      */
     static String summaryQuestion(List<? extends NotebookStore.Note> notes) {
-        String question = SUMMARY_PROMPT;
+        return summaryQuestion(notes, SUMMARY_PROMPT);
+    }
+
+    static String summaryQuestion(List<? extends NotebookStore.Note> notes, String prompt) {
+        String question = prompt;
         for (NotebookStore.Note note : notes) {
             String text = note.text.trim();
             if (text.isEmpty()) continue;
@@ -56,7 +83,7 @@ final class NoteActions {
             if (NotebookMemory.bytes(next) > MAX_QUESTION_BYTES) break;
             question = next;
         }
-        return question.equals(SUMMARY_PROMPT) ? "" : question;
+        return question.equals(prompt) ? "" : question;
     }
 
     /** Replaces every copy of the old wording; when it is not there, the new wording is added. */
@@ -77,6 +104,6 @@ final class NoteActions {
 
     private static NotebookStore.Note copy(NotebookStore.Note note, String text, List<String> tags,
                             List<String> links) {
-        return new NotebookStore.Note(note.id, note.notebookId, note.createdAtMs, text, tags, links);
+        return new NotebookStore.Note(note.id, note.notebookId, note.createdAtMs, note.title, text, tags, links);
     }
 }
