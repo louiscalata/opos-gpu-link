@@ -58,7 +58,7 @@ final class PeerAdmission {
         return found;
     }
 
-    private static boolean overlaps(Interface owner, List<Interface> interfaces) {
+    static boolean overlaps(Interface owner, List<Interface> interfaces) {
         if (owner.prefixes() == null) return true;
         for (Interface other : interfaces) {
             if (other == null || owner.name().equals(other.name()) || !other.up()
@@ -101,7 +101,7 @@ final class PeerAdmission {
         return true;
     }
 
-    private static boolean eligible(InetAddress address, Kind kind) {
+    static boolean eligible(InetAddress address, Kind kind) {
         if (address == null) return false;
         address = normalized(address);
         byte[] b = address.getAddress();
