@@ -38,11 +38,12 @@ final class DeviceProfile {
         boolean foldable = open || hasHingeSensor;
         boolean foldInner = foldable && posture != Posture.CLOSED && shortSide > 0
                 && matchesFoldInner(shortSide, longSide, widthDp < heightDp, open, feature);
+        WindowSizeClass.Split split = window.split();
         Kind kind = Kind.GENERIC;
-        if (window.split() != null) {
+        if (split != null && split.orientation() == WindowSizeClass.Orientation.VERTICAL) {
             if (foldInner && (openPosture || hasHingeSensor)) kind = Kind.FOLD8_INNER;
             if (density > 0) {
-                widthDp = Math.max(1, (int) (window.split().primaryPane().widthPx() / density));
+                widthDp = Math.max(1, (int) (split.primaryPane().widthPx() / density));
             }
         } else if (window.family() == WindowSizeClass.Family.COVER_COMPACT) {
             kind = Kind.FLIP6_COVER;
@@ -56,6 +57,9 @@ final class DeviceProfile {
                 && shortSide > 0 && WindowSizeClass.widthOf(shortSide) == WindowSizeClass.Size.COMPACT
                 && longSide >= 760) {
             kind = Kind.FOLD8_OUTER;
+        }
+        if (split != null && split.orientation() == WindowSizeClass.Orientation.HORIZONTAL && density > 0) {
+            heightDp = Math.min(heightDp, Math.max(1, (int) (split.primaryPane().heightPx() / density)));
         }
         return new DeviceProfile(kind, widthDp, heightDp, density, window);
     }

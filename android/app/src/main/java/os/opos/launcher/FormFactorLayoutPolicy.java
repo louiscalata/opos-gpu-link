@@ -30,12 +30,16 @@ final class FormFactorLayoutPolicy {
 
     static Result resolve(DeviceProfile profile, int availableHeightDp) {
         int widthDp = profile.widthDp;
-        if (widthDp <= 0 || availableHeightDp <= 0) {
+        int height = availableHeightDp;
+        WindowSizeClass.Split split = profile.window.split();
+        if (split != null && split.orientation() == WindowSizeClass.Orientation.HORIZONTAL) {
+            height = Math.min(height, profile.heightDp);
+        }
+        if (widthDp <= 0 || height <= 0) {
             return new Result(Layout.CANDYBAR_FRONT_PAGE, 1, 14, 0, 0,
-                    Math.max(0, availableHeightDp));
+                    Math.max(0, height));
         }
         float scale = profile.window.fontScale();
-        int height = availableHeightDp;
         if (wideFoldInner(profile)) {
             int rows = Math.max(1, (int) ((height - 220) / (52 * scale)));
             return new Result(Layout.TWO_PANE, rows, Math.max(14, Math.round(16 * scale)),

@@ -26,6 +26,7 @@ public final class FormFactorLayoutPolicyTest {
         check(insetOuter.rowBudget >= 1 && insetOuter.rowBudget < 7);
         foldCover();
         foldInnerColumns();
+        separatingFoldInner();
         foldSplitTracksMeasuredWidth();
         flipProfiles();
         flipInnerColumns();
@@ -54,7 +55,7 @@ public final class FormFactorLayoutPolicyTest {
     private static void foldInnerColumns() {
         DesignTokens.active = DesignTokens.OPTION_C;
         for (int width : new int[]{599, 600, 821, 1088}) {
-            var fold = new WindowSizeClass.Feature(WindowSizeClass.Orientation.HORIZONTAL, true,
+            var fold = new WindowSizeClass.Feature(WindowSizeClass.Orientation.HORIZONTAL, false,
                     SpanGeometry.of(width * 2, 1642, 0, 821, width * 2, 821));
             DeviceProfile inner = DeviceProfile.identify(width, 821, 2f, 1.5f,
                     DeviceProfile.Posture.OTHER, fold, false);
@@ -66,6 +67,27 @@ public final class FormFactorLayoutPolicyTest {
                     : FormFactorLayoutPolicy.Layout.TWO_PANE, result.layout);
             eq(width < 821 ? 1 : 2, FormFactorLayoutPolicy.answerColumns(inner.kind, result.layout,
                     inner.widthDp, false, 4));
+        }
+        DesignTokens.active = null;
+    }
+
+    private static void separatingFoldInner() {
+        DesignTokens.active = DesignTokens.OPTION_C;
+        var hinge = new WindowSizeClass.Feature(WindowSizeClass.Orientation.HORIZONTAL, true,
+                SpanGeometry.of(1642, 2176, 0, 900, 1642, 960));
+        var crease = new WindowSizeClass.Feature(WindowSizeClass.Orientation.HORIZONTAL, true,
+                SpanGeometry.of(1642, 2176, 0, 1088, 1642, 1088));
+        for (var feature : new WindowSizeClass.Feature[]{hinge, crease}) {
+            DeviceProfile inner = DeviceProfile.identify(821, 1088, 2f, 1.5f,
+                    DeviceProfile.Posture.OTHER, feature, false);
+            int paneHeight = feature == hinge ? 608 : 544;
+            var result = FormFactorLayoutPolicy.resolve(inner, 1088);
+            eq(CoverScreenPolicy.Mode.COMPACT, FormFactorLayoutPolicy.pageMode(inner));
+            eq(FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, result.layout);
+            eq(paneHeight, result.availableHeightDp);
+            eq(feature == hinge ? 4 : 3, result.rowBudget);
+            eq(300, FormFactorLayoutPolicy.resolve(inner, 300).availableHeightDp);
+            eq(1, FormFactorLayoutPolicy.answerColumns(inner.kind, result.layout, inner.widthDp, false, 4));
         }
         DesignTokens.active = null;
     }
@@ -121,7 +143,7 @@ public final class FormFactorLayoutPolicyTest {
         var compact = FormFactorLayoutPolicy.resolve(portrait, portrait.heightDp);
         var medium = FormFactorLayoutPolicy.resolve(landscape, landscape.heightDp);
 
-        eq(WindowSizeClass.Family.DEFAULT_COMPACT, portrait.window.family());
+        eq(WindowSizeClass.Family.SEPARATING_TWO_PANE, portrait.window.family());
         eq(WindowSizeClass.Family.DEFAULT_MEDIUM, landscape.window.family());
         check(FormFactorLayoutPolicy.flipLedgerInner(portrait));
         check(FormFactorLayoutPolicy.flipLedgerInner(landscape));

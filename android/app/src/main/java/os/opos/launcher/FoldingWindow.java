@@ -56,7 +56,7 @@ final class FoldingWindow implements AutoCloseable {
                         State candidate = new State(foldState == flat ? DeviceProfile.Posture.OPENED
                                 : DeviceProfile.Posture.OTHER, feature);
                         if (current == UNKNOWN) current = candidate;
-                        if (feature.separatesVerticalPanes()) {
+                        if (feature.separatesPanes()) {
                             current = candidate;
                             break;
                         }

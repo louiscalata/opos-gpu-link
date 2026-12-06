@@ -1057,8 +1057,8 @@ public final class MainActivity extends Activity {
         WindowSizeClass.Pane pane = split.primaryPane();
         View root = findViewById(R.id.root);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) root.getLayoutParams();
-        params.leftMargin = pane.leftPx();
-        params.rightMargin = split.windowWidthPx() - pane.rightPx();
+        params.setMargins(pane.leftPx(), pane.topPx(), split.windowWidthPx() - pane.rightPx(),
+                split.windowHeightPx() - pane.bottomPx());
         root.setLayoutParams(params);
     }
 
@@ -1067,9 +1067,15 @@ public final class MainActivity extends Activity {
         WindowSizeClass.Pane pane = windowSplit.primaryPane();
         WindowManager.LayoutParams params = window.getAttributes();
         params.width = pane.widthPx();
-        params.gravity = (params.gravity & Gravity.VERTICAL_GRAVITY_MASK) | Gravity.LEFT;
-        if ((params.gravity & Gravity.VERTICAL_GRAVITY_MASK) == 0) {
-            params.gravity |= Gravity.CENTER_VERTICAL;
+        if (windowSplit.orientation() == WindowSizeClass.Orientation.HORIZONTAL) {
+            params.height = pane.heightPx();
+            params.gravity = Gravity.TOP | Gravity.LEFT;
+            params.y = pane.topPx();
+        } else {
+            params.gravity = (params.gravity & Gravity.VERTICAL_GRAVITY_MASK) | Gravity.LEFT;
+            if ((params.gravity & Gravity.VERTICAL_GRAVITY_MASK) == 0) {
+                params.gravity |= Gravity.CENTER_VERTICAL;
+            }
         }
         params.x = pane.leftPx();
         window.setAttributes(params);
@@ -2625,7 +2631,10 @@ public final class MainActivity extends Activity {
             }
         }
         int menuWidth = dp(232);
+        int menuHeight = dp(52) * MenuState.ENTRIES.size() + stroke * (MenuState.ENTRIES.size() + 1);
         int menuOffset = dp(12);
+        int menuOffsetY = 0;
+        View menuContent = list;
         if (windowSplit != null) {
             WindowSizeClass.Pane pane = windowSplit.primaryPane();
             int[] anchor = new int[2];
@@ -2634,9 +2643,20 @@ public final class MainActivity extends Activity {
             int menuLeft = Math.max(pane.leftPx(), Math.min(anchor[0] + menuOffset,
                     pane.rightPx() - menuWidth));
             menuOffset = menuLeft - anchor[0];
+            if (windowSplit.orientation() == WindowSizeClass.Orientation.HORIZONTAL) {
+                if (menuHeight > pane.heightPx()) {
+                    menuHeight = pane.heightPx();
+                    ScrollView scroll = new ScrollView(this);
+                    scroll.setFillViewport(true);
+                    scroll.addView(list);
+                    menuContent = scroll;
+                }
+                int anchorBottom = anchor[1] + header.getHeight();
+                int menuTop = Math.max(pane.topPx(), Math.min(anchorBottom, pane.bottomPx() - menuHeight));
+                menuOffsetY = menuTop - anchorBottom;
+            }
         }
-        PopupWindow popup = new PopupWindow(list, menuWidth,
-                dp(52) * MenuState.ENTRIES.size() + stroke * (MenuState.ENTRIES.size() + 1), true);
+        PopupWindow popup = new PopupWindow(menuContent, menuWidth, menuHeight, true);
         menuPopup = popup;
         popup.setBackgroundDrawable(new ColorDrawable(themeColor(R.color.newspaper_paper)));
         popup.setOutsideTouchable(true);
@@ -2648,7 +2668,7 @@ public final class MainActivity extends Activity {
         });
         if (typography.readerEnabled()) readerTextStyle.apply(list);
         if (windowSplit == null) popup.showAsDropDown(header, menuOffset, 0);
-        else popup.showAsDropDown(header, menuOffset, 0, Gravity.LEFT);
+        else popup.showAsDropDown(header, menuOffset, menuOffsetY, Gravity.LEFT);
     }
 
     private View.AccessibilityDelegate mastheadButtonRole() {
