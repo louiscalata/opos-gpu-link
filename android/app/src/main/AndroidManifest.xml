@@ -44,6 +44,7 @@
             android:theme="@style/OposTheme" />
         <activity
             android:name=".WirelessPairActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density|uiMode|fontScale|locale|layoutDirection"
             android:excludeFromRecents="true"
             android:exported="true"
             android:theme="@style/OposTheme">
