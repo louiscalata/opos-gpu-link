@@ -1,6 +1,8 @@
 package os.opos.launcher;
 
 import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.SocketException;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -11,13 +13,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.net.ssl.SSLServerSocket;
-import javax.net.ssl.SSLSocket;
 
 /** The service supplies interface polls and request handling before starting this adapter. */
 final class PlayLinkSocketRunner implements AutoCloseable {
     interface Interfaces { List<PeerAdmission.Interface> current(); }
-    private final SSLServerSocket server;
+    private final ServerSocket server;
     private final Interfaces interfaces;
     private final PlayLinkListener listener;
     private final ExecutorService workers;
@@ -25,7 +25,7 @@ final class PlayLinkSocketRunner implements AutoCloseable {
     private final PlayLinkTlsAdapter tls;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    PlayLinkSocketRunner(SSLServerSocket server, Interfaces interfaces, PlayLinkListener listener,
+    PlayLinkSocketRunner(ServerSocket server, Interfaces interfaces, PlayLinkListener listener,
                          PlayLinkTlsAdapter tls) {
         // gpu_link_server.py MAX_CONNECTIONS; the design requires a bounded accept queue.
         this(server, interfaces, listener, tls, new ThreadPoolExecutor(
@@ -34,7 +34,7 @@ final class PlayLinkSocketRunner implements AutoCloseable {
                 new ThreadPoolExecutor.AbortPolicy()), Executors.newSingleThreadScheduledExecutor());
     }
 
-    PlayLinkSocketRunner(SSLServerSocket server, Interfaces interfaces, PlayLinkListener listener,
+    PlayLinkSocketRunner(ServerSocket server, Interfaces interfaces, PlayLinkListener listener,
                          PlayLinkTlsAdapter tls, ExecutorService workers, ScheduledExecutorService timers) {
         this.server = server;
         this.interfaces = interfaces;
@@ -57,13 +57,18 @@ final class PlayLinkSocketRunner implements AutoCloseable {
 
     void serve() throws IOException {
         while (!closed.get()) {
-            SSLSocket socket;
-            try { socket = (SSLSocket) server.accept(); }
+            Socket socket;
+            try { socket = server.accept(); }
             catch (SocketException exception) {
                 if (closed.get()) return;
                 throw exception;
             }
-            var port = new PlayLinkTlsAdapter.Port(socket);
+            PlayLinkTlsAdapter.Port port;
+            try { port = tls.port(socket); }
+            catch (RuntimeException failure) {
+                try { socket.close(); } catch (IOException ignored) { }
+                continue;
+            }
             try { listener.accepted(port, interfaces.current()); }
             catch (RuntimeException failure) { port.close(); continue; }
             if (port.closed) continue;
@@ -87,9 +92,8 @@ final class PlayLinkSocketRunner implements AutoCloseable {
                 if (listener.handedOff(port) && !listener.retainedEnrolment(port)) return;
                 long remaining = listener.readRemaining(port);
                 if (remaining == 0) { listener.disconnected(port); return; }
-                port.socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, remaining));
                 int count;
-                try { count = port.socket.getInputStream().read(bytes); }
+                try { count = port.transport.read(bytes, () -> listener.readRemaining(port)); }
                 catch (java.net.SocketTimeoutException timeout) {
                     continue;
                 }

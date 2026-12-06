@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
@@ -18,15 +19,12 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import javax.net.ssl.HandshakeCompletedListener;
-import javax.net.ssl.SSLServerSocket;
-import javax.net.ssl.SSLSession;
-import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLContext;
 
 public final class PlayLinkSocketRunnerTest {
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws Exception {
         try (var server = new Server()) {
-            var tls = new PlayLinkTlsAdapter();
+            var tls = new PlayLinkTlsAdapter(SSLContext.getDefault());
             var fixture = new Fixture(server, tls);
             try (var runner = new PlayLinkSocketRunner(server, fixture::interfaces, fixture.listener, tls)) {
                 check(!server.isBound(), "assembly left the transport unbound");
@@ -44,12 +42,12 @@ public final class PlayLinkSocketRunnerTest {
     private static void checkHandshakeScheduling() throws IOException {
         try (var test = new Harness()) {
             var socket = test.accept();
-            check(socket.protocols == null && test.handshakes.jobs.size() == 1
+            check(socket.engine.protocols == null && test.handshakes.jobs.size() == 1
                     && test.readers.jobs.size() == 1, "handshake and read must be scheduled");
             check(test.timers.expiry.delayMillis == PlayLinkListener.HANDSHAKE_MS,
                     "handshake timer includes time in the executor queue");
             test.handshakes.jobs.remove().run();
-            check(List.of(socket.protocols).equals(List.of("TLSv1.3")) && socket.handshakes == 1
+            check(List.of(socket.engine.protocols).equals(List.of("TLSv1.3")) && socket.engine.handshakes == 1
                     && socket.timeout == PlayLinkListener.HANDSHAKE_MS && test.timers.expiry.isCancelled(),
                     "TLS policy applied and deadline cancelled on completion");
             test.readers.jobs.remove().run();
@@ -65,7 +63,7 @@ public final class PlayLinkSocketRunnerTest {
             check(socket.isClosed() && test.fixture.listener.activeCount() == 0, "queued socket expired");
             test.handshakes.jobs.remove().run();
             test.readers.jobs.remove().run();
-            check(socket.handshakes == 0 && test.fixture.requests == 0, "expired tasks did no socket I/O");
+            check(socket.engine.handshakes == 0 && test.fixture.requests == 0, "expired tasks did no socket I/O");
         }
     }
 
@@ -108,14 +106,14 @@ public final class PlayLinkSocketRunnerTest {
             check(socket.isClosed() && test.fixture.listener.activeCount() == 0 && test.readers.jobs.isEmpty(),
                     "stop during deadline submission closes the socket and exits serve");
             executing.get(0).run();
-            check(socket.handshakes == 0 && test.fixture.requests == 0, "late task after stop did no I/O");
+            check(socket.engine.handshakes == 0 && test.fixture.requests == 0, "late task after stop did no I/O");
         }
     }
 
     private static void checkLateHandshakeCompletion() throws IOException {
         try (var test = new Harness()) {
             var socket = test.accept();
-            socket.onHandshake = test.runner::close;
+            socket.engine.onHandshake = test.runner::close;
             test.handshakes.jobs.remove().run();
             check(socket.isClosed() && test.fixture.listener.activeCount() == 0 && test.fixture.requests == 0,
                     "late successful TLS callback cannot revive a stopped connection");
@@ -160,7 +158,7 @@ public final class PlayLinkSocketRunnerTest {
         final ManualExecutor handshakes = new ManualExecutor();
         final ManualExecutor readers = new ManualExecutor();
         final ManualExecutor timers = new ManualExecutor();
-        final PlayLinkTlsAdapter tls = new PlayLinkTlsAdapter(handshakes);
+        final PlayLinkTlsAdapter tls = new PlayLinkTlsAdapter(() -> server.lastAccepted.engine, handshakes);
         final Fixture fixture = new Fixture(server, tls);
         final PlayLinkSocketRunner runner =
                 new PlayLinkSocketRunner(server, fixture::interfaces, fixture.listener, tls, readers, timers);
@@ -236,15 +234,17 @@ public final class PlayLinkSocketRunnerTest {
         }
     }
 
-    private static final class Server extends SSLServerSocket {
+    private static final class Server extends ServerSocket {
         final ArrayDeque<Client> incoming = new ArrayDeque<>();
+        Client lastAccepted;
 
         Server() throws IOException { }
 
         @Override public Socket accept() throws IOException {
             if (isClosed()) throw new SocketException("closed");
             if (incoming.isEmpty()) throw new EOFException();
-            return incoming.remove();
+            lastAccepted = incoming.remove();
+            return lastAccepted;
         }
 
         @Override public void close() {
@@ -255,61 +255,25 @@ public final class PlayLinkSocketRunnerTest {
             }
         }
 
-        public String[] getEnabledCipherSuites() { throw new UnsupportedOperationException(); }
-        public void setEnabledCipherSuites(String[] suites) { throw new UnsupportedOperationException(); }
-        public String[] getSupportedCipherSuites() { throw new UnsupportedOperationException(); }
-        public String[] getSupportedProtocols() { throw new UnsupportedOperationException(); }
-        public String[] getEnabledProtocols() { throw new UnsupportedOperationException(); }
-        public void setEnabledProtocols(String[] protocols) { throw new UnsupportedOperationException(); }
-        public void setNeedClientAuth(boolean need) { throw new UnsupportedOperationException(); }
-        public boolean getNeedClientAuth() { throw new UnsupportedOperationException(); }
-        public void setWantClientAuth(boolean want) { throw new UnsupportedOperationException(); }
-        public boolean getWantClientAuth() { throw new UnsupportedOperationException(); }
-        public void setUseClientMode(boolean mode) { throw new UnsupportedOperationException(); }
-        public boolean getUseClientMode() { throw new UnsupportedOperationException(); }
-        public void setEnableSessionCreation(boolean enabled) { throw new UnsupportedOperationException(); }
-        public boolean getEnableSessionCreation() { throw new UnsupportedOperationException(); }
     }
 
-    private static final class Client extends SSLSocket {
+    private static final class Client extends Socket {
         final InetAddress peer = new InetSocketAddress("192.168.1.4", 0).getAddress();
         final InetSocketAddress local = new InetSocketAddress("192.168.1.2", 8767);
-        String[] protocols;
+        final PlayTlsTransportTest.Engine engine = new PlayTlsTransportTest.Engine(1);
         int timeout;
-        int handshakes;
-        Runnable onHandshake = () -> { };
+        final InputStream input = new ByteArrayInputStream(PlayTlsTransportTest.join(
+                PlayTlsTransportTest.record(new byte[0]),
+                PlayTlsTransportTest.record(
+                        "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n"
+                                .getBytes(StandardCharsets.US_ASCII))));
 
         @Override public InetAddress getInetAddress() { return peer; }
         @Override public InetSocketAddress getLocalSocketAddress() { return local; }
         @Override public void setSoTimeout(int timeout) { this.timeout = timeout; }
-        @Override public void startHandshake() {
-            check(!isClosed(), "handshake attempted on closed socket");
-            handshakes++;
-            onHandshake.run();
-        }
-
         @Override public InputStream getInputStream() {
-            check(handshakes == 1 && !isClosed(), "read before TLS completion or after close");
-            return new ByteArrayInputStream(
-                    "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+            check(!isClosed(), "read after close");
+            return input;
         }
-
-        public String[] getSupportedCipherSuites() { throw new UnsupportedOperationException(); }
-        public String[] getEnabledCipherSuites() { throw new UnsupportedOperationException(); }
-        public void setEnabledCipherSuites(String[] suites) { throw new UnsupportedOperationException(); }
-        public String[] getSupportedProtocols() { throw new UnsupportedOperationException(); }
-        public String[] getEnabledProtocols() { return protocols; }
-        public void setEnabledProtocols(String[] protocols) { this.protocols = protocols; }
-        public SSLSession getSession() { throw new UnsupportedOperationException(); }
-        public void addHandshakeCompletedListener(HandshakeCompletedListener listener) { throw new UnsupportedOperationException(); }
-        public void removeHandshakeCompletedListener(HandshakeCompletedListener listener) { throw new UnsupportedOperationException(); }
-        public void setUseClientMode(boolean mode) { throw new UnsupportedOperationException(); }
-        public boolean getUseClientMode() { throw new UnsupportedOperationException(); }
-        public void setNeedClientAuth(boolean need) { throw new UnsupportedOperationException(); }
-        public boolean getNeedClientAuth() { throw new UnsupportedOperationException(); }
-        public void setWantClientAuth(boolean want) { throw new UnsupportedOperationException(); }
-        public boolean getWantClientAuth() { throw new UnsupportedOperationException(); }
-        public void setEnableSessionCreation(boolean enabled) { throw new UnsupportedOperationException(); }
-        public boolean getEnableSessionCreation() { throw new UnsupportedOperationException(); }
     }
 }

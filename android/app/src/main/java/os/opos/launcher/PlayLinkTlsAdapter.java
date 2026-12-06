@@ -4,28 +4,35 @@ import java.io.IOException;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import javax.net.ssl.SSLSocket;
+import java.util.function.Supplier;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLEngine;
 
 final class PlayLinkTlsAdapter implements PlayLinkListener.TlsPort, AutoCloseable {
     private final ExecutorService handshakes;
+    private final Supplier<SSLEngine> engines;
 
-    PlayLinkTlsAdapter() {
+    PlayLinkTlsAdapter(SSLContext context) {
         // gpu_link_server.py MAX_CONNECTIONS bounds the queue; the listener caps concurrent handshakes.
-        this(new ThreadPoolExecutor(
+        this(context::createSSLEngine, new ThreadPoolExecutor(
                 PlayLinkListener.MAX_HANDSHAKES, PlayLinkListener.MAX_HANDSHAKES,
                 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(PlayLinkListener.MAX_CONNECTIONS),
                 new ThreadPoolExecutor.AbortPolicy()));
     }
 
-    PlayLinkTlsAdapter(ExecutorService handshakes) {
+    PlayLinkTlsAdapter(Supplier<SSLEngine> engines, ExecutorService handshakes) {
+        this.engines = engines;
         this.handshakes = handshakes;
     }
+
+    Port port(Socket socket) { return new Port(socket, new PlayTlsTransport(socket, engines.get())); }
 
     @Override public void begin(PlayLinkListener.SocketPort socket, String[] protocols, Callback callback) {
         var port = (Port) socket;
@@ -33,12 +40,11 @@ final class PlayLinkTlsAdapter implements PlayLinkListener.TlsPort, AutoCloseabl
             if (port.closed) return;
             boolean ok = false;
             try {
-                port.socket.setEnabledProtocols(protocols);
                 port.socket.setSoTimeout((int) PlayLinkListener.HANDSHAKE_MS);
-                port.socket.startHandshake();
+                port.transport.handshake();
                 ok = true;
-            } catch (IOException ignored) {
-                // The listener closes the connection when the handshake fails.
+            } catch (IOException | RuntimeException ignored) {
+                port.transport.close();
             } finally {
                 try {
                     callback.complete(ok);
@@ -56,12 +62,16 @@ final class PlayLinkTlsAdapter implements PlayLinkListener.TlsPort, AutoCloseabl
     }
 
     static final class Port implements PlayLinkListener.SocketPort {
-        final SSLSocket socket;
+        final Socket socket;
+        final PlayTlsTransport transport;
         volatile boolean closed;
         volatile boolean handshakeOk;
         volatile ScheduledFuture<?> deadline;
         final CountDownLatch handshake = new CountDownLatch(1);
-        Port(SSLSocket socket) { this.socket = socket; }
+        Port(Socket socket, PlayTlsTransport transport) {
+            this.socket = socket;
+            this.transport = transport;
+        }
         public InetAddress peer() { return socket.getInetAddress(); }
         public int peerScope() {
             return peer() instanceof Inet6Address address ? address.getScopeId() : 0;
@@ -71,7 +81,7 @@ final class PlayLinkTlsAdapter implements PlayLinkListener.TlsPort, AutoCloseabl
             closed = true;
             handshake.countDown();
             if (deadline != null) deadline.cancel(false);
-            try { socket.close(); } catch (IOException ignored) { }
+            transport.close();
         }
     }
 }
