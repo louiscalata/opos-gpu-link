@@ -10561,20 +10561,18 @@ public final class MainActivity extends Activity {
                 link != null && link.optJSONObject("pending") != null,
                 link != null && "closed".equals(link.optString("enrol")),
                 pcLabel(gpu), pcFingerprint(pc), pcConnection(gpu), reachable);
-        List<String> panes = groupedModelPanes();
-        List<String> modelNames = new ArrayList<>();
+        Map<String, String> models = infoModelLabels();
+        List<String> panes = new ArrayList<>(models.keySet());
         List<String> modelReadiness = new ArrayList<>();
         for (String pane : panes) {
-            JSONObject model = paneOf(snapshot, pane);
-            modelNames.add(modelLabel(pane, model));
-            modelReadiness.add(infoModelReadiness(pane, model));
+            modelReadiness.add(infoModelReadiness(pane, paneOf(snapshot, pane)));
         }
         String name = pc == null ? pcWords(R.string.info_no_pc)
                 : pcLabel(gpu).isEmpty() ? pcWords(R.string.pc) : pcLabel(gpu);
         List<InfoSections.Section> sections = InfoSections.build(name,
                 pc == null ? "" : pcFingerprint(pc), infoPcStatus(pcConnection(gpu)),
                 infoPairingStatus(pcState.pairing), "", false,
-                modelNames.toArray(new String[0]), modelReadiness.toArray(new String[0]),
+                models.values().toArray(new String[0]), modelReadiness.toArray(new String[0]),
                 appVersionName(), getString(R.string.info_text_size_value,
                         Math.round(getResources().getConfiguration().fontScale * 100f)),
                 getString(InfoSections.themeCaption(DesignTokens.active == DesignTokens.OPTION_C,
@@ -10617,8 +10615,17 @@ public final class MainActivity extends Activity {
                         showFontLicenses();
                     }
                 });
-        content.setTag(R.id.info_content, (Runnable) () -> modelRows.forEach((pane, setValue) ->
-                setValue.accept(infoModelReadiness(pane, paneOf(snapshot, pane)))));
+        content.setTag(R.id.info_content, (Runnable) () -> {
+            if (!models.equals(infoModelLabels())) {
+                ScrollView scroll = (ScrollView) content.getParent();
+                int scrollY = scroll.getScrollY();
+                rebuildInfo(dialog);
+                scroll.post(() -> scroll.scrollTo(0, scrollY));
+            } else {
+                modelRows.forEach((pane, setValue) ->
+                        setValue.accept(infoModelReadiness(pane, paneOf(snapshot, pane))));
+            }
+        });
         TextView forgetError = new TextView(this);
         forgetError.setId(R.id.info_forget_error);
         forgetError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -10657,6 +10664,14 @@ public final class MainActivity extends Activity {
         bindSettingsLists(choices);
     }
 
+    private Map<String, String> infoModelLabels() {
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (String pane : groupedModelPanes()) {
+            labels.put(pane, modelLabel(pane, paneOf(snapshot, pane)));
+        }
+        return labels;
+    }
+
     private String infoModelReadiness(String pane, JSONObject model) {
         boolean cableReady = !PaneKeys.pc(pane)
                 || !Boolean.FALSE.equals(cableConnected) && !awaitingReplugSnapshot;
@@ -10668,6 +10683,15 @@ public final class MainActivity extends Activity {
         View content = dialog.findViewById(R.id.info_content);
         Object update = content == null ? null : content.getTag(R.id.info_content);
         if (update instanceof Runnable) ((Runnable) update).run();
+    }
+
+    private void rebuildInfo(Dialog dialog) {
+        TextView oldError = dialog.findViewById(R.id.info_forget_error);
+        CharSequence message = oldError == null ? "" : oldError.getText();
+        populateInfo(dialog);
+        TextView newError = dialog.findViewById(R.id.info_forget_error);
+        if (newError != null) newError.setText(message);
+        applyPaletteToDialog(dialog);
     }
 
     private void applyReaderPreference(Dialog dialog, int revealId) {
@@ -10701,12 +10725,7 @@ public final class MainActivity extends Activity {
                 setMarkdownText(pane.answer, rendered.raw, true, rendered.provisional);
             }
         }
-        TextView oldError = dialog.findViewById(R.id.info_forget_error);
-        CharSequence message = oldError == null ? "" : oldError.getText();
-        populateInfo(dialog);
-        TextView newError = dialog.findViewById(R.id.info_forget_error);
-        if (newError != null) newError.setText(message);
-        applyPaletteToDialog(dialog);
+        rebuildInfo(dialog);
         View keyboardTarget = dialog.findViewById(keyboardFocusId);
         if (keyboardTarget != null) keyboardTarget.requestFocus();
         View accessibilityTarget = dialog.findViewById(accessibilityFocusId);

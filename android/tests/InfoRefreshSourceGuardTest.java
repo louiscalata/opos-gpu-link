@@ -1,0 +1,28 @@
+package os.opos.launcher;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** Source guard for Info paths in MainActivity, which the host runner does not compile. */
+public final class InfoRefreshSourceGuardTest {
+    public static void main(String[] args) throws Exception {
+        String source = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java")).replaceAll("\\s+", "");
+        check(source.contains("Map<String,String>models=infoModelLabels();")
+                        && source.contains("newArrayList<>(models.keySet())")
+                        && source.contains("models.values().toArray(newString[0])"),
+                "Info must build model rows from the same pane and label mapping it compares");
+        check(source.contains("for(Stringpane:groupedModelPanes()){")
+                        && source.contains("labels.put(pane,modelLabel(pane,paneOf(snapshot,pane)));")
+                        && source.contains("if(!models.equals(infoModelLabels())){")
+                        && source.contains("rebuildInfo(dialog);scroll.post(()->scroll.scrollTo(0,scrollY));")
+                        && source.contains("}else{modelRows.forEach((pane,setValue)->"
+                                + "setValue.accept(infoModelReadiness(pane,paneOf(snapshot,pane))));}"),
+                "Pane or label changes must rebuild at the current scroll position; readiness stays in place");
+        System.out.println("InfoRefreshSourceGuardTest: OK");
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}
