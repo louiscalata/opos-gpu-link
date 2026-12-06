@@ -35,7 +35,7 @@ final class PlayLinkListener {
     // Chosen default: preserve slots for other peers within the reference's 12 total connections.
     static final int MAX_PER_PEER = 5;
     // .design.md, Owner-opened pairing: five seconds from Np issuance.
-    static final long REVEAL_MS = 5_000;
+    static final long REVEAL_MS = PairingState.REVEAL_MILLIS;
 
     private static final String PLAY_ENROL = "/v1/play/enrol";
 
@@ -58,7 +58,16 @@ final class PlayLinkListener {
     }
     interface Requests { boolean received(SocketPort socket, String method, String target,
                                           Map<String, String> headers, byte[] body, ResponseWriter writer); }
-    interface ResponseWriter { void write(byte[] response) throws IOException; }
+    interface ResponseWriter {
+        void write(byte[] response) throws IOException;
+        default void npIssued(long deadline) throws IOException {
+            throw new IOException("Enrolment challenge output unavailable");
+        }
+        default void writeEnrolment(byte[] response, boolean decline) throws IOException {
+            throw new IOException("Enrolment response output unavailable");
+        }
+        default void abort() { }
+    }
     interface PendingEnrolment {
         boolean claim(SocketPort socket);
         void release(SocketPort socket);
@@ -167,7 +176,29 @@ final class PlayLinkListener {
         boolean retained = false;
         try {
             retained = requests.received(socket, request.method, request.target, request.headers, request.body,
-                    response -> writeResponse(socket, request, response));
+                    new ResponseWriter() {
+                        public void write(byte[] response) throws IOException {
+                            writeResponse(socket, request, response, false);
+                        }
+                        public void npIssued(long deadline) throws IOException {
+                            synchronized (PlayLinkListener.this) {
+                                Connection connection = active.get(socket);
+                                if (connection == null || connection.request != request) {
+                                    throw new IOException("Challenge no longer writable");
+                                }
+                                PlayLinkListener.this.npIssued(socket, deadline);
+                            }
+                        }
+                        public void writeEnrolment(byte[] response, boolean decline) throws IOException {
+                            writeResponse(socket, request, response, decline);
+                        }
+                        public void abort() {
+                            synchronized (PlayLinkListener.this) {
+                                Connection connection = active.get(socket);
+                                if (connection != null && connection.request == request) close(socket);
+                            }
+                        }
+                    });
         } finally {
             synchronized (this) {
                 Connection connection = active.get(socket);
@@ -177,7 +208,8 @@ final class PlayLinkListener {
         }
     }
 
-    private void writeResponse(SocketPort socket, Request request, byte[] response) throws IOException {
+    private void writeResponse(SocketPort socket, Request request, byte[] response,
+                               boolean decline) throws IOException {
         if (response.length == 0) throw new IOException("Empty response");
         synchronized (this) {
             Connection connection = active.get(socket);
@@ -186,7 +218,14 @@ final class PlayLinkListener {
             outputStarted(socket);
         }
         try {
-            tls.write(socket, response, () -> readRemaining(socket), () -> responseWritten(socket));
+            tls.write(socket, response, () -> readRemaining(socket), () -> {
+                synchronized (this) {
+                    Connection connection = active.get(socket);
+                    if (connection == null || connection.request != request) return;
+                    if (decline) closeWindow();
+                    else responseWritten(socket);
+                }
+            });
         } catch (IOException | RuntimeException failure) {
             disconnected(socket);
             throw failure;
@@ -254,10 +293,14 @@ final class PlayLinkListener {
     }
 
     synchronized void npIssued(SocketPort socket) {
+        npIssued(socket, clock.now() + REVEAL_MS);
+    }
+
+    private void npIssued(SocketPort socket, long deadline) {
         if (socket == pendingSocket && !npSent) {
             if (clock.now() >= Math.min(npDeadline, windowDeadline)) { close(socket); return; }
             npSent = true;
-            revealDeadline = clock.now() + REVEAL_MS;
+            revealDeadline = deadline;
         }
     }
 

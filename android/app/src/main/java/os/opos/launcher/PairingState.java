@@ -166,11 +166,13 @@ final class PairingState {
 
     static final class CommitResult {
         final Commit outcome;
+        final long revealDeadline;
         private final byte[] requestId;
         private final byte[] np;
 
-        CommitResult(Commit outcome, Attempt attempt) {
+        CommitResult(Commit outcome, Attempt attempt, long revealDeadline) {
             this.outcome = outcome;
+            this.revealDeadline = revealDeadline;
             this.requestId = attempt == null ? null : attempt.requestId();
             this.np = attempt == null ? null : attempt.np();
         }
@@ -345,7 +347,7 @@ final class PairingState {
         holder = connection;
         attempt = new Attempt(requestId, np, commitment.clone(), label);
         revealEnd = clockMillis.getAsLong() + REVEAL_MILLIS;
-        return new CommitResult(Commit.ACCEPTED, attempt);
+        return new CommitResult(Commit.ACCEPTED, attempt, revealEnd);
     }
 
     /** A Reveal: if {@code key} and {@code nc} open the commitment, the code shows. Otherwise the attempt ends. */
@@ -554,7 +556,7 @@ final class PairingState {
     }
 
     private CommitResult refused(Commit outcome) {
-        return new CommitResult(outcome, null);
+        return new CommitResult(outcome, null, 0);
     }
 
     private boolean sameRequest(byte[] request) {
