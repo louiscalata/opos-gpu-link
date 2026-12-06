@@ -306,6 +306,26 @@
     <string name="notes_delete_notebook">Delete notebook</string>
     <string name="notes_delete_action">Delete</string>
     <string name="notes_delete_notebook_confirmation">Delete this notebook and its %1$d notes?</string>
+    <string name="notebook_notes">Notes</string>
+    <string name="notebook_chats">Chats</string>
+    <string name="notebook_memory">Memory</string>
+    <string name="notebook_tab_count">%1$s\n%2$s</string>
+    <string name="notebook_tab_description">%1$s, %2$s</string>
+    <string name="notebook_not_measured">Not measured</string>
+    <plurals name="notebook_memory_bytes">
+        <item quantity="one">%s byte</item>
+        <item quantity="other">%s bytes</item>
+    </plurals>
+    <string name="notebook_chats_empty">No saved chats to show.</string>
+    <string name="notebook_chat_no_question">(no question)</string>
+    <string name="notebook_chat_row">%1$s\n%2$s</string>
+    <plurals name="notebook_chats_missing">
+        <item quantity="one">%d saved chat could not be found</item>
+        <item quantity="other">%d saved chats could not be found</item>
+    </plurals>
+    <string name="notebook_memory_empty">No memory yet.</string>
+    <string name="notebook_edit_memory">Edit memory</string>
+    <string name="notebook_memory_limit">Memory is kept to %d bytes; the oldest lines are dropped first.</string>
     <string name="notes_save">Save</string>
     <string name="notes_deleted_undo">Note deleted · Undo</string>
     <string name="notes_undo_delete_description">Undo note deletion</string>
