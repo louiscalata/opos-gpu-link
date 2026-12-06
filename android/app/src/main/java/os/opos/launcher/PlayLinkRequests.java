@@ -17,15 +17,21 @@ final class PlayLinkRequests implements PlayLinkListener.Requests {
 
     private final PlayLinkServiceCore core;
     private final EnrolHandler enrol;
+    private final Runnable leaseChanged;
 
     PlayLinkRequests(PlayLinkServiceCore core) {
         this(core, REFUSE);
     }
 
     PlayLinkRequests(PlayLinkServiceCore core, EnrolHandler enrol) {
+        this(core, enrol, () -> { });
+    }
+
+    PlayLinkRequests(PlayLinkServiceCore core, EnrolHandler enrol, Runnable leaseChanged) {
         if (core == null) throw new IllegalArgumentException("core");
         this.core = core;
         this.enrol = enrol == null ? REFUSE : enrol;
+        this.leaseChanged = leaseChanged;
     }
 
     @Override
@@ -40,7 +46,17 @@ final class PlayLinkRequests implements PlayLinkListener.Requests {
                 return false;
             }
         }
-        writeReply(core.handle(method, target, headers, body), writer);
+        PlayLinkServiceCore.Reply reply;
+        try {
+            reply = core.handle(method, target, headers, body);
+        } finally {
+            leaseChanged.run();
+        }
+        try {
+            writeReply(reply, writer);
+        } finally {
+            if (reply.sent != null || reply.failed != null) leaseChanged.run();
+        }
         return false;
     }
 

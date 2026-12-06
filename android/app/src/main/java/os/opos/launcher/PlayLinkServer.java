@@ -76,16 +76,7 @@ final class PlayLinkServer {
     private final List<InterfacePollState.Binding> collisions = new ArrayList<>();
     private List<String> tetherAddresses = Collections.emptyList();
     private boolean wifiOverlap;
-
-    PlayLinkServer(PairingFiles files, AnswerHost host, LinkLanes lanes, DoubleSupplier runtimeClock,
-                   IntFunction<byte[]> random, String phoneLabel, SocketSource sockets,
-                   Supplier<SSLEngine> engines, PlayLinkSocketRunner.Interfaces interfaces,
-                   NsdRegistrationState.Port nsd, byte[] fingerprint, LongSupplier clock,
-                   BooleanSupplier unlocked, Supplier<Executors> executors, long pairWindowDuration)
-            throws IOException {
-        this(files.load().computers, files, host, lanes, runtimeClock, random, phoneLabel, sockets, engines,
-                interfaces, nsd, fingerprint, clock, unlocked, executors, pairWindowDuration, null);
-    }
+    private PlayPairingReset pairingReset;
 
     PlayLinkServer(List<PairingState.Computer> saved, PairingState.Saver saver, AnswerHost host,
                    LinkLanes lanes, DoubleSupplier runtimeClock, IntFunction<byte[]> random,
@@ -150,6 +141,7 @@ final class PlayLinkServer {
         if (enrol == null) enrol = new PlayEnrolBridge(pairing);
         collisions.clear();
         try {
+            if (hadBindings && runs.isEmpty()) runtime.listenerStopped();
             for (var binding : bindings) {
                 if (runs.containsKey(binding)) continue;
                 var owner = current.stream().filter(iface -> binding.interfaceName().equals(iface.name()))
@@ -162,7 +154,6 @@ final class PlayLinkServer {
             }
         } finally {
             nsd.apply(discovery.update(new ArrayList<>(runs.keySet())));
-            if (hadBindings && runs.isEmpty()) runtime.listenerStopped();
         }
     }
 
@@ -179,7 +170,7 @@ final class PlayLinkServer {
             threads = Objects.requireNonNull(executors.get());
             var tls = new PlayLinkTlsAdapter(engines, threads.handshakes());
             var listener = new PlayLinkListener(clock::getAsLong, () -> { },
-                    testTls == null ? tls : testTls, new PlayLinkRequests(runtime.core, enrol),
+                    testTls == null ? tls : testTls, new PlayLinkRequests(runtime.core, enrol, runtime::leaseChanged),
                     owner, binding.prefix(), enrol, pairWindowDuration);
             var runner = new PlayLinkSocketRunner(socket, interfaces, listener, tls,
                     threads.readers(), threads.requests(), threads.timers(), false);
@@ -203,6 +194,13 @@ final class PlayLinkServer {
         return address != null && address.equals(prefix.address())
                 && (!(address instanceof Inet6Address v6) || v6.getScopeId() == prefix.scopeId());
     }
+
+    void setPairingReset(PlayPairingReset reset) {
+        pairingReset = reset;
+        pairing.onPaired(reset::paired);
+    }
+
+    boolean newLinkKeyNotice() { return pairingReset != null && pairingReset.noticePending(); }
 
     boolean discoveryFailed() { return nsd.failed(); }
     boolean bindCollision() { return !collisions.isEmpty(); }

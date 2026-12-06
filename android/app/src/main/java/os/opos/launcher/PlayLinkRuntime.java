@@ -18,6 +18,7 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
     private final PlayLinkText text;
     private final PlayLinkWork work;
     private final DoubleSupplier clock;
+    private volatile Runnable leaseChanged = () -> { };
 
     PlayLinkRuntime(PairingFiles files, AnswerHost host, LinkLanes lanes, DoubleSupplier clock,
                     IntFunction<byte[]> random, String phoneLabel) throws IOException {
@@ -72,14 +73,20 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
 
     void changed() { work.changed(); }
 
+    void onLeaseChanged(Runnable action) { leaseChanged = action; }
+
+    void leaseChanged() { leaseChanged.run(); }
+
     void cancelled(AnswerStore.Answer answer) {
         text.cancelled(answer);
         work.changed();
+        leaseChanged();
     }
 
     boolean forget(String id) throws IOException {
         if (!pairing.forget(id)) return false;
         core.forget(id);
+        leaseChanged();
         return true;
     }
 
@@ -118,17 +125,18 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
     }
 
     long leaseRemainingMillis() {
-        double now = clock.getAsDouble();
-        long remaining = 0;
-        for (PlayLinkTick.Computer computer : computers()) {
-            for (PlayLinkTick.Lane lane : computer.lanes.values()) {
-                var lease = lane.lease;
-                if (lease == null || lease.failed || lease.sent == null) continue;
-                double last = lane.lastStatus == null ? lease.sent : Math.max(lease.sent, lane.lastStatus);
-                remaining = Math.max(remaining, (long) ((last + PlayLinkTick.LINK_SECONDS - now) * 1000));
+        double latest = Double.NEGATIVE_INFINITY;
+        synchronized (text) {
+            for (String id : pairing.savedIds()) {
+                for (String pane : LinkLanes.PANES) {
+                    Double activity = work.leaseActivity(id, pane);
+                    if (activity == null) continue;
+                    Double status = text.lastStatus(id, pane);
+                    latest = Math.max(latest, status == null ? activity : Math.max(activity, status));
+                }
             }
         }
-        return remaining;
+        return Math.max(0, (long) ((latest + PlayLinkTick.LINK_SECONDS - clock.getAsDouble()) * 1000));
     }
 
     void listenerStopped() throws IOException {
@@ -185,6 +193,7 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
                     || !Objects.equals(expected.modelId, model(id, pane))) return;
             work.pause(id, pane, answerId, expected.lease);
         }
+        leaseChanged();
     }
 
     Map<String, Object> snapshot() {

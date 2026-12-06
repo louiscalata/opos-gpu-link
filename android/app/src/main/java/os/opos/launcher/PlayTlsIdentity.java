@@ -3,6 +3,7 @@ package os.opos.launcher;
 import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
+import java.io.IOException;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
@@ -19,13 +20,16 @@ final class PlayTlsIdentity {
     private static final String STATE = "play_tls_state";
     private static final String ALIAS = "play_tls_identity";
     private static final String RESET_PENDING = "new_link_key_pending";
+    private static final String RESET_APPLIED = "new_link_key_reset_applied";
 
     static final class Result {
         final byte[] certificateFingerprint;
         final boolean newLinkKey;
         final Date certificateNotAfter;
+        final SSLContext context;
 
-        Result(PlayTlsPolicy.Loaded loaded) {
+        Result(PlayTlsPolicy.Loaded loaded, SSLContext context) {
+            this.context = context;
             this.certificateFingerprint = loaded.fingerprint.clone();
             this.newLinkKey = loaded.newLinkKey;
             this.certificateNotAfter = new Date(loaded.notAfter.getTime());
@@ -35,6 +39,7 @@ final class PlayTlsIdentity {
     static synchronized Result load(Context appContext) throws Exception {
         KeyStore store = KeyStore.getInstance(STORE);
         store.load(null);
+        SSLContext context = SSLContext.getInstance("TLSv1.3");
         PlayTlsPolicy.Store source = new PlayTlsPolicy.Store() {
             public boolean keyPresent() throws Exception { return store.isKeyEntry(ALIAS); }
             public boolean resetPending() {
@@ -42,7 +47,7 @@ final class PlayTlsIdentity {
             }
             public void markResetPending() {
                 if (!appContext.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit()
-                        .putBoolean(RESET_PENDING, true).commit()) {
+                        .putBoolean(RESET_PENDING, true).remove(RESET_APPLIED).commit()) {
                     throw new IllegalStateException("TLS reset marker could not be saved");
                 }
             }
@@ -60,26 +65,14 @@ final class PlayTlsIdentity {
             public void buildContext() throws Exception {
                 KeyManagerFactory managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
                 managers.init(store, null);
-                SSLContext context = SSLContext.getInstance("TLSv1.3");
                 context.init(managers.getKeyManagers(), null, null);
             }
         };
-        return new Result(PlayTlsPolicy.load(source));
-    }
-
-    static synchronized SSLContext serverContext(Context appContext) throws Exception {
-        load(appContext);
-        KeyStore store = KeyStore.getInstance(STORE);
-        store.load(null);
-        KeyManagerFactory managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        managers.init(store, null);
-        SSLContext context = SSLContext.getInstance("TLSv1.3");
-        context.init(managers.getKeyManagers(), null, null);
-        return context;
+        return new Result(PlayTlsPolicy.load(source), context);
     }
 
     static SSLServerSocket serverSocket(Context appContext, InetAddress address, int port) throws Exception {
-        SSLServerSocket server = (SSLServerSocket) serverContext(appContext).getServerSocketFactory()
+        SSLServerSocket server = (SSLServerSocket) load(appContext).context.getServerSocketFactory()
                 .createServerSocket();
         server.setEnabledProtocols(PlayTlsPolicy.PROTOCOLS.clone());
         // gpu_link_server.py MAX_CONNECTIONS bounds the kernel accept backlog.
@@ -87,12 +80,15 @@ final class PlayTlsIdentity {
         return server;
     }
 
-    // Call only after the next successful pairing has durably replaced the old records.
-    static synchronized void acknowledgeReset(Context appContext) {
-        if (!appContext.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit()
-                .remove(RESET_PENDING).commit()) {
-            throw new IllegalStateException("TLS reset marker could not be cleared");
-        }
+    static PlayPairingReset preparePairings(Context appContext, Result identity, PairingFiles files)
+            throws IOException {
+        var state = appContext.getSharedPreferences(STATE, Context.MODE_PRIVATE);
+        boolean pending = identity.newLinkKey && state.getBoolean(RESET_PENDING, false);
+        return new PlayPairingReset(pending, state.getBoolean(RESET_APPLIED, false),
+                files, files::load, () -> {
+                    if (!state.edit().putBoolean(RESET_APPLIED, true).commit())
+                        throw new IOException("Pairing reset marker could not be saved");
+                }, () -> state.edit().remove(RESET_PENDING).remove(RESET_APPLIED).apply());
     }
 
     private static void generate(Date end) throws Exception {

@@ -29,6 +29,7 @@ final class PlayLinkServerTest {
         readVectors();
         enrolAndSignedStatus();
         wantedAndStop();
+        leaseTransitions();
         pairingWindows();
         discovery();
         rebind(false);
@@ -41,6 +42,11 @@ final class PlayLinkServerTest {
 
     private static void enrolAndSignedStatus() throws Exception {
         var phone = new Phone();
+        var reset = new PlayPairingReset(true, true, phone,
+                () -> new PairingFiles.Result(PairingFiles.Status.NONE, List.of()),
+                () -> { throw new AssertionError("already reset"); }, () -> { });
+        phone.server.setPairingReset(reset);
+        check(phone.server.newLinkKeyNotice(), "restart during reset keeps notice");
         check(phone.server.openPairingWindow() == PairingState.Open.OPENED, "owner opens and starts");
         var candidate = phone.connect();
         phone.enrol(candidate, "commit", label(), commitment());
@@ -57,7 +63,9 @@ final class PlayLinkServerTest {
         check(Arrays.equals(body(phone.response), frame("phone-approved", tag("phone-approved"))), "approved");
         phone.enrol(candidate, "companion-confirm", tag("companion-confirm"));
         check(Arrays.equals(body(phone.response), frame("phone-confirm", tag("phone-confirm"))), "confirmed");
+        check(phone.server.newLinkKeyNotice(), "confirmation alone keeps notice");
         phone.enrol(candidate, "companion-saved", tag("companion-saved"));
+        check(!phone.server.newLinkKeyNotice(), "durably saved pairing clears notice");
         check(Arrays.equals(body(phone.response), frame("phone-ready", tag("phone-ready"))), "ready");
         check(candidate.closed && phone.saved.size() == 1 && !phone.server.runtime.pairing.windowActive(),
                 "phone-ready saves and closes pairing");
@@ -131,6 +139,47 @@ final class PlayLinkServerTest {
         phone.server.reconcile(false);
         check(phone.server.listener() != null, "queued work is still wanted after a later start");
         phone.server.stop();
+    }
+
+    private static void leaseTransitions() throws Exception {
+        var computer = new PairingState.Computer("Computer", key());
+        var phone = new Phone(computer);
+        phone.server.start();
+        try {
+            var runtime = phone.server.runtime;
+            var updates = new ArrayList<Long>();
+            runtime.onLeaseChanged(() -> updates.add(runtime.leaseRemainingMillis()));
+            byte[] epoch = phone.hello(computer.id());
+            long ttl = (long) (PlayLinkTick.LINK_SECONDS * 1000);
+            phone.signed(computer, epoch, 1, "POST", "/v1/advertise",
+                    bytes("{\"models\":[{\"id\":\"alpha\",\"label\":\"Alpha\",\"maker\":\"Maker\",\"gpu\":null}]}"));
+            check(updates.get(updates.size() - 1) == 0, "advertising holds no lease");
+            phone.store.ask("g1", "Question", "Model", null);
+            phone.beforeReply = () -> check(updates.get(updates.size() - 1) == ttl,
+                    "new lease reaches the lock owner before sending work");
+            phone.signed(computer, epoch, 2, "GET", "/v1/lanes/g1/work?wait=0", EMPTY);
+            phone.beforeReply = () -> { };
+            var offer = LinkProto.loads(body(phone.response), LinkProto.STATUS_BODY_LIMIT);
+            String lease = (String) offer.get("lease");
+            check(lease != null, "work delivered");
+            phone.now += 500;
+            check(runtime.leaseRemainingMillis() == ttl - 500, "deadline moves with elapsed time");
+            phone.signed(computer, epoch, 3, "POST", "/v1/lanes/g1/status", bytes(
+                    "{\"state\":\"ready\",\"lease\":\"" + lease + "\",\"copied\":null,\"total\":null,"
+                    + "\"gpu\":null,\"tokens\":null,\"tps\":null,\"error\":null}"));
+            check(updates.get(updates.size() - 1) == ttl, "status renews immediately");
+            phone.signed(computer, epoch, 4, "POST", "/v1/runs/" + lease + "/text",
+                    bytes("{\"offset\":0,\"text\":\"done\",\"done\":true,\"finish\":\"stop\"}"));
+            check(updates.get(updates.size() - 1) == 0, "completion releases immediately");
+
+            var cancelled = phone.store.ask("g1", "Another question", "Model", null);
+            phone.signed(computer, epoch, 5, "GET", "/v1/lanes/g1/work?wait=0", EMPTY);
+            check(updates.get(updates.size() - 1) == ttl, "next lease holds locks");
+            runtime.cancelled(phone.store.get(cancelled.id));
+            check(updates.get(updates.size() - 1) == 0, "cancel releases immediately without a poll");
+        } finally {
+            phone.server.stop();
+        }
     }
 
     private static void pairingWindows() throws Exception {
@@ -333,6 +382,7 @@ final class PlayLinkServerTest {
         boolean rejectAccept;
         boolean connectHandshake = true;
         byte[] response;
+        Runnable beforeReply = () -> { };
         BoundSocket socket;
         final Map<InterfacePollState.Binding, BoundSocket> sockets = new HashMap<>();
         InterfacePollState.Binding collision;
@@ -350,7 +400,7 @@ final class PlayLinkServerTest {
             store = new AnswerStore(record -> {}, () -> now, () -> String.format("%012x", ++next));
             lanes = new LinkLanes(() -> String.format("%032x", ++next));
             server = new PlayLinkServer(saved, this, new AnswerHost(() -> store, lanes), lanes,
-                    () -> now, length -> {
+                    () -> now / 1000.0, length -> {
                         if (length == PlayPair.SECRET_BYTES) return phoneNonce();
                         if (length == PlayPair.REQUEST_ID_BYTES && saved.isEmpty()) return requestId();
                         var value = new byte[length];
@@ -384,6 +434,17 @@ final class PlayLinkServerTest {
                     LinkProto.EPOCH_BYTES);
         }
 
+        void signed(PairingState.Computer computer, byte[] epoch, int count, String method,
+                    String target, byte[] data) throws Exception {
+            byte[] nonce = new byte[LinkProto.NONCE_BYTES];
+            nonce[0] = (byte) count;
+            String signature = LinkProto.request_mac(computer.key(), epoch, method, target, "", nonce, data);
+            String headers = "X-Link-Pc: " + computer.id() + "\r\nX-Link-Proto: " + LinkProto.PROTO
+                    + "\r\nX-Link-Nonce: " + HexFormat.of().formatHex(nonce) + "\r\nX-Link-Mac: " + signature + "\r\n";
+            send(connect(), method, target, headers, data);
+            check(wire(response).startsWith("HTTP/1.1 200"), "signed request accepted " + target);
+        }
+
         void enrol(PlayLinkListenerTest.Socket peer, String step, byte[]... fields) {
             send(peer, "POST", "/v1/play/enrol", "Content-Type: application/octet-stream\r\n", frame(step, fields));
         }
@@ -404,6 +465,7 @@ final class PlayLinkServerTest {
 
         public void write(PlayLinkListener.SocketPort peer, byte[] data, LongSupplier left, Runnable complete) {
             check(left.getAsLong() > 0, "reply within deadline");
+            beforeReply.run();
             response = data;
             complete.run();
         }

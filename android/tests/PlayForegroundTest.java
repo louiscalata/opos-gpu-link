@@ -15,19 +15,20 @@ final class PlayForegroundTest {
         Runnable turn = () -> calls.add("send");
 
         port.eligible = false;
-        check(gate.start(port, listener) == PlayForeground.Result.FAILED, "promotion failed");
+        check(start(gate, port, listener) == PlayForeground.Result.FAILED, "promotion failed");
         check(!gate.runIfActive(turn) && calls.equals(List.of("promote")), "listener and turn held");
 
         port.eligible = true;
-        check(gate.start(port, listener) == PlayForeground.Result.STARTED, "retry promotes from visible activity");
+        check(start(gate, port, listener) == PlayForeground.Result.STARTED, "retry promotes from visible activity");
         check(gate.runIfActive(turn) && calls.equals(List.of("promote", "promote", "listen", "send")),
                 "retry promotes before listener and send");
         gate.stop();
         check(!gate.runIfActive(turn), "stopped service refuses sends");
 
+        gate = new PlayForeground();
         calls.clear();
         port.allowed = false;
-        check(gate.start(port, listener) == PlayForeground.Result.STARTED_WITH_NOTIFICATIONS_DENIED,
+        check(start(gate, port, listener) == PlayForeground.Result.STARTED_WITH_NOTIFICATIONS_DENIED,
                 "notification denial is independent of foreground eligibility");
         check(gate.runIfActive(turn) && calls.equals(List.of("promote", "listen", "send")),
                 "denial still permits the required foreground promotion");
@@ -49,6 +50,12 @@ final class PlayForegroundTest {
                 .equals(copy.get("play_link_start_failed")) && "Try again".equals(copy.get("try_again")),
                 "exact failure copy and retry action");
         System.out.println("PlayForegroundTest: OK");
+    }
+
+    private static PlayForeground.Result start(PlayForeground gate, Port port, Runnable listener) {
+        var results = new ArrayList<PlayForeground.Result>();
+        gate.start(port, Runnable::run, Runnable::run, () -> listener, Runnable::run, results::add);
+        return results.get(0);
     }
 
     private static final class Port implements PlayForeground.Port {

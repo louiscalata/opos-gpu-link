@@ -50,16 +50,22 @@ final class PlayAiLink implements AiLink {
     }
 
     synchronized PlayLinkServer createServer(PlayLinkServer.SocketSource sockets,
-            java.util.function.Supplier<javax.net.ssl.SSLEngine> engines,
             PlayLinkSocketRunner.Interfaces interfaces, NsdRegistrationState.Port nsd,
-            byte[] fingerprint, java.util.function.BooleanSupplier unlocked,
+            PlayTlsIdentity.Result identity, java.util.function.BooleanSupplier unlocked,
             java.util.function.Supplier<PlayLinkServer.Executors> executors) throws IOException {
-        PlayLinkServer server = new PlayLinkServer(PairingKeystore.files(app), host, lanes,
+        PairingFiles files = PairingKeystore.files(app);
+        PlayPairingReset reset = PlayTlsIdentity.preparePairings(app, identity, files);
+        PlayLinkServer server = new PlayLinkServer(reset.saved, files, host, lanes,
                 () -> SystemClock.elapsedRealtime() / 1000.0, PlayAiLink::randomBytes, "OPOS phone",
-                sockets, engines, interfaces, nsd, fingerprint, SystemClock::elapsedRealtime,
-                unlocked, executors, PlayLinkConfig.PAIR_WINDOW_DURATION_MS);
-        link.attach(server.runtime);
+                sockets, identity.context::createSSLEngine, interfaces, nsd, identity.certificateFingerprint,
+                SystemClock::elapsedRealtime,
+                unlocked, executors, PlayLinkConfig.PAIR_WINDOW_DURATION_MS, null);
+        server.setPairingReset(reset);
         return server;
+    }
+
+    void attach(PlayLinkServer server) {
+        link.attach(server.runtime);
     }
 
     @Override

@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 final class AndroidPlayLink {
@@ -38,21 +39,23 @@ final class AndroidPlayLink {
     private static final int NOTIFICATION_ID = 1;
     private static final long INTERFACE_POLL_MS = 2000; // docs/PLAY-FLAVOR.md
     private static final Set<MainActivity> visible = new HashSet<>();
-    private static final PlayForeground foreground = new PlayForeground();
-    private static AndroidPlayLink active;
+    private static volatile AndroidPlayLink active;
     private static volatile boolean hasVisibleActivity;
     private static boolean starting;
     private static MainActivity requester;
     private static Runnable afterStart;
 
     private final LinkWatcherService service;
+    private final PlayForeground foreground = new PlayForeground();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ConnectivityManager connectivity;
     private final Runnable poll = this::poll;
-    private final Runnable release = this::releaseLocks;
     private final PlayLeaseLocks leaseLocks = new PlayLeaseLocks(new PlayLeaseLocks.Port() {
         public void holdFor(long remainingMillis) { updateLocks(remainingMillis); }
         public void release() { releaseLocks(); }
+    }, new PlayLeaseLocks.Owner() {
+        public void postDelayed(Runnable release, long remaining) { handler.postDelayed(release, remaining); }
+        public void remove(Runnable release) { handler.removeCallbacks(release); }
     });
     private final PowerManager.WakeLock cpu;
     private final WifiManager.WifiLock wifi;
@@ -90,15 +93,18 @@ final class AndroidPlayLink {
                 requester = null;
                 afterStart = null;
             }
-            if (active != null) active.poll();
+            if (ready()) active.poll();
         }
     }
 
-    static boolean ready() { return foreground.active(); }
+    static boolean ready() {
+        AndroidPlayLink link = active;
+        return link != null && link.foreground.active();
+    }
 
     static void ensureStarted(MainActivity activity, Runnable action) {
         if (!visible.contains(activity)) return;
-        if (foreground.runIfActive(action)) return;
+        if (active != null && active.foreground.runIfActive(action)) return;
         if (action != null || !starting) {
             requester = activity;
             afterStart = action;
@@ -124,12 +130,9 @@ final class AndroidPlayLink {
         else if (action != null) action.run();
     }
 
-    void start() {
-        if (active == this && ready()) {
-            finishStart(true);
-            return;
-        }
-        var result = foreground.start(new PlayForeground.Port() {
+    void start(Executor worker) {
+        active = this;
+        foreground.start(new PlayForeground.Port() {
             public boolean notificationsAllowed() {
                 return service.getSystemService(NotificationManager.class).areNotificationsEnabled();
             }
@@ -147,31 +150,36 @@ final class AndroidPlayLink {
                         .build();
                 service.startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
             }
-        }, this::open);
-        if (result == PlayForeground.Result.FAILED) {
-            close();
-            service.stopSelf();
-            finishStart(false);
-            return;
-        }
-        active = this;
-        finishStart(true);
+        }, worker, handler::post, this::initialize, this::open, result -> {
+            if (result == PlayForeground.Result.FAILED) {
+                finishStart(false);
+                close();
+                service.stopSelf();
+            } else {
+                finishStart(true);
+            }
+        });
     }
 
-    private void open() {
+    private PlayLinkServer initialize() throws Exception {
+        var identity = PlayTlsIdentity.load(service);
+        return PlayAiLink.shared().createServer(AndroidPlayLink::bind, () -> interfaces, new AndroidNsdPort(service.getSystemService(NsdManager.class),
+                        AndroidPlayLink::advertisement, handler),
+                identity, () -> hasVisibleActivity
+                        && !service.getSystemService(KeyguardManager.class).isKeyguardLocked(),
+                AndroidPlayLink::threads);
+    }
+
+    private void open(PlayLinkServer initialized) {
+        server = initialized;
+        server.runtime.onLeaseChanged(() -> handler.post(this::updateLeaseLocks));
         try {
-            var identity = PlayTlsIdentity.load(service);
-            var tls = PlayTlsIdentity.serverContext(service);
-            server = PlayAiLink.shared().createServer(AndroidPlayLink::bind, tls::createSSLEngine,
-                    () -> interfaces, new AndroidNsdPort(service.getSystemService(NsdManager.class),
-                            AndroidPlayLink::advertisement, handler),
-                    identity.certificateFingerprint, () -> hasVisibleActivity
-                            && !service.getSystemService(KeyguardManager.class).isKeyguardLocked(),
-                    AndroidPlayLink::threads);
             connectivity.registerNetworkCallback(new NetworkRequest.Builder()
                     .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), callback, handler);
             observing = true;
             refresh();
+            updateLeaseLocks();
+            PlayAiLink.shared().attach(server);
             handler.postDelayed(poll, INTERFACE_POLL_MS);
         } catch (Exception failure) {
             throw new IllegalStateException("Computer link initialization failed", failure);
@@ -261,30 +269,31 @@ final class AndroidPlayLink {
                 service.stopSelf();
                 return;
             }
-            boolean connected = server.hasBindings();
-            leaseLocks.update(connected, connected ? server.runtime.leaseRemainingMillis() : 0);
+            updateLeaseLocks();
         } catch (IOException | RuntimeException unavailable) {
-            releaseLocks();
+            leaseLocks.release();
         }
         handler.postDelayed(poll, INTERFACE_POLL_MS);
     }
 
+    private void updateLeaseLocks() {
+        if (stopped) return;
+        boolean connected = server.hasBindings();
+        leaseLocks.update(connected, connected ? server.runtime.leaseRemainingMillis() : 0);
+    }
+
     private void updateLocks(long remaining) {
-        handler.removeCallbacks(release);
         cpu.acquire(remaining);
         if (!wifi.isHeld()) wifi.acquire();
-        // WifiLock has no timed acquire. Release it on the owner handler at lease expiry.
-        handler.postDelayed(release, remaining);
     }
 
     private void releaseLocks() {
-        handler.removeCallbacks(release);
         if (wifi.isHeld()) wifi.release();
         if (cpu.isHeld()) cpu.release();
     }
 
     static boolean openPairing() {
-        if (active == null || visible.isEmpty()) return false;
+        if (!ready() || visible.isEmpty()) return false;
         try {
             var result = active.server.openPairingWindow();
             return result == PairingState.Open.OPENED || result == PairingState.Open.ALREADY_OPEN;
@@ -293,7 +302,7 @@ final class AndroidPlayLink {
         }
     }
 
-    static PlayLinkServer currentServer() { return active == null ? null : active.server; }
+    static PlayLinkServer currentServer() { return ready() ? active.server : null; }
 
     static void stop() {
         AndroidPlayLink link = active;
@@ -308,14 +317,24 @@ final class AndroidPlayLink {
         if (stopped) return;
         stopped = true;
         foreground.stop();
-        if (active == this) active = null;
+        if (active == this) {
+            active = null;
+            starting = false;
+            requester = null;
+            afterStart = null;
+        }
         handler.removeCallbacks(poll);
         if (observing) {
             try { connectivity.unregisterNetworkCallback(callback); }
             catch (IllegalArgumentException alreadyRemoved) { }
         }
-        releaseLocks();
-        try { if (server != null) server.stop(); }
+        leaseLocks.release();
+        try {
+            if (server != null) {
+                server.runtime.onLeaseChanged(() -> { });
+                server.stop();
+            }
+        }
         catch (IOException ignored) { }
         service.stopForeground(LinkWatcherService.STOP_FOREGROUND_REMOVE);
     }

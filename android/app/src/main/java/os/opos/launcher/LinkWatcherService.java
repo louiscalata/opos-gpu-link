@@ -261,7 +261,7 @@ public final class LinkWatcherService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (AppFlavor.PLAY) {
             if (play == null || play.stopped()) play = new AndroidPlayLink(this);
-            play.start();
+            play.start(network);
             return START_NOT_STICKY;
         }
         // Re-evaluate a cable already attached when the owner grants notifications.

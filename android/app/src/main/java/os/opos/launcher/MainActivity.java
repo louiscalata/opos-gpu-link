@@ -5685,7 +5685,7 @@ public final class MainActivity extends Activity {
                     : validCode ? 0 : R.string.pairing_code_missing;
             String message = pairingProblem != 0 ? getString(pairingProblem)
                     : pairingActionMessage;
-            setIfChanged(pairingText, message);
+            setIfChanged(pairingText, withPlayPairingNotice(message));
             pairingText.setTextColor(parseHex(pairingTimedOut || rejected || pairingActionError
                     ? palette.error() : palette.ink()));
             if (!becamePending && pairingProblem != 0 && pairingProblem != lastPairingProblem) {
@@ -8200,7 +8200,14 @@ public final class MainActivity extends Activity {
     private String playPairMessage(boolean opened) {
         String message = getString(opened ? R.string.play_pair_window_open : R.string.play_pair_unavailable);
         String status = playTransportText();
-        return status.isEmpty() ? message : message + "\n\n" + status;
+        return withPlayPairingNotice(status.isEmpty() ? message : message + "\n\n" + status);
+    }
+
+    private String withPlayPairingNotice(String message) {
+        PlayLinkServer server = AppFlavor.PLAY ? AndroidPlayLink.currentServer() : null;
+        if (server == null || !server.newLinkKeyNotice()) return message;
+        String notice = getString(R.string.play_pair_new_link_key);
+        return message.isEmpty() ? notice : notice + "\n\n" + message;
     }
 
     private String playTransportText() {
@@ -8212,7 +8219,7 @@ public final class MainActivity extends Activity {
         if (server.discoveryFailed()) rows.add(getString(R.string.play_link_discovery_failed));
         for (String address : server.tetherAddresses()) {
             rows.add(getString(R.string.play_link_tether_address,
-                    address.contains(":") ? "[" + address + "]" : address, PlayLinkServer.PORT));
+                    address.contains(":") ? "[" + address + "]" : address, PlayLinkConfig.tetherPort()));
         }
         return String.join("\n", rows);
     }
