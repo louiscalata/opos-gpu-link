@@ -72,7 +72,7 @@ Do not tap the OPOS GPU Link title during the presentation: the title is a menu.
 2. Otherwise show working Flip6 rows only if the installed APK matches the trusted receipt, those rows passed readiness and the room can see them. Skip the unavailable comparison.
 3. If no rows qualify, say the fallback line: “In rehearsal on 4 December, all four rows on the Flip6 answered the first question within about 20 seconds. The two computer rows finished first, in under 2 seconds.”
 
-If the signed build needs to be rolled back after the session, the deployment owner tries **e3c160e** first, then **1596fbf**. Of those two builds, the [Compatibility page](../site/compatibility.html#results) lists results for 1596fbf.
+If the signed build needs to be rolled back after the session, the deployment owner tries these builds in this order: **5b35d5c** (the previous final demo build), **3778057a**, **96144bd5** (a build with the wireless client), **68f94e5** and **ef2c9328**. The [Compatibility page](../site/compatibility.html#results) gives results for 68352ae and for older builds, but for none of these five.
 
 After the session, only the deployment owner restores models. Leave the legacy MLX script unused until its backup target is verified. See the [runbook](demo-runbook.md#restore-the-saved-model-configuration) for the script checks.
 
