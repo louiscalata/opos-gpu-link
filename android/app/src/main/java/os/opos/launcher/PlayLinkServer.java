@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.net.Inet6Address;
 import java.net.ServerSocket;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
@@ -182,16 +181,15 @@ final class PlayLinkServer {
             runtime.tick();
         } finally {
             try {
+                List<PeerAdmission.Interface> current;
+                try { current = interfaces.current(); }
+                catch (RuntimeException unavailable) { current = null; }
+                var bindings = InterfacePollState.available(current).bindings();
                 if (run != null) {
-                    List<PeerAdmission.Interface> current;
-                    try { current = interfaces.current(); }
-                    catch (RuntimeException unavailable) { current = null; }
-                    run.runner.poll(current);
-                    var bindings = InterfacePollState.available(current).bindings();
-                    applyDiscovery(bindings.contains(run.binding)
-                            ? Collections.singletonList(run.binding) : Collections.emptyList());
+                    if (bindings.contains(run.binding)) run.runner.poll(current);
+                    else stop();
                 }
-                reconcile(visible);
+                if (!bindings.isEmpty()) reconcile(visible);
             } finally { nsd.retryDue(); }
         }
     }

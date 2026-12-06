@@ -28,6 +28,8 @@ final class PlayLinkServerTest {
         wantedAndStop();
         pairingWindows();
         discovery();
+        rebind(false);
+        rebind(true);
         rollback();
         System.out.println("PlayLinkServerTest: OK");
     }
@@ -174,6 +176,39 @@ final class PlayLinkServerTest {
         phone.server.stop();
     }
 
+    private static void rebind(boolean loseAddressFirst) throws Exception {
+        var phone = new Phone();
+        phone.server.reconcile(true);
+        phone.registration.success();
+        var oldSocket = phone.socket;
+        var oldListener = phone.server.listener();
+        var oldRegistration = phone.registration;
+        var oldExecutor = phone.executor;
+        var peer = phone.connect();
+
+        if (loseAddressFirst) {
+            phone.interfaces = List.of();
+            phone.server.tick(true);
+            check(oldSocket.closed && oldExecutor.isShutdown() && peer.closed
+                    && phone.server.listener() == null && phone.advertisedAddress == null,
+                    "address loss stops the run and withdraws NSD while visible");
+        }
+        var address = InetAddress.getByName("192.168.1.9");
+        var original = phone.owner.prefixes().get(0);
+        var replacement = new PeerAdmission.Prefix(address, original.length(), original.scopeId());
+        phone.interfaces = List.of(new PeerAdmission.Interface(phone.owner.name(), phone.owner.kind(),
+                true, List.of(replacement)));
+        phone.server.tick(true);
+        check(oldSocket.closed && oldExecutor.isShutdown() && peer.closed
+                && phone.unregisters == 1, "old binding shuts down once");
+        check(phone.server.listener() != null && phone.server.listener() != oldListener
+                && !phone.socket.closed && address.equals(phone.socket.getInetAddress()),
+                "new listener uses the replacement address");
+        check(phone.registers == 2 && phone.registration != oldRegistration
+                && address.equals(phone.advertisedAddress), "NSD advertises the replacement address");
+        phone.server.stop();
+    }
+
     private static void rollback() throws Exception {
         var phone = new Phone();
         phone.rejectAccept = true;
@@ -208,6 +243,7 @@ final class PlayLinkServerTest {
         boolean connectHandshake = true;
         byte[] response;
         BoundSocket socket;
+        InetAddress advertisedAddress;
         ScheduledThreadPoolExecutor executor;
         Callback handshake;
         NsdRegistrationState.Callback registration;
@@ -226,7 +262,8 @@ final class PlayLinkServerTest {
                         var value = new byte[length];
                         value[0] = (byte) ++epochs;
                         return value;
-                    }, "OPOS phone", () -> socket = new BoundSocket(prefix.address()),
+                    }, "OPOS phone", () -> socket = new BoundSocket(
+                            interfaces.get(0).prefixes().get(0).address()),
                     () -> { throw new AssertionError("real engine in TLS-less fixture"); }, () -> interfaces,
                     this, hex(vector("commitment").get("cert_fp")), () -> now, () -> unlocked, () -> {
                         executor = new ScheduledThreadPoolExecutor(1) {
@@ -275,8 +312,16 @@ final class PlayLinkServerTest {
         public void save(PairingState.Computer value) { saved.add(value); }
         public void forget(String id) { throw new AssertionError("unexpected forget"); }
         public void clear() { throw new AssertionError("unexpected clear"); }
-        public void register(NsdRegistrationState.Callback callback) { registers++; registration = callback; }
-        public void unregister(NsdRegistrationState.Callback callback) { unregisters++; callback.success(); }
+        public void register(NsdRegistrationState.Callback callback) {
+            registers++;
+            registration = callback;
+            advertisedAddress = socket.getInetAddress();
+        }
+        public void unregister(NsdRegistrationState.Callback callback) {
+            unregisters++;
+            advertisedAddress = null;
+            callback.success();
+        }
     }
 
     private static final class BoundSocket extends ServerSocket {
