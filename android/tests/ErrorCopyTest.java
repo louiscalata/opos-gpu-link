@@ -1,7 +1,10 @@
 package os.opos.launcher;
 
 public final class ErrorCopyTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        String modelSelection = TestStrings.string("model_selection_title");
+        check(TestStrings.string("selected_model_unavailable").endsWith(
+                "turn it off in " + modelSelection + "."));
         String failed = "PC · 0 words · Could not finish on the PC. Try again.";
         String done = "Phone · 162 words · Done";
         String ready = "Phone · 0 words · Ready";
