@@ -23,6 +23,8 @@ ENROL_BODY_LIMIT = 1024
 STATUS_BODY_LIMIT = 2048
 TEXT_BODY_LIMIT = 8192
 WORK_REPLY_LIMIT = 65536
+MAX_NOTEBOOK_CONTEXT_BYTES = 6000
+NOTEBOOK_CONTEXT_HEADER = "X-Link-Notebook-Context"
 MAX_QUESTION_BYTES = 4096
 MAX_ANSWER_BYTES = 12288
 MAX_WHOLE = 9007199254740991
@@ -437,7 +439,36 @@ def status_reply(cancel: bytes | None, *, proto_version: int = 1) -> bytes:
     return dumps(obj)
 
 
-def work_reply(lease: bytes, model_sha256: str, question: str, partial: str) -> bytes:
+def _check_work_text(text: str, limit: int) -> None:
+    if any(ord(char) < 32 and char not in "\n\t" for char in text):
+        raise ProtoError("text")
+    try:
+        data = text.encode("utf-8")
+    except UnicodeEncodeError as err:
+        raise ProtoError("text") from err
+    if len(data) > limit:
+        raise ProtoError("too_long")
+
+
+def check_notebook_context(context: object) -> None:
+    if not isinstance(context, str):
+        raise ProtoError("text")
+    _check_work_text(context, MAX_NOTEBOOK_CONTEXT_BYTES)
+
+
+def _encode_work(job: dict, notebook_context: str | None) -> bytes:
+    if notebook_context is not None:
+        check_notebook_context(notebook_context)
+        if notebook_context.strip() and notebook_context != job["question"]:
+            job["notebook_context"] = notebook_context
+    raw = dumps(job)
+    if len(raw) > WORK_REPLY_LIMIT:
+        raise ProtoError("too_long")
+    return raw
+
+
+def work_reply(lease: bytes, model_sha256: str, question: str, partial: str,
+               *, notebook_context: str | None = None) -> bytes:
     """Encode work, refusing a reply larger than the raw wire limit."""
     if (
         not isinstance(lease, bytes)
@@ -447,30 +478,24 @@ def work_reply(lease: bytes, model_sha256: str, question: str, partial: str) -> 
         or not isinstance(partial, str)
     ):
         raise ProtoError("request")
-    for text, limit in ((question, MAX_QUESTION_BYTES), (partial, MAX_ANSWER_BYTES)):
-        if any(ord(char) < 32 and char not in "\n\t" for char in text):
-            raise ProtoError("text")
-        try:
-            data = text.encode("utf-8")
-        except UnicodeEncodeError as err:
-            raise ProtoError("text") from err
-        if len(data) > limit:
-            raise ProtoError("too_long")
-    raw = dumps({"lease": lease.hex(), "model_sha256": model_sha256, "question": question, "partial": partial})
-    if len(raw) > WORK_REPLY_LIMIT:
-        raise ProtoError("too_long")
-    return raw
+    _check_work_text(question, MAX_QUESTION_BYTES)
+    _check_work_text(partial, MAX_ANSWER_BYTES)
+    return _encode_work(
+        {"lease": lease.hex(), "model_sha256": model_sha256, "question": question, "partial": partial},
+        notebook_context,
+    )
 
 
-def extra_work_reply(lease: bytes, model_id: str, question: str, partial: str) -> bytes:
+def extra_work_reply(lease: bytes, model_id: str, question: str, partial: str,
+                     *, notebook_context: str | None = None) -> bytes:
     """Offer one additional lane without claiming a phone model-file hash."""
     if not valid_model_id(model_id):
         raise ProtoError("request")
     work_reply(lease, "0" * 64, question, partial)  # Reuse the same text and lease bounds.
-    raw = dumps({"lease": lease.hex(), "model_id": model_id, "question": question, "partial": partial})
-    if len(raw) > WORK_REPLY_LIMIT:
-        raise ProtoError("too_long")
-    return raw
+    return _encode_work(
+        {"lease": lease.hex(), "model_id": model_id, "question": question, "partial": partial},
+        notebook_context,
+    )
 
 
 def text_reply(acked: int) -> bytes:

@@ -12,6 +12,7 @@ import uuid
 from copy import deepcopy
 from typing import Any
 
+from opos import gpu_link_proto
 from opos.store import Store
 
 PC_PANES = ("gpu", "g1", "g2", "g3")
@@ -154,6 +155,28 @@ def _whole(value: Any) -> bool:
 
 def valid_request_id(value: Any) -> bool:
     return isinstance(value, str) and _REQUEST_ID.fullmatch(value) is not None
+
+
+def _check_notebook_context(context: Any, request_id: Any) -> None:
+    if not valid_request_id(request_id):
+        raise ValueError("Notebook context needs a valid request identifier.")
+    if not isinstance(context, str):
+        raise ValueError("Notebook context must be text.")
+    try:
+        gpu_link_proto.check_notebook_context(context)
+    except gpu_link_proto.ProtoError as error:
+        if error.code == "too_long":
+            raise ValueError("Keep notebook context to 6,000 bytes or fewer.") from error
+        raise ValueError("Notebook context contains invalid text.") from error
+
+
+def ask_options(data: dict, request_id: str | None) -> dict:
+    options = {} if request_id is None else {"request_id": request_id}
+    if "notebook_context" in data:
+        context = data["notebook_context"]
+        _check_notebook_context(context, request_id)
+        options["notebook_context"] = context
+    return options
 
 
 def _label(value: Any) -> bool:
@@ -347,6 +370,8 @@ class AnswerStore:
         answer = record["answer"]
         try:
             _question(answer["question"])
+            if "notebook_context" in record:
+                _check_notebook_context(record["notebook_context"], answer.get("request_id"))
             raw = answer["text"].encode("utf-8")
             valid = (
                 _whole(record["seq"])
@@ -370,7 +395,7 @@ class AnswerStore:
             if answer["state"] == "done":
                 return bool(valid and answer["finish"] is not None and _whole(offset) and offset <= len(raw))
             return bool(valid and offset is None and answer["finish"] is None)
-        except (KeyError, AttributeError, UnicodeError, AnswerError, TypeError):
+        except (KeyError, AttributeError, ValueError, AnswerError, TypeError):
             return False
 
     def _retry_removals(self) -> None:
@@ -451,7 +476,8 @@ class AnswerStore:
         self._retry_recoveries()
         return self._wire(record)
 
-    def ask(self, pane: str, question: str, model: str = "", *, request_id: str | None = None) -> dict:
+    def ask(self, pane: str, question: str, model: str = "", *, request_id: str | None = None,
+            notebook_context: str | None = None) -> dict:
         """Store a queued answer, then drop old final answers with retryable cleanup."""
         with self._lock:
             if pane not in PANES:
@@ -462,6 +488,8 @@ class AnswerStore:
             _question(question)
             if request_id is not None and not valid_request_id(request_id):
                 raise ValueError("request_id")
+            if notebook_context is not None:
+                _check_notebook_context(notebook_context, request_id)
             if not _label(model):
                 raise ValueError("model")
             if sum(row["answer"]["state"] not in FINAL for row in self._records.values()) >= MAX_ANSWERS:
@@ -489,6 +517,8 @@ class AnswerStore:
             if request_id is not None:
                 answer["request_id"] = request_id
             record = {"answer": answer, "final_offset": None, "seq": seq}
+            if notebook_context and notebook_context.strip() and notebook_context != question:
+                record["notebook_context"] = notebook_context
             self._save(record)
             while len(self._records) > MAX_ANSWERS:
                 oldest = next((ident for ident, row in self._records.items() if row["answer"]["state"] in FINAL), None)
@@ -506,6 +536,10 @@ class AnswerStore:
         with self._lock:
             record = self._records.get(answer_id)
             return self._view(record) if record is not None else None
+
+    def notebook_context(self, answer_id: str) -> str | None:
+        with self._lock:
+            return self._records.get(answer_id, {}).get("notebook_context")
 
     def current(self, pane: str) -> dict | None:
         """Return the open answer of a pane, or None; refuse an unknown pane."""

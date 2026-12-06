@@ -6,8 +6,8 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import http.client
-import importlib.util
 import io
+import importlib.util
 import json
 import os
 import re
@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import run_link  # noqa: E402
 import opos  # noqa: E402
-from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, link_api  # noqa: E402
+from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, link_api, secure  # noqa: E402
 from opos.ai_answers import AnswerStore  # noqa: E402
 from opos.gpu_link import LinkService  # noqa: E402
 from opos.store import Store  # noqa: E402
@@ -741,6 +741,32 @@ class PhoneLaneTests(Base):
         self.assertEqual((path, body["model"], body["stream"], body["messages"][-1]["content"]),
                          ("/v1/chat/completions", "tiny.gguf", True, "Sky?"))
 
+    def test_phone_lane_uses_context_and_retry_keeps_it_private(self):
+        model = mock.Mock(spec=link_api.PhoneModel)
+        model.label = "Tiny"
+        model.ready.return_value = True
+        model.stream.side_effect = lambda *args, **kwargs: iter(["Complete."])
+        api = self.api(model)
+        question, context = "Sky?", "Notebook memory:\nBlue.\n\nQuestion:\nSky?"
+        request_id = "a1" * 16
+        status, data = api.post({"action": "ask", "question": question, "panes": ["phone"],
+                                 "request_id": request_id, "notebook_context": context})
+        self.assertEqual(status, 200, data)
+        for attempt in range(2):
+            answer = data["phone"]["answer"]
+            ident = answer["id"]
+            wait_for(lambda: self.answers.get(ident)["state"] == "done")
+            self.assertEqual(model.stream.call_args.args[0], context)
+            self.assertEqual(answer["question"], question)
+            self.assertNotIn("notebook_context", answer)
+            self.assertNotIn("notebook_context", self.answers.snapshot()["answers"][0])
+            self.assertEqual(answer["request_id"], request_id)
+            if attempt == 0:
+                status, data = api.post({"action": "retry", "pane": "phone", "id": ident})
+                self.assertEqual(status, 200, data)
+                self.assertNotEqual(data["phone"]["answer"]["id"], ident)
+        self.assertEqual(model.stream.call_count, 2)
+
     def test_safe_retry_changes_only_the_phone_completion_payload(self):
         llama = FakeLlama()
         self.addCleanup(llama.close)
@@ -910,6 +936,56 @@ class PhoneLaneTests(Base):
         self.assertFalse(job.thread.is_alive())
         self.assertEqual(self.answers.get(ident)["state"], "failed")
         self.assertEqual(self.answers.get(ident)["error"], "stream_error")
+
+
+class NotebookContextTests(Base):
+    def test_maximum_escaped_ask_reaches_both_gpu_work_routes(self):
+        self.enrolled()
+        model = {"id": "big-model", "label": "Big model", "maker": "Lab", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        self.assertEqual(self.pc.lane_status("g1", "ready").status, 200)
+        api = self.api()
+        question, context = "q" * 4096, "c" * 6000
+        payload = json.dumps({"action": "ask", "question": question, "panes": ["gpu", "g1"],
+                              "request_id": "7" * 32, "request_id_epoch": api.snapshot()["request_id_epoch"],
+                              "notebook_context": context})
+        encoded = payload.replace(question, r"\u0071" * 4096).replace(context, r"\u0063" * 6000).encode()
+        parsed = secure.read_json_body(io.BytesIO(encoded), {"Content-Length": str(len(encoded))},
+                                       link_api.BODY_LIMIT)
+        status, snapshot = api.post(parsed)
+        self.assertEqual(status, 200, snapshot)
+        answer = snapshot["gpu"]["answer"]
+        self.assertEqual(answer["question"], question)
+        self.assertNotIn("notebook_context", answer)
+        old_job = self.pc.data(self.pc.work())
+        self.assertEqual(old_job["question"], question)
+        self.assertNotIn("notebook_context", old_job)
+        for target in ("/v1/work?wait=0", "/v1/lanes/g1/work?wait=0"):
+            request = self.pc.prepare("GET", target)
+            request[2][gpu_link_proto.NOTEBOOK_CONTEXT_HEADER] = "1"
+            reply = self.pc.send(*request)
+            self.assertEqual(reply.status, 200, reply.body)
+            job = self.pc.data(reply)
+            self.assertEqual((job["question"], job["notebook_context"]), (question, context))
+
+    def test_invalid_notebook_context_is_refused_before_storage(self):
+        api = self.api()
+        for request_id, context, error in (
+            (None, "context", "valid request identifier"),
+            ("bad id", "context", "Invalid request identifier"),
+            ("7" * 32, None, "must be text"),
+            ("8" * 32, ["context"], "must be text"),
+            ("9" * 32, "é" * 3000 + "a", "6,000 bytes"),
+        ):
+            with self.subTest(request_id=request_id, error=error):
+                payload = {"action": "ask", "question": "Typed?", "panes": ["gpu"],
+                           "notebook_context": context}
+                if request_id is not None:
+                    payload["request_id"] = request_id
+                status, response = api.post(payload)
+                self.assertEqual(status, 400, response)
+                self.assertIn(error, response["error"])
+        self.assertEqual(self.answers.snapshot()["answers"], [])
 
 
 class HttpTests(Base):

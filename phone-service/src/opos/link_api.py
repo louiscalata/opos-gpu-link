@@ -40,11 +40,13 @@ from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from opos import ai_answers, app_control, gpu_link_server, secure
+from opos import ai_answers, app_control, gpu_link_proto, gpu_link_server, secure
 from opos.gpu_link import answer_noun, computer_title, display_label, display_model_maker, display_model_name
 
 APPEND_INTERVAL = 0.25
-BODY_LIMIT = 6 * ai_answers.MAX_QUESTION_BYTES + 256
+# A JSON client can encode each input byte as a six-byte Unicode escape.
+BODY_LIMIT = (6 * (ai_answers.MAX_QUESTION_BYTES + gpu_link_proto.MAX_NOTEBOOK_CONTEXT_BYTES)
+              + 256 + len(',"notebook_context":""'))
 MAX_LINE = 65536  # one SSE line from the phone model server
 MAX_CONNECTIONS = 16
 MAX_REQUEST_PROOFS = 4096
@@ -289,7 +291,8 @@ class PhoneWorker:
             self.answers.note(self.ident, model=self.model.label, where="on this phone")
             offset, pending, last, first, pieces = 0, b"", float("-inf"), None, 0
             options = {"safe_seed": self.safe_seed} if self.safe_seed is not None else {}
-            stream = self.model.stream(answer["question"], self.call, **options)
+            prompt = self.answers.notebook_context(self.ident) or answer["question"]
+            stream = self.model.stream(prompt, self.call, **options)
             finish = "stop"
             while True:
                 try:
@@ -460,6 +463,7 @@ class LinkApi:
         request_id = data.get("request_id")
         if request_id is not None and not ai_answers.valid_request_id(request_id):
             raise ValueError("Invalid request identifier.")
+        options = ai_answers.ask_options(data, request_id)
         requested = data.get("panes")
         link = self._link()
         with link.model_admission() if link is not None else nullcontext():
@@ -477,8 +481,7 @@ class LinkApi:
             stored = []
             try:
                 for pane in panes:
-                    stored.append(answers.ask(pane, question) if request_id is None
-                                  else answers.ask(pane, question, request_id=request_id))
+                    stored.append(answers.ask(pane, question, **options))
             except Exception as error:
                 for answer in stored:
                     try:
@@ -578,7 +581,11 @@ class LinkApi:
                 self.cancel(latest["id"])
             except ai_answers.StateError:
                 pass  # it finished meanwhile; ask again all the same
-        self.ask({"question": latest["question"], "panes": [pane]}, safe=data.get("safe") == 1)
+        retry = {"question": latest["question"], "panes": [pane]}
+        context = answers.notebook_context(latest["id"])
+        if context is not None:
+            retry.update(request_id=latest["request_id"], notebook_context=context)
+        self.ask(retry, safe=data.get("safe") == 1)
 
     def link_action(self, action: str, data: dict) -> tuple[int, dict[str, str]] | None:
         link = self._link()

@@ -57,6 +57,18 @@ public final class NotebookChatMembershipTest {
         equal(false, NotebookChatMembership.recordIfOwned(
                 chats, notebooks, homeOwnerAtAdmission, "12", 3000));
         equal("", chats.notebookOf("12"));
+        NotebookStore.Notebook home = HomeNotebook.ensure(notebooks, chats, null, null, "Home", 3000);
+        String homeTarget = HomeNotebook.targetForAsk(false, "2", home);
+        String homeOwner = NotebookChatMembership.ownerAtSend(homeTarget != null, homeTarget);
+        equal("1000000", homeOwner);
+        equal(true, NotebookChatMembership.recordIfOwned(chats, notebooks, homeOwner, "14", 3000));
+        equal(homeOwner, chats.notebookOf("14"));
+
+        String missingHome = HomeNotebook.targetForAsk(false, "2", null);
+        String missingOwner = NotebookChatMembership.ownerAtSend(missingHome != null, missingHome);
+        equal("", missingOwner);
+        equal(false, NotebookChatMembership.recordIfOwned(chats, notebooks, missingOwner, "15", 3000));
+        equal("", chats.notebookOf("15"));
         notebooks.deleteNotebook("1");
         equal(false, NotebookChatMembership.recordIfOwned(chats, notebooks, openNotesOwner, "13", 4000));
         equal("", chats.notebookOf("13"));

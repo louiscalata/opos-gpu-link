@@ -105,7 +105,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.text.DateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -537,7 +536,7 @@ public final class MainActivity extends Activity {
         final JSONObject before;
         final JSONArray requested;
         final String question, draft, requestEpoch;
-        final String notebookId;
+        String notebookId;
         final long startedAtMs, submittedAtWallMs, draftRevision;
         final boolean retrying;
         final AskRecoveryPolicy.Attempt attempt;
@@ -662,7 +661,7 @@ public final class MainActivity extends Activity {
                 preferences.edit().putBoolean(key, value).apply();
             }
         });
-        historyStore = new HistoryStore(new HistoryStore.Store() {
+        HistoryStore.Store notesStore = new HistoryStore.Store() {
             @Override public String get(String key) { return preferences.getString(key, null); }
             @Override public void update(Map<String, String> values, List<String> removals) {
                 notebookChatHistoryLoaded = false;
@@ -674,33 +673,14 @@ public final class MainActivity extends Activity {
                 for (String key : removals) edit.remove(key);
                 edit.apply();
             }
-        });
-        HistoryStore.Store notebookPreferences = new HistoryStore.Store() {
-            @Override public String get(String key) { return preferences.getString(key, null); }
-            @Override public void update(Map<String, String> values, List<String> removals) {
-                SharedPreferences.Editor edit = preferences.edit();
-                for (Map.Entry<String, String> value : values.entrySet()) {
-                    edit.putString(value.getKey(), value.getValue());
-                }
-                for (String key : removals) edit.remove(key);
-                edit.apply();
-            }
         };
-        notebookStore = new NotebookStore(notebookPreferences);
-        notebookChats = new NotebookChats(notebookPreferences);
-        notebookMemory = new NotebookMemory(notebookPreferences);
-        notebookCorrections = new NotebookCorrections(notebookPreferences);
-        legacyMigrationComplete = NotebookMigration.migrate(new HistoryStore.Store() {
-            @Override public String get(String key) { return preferences.getString(key, null); }
-            @Override public void update(Map<String, String> values, List<String> removals) {
-                SharedPreferences.Editor edit = preferences.edit();
-                for (Map.Entry<String, String> value : values.entrySet()) {
-                    edit.putString(value.getKey(), value.getValue());
-                }
-                for (String key : removals) edit.remove(key);
-                edit.apply();
-            }
-        }, notebookStore, System.currentTimeMillis());
+        historyStore = new HistoryStore(notesStore);
+        notebookStore = new NotebookStore(notesStore);
+        notebookChats = new NotebookChats(notesStore);
+        notebookMemory = new NotebookMemory(notesStore);
+        notebookCorrections = new NotebookCorrections(notesStore);
+        legacyMigrationComplete = NotebookMigration.migrate(notesStore, notebookStore,
+                System.currentTimeMillis());
         suppressedIssueId = preferences.getString(HistoryStore.SUPPRESSED, "");
         restoreLatestIds();
         if (!SEND_LANE.busy() && preferences.getBoolean(PREF_UNRESOLVED_ASK, false)
@@ -2732,10 +2712,11 @@ public final class MainActivity extends Activity {
         notebookHeaderRow.removeAllViews();
         List<NotebookStore.Notebook> books = notebookStore.notebooks();
         if (books.isEmpty()) {
-            notebookStore.upsert(new NotebookStore.Notebook(NotebookMigration.DEFAULT_NOTEBOOK_ID,
-                    System.currentTimeMillis(), NotebookMigration.DEFAULT_NOTEBOOK_TITLE));
-            books = notebookStore.notebooks();
+            NotebookMigration.createDefault(notebookStore, notebookChats, notebookMemory, notebookCorrections,
+                    System.currentTimeMillis());
         }
+        ensureHomeNotebook();
+        books = notebookStore.notebooks();
         NotebookStore.Notebook active = null;
         for (NotebookStore.Notebook book : books) {
             if (book.id.equals(activeNotebookId)) active = book;
@@ -4299,7 +4280,7 @@ public final class MainActivity extends Activity {
     private void confirmDeleteNotebook() {
         NotebookStore.Notebook active = activeNotebook();
         if (active == null) return;
-        int count = notebookStore.notes(activeNotebookId).size();
+        int count = notebookStore.notes(active.id).size();
         showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_delete_notebook)
                 .setMessage(getString(R.string.notes_delete_notebook_confirmation, count))
                 .setNegativeButton(R.string.cancel, null)
@@ -4310,12 +4291,19 @@ public final class MainActivity extends Activity {
                             notebookCorrections, active.id);
                     notebookStore.deleteNotebook(active.id);
                     if (active.id.equals(askNotebookId)) askNotebookId = "";
+                    if (pendingAsk != null && active.id.equals(pendingAsk.notebookId)) {
+                        pendingAsk.notebookId = "";
+                    }
+                    if (retainedUncertainAsk != null
+                            && active.id.equals(retainedUncertainAsk.notebookId)) {
+                        retainedUncertainAsk.notebookId = "";
+                    }
                     activeNoteId = "";
                     List<NotebookStore.Notebook> remaining = notebookStore.notebooks();
                     if (remaining.isEmpty()) {
                         activeNotebookId = NotebookMigration.DEFAULT_NOTEBOOK_ID;
-                        notebookStore.upsert(new NotebookStore.Notebook(activeNotebookId,
-                                System.currentTimeMillis(), NotebookMigration.DEFAULT_NOTEBOOK_TITLE));
+                        NotebookMigration.createDefault(notebookStore, notebookChats,
+                                notebookMemory, notebookCorrections, System.currentTimeMillis());
                     } else activeNotebookId = remaining.get(0).id;
                     notes.setText("");
                     renderNotebookList();
@@ -6122,8 +6110,7 @@ public final class MainActivity extends Activity {
             if (expected == null && !id.isEmpty()
                     && (allowedUncertainIds == null || allowedUncertainIds.contains(pane))
                     && !id.equals(previousAnswerIds.get(pane))
-                    && (lastSubmittedQuestion.isEmpty()
-                    || lastSubmittedQuestion.equals(answer.optString("question")))) {
+                    && AskPayload.matchesQuestion(lastSubmittedQuestion, answer.optString("question"))) {
                 latestRequestIds.put(pane, id);
                 if (questionStartedAtMs > 0) answerStarts.put(id, questionStartedAtMs);
                 expected = id;
@@ -8360,6 +8347,11 @@ public final class MainActivity extends Activity {
         sendQuestion(FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion), true);
     }
 
+    private NotebookStore.Notebook ensureHomeNotebook() {
+        return HomeNotebook.ensure(notebookStore, notebookChats, notebookMemory, notebookCorrections,
+                getString(R.string.notebook_home_title), System.currentTimeMillis());
+    }
+
     private boolean sendQuestion(String text, boolean failedOnly) {
         if (snapshot == null || !reachable || isBusy() || quitting || pairingPending
                 || askRecovery.unresolved() || awaitingAnswerId()) return false;
@@ -8400,22 +8392,21 @@ public final class MainActivity extends Activity {
                     ? R.string.turn_on_model_to_send : R.string.connect_to_send);
             return false;
         }
+        boolean notesPageOpen = notesPageRoot != null;
+        NotebookStore.Notebook home = notesPageOpen ? null : ensureHomeNotebook();
+        String notebookId = HomeNotebook.targetForAsk(notesPageOpen, activeNotebookId, home);
         JSONObject body = action("ask");
         try {
-            body.put("question", text);
             body.put("panes", panes);
-            int requestVersion = snapshot.optInt("request_id_version", 0);
-            if (requestVersion == 1 || requestVersion == 2) {
-                body.put("request_id", UUID.randomUUID().toString().replace("-", ""));
-                String epoch = snapshot.optString("request_id_epoch", "");
-                if (requestVersion == 2 && epoch.matches("[0-9a-f]{32}")) {
-                    body.put("request_id_epoch", epoch);
-                }
+            for (Map.Entry<String, String> field : AskPayload.fields(text,
+                    snapshot.optInt("request_id_version", 0), snapshot.optString("request_id_epoch", ""),
+                    notebookMemory, notebookCorrections, notebookId).entrySet()) {
+                body.put(field.getKey(), field.getValue());
             }
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }
-        return sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly);
+        return sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly, null, notebookId);
     }
 
 
@@ -9086,11 +9077,11 @@ public final class MainActivity extends Activity {
 
     private boolean sendAction(JSONObject body, String sentQuestion, long startedAtMs,
                             boolean retrying) {
-        return sendAction(body, sentQuestion, startedAtMs, retrying, null);
+        return sendAction(body, sentQuestion, startedAtMs, retrying, null, null);
     }
 
     private boolean sendAction(JSONObject body, String sentQuestion, long startedAtMs,
-                               boolean retrying, JSONObject retryChecked) {
+                               boolean retrying, JSONObject retryChecked, String notebookId) {
         if (!visible || !reachable || isBusy() || quitting) return false;
         stopWaitingForId = false;
         String draftAtSubmission = sentQuestion != null && !retrying
@@ -9129,7 +9120,7 @@ public final class MainActivity extends Activity {
                             showSnapshot(checked);
                             schedule(0);
                         } else {
-                            if (!sendAction(body, sentQuestion, startedAtMs, true, checked)) {
+                            if (!sendAction(body, sentQuestion, startedAtMs, true, checked, notebookId)) {
                                 schedule(0);
                             }
                         }
@@ -9152,7 +9143,7 @@ public final class MainActivity extends Activity {
                         submittedAtWallMs, retrying, draftAtSubmission, submittedRevision,
                         body.optString("request_id", ""), body.optString("request_id_epoch", ""),
                         retrying ? "" : NotebookChatMembership.ownerAtSend(
-                                notesPageRoot != null, activeNotebookId)) : null;
+                                notebookId != null, notebookId)) : null;
         long attemptOwner = 0;
         if (sentQuestion != null && !needsReconcile) {
             SharedPreferences preferences = getPreferences(MODE_PRIVATE);

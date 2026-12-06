@@ -9,8 +9,10 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** A bounded log of corrections that can be applied to notebook memory. */
@@ -100,12 +102,17 @@ final class NotebookCorrections {
 
     static String improve(String memory, List<Entry> entries) {
         List<Entry> sorted = new ArrayList<>(entries);
+        sorted.removeIf(entry -> entry.count < PROMOTE_AT);
         sorted.sort(OLDEST_FIRST);
+        Map<String, Entry> newestBySource = new HashMap<>();
         for (Entry entry : sorted) {
-            if (entry.count < PROMOTE_AT) continue;
+            if (!entry.wrong.isEmpty()) newestBySource.put(entry.wrong, entry);
+        }
+        sorted.removeIf(entry -> !entry.wrong.isEmpty() && newestBySource.get(entry.wrong) != entry);
+        for (Entry entry : sorted) {
             if (memory == null || !memory.contains(entry.right)) {
                 if (memory != null && (entry.wrong.isEmpty() || !memory.contains(entry.wrong))
-                        && hasReplacementInMemory(memory, entry, entries)) continue;
+                        && hasReplacementInMemory(memory, entry, sorted)) continue;
                 memory = NoteActions.correct(memory, entry.wrong, entry.right);
             } else if (!entry.wrong.isEmpty()) {
                 memory = replaceWording(memory, entry);
