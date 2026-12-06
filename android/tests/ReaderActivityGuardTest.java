@@ -27,9 +27,11 @@ public final class ReaderActivityGuardTest {
         String editor = method(source, "void showNoteEditorError(", "void saveActiveNote(");
         check(editor.contains("noteEditorForm.indexOfChild(notes) + 1"), "Inline note error");
         check(editor.contains("noteEditorError.setVisibility(View.GONE)"), "Clear the note error on edit");
+        String rebuild = method(source, "void rebuildInfo(", "void applyReaderPreference(")
+                .replaceAll("\\s+", "");
+        check(rebuild.contains("oldError==null"), "Missing original error row");
+        check(rebuild.contains("if(newError!=null)"), "Missing rebuilt error row");
         String preference = method(source, "void applyReaderPreference(", "void showFontLicenses(");
-        check(preference.contains("oldError == null"), "Missing original error row");
-        check(preference.contains("if (newError != null)"), "Missing rebuilt error row");
         check(preference.contains("if (reveal == null) return;"), "Missing reveal target");
         System.out.println("ReaderActivityGuardTest: OK");
     }

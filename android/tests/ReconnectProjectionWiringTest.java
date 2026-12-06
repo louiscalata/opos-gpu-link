@@ -16,7 +16,10 @@ public final class ReconnectProjectionWiringTest {
             throw new AssertionError("The Fold band must use the offline projection after a failed replug poll");
         }
         String info = between(source, "privateStringinfoPcStatus(", "privatevoidsetInfoPcStatus(");
-        if (!info.contains("{if(offline)returngetString(R.string.info_unavailable);switch(connection)")
+        String status = between(source, "privatevoidsetInfoPcStatus(", "privateStringinfoPairingStatus(");
+        if (!status.contains("SettingsPcState.infoConnection(infoPcConnection,cableConnected,offline)")
+                || !status.contains("infoPcStatus(status)")
+                || !info.contains("caseUNAVAILABLE:returngetString(R.string.info_unavailable);")
                 || !info.contains("caseCONNECTED:returngetString(R.string.info_pc_connected);")
                 || !info.contains("default:returngetString(R.string.info_unknown);")) {
             throw new AssertionError("Info must distinguish an offline poll from checking and connected");
