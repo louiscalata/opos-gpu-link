@@ -12,10 +12,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The Play app's AI mode actions, called in process. It ports phone-service {@code LinkApi} for the
- * state the Play app is in today: it has no computer link and no phone model, so every source is
- * unavailable and Ask and Retry are refused with the phone service's words. Snapshots, Stop and the
- * request-ID rules match the phone service, pinned by {@code tools/gen_play_link_vectors.py}.
+ * The Play app's AI mode actions, called in process. Snapshots, Stop and request-ID rules
+ * follow the phone service contract pinned by {@code tools/gen_play_link_vectors.py}.
  *
  * <p>One addition: while the store shows a start-up notice, snapshots carry {@code answers_notice}
  * ({@code {"kind": "unreadable"|"damaged"}}), and the {@code check_answers} action scans again.
@@ -63,6 +61,7 @@ final class PlayLink {
     }
 
     private final AnswerHost host;
+    private PlayLinkRuntime runtime;
     private final String boot;
     private final String epoch;
     private final Set<String> seenRequestIds = new HashSet<>();
@@ -75,9 +74,14 @@ final class PlayLink {
         this.epoch = epoch;
     }
 
+    synchronized void attach(PlayLinkRuntime runtime) {
+        this.runtime = runtime;
+    }
+
     // ---- snapshot ----
 
     synchronized Map<String, Object> snapshot() throws IOException {
+        if (runtime != null) runtime.tick();
         AnswerStore answers = host.store();
         Map<String, Object> body = new LinkedHashMap<>();
         long revision;
@@ -101,27 +105,29 @@ final class PlayLink {
         Map<String, Object> gpuView = new LinkedHashMap<>();
         gpuView.put("model", LinkWords.modelName(gpu != null ? gpu.model : ""));
         gpuView.put("where", gpu != null && !gpu.where.isEmpty() ? gpu.where : LinkWords.PLACEHOLDER_WHERE);
-        gpuView.put("ready", false);
+        gpuView.put("ready", runtime != null && runtime.ready("gpu") && notice == AnswerStore.Notice.NONE);
         gpuView.put("answer", shown(gpu));
-        gpuView.put("link", null);
+        gpuView.put("link", runtime == null ? null : runtime.snapshot());
         body.put("gpu", gpuView);
         List<Object> models = new ArrayList<>();
         for (String pane : AnswerStore.PC_PANES.subList(1, AnswerStore.PC_PANES.size())) {
             AnswerStore.Answer extra = lanes.get(pane);
-            if (extra == null) continue;
-            String name = LinkWords.modelName(extra.model);
-            String label = name.isEmpty()
+            PlayLinkTick.Model advertised = runtime == null ? null : runtime.displayModel(pane);
+            if (extra == null && advertised == null) continue;
+            String name = LinkWords.modelName(extra == null ? advertised.label : extra.model);
+            String label = extra != null && name.isEmpty()
                     ? LinkWords.computerTitle(LinkWords.answerNoun(extra.where, null)) + " " + pane : name;
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("pane", pane);
             item.put("kind", "pc");
             item.put("label", label);
-            item.put("maker", LinkWords.modelMaker(extra.model, ""));
-            item.put("model", LinkWords.modelName(!extra.model.isEmpty() ? extra.model : label));
+            item.put("maker", LinkWords.modelMaker(extra == null ? advertised.label : extra.model, ""));
+            item.put("model", name.isEmpty() ? label : name);
             item.put("where", LinkWords.PLACEHOLDER_WHERE);
-            item.put("ready", false);
+            item.put("ready", runtime != null && runtime.ready(pane) && notice == AnswerStore.Notice.NONE);
             item.put("answer", shown(extra));
-            item.put("live_speed", null);
+            item.put("live_speed", advertised != null && extra != null && "answering".equals(extra.state)
+                    ? advertised.liveSpeed : null);
             models.add(item);
         }
         body.put("models", models);
@@ -170,8 +176,7 @@ final class PlayLink {
 
     // ---- actions ----
 
-    /** {@code _chosen} with no computer link and no phone model: every valid choice is unavailable. */
-    private static void chosen(Object panes) throws Refusal {
+    private void chosen(Object panes) throws Refusal {
         if (!(panes instanceof List) || ((List<?>) panes).isEmpty()) {
             throw new Refusal("Choose an available phone, GPU, or model pane.");
         }
@@ -180,11 +185,12 @@ final class PlayLink {
             if (!AnswerStore.PANES.contains(pane)) throw new Refusal("Choose an available phone, GPU, or model pane.");
         }
         if (new HashSet<Object>(list).size() != list.size()) throw new Refusal("Choose each pane once.");
+        if (runtime != null && list.stream().allMatch(pane -> runtime.ready((String) pane))) return;
         throw new Refusal(list.size() == 1 && "gpu".equals(list.get(0))
                 ? "GPU Link is off." : "No selected model is available.");
     }
 
-    private static void ask(Map<?, ?> data) throws Refusal {
+    private void ask(Map<?, ?> data) throws Refusal, IOException {
         Object question = data.get("question");
         if (!(question instanceof String)
                 || LinkWords.pyStrip(AnswerText.clean((String) question)).isEmpty()) {
@@ -198,8 +204,30 @@ final class PlayLink {
         if (requestId != null && !(requestId instanceof String && AnswerText.validRequestId((String) requestId))) {
             throw new Refusal("Invalid request identifier.");
         }
-        // No source can take the question yet; storing it comes with the link service.
         chosen(data.get("panes"));
+        List<?> panes = (List<?>) data.get("panes");
+        AnswerStore store = host.store();
+        synchronized (store) {
+            for (Object pane : panes) {
+                if (store.current((String) pane) != null) throw new Refusal("Wait for this answer, or stop it.");
+            }
+            long unfinished = store.snapshot().answers.stream()
+                    .filter(answer -> !AnswerStore.FINAL.contains(answer.state)).count();
+            if (unfinished + panes.size() > AnswerStore.MAX_ANSWERS)
+                throw new Refusal("Stop an unfinished answer before asking again.");
+            List<String> stored = new ArrayList<>();
+            try {
+                for (Object pane : panes)
+                    stored.add(store.ask((String) pane, clean, "", (String) requestId).id);
+            } catch (IOException error) {
+                for (String id : stored) {
+                    try { store.fail(id, "storage_error"); }
+                    catch (IOException cleanup) { error.addSuppressed(cleanup); }
+                }
+                throw error;
+            }
+        }
+        runtime.changed();
     }
 
     private void cancelMany(List<?> idents, boolean missingIsError) throws Refusal, IOException {
@@ -232,6 +260,7 @@ final class PlayLink {
                     if (missingIsError) answers.cancel(id);
                 } else {
                     answers.cancel(id);
+                    if (runtime != null) runtime.cancelled(current);
                 }
             } catch (AnswerStore.AnswerException error) {
                 if (error.kind.equals("StateError")) {
@@ -257,6 +286,15 @@ final class PlayLink {
         if (expect == null && !AnswerStore.FINAL.contains(latest.state)) throw new Refusal("Name the answer to retry.");
         if (LinkWords.pyStrip(latest.question).isEmpty()) throw new Refusal("There is no question to retry.");
         chosen(Arrays.asList(pane));
+        AnswerStore store = host.store();
+        synchronized (store) {
+            if (store.startupNotice() != AnswerStore.Notice.NONE)
+                throw new AnswerStore.NoticeException(store.startupNotice());
+            AnswerStore.Answer current = store.get(latest.id);
+            if (current != null && !AnswerStore.FINAL.contains(current.state)) store.cancel(current.id);
+            store.ask((String) pane, latest.question, "", null);
+        }
+        runtime.cancelled(latest);
     }
 
     private Reply refusal(String message, String proofId) {
@@ -340,7 +378,20 @@ final class PlayLink {
             } else if ("retry".equals(action)) {
                 retry(map);
             } else if (LINK_ACTIONS.contains(action)) {
-                throw new Refusal("GPU Link is off.");
+                if (runtime == null) throw new Refusal("GPU Link is off.");
+                if ("forget".equals(action)) {
+                    Object id = map.get("expect");
+                    if (!(id instanceof String) || !runtime.forget((String) id))
+                        throw new Refusal("That is a different computer now.");
+                } else if ("reopen".equals(action)) {
+                    if (runtime.pairing.openWindow() != PairingState.Open.OPENED)
+                        throw new Refusal("GPU Link is off.");
+                } else if ("control_check".equals(action)) {
+                    if (!runtime.ready("gpu")) throw new Refusal("GPU Link is off.");
+                } else {
+                    throw new Refusal(runtime.ready("gpu")
+                            ? "That request is no longer waiting." : "GPU Link is off.");
+                }
             } else if (CHECK_ANSWERS.equals(action)) {
                 // post ran the check; reply with the fresh snapshot.
             } else {

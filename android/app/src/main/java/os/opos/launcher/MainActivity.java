@@ -428,6 +428,7 @@ public final class MainActivity extends Activity {
     private float lastCollapseFraction = -1f;
     private JSONObject snapshot;
     private Dialog infoDialog;
+    private LinearLayout infoPlayComputers;
     private Connection infoPcConnection = Connection.UNKNOWN;
     private Dialog modelSelectionDialog, historyDialog, backIssueDialog;
     private Dialog quitProgressDialog;
@@ -2071,8 +2072,11 @@ public final class MainActivity extends Activity {
     }
 
     private String pausePrompt(String pane) {
-        return getString(PaneKeys.pc(pane) && !Boolean.TRUE.equals(cableConnected)
-                ? R.string.lane_reconnect_prompt : R.string.lane_resume_prompt);
+        JSONObject answer = answerOf(snapshot, pane);
+        return getString(PcPausePolicy.recoveryPrompt(pane,
+                answer == null ? "" : answer.optString("state"),
+                answer == null ? "" : answer.optString("error", answer.optString("code")),
+                cableConnected));
     }
 
     private boolean retriedLane(String pane) {
@@ -4925,7 +4929,8 @@ public final class MainActivity extends Activity {
             JSONObject work = answerOf(data, pane);
             if (work != null) answerTiming.observe(pane, work.optString("state"),
                     work.optString("id"), cableConnected, observedAt(work));
-            if (work == null || !"paused".equals(work.optString("state"))) continue;
+            if (work == null || !"paused".equals(work.optString("state"))
+                    || interruptedPcAnswer(pane, work)) continue;
             pausedAfterFreshSnapshot = true;
         }
         latestAskedSeconds = 0;
@@ -6170,7 +6175,7 @@ public final class MainActivity extends Activity {
                 ? "Paused".equals(projection.lane)
                 : PcPausePolicy.paused(paneName, state, cableConnected);
         if (pcPaused) {
-            stateWords = pcWords(R.string.gpu_paused);
+            stateWords = pcWords(PcPausePolicy.dateline(paneName, state, failureCode));
         } else if (isGpu && awaitingReplugSnapshot && open(answer)) {
             stateWords = pcWords(R.string.cable_checking);
         } else if (PaneKeys.pc(paneName) && "Working".equals(projection.lane)
@@ -6212,8 +6217,8 @@ public final class MainActivity extends Activity {
     private String answerWords(String pane, String state, String id,
                                String answerText, String errorCode) {
         boolean isGpu = PaneKeys.pc(pane);
-        if (laneHealth.garbled(pane, id) || "garbled".equals(errorCode)
-                || AnswerGuard.reason(answerText) != null) {
+        if (!"interrupted".equals(errorCode) && (laneHealth.garbled(pane, id) || "garbled".equals(errorCode)
+                || AnswerGuard.reason(answerText) != null)) {
             return pcWords(AnswerFailureLabel.resource(isGpu, answerText, "garbled"));
         }
         switch (state) {
@@ -6226,7 +6231,7 @@ public final class MainActivity extends Activity {
                 return getString(R.string.streaming);
             case "paused":
                 // A phone lane pauses for a backend restart, not for the cable or the computer.
-                return isGpu ? pcWords(R.string.gpu_paused) : getString(R.string.lane_paused);
+                return pcWords(PcPausePolicy.dateline(pane, state, errorCode));
             case "done":
                 Long duration = answerDurations.get(id);
                 boolean interrupted = isGpu && answerTiming.interrupted(id);
@@ -6280,8 +6285,11 @@ public final class MainActivity extends Activity {
                     && latestRequestIds.get(pane) == null && !missingIdExpired(pane))
                     || currentId && open(answer));
             String stateText = article.state.getText().toString();
-            String marker = included && currentId
-                    ? AnswerTimingPolicy.rowMarker(stateText, interrupted, pauseMeasured) : null;
+            String marker = null;
+            if (included && currentId) {
+                marker = getString(R.string.gpu_interrupted).equals(stateText) ? "paused"
+                        : AnswerTimingPolicy.rowMarker(stateText, interrupted, pauseMeasured);
+            }
             if (marker == null && included && currentId && duration == null && !pending) {
                 if (ErrorCopy.errorLine(stateText)) marker = "failed";
                 else if (stateText.startsWith("Done")) marker = "unmeasured";
@@ -6413,7 +6421,9 @@ public final class MainActivity extends Activity {
         boolean extraOpen = false;
         boolean pcOpen = false;
         for (String pane : paneNames(snapshot)) {
-            if (PaneKeys.pc(pane) && open(answerOf(snapshot, pane))) pcOpen = true;
+            if (!PaneKeys.pc(pane)) continue;
+            JSONObject work = answerOf(snapshot, pane);
+            if (open(work) && !interruptedPcAnswer(pane, work)) pcOpen = true;
         }
         // "Streaming…" and "Thinking…" describe the cards on screen. A lane the service still
         // lists but the page does not show must not hold the header after every card ended.
@@ -6429,8 +6439,9 @@ public final class MainActivity extends Activity {
         if (!shown.contains("phone")) phoneWork = null;
         if (!shown.contains("gpu")) gpuWork = null;
         Connection connection = pcConnection(gpu);
+        boolean resumableWork = pcOpen || hasVisiblePcWork();
         boolean pcPaused = pausedAfterFreshSnapshot
-                || Boolean.FALSE.equals(cableConnected) && (pcOpen || hasVisiblePcWork());
+                || Boolean.FALSE.equals(cableConnected) && resumableWork;
         boolean pcError = offline || pc != null && "error".equals(pc.optString("state"));
         DeviceLayoutPolicy.SnapshotState linkState = DeviceLayoutPolicy.snapshotState(
                 cableConnected, connection == Connection.CONNECTED, pcPaused, pcError, streaming);
@@ -6443,16 +6454,16 @@ public final class MainActivity extends Activity {
             stopWaitingForId = false;
         }
         String line;
-        if (Boolean.FALSE.equals(cableConnected)) {
-            line = pcOpen || hasVisiblePcWork() ? getString(R.string.paused_plug_cable)
-                    : getString(R.string.info_usb_disconnected);
+        int pauseHeader = PcPausePolicy.header(cableConnected, hasVisibleInterruptedPcAnswer(),
+                resumableWork, !awaitingReplugSnapshot && pending == null
+                        && linkState.status.equals("Paused"));
+        if (pauseHeader != 0) {
+            line = pcWords(pauseHeader);
         } else if (awaitingReplugSnapshot) {
             line = pcWords(R.string.cable_checking);
         } else if (pending != null) {
             line = ComputerWords.apply(getString(R.string.pairing_pending),
                     ComputerWords.noun(computerLabel(pending)));
-        } else if (linkState.status.equals("Paused")) {
-            line = pcWords(R.string.gpu_paused);
         } else if (stopWaitingForId) {
             line = getString(R.string.stop_not_ready);
         } else if (awaitingAnswerId()) {
@@ -6486,7 +6497,7 @@ public final class MainActivity extends Activity {
             line = pcWords(R.string.gpu_unavailable);
         }
         setMainStatus(line);
-        renderLinkBanner(connection == Connection.CONNECTED, pcOpen || hasVisiblePcWork(), linkState);
+        renderLinkBanner(connection == Connection.CONNECTED, resumableWork, linkState);
         if (infoDialog != null && infoDialog.isShowing()) {
             updateInfoPcRows(infoDialog, gpu, connection);
         }
@@ -6830,12 +6841,27 @@ public final class MainActivity extends Activity {
     private boolean hasVisiblePcWork() {
         for (String pane : paneOrder) {
             if (!PaneKeys.pc(pane)) continue;
+            JSONObject work = answerOf(snapshot, pane);
+            if (interruptedPcAnswer(pane, work)) continue;
             PaneViews article = paneViews.get(pane);
-            if (open(answerOf(snapshot, pane)) || article != null
+            if (open(work) || article != null
                     && latestRequestedPanes.contains(pane)
                     && isPausedDateline(article)) return true;
         }
         return false;
+    }
+
+    private boolean hasVisibleInterruptedPcAnswer() {
+        for (String pane : shownPanes()) {
+            JSONObject work = answerOf(snapshot, pane);
+            if (interruptedPcAnswer(pane, work) && answerShown(pane, work)) return true;
+        }
+        return false;
+    }
+
+    private static boolean interruptedPcAnswer(String pane, JSONObject work) {
+        return work != null && PcPausePolicy.interrupted(pane, work.optString("state"),
+                work.optString("error", work.optString("code")));
     }
 
     private boolean isPausedDateline(PaneViews article) {
@@ -6891,6 +6917,10 @@ public final class MainActivity extends Activity {
 
     private void updateInfoPcRows(Dialog dialog, JSONObject gpu, Connection connection) {
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
+        if (AppFlavor.PLAY) {
+            updatePlayComputerRows(dialog, link == null ? null : link.optJSONArray("computers"));
+            return;
+        }
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
         SettingsPcState rows = SettingsPcState.from(link != null, pc != null,
                 link != null && link.optJSONObject("pending") != null,
@@ -6913,6 +6943,55 @@ public final class MainActivity extends Activity {
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
         forgetPc.setVisibility(rows.canForget ? View.VISIBLE : View.GONE);
         forgetPc.setEnabled(rows.canForget && !isBusy());
+    }
+
+    private void updatePlayComputerRows(Dialog dialog, JSONArray computers) {
+        if (infoPlayComputers == null) return;
+        List<String> content = new ArrayList<>();
+        boolean enabled = reachable && !isBusy();
+        content.add(Boolean.toString(enabled));
+        for (int i = 0; computers != null && i < computers.length(); i++) {
+            JSONObject computer = computers.optJSONObject(i);
+            if (computer == null) continue;
+            content.add(computer.optString("id"));
+            content.add(computer.optString("label"));
+            content.add(Boolean.toString(computer.optBoolean("live")));
+        }
+        if (content.equals(infoPlayComputers.getTag())) return;
+        infoPlayComputers.setTag(content);
+        infoPlayComputers.removeAllViews();
+        for (int i = 0; computers != null && i < computers.length(); i++) {
+            JSONObject computer = computers.optJSONObject(i);
+            if (computer == null) continue;
+            String id = computer.optString("id");
+            String label = computer.optString("label");
+            TextView name = new TextView(this);
+            name.setText(getString(R.string.play_reported_computer_name, label));
+            typography.body(name, typography.bodySp());
+            applyTone(name);
+            infoPlayComputers.addView(name);
+            TextView status = new TextView(this);
+            status.setText(computer.optBoolean("live") ? R.string.info_pc_connected : R.string.info_pc_disconnected);
+            typography.body(status, typography.bodySp());
+            applyTone(status);
+            infoPlayComputers.addView(status);
+            Button forget = new Button(this);
+            forget.setText(R.string.forget_saved_pairing);
+            forget.setContentDescription(getString(R.string.play_forget_reported_computer, label, id));
+            forget.setMinimumHeight(dp(48));
+            forget.setAllCaps(false);
+            forget.setEnabled(enabled);
+            forget.setFilterTouchesWhenObscured(true);
+            typography.retry(forget);
+            applyTone(forget);
+            forget.setOnClickListener(view -> filterObscuredPositive(showAlert(
+                    new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                            .setTitle(R.string.forget_saved_pairing_title)
+                            .setMessage(getString(R.string.forget_pairing_message_with_id, label, id))
+                            .setNegativeButton(R.string.cancel, null)
+                            .setPositiveButton(R.string.forget_saved_pairing, (ignored, which) -> postForget(dialog, id)))));
+            infoPlayComputers.addView(forget);
+        }
     }
 
     private void fillTimingRows(LinearLayout container, String timing) {
@@ -7445,6 +7524,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean gpuCanQueue(JSONObject gpu) {
+        if (AppFlavor.PLAY) return gpu != null && gpu.optBoolean("ready");
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
         return link != null && link.optJSONObject("pc") != null;
     }
@@ -7484,10 +7564,9 @@ public final class MainActivity extends Activity {
                 laneSelection.selected(paneNames(snapshot), readyPanes(snapshot)), failed)) {
             JSONObject view = paneOf(snapshot, pane);
             retryable = true;
-            if (PaneKeys.pc(pane) ? !Boolean.FALSE.equals(cableConnected)
-                    && ("gpu".equals(pane) ? gpuCanQueue(view)
-                    : view != null && view.optBoolean("ready"))
-                    : view != null && view.optBoolean("ready")) retryReady = true;
+            boolean laneReady = "gpu".equals(pane) ? gpuCanQueue(view)
+                    : view != null && view.optBoolean("ready");
+            if (RetryControls.ready(pane, AppFlavor.PLAY, cableConnected, laneReady)) retryReady = true;
         }
         retry.setVisibility(retryable ? View.VISIBLE : View.GONE);
         retry.setEnabled(reachable && !isBusy() && !quitting && !running && retryReady);
@@ -7495,7 +7574,7 @@ public final class MainActivity extends Activity {
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
             Button laneRetry = entry.getValue();
             laneRetry.setEnabled(laneRetry.getVisibility() == View.VISIBLE
-                    && RetryControls.laneEnabled(entry.getKey(), cableConnected,
+                    && RetryControls.laneEnabled(entry.getKey(), AppFlavor.PLAY, cableConnected,
                     Boolean.TRUE.equals(laneRetryReady.get(entry.getKey())),
                     reachable, isBusy(), quitting));
         }
@@ -7682,8 +7761,8 @@ public final class MainActivity extends Activity {
                     : R.string.lane_retry_description;
             button.setContentDescription(getString(description, model));
             styleLaneRetry(button, verdict);
-            boolean enabled = RetryControls.laneEnabled(pane, cableConnected, laneReady,
-                    reachable, isBusy(), quitting);
+            boolean enabled = RetryControls.laneEnabled(pane, AppFlavor.PLAY, cableConnected,
+                    laneReady, reachable, isBusy(), quitting);
             button.setEnabled(enabled);
             if (verdict.autoRetryDue && enabled && autoPane == null
                     && !FollowUpPolicy.bareFollowUp(FollowUpPolicy.originalQuestion(
@@ -8148,6 +8227,7 @@ public final class MainActivity extends Activity {
      */
     private JSONObject postControl(String action, String arg, ControlBody body, JSONObject latest)
             throws IOException, JSONException {
+        if (AppFlavor.PLAY) return client.post(body.build(null));
         byte[] key = AppControl.readKey(getFilesDir());
         JSONObject current = latest == null ? client.getSnapshot() : latest;
         for (int attempt = 0; ; attempt++) {
@@ -10130,7 +10210,10 @@ public final class MainActivity extends Activity {
         infoDialog = dialog;
         infoPcConnection = Connection.UNKNOWN;
         dialog.setOnDismissListener(ignored -> {
-            if (infoDialog == dialog) infoDialog = null;
+            if (infoDialog == dialog) {
+                infoDialog = null;
+                if (AppFlavor.PLAY) infoPlayComputers = null;
+            }
             if (frontThumbBar != null) {
                 frontThumbBar.setSelectedDestination(ThumbBarPolicy.Destination.ASK);
             }
@@ -10225,6 +10308,17 @@ public final class MainActivity extends Activity {
         pairingRows.addView(forgetError, pairingRows.indexOfChild(forgetPc) + 1);
         forgetPc.setFilterTouchesWhenObscured(true);
         forgetPc.setOnClickListener(view -> showForgetConfirmation(dialog));
+        if (AppFlavor.PLAY) {
+            for (int id : new int[] {R.id.info_pc, R.id.info_pc_id, R.id.info_pc_status, R.id.info_pairing}) {
+                View row = dialog.findViewById(id);
+                ((View) row.getParent()).setVisibility(View.GONE);
+            }
+            forgetPc.setVisibility(View.GONE);
+            infoPlayComputers = new LinearLayout(this);
+            infoPlayComputers.setOrientation(LinearLayout.VERTICAL);
+            pairingRows.addView(infoPlayComputers, pairingRows.indexOfChild(forgetPc));
+        }
+
         View pairAgain = dialog.findViewById(R.id.info_pair_again);
         pairAgain.setFilterTouchesWhenObscured(true);
         pairAgain.setOnClickListener(view -> {

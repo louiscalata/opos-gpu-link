@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 
 /** The signed core's work route, before reply signing. */
@@ -18,9 +19,15 @@ final class PlayLinkWork {
         boolean known(String computerId);
         /** Return a model only when this computer may use this lane. */
         String model(String computerId, String pane);
+        default Model offerModel(String computerId, String pane) {
+            String id = model(computerId, pane);
+            return new Model(id, id);
+        }
         /** Return only an answer owned by this authenticated computer. */
         AnswerStore.Answer current(String computerId, String pane, AnswerStore store);
     }
+
+    record Model(String id, String label) {}
 
     static final class Result {
         final int status;
@@ -28,13 +35,22 @@ final class PlayLinkWork {
         final byte[] body;
         final Runnable sent;
         final Runnable failed;
+        final LinkLanes.Lease lease;
+        final String model;
 
         Result(int status, String error, byte[] body, Runnable sent, Runnable failed) {
+            this(status, error, body, sent, failed, null, null);
+        }
+
+        Result(int status, String error, byte[] body, Runnable sent, Runnable failed,
+               LinkLanes.Lease lease, String model) {
             this.status = status;
             this.error = error;
             this.body = body;
             this.sent = sent;
             this.failed = failed;
+            this.lease = lease;
+            this.model = model;
         }
     }
 
@@ -50,7 +66,8 @@ final class PlayLinkWork {
         final LinkLanes.Lease lease;
         final String model;
         boolean completed;
-        volatile boolean failed;
+        Double sent;
+        boolean failed;
 
         Delivery(LinkLanes.Lease lease, String model) {
             this.lease = lease;
@@ -72,6 +89,45 @@ final class PlayLinkWork {
 
     synchronized void changed() { notifyAll(); }
 
+    LinkLanes.Lease lease(String computerId, String pane) { return lanes.lease(computerId, pane); }
+
+    synchronized boolean bind(PlayLinkText text, String computerId, String pane, Result result, String label) {
+        Delivery current = deliveries.get(computerId + ":" + pane);
+        return current != null && current.lease == result.lease && lease(computerId, pane) == result.lease
+                && Objects.equals(current.model, source.model(computerId, pane))
+                && text.bind(computerId, pane, result.lease.id, result.model, label);
+    }
+
+    synchronized PlayLinkTick.Lease delivery(String computerId, String pane) {
+        Delivery delivery = deliveries.get(computerId + ":" + pane);
+        if (delivery == null || lease(computerId, pane) != delivery.lease) return null;
+        return new PlayLinkTick.Lease(delivery.lease.answerId, delivery.model,
+                delivery.sent, delivery.failed, delivery.lease);
+    }
+
+    synchronized void pause(String computerId, String pane, String answerId, PlayLinkTick.Lease expected)
+            throws IOException {
+        PlayLinkTick.Lease current = delivery(computerId, pane);
+        if (current == null ? expected != null : expected == null || current.identity != expected.identity
+                || !Objects.equals(current.sent, expected.sent) || current.failed != expected.failed) return;
+        lanes.run(pane, () -> {
+            host.beginUse();
+            try {
+                AnswerStore store = host.store();
+                synchronized (store) {
+                    AnswerStore.Answer answer = store.get(answerId);
+                    if (answer != null && computerId.equals(answer.computerId)
+                            && ("loading".equals(answer.state) || "answering".equals(answer.state)))
+                        store.pause(answerId);
+                    LinkLanes.Lease lease = lease(computerId, pane);
+                    if (lease != null && lease.answerId.equals(answerId)) lanes.drop(computerId, pane, lease.id);
+                }
+            } finally { host.endUse(); }
+            return null;
+        });
+        deliveries.remove(computerId + ":" + pane);
+    }
+
     synchronized void invalidate() {
         for (String key : polls.keySet()) polls.put(key, polls.get(key) + 1);
         notifyAll();
@@ -84,10 +140,18 @@ final class PlayLinkWork {
         notifyAll();
     }
 
+    synchronized void clear(String computerId) {
+        for (String pane : LinkLanes.PANES) deliveries.remove(computerId + ":" + pane);
+    }
+
     Result work(String computerId, String pane, int wait) {
+        return work(computerId, pane, wait, () -> true);
+    }
+
+    Result work(String computerId, String pane, int wait, BooleanSupplier active) {
         if (computerId == null || computerId.isEmpty() || !LinkLanes.PANES.contains(pane)
                 || wait < 0 || wait > 20) return error(400, "request"); // gpu_link_proto.py _WORK, _LANE_WORK
-        if (!source.known(computerId)) return new Result(401, null, new byte[0], null, null);
+        if (!active.getAsBoolean() || !source.known(computerId)) return new Result(401, null, new byte[0], null, null);
         String key = computerId + ":" + pane;
         long generation;
         synchronized (this) {
@@ -104,7 +168,7 @@ final class PlayLinkWork {
             }
             Result result;
             try {
-                result = lanes.run(pane, () -> offer(computerId, pane, key, generation));
+                result = lanes.run(pane, () -> offer(computerId, pane, key, generation, active));
             } catch (LinkLanes.Stopped stopped) {
                 return waited ? empty() : error(400, "state");
             } catch (IOException failure) {
@@ -135,63 +199,68 @@ final class PlayLinkWork {
         }
     }
 
-    private synchronized Result offer(String computerId, String pane, String key, long generation) throws IOException {
-        if (polls.get(key) != generation || !source.known(computerId)) return null;
+    private synchronized Result offer(String computerId, String pane, String key, long generation,
+                                      BooleanSupplier active) throws IOException {
+        if (polls.get(key) != generation || !active.getAsBoolean() || !source.known(computerId)) return null;
         host.beginUse();
         try {
-            if (polls.get(key) != generation || !source.known(computerId)) return null;
-            String model = source.model(computerId, pane);
+            if (polls.get(key) != generation || !active.getAsBoolean() || !source.known(computerId)) return null;
+            Model offered = source.offerModel(computerId, pane);
+            String model = offered.id;
+            if (!active.getAsBoolean() || !source.known(computerId)) return null;
             AnswerStore store = host.store();
-            LinkLanes.Lease old = lanes.lease(computerId, pane);
-            AnswerStore.Answer answer = old == null ? null : store.get(old.answerId);
-            if (old != null && (answer == null || !Objects.equals(answer.pane, pane)
-                    || !answer.state.equals("loading") && !answer.state.equals("answering")
-                    || model == null || !Objects.equals(deliveries.get(key) == null ? null : deliveries.get(key).model, model)
-                    || deliveries.get(key) == null || deliveries.get(key).failed)) {
-                if (answer != null) {
-                    try { store.pause(old.answerId); }
-                    catch (AnswerStore.AnswerException failure) {
-                        if (!"StateError".equals(failure.kind)) throw failure;
+            synchronized (store) {
+                LinkLanes.Lease old = lanes.lease(computerId, pane);
+                AnswerStore.Answer answer = old == null ? null : store.get(old.answerId);
+                if (old != null && (answer == null || !Objects.equals(answer.pane, pane)
+                        || !answer.state.equals("loading") && !answer.state.equals("answering")
+                        || model == null || !Objects.equals(deliveries.get(key) == null ? null : deliveries.get(key).model, model)
+                        || deliveries.get(key) == null || deliveries.get(key).failed)) {
+                    if (answer != null) {
+                        try { store.pause(old.answerId); }
+                        catch (AnswerStore.AnswerException failure) {
+                            if (!"StateError".equals(failure.kind)) throw failure;
+                        }
                     }
+                    lanes.drop(computerId, pane, old.id);
+                    deliveries.remove(key);
+                    old = null;
                 }
-                lanes.drop(computerId, pane, old.id);
-                deliveries.remove(key);
-                old = null;
-            }
-            if (model == null) return null;
-            if (old == null) {
-                answer = source.current(computerId, pane, store);
-                if (answer == null) return null;
-                if (answer.state.equals("loading") || answer.state.equals("answering")) {
-                    answer = store.pause(answer.id);
-                }
-                if (answer.state.equals("queued")) return null;
-                if (!answer.state.equals("waiting") && !answer.state.equals("paused")) return error(400, "request");
-            }
-            if (old != null) lanes.drop(computerId, pane, old.id);
-            LinkLanes.Lease lease = lanes.offer(computerId, pane, answer.id);
-            byte[] body;
-            try {
-                byte[] leaseBytes = LinkProto.unhex(lease.id, LinkProto.LEASE_BYTES);
-                body = pane.equals("gpu")
-                        ? LinkProto.work_reply(leaseBytes, model, answer.question, answer.text)
-                        : LinkProto.extra_work_reply(leaseBytes, model, answer.question, answer.text);
+                if (model == null) return null;
                 if (old == null) {
-                    AnswerStore.Answer started = store.begin(answer.id, pane.equals("gpu") ? null : model);
-                    if (started.state.equals("failed")) {
-                        lanes.drop(computerId, pane, lease.id);
-                        changed();
-                        return null;
+                    answer = source.current(computerId, pane, store);
+                    if (answer == null) return null;
+                    if (answer.state.equals("loading") || answer.state.equals("answering")) {
+                        answer = store.pause(answer.id);
                     }
+                    if (answer.state.equals("queued")) return null;
+                    if (!answer.state.equals("waiting") && !answer.state.equals("paused")) return error(400, "request");
                 }
-            } catch (IOException | RuntimeException failure) {
-                lanes.drop(computerId, pane, lease.id);
-                throw failure;
+                if (old != null) lanes.drop(computerId, pane, old.id);
+                LinkLanes.Lease lease = lanes.offer(computerId, pane, answer.id);
+                byte[] body;
+                try {
+                    byte[] leaseBytes = LinkProto.unhex(lease.id, LinkProto.LEASE_BYTES);
+                    body = pane.equals("gpu")
+                            ? LinkProto.work_reply(leaseBytes, model, answer.question, answer.text)
+                            : LinkProto.extra_work_reply(leaseBytes, model, answer.question, answer.text);
+                    if (old == null) {
+                        AnswerStore.Answer started = store.begin(answer.id, pane.equals("gpu") ? null : model, computerId);
+                        if (started.state.equals("failed")) {
+                            lanes.drop(computerId, pane, lease.id);
+                            changed();
+                            return null;
+                        }
+                    }
+                } catch (IOException | RuntimeException failure) {
+                    lanes.drop(computerId, pane, lease.id);
+                    throw failure;
+                }
+                Delivery delivery = new Delivery(lease, model);
+                deliveries.put(key, delivery);
+                return new Result(200, null, body, () -> delivered(computerId, key, pane, delivery, true),
+                        () -> delivered(computerId, key, pane, delivery, false), lease, offered.label);
             }
-            Delivery delivery = new Delivery(lease, model);
-            deliveries.put(key, delivery);
-            return new Result(200, null, body, () -> delivered(computerId, key, pane, delivery, true),
-                    () -> delivered(computerId, key, pane, delivery, false));
         } finally {
             host.endUse();
         }
@@ -206,9 +275,15 @@ final class PlayLinkWork {
                         if (delivery.completed || deliveries.get(key) != delivery
                                 || lanes.lease(computerId, pane) != delivery.lease) return null;
                         delivery.completed = true;
-                        if (!success) {
+                        if (success) delivery.sent = clock.getAsDouble();
+                        else {
                             try {
-                                host.store().pause(delivery.lease.answerId);
+                                AnswerStore store = host.store();
+                                synchronized (store) {
+                                    AnswerStore.Answer answer = store.get(delivery.lease.answerId);
+                                    if (answer != null && computerId.equals(answer.computerId))
+                                        store.pause(delivery.lease.answerId);
+                                }
                             } catch (AnswerStore.AnswerException failure) {
                                 if (!"StateError".equals(failure.kind)) throw failure;
                             } catch (IOException failure) {

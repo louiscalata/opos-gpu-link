@@ -104,7 +104,7 @@ final class UiPalette {
         if (lower.contains("error")) return Tone.ERROR;
         // These are ordinary waiting states, even with a model name or cable prefix.
         if (lower.contains("not connected") || lower.contains("not ready")) return Tone.NEUTRAL;
-        if (hasWord(lower, "paused")) return Tone.PAUSED;
+        if (hasWord(lower, "paused") || lower.startsWith("interrupted.")) return Tone.PAUSED;
         // "Getting … ready" is a wait, whatever the computer is called (PC, Mac, MacBook).
         if (GETTING_READY.matcher(lower).find()) return Tone.NEUTRAL;
         if (lower.startsWith("done") || "done".equals(lower) || lower.contains("· done")

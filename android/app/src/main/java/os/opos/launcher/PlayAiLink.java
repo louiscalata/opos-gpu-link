@@ -2,6 +2,7 @@
 package os.opos.launcher;
 
 import android.content.Context;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -26,13 +27,17 @@ final class PlayAiLink implements AiLink {
     private static volatile Context app;
     private static PlayAiLink shared;
     private final PlayLink link;
+    private final AnswerHost host;
+    private final LinkLanes lanes;
+    private PlayLinkRuntime runtime;
 
     private PlayAiLink() {
-        AnswerHost host = new AnswerHost(() -> {
+        lanes = new LinkLanes(() -> hex(LinkProto.LEASE_BYTES));
+        host = new AnswerHost(() -> {
             Context context = app;
             if (context == null) throw new IOException("app not attached");
             return AnswerKeystore.files(context).load(System::currentTimeMillis, PlayAiLink::newId);
-        }, new LinkLanes(() -> hex(16)));
+        }, lanes);
         link = new PlayLink(host, hex(4), hex(16));
     }
 
@@ -45,9 +50,24 @@ final class PlayAiLink implements AiLink {
         return shared;
     }
 
+    synchronized PlayLinkRuntime runtime() {
+        Context context = app;
+        if (runtime == null && context != null && AppFlavor.PLAY) {
+            try {
+                runtime = new PlayLinkRuntime(PairingKeystore.files(context), host, lanes,
+                        () -> SystemClock.elapsedRealtime() / 1000.0, PlayAiLink::randomBytes, "OPOS phone");
+                link.attach(runtime);
+            } catch (IOException | RuntimeException unavailable) {
+                // A later action can retry opening the saved pairings.
+            }
+        }
+        return runtime;
+    }
+
     @Override
     public JSONObject getSnapshot() throws IOException, JSONException {
         try {
+            runtime();
             return toJson(link.snapshot());
         } catch (IOException | RuntimeException unreadable) {
             throw new AiClient.ApiException(500, "The phone could not read the answers.", false, 0, "", "", "");
@@ -58,6 +78,7 @@ final class PlayAiLink implements AiLink {
     public JSONObject post(JSONObject body) throws IOException, JSONException {
         PlayLink.Reply reply;
         try {
+            runtime();
             reply = link.post(body == null ? null : fromJson(body));
         } catch (RuntimeException fault) {
             // Over HTTP a server fault arrives as a 500; callers handle only IOException and JSONException.
@@ -79,9 +100,14 @@ final class PlayAiLink implements AiLink {
         return hex(6);
     }
 
-    private static String hex(int bytes) {
+    private static byte[] randomBytes(int bytes) {
         byte[] raw = new byte[bytes];
         RANDOM.nextBytes(raw);
+        return raw;
+    }
+
+    private static String hex(int bytes) {
+        byte[] raw = randomBytes(bytes);
         StringBuilder out = new StringBuilder(bytes * 2);
         for (byte b : raw) out.append(String.format(Locale.ROOT, "%02x", b & 0xff));
         return out.toString();
