@@ -31,29 +31,47 @@ final class DeviceProfile {
                                   boolean hasHingeSensor, boolean onSecondaryDisplay) {
         WindowSizeClass.Result window = WindowSizeClass.classify(widthDp, heightDp, fontScale,
                 posture, feature, hasHingeSensor, onSecondaryDisplay);
-        if (window.split() != null && density > 0) {
-            int paneWidthDp = Math.max(1, (int) (window.split().primaryPane().widthPx() / density));
-            return new DeviceProfile(Kind.GENERIC, paneWidthDp, heightDp, density, window);
-        }
         int shortSide = Math.min(widthDp, heightDp);
         int longSide = Math.max(widthDp, heightDp);
-        boolean open = posture == Posture.OPENED || posture == Posture.OTHER || feature != null;
+        boolean openPosture = posture == Posture.OPENED || posture == Posture.OTHER;
+        boolean open = openPosture || feature != null;
         boolean foldable = open || hasHingeSensor;
+        boolean foldInner = foldable && posture != Posture.CLOSED && shortSide > 0
+                && matchesFoldInner(shortSide, longSide, widthDp < heightDp, open, feature);
+        WindowSizeClass.Split split = window.split();
         Kind kind = Kind.GENERIC;
-        if (window.family() == WindowSizeClass.Family.COVER_COMPACT) {
+        if (split != null && split.orientation() == WindowSizeClass.Orientation.VERTICAL) {
+            if (foldInner && (openPosture || hasHingeSensor)) kind = Kind.FOLD8_INNER;
+            if (density > 0) {
+                widthDp = Math.max(1, (int) (split.primaryPane().widthPx() / density));
+            }
+        } else if (window.family() == WindowSizeClass.Family.COVER_COMPACT) {
             kind = Kind.FLIP6_COVER;
+        } else if (foldInner) {
+            kind = Kind.FOLD8_INNER;
         } else if (foldable && posture != Posture.CLOSED && shortSide > 0
                 && shortSide < WindowSizeClass.MEDIUM_HEIGHT_DP && longSide >= 760
                 && longSide >= 2L * shortSide) {
             kind = Kind.FLIP6_INNER;
-        } else if (foldable && posture != Posture.CLOSED && shortSide >= WindowSizeClass.MEDIUM_WIDTH_DP
-                && (open || longSide >= WindowSizeClass.EXPANDED_WIDTH_DP)) {
-            kind = Kind.FOLD8_INNER;
-        } else if ((posture == Posture.CLOSED || (hasHingeSensor && !open))
-                && window.width() == WindowSizeClass.Size.COMPACT
-                && widthDp >= WindowSizeClass.MEDIUM_HEIGHT_DP && heightDp >= 760) {
+        } else if (!open && (posture == Posture.CLOSED || hasHingeSensor)
+                && shortSide > 0 && WindowSizeClass.widthOf(shortSide) == WindowSizeClass.Size.COMPACT
+                && longSide >= 760) {
             kind = Kind.FOLD8_OUTER;
         }
+        if (split != null && split.orientation() == WindowSizeClass.Orientation.HORIZONTAL && density > 0) {
+            heightDp = Math.min(heightDp, Math.max(1, (int) (split.primaryPane().heightPx() / density)));
+        }
         return new DeviceProfile(kind, widthDp, heightDp, density, window);
+    }
+
+    private static boolean matchesFoldInner(int shortSide, int longSide, boolean portrait,
+                                            boolean open, WindowSizeClass.Feature feature) {
+        if (shortSide >= WindowSizeClass.MEDIUM_WIDTH_DP) {
+            return open || longSide >= WindowSizeClass.EXPANDED_WIDTH_DP;
+        }
+        if (feature == null || longSide < WindowSizeClass.MEDIUM_WIDTH_DP) return false;
+        return shortSide >= WindowSizeClass.MEDIUM_HEIGHT_DP
+                || (portrait && feature.orientation() == WindowSizeClass.Orientation.VERTICAL
+                        && SpanPolicy.verticalPaneBoundary(feature.bounds()));
     }
 }

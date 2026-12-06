@@ -3,12 +3,12 @@ package os.opos.launcher;
 final class NotesPageLayout {
     private NotesPageLayout() {}
 
-    static boolean split(DeviceProfile.Kind panel) {
-        return panel == DeviceProfile.Kind.FOLD8_INNER;
+    static boolean split(DeviceProfile.Kind panel, FormFactorLayoutPolicy.Layout layout) {
+        return FormFactorLayoutPolicy.foldSplit(panel, layout);
     }
 
-    static int listPercent(DeviceProfile.Kind panel) {
-        return split(panel) ? 35 : 100;
+    static int listPercent(DeviceProfile.Kind panel, FormFactorLayoutPolicy.Layout layout) {
+        return split(panel, layout) ? 35 : 100;
     }
 
     static boolean latestOnly(DeviceProfile.Kind panel) {

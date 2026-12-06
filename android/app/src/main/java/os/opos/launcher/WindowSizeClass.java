@@ -14,20 +14,34 @@ final class WindowSizeClass {
     enum Orientation { HORIZONTAL, VERTICAL }
 
     record Feature(Orientation orientation, boolean isSeparating, SpanGeometry bounds) {
-        boolean separatesVerticalPanes() {
-            return orientation == Orientation.VERTICAL && isSeparating
-                    && SpanPolicy.verticalPaneBoundary(bounds);
+        boolean separatesPanes() {
+            return isSeparating && switch (orientation) {
+                case HORIZONTAL -> SpanPolicy.horizontalPaneBoundary(bounds);
+                case VERTICAL -> SpanPolicy.verticalPaneBoundary(bounds);
+            };
         }
     }
 
-    // Half-open range [leftPx, rightPx) in the window.
-    record Pane(int leftPx, int rightPx) {
+    // Half-open bounds in window pixels.
+    record Pane(int leftPx, int topPx, int rightPx, int bottomPx) {
         int widthPx() { return rightPx - leftPx; }
+        int heightPx() { return bottomPx - topPx; }
     }
 
-    record Split(Pane left, Pane right, int windowWidthPx) {
-        int gutterPx() { return right.leftPx() - left.rightPx(); }
-        Pane primaryPane() { return left.widthPx() >= right.widthPx() ? left : right; }
+    record Split(Orientation orientation, Pane first, Pane second) {
+        int windowWidthPx() { return second.rightPx(); }
+        int windowHeightPx() { return second.bottomPx(); }
+
+        int gutterPx() {
+            return orientation == Orientation.HORIZONTAL
+                    ? second.topPx() - first.bottomPx() : second.leftPx() - first.rightPx();
+        }
+
+        Pane primaryPane() {
+            boolean firstIsLarger = orientation == Orientation.HORIZONTAL
+                    ? first.heightPx() >= second.heightPx() : first.widthPx() >= second.widthPx();
+            return firstIsLarger ? first : second;
+        }
     }
 
     record Result(Size width, Size height, Family family, float fontScale, Split split) {
@@ -48,10 +62,16 @@ final class WindowSizeClass {
         Size height = heightDp < MEDIUM_HEIGHT_DP ? Size.COMPACT
                 : heightDp < EXPANDED_HEIGHT_DP ? Size.MEDIUM : Size.EXPANDED;
         float scale = Float.isNaN(fontScale) ? 1f : Math.max(0.8f, Math.min(fontScale, 1.5f));
-        if (feature != null && feature.separatesVerticalPanes()) {
+        if (feature != null && feature.separatesPanes()) {
             SpanGeometry bounds = feature.bounds();
-            Split split = new Split(new Pane(0, bounds.hingeLeft),
-                    new Pane(bounds.hingeRight, bounds.windowW), bounds.windowW);
+            Split split = switch (feature.orientation()) {
+                case HORIZONTAL -> new Split(Orientation.HORIZONTAL,
+                        new Pane(0, 0, bounds.windowW, bounds.hingeTop),
+                        new Pane(0, bounds.hingeBottom, bounds.windowW, bounds.windowH));
+                case VERTICAL -> new Split(Orientation.VERTICAL,
+                        new Pane(0, 0, bounds.hingeLeft, bounds.windowH),
+                        new Pane(bounds.hingeRight, 0, bounds.windowW, bounds.windowH));
+            };
             return new Result(width, height, Family.SEPARATING_TWO_PANE, scale, split);
         }
         // The cover may report no folding feature. An open device's short window is a resize.

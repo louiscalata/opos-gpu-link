@@ -1057,8 +1057,8 @@ public final class MainActivity extends Activity {
         WindowSizeClass.Pane pane = split.primaryPane();
         View root = findViewById(R.id.root);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) root.getLayoutParams();
-        params.leftMargin = pane.leftPx();
-        params.rightMargin = split.windowWidthPx() - pane.rightPx();
+        params.setMargins(pane.leftPx(), pane.topPx(), split.windowWidthPx() - pane.rightPx(),
+                split.windowHeightPx() - pane.bottomPx());
         root.setLayoutParams(params);
     }
 
@@ -1067,9 +1067,15 @@ public final class MainActivity extends Activity {
         WindowSizeClass.Pane pane = windowSplit.primaryPane();
         WindowManager.LayoutParams params = window.getAttributes();
         params.width = pane.widthPx();
-        params.gravity = (params.gravity & Gravity.VERTICAL_GRAVITY_MASK) | Gravity.LEFT;
-        if ((params.gravity & Gravity.VERTICAL_GRAVITY_MASK) == 0) {
-            params.gravity |= Gravity.CENTER_VERTICAL;
+        if (windowSplit.orientation() == WindowSizeClass.Orientation.HORIZONTAL) {
+            params.height = pane.heightPx();
+            params.gravity = Gravity.TOP | Gravity.LEFT;
+            params.y = pane.topPx();
+        } else {
+            params.gravity = (params.gravity & Gravity.VERTICAL_GRAVITY_MASK) | Gravity.LEFT;
+            if ((params.gravity & Gravity.VERTICAL_GRAVITY_MASK) == 0) {
+                params.gravity |= Gravity.CENTER_VERTICAL;
+            }
         }
         params.x = pane.leftPx();
         window.setAttributes(params);
@@ -2625,7 +2631,10 @@ public final class MainActivity extends Activity {
             }
         }
         int menuWidth = dp(232);
+        int menuHeight = dp(52) * MenuState.ENTRIES.size() + stroke * (MenuState.ENTRIES.size() + 1);
         int menuOffset = dp(12);
+        int menuOffsetY = 0;
+        View menuContent = list;
         if (windowSplit != null) {
             WindowSizeClass.Pane pane = windowSplit.primaryPane();
             int[] anchor = new int[2];
@@ -2634,9 +2643,20 @@ public final class MainActivity extends Activity {
             int menuLeft = Math.max(pane.leftPx(), Math.min(anchor[0] + menuOffset,
                     pane.rightPx() - menuWidth));
             menuOffset = menuLeft - anchor[0];
+            if (windowSplit.orientation() == WindowSizeClass.Orientation.HORIZONTAL) {
+                if (menuHeight > pane.heightPx()) {
+                    menuHeight = pane.heightPx();
+                    ScrollView scroll = new ScrollView(this);
+                    scroll.setFillViewport(true);
+                    scroll.addView(list);
+                    menuContent = scroll;
+                }
+                int anchorBottom = anchor[1] + header.getHeight();
+                int menuTop = Math.max(pane.topPx(), Math.min(anchorBottom, pane.bottomPx() - menuHeight));
+                menuOffsetY = menuTop - anchorBottom;
+            }
         }
-        PopupWindow popup = new PopupWindow(list, menuWidth,
-                dp(52) * MenuState.ENTRIES.size() + stroke * (MenuState.ENTRIES.size() + 1), true);
+        PopupWindow popup = new PopupWindow(menuContent, menuWidth, menuHeight, true);
         menuPopup = popup;
         popup.setBackgroundDrawable(new ColorDrawable(themeColor(R.color.newspaper_paper)));
         popup.setOutsideTouchable(true);
@@ -2648,7 +2668,7 @@ public final class MainActivity extends Activity {
         });
         if (typography.readerEnabled()) readerTextStyle.apply(list);
         if (windowSplit == null) popup.showAsDropDown(header, menuOffset, 0);
-        else popup.showAsDropDown(header, menuOffset, 0, Gravity.LEFT);
+        else popup.showAsDropDown(header, menuOffset, menuOffsetY, Gravity.LEFT);
     }
 
     private View.AccessibilityDelegate mastheadButtonRole() {
@@ -3202,7 +3222,7 @@ public final class MainActivity extends Activity {
         if (previewReady) {
             content.addView(headingText(getString(R.string.rewrite_preview_title)));
             LinearLayout comparison = new LinearLayout(this);
-            boolean columns = NotesPageLayout.split(panel) || (rewritePanelWidthDp() >= 400
+            boolean columns = NotesPageLayout.split(panel, formFactor.layout) || (rewritePanelWidthDp() >= 400
                     && getResources().getConfiguration().fontScale <= 1.2f);
             comparison.setOrientation(columns ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
             addRewriteComparison(comparison, R.string.rewrite_before_label, rewriteSource, false, columns);
@@ -3929,7 +3949,7 @@ public final class MainActivity extends Activity {
         if (typography.readerEnabled()) readerTextStyle.apply(noteEditorForm);
         setNoteEditorVisible(true);
         noteEditorForm.requestFocus();
-        if (!NotesPageLayout.split(panel)) notesNotebookScroll.scrollTo(0, 0);
+        if (!NotesPageLayout.split(panel, formFactor.layout)) notesNotebookScroll.scrollTo(0, 0);
     }
 
     private void updateCoverEditorChrome() {
@@ -12025,9 +12045,9 @@ public final class MainActivity extends Activity {
     }
 
     private void setNoteEditorVisible(boolean editor) {
-        boolean split = notesPanes != null && NotesPageLayout.split(panel);
+        boolean split = notesPanes != null && NotesPageLayout.split(panel, formFactor.layout);
         if (notesPanes != null) {
-            int listWeight = NotesPageLayout.listPercent(panel);
+            int listWeight = NotesPageLayout.listPercent(panel, formFactor.layout);
             notesCard.setLayoutParams(new LinearLayout.LayoutParams(0, -1, listWeight));
             LinearLayout.LayoutParams detail = new LinearLayout.LayoutParams(0, -1,
                     split ? 100 - listWeight : 100);

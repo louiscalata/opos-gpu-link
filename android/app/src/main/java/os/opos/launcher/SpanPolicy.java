@@ -48,6 +48,12 @@ final class SpanPolicy {
                 && g.hingeLeft > 0 && g.hingeRight < g.windowW;
     }
 
+    static boolean horizontalPaneBoundary(SpanGeometry g) {
+        return g != null && g.windowW > 0 && g.hingeTop <= g.hingeBottom
+                && g.hingeLeft <= 0 && g.hingeRight >= g.windowW
+                && g.hingeTop > 0 && g.hingeBottom < g.windowH;
+    }
+
     static int pxToDp(int px, int densityDpi) {
         if (densityDpi <= 0) {
             return 0;
