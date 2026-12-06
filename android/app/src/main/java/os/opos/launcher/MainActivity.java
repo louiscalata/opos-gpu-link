@@ -509,7 +509,7 @@ public final class MainActivity extends Activity {
     private static final class PendingAsk {
         final JSONObject before;
         final JSONArray requested;
-        final String question, draft, requestEpoch;
+        final String question, draft, requestEpoch, notebookId;
         final long startedAtMs, submittedAtWallMs, draftRevision;
         final boolean retrying;
         final AskRecoveryPolicy.Attempt attempt;
@@ -517,7 +517,8 @@ public final class MainActivity extends Activity {
 
         PendingAsk(JSONObject before, JSONArray requested, String question,
                    long startedAtMs, long submittedAtWallMs, boolean retrying,
-                   String draft, long draftRevision, String requestId, String requestEpoch) {
+                   String draft, long draftRevision, String requestId, String requestEpoch,
+                   String notebookId) {
             this.before = before;
             this.requested = requested;
             this.question = question;
@@ -526,6 +527,7 @@ public final class MainActivity extends Activity {
             this.retrying = retrying;
             this.draft = draft;
             this.requestEpoch = requestEpoch;
+            this.notebookId = notebookId;
             this.draftRevision = draftRevision;
             List<String> panes = new ArrayList<>();
             for (int i = 0; i < requested.length(); i++) panes.add(requested.optString(i));
@@ -555,7 +557,7 @@ public final class MainActivity extends Activity {
                     ? record.startedAtMs : 0;
             return new PendingAsk(before, requested, record.attempt.question, started,
                     record.submittedAtWallMs, record.retrying, null, -1,
-                    record.attempt.requestId, "");
+                    record.attempt.requestId, "", null);
         }
     }
 
@@ -2645,8 +2647,9 @@ public final class MainActivity extends Activity {
         if (books.isEmpty()) {
             notebookStore.upsert(new NotebookStore.Notebook(NotebookMigration.DEFAULT_NOTEBOOK_ID,
                     System.currentTimeMillis(), NotebookMigration.DEFAULT_NOTEBOOK_TITLE));
-            books = notebookStore.notebooks();
         }
+        ensureHomeNotebook();
+        books = notebookStore.notebooks();
         NotebookStore.Notebook active = null;
         for (NotebookStore.Notebook book : books) {
             if (book.id.equals(activeNotebookId)) active = book;
@@ -7521,6 +7524,11 @@ public final class MainActivity extends Activity {
         sendQuestion(FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion), true);
     }
 
+    private NotebookStore.Notebook ensureHomeNotebook() {
+        return HomeNotebook.ensure(notebookStore, getString(R.string.notebook_home_title),
+                System.currentTimeMillis());
+    }
+
     private boolean sendQuestion(String text, boolean failedOnly) {
         if (snapshot == null || !reachable || isBusy() || quitting || pairingPending
                 || askRecovery.unresolved() || awaitingAnswerId()) return false;
@@ -7561,8 +7569,17 @@ public final class MainActivity extends Activity {
                     ? R.string.turn_on_model_to_send : R.string.connect_to_send);
             return false;
         }
+        boolean notesPageOpen = notesPageRoot != null;
+        NotebookStore.Notebook home = notesPageOpen ? null : ensureHomeNotebook();
+        String notebookId = HomeNotebook.targetForAsk(notesPageOpen, activeNotebookId, home);
+        if (!notesPageOpen && notebookId == null) {
+            error.setText(R.string.notes_home_notebook_full);
+            applyErrorView();
+            return false;
+        }
         JSONObject body = action("ask");
         try {
+            // Both the model input and the echoed answer identity currently use this field.
             body.put("question", text);
             body.put("panes", panes);
             int requestVersion = snapshot.optInt("request_id_version", 0);
@@ -7576,7 +7593,7 @@ public final class MainActivity extends Activity {
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }
-        return sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly);
+        return sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly, null, notebookId);
     }
 
 
@@ -8247,11 +8264,11 @@ public final class MainActivity extends Activity {
 
     private boolean sendAction(JSONObject body, String sentQuestion, long startedAtMs,
                             boolean retrying) {
-        return sendAction(body, sentQuestion, startedAtMs, retrying, null);
+        return sendAction(body, sentQuestion, startedAtMs, retrying, null, null);
     }
 
     private boolean sendAction(JSONObject body, String sentQuestion, long startedAtMs,
-                               boolean retrying, JSONObject retryChecked) {
+                               boolean retrying, JSONObject retryChecked, String notebookId) {
         if (!visible || !reachable || isBusy() || quitting) return false;
         stopWaitingForId = false;
         String draftAtSubmission = sentQuestion != null && !retrying
@@ -8290,7 +8307,7 @@ public final class MainActivity extends Activity {
                             showSnapshot(checked);
                             schedule(0);
                         } else {
-                            if (!sendAction(body, sentQuestion, startedAtMs, true, checked)) {
+                            if (!sendAction(body, sentQuestion, startedAtMs, true, checked, notebookId)) {
                                 schedule(0);
                             }
                         }
@@ -8311,7 +8328,8 @@ public final class MainActivity extends Activity {
                 ? new PendingAsk(retryChecked == null ? beforeAtTap : retryChecked,
                         body.optJSONArray("panes"), sentQuestion, startedAtMs,
                         submittedAtWallMs, retrying, draftAtSubmission, submittedRevision,
-                        body.optString("request_id", ""), body.optString("request_id_epoch", "")) : null;
+                        body.optString("request_id", ""), body.optString("request_id_epoch", ""),
+                        notebookId) : null;
         long attemptOwner = 0;
         if (sentQuestion != null && !needsReconcile) {
             SharedPreferences preferences = getPreferences(MODE_PRIVATE);

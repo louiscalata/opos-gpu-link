@@ -1,0 +1,169 @@
+package os.opos.launcher;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class HomeNotebookTest {
+    private static final String TITLE = "Home";
+
+    public static void main(String[] args) {
+        firstEnsureCreatesOneHome();
+        secondEnsureIsANoOp();
+        reuseByTitleWhenReservedIdAbsent();
+        reuseByReservedIdWhenItExists();
+        noSecondHomeAndLegacyUntouched();
+        fullStoreReportsFailure();
+        askTargeting();
+        homeContextIsItsOwn();
+        System.out.println("HomeNotebookTest: OK");
+    }
+
+    private static void firstEnsureCreatesOneHome() {
+        NotebookStore store = store();
+        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, TITLE, 100L);
+        equal(HomeNotebook.HOME_NOTEBOOK_ID, outcome.id);
+        equal(TITLE, outcome.title);
+        equal(100L, outcome.createdAtMs);
+        equal(1, store.notebooks().size());
+        check(!HomeNotebook.HOME_NOTEBOOK_ID.equals(NotebookMigration.DEFAULT_NOTEBOOK_ID));
+    }
+
+    private static void secondEnsureIsANoOp() {
+        NotebookStore store = store();
+        NotebookStore.Notebook first = HomeNotebook.ensure(store, TITLE, 100L);
+        NotebookStore.Notebook second = HomeNotebook.ensure(store, TITLE, 900L);
+        equal(first.id, second.id);
+        equal(first.title, second.title);
+        equal(first.createdAtMs, second.createdAtMs);
+        equal(1, store.notebooks().size());
+    }
+
+    private static void reuseByTitleWhenReservedIdAbsent() {
+        NotebookStore store = store();
+        store.upsert(new NotebookStore.Notebook("7", 50L, TITLE));
+        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, TITLE, 100L);
+        equal("7", outcome.id);
+        equal(1, store.notebooks().size());
+        check(!store.hasNotebookId(HomeNotebook.HOME_NOTEBOOK_ID));
+    }
+
+    private static void reuseByReservedIdWhenItExists() {
+        NotebookStore store = store();
+        store.upsert(new NotebookStore.Notebook(HomeNotebook.HOME_NOTEBOOK_ID, 50L, "Other"));
+        store.upsert(new NotebookStore.Notebook("7", 60L, TITLE));
+        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, TITLE, 100L);
+        equal(HomeNotebook.HOME_NOTEBOOK_ID, outcome.id);
+        equal("Other", outcome.title);
+        equal(2, store.notebooks().size());
+    }
+
+    private static void noSecondHomeAndLegacyUntouched() {
+        NotebookStore store = store();
+        store.upsert(new NotebookStore.Notebook(NotebookMigration.DEFAULT_NOTEBOOK_ID, 10L,
+                NotebookMigration.DEFAULT_NOTEBOOK_TITLE));
+        store.upsert(new NotebookStore.Notebook("2", 20L, "Work"));
+        HomeNotebook.ensure(store, TITLE, 100L);
+        HomeNotebook.ensure(store, TITLE, 200L);
+        equal(3, store.notebooks().size());
+        int homes = 0;
+        for (NotebookStore.Notebook book : store.notebooks()) {
+            if (TITLE.equals(book.title)) homes++;
+        }
+        equal(1, homes);
+        NotebookStore.Notebook legacy = null;
+        for (NotebookStore.Notebook book : store.notebooks()) {
+            if (book.id.equals(NotebookMigration.DEFAULT_NOTEBOOK_ID)) legacy = book;
+        }
+        check(legacy != null);
+        equal(NotebookMigration.DEFAULT_NOTEBOOK_TITLE, legacy.title);
+        equal(10L, legacy.createdAtMs);
+    }
+
+    private static void fullStoreReportsFailure() {
+        NotebookStore store = store();
+        for (int i = 1; i <= NotebookStore.MAX_NOTEBOOKS; i++) {
+            store.upsert(new NotebookStore.Notebook(Integer.toString(i), i, "Book " + i));
+        }
+        int before = store.notebooks().size();
+        NotebookStore.Notebook outcome = HomeNotebook.ensure(store, TITLE, 100L);
+        check(outcome == null);
+        equal(before, store.notebooks().size());
+        check(!store.hasNotebookId(HomeNotebook.HOME_NOTEBOOK_ID));
+        for (NotebookStore.Notebook book : store.notebooks()) {
+            check(!TITLE.equals(book.title));
+        }
+    }
+
+    private static void askTargeting() {
+        NotebookStore store = store();
+        store.upsert(new NotebookStore.Notebook("7", 50L, TITLE));
+        NotebookStore.Notebook home = HomeNotebook.ensure(store, TITLE, 100L);
+        equal("7", HomeNotebook.targetForAsk(false, "3", home));
+        equal("7", HomeNotebook.targetForAsk(false, null, home));
+        equal("7", HomeNotebook.targetForAsk(false, "", home));
+        equal("3", HomeNotebook.targetForAsk(true, "3", home));
+        check(HomeNotebook.targetForAsk(true, null, home) == null);
+        check(HomeNotebook.targetForAsk(true, "", home) == null);
+        check(HomeNotebook.targetForAsk(false, "3", null) == null);
+    }
+
+    private static void homeContextIsItsOwn() {
+        Map<String, String> values = new HashMap<>();
+        HistoryStore.Store store = new HistoryStore.Store() {
+            @Override public String get(String key) { return values.get(key); }
+            @Override public void update(Map<String, String> writes, List<String> removals) {
+                for (String key : removals) values.remove(key);
+                values.putAll(writes);
+            }
+        };
+        NotebookStore notebooks = new NotebookStore(store);
+        NotebookMemory memory = new NotebookMemory(store);
+        NotebookCorrections corrections = new NotebookCorrections(store);
+
+        String homeId = HomeNotebook.ensure(notebooks, TITLE, 100L).id;
+        String otherId = "2";
+        notebooks.upsert(new NotebookStore.Notebook(otherId, 50L, "Work"));
+
+        memory.write(homeId, "- The office is in Paris\n- The office is open");
+        corrections.record(homeId, "Paris", "Lyon", 1);
+        corrections.record(homeId, "Paris", "Lyon", 2);
+        memory.write(otherId, "- The office is in Berlin");
+
+        String question = "Where is the office?";
+        NotebookStore.Notebook home = HomeNotebook.ensure(notebooks, TITLE, 100L);
+        String target = HomeNotebook.targetForAsk(false, otherId, home);
+        String withHome = NotebookContext.forNotebook(memory, corrections, target, question);
+        check(withHome.contains(NotebookMemory.HEADING.trim()));
+        check(withHome.contains("The office is in Lyon"));
+        check(withHome.contains("The office is open"));
+        check(withHome.endsWith("Question:\n" + question));
+        check(!withHome.contains("Berlin"));
+
+        String withOther = NotebookContext.forNotebook(memory, corrections, otherId, question);
+        check(withOther.contains("Berlin"));
+        check(!withOther.contains("Paris"));
+        check(!withOther.contains("Lyon"));
+    }
+
+    private static NotebookStore store() {
+        Map<String, String> values = new HashMap<>();
+        return new NotebookStore(new HistoryStore.Store() {
+            @Override public String get(String key) { return values.get(key); }
+            @Override public void update(Map<String, String> writes, List<String> removals) {
+                for (String key : removals) values.remove(key);
+                values.putAll(writes);
+            }
+        });
+    }
+
+    private static void check(boolean value) {
+        if (!value) throw new AssertionError();
+    }
+
+    private static void equal(Object expected, Object actual) {
+        if (expected == null ? actual != null : !expected.equals(actual)) {
+            throw new AssertionError("expected " + expected + ", got " + actual);
+        }
+    }
+}
