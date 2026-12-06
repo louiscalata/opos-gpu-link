@@ -11,10 +11,17 @@ final class InterfacePollState {
     record Decision(List<Binding> bindings, boolean withdraw, boolean register,
                     boolean wifiOverlap) { }
 
+    record Available(List<Binding> bindings, boolean wifiOverlap) { }
+
     private List<Binding> previous = Collections.emptyList();
     private boolean started;
 
     Decision poll(List<PeerAdmission.Interface> interfaces) {
+        Available available = available(interfaces);
+        return update(available.bindings(), available.wifiOverlap());
+    }
+
+    static Available available(List<PeerAdmission.Interface> interfaces) {
         List<Binding> next = new ArrayList<>();
         boolean wifiOverlap = false;
         if (interfaces != null) {
@@ -34,11 +41,18 @@ final class InterfacePollState {
                 }
             }
         }
-        next = Collections.unmodifiableList(new ArrayList<>(next));
+        return new Available(Collections.unmodifiableList(next), wifiOverlap);
+    }
+
+    Decision update(List<Binding> next) {
+        return update(next, false);
+    }
+
+    private Decision update(List<Binding> next, boolean wifiOverlap) {
         boolean changed = !new HashSet<>(previous).equals(new HashSet<>(next));
         boolean withdraw = started && changed;
         boolean register = !next.isEmpty() && (!started || changed);
-        previous = next;
+        previous = new ArrayList<>(next);
         started = !next.isEmpty();
         return new Decision(next, withdraw, register, wifiOverlap);
     }

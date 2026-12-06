@@ -21,10 +21,14 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
 
     PlayLinkRuntime(PairingFiles files, AnswerHost host, LinkLanes lanes, DoubleSupplier clock,
                     IntFunction<byte[]> random, String phoneLabel) throws IOException {
+        this(PairingState.savedOnly(files.load().computers, files), host, lanes, clock, random, phoneLabel);
+    }
+
+    PlayLinkRuntime(PairingState pairing, AnswerHost host, LinkLanes lanes, DoubleSupplier clock,
+                    IntFunction<byte[]> random, String phoneLabel) {
         this.host = host;
         this.clock = clock;
-        // The design leaves PAIR_WINDOW_DURATION and the listener's certificate unset on this base.
-        pairing = PairingState.savedOnly(files.load().computers, files);
+        this.pairing = pairing;
         text = new PlayLinkText(host, lanes, clock, true);
         work = new PlayLinkWork(host, this, lanes, clock);
         core = new PlayLinkServiceCore(new PlayLinkServiceCore.Keys() {
@@ -91,6 +95,44 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
             }
         } finally { host.endUse(); }
         core.tick();
+    }
+
+    boolean hasQueuedOrLeasedTurn() throws IOException {
+        var computers = pairing.savedIds();
+        if (computers.isEmpty()) return false;
+        for (String id : computers) {
+            for (String pane : LinkLanes.PANES) {
+                if (work.lease(id, pane) != null) return true;
+            }
+        }
+        host.beginUse();
+        try {
+            for (AnswerStore.Answer answer : host.store().snapshot().answers) {
+                if (AnswerStore.PC_PANES.contains(answer.pane)
+                        && ("queued".equals(answer.state) || "waiting".equals(answer.state))
+                        && (answer.computerId == null && answer.text.isEmpty()
+                            || computers.contains(answer.computerId))) return true;
+            }
+            return false;
+        } finally { host.endUse(); }
+    }
+
+    void listenerStopped() throws IOException {
+        synchronized (text) { core.resetSessions(); }
+        work.invalidate();
+        IOException failure = null;
+        for (PairingState.View.SavedComputer computer : pairing.view().computers) {
+            for (String pane : LinkLanes.PANES) {
+                LinkLanes.Lease lease = work.lease(computer.id, pane);
+                if (lease == null) continue;
+                try { work.pause(computer.id, pane, lease.answerId, work.delivery(computer.id, pane)); }
+                catch (IOException error) {
+                    if (failure == null) failure = error;
+                    else failure.addSuppressed(error);
+                }
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     @Override public List<PlayLinkTick.Computer> computers() {

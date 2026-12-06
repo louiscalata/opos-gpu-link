@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+package os.opos.launcher;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.function.LongSupplier;
+
+import static os.opos.launcher.PlayEnrolBridgeTest.*;
+
+final class PlayLinkServerTest {
+    // Existing test fixture duration, not the production policy.
+    private static final long WINDOW = PlayLinkListener.REQUEST_MS;
+    private static final byte[] EMPTY = new byte[0];
+
+    public static void main(String[] args) throws Exception {
+        readVectors();
+        enrolAndSignedStatus();
+        wantedAndStop();
+        pairingWindows();
+        discovery();
+        rollback();
+        System.out.println("PlayLinkServerTest: OK");
+    }
+
+    private static void enrolAndSignedStatus() throws Exception {
+        var phone = new Phone();
+        check(phone.server.openPairingWindow() == PairingState.Open.OPENED, "owner opens and starts");
+        var candidate = phone.connect();
+        phone.enrol(candidate, "commit", label(), commitment());
+        check(Arrays.equals(body(phone.response), frame("challenge", requestId(), phoneNonce())), "challenge");
+        phone.enrol(candidate, "reveal", key(), nonce());
+        check(phone.response == null, "reveal waits for the owner");
+        check(phone.server.approve(requestId()), "approve displayed code");
+        check(Arrays.equals(body(phone.response), frame("phone-approved", tag("phone-approved"))), "approved");
+        phone.enrol(candidate, "companion-confirm", tag("companion-confirm"));
+        check(Arrays.equals(body(phone.response), frame("phone-confirm", tag("phone-confirm"))), "confirmed");
+        phone.enrol(candidate, "companion-saved", tag("companion-saved"));
+        check(Arrays.equals(body(phone.response), frame("phone-ready", tag("phone-ready"))), "ready");
+        check(candidate.closed && phone.saved.size() == 1 && !phone.server.runtime.pairing.windowActive(),
+                "phone-ready saves and closes pairing");
+        var refused = phone.connect();
+        phone.enrol(refused, "commit", label(), commitment());
+        check(refused.closed && phone.response == null, "enrolment needs a new window");
+
+        String id = phone.saved.get(0).id();
+        byte[] epoch = phone.hello(id);
+        byte[] nonce = new byte[LinkProto.NONCE_BYTES];
+        byte[] status = bytes("{\"state\":\"ready\",\"lease\":null,\"copied\":null,\"total\":null,"
+                + "\"gpu\":null,\"tokens\":null,\"tps\":null,\"error\":null}");
+        String signature = LinkProto.request_mac(key(), epoch, "POST", "/v1/status", "", nonce, status);
+        String headers = "X-Link-Pc: " + id + "\r\nX-Link-Proto: " + LinkProto.PROTO
+                + "\r\nX-Link-Nonce: " + HexFormat.of().formatHex(nonce) + "\r\nX-Link-Mac: " + signature + "\r\n";
+        phone.send(phone.connect(), "POST", "/v1/status", headers, status);
+        check(wire(phone.response).startsWith("HTTP/1.1 200"), "signed status accepted on fresh connection");
+        check(wire(phone.response).contains("X-Link-Mac: "
+                + LinkProto.reply_mac(key(), nonce, 200, "", body(phone.response)) + "\r\n"), "signed response");
+        phone.server.stop();
+        phone.server.start();
+        check(!Arrays.equals(epoch, phone.hello(id)), "new signing epoch after restart");
+        phone.send(phone.connect(), "POST", "/v1/status", headers, status);
+        check(wire(phone.response).startsWith("HTTP/1.1 401"), "old signing epoch refused");
+        phone.server.stop();
+    }
+
+    private static void wantedAndStop() throws Exception {
+        var computer = new PairingState.Computer("Computer", key());
+        var phone = new Phone(computer);
+        phone.server.reconcile(false);
+        check(phone.socket == null, "idle background stays stopped");
+        phone.server.reconcile(true);
+        var first = phone.socket;
+        phone.server.start();
+        check(first == phone.socket && phone.registers == 1, "visible starts once");
+        phone.server.reconcile(false);
+        phone.server.stop();
+        check(first.closed && phone.unregisters == 1, "idle background stops once");
+
+        var answer = phone.store.ask("gpu", "Question", "Model", null);
+        phone.server.reconcile(false);
+        check(phone.server.listener() != null, "queued turn keeps the link running");
+        phone.store.begin(answer.id, null, computer.id());
+        phone.lanes.run("gpu", () -> phone.lanes.offer(computer.id(), "gpu", answer.id));
+        phone.server.reconcile(false);
+        check(phone.server.listener() != null, "leased turn keeps the link running");
+
+        check(phone.server.openPairingWindow() == PairingState.Open.OPENED, "open before stop");
+        phone.connectHandshake = false;
+        var pending = phone.connect();
+        var callback = phone.handshake;
+        var oldNsd = phone.registration;
+        var oldListener = phone.server.listener();
+        phone.server.stop();
+        callback.complete(true);
+        oldNsd.success();
+        check(pending.closed && oldListener.activeCount() == 0, "late handshake ignored");
+        check(phone.server.runtime.pairing.view().closed == PairingState.Closed.STOPPED, "window invalidated");
+        check("paused".equals(phone.store.get(answer.id).state) && phone.lanes.lease(computer.id(), "gpu") == null,
+                "stop pauses the leased turn");
+        phone.server.reconcile(false);
+        check(phone.server.listener() == null, "paused turn alone does not keep listener running");
+    }
+
+    private static void pairingWindows() throws Exception {
+        var phone = new Phone();
+        phone.unlocked = false;
+        check(phone.server.openPairingWindow() == PairingState.Open.LOCKED && phone.socket == null,
+                "locked owner opens neither window nor listener");
+        phone.unlocked = true;
+        check(phone.server.openPairingWindow() == PairingState.Open.OPENED, "open");
+        check(phone.server.openPairingWindow() == PairingState.Open.ALREADY_OPEN, "no deadline reset");
+        phone.server.reconcile(false);
+        var candidate = phone.connect();
+        phone.enrol(candidate, "commit", label(), commitment());
+        phone.enrol(candidate, "reveal", key(), nonce());
+        check(phone.server.decline(requestId()) && candidate.closed
+                && !phone.server.runtime.pairing.windowActive(), "decline closes both");
+        check(phone.server.openPairingWindow() == PairingState.Open.OPENED, "open again");
+        candidate = phone.connect();
+        phone.enrol(candidate, "commit", label(), commitment());
+        phone.server.cancelPairingWindow();
+        check(candidate.closed && !phone.server.runtime.pairing.windowActive(), "cancel closes both");
+        check(phone.server.openPairingWindow() == PairingState.Open.OPENED, "open after cancel");
+        for (int unit = 0; unit < PairingState.MAX_CHALLENGES_PER_WINDOW; unit++) {
+            candidate = phone.connect();
+            phone.enrol(candidate, "commit", label(), commitment());
+            phone.server.listener().disconnected(candidate);
+        }
+        candidate = phone.connect();
+        phone.enrol(candidate, "commit", label(), commitment());
+        check(candidate.closed && phone.response == null
+                && phone.server.runtime.pairing.view().closed == PairingState.Closed.OUT_OF_CHALLENGES,
+                "exhausted window refuses another attempt");
+        check(phone.server.openPairingWindow() == PairingState.Open.OPENED, "open after exhaustion");
+        candidate = phone.connect();
+        phone.enrol(candidate, "commit", label(), commitment());
+        phone.now += WINDOW;
+        phone.server.tick(false);
+        check(candidate.closed && phone.server.listener() == null
+                && phone.server.runtime.pairing.view().closed == PairingState.Closed.EXPIRED, "expiry stops both");
+    }
+
+    private static void discovery() throws Exception {
+        var phone = new Phone();
+        phone.server.start();
+        phone.registration.failure();
+        check(phone.server.discoveryFailed(), "registration failure visible");
+        phone.server.tick(true);
+        check(phone.registers == 1, "registration retry waits for backoff");
+        phone.now += NsdRegistrationState.RETRY_BACKOFF_MS[0];
+        phone.server.tick(true);
+        check(phone.registers == 2, "tick retries registration");
+        phone.registration.success();
+
+        var peer = phone.connect();
+        var oldRegistration = phone.registration;
+        phone.interfaces = List.of();
+        phone.server.tick(true);
+        check(peer.closed && phone.unregisters == 1, "interface loss closes peers and withdraws NSD");
+        phone.interfaces = List.of(phone.owner);
+        phone.server.tick(true);
+        check(phone.registers == 3, "restored interface registers again");
+        oldRegistration.failure();
+        check(!phone.server.discoveryFailed(), "late NSD callback ignored");
+        phone.server.stop();
+    }
+
+    private static void rollback() throws Exception {
+        var phone = new Phone();
+        phone.rejectAccept = true;
+        try {
+            phone.server.openPairingWindow();
+            throw new AssertionError("accept executor rejection expected");
+        } catch (RejectedExecutionException expected) { }
+        check(phone.socket.closed && phone.executor.isShutdown() && phone.unregisters == 1
+                && phone.server.listener() == null && !phone.server.runtime.pairing.windowActive(), "rollback");
+        phone.registration.success();
+        phone.rejectAccept = false;
+        phone.server.start();
+        check(phone.registers == 2 && !phone.socket.closed, "restart after rollback");
+        phone.server.stop();
+    }
+
+    private static final class Phone implements PairingState.Saver, NsdRegistrationState.Port,
+            PlayLinkListener.TlsPort {
+        final List<PairingState.Computer> saved = new ArrayList<>();
+        final PeerAdmission.Interface owner;
+        List<PeerAdmission.Interface> interfaces;
+        final PlayLinkServer server;
+        final AnswerStore store;
+        final LinkLanes lanes;
+        long now;
+        int next;
+        int epochs;
+        int registers;
+        int unregisters;
+        boolean unlocked = true;
+        boolean rejectAccept;
+        boolean connectHandshake = true;
+        byte[] response;
+        BoundSocket socket;
+        ScheduledThreadPoolExecutor executor;
+        Callback handshake;
+        NsdRegistrationState.Callback registration;
+
+        Phone(PairingState.Computer... computers) throws IOException {
+            saved.addAll(Arrays.asList(computers));
+            var prefix = new PeerAdmission.Prefix(InetAddress.getByName("192.168.1.2"), 24, 0);
+            owner = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true, List.of(prefix));
+            interfaces = List.of(owner);
+            store = new AnswerStore(record -> {}, () -> now, () -> String.format("%012x", ++next));
+            lanes = new LinkLanes(() -> String.format("%032x", ++next));
+            server = new PlayLinkServer(saved, this, new AnswerHost(() -> store, lanes), lanes,
+                    () -> now, length -> {
+                        if (length == PlayPair.SECRET_BYTES) return phoneNonce();
+                        if (length == PlayPair.REQUEST_ID_BYTES && saved.isEmpty()) return requestId();
+                        var value = new byte[length];
+                        value[0] = (byte) ++epochs;
+                        return value;
+                    }, "OPOS phone", () -> socket = new BoundSocket(prefix.address()),
+                    () -> { throw new AssertionError("real engine in TLS-less fixture"); }, () -> interfaces,
+                    this, hex(vector("commitment").get("cert_fp")), () -> now, () -> unlocked, () -> {
+                        executor = new ScheduledThreadPoolExecutor(1) {
+                            @Override public void execute(Runnable task) {
+                                if (rejectAccept) throw new RejectedExecutionException("fixture");
+                            }
+                        };
+                        return new PlayLinkServer.Executors(executor, executor, executor, executor, executor);
+                    }, WINDOW, this);
+        }
+
+        PlayLinkListenerTest.Socket connect() throws Exception {
+            return PlayLinkListenerTest.readySocket(server.listener(), owner);
+        }
+
+        byte[] hello(String id) throws Exception {
+            send(connect(), "GET", "/v1/hello", "X-Link-Pc: " + id + "\r\n", EMPTY);
+            return LinkProto.unhex(LinkProto.loads(body(response), LinkProto.STATUS_BODY_LIMIT).get("epoch"),
+                    LinkProto.EPOCH_BYTES);
+        }
+
+        void enrol(PlayLinkListenerTest.Socket peer, String step, byte[]... fields) {
+            send(peer, "POST", "/v1/play/enrol", "Content-Type: application/octet-stream\r\n", frame(step, fields));
+        }
+
+        void send(PlayLinkListenerTest.Socket peer, String method, String target, String headers, byte[] data) {
+            response = null;
+            var request = new ByteArrayOutputStream();
+            request.writeBytes(bytes(method + " " + target + " HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                    + headers + "Content-Length: " + data.length + "\r\n\r\n"));
+            request.writeBytes(data);
+            server.listener().read(peer, request.toByteArray());
+        }
+
+        public void begin(PlayLinkListener.SocketPort peer, String[] protocols, Callback callback) {
+            handshake = callback;
+            if (connectHandshake) callback.complete(true);
+        }
+
+        public void write(PlayLinkListener.SocketPort peer, byte[] data, LongSupplier left, Runnable complete) {
+            check(left.getAsLong() > 0, "reply within deadline");
+            response = data;
+            complete.run();
+        }
+
+        public void save(PairingState.Computer value) { saved.add(value); }
+        public void forget(String id) { throw new AssertionError("unexpected forget"); }
+        public void clear() { throw new AssertionError("unexpected clear"); }
+        public void register(NsdRegistrationState.Callback callback) { registers++; registration = callback; }
+        public void unregister(NsdRegistrationState.Callback callback) { unregisters++; callback.success(); }
+    }
+
+    private static final class BoundSocket extends ServerSocket {
+        private final InetAddress address;
+        boolean closed;
+
+        BoundSocket(InetAddress address) throws IOException { this.address = address; }
+        @Override public int getLocalPort() { return 8767; }
+        @Override public InetAddress getInetAddress() { return address; }
+        @Override public Socket accept() { throw new AssertionError("unexpected accept"); }
+        @Override public void close() { closed = true; }
+    }
+
+    private static byte[] body(byte[] response) {
+        int split = wire(response).indexOf("\r\n\r\n");
+        check(split >= 0, "HTTP response header terminator");
+        return Arrays.copyOfRange(response, split + 4, response.length);
+    }
+
+    private static String wire(byte[] data) { return new String(data, StandardCharsets.ISO_8859_1); }
+    private static byte[] bytes(String text) { return text.getBytes(StandardCharsets.US_ASCII); }
+    private static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
+}

@@ -97,6 +97,11 @@ final class PlayLinkServiceCore {
         }
     }
 
+    synchronized void resetSessions() {
+        computers.keySet().retainAll(cleanup);
+        publicBuckets.clear();
+    }
+
     synchronized boolean live(String computerId) {
         Computer state = computers.get(computerId);
         return state != null && !cleanup.contains(computerId)

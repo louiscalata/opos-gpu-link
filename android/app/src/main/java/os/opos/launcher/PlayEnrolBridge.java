@@ -32,6 +32,10 @@ final class PlayEnrolBridge implements PlayLinkRequests.EnrolHandler, PlayLinkLi
         clear();
     }
 
+    @Override public boolean windowOpen() {
+        return state.view().windowOpen;
+    }
+
     @Override public synchronized void evict() {
         state.cancel();
         clear();
