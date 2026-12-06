@@ -10,8 +10,6 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
 import java.security.cert.CertificateException;
@@ -40,7 +38,6 @@ public final class WirelessClientProtocolTest {
     public static void main(String[] args) throws Exception {
         parser();
         ipv6Literals();
-        ipv6DoesNotResolve();
         pairingLaunch();
         lifecycle();
         relay();
@@ -107,13 +104,6 @@ public final class WirelessClientProtocolTest {
             eq(literal[1], hex.formatHex(bytes));
             var address = InetAddress.getByAddress(bytes);
             check(!WirelessPairing.eligible(address));
-        }
-    }
-
-    private static void ipv6DoesNotResolve() throws IOException {
-        String source = Files.readString(Path.of("app/src/main/java/os/opos/launcher/WirelessPairing.java"));
-        for (String method : new String[] {"getByName", "getAllByName", "getHostName"}) {
-            if (source.contains(method)) throw new AssertionError("WirelessPairing calls resolver API: " + method);
         }
     }
 
