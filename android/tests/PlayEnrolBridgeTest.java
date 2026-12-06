@@ -2,6 +2,7 @@
 package os.opos.launcher;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +31,7 @@ final class PlayEnrolBridgeTest {
     }
 
     // gpu_link_network_mode.py enrol()/receive(): challenge, approval, confirmation, saved receipt.
+    // The “Both records saved” row in .design.md:220 closes pairing after phone-ready verification.
     private static void happyPath() throws Exception {
         var link = new Link(true);
         link.challenge();
@@ -99,25 +101,29 @@ final class PlayEnrolBridgeTest {
 
     // Owner-opened pairing: the reveal deadline ends on valid Reveal, and comparison ends at window expiry.
     private static void deadlines() throws Exception {
-        var delivery = new Link(true);
-        delivery.deferWrite = true;
-        delivery.commit();
-        delivery.reply("challenge", requestId(), phoneNonce());
-        check(delivery.listener.readRemaining(delivery.socket) == PlayLinkListener.REQUEST_MS,
-                "reveal timer must wait for TLS completion");
-        delivery.completion.run();
-        check(delivery.listener.readRemaining(delivery.socket) == PlayLinkListener.REVEAL_MS,
-                "reveal timer starts on TLS completion");
-
         var late = new Link(true);
-        late.challenge();
-        late.now = PlayLinkListener.REVEAL_MS;
+        late.delayedChallenge();
+        late.now = PlayLinkListener.REVEAL_MS - 1;
+        check(late.listener.readRemaining(late.socket) == 1, "listener window still open");
+        check(late.state.view().slot == PairingState.Slot.AWAITING_REVEAL, "state window still open");
+        late.now++;
+        check(late.listener.readRemaining(late.socket) == 0, "listener expires at issuance deadline");
+        check(late.state.view().slot == PairingState.Slot.FREE, "state expires at issuance deadline");
+        late.now++;
         late.reveal();
         late.refused(1);
+
+        var failed = new Link(true);
+        failed.failWrite = true;
+        failed.commit();
+        failed.refused(1);
+
         var held = new Link(true);
-        held.challenge();
+        held.delayedChallenge();
+        held.now = PlayLinkListener.REVEAL_MS - 1;
         held.reveal();
-        held.now = PlayLinkListener.REVEAL_MS;
+        check(held.state.view().slot == PairingState.Slot.SHOWING_CODE, "Reveal accepted before deadline");
+        held.now++;
         held.listener.poll(List.of(held.owner));
         check(!held.socket.closed && held.writes.isEmpty(), "valid Reveal ends reveal timer");
         byte[] request = held.state.view().requestId();
@@ -161,6 +167,7 @@ final class PlayEnrolBridgeTest {
         PlayLinkListenerTest.Socket socket;
         long now;
         boolean deferWrite;
+        boolean failWrite;
         Runnable completion;
 
         Link(boolean open) throws Exception {
@@ -180,8 +187,9 @@ final class PlayEnrolBridgeTest {
                     cb.complete(true);
                 }
                 public void write(PlayLinkListener.SocketPort port, byte[] response,
-                                  LongSupplier remaining, Runnable complete) {
+                                  LongSupplier remaining, Runnable complete) throws IOException {
                     check(port == socket && !socket.closed && remaining.getAsLong() > 0, "reply socket");
+                    if (failWrite) throw new IOException("Challenge write failed");
                     writes.add(response);
                     if (deferWrite) completion = complete;
                     else complete.run();
@@ -204,6 +212,17 @@ final class PlayEnrolBridgeTest {
             reply("challenge", requestId(), phoneNonce());
             check(state.view().slot == PairingState.Slot.AWAITING_REVEAL, "challenge slot");
             check(listener.readRemaining(socket) == PlayLinkListener.REVEAL_MS, "challenge issuance timer");
+        }
+
+        void delayedChallenge() {
+            deferWrite = true;
+            commit();
+            reply("challenge", requestId(), phoneNonce());
+            check(listener.readRemaining(socket) == PlayLinkListener.REVEAL_MS, "timer starts before TLS completion");
+            now += 1_000;
+            completion.run();
+            check(listener.readRemaining(socket) == PlayLinkListener.REVEAL_MS - 1_000,
+                    "TLS completion preserves the issuance deadline");
         }
 
         void commit() { send("commit", label(), commitment()); }

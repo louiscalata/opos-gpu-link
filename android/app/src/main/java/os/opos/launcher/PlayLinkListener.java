@@ -35,7 +35,7 @@ final class PlayLinkListener {
     // Chosen default: preserve slots for other peers within the reference's 12 total connections.
     static final int MAX_PER_PEER = 5;
     // .design.md, Owner-opened pairing: five seconds from Np issuance.
-    static final long REVEAL_MS = 5_000;
+    static final long REVEAL_MS = PairingState.REVEAL_MILLIS;
 
     private static final String PLAY_ENROL = "/v1/play/enrol";
 
@@ -60,8 +60,10 @@ final class PlayLinkListener {
                                           Map<String, String> headers, byte[] body, ResponseWriter writer); }
     interface ResponseWriter {
         void write(byte[] response) throws IOException;
-        // Enrolment transitions run on TLS completion, before another request can be read.
-        default void writeEnrolment(byte[] response, boolean challenge, boolean decline) throws IOException {
+        default void npIssued(long deadline) throws IOException {
+            throw new IOException("Enrolment challenge output unavailable");
+        }
+        default void writeEnrolment(byte[] response, boolean decline) throws IOException {
             throw new IOException("Enrolment response output unavailable");
         }
         default void abort() { }
@@ -176,11 +178,19 @@ final class PlayLinkListener {
             retained = requests.received(socket, request.method, request.target, request.headers, request.body,
                     new ResponseWriter() {
                         public void write(byte[] response) throws IOException {
-                            writeResponse(socket, request, response, false, false);
+                            writeResponse(socket, request, response, false);
                         }
-                        public void writeEnrolment(byte[] response, boolean challenge, boolean decline)
-                                throws IOException {
-                            writeResponse(socket, request, response, challenge, decline);
+                        public void npIssued(long deadline) throws IOException {
+                            synchronized (PlayLinkListener.this) {
+                                Connection connection = active.get(socket);
+                                if (connection == null || connection.request != request) {
+                                    throw new IOException("Challenge no longer writable");
+                                }
+                                PlayLinkListener.this.npIssued(socket, deadline);
+                            }
+                        }
+                        public void writeEnrolment(byte[] response, boolean decline) throws IOException {
+                            writeResponse(socket, request, response, decline);
                         }
                         public void abort() {
                             synchronized (PlayLinkListener.this) {
@@ -199,7 +209,7 @@ final class PlayLinkListener {
     }
 
     private void writeResponse(SocketPort socket, Request request, byte[] response,
-                               boolean challenge, boolean decline) throws IOException {
+                               boolean decline) throws IOException {
         if (response.length == 0) throw new IOException("Empty response");
         synchronized (this) {
             Connection connection = active.get(socket);
@@ -212,7 +222,6 @@ final class PlayLinkListener {
                 synchronized (this) {
                     Connection connection = active.get(socket);
                     if (connection == null || connection.request != request) return;
-                    if (challenge) npIssued(socket);
                     if (decline) closeWindow();
                     else responseWritten(socket);
                 }
@@ -284,10 +293,14 @@ final class PlayLinkListener {
     }
 
     synchronized void npIssued(SocketPort socket) {
+        npIssued(socket, clock.now() + REVEAL_MS);
+    }
+
+    private void npIssued(SocketPort socket, long deadline) {
         if (socket == pendingSocket && !npSent) {
             if (clock.now() >= Math.min(npDeadline, windowDeadline)) { close(socket); return; }
             npSent = true;
-            revealDeadline = clock.now() + REVEAL_MS;
+            revealDeadline = deadline;
         }
     }
 

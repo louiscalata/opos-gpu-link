@@ -53,7 +53,8 @@ final class PlayEnrolBridge implements PlayLinkRequests.EnrolHandler, PlayLinkLi
                                    byte[] body, PlayLinkListener.ResponseWriter writer) throws IOException {
         PlayEnrolFrame.Parsed frame = PlayEnrolFrame.parse(body);
         if (frame == null || !"application/octet-stream".equals(headers.get("content-type"))) return false;
-        byte[] response;
+        PairingState.CommitResult challenge = null;
+        byte[] response = null;
         synchronized (this) {
             if (holder != socket) return false;
             switch (frame.step()) {
@@ -64,9 +65,8 @@ final class PlayEnrolBridge implements PlayLinkRequests.EnrolHandler, PlayLinkLi
                     } catch (PlayPair.PairException invalid) {
                         return false;
                     }
-                    var commit = state.commit(token, label, frame.field(1));
-                    if (commit.outcome != PairingState.Commit.ACCEPTED) return false;
-                    response = encode("challenge", commit.requestId(), commit.np());
+                    challenge = state.commit(token, label, frame.field(1));
+                    if (challenge.outcome != PairingState.Commit.ACCEPTED) return false;
                 }
                 case REVEAL -> {
                     if (state.reveal(token, frame.field(0), frame.field(1)) != PairingState.Step.OK) return false;
@@ -80,8 +80,13 @@ final class PlayEnrolBridge implements PlayLinkRequests.EnrolHandler, PlayLinkLi
                 default -> throw new AssertionError(frame.step());
             }
         }
+        // The listener can call release under its lock, so notify it outside the bridge lock.
+        if (challenge != null) {
+            writer.npIssued(challenge.revealDeadline);
+            response = encode("challenge", challenge.requestId(), challenge.np());
+        }
         if (response == null) return false;
-        writer.writeEnrolment(response, frame.step() == PlayEnrolFrame.Step.COMMIT, false);
+        writer.writeEnrolment(response, false);
         return true;
     }
 
@@ -108,7 +113,7 @@ final class PlayEnrolBridge implements PlayLinkRequests.EnrolHandler, PlayLinkLi
         // The listener may call release while holding its lock. Never call the writer under ours.
         try {
             if (response != null) {
-                writer.writeEnrolment(response, false, decline);
+                writer.writeEnrolment(response, decline);
                 return true;
             }
         } catch (IOException | RuntimeException failure) {
