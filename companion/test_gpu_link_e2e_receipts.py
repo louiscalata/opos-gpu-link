@@ -527,6 +527,7 @@ class RuntimeReceiptTests(unittest.TestCase):
 
 
 class CrashReceiptTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL")
     def test_part_a_requires_shutdown_after_recovery(self):
         partial = b"one two three " * 25
         answer = partial + b"four five six"
@@ -605,6 +606,7 @@ class CrashReceiptTests(unittest.TestCase):
         proc.send_signal.assert_called_once_with(signal.SIGTERM)
         return receipt, kill, killpg
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL and process groups")
     def test_readiness_requires_healthy_child_and_launcher_message(self):
         for options in ({"healthy": False}, {"ready": False}):
             with self.subTest(**options):
@@ -614,6 +616,7 @@ class CrashReceiptTests(unittest.TestCase):
                 kill.assert_not_called()
                 killpg.assert_called_once_with(100, 0)
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL and process groups")
     def test_healthy_replacement_requires_matching_adoption(self):
         for ack in (None, (101, 38620), (102, 38621)):
             with self.subTest(ack=ack):
@@ -624,6 +627,7 @@ class CrashReceiptTests(unittest.TestCase):
                 self.assertFalse(receipt["restarted_same_port"])
                 self.assertFalse(receipt["pass"])
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL and process groups")
     def test_first_teardown_error_survives_failed_cleanup(self):
         proc = Mock(pid=100)
         proc.wait.side_effect = [subprocess.TimeoutExpired("launcher", 20), OSError()]
@@ -633,6 +637,7 @@ class CrashReceiptTests(unittest.TestCase):
         self.assertEqual(receipt["teardown_error"], "TimeoutExpired")
         self.assertTrue(receipt["forced_cleanup"])
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL and process groups")
     def test_darwin_permission_error_checks_for_live_group_members(self):
         for state in ("Z", "S"):
             with self.subTest(state=state):
@@ -651,6 +656,7 @@ class CrashReceiptTests(unittest.TestCase):
                 self.assertNotIn("teardown_error", receipt)
                 self.assertEqual(receipt["forced_cleanup"], state == "S")
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL and process groups")
     def test_darwin_denied_kill_rechecks_group_after_wait(self):
         for final_row, exited in (("100 Z+", True), ("100 S", False), ("100 S extra", False), ("100", False)):
             with self.subTest(final_row=final_row):
@@ -666,6 +672,7 @@ class CrashReceiptTests(unittest.TestCase):
                 self.assertFalse(receipt["forced_cleanup"])
                 self.assertEqual(receipt.get("teardown_error"), None if exited else "PermissionError")
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL and process groups")
     def test_part_b_reports_exit_for_zombie_group_with_malformed_ps_rows(self):
         with patch.object(crash.sys, "platform", "darwin"), \
              patch.object(crash.subprocess, "check_output", return_value="\n101\n101 S extra\n100 Z+\n101 S\n"):
@@ -733,6 +740,7 @@ class CrashReceiptTests(unittest.TestCase):
             part_a.assert_not_called()
             self.assertEqual(path.read_bytes(), b"GGUF\x03\x00")
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL and process groups")
     def test_restart_passes_only_after_clean_launcher_and_child_exit(self):
         for wait_result, child_exited, expected in (
             (0, True, True),
@@ -751,6 +759,7 @@ class CrashReceiptTests(unittest.TestCase):
                     expected_signals.extend([call(100, signal.SIGKILL), call(100, 0)])
                 self.assertEqual(killpg.call_args_list, expected_signals)
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL and process groups")
     def test_forced_cleanup_rechecks_group_and_fails_part_b(self):
         for after_kill, exited in (([None, ProcessLookupError()], True), ([None] * 10, False)):
             with self.subTest(exited=exited):
@@ -762,6 +771,7 @@ class CrashReceiptTests(unittest.TestCase):
                 self.assertEqual(killpg.call_count, 2 + len(after_kill))
                 self.assertEqual(sleep.call_count, 1 if exited else 9)
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX SIGKILL and process groups")
     def test_group_vanishing_at_sigkill_counts_as_clean_exit(self):
         receipt, _, killpg = self.run_part_b(child_exited=False, kill_result=ProcessLookupError())
         self.assertEqual(killpg.call_args_list, [call(100, 0), call(100, signal.SIGKILL)])
