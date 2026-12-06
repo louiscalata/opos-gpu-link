@@ -30,6 +30,7 @@ public final class PairingPromptTest {
         check(PairingPrompt.newRequest(true, "738 414", "738 414", 20, 60));
         check(!PairingPrompt.newRequest(true, "738 414", "738 414", 60, 59));
         equal("7 3 8, 4 1 4", PairingPrompt.spokenCode("738 414"));
+        equal("0 0 4, 2 1 3", PairingPrompt.spokenCode("004 213"));
         equal("", PairingPrompt.spokenCode("null"));
 
         equal(-1, PairingPrompt.reportedSeconds(false, 60));
