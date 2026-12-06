@@ -810,10 +810,7 @@ public final class MainActivity extends Activity {
         send.setOnClickListener(view -> askModels());
         stop.setOnClickListener(view -> stopAnswers());
         retry.setOnClickListener(view -> retryFailed());
-        reconnect.setOnClickListener(view -> {
-            pairingFailure.clear();
-            phoneConnection.reconnect();
-        });
+        phoneConnection.bindReconnectButton(reconnect, pairingFailure::clear);
         resetAsk.setOnClickListener(view -> resetAskTracking());
         info.setOnClickListener(view -> showInfo());
         settings.setOnClickListener(view -> showSettings());
@@ -4852,8 +4849,10 @@ public final class MainActivity extends Activity {
 
     private void finishPhoneProbe(PhoneServiceStartup.Ports ports) {
         polling = false;
-        if (!visible || !resumed || isBusy() || quitting) return;
-        phoneConnection.finishProbe(ports);
+        if (visible && resumed && !isBusy() && !quitting) {
+            phoneConnection.finishProbe(ports);
+        }
+        updateButtons();
     }
 
     private void showPhoneStartupStatus(int message) {
@@ -7756,8 +7755,7 @@ public final class MainActivity extends Activity {
         send.setEnabled(reachable && !isBusy() && !quitting && !running && !waitingForId
                 && !ambiguous && !pairingPending && canAsk);
         stop.setEnabled(reachable && !isBusy() && !quitting && running);
-        reconnect.setEnabled(offline && !polling && !isBusy() && !phoneConnection.needsProbe()
-                && !phoneConnection.permissionPending());
+        phoneConnection.updateReconnectButton(reconnect, offline, polling, isBusy());
         resetAsk.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
         resetAskCopy.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
         resetAsk.setEnabled(ambiguous && !isBusy() && !quitting);

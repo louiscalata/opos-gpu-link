@@ -4,6 +4,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
+import android.widget.Button;
+
 import os.opos.launcher.PhoneServiceStartup.Ports;
 
 import static os.opos.launcher.PhoneServiceStartupTest.*;
@@ -16,6 +18,7 @@ public final class PhoneServiceConnectionTest {
         launchShowsMissingTermuxInstruction();
         permissionDenialShowsSettingsInstruction();
         permissionGrantRechecksPortBeforeDispatch();
+        startFailureAllowsReconnect();
         timeoutAllowsReconnect();
         System.out.println("PhoneServiceConnectionTest: OK");
     }
@@ -69,7 +72,9 @@ public final class PhoneServiceConnectionTest {
                 host.phone.command, 0, "opos-gpu-link-starter-missing\n"));
         host.runScheduledPoll(250);
         eq("Set up the GPU Link start command in Termux, then tap Reconnect.", host.instruction);
+        eq(true, host.reconnectButton.isEnabled());
         host.runScheduledPoll(2000);
+        eq(true, host.reconnectButton.isEnabled());
         eq(0, host.apiChecks);
         eq(1, host.phone.starts);
         host.ports = READY;
@@ -84,6 +89,7 @@ public final class PhoneServiceConnectionTest {
         host.connection.launch();
         host.runScheduledPoll(0);
         eq("Install Termux from F-Droid or GitHub, then tap Reconnect.", host.instruction);
+        eq(true, host.reconnectButton.isEnabled());
         eq(0, host.phone.starts);
         eq(0, host.permissionRequests);
         host.runScheduledPoll(2000);
@@ -98,6 +104,7 @@ public final class PhoneServiceConnectionTest {
         host.runScheduledPoll(0);
         eq(List.of("com.termux.permission.RUN_COMMAND"), host.permissions);
         eq(true, host.connection.permissionPending());
+        eq(false, host.tapReconnect());
         eq(null, host.scheduledDelay);
 
         host.connection.permissionResult(host.permissionRequestCode + 1);
@@ -108,6 +115,7 @@ public final class PhoneServiceConnectionTest {
         host.runScheduledPoll(0);
         eq("Allow the Termux command permission for GPU Link in Android Settings, then tap Reconnect.",
                 host.instruction);
+        eq(true, host.reconnectButton.isEnabled());
         eq(2, host.portChecks);
         eq(0, host.phone.starts);
         eq(1, host.permissionRequests);
@@ -142,11 +150,28 @@ public final class PhoneServiceConnectionTest {
         eq(0, alreadyListening.phone.starts);
     }
 
-    private static void timeoutAllowsReconnect() {
+    private static void startFailureAllowsReconnect() {
         Host host = new Host();
+        host.ports = API_ONLY;
+        host.phone.blocked = true;
         host.connection.launch();
         host.runScheduledPoll(0);
+        eq("Could not start the phone service. Tap Reconnect.", host.instruction);
+        eq(2000L, host.scheduledDelay);
+        host.phone.blocked = false;
+        eq(true, host.tapReconnect());
+        host.runScheduledPoll(0);
+        eq(1, host.phone.starts);
+    }
+
+    private static void timeoutAllowsReconnect() {
+        Host host = new Host();
+        host.ports = API_ONLY;
+        host.connection.launch();
+        eq(false, host.tapReconnect());
+        host.runScheduledPoll(0);
         for (int elapsed = 250; elapsed < 8000; elapsed += 250) {
+            eq(false, host.tapReconnect());
             host.runScheduledPoll(250);
             eq("Starting phone service…", host.status);
             eq(null, host.instruction);
@@ -157,9 +182,14 @@ public final class PhoneServiceConnectionTest {
         eq(0, host.apiChecks);
         eq(2000L, host.scheduledDelay);
         eq(true, host.connection.needsProbe());
-
-        host.ports = API_ONLY;
-        host.connection.reconnect();
+        eq(true, host.reconnectButton.isEnabled());
+        host.runScheduledPoll(2000);
+        eq(2000L, host.scheduledDelay);
+        eq(1, host.phone.starts);
+        eq(0, host.apiChecks);
+        eq(true, host.tapReconnect());
+        eq(1, host.pairingFailureClears);
+        eq(false, host.tapReconnect());
         eq("Checking the models…", host.status);
         eq(null, host.instruction);
         host.runScheduledPoll(0);
@@ -179,6 +209,9 @@ public final class PhoneServiceConnectionTest {
     private static final class Host implements PhoneServiceConnection.Host {
         final PhoneServiceStartupTest.Fixture phone = new PhoneServiceStartupTest.Fixture();
         final PhoneServiceConnection connection = new PhoneServiceConnection(phone, phone.startup, this);
+        final Button reconnectButton = new Button(phone);
+        boolean polling;
+        int pairingFailureClears;
         Ports ports = DOWN;
         Long scheduledDelay;
         String status;
@@ -188,6 +221,19 @@ public final class PhoneServiceConnectionTest {
         int permissionRequests;
         int permissionRequestCode;
         List<String> permissions;
+
+        Host() {
+            connection.bindReconnectButton(reconnectButton, () -> pairingFailureClears++);
+            updateReconnectButton();
+        }
+
+        boolean tapReconnect() {
+            return reconnectButton.isEnabled() && reconnectButton.performClick();
+        }
+
+        private void updateReconnectButton() {
+            connection.updateReconnectButton(reconnectButton, true, polling, false);
+        }
 
         void runScheduledPoll(long delayMs) {
             eq(delayMs, scheduledDelay);
@@ -204,7 +250,12 @@ public final class PhoneServiceConnectionTest {
 
         @Override public void probePhonePort() {
             portChecks++;
+            polling = true;
+            updateReconnectButton();
+            eq(false, tapReconnect());
+            polling = false;
             connection.finishProbe(ports);
+            updateReconnectButton();
         }
 
         @Override public void checkApi() { refresh(); }
@@ -212,9 +263,13 @@ public final class PhoneServiceConnectionTest {
         @Override public void showStatus(int message) {
             status = text(message);
             instruction = null;
+            updateReconnectButton();
         }
 
-        @Override public void showFailure(int detail) { instruction = text(detail); }
+        @Override public void showFailure(int detail) {
+            instruction = text(detail);
+            updateReconnectButton();
+        }
 
         @Override public void requestPermissions(String[] requested, int requestCode) {
             permissions = Arrays.asList(requested);
@@ -230,6 +285,7 @@ public final class PhoneServiceConnectionTest {
                 case R.string.phone_service_starter_missing -> "phone_service_starter_missing";
                 case R.string.phone_service_permission_denied -> "phone_service_permission_denied";
                 case R.string.phone_service_start_timeout -> "phone_service_start_timeout";
+                case R.string.phone_service_start_failed -> "phone_service_start_failed";
                 default -> throw new AssertionError("Unexpected resource " + resource);
             };
             try {

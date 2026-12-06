@@ -1,6 +1,7 @@
 package os.opos.launcher;
 
 import android.content.Context;
+import android.view.View;
 
 final class PhoneServiceConnection {
     static final int TERMUX_PERMISSION_REQUEST = 420;
@@ -36,6 +37,17 @@ final class PhoneServiceConnection {
         connect();
     }
 
+    void bindReconnectButton(View button, Runnable clearPairingFailure) {
+        button.setOnClickListener(view -> {
+            clearPairingFailure.run();
+            reconnect();
+        });
+    }
+
+    void updateReconnectButton(View button, boolean offline, boolean polling, boolean busy) {
+        button.setEnabled(offline && !polling && !busy && !startupActive() && !permissionPending);
+    }
+
     private void connect() {
         connectRequested = true;
         mayRequestPermission = true;
@@ -54,7 +66,7 @@ final class PhoneServiceConnection {
     }
 
     void finishProbe(PhoneServiceStartup.Ports ports) {
-        if (!connectRequested && !startup.waiting() && !ports.ready()) {
+        if (!startupActive() && !ports.ready()) {
             host.schedule(2000);
             return;
         }
@@ -98,7 +110,11 @@ final class PhoneServiceConnection {
     }
 
     boolean needsProbe() {
-        return connectRequested || startup.waiting() || checkReadiness;
+        return startupActive() || checkReadiness;
+    }
+
+    private boolean startupActive() {
+        return connectRequested || startup.waiting();
     }
 
     private void fail(int detail) {
