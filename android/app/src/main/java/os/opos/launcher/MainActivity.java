@@ -498,6 +498,7 @@ public final class MainActivity extends Activity {
     private String latestQuestion = "";
     private boolean revealSubmittedQuestion;
     private String lastSubmittedQuestion = "";
+    private String askNotebookId = "";
     private boolean revealCoverRun;
     private double latestAskedSeconds;
     private long lastGoodPcAtMs;
@@ -4305,6 +4306,7 @@ public final class MainActivity extends Activity {
                     NotebookCleanup.clearOwnedRecords(notebookChats, notebookMemory,
                             notebookCorrections, active.id);
                     notebookStore.deleteNotebook(active.id);
+                    if (active.id.equals(askNotebookId)) askNotebookId = "";
                     activeNoteId = "";
                     List<NotebookStore.Notebook> remaining = notebookStore.notebooks();
                     if (remaining.isEmpty()) {
@@ -6372,6 +6374,7 @@ public final class MainActivity extends Activity {
         previousAnswerIds.clear();
         lastSubmittedQuestion = "";
         latestRequestAtWallMs = 0;
+        askNotebookId = "";
         latestRequestAtElapsedMs = 0;
         questionStartedAtMs = 0;
         overallElapsedMs = -1;
@@ -7198,12 +7201,9 @@ public final class MainActivity extends Activity {
         try {
             historyStore.upsert(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
                     lastSubmittedQuestion, historyTiming, historyElapsed, lanes, anyInterrupted, sourceId));
-            if (notesPageRoot != null) {
-                NotebookStore.Notebook active = activeNotebook();
-                if (active != null) {
-                    NotebookChatMembership.record(notebookChats, active.id, issueId,
-                            latestRequestAtWallMs);
-                }
+            if (NotebookChatMembership.recordIfOwned(notebookChats, notebookStore,
+                    askNotebookId, issueId, latestRequestAtWallMs) && notesPageRoot != null) {
+                renderNotebookList();
             }
         } catch (IllegalArgumentException | ClassCastException failure) {
             error.setText(R.string.history_save_failed);
@@ -9508,6 +9508,7 @@ public final class MainActivity extends Activity {
             }
             displayPinned = true;
             archivedIssueId = "";
+            askNotebookId = NotebookChatMembership.ownerAtSend(notesPageRoot != null, activeNotebookId);
         }
         latestRequestAtWallMs = submittedAtWallMs;
         latestRequestAtElapsedMs = SystemClock.elapsedRealtime();

@@ -37,6 +37,24 @@ public final class NotebookChatMembershipTest {
         equal("10", rows.get(0).chatId);
         equal("Saved question", rows.get(0).question);
         equal(1000L, rows.get(0).atMs);
+        String openNotesOwner = NotebookChatMembership.ownerAtSend(true, "1");
+        String closedNotesOwner = NotebookChatMembership.ownerAtSend(false, "1");
+        equal("1", openNotesOwner);
+        equal("", closedNotesOwner);
+        for (String invalid : new String[]{null, "", "invalid"}) {
+            equal("", NotebookChatMembership.ownerAtSend(true, invalid));
+        }
+
+        NotebookStore notebooks = new NotebookStore(store);
+        notebooks.upsert(new NotebookStore.Notebook("1", 1000, "First"));
+        notebooks.upsert(new NotebookStore.Notebook("2", 1000, "Second"));
+        equal(true, NotebookChatMembership.recordIfOwned(chats, notebooks, openNotesOwner, "11", 2000));
+        equal("1", chats.notebookOf("11"));
+        equal(false, NotebookChatMembership.recordIfOwned(chats, notebooks, closedNotesOwner, "12", 3000));
+        equal("", chats.notebookOf("12"));
+        notebooks.deleteNotebook("1");
+        equal(false, NotebookChatMembership.recordIfOwned(chats, notebooks, openNotesOwner, "13", 4000));
+        equal("", chats.notebookOf("13"));
         System.out.println("NotebookChatMembershipTest: OK");
     }
 
