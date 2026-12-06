@@ -204,7 +204,7 @@ final class NotebookChats {
         }
     }
 
-    private static boolean isId(String id) {
+    static boolean isId(String id) {
         return id != null && ID.matcher(id).matches();
     }
 

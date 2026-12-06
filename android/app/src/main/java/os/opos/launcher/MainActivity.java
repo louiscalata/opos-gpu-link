@@ -4302,7 +4302,9 @@ public final class MainActivity extends Activity {
                 .setPositiveButton(R.string.notes_delete_action, (dialog, which) -> {
                     handler.removeCallbacks(noteSaveFlush);
                     noteSaveQueue.take();
-                    notebookStore.deleteNotebook(activeNotebookId);
+                    NotebookCleanup.clearOwnedRecords(notebookChats, notebookMemory,
+                            notebookCorrections, active.id);
+                    notebookStore.deleteNotebook(active.id);
                     activeNoteId = "";
                     List<NotebookStore.Notebook> remaining = notebookStore.notebooks();
                     if (remaining.isEmpty()) {
@@ -7196,6 +7198,13 @@ public final class MainActivity extends Activity {
         try {
             historyStore.upsert(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
                     lastSubmittedQuestion, historyTiming, historyElapsed, lanes, anyInterrupted, sourceId));
+            if (notesPageRoot != null) {
+                NotebookStore.Notebook active = activeNotebook();
+                if (active != null) {
+                    NotebookChatMembership.record(notebookChats, active.id, issueId,
+                            latestRequestAtWallMs);
+                }
+            }
         } catch (IllegalArgumentException | ClassCastException failure) {
             error.setText(R.string.history_save_failed);
         }
