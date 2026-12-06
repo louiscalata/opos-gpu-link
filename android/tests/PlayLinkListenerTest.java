@@ -22,6 +22,7 @@ public final class PlayLinkListenerTest {
         public InetAddress peer() { return peer; }
         public int peerScope() { return 0; }
         public InetSocketAddress local() { return local; }
+        Runnable completeWrite;
         public void close() { closed = true; closedSignal.countDown(); }
     }
 
@@ -89,7 +90,7 @@ public final class PlayLinkListenerTest {
                 (socket, protocols, callback) -> {
                     check(protocols.length == 1 && protocols[0].equals("TLSv1.3"));
                     handshakes.add(callback);
-        }, (socket, method, target, headers, body) -> { received.add(method + " " + target); return target.equals(PLAY_ENROL); }, owner, prefix, pending, windowDuration);
+        }, (socket, method, target, headers, body, writer) -> { received.add(method + " " + target); return target.equals(PLAY_ENROL); }, owner, prefix, pending, windowDuration);
 
         Socket outside = new Socket("192.168.2.4");
         listener.accepted(outside, interfaces);
@@ -238,7 +239,7 @@ public final class PlayLinkListenerTest {
 
         PlayLinkListener continuing = new PlayLinkListener(() -> now[0], () -> { },
                 (socket, protocols, callback) -> callback.complete(true),
-                (socket, method, target, headers, body) -> true, owner, prefix, pending, windowDuration);
+                (socket, method, target, headers, body, writer) -> true, owner, prefix, pending, windowDuration);
         continuing.openWindow(now[0] + windowDuration);
         Socket sequence = new Socket("192.168.1.4");
         continuing.accepted(sequence, interfaces);
@@ -258,7 +259,7 @@ public final class PlayLinkListenerTest {
 
         PlayLinkListener revealWindow = new PlayLinkListener(() -> now[0], () -> { },
                 (socket, protocols, callback) -> callback.complete(true),
-                (socket, method, target, headers, body) -> true, owner, prefix, pending, windowDuration);
+                (socket, method, target, headers, body, writer) -> true, owner, prefix, pending, windowDuration);
         long windowEnd = now[0] + PlayLinkListener.REVEAL_MS;
         revealWindow.openWindow(windowEnd);
         Socket lateReveal = new Socket("192.168.1.4");
@@ -293,7 +294,7 @@ public final class PlayLinkListenerTest {
         CountDownLatch entered = new CountDownLatch(1);
         PlayLinkListener blocking = new PlayLinkListener(() -> now[0], () -> { },
                 (socket, protocols, callback) -> callback.complete(true),
-                (socket, method, target, headers, body) -> {
+                (socket, method, target, headers, body, writer) -> {
                     entered.countDown();
                     try { ((Socket) socket).closedSignal.await(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
                     return false;
@@ -318,7 +319,7 @@ public final class PlayLinkListenerTest {
         boolean[] lastClosed = {false};
         PlayLinkListener throwing = new PlayLinkListener(() -> now[0], () -> { throw new IllegalStateException(); },
                 (socket, protocols, callback) -> callback.complete(true),
-                (socket, method, target, headers, body) -> false, owner, prefix,
+                (socket, method, target, headers, body, writer) -> false, owner, prefix,
                 new PlayLinkListener.PendingEnrolment() {
                     public boolean claim(PlayLinkListener.SocketPort socket) { return true; }
                     public void release(PlayLinkListener.SocketPort socket) { throw new IllegalStateException(); }
@@ -349,10 +350,29 @@ public final class PlayLinkListenerTest {
         long[] now = {0};
         long end = PlayLinkListener.REVEAL_MS + PlayLinkListener.REQUEST_MS;
         List<PlayEnrolFrame.Step> steps = new ArrayList<>();
-        var listener = new PlayLinkListener(() -> now[0], () -> { },
-                (socket, protocols, callback) -> callback.complete(true),
-                (socket, method, target, headers, body) -> {
-                    steps.add(PlayEnrolFrame.parse(body).step());
+        List<PlayLinkListener.SocketPort> statuses = new ArrayList<>();
+        var tls = new PlayLinkListener.TlsPort() {
+            public void begin(PlayLinkListener.SocketPort socket, String[] protocols, Callback callback) {
+                callback.complete(true);
+            }
+            public void write(PlayLinkListener.SocketPort socket, byte[] response,
+                              java.util.function.LongSupplier remaining, Runnable complete) {
+                check(remaining.getAsLong() > 0);
+                ((Socket) socket).completeWrite = complete;
+            }
+        };
+        var listener = new PlayLinkListener(() -> now[0], () -> { }, tls,
+                (socket, method, target, headers, body, writer) -> {
+                    if (target.equals("/v1/status")) {
+                        statuses.add(socket);
+                        return false;
+                    }
+                    var step = PlayEnrolFrame.parse(body).step();
+                    steps.add(step);
+                    if (step == PlayEnrolFrame.Step.COMPANION_SAVED) {
+                        try { writer.write(new byte[] {1}); }
+                        catch (java.io.IOException failure) { throw new AssertionError(failure); }
+                    }
                     return true;
                 }, owner, prefix, pending, end);
         listener.openWindow(end);
@@ -410,11 +430,23 @@ public final class PlayLinkListenerTest {
         listener.read(socket, pairingPost(PLAY_ENROL, CONFIRM));
         finishResponse(listener, socket);
         listener.read(socket, pairingPost(PLAY_ENROL, SAVED));
-        finishResponse(listener, socket);
         check(!socket.closed && steps.equals(List.of(PlayEnrolFrame.Step.values())));
-        listener.read(socket, pairingPost(PLAY_ENROL, SAVED));
-        check(socket.closed && steps.equals(List.of(PlayEnrolFrame.Step.values())));
+        Socket pairing = socket;
+        Socket probe = readySocket(listener, owner);
+        check(!pending.claim(probe));
+        socket.completeWrite.run();
+        check(socket.closed);
+        check(pending.claim(probe));
+        pending.release(probe);
+        listener.read(pairing, post("/v1/status", ""));
+        check(statuses.isEmpty());
+        Socket status = readySocket(listener, owner);
+        listener.read(status, post("/v1/status", ""));
+        check(statuses.equals(List.of(status)));
+        listener.read(probe, commitRequest);
+        check(probe.closed && steps.equals(List.of(PlayEnrolFrame.Step.values())));
 
+        listener.openWindow(end);
         socket = readySocket(listener, owner);
         listener.read(socket, commitRequest);
         listener.npIssued(socket);
@@ -440,7 +472,7 @@ public final class PlayLinkListenerTest {
         List<String> bodies = new ArrayList<>();
         var listener = new PlayLinkListener(() -> 0, () -> { },
                 (socket, protocols, callback) -> callback.complete(true),
-                (socket, method, target, headers, body) -> {
+                (socket, method, target, headers, body, writer) -> {
                     bodies.add(new String(body, StandardCharsets.US_ASCII));
                     return false;
                 }, owner, prefix, pending, PlayLinkListener.REVEAL_MS);
@@ -493,7 +525,7 @@ public final class PlayLinkListenerTest {
         List<String> submissions = new ArrayList<>();
         var listener = new PlayLinkListener(() -> 0, () -> { },
                 (socket, protocols, callback) -> callback.complete(true),
-                (socket, method, target, headers, body) -> {
+                (socket, method, target, headers, body, writer) -> {
                     submissions.add(target + " " + new String(body, java.nio.charset.StandardCharsets.US_ASCII));
                     return false;
                 }, owner, prefix, pending, PlayLinkListener.REVEAL_MS);

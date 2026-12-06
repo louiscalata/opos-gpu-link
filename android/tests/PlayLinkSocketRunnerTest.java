@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Delayed;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
@@ -32,6 +34,7 @@ public final class PlayLinkSocketRunnerTest {
             check(server.isClosed() && fixture.stopped, "ordinary assembly shuts down");
         }
         checkHandshakeScheduling();
+        checkQueuedRecordDuringResponse();
         checkQueueExpiry();
         checkPollRecoveryAndShutdown();
         checkStopRace();
@@ -52,6 +55,58 @@ public final class PlayLinkSocketRunnerTest {
                     "TLS policy applied and deadline cancelled on completion");
             test.readers.jobs.remove().run();
             check(test.fixture.requests == 1 && socket.isClosed(), "read dispatched after TLS");
+        }
+    }
+
+    private static void checkQueuedRecordDuringResponse() throws Exception {
+        try (var test = new Harness()) {
+            byte[] commit = PlayEnrolFrameTest.message("commit", new byte[] {'x'}, PlayEnrolFrameTest.SECRET);
+            byte[] reveal = PlayEnrolFrameTest.message("reveal", PlayEnrolFrameTest.SECRET, PlayEnrolFrameTest.SECRET);
+            byte[] first = PlayTlsTransportTest.record(enrolment(commit));
+            byte[] second = PlayTlsTransportTest.record(enrolment(reveal));
+            byte[] handshake = PlayTlsTransportTest.record(new byte[0]);
+            var socket = new Client(PlayTlsTransportTest.join(handshake, first, second));
+            test.fixture.pairing = true;
+            test.fixture.listener.openWindow(PlayLinkListener.REVEAL_MS);
+            var writing = new CountDownLatch(1);
+            var closed = new CountDownLatch(1);
+            socket.onClose = closed::countDown;
+            socket.output = new OutputStream() {
+                @Override public void write(int value) throws IOException {
+                    writing.countDown();
+                    await(closed);
+                    throw new SocketException("closed during response");
+                }
+            };
+            var handler = new Thread(() -> socket.runHandler.run());
+            socket.beforeRead = () -> {
+                if (socket.source.available() != second.length) return;
+                handler.start();
+                await(writing);
+                check(test.timers.expiry.delayMillis == PlayLinkListener.REVEAL_MS,
+                        "response timer respects the pairing deadline");
+            };
+            test.accept(socket);
+            test.handshakes.jobs.remove().run();
+            test.readers.jobs.remove().run();
+            handler.join(PlayLinkListener.WRITE_MS);
+            check(!handler.isAlive() && socket.isClosed() && test.fixture.requests == 1
+                    && test.fixture.listener.activeCount() == 0,
+                    "queued record closes the connection while the first response is blocked");
+        }
+    }
+
+    private static byte[] enrolment(byte[] body) {
+        return PlayTlsTransportTest.join(("POST /v1/play/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: application/octet-stream\r\nContent-Length: " + body.length + "\r\n\r\n")
+                .getBytes(StandardCharsets.US_ASCII), body);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            check(latch.await(PlayLinkListener.WRITE_MS, TimeUnit.MILLISECONDS), "timed out waiting for test event");
+        } catch (InterruptedException failure) {
+            throw new AssertionError(failure);
         }
     }
 
@@ -130,17 +185,25 @@ public final class PlayLinkSocketRunnerTest {
         long now;
         int requests;
         boolean stopped;
+        boolean pairing;
         boolean interfacesUnavailable;
 
         Fixture(Server server, PlayLinkTlsAdapter tls) throws IOException {
             var prefix = new PeerAdmission.Prefix(InetAddress.getByName("192.168.1.2"), 24, 0);
             owner = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true, List.of(prefix));
-            listener = new PlayLinkListener(() -> now, server::close, tls, (socket, method, target, headers, body) -> {
+            listener = new PlayLinkListener(() -> now, server::close, tls, (socket, method, target, headers, body, writer) -> {
+                if (pairing) {
+                    requests++;
+                    check(PlayEnrolFrame.parse(body).step() == PlayEnrolFrame.Step.COMMIT, "unexpected pairing step");
+                    try { writer.write(new byte[] {1}); }
+                    catch (IOException expected) { return false; }
+                    throw new AssertionError("blocked response completed");
+                }
                 check(method.equals("GET") && target.equals("/v1/hello"), "unexpected request");
                 requests++;
                 return false;
             }, owner, prefix, new PlayLinkListener.PendingEnrolment() {
-                public boolean claim(PlayLinkListener.SocketPort socket) { throw new AssertionError(); }
+                public boolean claim(PlayLinkListener.SocketPort socket) { return pairing; }
                 public void release(PlayLinkListener.SocketPort socket) { }
                 public void evict() { }
                 public void stop() { stopped = true; }
@@ -157,16 +220,21 @@ public final class PlayLinkSocketRunnerTest {
         final Server server = new Server();
         final ManualExecutor handshakes = new ManualExecutor();
         final ManualExecutor readers = new ManualExecutor();
+        final ManualExecutor handlers = new ManualExecutor();
         final ManualExecutor timers = new ManualExecutor();
         final PlayLinkTlsAdapter tls = new PlayLinkTlsAdapter(() -> server.lastAccepted.engine, handshakes);
         final Fixture fixture = new Fixture(server, tls);
         final PlayLinkSocketRunner runner =
-                new PlayLinkSocketRunner(server, fixture::interfaces, fixture.listener, tls, readers, timers);
+                new PlayLinkSocketRunner(server, fixture::interfaces, fixture.listener, tls, readers, handlers, timers);
 
         Harness() throws IOException { }
 
         Client accept() throws IOException {
-            var socket = new Client();
+            return accept(new Client());
+        }
+
+        Client accept(Client socket) throws IOException {
+            socket.runHandler = () -> handlers.jobs.remove().run();
             server.incoming.add(socket);
             try {
                 runner.serve();
@@ -260,13 +328,44 @@ public final class PlayLinkSocketRunnerTest {
     private static final class Client extends Socket {
         final InetAddress peer = new InetSocketAddress("192.168.1.4", 0).getAddress();
         final InetSocketAddress local = new InetSocketAddress("192.168.1.2", 8767);
-        final PlayTlsTransportTest.Engine engine = new PlayTlsTransportTest.Engine(1);
+        final PlayTlsTransportTest.Engine engine = new PlayTlsTransportTest.Engine(1) {
+            @Override public javax.net.ssl.SSLEngineResult wrap(java.nio.ByteBuffer[] sources, int offset,
+                                                               int length, java.nio.ByteBuffer dest) {
+                int size = sources[offset].remaining();
+                dest.put(sources[offset]);
+                return new javax.net.ssl.SSLEngineResult(javax.net.ssl.SSLEngineResult.Status.OK,
+                        getHandshakeStatus(), size, size);
+            }
+        };
         int timeout;
-        final InputStream input = new ByteArrayInputStream(PlayTlsTransportTest.join(
-                PlayTlsTransportTest.record(new byte[0]),
-                PlayTlsTransportTest.record(
-                        "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n"
-                                .getBytes(StandardCharsets.US_ASCII))));
+        final ByteArrayInputStream source;
+        Runnable runHandler = () -> { };
+        Runnable beforeRead = () -> { };
+        Runnable onClose = () -> { };
+        OutputStream output = OutputStream.nullOutputStream();
+        final InputStream input = new InputStream() {
+            @Override public int read() { throw new AssertionError("expected bulk read"); }
+            @Override public int read(byte[] bytes, int offset, int length) {
+                beforeRead.run();
+                if (source.available() == 0 && !isClosed()) runHandler.run();
+                return source.read(bytes, offset, length);
+            }
+        };
+
+        Client() {
+            this(PlayTlsTransportTest.join(PlayTlsTransportTest.record(new byte[0]),
+                    PlayTlsTransportTest.record(
+                            "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n"
+                                    .getBytes(StandardCharsets.US_ASCII))));
+        }
+
+        Client(byte[] input) { source = new ByteArrayInputStream(input); }
+
+        @Override public OutputStream getOutputStream() { return output; }
+        @Override public void close() throws IOException {
+            super.close();
+            onClose.run();
+        }
 
         @Override public InetAddress getInetAddress() { return peer; }
         @Override public InetSocketAddress getLocalSocketAddress() { return local; }

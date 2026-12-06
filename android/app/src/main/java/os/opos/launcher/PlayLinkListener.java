@@ -1,5 +1,6 @@
 package os.opos.launcher;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -8,6 +9,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.LongSupplier;
 
 /** Transport boundary. Its owner serializes accept, TLS callbacks, reads, polls, and stop. */
 final class PlayLinkListener {
@@ -45,10 +49,15 @@ final class PlayLinkListener {
     }
     interface TlsPort {
         void begin(SocketPort socket, String[] protocols, Callback callback);
+        default void write(SocketPort socket, byte[] response, LongSupplier remaining, Runnable complete)
+                throws IOException {
+            throw new IOException("TLS response output unavailable");
+        }
         interface Callback { void complete(boolean success); }
     }
     interface Requests { boolean received(SocketPort socket, String method, String target,
-                                          Map<String, String> headers, byte[] body); }
+                                          Map<String, String> headers, byte[] body, ResponseWriter writer); }
+    interface ResponseWriter { void write(byte[] response) throws IOException; }
     interface PendingEnrolment {
         boolean claim(SocketPort socket);
         void release(SocketPort socket);
@@ -131,15 +140,55 @@ final class PlayLinkListener {
     }
 
     void read(SocketPort socket, byte[] bytes) {
+        read(socket, bytes, Runnable::run);
+    }
+
+    void read(SocketPort socket, byte[] bytes, Executor handlers) {
         Request request;
         synchronized (this) { request = readLocked(socket, bytes); }
         if (request == null) return;
-        boolean retained = false;
-        try { retained = requests.received(socket, request.method, request.target, request.headers, request.body); }
-        finally {
-            synchronized (this) {
-                if (!retained || socket != pendingSocket) close(socket);
+        try {
+            handlers.execute(() -> dispatch(socket, request));
+        } catch (RejectedExecutionException refused) {
+            disconnected(socket);
+        }
+    }
+
+    private void dispatch(SocketPort socket, Request request) {
+        synchronized (this) {
+            Connection connection = active.get(socket);
+            if (connection == null || connection.request != request) return;
+            if (expired(connection)) {
+                close(socket);
+                return;
             }
+        }
+        boolean retained = false;
+        try {
+            retained = requests.received(socket, request.method, request.target, request.headers, request.body,
+                    response -> writeResponse(socket, request, response));
+        } finally {
+            synchronized (this) {
+                Connection connection = active.get(socket);
+                if (connection != null && connection.request == request
+                        && (!retained || socket != pendingSocket)) close(socket);
+            }
+        }
+    }
+
+    private void writeResponse(SocketPort socket, Request request, byte[] response) throws IOException {
+        if (response.length == 0) throw new IOException("Empty response");
+        synchronized (this) {
+            Connection connection = active.get(socket);
+            if (connection == null || connection.request != request || connection.outputStarted
+                    || expired(connection)) throw new IOException("Response no longer writable");
+            outputStarted(socket);
+        }
+        try {
+            tls.write(socket, response, () -> readRemaining(socket), () -> responseWritten(socket));
+        } catch (IOException | RuntimeException failure) {
+            disconnected(socket);
+            throw failure;
         }
     }
 
@@ -156,6 +205,7 @@ final class PlayLinkListener {
                 return null;
             }
             connection.handedOff = false;
+            connection.request = null;
             connection.outputStarted = false;
             connection.responseWritten = false;
             connection.requestDeadline = clock.now() + REQUEST_MS;
@@ -210,15 +260,6 @@ final class PlayLinkListener {
         }
     }
 
-    synchronized boolean handedOff(SocketPort socket) {
-        Connection connection = active.get(socket);
-        return connection != null && connection.handedOff;
-    }
-
-    synchronized boolean retainedEnrolment(SocketPort socket) {
-        return socket == pendingSocket && active.containsKey(socket);
-    }
-
     synchronized void outputStarted(SocketPort socket) {
         Connection connection = active.get(socket);
         if (connection != null && connection.handedOff && !connection.outputStarted) {
@@ -234,6 +275,10 @@ final class PlayLinkListener {
                 || connection.responseWritten) return;
         if (expired(connection)) {
             close(socket);
+            return;
+        }
+        if (connection.nextStep == null) {
+            closeWindow();
             return;
         }
         connection.responseWritten = true;
@@ -350,7 +395,8 @@ final class PlayLinkListener {
         connection.buffer = new byte[0];
         connection.headersDone = true;
         connection.headerDeadline = Long.MAX_VALUE;
-        return new Request(parts[0], parts[1], headers, body);
+        connection.request = new Request(parts[0], parts[1], headers, body);
+        return connection.request;
     }
 
     private boolean acceptEnrolStep(Connection connection, Map<String, String> headers, byte[] body) {
@@ -439,6 +485,7 @@ final class PlayLinkListener {
         boolean headersDone;
         boolean outputStarted;
         boolean responseWritten;
+        Request request;
         PlayEnrolFrame.Step nextStep = PlayEnrolFrame.Step.COMMIT;
         byte[] buffer = new byte[0];
         Connection(SocketPort socket, long now) {

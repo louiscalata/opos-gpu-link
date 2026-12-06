@@ -21,6 +21,7 @@ final class PlayLinkSocketRunner implements AutoCloseable {
     private final Interfaces interfaces;
     private final PlayLinkListener listener;
     private final ExecutorService workers;
+    private final ExecutorService handlers;
     private final ScheduledExecutorService timers;
     private final PlayLinkTlsAdapter tls;
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -28,19 +29,25 @@ final class PlayLinkSocketRunner implements AutoCloseable {
     PlayLinkSocketRunner(ServerSocket server, Interfaces interfaces, PlayLinkListener listener,
                          PlayLinkTlsAdapter tls) {
         // gpu_link_server.py MAX_CONNECTIONS; the design requires a bounded accept queue.
-        this(server, interfaces, listener, tls, new ThreadPoolExecutor(
-                PlayLinkListener.MAX_CONNECTIONS, PlayLinkListener.MAX_CONNECTIONS,
+        this(server, interfaces, listener, tls, connectionWorkers(), connectionWorkers(),
+                Executors.newSingleThreadScheduledExecutor());
+    }
+
+    private static ExecutorService connectionWorkers() {
+        return new ThreadPoolExecutor(PlayLinkListener.MAX_CONNECTIONS, PlayLinkListener.MAX_CONNECTIONS,
                 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(PlayLinkListener.MAX_CONNECTIONS),
-                new ThreadPoolExecutor.AbortPolicy()), Executors.newSingleThreadScheduledExecutor());
+                new ThreadPoolExecutor.AbortPolicy());
     }
 
     PlayLinkSocketRunner(ServerSocket server, Interfaces interfaces, PlayLinkListener listener,
-                         PlayLinkTlsAdapter tls, ExecutorService workers, ScheduledExecutorService timers) {
+                         PlayLinkTlsAdapter tls, ExecutorService workers, ExecutorService handlers,
+                         ScheduledExecutorService timers) {
         this.server = server;
         this.interfaces = interfaces;
         this.listener = listener;
         this.tls = tls;
         this.workers = workers;
+        this.handlers = handlers;
         this.timers = timers;
         // .design.md: interface poll every two seconds.
         timers.scheduleAtFixedRate(() -> {
@@ -64,7 +71,7 @@ final class PlayLinkSocketRunner implements AutoCloseable {
                 throw exception;
             }
             PlayLinkTlsAdapter.Port port;
-            try { port = tls.port(socket); }
+            try { port = tls.port(socket, timers); }
             catch (RuntimeException failure) {
                 try { socket.close(); } catch (IOException ignored) { }
                 continue;
@@ -89,22 +96,22 @@ final class PlayLinkSocketRunner implements AutoCloseable {
             if (!port.handshake.await(PlayLinkListener.HANDSHAKE_MS, TimeUnit.MILLISECONDS)) return;
             if (!port.handshakeOk || port.closed) return;
             while (!closed.get() && !port.closed) {
-                if (listener.handedOff(port) && !listener.retainedEnrolment(port)) return;
                 long remaining = listener.readRemaining(port);
                 if (remaining == 0) { listener.disconnected(port); return; }
                 int count;
-                try { count = port.transport.read(bytes, () -> listener.readRemaining(port)); }
+                try {
+                    count = port.transport.read(bytes, () -> listener.readRemaining(port),
+                            size -> listener.read(port, java.util.Arrays.copyOf(bytes, size), handlers));
+                }
                 catch (java.net.SocketTimeoutException timeout) {
                     continue;
                 }
                 if (count < 0) break;
-                listener.read(port, java.util.Arrays.copyOf(bytes, count));
-                if (listener.handedOff(port) && !listener.retainedEnrolment(port)) return;
             }
         } catch (IOException | InterruptedException ignored) {
             // Closing a socket interrupts a blocked handshake or read.
         } finally {
-            if (!listener.handedOff(port) || listener.retainedEnrolment(port)) listener.disconnected(port);
+            listener.disconnected(port);
         }
     }
 
@@ -115,6 +122,7 @@ final class PlayLinkSocketRunner implements AutoCloseable {
         finally {
             timers.shutdownNow();
             workers.shutdownNow();
+            handlers.shutdownNow();
             tls.close();
         }
     }

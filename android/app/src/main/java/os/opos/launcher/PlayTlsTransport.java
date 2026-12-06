@@ -6,6 +6,10 @@ import java.io.InputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLEngineResult;
@@ -23,10 +27,14 @@ final class PlayTlsTransport {
     private final SSLEngine engine;
     private ByteBuffer incoming;
     private ByteBuffer outgoing;
+    private final Object outputLock = new Object();
+    // Order delivery of request bytes against response completion without locking across socket I/O.
+    private final Object deliveryLock = new Object();
     private ByteBuffer plaintext;
     private InputStream input;
     private int recordBytes = HEADER_BYTES;
-    private int handshakeBytes;
+    private int preRequestBytes;
+    private boolean applicationData;
     private boolean recordReady;
     private boolean finished;
 
@@ -58,6 +66,10 @@ final class PlayTlsTransport {
     }
 
     int read(byte[] bytes, LongSupplier remaining) throws IOException {
+        return read(bytes, remaining, count -> { });
+    }
+
+    int read(byte[] bytes, LongSupplier remaining, IntConsumer deliver) throws IOException {
         if (bytes.length == 0) return 0;
         try {
             if (!finished) throw new SSLException("TLS handshake incomplete");
@@ -72,8 +84,12 @@ final class PlayTlsTransport {
                     plaintext.flip();
                 }
             }
+            applicationData = true;
             int count = Math.min(bytes.length, plaintext.remaining());
-            plaintext.get(bytes, 0, count);
+            synchronized (deliveryLock) {
+                plaintext.get(bytes, 0, count);
+                deliver.accept(count);
+            }
             return count;
         } catch (SocketTimeoutException timeout) {
             throw timeout;
@@ -95,7 +111,10 @@ final class PlayTlsTransport {
                 } while (task != null);
                 return true;
             case NEED_WRAP:
-                return wrap(state);
+                synchronized (outputLock) {
+                    var current = engine.getHandshakeStatus();
+                    return current != SSLEngineResult.HandshakeStatus.NEED_WRAP || wrap(EMPTY.duplicate(), current);
+                }
             case NEED_UNWRAP_AGAIN:
                 return unwrap(EMPTY.duplicate(), state);
             case NEED_UNWRAP:
@@ -116,9 +135,51 @@ final class PlayTlsTransport {
         }
     }
 
-    private boolean wrap(SSLEngineResult.HandshakeStatus state) throws IOException {
+    void write(byte[] bytes, LongSupplier remaining, ScheduledExecutorService timers, Runnable complete)
+            throws IOException {
+        try {
+            long millis = writeRemaining(remaining);
+            // SO_TIMEOUT only limits reads. Closing the socket interrupts a blocked write.
+            var pending = new AtomicBoolean(true);
+            var timeout = timers.schedule(() -> {
+                if (pending.getAndSet(false)) close();
+            }, millis, TimeUnit.MILLISECONDS);
+            try {
+                synchronized (outputLock) {
+                    if (!finished || socket.isClosed()) throw new SSLException("TLS connection unavailable");
+                    ByteBuffer source = ByteBuffer.wrap(bytes);
+                    while (source.hasRemaining()) {
+                        writeRemaining(remaining);
+                        var state = engine.getHandshakeStatus();
+                        if (!wrap(source, state)) throw new EOFException("TLS output closed");
+                    }
+                    writeRemaining(remaining);
+                    if (!pending.getAndSet(false) || socket.isClosed()) {
+                        throw new SocketTimeoutException("TLS write deadline expired");
+                    }
+                    synchronized (deliveryLock) {
+                        complete.run();
+                    }
+                }
+            } finally {
+                pending.set(false);
+                timeout.cancel(false);
+            }
+        } catch (IOException | RuntimeException failure) {
+            close();
+            throw failure;
+        }
+    }
+
+    private static long writeRemaining(LongSupplier remaining) throws SocketTimeoutException {
+        long millis = remaining.getAsLong();
+        if (millis <= 0) throw new SocketTimeoutException("TLS write deadline expired");
+        return millis;
+    }
+
+    private boolean wrap(ByteBuffer source, SSLEngineResult.HandshakeStatus state) throws IOException {
         outgoing.clear();
-        var result = engine.wrap(EMPTY.duplicate(), outgoing);
+        var result = engine.wrap(source, outgoing);
         if (result.getStatus() == SSLEngineResult.Status.BUFFER_OVERFLOW
                 && engine.getSession().getPacketBufferSize() > outgoing.capacity()) {
             outgoing = ByteBuffer.allocate(engine.getSession().getPacketBufferSize());
@@ -147,7 +208,7 @@ final class PlayTlsTransport {
         if (result.getStatus() != SSLEngineResult.Status.OK) {
             throw new SSLException("Unexpected TLS record status: " + result.getStatus());
         }
-        if (result.getHandshakeStatus() == SSLEngineResult.HandshakeStatus.FINISHED) finished = true;
+        if (!finished && result.getHandshakeStatus() == SSLEngineResult.HandshakeStatus.FINISHED) finished = true;
         if (result.bytesConsumed() == 0 && result.bytesProduced() == 0 && result.getHandshakeStatus() == before) {
             throw new SSLException("TLS engine made no progress");
         }
@@ -163,16 +224,16 @@ final class PlayTlsTransport {
                 socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, millis));
             }
             int length = recordBytes - incoming.position();
-            if (!finished) length = Math.min(length, MAX_HANDSHAKE_BYTES - handshakeBytes + 1);
+            if (!applicationData) length = Math.min(length, MAX_HANDSHAKE_BYTES - preRequestBytes + 1);
             int count = input.read(incoming.array(), incoming.position(), length);
             if (count < 0) {
                 if (incoming.position() == 0) return false;
                 throw new EOFException("Truncated TLS record");
             }
             if (count == 0) throw new IOException("TLS socket read made no progress");
-            if (!finished) {
-                handshakeBytes += count;
-                if (handshakeBytes > MAX_HANDSHAKE_BYTES) throw new SSLException("TLS handshake byte limit exceeded");
+            if (!applicationData) {
+                preRequestBytes += count;
+                if (preRequestBytes > MAX_HANDSHAKE_BYTES) throw new SSLException("TLS pre-request byte limit exceeded");
             }
             incoming.position(incoming.position() + count);
             if (incoming.position() == HEADER_BYTES) {

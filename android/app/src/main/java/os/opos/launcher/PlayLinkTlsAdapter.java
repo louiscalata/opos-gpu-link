@@ -9,8 +9,10 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
@@ -32,7 +34,9 @@ final class PlayLinkTlsAdapter implements PlayLinkListener.TlsPort, AutoCloseabl
         this.handshakes = handshakes;
     }
 
-    Port port(Socket socket) { return new Port(socket, new PlayTlsTransport(socket, engines.get())); }
+    Port port(Socket socket, ScheduledExecutorService timers) {
+        return new Port(socket, new PlayTlsTransport(socket, engines.get()), timers);
+    }
 
     @Override public void begin(PlayLinkListener.SocketPort socket, String[] protocols, Callback callback) {
         var port = (Port) socket;
@@ -57,20 +61,28 @@ final class PlayLinkTlsAdapter implements PlayLinkListener.TlsPort, AutoCloseabl
         });
     }
 
+    @Override public void write(PlayLinkListener.SocketPort socket, byte[] response, LongSupplier remaining,
+                                Runnable complete) throws IOException {
+        var port = (Port) socket;
+        port.transport.write(response, remaining, port.timers, complete);
+    }
+
     @Override public void close() {
         handshakes.shutdownNow();
     }
 
     static final class Port implements PlayLinkListener.SocketPort {
-        final Socket socket;
+        private final Socket socket;
+        private final ScheduledExecutorService timers;
         final PlayTlsTransport transport;
         volatile boolean closed;
         volatile boolean handshakeOk;
         volatile ScheduledFuture<?> deadline;
         final CountDownLatch handshake = new CountDownLatch(1);
-        Port(Socket socket, PlayTlsTransport transport) {
+        Port(Socket socket, PlayTlsTransport transport, ScheduledExecutorService timers) {
             this.socket = socket;
             this.transport = transport;
+            this.timers = timers;
         }
         public InetAddress peer() { return socket.getInetAddress(); }
         public int peerScope() {

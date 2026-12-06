@@ -30,6 +30,7 @@ public final class PlayTlsTransportTest {
         check(PlayTlsTransport.MAX_HANDSHAKE_BYTES == 49_935, "chosen byte cap");
         exactCapPasses();
         capPlusOneCloses();
+        postHandshakeCap();
         fragmentedReadResumes();
         invalidRecordsClose();
         realHandshake();
@@ -41,11 +42,17 @@ public final class PlayTlsTransportTest {
         byte[] greeting = join(max, max, max);
         byte[] payload = new byte[MAX_PAYLOAD];
         Arrays.fill(payload, (byte) 42);
+        var exact = new MemorySocket(greeting, 1);
+        new PlayTlsTransport(exact, new Engine(3)).handshake();
+        check(exact.bytesRead == PlayTlsTransport.MAX_HANDSHAKE_BYTES, "exact-cap handshake passes");
+        exact.close();
+
+        greeting = join(max, max);
         var socket = new MemorySocket(join(greeting, record(payload), record(new byte[1])), 1);
-        var engine = new Engine(3);
+        var engine = new Engine(2);
         var transport = new PlayTlsTransport(socket, engine);
         transport.handshake();
-        check(socket.bytesRead == PlayTlsTransport.MAX_HANDSHAKE_BYTES, "handshake stops at FINISHED");
+        check(socket.bytesRead == greeting.length, "handshake stops at FINISHED");
         check(!engine.client && !engine.needAuth && !engine.wantAuth
                 && Arrays.equals(engine.protocols, PlayTlsPolicy.PROTOCOLS), "TLS 1.3 server policy");
 
@@ -67,6 +74,41 @@ public final class PlayTlsTransportTest {
         var transport = new PlayTlsTransport(socket, engine);
         expectClosed(socket, transport::handshake);
         check(socket.bytesRead == 49_936 && engine.records == 3, "only one byte beyond cap read");
+    }
+
+    private static void postHandshakeCap() throws Exception {
+        byte[] max = record(new byte[MAX_PAYLOAD]);
+        byte[] greeting = record(new byte[0]);
+        byte[] exactRequest = record(new byte[MAX_PAYLOAD - greeting.length]);
+        var exact = new MemorySocket(join(greeting, max, max, exactRequest), 2);
+        var atLimit = new PlayTlsTransport(exact, new PostHandshakeEngine());
+        atLimit.handshake();
+        byte[] plaintext = new byte[MAX_PAYLOAD];
+        check(atLimit.read(plaintext, () -> 1) == exactRequest.length - PlayTlsTransport.HEADER_BYTES,
+                "first plaintext at the exact cap passes");
+        check(exact.bytesRead == PlayTlsTransport.MAX_HANDSHAKE_BYTES, "post-handshake bytes counted");
+        exact.close();
+
+        var excessive = new MemorySocket(join(greeting, max, max, max), 2);
+        var overLimit = new PlayTlsTransport(excessive, new PostHandshakeEngine());
+        overLimit.handshake();
+        expectClosed(excessive, () -> overLimit.read(plaintext, () -> 1));
+        check(excessive.bytesRead == PlayTlsTransport.MAX_HANDSHAKE_BYTES + 1,
+                "fragmented post-handshake traffic hits the cap before any request");
+    }
+
+    private static final class PostHandshakeEngine extends Engine {
+        PostHandshakeEngine() { super(1); }
+
+        @Override public SSLEngineResult unwrap(ByteBuffer source, ByteBuffer[] targets, int offset, int length)
+                throws SSLException {
+            if (getHandshakeStatus() != NOT_HANDSHAKING || source.remaining() != PlayTlsTransport.MAX_RECORD_BYTES) {
+                return super.unwrap(source, targets, offset, length);
+            }
+            int count = source.remaining();
+            source.position(source.limit());
+            return new SSLEngineResult(OK, NOT_HANDSHAKING, count, 0);
+        }
     }
 
     private static void fragmentedReadResumes() throws Exception {
@@ -146,6 +188,23 @@ public final class PlayTlsTransportTest {
                 byte[] received = new byte[request.length];
                 check(transport.read(received, () -> 1) == request.length && Arrays.equals(received, request),
                         "real client plaintext reached the server transport");
+                byte[] response = new byte[client.getSession().getApplicationBufferSize() * 2];
+                Arrays.fill(response, (byte) 42);
+                var timers = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+                boolean[] complete = {false};
+                try {
+                    transport.write(response, () -> PlayLinkListener.WRITE_MS, timers, () -> complete[0] = true);
+                    check(complete[0] && Arrays.equals(socket.receive(), response), "client decrypted the full response");
+                    complete[0] = false;
+                    try {
+                        transport.write(response, () -> 0, timers, () -> complete[0] = true);
+                        throw new AssertionError("expected write timeout");
+                    } catch (SocketTimeoutException expected) {
+                        check(socket.isClosed() && !complete[0], "expired response closes without completing");
+                    }
+                } finally {
+                    timers.shutdownNow();
+                }
                 check(server.getSession().getProtocol().equals("TLSv1.3"), "negotiated TLSv1.3");
             }
         } finally {
@@ -214,6 +273,18 @@ public final class PlayTlsTransportTest {
             toServer.flip();
         }
 
+        byte[] receive() throws SSLException {
+            var response = new ByteArrayOutputStream();
+            var records = ByteBuffer.wrap(fromServer.toByteArray());
+            while (records.hasRemaining()) {
+                var result = client.unwrap(records, clientPlaintext);
+                check(result.getStatus() == OK && result.bytesConsumed() > 0, "client consumed response record");
+                response.write(clientPlaintext.array(), 0, clientPlaintext.position());
+                clientPlaintext.clear();
+            }
+            return response.toByteArray();
+        }
+
         @Override public InputStream getInputStream() { return input; }
         @Override public OutputStream getOutputStream() { return fromServer; }
         @Override public void setSoTimeout(int millis) { }
@@ -274,7 +345,7 @@ public final class PlayTlsTransportTest {
         @Override public void setSoTimeout(int millis) { }
     }
 
-    static final class Engine extends SSLEngine {
+    static class Engine extends SSLEngine {
         final int untilFinished;
         int records;
         int handshakes;
