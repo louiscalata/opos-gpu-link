@@ -164,6 +164,7 @@ public final class MainActivity extends Activity {
     private record AppliedRewrite(String notebookId, String noteId, RewriteUndo undo, long expiresAt) {}
     private record RewriteDraft(String source, String result, RewriteRequest.Mode mode,
                                 RewriteRequest.Shape shape, boolean preview, PanelRewrite work) {}
+    private record CorrectionEditor(AlertDialog dialog, String notebookId, EditText wrong, EditText right) {}
     private RetainedPage retainedPage;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
@@ -437,6 +438,8 @@ public final class MainActivity extends Activity {
     private HistoryStore historyStore;
     private NotebookChats notebookChats;
     private NotebookMemory notebookMemory;
+    private NotebookCorrections notebookCorrections;
+    private CorrectionEditor correctionEditor;
     private NotebookTabs.Tab notebookTab = NotebookTabs.Tab.NOTES;
     private LinearLayout notebookTabRow;
     private AlertDialog notebookMemoryDialog;
@@ -678,6 +681,7 @@ public final class MainActivity extends Activity {
         notebookStore = new NotebookStore(notebookPreferences);
         notebookChats = new NotebookChats(notebookPreferences);
         notebookMemory = new NotebookMemory(notebookPreferences);
+        notebookCorrections = new NotebookCorrections(notebookPreferences);
         legacyMigrationComplete = NotebookMigration.migrate(new HistoryStore.Store() {
             @Override public String get(String key) { return preferences.getString(key, null); }
             @Override public void update(Map<String, String> values, List<String> removals) {
@@ -901,6 +905,20 @@ public final class MainActivity extends Activity {
                     openNotesPage();
                 }
                 editNotebookMemory(draft);
+            }
+            NotebookCorrectionUi.Draft correction = NotebookCorrectionUi.Draft.restore(
+                    state.getString("notebook_correction_id"),
+                    state.getString("notebook_correction_wrong"),
+                    state.getString("notebook_correction_right"));
+            if (correction != null && notebookStore.hasNotebookId(correction.notebookId())) {
+                notebookTab = NotebookTabs.Tab.MEMORY;
+                if (!correction.notebookId().equals(activeNotebookId)) {
+                    activeNotebookId = correction.notebookId();
+                    activeNoteId = "";
+                }
+                if (notebookTabRow == null) openNotesPage();
+                else renderNotebookList();
+                correctNotebookMemory(correction);
             }
         }
         foldingWindow.observe(this, feature -> {
@@ -3085,8 +3103,27 @@ public final class MainActivity extends Activity {
             else renderNotebookList();
         });
         notebookList.addView(edit, touchParams());
+        List<NotebookCorrections.Entry> entries = NotebookCorrectionUi.read(notebookCorrections, notebookId);
+        Button correct = outlineButton(getString(R.string.notebook_correct_memory));
+        correct.setEnabled(NotebookCorrectionUi.enabled(memory, entries));
+        correct.setOnClickListener(view -> correctNotebookMemory(
+                new NotebookCorrectionUi.Draft(notebookId, "", "")));
+        notebookList.addView(correct, touchParams());
         notebookList.addView(bodyText(getString(R.string.notebook_memory_limit,
                 NotebookMemory.MAX_BYTES)), touchParams());
+        addNotebookPanelHeading(R.string.notebook_corrections);
+        if (entries == null || entries.isEmpty()) {
+            notebookList.addView(bodyText(getString(entries == null
+                    ? R.string.notebook_not_measured : R.string.notebook_corrections_empty)), touchParams());
+            return;
+        }
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        for (NotebookCorrections.Entry entry : entries) {
+            String label = NotebookCorrectionUi.rowLabel(entry, locale,
+                    getResources().getQuantityString(R.plurals.notebook_correction_replacement, entry.count),
+                    getResources().getQuantityString(R.plurals.notebook_correction_addition, entry.count));
+            notebookList.addView(bodyText(label), touchParams());
+        }
     }
 
     private void addNotebookPanelHeading(int title) {
@@ -3135,6 +3172,91 @@ public final class MainActivity extends Activity {
             dialog.dismiss();
             renderNotebookList();
         });
+    }
+
+    private void correctNotebookMemory(NotebookCorrectionUi.Draft draft) {
+        if (correctionEditor != null && correctionEditor.dialog().isShowing()) return;
+        EditText wrong = correctionField(R.string.notebook_correction_wrong, draft.wrong());
+        EditText right = correctionField(R.string.notebook_correction_right, draft.right());
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(24), 0, dp(24), 0);
+        fields.addView(wrong, touchParams());
+        fields.addView(right, touchParams());
+        TextView message = bodyText("");
+        message.setVisibility(View.GONE);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        fields.addView(message, touchParams());
+        TextWatcher clearErrors = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                right.setError(null);
+                message.setVisibility(View.GONE);
+            }
+            @Override public void afterTextChanged(Editable text) {}
+        };
+        wrong.addTextChangedListener(clearErrors);
+        right.addTextChangedListener(clearErrors);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(fields);
+        AlertDialog dialog = showAlert(new AlertDialog.Builder(this)
+                .setTitle(R.string.notebook_correct_memory)
+                .setView(scroll)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.notes_save, null));
+        CorrectionEditor editor = new CorrectionEditor(dialog, draft.notebookId(), wrong, right);
+        correctionEditor = editor;
+        dialog.setOnDismissListener(ignored -> {
+            openAlerts.remove(dialog);
+            if (correctionEditor == editor) correctionEditor = null;
+        });
+        Button cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        for (Button button : new Button[] {cancel, save}) {
+            button.setAllCaps(false);
+            button.setMinWidth(dp(48));
+            button.setMinHeight(dp(48));
+            typography.body(button, typography.bodySp());
+        }
+        save.setOnClickListener(view -> {
+            NotebookCorrectionUi.Draft updated = new NotebookCorrectionUi.Draft(
+                    draft.notebookId(), wrong.getText().toString(), right.getText().toString());
+            int error = switch (updated.save(notebookMemory, notebookCorrections, System.currentTimeMillis())) {
+                case SAVED -> 0;
+                case MISSING_RIGHT -> R.string.notebook_correction_missing_right;
+                case SAME_WORDING -> R.string.notebook_correction_same_wording;
+                case NOT_MEASURED -> R.string.notebook_not_measured;
+            };
+            if (error == R.string.notebook_not_measured) {
+                right.setError(null);
+                message.setVisibility(View.VISIBLE);
+                message.setText(R.string.notebook_not_measured);
+                return;
+            }
+            message.setVisibility(View.GONE);
+            if (error != 0) {
+                right.setError(getString(error));
+                right.requestFocus();
+                return;
+            }
+            dialog.dismiss();
+            renderNotebookList();
+        });
+    }
+
+    private EditText correctionField(int hint, String value) {
+        EditText field = new EditText(this);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        field.setSingleLine(true);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setFilters(new android.text.InputFilter[] {
+                new android.text.InputFilter.LengthFilter(NotebookCorrections.MAX_TEXT_BYTES)
+        });
+        field.setMinimumHeight(dp(48));
+        field.setHint(hint);
+        field.setText(value);
+        typography.body(field, typography.bodySp());
+        return field;
     }
 
     private void setNoteTextFromStore(String text) {
@@ -4792,6 +4914,11 @@ public final class MainActivity extends Activity {
         if (notebookMemoryDialog != null && notebookMemoryDialog.isShowing()) {
             state.putString("notebook_memory_editor_id", notebookMemoryEditorId);
             state.putString("notebook_memory_draft", notebookMemoryEditor.getText().toString());
+        }
+        if (correctionEditor != null && correctionEditor.dialog().isShowing()) {
+            state.putString("notebook_correction_id", correctionEditor.notebookId());
+            state.putString("notebook_correction_wrong", correctionEditor.wrong().getText().toString());
+            state.putString("notebook_correction_right", correctionEditor.right().getText().toString());
         }
         if (composeFocus.editing() && focusEditor != null) {
             state.putInt("compose_selection_start", focusEditor.getSelectionStart());
