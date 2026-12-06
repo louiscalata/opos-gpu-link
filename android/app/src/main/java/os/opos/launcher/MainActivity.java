@@ -6665,6 +6665,9 @@ public final class MainActivity extends Activity {
         if (!reachable || snapshot == null) {
             // No fresh snapshot: never claim CONNECTED, but keep the pause banner for work on screen.
             renderLinkBanner(false, hasVisiblePcWork());
+            if (awaitingReplugSnapshot && infoDialog != null && infoDialog.isShowing()) {
+                setInfoPcStatus(infoDialog, Connection.UNKNOWN);
+            }
             return;
         }
         JSONObject phone = snapshot.optJSONObject("phone");
@@ -6822,7 +6825,9 @@ public final class MainActivity extends Activity {
         if (name.isEmpty()) name = computerLabel(pending);
         if (name.isEmpty()) name = ComputerWords.title(ComputerWords.current());
         boolean errorState = offline || pc != null && "error".equals(pc.optString("state"));
-        DeviceLayoutPolicy.SnapshotState projection = suppliedProjection == null
+        DeviceLayoutPolicy.SnapshotState projection = awaitingReplugSnapshot
+                ? DeviceLayoutPolicy.snapshotState(cableConnected, false, false, false, false)
+                : suppliedProjection == null
                 ? DeviceLayoutPolicy.snapshotState(
                 cableConnected, linkConnected, pausedAfterFreshSnapshot
                         || Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork(), errorState,
@@ -7110,7 +7115,7 @@ public final class MainActivity extends Activity {
     }
 
     private Connection pcConnection(JSONObject gpu) {
-        if (!reachable || gpu == null) return Connection.UNKNOWN;
+        if (awaitingReplugSnapshot || !reachable || gpu == null) return Connection.UNKNOWN;
         if (Boolean.FALSE.equals(cableConnected)) return Connection.USB_DISCONNECTED;
         JSONObject link = gpu.optJSONObject("link");
         if (link != null && link.optJSONObject("pending") != null) return Connection.PAIRING;
