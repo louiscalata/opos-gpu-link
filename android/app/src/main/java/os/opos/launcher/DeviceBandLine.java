@@ -15,6 +15,7 @@ import android.widget.TextView;
 final class DeviceBandLine extends LinearLayout {
     private final TextView computer, status, phone, statusProbe;
     private final Paint rule = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stackedRule = new Paint(0);
     private final int gap;
     private final boolean preferFullNames;
     private DeviceBandLinePolicy.Fit fit;
@@ -68,6 +69,8 @@ final class DeviceBandLine extends LinearLayout {
             setContentDescription(description);
         }
         rule.setColor(ink);
+        stackedRule.setColor(ink);
+        stackedRule.setStyle(Paint.Style.FILL);
         float density = rule.getStrokeWidth();
         PathEffect effect = switch (DeviceBandLinePolicy.rule(state)) {
             case SOLID -> null;
@@ -168,9 +171,17 @@ final class DeviceBandLine extends LinearLayout {
         super.dispatchDraw(canvas);
         if (fit.stacked()) {
             float y = gap + rowHeight + gap / 2f;
-            canvas.drawLine(0, y, getWidth(), y, rule);
-            y += rowHeight + gap;
-            canvas.drawLine(0, y, getWidth(), y, rule);
+            if (DesignTokens.active != null) {
+                int thickness = Math.max(1, Math.round(rule.getStrokeWidth()));
+                int top = Math.round(y - thickness / 2f);
+                canvas.drawRect(0, top, getWidth(), top + thickness, stackedRule);
+                top += rowHeight + gap;
+                canvas.drawRect(0, top, getWidth(), top + thickness, stackedRule);
+            } else {
+                canvas.drawLine(0, y, getWidth(), y, rule);
+                y += rowHeight + gap;
+                canvas.drawLine(0, y, getWidth(), y, rule);
+            }
         } else {
             int y = gap + baseline;
             canvas.drawLine(computer.getRight() + gap, y, status.getLeft() - gap, y, rule);

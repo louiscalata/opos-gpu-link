@@ -444,4 +444,11 @@
     <string name="ledger_accessibility_seconds_format">%.1f seconds</string>
     <string name="ledger_accessibility_word_format">%d word</string>
     <string name="ledger_accessibility_words_format">%d words</string>
+    <string name="ledger_not_measured">Not measured</string>
+    <string name="ledger_cover_offline">Link offline</string>
+    <string name="ledger_cover_link_offline">LINK OFFLINE</string>
+    <string name="ledger_cover_ready">Ready to ask</string>
+    <string name="ledger_cover_answer">ANSWER</string>
+    <string name="ledger_cover_status">STATUS</string>
+    <string name="ledger_cover_open_answer">Open answer</string>
 </resources>

@@ -50,11 +50,16 @@ public class TextView extends View {
         // Model a descender with horizontal overhang without changing the advance.
         float overhang = useBoundsForWidth && text.toString().endsWith("g") ? 3f : 0f;
         int width = (int) Math.ceil(advance + overhang) + left + right;
-        int height = Math.round(getTextSize() * 1.25f);
+        int available = android.view.View.MeasureSpec.getSize(widthSpec) - left - right;
+        int lines = android.view.View.MeasureSpec.getMode(widthSpec) ==
+                android.view.View.MeasureSpec.UNSPECIFIED ? 1 :
+                android.text.StaticLayout.Builder.obtain(text, 0, text.length(), paint,
+                        Math.max(1, available)).build().getLineCount();
+        int height = Math.round(getTextSize() * 1.25f) * Math.min(lines, maxLines) + top + bottom;
         int widthFloor = minWidth >= 0 ? minWidth : minEms * height;
         width = Math.max(width, Math.max(widthFloor, minimumWidth));
         setMeasuredDimension(resolveSize(width, widthSpec),
-                resolveSize(height, heightSpec));
+                resolveSize(Math.max(height, minHeight), heightSpec));
     }
     public Typeface getTypeface() { return typeface; }
     public void setLetterSpacing(float value) { letterSpacing = value; paint.setLetterSpacing(value); }

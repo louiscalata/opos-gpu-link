@@ -111,6 +111,27 @@ public final class DeviceBandLineTest {
         DeviceBandLine inner = new DeviceBandLine(context, fold, mac,
                 DeviceLayoutPolicy.LinkState.CONNECTED, palette, 1, true);
         measure(inner, 450);
+        Canvas defaultRules = new Canvas();
+        inner.dispatchDraw(defaultRules);
+        equal(2, defaultRules.lineCount);
+        equal(0, defaultRules.rectCount);
+        DesignTokens.active = DesignTokens.OPTION_C;
+        Canvas ledgerRules = new Canvas();
+        inner.dispatchDraw(ledgerRules);
+        equal(0, ledgerRules.lineCount);
+        equal(2, ledgerRules.rectCount);
+        equal((float) Math.round(ledgerRules.lastRectTop), ledgerRules.lastRectTop);
+        equal(1f, ledgerRules.lastRectBottom - ledgerRules.lastRectTop);
+        DeviceBandLine flipInner = new DeviceBandLine(new BandContext(2.625f, 1),
+                "Galaxy Z Flip 6", mac, DeviceLayoutPolicy.LinkState.CONNECTED,
+                palette, 1, true);
+        measure(flipInner, 1016);
+        Canvas flipRules = new Canvas();
+        flipInner.dispatchDraw(flipRules);
+        equal(2, flipRules.rectCount);
+        equal(3f, flipRules.lastRectBottom - flipRules.lastRectTop);
+        equal((float) Math.round(flipRules.lastRectTop), flipRules.lastRectTop);
+        DesignTokens.active = null;
         TextView innerComputer = (TextView) inner.getChildAt(0);
         TextView innerPhone = (TextView) inner.getChildAt(2);
         check(innerComputer.getTop() < innerPhone.getTop());

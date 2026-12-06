@@ -29,6 +29,7 @@ final class BusSpineLayout extends LinearLayout {
     private final LinearLayout macGroup;
     private final LinearLayout phoneGroup;
     private boolean mixed;
+    private int coverRowLimit = Integer.MAX_VALUE;
     private final Paint branch = new Paint(0);
     private List<BusSpineModel.Stop> stops = Collections.emptyList();
 
@@ -174,6 +175,20 @@ final class BusSpineLayout extends LinearLayout {
             if (row.getPaddingRight() != right) {
                 row.setPadding(row.getPaddingLeft(), row.getPaddingTop(), right, row.getPaddingBottom());
             }
+        }
+        applyCoverRowLimit();
+    }
+
+    void limitCoverRows(int limit) {
+        if (!cover || DesignTokens.active == null) return;
+        coverRowLimit = Math.max(0, limit);
+        applyCoverRowLimit();
+    }
+
+    private void applyCoverRowLimit() {
+        if (!cover || DesignTokens.active == null) return;
+        for (int i = 0; i < rows.size(); i++) {
+            rows.get(i).setVisibility(i < coverRowLimit ? VISIBLE : GONE);
         }
     }
 

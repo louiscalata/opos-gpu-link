@@ -28,6 +28,9 @@ public final class ScoreboardViewTest {
                 return id == R.string.stale_snapshot ? "Last received" : super.getString(id);
             }
             @Override public String getString(int id, Object... args) {
+                if (id == R.string.answer_comparison_byline) {
+                    return String.format("%s · %s · %s", args);
+                }
                 if (id == R.string.ledger_fastest_block) return String.format(fastestBlock, args);
                 if (id == R.string.ledger_longest_block) return String.format(mostWordsBlock, args);
                 if (id == R.string.ledger_fastest_inline) return String.format(fastestInline, args);
@@ -155,6 +158,23 @@ public final class ScoreboardViewTest {
             throw new AssertionError("Compact scoreboard did not preserve touch targets");
         }
 
+        show(ledger, lane("GPU model", "Working", "gpu"));
+        ledger.onMeasure(width, height);
+        if (ledger.getChildAt(1).getContentDescription().toString().contains("Not measured")
+                || detailText(ledger, 0).contains("Not measured")) {
+            throw new AssertionError("Working row claimed a missing reading");
+        }
+        ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("Empty", "Done", "gpu", null, 0),
+                lane("Failed", "Failed: error", "phone", null, 0)), true), true));
+        ledger.onMeasure(width, height);
+        for (int i = 0; i < 2; i++) {
+            if (!detailText(ledger, i).contains("0 words")
+                    || !detailText(ledger, i).contains("Not measured")) {
+                throw new AssertionError("Zero words became a missing reading");
+            }
+        }
+
         ledger.setCompact(false);
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("A", "Done", "gpu", 1000L, 4),
@@ -241,5 +261,11 @@ public final class ScoreboardViewTest {
         java.lang.reflect.Field field = ScoreboardView.class.getDeclaredField(fieldName);
         field.setAccessible(true);
         return ((android.text.StaticLayout) field.get(view)).getText().toString();
+    }
+
+    private static String detailText(ScoreboardView view, int row) throws Exception {
+        java.lang.reflect.Field field = ScoreboardView.class.getDeclaredField("details");
+        field.setAccessible(true);
+        return ((android.text.StaticLayout[]) field.get(view))[row].getText().toString();
     }
 }
