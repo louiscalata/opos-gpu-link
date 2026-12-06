@@ -2473,8 +2473,13 @@ def _offline_choice(args):
     return bool(getattr(args, "offline", False) or is_offline())
 
 
+def _extras_enabled(args):
+    return not getattr(args, "no_extras", False) and getattr(args, "extras", MAX_EXTRAS) > 0
+
+
 def choose_models(args, gpu, profile):
-    if getattr(args, "extra_model_path", None):
+    extras_enabled = _extras_enabled(args)
+    if extras_enabled and getattr(args, "extra_model_path", None):
         paths = [Path(value).expanduser().resolve() for value in (args.model_path, args.extra_model_path)]
         if paths[0] == paths[1]:
             raise ValueError("The two pinned GGUF models must be distinct.")
@@ -2504,7 +2509,7 @@ def choose_models(args, gpu, profile):
              "maker": entry.get("maker") or maker_of(entry.get("name", "")),
              "need_mb": need_mb(entry["size_mb"]), "local_found": len(local)}
     extras = []
-    if gpu["backend"] != "cpu" and not args.no_extras:
+    if extras_enabled and gpu["backend"] != "cpu":
         left = gpu["budget_mb"] - need_mb(entry["size_mb"])
         extra_catalog = () if offline else profile_catalog(profile, "extra")
         for extra in pick_extras(left, model, local, catalog=extra_catalog, limit=args.extras):
@@ -2609,7 +2614,8 @@ def arguments(argv=None):
     p.add_argument("--own-server", action="store_true", help="start a model server here instead of using one already running")
     p.add_argument("--port", type=int, default=DEFAULT_LAUNCH_PORT, help="first port to try for our servers")
     p.add_argument("--model-path", help="model file to prefer; another local model may be used if it is missing")
-    p.add_argument("--extra-model-path", help="second pinned local GGUF (requires --own-server and --model-path)")
+    p.add_argument("--extra-model-path",
+                   help="second pinned local GGUF (requires --own-server, --model-path and extra lanes enabled)")
     p.add_argument("--budget-mb", type=int, help="override detected GPU memory budget")
     p.add_argument("--gpu", choices=GPU_CHOICES, default=normalize_gpu_choice(os.environ.get(GPU_ENV)),
                    help="use only this GPU vendor and hide the others (default auto, or $" + GPU_ENV + "); "
@@ -2637,7 +2643,7 @@ def arguments(argv=None):
     args, rest = p.parse_known_args(argv)
     validate_mlx_arguments(p, args)
     if args.extra_model_path and (args.backend != LLAMACPP.name or not args.own_server
-                                  or not args.model_path or args.no_extras or not args.extras):
+                                  or not args.model_path or not _extras_enabled(args)):
         p.error("--extra-model-path requires llama.cpp, --own-server, --model-path and extra lanes enabled")
     args.serials = tuple(args.serial or ())
     if len(set(args.serials)) != len(args.serials):
@@ -3383,7 +3389,9 @@ def start_runtime(args, info, runner=subprocess.run):
     rt.key = new_key()
     rt.key_file = write_key_file(rt.key)
     os.environ[KEY_ENV] = rt.key  # for the companion in this process only
-    lanes = [info["model"], *info["extras"]]
+    lanes = [info["model"]]
+    if _extras_enabled(args):
+        lanes.extend(info["extras"])
     taken = []
     try:
         for index, entry in enumerate(lanes):
