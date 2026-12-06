@@ -10860,7 +10860,8 @@ public final class MainActivity extends Activity {
             if (intent != null && intent.hasExtra(key)) edit.putString(key, intent.getStringExtra(key));
         }
         edit.commit();
-        DesignTokens.active = DesignTokens.forId(prefs.getString("design_option", ""));
+        // Demo build: the Ledger look (option c) is the default; --es design_option <id> still overrides it.
+        DesignTokens.active = DesignTokens.forId(prefs.getString("design_option", "c"));
         String cable = prefs.getString("design_cable", "");
         designCable = "in".equals(cable) ? Boolean.TRUE : "out".equals(cable) ? Boolean.FALSE : null;
     }
