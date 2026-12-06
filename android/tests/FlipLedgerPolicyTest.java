@@ -4,17 +4,15 @@ import java.util.List;
 
 public final class FlipLedgerPolicyTest {
     public static void main(String[] args) {
-        DeviceProfile cover = DeviceProfile.identify(374, 360, 2f,
-                DeviceProfile.Posture.CLOSED, "SM-F741U");
-        DeviceProfile inner = DeviceProfile.identify(411, 1006, 2.625f,
-                DeviceProfile.Posture.OPENED, "SM-F741U");
+        DeviceProfile cover = DeviceProfile.identify(374, 360, 2f, 1.5f,
+                DeviceProfile.Posture.CLOSED, null, false);
+        DeviceProfile inner = DeviceProfile.identify(411, 1006, 2.625f, 1.5f,
+                DeviceProfile.Posture.OPENED, null, false);
         DesignTokens.active = null;
         check(!FormFactorLayoutPolicy.flipLedgerCover(cover));
         check(!FormFactorLayoutPolicy.flipLedgerInner(inner));
-        FormFactorLayoutPolicy.Result defaultCover = FormFactorLayoutPolicy.resolve(cover,
-                374, 360, 1.5f);
-        FormFactorLayoutPolicy.Result defaultInner = FormFactorLayoutPolicy.resolve(inner,
-                411, 1006, 1.5f);
+        FormFactorLayoutPolicy.Result defaultCover = FormFactorLayoutPolicy.resolve(cover, 360);
+        FormFactorLayoutPolicy.Result defaultInner = FormFactorLayoutPolicy.resolve(inner, 1006);
         eq(FormFactorLayoutPolicy.Layout.COVER_LEDGER, defaultCover.layout);
         eq(1, defaultCover.rowBudget);
         eq(24, defaultCover.bodyTextSp);

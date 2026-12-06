@@ -27,34 +27,36 @@ public final class CoverScreenPolicyTest {
         System.out.println("CoverScreenPolicyTest: OK");
     }
 
+    private static CoverScreenPolicy.Mode pageMode(int width, int height) {
+        return FormFactorLayoutPolicy.pageMode(DeviceProfile.identify(width, height, 1f, 1f,
+                DeviceProfile.Posture.UNKNOWN, null, false));
+    }
+
     private static void mode() {
         // Flip 6 cover: 748x720 px at 320 dpi.
-        eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 1));
-        eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(374, 360, 0));
-        eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(360, 374, 1));
+        eq(CoverScreenPolicy.Mode.COVER, pageMode(374, 360));
+        eq(CoverScreenPolicy.Mode.COVER, pageMode(360, 374));
         // Flip 6 inner: 1080x2640 px at 420 dpi.
-        eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(411, 1006, 0));
-        CoverScreenPolicy.Mode landscape = CoverScreenPolicy.select(1006, 411, 0);
+        eq(CoverScreenPolicy.Mode.FULL, pageMode(411, 1006));
+        CoverScreenPolicy.Mode landscape = pageMode(1006, 411);
         eq(CoverScreenPolicy.Mode.WIDE, landscape);
         check(!CoverScreenPolicy.cover(landscape));
         // Smaller inner viewport in both orientations.
-        eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(360, 880, 0));
-        CoverScreenPolicy.Mode smallerLandscape = CoverScreenPolicy.select(880, 360, 0);
+        eq(CoverScreenPolicy.Mode.FULL, pageMode(360, 880));
+        CoverScreenPolicy.Mode smallerLandscape = pageMode(880, 360);
         eq(CoverScreenPolicy.Mode.WIDE, smallerLandscape);
         check(!CoverScreenPolicy.cover(smallerLandscape));
-        eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(1200, 800, 0));
+        eq(CoverScreenPolicy.Mode.FULL, pageMode(1200, 800));
         // Inner screen in a short split window: compact, never the cover layout.
-        eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(360, 520, 0));
-        eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(360, 440, 0));
-        eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(400, 400, 0));
-        eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(401, 400, 0));
+        eq(CoverScreenPolicy.Mode.COMPACT, pageMode(360, 520));
+        eq(CoverScreenPolicy.Mode.COMPACT, pageMode(360, 440));
+        eq(CoverScreenPolicy.Mode.COVER, pageMode(400, 400));
+        eq(CoverScreenPolicy.Mode.COMPACT, pageMode(401, 400));
         // Undefined sizes (0) never pick the cover.
-        eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(0, 0, 0));
-        eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(0, 0, 1));
-        eq(CoverScreenPolicy.Mode.COMPACT, CoverScreenPolicy.select(300, 1000, 0));
-        // A somewhat larger secondary display still counts, a big external monitor does not.
-        eq(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.select(420, 560, 1));
-        eq(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.select(960, 1200, 2));
+        eq(CoverScreenPolicy.Mode.COMPACT, pageMode(0, 0));
+        eq(CoverScreenPolicy.Mode.COMPACT, pageMode(300, 1000));
+        eq(CoverScreenPolicy.Mode.COMPACT, pageMode(420, 560));
+        eq(CoverScreenPolicy.Mode.FULL, pageMode(960, 1200));
         check(CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COVER));
         check(!CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COMPACT));
         check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.Mode.COVER));

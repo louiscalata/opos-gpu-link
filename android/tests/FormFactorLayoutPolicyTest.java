@@ -2,33 +2,28 @@ package os.opos.launcher;
 
 public final class FormFactorLayoutPolicyTest {
     public static void main(String[] args) {
-        DeviceProfile outer = DeviceProfile.identify(555, 876, 2.25f,
-                DeviceProfile.Posture.CLOSED, "SM-F971U");
-        DeviceProfile inner = DeviceProfile.identify(1088, 821, 2.25f,
-                DeviceProfile.Posture.OPENED, "SM-F971U");
         for (float scale : new float[]{0.8f, 1.5f}) {
-            FormFactorLayoutPolicy.Result cover = FormFactorLayoutPolicy.resolve(outer, 555, 876, scale);
+            DeviceProfile outer = profile(555, 876, scale, DeviceProfile.Posture.CLOSED);
+            DeviceProfile inner = profile(1088, 821, scale, DeviceProfile.Posture.OPENED);
+            FormFactorLayoutPolicy.Result cover = FormFactorLayoutPolicy.resolve(outer, 876);
             eq(FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, cover.layout);
-            eq(CoverScreenPolicy.Mode.COMPACT, FormFactorLayoutPolicy.pageMode(outer, cover, 0));
-            check(cover.rowBudget >= 1);
+            eq(CoverScreenPolicy.Mode.COMPACT, FormFactorLayoutPolicy.pageMode(outer));
+            eq(scale == 0.8f ? 13 : 7, cover.rowBudget);
             check(cover.bodyTextSp >= 14);
-            FormFactorLayoutPolicy.Result wide = FormFactorLayoutPolicy.resolve(inner, 1088, 821, scale);
+            FormFactorLayoutPolicy.Result wide = FormFactorLayoutPolicy.resolve(inner, 821);
             eq(FormFactorLayoutPolicy.Layout.TWO_PANE, wide.layout);
-            eq(CoverScreenPolicy.Mode.WIDE, FormFactorLayoutPolicy.pageMode(inner, wide, 1));
+            eq(CoverScreenPolicy.Mode.WIDE, FormFactorLayoutPolicy.pageMode(inner));
             check(wide.ledgerWidthDp + wide.foldGutterDp < 1088);
             check(wide.rowBudget >= 1);
             check(wide.bodyTextSp >= 14);
         }
-        DeviceProfile rotated = DeviceProfile.identify(821, 1088, 2.25f,
-                DeviceProfile.Posture.UNKNOWN, "SM-F971U");
+        DeviceProfile rotated = profile(821, 1088, 1.5f, DeviceProfile.Posture.OPENED);
         eq(FormFactorLayoutPolicy.Layout.TWO_PANE,
-                FormFactorLayoutPolicy.resolve(rotated, 821, 680, 1.5f).layout);
-        FormFactorLayoutPolicy.Result insetOuter = FormFactorLayoutPolicy.resolve(outer,
-                555, 640, 1.5f);
+                FormFactorLayoutPolicy.resolve(rotated, 680).layout);
+        DeviceProfile outer = profile(555, 876, 1.5f, DeviceProfile.Posture.CLOSED);
+        FormFactorLayoutPolicy.Result insetOuter = FormFactorLayoutPolicy.resolve(outer, 640);
         eq(640, insetOuter.availableHeightDp);
         check(insetOuter.rowBudget >= 1 && insetOuter.rowBudget < 7);
-        eq(13, FormFactorLayoutPolicy.resolve(outer, 555, 876, 0.8f).rowBudget);
-        eq(7, FormFactorLayoutPolicy.resolve(outer, 555, 876, 1.5f).rowBudget);
         foldSplitTracksMeasuredWidth();
         flipProfiles();
         System.out.println("FormFactorLayoutPolicyTest: OK");
@@ -59,32 +54,30 @@ public final class FormFactorLayoutPolicyTest {
 
     private static void flipProfiles() {
         for (float scale : new float[]{0.8f, 1f, 1.5f}) {
-            for (int displayId : new int[]{0, 1}) {
-                flip(374, 360, 2f, DeviceProfile.Posture.CLOSED, displayId, scale,
-                        FormFactorLayoutPolicy.Layout.COVER_LEDGER, CoverScreenPolicy.Mode.COVER);
-                flip(411, 1006, 2.625f, DeviceProfile.Posture.OPENED, displayId, scale,
-                        FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, CoverScreenPolicy.Mode.FULL);
-                flip(1006, 411, 2.625f, DeviceProfile.Posture.OPENED, displayId, scale,
-                        FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, CoverScreenPolicy.Mode.WIDE);
-            }
+            flip(374, 360, scale, DeviceProfile.Posture.CLOSED,
+                    FormFactorLayoutPolicy.Layout.COVER_LEDGER, CoverScreenPolicy.Mode.COVER);
+            flip(411, 1006, scale, DeviceProfile.Posture.OPENED,
+                    FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, CoverScreenPolicy.Mode.FULL);
+            flip(1006, 411, scale, DeviceProfile.Posture.OPENED,
+                    FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, CoverScreenPolicy.Mode.WIDE);
         }
-        flip(360, 374, 2f, DeviceProfile.Posture.UNKNOWN, 1, 1.5f,
+        flip(360, 374, 1.5f, DeviceProfile.Posture.UNKNOWN,
                 FormFactorLayoutPolicy.Layout.COVER_LEDGER, CoverScreenPolicy.Mode.COVER);
-        DeviceProfile split = DeviceProfile.identify(360, 440, 2.625f,
-                DeviceProfile.Posture.OPENED, "SM-F741U");
-        eq(CoverScreenPolicy.Mode.COMPACT, FormFactorLayoutPolicy.pageMode(split,
-                FormFactorLayoutPolicy.resolve(split, 360, 440, 1.5f), 0));
+        flip(360, 440, 1.5f, DeviceProfile.Posture.OPENED,
+                FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, CoverScreenPolicy.Mode.COMPACT);
     }
 
-    private static void flip(int width, int height, float density, DeviceProfile.Posture posture,
-                             int displayId, float scale, FormFactorLayoutPolicy.Layout layout,
+    private static void flip(int width, int height, float scale, DeviceProfile.Posture posture,
+                             FormFactorLayoutPolicy.Layout layout,
                              CoverScreenPolicy.Mode mode) {
-        DeviceProfile profile = DeviceProfile.identify(width, height, density, posture, "SM-F741U");
-        FormFactorLayoutPolicy.Result result = FormFactorLayoutPolicy.resolve(
-                profile, width, height, scale);
+        DeviceProfile profile = profile(width, height, scale, posture);
+        FormFactorLayoutPolicy.Result result = FormFactorLayoutPolicy.resolve(profile, height);
         eq(layout, result.layout);
-        eq(mode, FormFactorLayoutPolicy.pageMode(profile, result, displayId));
-        eq(CoverScreenPolicy.select(width, height, displayId), mode);
+        eq(mode, FormFactorLayoutPolicy.pageMode(profile));
+    }
+
+    private static DeviceProfile profile(int width, int height, float scale, DeviceProfile.Posture posture) {
+        return DeviceProfile.identify(width, height, 2.25f, scale, posture, null, false);
     }
 
     private static void check(boolean value) { if (!value) throw new AssertionError(); }

@@ -7,8 +7,6 @@ import java.util.Map;
 
 /** Layout and link wording shared by the inner page and the Flip cover. */
 final class DeviceLayoutPolicy {
-    static final int TWO_COLUMN_MIN_WIDTH_DP = 600;
-
     enum Side { PHONE, COMPUTER, UNKNOWN }
     enum LinkState { CONNECTED, CABLE_OUT, PAUSED, ERROR, WAITING }
 
@@ -32,7 +30,7 @@ final class DeviceLayoutPolicy {
     }
 
     static int columns(int widthDp, boolean cover, int laneCount) {
-        return !cover && widthDp >= TWO_COLUMN_MIN_WIDTH_DP && laneCount > 1 ? 2 : 1;
+        return !cover && widthDp >= WindowSizeClass.MEDIUM_WIDTH_DP && laneCount > 1 ? 2 : 1;
     }
 
     /** The service's kind is authoritative for extra lanes; known pane keys are the fallback. */
@@ -115,19 +113,16 @@ final class DeviceLayoutPolicy {
         }
     }
 
-    static String phoneName(String configured, String model, String fallback) {
+    static String phoneName(String configured, String deviceLabel, String fallback) {
         String name = configured == null ? ""
                 : configured.replaceAll("^[\\p{Z}\\s]+|[\\p{Z}\\s]+$", "");
         if (name.replaceAll("[\\p{Z}\\s]+", "").equalsIgnoreCase("GalaxyZFlip6")) {
             return "Galaxy Z Flip 6";
         }
         if (!name.isEmpty() && !"null".equalsIgnoreCase(name)) return name;
-        // Samsung's SM-F741 family is the Galaxy Z Flip 6.
-        if (model != null && model.trim().regionMatches(true, 0, "SM-F741", 0, 7)) {
-            return "Galaxy Z Flip 6";
-        }
-        if (model != null && !model.trim().isEmpty()
-                && !"null".equalsIgnoreCase(model.trim())) return model.trim();
+        String label = deviceLabel == null ? ""
+                : deviceLabel.replaceAll("^[\\p{Z}\\s]+|[\\p{Z}\\s]+$", "");
+        if (!label.isEmpty() && !"null".equalsIgnoreCase(label)) return label;
         return fallback;
     }
 }
