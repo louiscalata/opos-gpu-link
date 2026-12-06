@@ -12,6 +12,7 @@ public final class CoverScreenPolicyTest {
 
     public static void main(String[] args) {
         mode();
+        largerSecondaryDisplayKeepsCoverBudget();
         priorities();
         selection();
         stability();
@@ -28,8 +29,12 @@ public final class CoverScreenPolicyTest {
     }
 
     private static CoverScreenPolicy.Mode pageMode(int width, int height) {
+        return pageMode(width, height, false);
+    }
+
+    private static CoverScreenPolicy.Mode pageMode(int width, int height, boolean onSecondaryDisplay) {
         return FormFactorLayoutPolicy.pageMode(DeviceProfile.identify(width, height, 1f, 1f,
-                DeviceProfile.Posture.UNKNOWN, null, false));
+                DeviceProfile.Posture.UNKNOWN, null, false, onSecondaryDisplay));
     }
 
     private static void mode() {
@@ -54,13 +59,23 @@ public final class CoverScreenPolicyTest {
         eq(CoverScreenPolicy.Mode.COMPACT, pageMode(401, 400));
         // Undefined sizes (0) never pick the cover.
         eq(CoverScreenPolicy.Mode.COMPACT, pageMode(0, 0));
+        eq(CoverScreenPolicy.Mode.COMPACT, pageMode(0, 0, true));
         eq(CoverScreenPolicy.Mode.COMPACT, pageMode(300, 1000));
         eq(CoverScreenPolicy.Mode.COMPACT, pageMode(420, 560));
-        eq(CoverScreenPolicy.Mode.FULL, pageMode(960, 1200));
+        eq(CoverScreenPolicy.Mode.FULL, pageMode(960, 1200, true));
         check(CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COVER));
         check(!CoverScreenPolicy.cover(CoverScreenPolicy.Mode.COMPACT));
         check(CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.FULL, CoverScreenPolicy.Mode.COVER));
         check(!CoverScreenPolicy.needsRecreate(CoverScreenPolicy.Mode.COVER, CoverScreenPolicy.Mode.COVER));
+    }
+
+    private static void largerSecondaryDisplayKeepsCoverBudget() {
+        DeviceProfile profile = DeviceProfile.identify(420, 560, 1f, 1f,
+                DeviceProfile.Posture.UNKNOWN, null, false, true);
+        eq(CoverScreenPolicy.Mode.COVER, FormFactorLayoutPolicy.pageMode(profile));
+        FormFactorLayoutPolicy.Result budget = FormFactorLayoutPolicy.resolve(profile, 520);
+        eq(FormFactorLayoutPolicy.Layout.COVER_LEDGER, budget.layout);
+        eq(5, budget.rowBudget);
     }
 
     private static void headline() {

@@ -52,6 +52,7 @@ import android.text.style.AbsoluteSizeSpan;
 import android.text.style.TypefaceSpan;
 import android.text.style.UpdateAppearance;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -1043,9 +1044,11 @@ public final class MainActivity extends Activity {
                 feature = new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, true, hinge);
             }
         }
+        Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        boolean onSecondaryDisplay = display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY;
         return DeviceProfile.identify(config.screenWidthDp, config.screenHeightDp,
                 getResources().getDisplayMetrics().density, config.fontScale, foldingState.posture(),
-                feature, hasHingeSensor);
+                feature, hasHingeSensor, onSecondaryDisplay);
     }
 
     private void applyWindowSplit(WindowSizeClass.Split split) {

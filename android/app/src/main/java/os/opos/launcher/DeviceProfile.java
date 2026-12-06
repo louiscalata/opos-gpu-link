@@ -23,8 +23,14 @@ final class DeviceProfile {
     static DeviceProfile identify(int widthDp, int heightDp, float density, float fontScale,
                                   Posture posture, WindowSizeClass.Feature feature,
                                   boolean hasHingeSensor) {
+        return identify(widthDp, heightDp, density, fontScale, posture, feature, hasHingeSensor, false);
+    }
+
+    static DeviceProfile identify(int widthDp, int heightDp, float density, float fontScale,
+                                  Posture posture, WindowSizeClass.Feature feature,
+                                  boolean hasHingeSensor, boolean onSecondaryDisplay) {
         WindowSizeClass.Result window = WindowSizeClass.classify(widthDp, heightDp, fontScale,
-                posture, feature);
+                posture, feature, onSecondaryDisplay);
         if (window.split() != null && density > 0) {
             int paneWidthDp = Math.max(1, (int) (window.split().primaryPane().widthPx() / density));
             return new DeviceProfile(Kind.GENERIC, paneWidthDp, heightDp, density, window);
