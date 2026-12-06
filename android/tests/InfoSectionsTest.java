@@ -129,6 +129,11 @@ final class InfoSectionsTest {
         assertRowValue(status, "Status", "Connected");
         InfoPageBuilder.setRowValue(status, "Status", "Checking…");
         assertRowValue(status, "Status", "Checking…");
+        assertUpdatedRow(scrollContent, R.id.info_pc, "Name", "No computer selected");
+        assertUpdatedRow(scrollContent, R.id.info_pc_id, "ID", "0123456789abcdef");
+        assertUpdatedRow(scrollContent, R.id.info_pairing, "Pairing", "Checking…");
+        assertUpdatedRow(scrollContent, R.id.info_theme_value, "Theme", "Light");
+        InfoPageBuilder.setRowValue(null, "Theme", "Dark");
         android.widget.RadioButton openDyslexic = (android.widget.RadioButton)
                 scrollContent.findViewById(R.id.reader_open_dyslexic);
         equal("OpenDyslexic", openDyslexic.getText());
@@ -221,6 +226,12 @@ final class InfoSectionsTest {
             }
         }
         throw new AssertionError("Missing model row for " + name);
+    }
+
+    private static void assertUpdatedRow(LinearLayout content, int id, String label, String text) {
+        TextView value = (TextView) content.findViewById(id);
+        InfoPageBuilder.setRowValue(value, label, text);
+        assertRowValue(value, label, text);
     }
 
     private static void assertRowValue(TextView value, String label, String text) {

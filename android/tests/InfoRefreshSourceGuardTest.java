@@ -25,6 +25,15 @@ public final class InfoRefreshSourceGuardTest {
         check(locked.contains("snapshot=null;")
                         && locked.contains("updateInfoPcRows(infoDialog,null,pcConnection(null));"),
                 "A locked snapshot must refresh the computer group using the cleared snapshot");
+        check(source.contains("InfoPageBuilder.setRowValue(dialog.findViewById(R.id.info_pc),"
+                                + "getString(R.string.info_field_name),pcText);")
+                        && source.contains("InfoPageBuilder.setRowValue(dialog.findViewById(R.id.info_pc_id),"
+                                + "getString(R.string.info_field_id),idText);")
+                        && source.contains("InfoPageBuilder.setRowValue(pairingView,"
+                                + "getString(R.string.info_field_pairing),infoPairingStatus(rows.pairing));")
+                        && source.contains("InfoPageBuilder.setRowValue(infoDialog.findViewById(R.id.info_theme_value),"
+                                + "getString(R.string.info_field_theme),getString(UiSettings.themeCaption(choice)));"),
+                "Live Name, ID, Pairing and Theme updates must refresh their parent descriptions");
         System.out.println("InfoRefreshSourceGuardTest: OK");
     }
 

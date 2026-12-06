@@ -7182,11 +7182,14 @@ public final class MainActivity extends Activity {
         // Clear a departed PC's status before showing "No PC selected".
         boolean hasStatus = dialog.findViewById(R.id.info_pc_status) != null;
         if (pc == null && hasStatus) setInfoPcStatus(dialog, rows.connection);
-        setIfChanged(dialog.findViewById(R.id.info_pc), pcText);
-        setIfChanged(dialog.findViewById(R.id.info_pc_id), idText);
+        InfoPageBuilder.setRowValue(dialog.findViewById(R.id.info_pc),
+                getString(R.string.info_field_name), pcText);
+        InfoPageBuilder.setRowValue(dialog.findViewById(R.id.info_pc_id),
+                getString(R.string.info_field_id), idText);
         if (pc != null && hasStatus) setInfoPcStatus(dialog, rows.connection);
         TextView pairingView = dialog.findViewById(R.id.info_pairing);
-        setIfChanged(pairingView, infoPairingStatus(rows.pairing));
+        InfoPageBuilder.setRowValue(pairingView, getString(R.string.info_field_pairing),
+                infoPairingStatus(rows.pairing));
         applyTone(pairingView);
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
         if (forgetPc != null) InfoPageBuilder.updateForgetAction(forgetPc, rows, isBusy());
@@ -11735,7 +11738,8 @@ public final class MainActivity extends Activity {
                 if (!uiSettings.setTheme(choice)) return;
                 applyUi();
                 if (infoDialog != null && infoDialog.isShowing()) {
-                    setIfChanged(infoDialog.findViewById(R.id.info_theme_value),
+                    InfoPageBuilder.setRowValue(infoDialog.findViewById(R.id.info_theme_value),
+                            getString(R.string.info_field_theme),
                             getString(UiSettings.themeCaption(choice)));
                 }
                 updateOptionRows(themeList, themes, choice);

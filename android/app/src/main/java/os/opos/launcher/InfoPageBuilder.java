@@ -177,6 +177,7 @@ final class InfoPageBuilder {
     }
 
     static void setRowValue(TextView value, String label, String text) {
+        if (value == null) return;
         if (!text.contentEquals(value.getText())) value.setText(text);
         View row = (View) value.getParent();
         String description = label.isEmpty() ? text : label + ": " + text;
