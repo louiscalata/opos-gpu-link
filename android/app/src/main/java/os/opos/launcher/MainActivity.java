@@ -177,6 +177,18 @@ public final class MainActivity extends Activity {
     private final AtomicReference<HttpURLConnection> rewriteConnection = new AtomicReference<>();
     private final AtomicBoolean rewriteCancelled = new AtomicBoolean();
     private final AiClient client = new AiClient();
+    private final PhoneServiceConnection phoneConnection = new PhoneServiceConnection(
+            this, PhoneServiceStartup.INSTANCE, new PhoneServiceConnection.Host() {
+                @Override public void schedule(long delayMs) { MainActivity.this.schedule(delayMs); }
+                @Override public void probePhonePort() { MainActivity.this.probePhonePort(); }
+                @Override public void checkApi() { refresh(); }
+                @Override public void showStatus(int message) { showPhoneStartupStatus(message); }
+                @Override public void showFailure(int detail) { phoneStartupFailed(detail); }
+                @Override public void requestPermissions(String[] permissions, int requestCode) {
+                    MainActivity.this.requestPermissions(permissions, requestCode);
+                }
+            });
+    private int phoneStartupDetail;
     private final AskRecoveryPolicy askRecovery = new AskRecoveryPolicy();
     private final AnswerTimingPolicy answerTiming = new AnswerTimingPolicy();
     private final Runnable poll = this::refresh;
@@ -620,6 +632,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        phoneConnection.restorePermissionPending(state != null && state.getBoolean("termux_permission_pending"));
         loadUiStrings();
         loadDesignPreview(getIntent());
         shownConfig = new Configuration(getResources().getConfiguration());
@@ -797,13 +810,7 @@ public final class MainActivity extends Activity {
         send.setOnClickListener(view -> askModels());
         stop.setOnClickListener(view -> stopAnswers());
         retry.setOnClickListener(view -> retryFailed());
-        reconnect.setOnClickListener(view -> {
-            pairingFailure.clear();
-            setIfChanged(error, "");
-            setMainStatus(getString(R.string.connecting));
-            reconnect.setEnabled(false);
-            if (!polling) refresh();
-        });
+        phoneConnection.bindReconnectButton(reconnect, pairingFailure::clear);
         resetAsk.setOnClickListener(view -> resetAskTracking());
         info.setOnClickListener(view -> showInfo());
         settings.setOnClickListener(view -> showSettings());
@@ -897,6 +904,7 @@ public final class MainActivity extends Activity {
                         Math.max(0, Math.min(end, length)));
             });
         }
+        phoneConnection.launch();
     }
 
     private void applyInsets() {
@@ -2270,6 +2278,7 @@ public final class MainActivity extends Activity {
         String phone = "Phone";
         boolean running = composerStop();
         String mastheadStatus = FormFactorLayoutPolicy.flipLedgerCover(panel)
+                && !getString(R.string.phone_service_starting).contentEquals(status.getText())
                 ? FlipLedgerPolicy.mastheadStatus(offline, running,
                         getString(R.string.ledger_cover_offline),
                         getString(R.string.lane_answering), getString(R.string.ledger_cover_ready))
@@ -4535,6 +4544,7 @@ public final class MainActivity extends Activity {
         // onRestoreInstanceState has finished before a retained result can clear the draft.
         SEND_LANE.attach(sendListener);
         ACTION_LANE.attach(actionListener);
+        phoneConnection.resume();
     }
 
     @Override
@@ -4691,6 +4701,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("termux_permission_pending", phoneConnection.permissionPending());
         if (composeFocus.editing() && focusEditor != null) {
             state.putInt("compose_selection_start", focusEditor.getSelectionStart());
             state.putInt("compose_selection_end", focusEditor.getSelectionEnd());
@@ -4812,7 +4823,8 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh() {
-        if (!visible || polling || isBusy() || quitting) return;
+        if (!visible || polling || isBusy() || quitting || phoneConnection.permissionPending()) return;
+        if (phoneConnection.pollPhonePort(resumed)) return;
         polling = true;
         long generation = laneActionGeneration;
         long cableGeneration = CABLE_SNAPSHOTS.generation();
@@ -4844,6 +4856,44 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void probePhonePort() {
+        polling = true;
+        updateButtons();
+        network.execute(() -> {
+            PhoneServiceStartup.Ports ports = PhoneServiceStartup.probe(PhoneServiceStartup::probePort);
+            handler.post(() -> finishPhoneProbe(ports));
+        });
+    }
+
+    private void finishPhoneProbe(PhoneServiceStartup.Ports ports) {
+        polling = false;
+        if (visible && resumed && !isBusy() && !quitting) {
+            phoneConnection.finishProbe(ports);
+        }
+        updateButtons();
+    }
+
+    private void showPhoneStartupStatus(int message) {
+        if (message == R.string.connecting) phoneStartupDetail = 0;
+        if (message == R.string.phone_service_starting) reachable = false;
+        setIfChanged(error, "");
+        applyErrorView();
+        setMainStatus(getString(message));
+        updateButtons();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        phoneConnection.permissionResult(requestCode);
+    }
+
+    private void phoneStartupFailed(int detail) {
+        phoneStartupDetail = detail;
+        reachable = false;
+        showOffline(null);
     }
 
     private static long pollDelay(JSONObject data) {
@@ -5066,8 +5116,8 @@ public final class MainActivity extends Activity {
         }
         updateCompactLaneStatus();
         setIfChanged(error, getString(failure instanceof AiClient.ApiException
-                && ((AiClient.ApiException) failure).status == 404
-                ? R.string.ai_unavailable : R.string.phone_unreachable_detail));
+                && ((AiClient.ApiException) failure).status == 404 ? R.string.ai_unavailable
+                : phoneStartupDetail != 0 ? phoneStartupDetail : R.string.phone_unreachable_detail));
         renderLinkBanner(false, hasVisiblePcWork());
         applyErrorView();
         updateButtons();
@@ -5079,6 +5129,7 @@ public final class MainActivity extends Activity {
 
     private void showSnapshot(JSONObject data, PostureContinuity continuity) {
         if (continuity == null) {
+            phoneStartupDetail = 0;
             setOffline(false);
             awaitingReplugSnapshot = false;
         }
@@ -7724,7 +7775,7 @@ public final class MainActivity extends Activity {
         send.setEnabled(reachable && !isBusy() && !quitting && !running && !waitingForId
                 && !ambiguous && !pairingPending && canAsk);
         stop.setEnabled(reachable && !isBusy() && !quitting && running);
-        reconnect.setEnabled(offline && !polling && !isBusy());
+        phoneConnection.updateReconnectButton(reconnect, offline, polling, isBusy());
         resetAsk.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
         resetAskCopy.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
         resetAsk.setEnabled(ambiguous && !isBusy() && !quitting);
