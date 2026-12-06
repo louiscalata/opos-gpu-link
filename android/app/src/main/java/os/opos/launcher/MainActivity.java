@@ -449,8 +449,6 @@ public final class MainActivity extends Activity {
     private EditText notebookMemoryEditor;
     private String notebookMemoryEditorId;
     private NotebookStore notebookStore;
-    private NotebookMemory notebookMemory;
-    private NotebookCorrections notebookCorrections;
     private String activeNotebookId = NotebookMigration.DEFAULT_NOTEBOOK_ID;
     private LinearLayout notebookControls, notebookList, notebookHeaderRow, notebookToolbarRow;
     private ScrollView notesNotebookScroll, notebookRowsScroll;
