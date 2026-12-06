@@ -13,11 +13,17 @@ import java.util.concurrent.TimeoutException;
 public final class WirelessPairActivity extends Activity {
     private WirelessClient client;
     private volatile WirelessSession attempt;
+    private volatile boolean stopped;
     private CompletableFuture<Boolean> choice;
     private AlertDialog dialog;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // onStop cancelled the old attempt, and the companion may refuse a second try with the same invitation.
+        if (state != null) {
+            finish();
+            return;
+        }
         client = WirelessClient.get(this);
         if (!client.enabled()) {
             showError(R.string.wireless_pair_disabled);
@@ -39,7 +45,7 @@ public final class WirelessPairActivity extends Activity {
             return;
         }
         attempt = client.pair(invite, code -> approve(invite, code), allowed -> {
-            if (isFinishing() || isDestroyed()) return;
+            if (stopped || isFinishing() || isDestroyed()) return;
             if (allowed) finish();
             else showError(R.string.wireless_pair_failed);
         });
@@ -48,7 +54,7 @@ public final class WirelessPairActivity extends Activity {
     private boolean approve(WirelessPairing.Invitation invite, String code) throws IOException {
         CompletableFuture<Boolean> pending = new CompletableFuture<>();
         runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed() || !client.unlocked() || !invite.current(now())) {
+            if (stopped || isFinishing() || isDestroyed() || !client.unlocked() || !invite.current(now())) {
                 pending.complete(false);
                 return;
             }
@@ -90,6 +96,7 @@ public final class WirelessPairActivity extends Activity {
     }
 
     private void showError(int message) {
+        if (stopped) return;
         dialog = new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                 .setMessage(message)
                 .setPositiveButton(R.string.close, (view, which) -> finish())
@@ -98,6 +105,7 @@ public final class WirelessPairActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        stopped = true;
         if (choice != null) choice.complete(false);
         if (client != null) client.cancelPairing(attempt);
         if (dialog != null) dialog.dismiss();
