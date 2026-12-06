@@ -665,14 +665,14 @@
     "value": "Galaxy Z Flip6 on build 68352ae: USB-C Connected with Nano, Bolt, AceInstruct and Mini answer rows completed.",
     "source": "BANDFLIP-result.md:14,36; SWEEP-evidence/band/flip-main-all-done-dark-1.0.png; SWEEP-evidence/band/flip-main-band-waiting-dark-1.0.png",
     "checks": {
-      "site/index.html": "src=\"assets/flip6-68352ae-done\\.png\"[^>]* alt=\"{value}\""
+      "site/index.html": "src=\"assets/flip6-68352ae-done\\.webp\"[^>]* alt=\"{value}\""
     }
   },
   "final_waiting_alt": {
     "value": "Galaxy Z Flip6 on build 68352ae: USB-C Waiting after Stop, with Bolt completed and Retry available on the other rows.",
     "source": "BANDFLIP-result.md:14,36; SWEEP-evidence/band/flip-main-all-done-dark-1.0.png; SWEEP-evidence/band/flip-main-band-waiting-dark-1.0.png",
     "checks": {
-      "site/index.html": "src=\"assets/flip6-68352ae-waiting\\.png\"[^>]* alt=\"{value}\""
+      "site/index.html": "src=\"assets/flip6-68352ae-waiting\\.webp\"[^>]* alt=\"{value}\""
     }
   }
 }
