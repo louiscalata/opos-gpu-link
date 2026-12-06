@@ -84,7 +84,7 @@ final class InfoSections {
                                 String forgetLabel, List<Row> readerRows, Section credits, Copy copy) {
         List<Row> computer = new ArrayList<>();
         computer.add(new Row(copy.name, computerName, false, false));
-        if (!clean(computerId).isEmpty()) computer.add(new Row(copy.id, computerId, true, false));
+        computer.add(new Row(copy.id, computerId, true, false));
         computer.add(new Row(copy.status, computerStatus, false, false));
         computer.add(new Row(copy.pairing, pairingStatus, false, false));
         if (controlsError && !clean(pairingControls).isEmpty()) {

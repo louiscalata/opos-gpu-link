@@ -85,7 +85,11 @@ final class InfoSectionsTest {
         android.widget.LinearLayout scrollContent = new android.widget.LinearLayout(context);
         dialogRoot.addView(scrollContent);
         boolean[] licensesOpened = {false};
-        InfoPageBuilder.build(context, scrollContent, sections(controls), new Typography(context), 1, 0,
+        java.util.List<InfoSections.Section> noId = sections(controls, "");
+        equal("ID", noId.get(0).rows.get(1).label);
+        equal("", noId.get(0).rows.get(1).value);
+        check(noId.get(0).rows.get(1).mono);
+        InfoPageBuilder.build(context, scrollContent, noId, new Typography(context), 1, 0,
                 2, 3, LayoutChoice.FRONT_PAGE, choice -> {}, new InfoPageBuilder.ReaderListener() {
                     @Override public void changeMode(boolean enabled) {
                         settings.setReaderMode(enabled);
@@ -160,6 +164,11 @@ final class InfoSectionsTest {
 
     private static java.util.List<InfoSections.Section> sections(
             java.util.List<InfoSections.Row> controls) throws Exception {
+        return sections(controls, "ab12cd");
+    }
+
+    private static java.util.List<InfoSections.Section> sections(
+            java.util.List<InfoSections.Row> controls, String computerId) throws Exception {
         java.util.Map<Integer, String> creditsText = new java.util.HashMap<>();
         for (java.lang.reflect.Field resource : R.string.class.getDeclaredFields()) {
             String name = resource.getName();
@@ -168,7 +177,7 @@ final class InfoSectionsTest {
             }
         }
         return InfoSections.build(
-                "M5 Pro MacBook Pro", "ab12cd", "Connected", "Saved for this computer",
+                "M5 Pro MacBook Pro", computerId, "Connected", "Saved for this computer",
                 "Ready", false, new String[]{"Bolt", "Ace"},
                 new String[]{"Ready to ask", "Not ready"}, "1.0", "System font scale: 100%",
                 "Dark", "Layout",

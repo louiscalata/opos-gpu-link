@@ -7167,16 +7167,19 @@ public final class MainActivity extends Activity {
                 : rows.fingerprint;
         // One main-thread pass keeps the Settings rows on the same snapshot.
         // Clear a departed PC's status before showing "No PC selected".
-        if (pc == null) setInfoPcStatus(dialog, rows.connection);
+        boolean hasStatus = dialog.findViewById(R.id.info_pc_status) != null;
+        if (pc == null && hasStatus) setInfoPcStatus(dialog, rows.connection);
         setIfChanged(dialog.findViewById(R.id.info_pc), pcText);
         setIfChanged(dialog.findViewById(R.id.info_pc_id), idText);
-        if (pc != null) setInfoPcStatus(dialog, rows.connection);
+        if (pc != null && hasStatus) setInfoPcStatus(dialog, rows.connection);
         TextView pairingView = dialog.findViewById(R.id.info_pairing);
         setIfChanged(pairingView, infoPairingStatus(rows.pairing));
         applyTone(pairingView);
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
-        forgetPc.setVisibility(rows.canForget ? View.VISIBLE : View.GONE);
-        forgetPc.setEnabled(rows.canForget && !isBusy());
+        if (forgetPc != null) {
+            forgetPc.setVisibility(rows.canForget ? View.VISIBLE : View.GONE);
+            forgetPc.setEnabled(rows.canForget && !isBusy());
+        }
     }
 
     private void fillTimingRows(LinearLayout container, String timing) {
@@ -7285,7 +7288,7 @@ public final class MainActivity extends Activity {
     }
 
     private static void setIfChanged(TextView view, String text) {
-        if (!text.contentEquals(view.getText())) view.setText(text);
+        if (view != null && !text.contentEquals(view.getText())) view.setText(text);
     }
 
     private void setLaneState(TextView stateView, View card, String text) {
