@@ -50,18 +50,15 @@ final class FormFactorLayoutPolicy {
             return new Result(Layout.COVER_LEDGER, rows, Math.max(14, Math.round(16 * scale)),
                     Math.min(260, widthDp - 32), 0, height);
         }
-        if (profile.kind == DeviceProfile.Kind.FLIP6_INNER) {
-            int rows = Math.max(1, (int) ((height - 260) / (56 * scale)));
-            return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
-                    Math.max(14, Math.round(16 * scale)), 0, 0, height);
-        }
         if (WindowSizeClass.widthOf(widthDp) != WindowSizeClass.Size.COMPACT) {
             return new Result(Layout.TWO_PANE, Math.max(1, (int) ((height - 220) / (52 * scale))),
                     Math.max(14, Math.round(16 * scale)), 0, 0, height);
         }
+        int ledgerWidthDp = profile.kind == DeviceProfile.Kind.FLIP6_INNER
+                ? 0 : Math.max(0, widthDp - 32);
         return new Result(Layout.CANDYBAR_FRONT_PAGE,
                 Math.max(1, (int) ((height - 260) / (56 * scale))),
-                Math.max(14, Math.round(16 * scale)), Math.max(0, widthDp - 32), 0, height);
+                Math.max(14, Math.round(16 * scale)), ledgerWidthDp, 0, height);
     }
 
     static CoverScreenPolicy.Mode pageMode(DeviceProfile profile) {
@@ -87,6 +84,19 @@ final class FormFactorLayoutPolicy {
 
     static boolean flipLedgerInner(DeviceProfile.Kind kind) {
         return DesignTokens.active != null && kind == DeviceProfile.Kind.FLIP6_INNER;
+    }
+
+    static boolean foldSplit(DeviceProfile.Kind kind, Layout layout) {
+        return kind == DeviceProfile.Kind.FOLD8_INNER && layout == Layout.TWO_PANE;
+    }
+
+    static int answerColumns(DeviceProfile.Kind kind, Layout layout, int widthDp,
+                             boolean cover, int laneCount) {
+        if (foldSplit(kind, layout) && DesignTokens.active != null) {
+            return DesignTokens.active.foldAnswerColumns;
+        }
+        if (kind == DeviceProfile.Kind.FOLD8_INNER || kind == DeviceProfile.Kind.FOLD8_OUTER) return 1;
+        return DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
     }
 
     record FoldWidths(int split, int ledger, int gutter, int ledgerContent) {}

@@ -1081,7 +1081,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean foldSplit() {
-        return foldFrontPage() && formFactor.layout == FormFactorLayoutPolicy.Layout.TWO_PANE;
+        return FormFactorLayoutPolicy.foldSplit(panel, formFactor.layout);
     }
 
     /**
@@ -2062,16 +2062,17 @@ public final class MainActivity extends Activity {
         List<ScoreboardLedger.Row> candidate = FlipLedgerPolicy.coverScoreboardRows(ranked);
         View askView = findViewById(R.id.question_label);
         TextView askLabel = askView instanceof TextView ? (TextView) askView : null;
+        Configuration config = getResources().getConfiguration();
         float density = getResources().getDisplayMetrics().density;
         int outerWidth = frontMasthead.getWidth() > 0 ? frontMasthead.getWidth()
-                : dp(getResources().getConfiguration().screenWidthDp);
+                : dp(config.screenWidthDp);
         int width = FlipLedgerPageBuilder.contentWidth(resultsContent, outerWidth);
         boolean showBus = displayLayoutSlot != null && displayLayoutSlot.showsBus();
         flipCoverBudget = FlipLedgerPageBuilder.measuredCoverBudget(frontMasthead,
                 composerView(), frontThumbBar, askLabel, resultsContent, flipCoverPanel,
                 flipCoverBody, frontScoreboard, showBus ? busSpine : frontScoreboard,
                 candidate, body, outerWidth, width,
-                dp(formFactor.availableHeightDp),
+                dp(config.screenHeightDp),
                 resultsScroll == null ? 0 : resultsScroll.getHeight(), collapsedDockReserve(),
                 density);
         boolean canOpen = !offline && row != null && displayableFoldAnswer(row.pane);
@@ -2420,8 +2421,7 @@ public final class MainActivity extends Activity {
         int height = resultsScroll.getHeight();
         int available = height > 0 ? Math.round(height / profile.density) : config.screenHeightDp;
         FormFactorLayoutPolicy.Result result = FormFactorLayoutPolicy.resolve(profile, available);
-        refreshScoreboardCompact(foldFrontPage()
-                && result.layout == FormFactorLayoutPolicy.Layout.TWO_PANE);
+        refreshScoreboardCompact(FormFactorLayoutPolicy.foldSplit(panel, result.layout));
         if (result.layout != formFactor.layout) return;
         boolean widthBudgetChanged = result.ledgerWidthDp != formFactor.ledgerWidthDp
                 || result.foldGutterDp != formFactor.foldGutterDp;
@@ -4063,8 +4063,7 @@ public final class MainActivity extends Activity {
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
         columns.removeAllViews();
-        int columnCount = foldSplit() && DesignTokens.active != null
-                ? DesignTokens.active.foldAnswerColumns : foldFrontPage() ? 1 : DeviceLayoutPolicy.columns(
+        int columnCount = FormFactorLayoutPolicy.answerColumns(panel, formFactor.layout,
                 contentWidthDp, coverMode, paneOrder.size());
         if (coverMode && !frontPageEnabled) {
             arrangeCoverArticles();
@@ -4084,8 +4083,10 @@ public final class MainActivity extends Activity {
             List<String> ordered = orderedDevicePanes();
             mountedPanes.clear();
             mountedPanes.addAll(ordered);
+            int bodySp = FormFactorLayoutPolicy.flipLedgerInner(panel)
+                    ? answerBodySp() : typography.bodySp();
             for (String pane : paneOrder) {
-                typography.body(paneViews.get(pane).answer, typography.bodySp());
+                typography.body(paneViews.get(pane).answer, bodySp);
             }
             LinearLayout.LayoutParams columnsParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);

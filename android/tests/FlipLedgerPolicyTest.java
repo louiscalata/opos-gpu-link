@@ -28,6 +28,7 @@ public final class FlipLedgerPolicyTest {
         DesignTokens.active = DesignTokens.OPTION_C;
         check(FormFactorLayoutPolicy.flipLedgerCover(cover));
         check(FormFactorLayoutPolicy.flipLedgerInner(inner));
+        coverWithoutFoldFeature();
         check(FlipLedgerPolicy.PANEL_MIN_DP >= 48);
         eq("Not measured", FlipLedgerPolicy.preview("", 12));
         eq("First complete…", FlipLedgerPolicy.preview("First complete third word", 2));
@@ -94,6 +95,25 @@ public final class FlipLedgerPolicyTest {
                 lane("Default", "Done", "phone"))).get(0);
         eq("Default, phone, done, 0 words", defaultRow.accessibilityLabel);
         System.out.println("FlipLedgerPolicyTest: OK");
+    }
+
+    private static void coverWithoutFoldFeature() {
+        DeviceProfile cover = DeviceProfile.identify(424, 408, 2f, 1.5f,
+                DeviceProfile.Posture.UNKNOWN, null, true);
+        eq(WindowSizeClass.Family.COVER_COMPACT, cover.window.family());
+        eq(CoverScreenPolicy.Mode.COVER, FormFactorLayoutPolicy.pageMode(cover));
+        check(FormFactorLayoutPolicy.flipLedgerCover(cover));
+        check(!FormFactorLayoutPolicy.flipLedgerInner(cover));
+
+        DeviceProfile resizedInner = DeviceProfile.identify(424, 408, 2f, 1.5f,
+                DeviceProfile.Posture.OPENED, null, true);
+        eq(WindowSizeClass.Family.DEFAULT_COMPACT, resizedInner.window.family());
+        check(!FormFactorLayoutPolicy.flipLedgerCover(resizedInner));
+
+        DeviceProfile narrowWindow = DeviceProfile.identify(360, 440, 2f, 1.5f,
+                DeviceProfile.Posture.UNKNOWN, null, true);
+        eq(WindowSizeClass.Family.DEFAULT_COMPACT, narrowWindow.window.family());
+        check(!FormFactorLayoutPolicy.flipLedgerCover(narrowWindow));
     }
 
     private static NewspaperSummary.Lane lane(String label, String state, String pane) {

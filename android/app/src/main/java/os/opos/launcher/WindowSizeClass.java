@@ -6,6 +6,8 @@ final class WindowSizeClass {
     static final int EXPANDED_WIDTH_DP = 840;
     static final int MEDIUM_HEIGHT_DP = 480;
     static final int EXPANDED_HEIGHT_DP = 900;
+    private static final int COVER_MAX_SIDE_DP = 400;
+    private static final int COVER_MAX_SIDE_WITH_HINGE_DP = 432;
 
     enum Size { COMPACT, MEDIUM, EXPANDED }
     enum Family { DEFAULT_COMPACT, DEFAULT_MEDIUM, DEFAULT_EXPANDED, COVER_COMPACT, SEPARATING_TWO_PANE }
@@ -40,7 +42,8 @@ final class WindowSizeClass {
     }
 
     static Result classify(int widthDp, int heightDp, float fontScale,
-                           DeviceProfile.Posture posture, Feature feature, boolean onSecondaryDisplay) {
+                           DeviceProfile.Posture posture, Feature feature,
+                           boolean hasHingeSensor, boolean onSecondaryDisplay) {
         Size width = widthOf(widthDp);
         Size height = heightDp < MEDIUM_HEIGHT_DP ? Size.COMPACT
                 : heightDp < EXPANDED_HEIGHT_DP ? Size.MEDIUM : Size.EXPANDED;
@@ -57,7 +60,8 @@ final class WindowSizeClass {
             int longSideDp = Math.max(widthDp, heightDp);
             boolean closedCompact = posture == DeviceProfile.Posture.CLOSED
                     && width == Size.COMPACT && height == Size.COMPACT;
-            int coverMaxDp = onSecondaryDisplay ? MEDIUM_WIDTH_DP : 400;
+            int coverMaxDp = onSecondaryDisplay ? MEDIUM_WIDTH_DP
+                    : hasHingeSensor ? COVER_MAX_SIDE_WITH_HINGE_DP : COVER_MAX_SIDE_DP;
             if (closedCompact || longSideDp <= coverMaxDp) {
                 return new Result(width, height, Family.COVER_COMPACT, scale, null);
             }
