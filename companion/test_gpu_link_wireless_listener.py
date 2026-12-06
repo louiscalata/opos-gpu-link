@@ -18,7 +18,7 @@ import opos
 from gpu_link_network_discovery import LocalSubnet
 from gpu_link_wireless_cli import FileProtector
 from gpu_link_wireless_listener import CERT_PREFACE, SESSION_LINE, Binding, Identity, WirelessListener, certificate_der
-from gpu_link_wireless_pair import CODE, CONFIRM_YES, ENROL, PairingWindow, base64url, comparison_code
+from gpu_link_wireless_pair import CODE, CONFIRM_YES, ENROL, SAVED, PairingWindow, base64url, comparison_code
 from gpu_link_wireless_store import WirelessPairings
 from opos import gpu_link_proto as proto
 from opos_gpu_link import main
@@ -203,6 +203,8 @@ class ListenerTest(unittest.TestCase):
             self.assertEqual(stream.readline(), CODE)
             self.assertEqual(self.store.phones(), {})
             stream.write(CONFIRM_YES)
+            self.assertEqual(stream.readline(), SAVED)
+            self.assertIn(self.unknown.pin, self.store.phones())
             self.assertEqual(stream.read(1), b"")
         self.assertTrue(window.finished.is_set())
         self.assertFalse(window.open())

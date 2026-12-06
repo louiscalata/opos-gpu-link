@@ -2,9 +2,18 @@
 import hmac
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
-from gpu_link_wireless_pair import ENROL, PairingLink, PairingWindow, base64url, comparison_code
+from gpu_link_wireless_pair import (
+    CODE,
+    CONFIRM_YES,
+    ENROL,
+    SAVED,
+    PairingLink,
+    PairingWindow,
+    base64url,
+    comparison_code,
+)
 
 
 class PairingWindowTest(unittest.TestCase):
@@ -13,6 +22,28 @@ class PairingWindowTest(unittest.TestCase):
         self.window = PairingWindow("192.168.1.2", 47867, "ab" * 32,
                                     clock=lambda: self.now, wall_clock=lambda: 1000)
         self.frame = ENROL + base64url(self.window.link.challenge).encode("ascii") + b"\n"
+
+    def test_saved_acknowledges_successful_store_write(self):
+        events = Mock()
+        record = Mock(pin="ab" * 32)
+        with patch("gpu_link_wireless_pair.read_line", return_value=CONFIRM_YES):
+            self.assertTrue(self.window.enrol(events.session, b"certificate", record, events.store, lambda *_: True))
+        self.assertTrue(self.window.saved)
+        self.assertEqual(events.mock_calls, [
+            call.session.hello(),
+            call.session.socket.settimeout(self.window.deadline - self.now),
+            call.session.socket.sendall(CODE),
+            call.store.save(b"certificate", record),
+            call.session.socket.sendall(SAVED),
+        ])
+
+    def test_store_failure_sends_no_saved_acknowledgement(self):
+        session, store = Mock(), Mock()
+        store.save.side_effect = OSError("write failed")
+        with patch("gpu_link_wireless_pair.read_line", return_value=CONFIRM_YES), self.assertRaises(OSError):
+            self.window.enrol(session, b"certificate", Mock(pin="ab" * 32), store, lambda *_: True)
+        self.assertFalse(self.window.saved)
+        session.socket.sendall.assert_called_once_with(CODE)
 
     def test_expiry(self):
         self.now = self.window.deadline

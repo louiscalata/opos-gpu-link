@@ -13,9 +13,21 @@ final class ComputerLinkState {
         this.wireless = wireless;
     }
 
+    static boolean usbPreferred(Boolean cable, boolean usbHealthy) {
+        return Boolean.TRUE.equals(cable) && usbHealthy;
+    }
+
     Transport preferredTransport() {
-        if (Boolean.TRUE.equals(cable) && usbHealthy) return Transport.USB;
+        if (usbPreferred(cable, usbHealthy)) return Transport.USB;
         return wireless.healthy ? Transport.WIFI : null;
+    }
+
+    SettingsPcState.Connection wirelessConnection(boolean reachable, boolean pairing) {
+        if (wifiSelected()) return SettingsPcState.Connection.CONNECTED;
+        if (!reachable) return SettingsPcState.Connection.UNKNOWN;
+        if (Boolean.FALSE.equals(cable)) return SettingsPcState.Connection.USB_DISCONNECTED;
+        if (pairing) return SettingsPcState.Connection.PAIRING;
+        return usbHealthy ? SettingsPcState.Connection.CONNECTED : SettingsPcState.Connection.DISCONNECTED;
     }
 
     boolean retryAllowed() {
