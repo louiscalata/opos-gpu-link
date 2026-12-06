@@ -101,14 +101,24 @@ final class NotebookStore {
     }
 
     void upsert(Note note) {
-        if (notebook(note.notebookId) == null) {
-            throw new IllegalArgumentException("Unknown notebook");
-        }
+        upsertNotes(Collections.singletonList(note));
+    }
+
+    void upsertNotes(List<Note> notes) {
         List<String> ids = ids(NOTE_INDEX, MAX_NOTES);
-        if (!ids.contains(note.id) && ids.size() >= MAX_NOTES) {
-            throw new IllegalArgumentException("Note limit reached");
+        Map<String, String> writes = new HashMap<>();
+        for (Note note : notes) {
+            if (notebook(note.notebookId) == null) {
+                throw new IllegalArgumentException("Unknown notebook");
+            }
+            if (!ids.remove(note.id) && ids.size() >= MAX_NOTES) {
+                throw new IllegalArgumentException("Note limit reached");
+            }
+            ids.add(note.id);
+            writes.put(NOTE_PREFIX + note.id, Base64.getEncoder().encodeToString(encode(note)));
         }
-        write(NOTE_INDEX, NOTE_PREFIX, ids, note.id, encode(note));
+        writes.put(NOTE_INDEX, String.join("\n", ids));
+        store.update(writes, Collections.emptyList());
     }
 
     /** Newest first. */
@@ -135,6 +145,11 @@ final class NotebookStore {
         }
         result.sort((a, b) -> Long.compare(b.createdAtMs, a.createdAtMs));
         return result;
+    }
+
+    List<Note> measuredNotes(String notebookId) {
+        if (!hasNotebookId(notebookId) || notebook(notebookId) == null) return null;
+        return notes(notebookId);
     }
 
     /** Removes the notebook and every note in it. */
@@ -234,7 +249,7 @@ final class NotebookStore {
             String title = finished(input) ? "" : readString(input);
             Note note = new Note(noteId, notebookId, createdAtMs, title, text, tags, links);
             return finished(input) && id.equals(note.id) ? note : null;
-        } catch (IllegalArgumentException | IOException ignored) {
+        } catch (IllegalArgumentException | ClassCastException | IOException ignored) {
             // A damaged local record reads as missing.
             return null;
         }
@@ -267,7 +282,8 @@ final class NotebookStore {
         List<String> result = new ArrayList<>();
         if (value == null || value.isEmpty()) return result;
         for (String id : value.split("\n")) {
-            if (result.size() >= max || !id.matches(ID) || result.contains(id)) continue;
+            if (result.size() >= max) break;
+            if (!id.matches(ID) || result.contains(id)) continue;
             result.add(id);
         }
         return result;

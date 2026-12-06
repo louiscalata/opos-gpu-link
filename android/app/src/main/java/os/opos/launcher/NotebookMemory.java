@@ -38,7 +38,7 @@ final class NotebookMemory {
         String text = markdown == null ? "" : markdown.trim();
         while (bytes(text) > maxBytes) {
             int newline = text.indexOf('\n');
-            if (newline < 0) return cut(text, maxBytes);
+            if (newline < 0) return prefixWithinBytes(text, maxBytes).trim();
             text = text.substring(newline + 1).trim();
         }
         return text;
@@ -48,7 +48,7 @@ final class NotebookMemory {
         return text.getBytes(StandardCharsets.UTF_8).length;
     }
 
-    private static String cut(String text, int maxBytes) {
+    static String prefixWithinBytes(String text, int maxBytes) {
         int end = 0;
         int used = 0;
         while (end < text.length()) {
@@ -57,7 +57,7 @@ final class NotebookMemory {
             if (used > maxBytes) break;
             end = next;
         }
-        return text.substring(0, end).trim();
+        return text.substring(0, end);
     }
 
     private static String key(String notebookId) {

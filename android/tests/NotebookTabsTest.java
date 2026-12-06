@@ -1,5 +1,8 @@
 package os.opos.launcher;
 
+import java.text.DateFormat;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,9 +60,41 @@ public final class NotebookTabsTest {
         equal(2, NotebookTabs.chatRows(duplicate, issuesById).size());
         equal(0, NotebookTabs.missingChats(duplicate, issuesById));
 
+        chatNoteFields();
         guardedStores();
         restoredMemoryDraft();
         System.out.println("NotebookTabsTest: OK");
+    }
+
+    private static void chatNoteFields() {
+        var missing = new NotebookTabs.ChatNoteFields("", "", "", "");
+        equal(missing, NotebookTabs.chatNoteFields(null));
+        equal(missing, NotebookTabs.chatNoteFields(issue("3", null)));
+
+        HistoryStore.Lane unnamed = new HistoryStore.Lane("phone", " ", " ", "", "", null, 0);
+        HistoryStore.Lane blank = new HistoryStore.Lane("phone", "Phone", "", "", "", " ", 0);
+        equal(missing, NotebookTabs.chatNoteFields(new HistoryStore.Issue("3", -1, null, "", "",
+                Arrays.asList(null, unnamed))));
+        equal(new NotebookTabs.ChatNoteFields("Phone", "Question", "", ""),
+                NotebookTabs.chatNoteFields(issue("3", " Question ").withLanes(List.of(blank))));
+        equal(missing, NotebookTabs.chatNoteFields(issue("3", null).withLanes(nonLaneEntries())));
+
+        HistoryStore.Lane answered = new HistoryStore.Lane("gpu", " ", " GPU ", "", "", " Answer ", 0);
+        long askedAt = 1_800_000_000_000L;
+        var issue = new HistoryStore.Issue("3", askedAt, "Question", "", "",
+                Arrays.asList(null, blank, answered));
+        String date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                .format(new Date(askedAt));
+        equal(new NotebookTabs.ChatNoteFields("GPU", "Question", "Answer", date),
+                NotebookTabs.chatNoteFields(issue));
+        HistoryStore.Lane labelled = new HistoryStore.Lane("phone", " Phone ", "Maker", "", "", "Text", 0);
+        equal(new NotebookTabs.ChatNoteFields("Phone", "Question", "Text", date),
+                NotebookTabs.chatNoteFields(issue.withLanes(List.of(labelled, answered))));
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static List<HistoryStore.Lane> nonLaneEntries() {
+        return (List) List.of("invalid lane");
     }
 
     private static void guardedStores() {
@@ -67,6 +102,32 @@ public final class NotebookTabsTest {
         NotebookChats chats = new NotebookChats(preferences);
         HistoryStore history = new HistoryStore(preferences);
         NotebookMemory memory = new NotebookMemory(preferences);
+        NotebookStore notes = new NotebookStore(preferences);
+        notes.upsert(new NotebookStore.Notebook("1", 0, "Notebook"));
+        equal(List.of(), notes.measuredNotes("1"));
+        equal(null, notes.measuredNotes("2"));
+        NotebookStore.Note saved = new NotebookStore.Note("1", "1", 1,
+                "Saved note", List.of(), List.of());
+        notes.upsert(saved);
+        preferences.data.put("note_index_v1", "broken\n1\n\n1\n2\n3");
+        preferences.data.put("note_v1_2", "broken");
+        preferences.data.put("note_v1_3", 3);
+        equal(List.of("Saved note"), notes.measuredNotes("1").stream().map(note -> note.text).toList());
+        NotebookStore.Note chat = NoteActions.saveChat("4", "1", "10", "", "",
+                "😀".repeat(NotebookStore.MAX_TEXT_BYTES), "");
+        notes.upsert(chat);
+        equal(chat.text, notes.notes("1").get(0).text);
+        equal(NotebookStore.MAX_TEXT_BYTES, NotebookMemory.bytes(chat.text));
+        equal(List.of("4", "1"), notes.measuredNotes("1").stream().map(note -> note.id).toList());
+        equal(List.of("4", "1"), notes.notes("1").stream().map(note -> note.id).toList());
+
+        notes.upsert(new NotebookStore.Note("201", "1", 1, "Over limit", List.of(), List.of()));
+        StringBuilder fullIndex = new StringBuilder("1\n");
+        for (int id = 2; id <= NotebookStore.MAX_NOTES; id++) fullIndex.append(id).append('\n');
+        preferences.data.put("note_index_v1", fullIndex.append("201").toString());
+        equal(List.of("4", "1"), notes.measuredNotes("1").stream().map(note -> note.id).toList());
+        preferences.data.put("note_index_v1", 3);
+        equal(null, NotebookTabs.readOrUnknown(() -> notes.measuredNotes("1")));
         equal(List.of(), NotebookTabs.readOrUnknown(() -> chats.measuredChats("1")));
         equal(Map.of(), NotebookTabs.chatHistory(history));
         equal("", NotebookTabs.readOrUnknown(() -> memory.read("1")));

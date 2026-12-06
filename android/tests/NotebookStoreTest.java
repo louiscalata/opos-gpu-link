@@ -65,9 +65,11 @@ public final class NotebookStoreTest {
         equal(List.of("50", "102", "101", "150"), store.notes("100").stream()
                 .map(note -> note.id).toList());
 
-        store.upsert(new NotebookStore.Note("101", "100", 101, "edited", List.of(), List.of()));
-        equal("edited", store.notes("100").stream()
-                .filter(note -> note.id.equals("101")).findFirst().orElseThrow().text);
+        store.upsertNotes(List.of(new NotebookStore.Note("101", "100", 101, "edited",
+                List.of(), List.of())));
+        List<NotebookStore.Note> afterEdit = store.notes("100");
+        equal(List.of("50", "102", "101", "150"), afterEdit.stream().map(note -> note.id).toList());
+        equal("edited", afterEdit.get(2).text);
 
         refused(() -> store.upsert(new NotebookStore.Note("300", "999", 300, "x",
                 List.of(), List.of())));
