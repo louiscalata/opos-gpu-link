@@ -10104,6 +10104,7 @@ public final class MainActivity extends Activity {
                     suppressedIssueId = historyStore.contains(currentId) ? currentId : "";
                     historyStore.clear(suppressedIssueId);
                     fillHistoryRows();
+                    fillFoldHistory();
                 })));
         clear.setMinHeight(dp(48));
         LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(
