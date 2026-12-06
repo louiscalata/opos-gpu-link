@@ -274,9 +274,12 @@ class PinnedConnection(http.client.HTTPSConnection):
 class NetworkPC(worker.PC):
     """Worker-compatible signed transport, with a fresh pinned TLS connection per request."""
 
+    connection_header = "close"
+    _check_address = staticmethod(checked_address)
+
     def __init__(self, pairing: NetworkPairing, key: bytes, label: str, subnets, request_limit=REQUEST_LIMIT,
                  connection_factory=PinnedConnection):
-        checked_address(pairing.address, pairing.port, subnets)
+        self._check_address(pairing.address, pairing.port, subnets)
         if pairing.computer_id != proto.pc_id(key) or pairing.key_ref != pairing.pin or pairing.instance_id != pairing.pin:
             raise worker.ToolError("pairing identity mismatch")
         if not re.fullmatch(r"[0-9a-f]{64}", pairing.pin):
@@ -299,7 +302,7 @@ class NetworkPC(worker.PC):
                 or signed == (route == "hello")):
             raise worker.ToolError("unsupported Play route")
         headers = {"Host": host_header(self.pairing.address, self.pairing.port),
-                   "Accept-Encoding": "identity", "Connection": "close",
+                   "Accept-Encoding": "identity", "Connection": self.connection_header,
                    "X-Link-Proto": str(proto.PROTO), "X-Link-Pc": self.pairing.computer_id}
         if method == "POST":
             headers["Content-Type"] = "application/json"

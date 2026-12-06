@@ -3184,8 +3184,12 @@ class MultiCompanion:
 
 
 def arguments(argv=None):
+    from gpu_link_wireless_cli import add_arguments as add_wireless_arguments
+    from gpu_link_wireless_cli import validate_arguments as validate_wireless_arguments
+
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0] or None)
     add_backend_argument(parser)
+    add_wireless_arguments(parser)
     parser.add_argument("--serial", action="append",
                         help="authorized USB adb device serial; repeat for more than one phone")
     parser.add_argument("--phone-name", action="append", default=[], metavar="SERIAL=NAME",
@@ -3219,6 +3223,7 @@ def arguments(argv=None):
     parser.add_argument("--reset-pairing", action="store_true",
                         help="while stopped, remove only --serial's saved key; never contacts adb")
     args = parser.parse_args(argv)
+    validate_wireless_arguments(args, parser)
     args.serials = tuple(args.serial or ())
     if len(set(args.serials)) != len(args.serials):
         parser.error("--serial values must be unique")
@@ -3372,6 +3377,10 @@ def main(argv=None, runtime=None, data_dir=None, models_dir=None) -> int:
             data_dir = default_data_dir()
     args.data_dir = Path(data_dir)
     args.models_dir = Path(models_dir) if models_dir is not None else args.data_dir / "models"
+    if args.wireless:
+        from gpu_link_wireless_cli import run as run_wireless
+
+        return run_wireless(args)
     computer_noun()  # one short local query now, never on the Tk thread or a worker later
     if args.auto_discover:
         backends = gpu_link_discover.discover(args.probe_url, args.allow_protected_port)
