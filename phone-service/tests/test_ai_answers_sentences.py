@@ -182,8 +182,6 @@ class LengthCapDisplay(unittest.TestCase):
         self.assertEqual(shown["state"], "done")
         self.assertEqual(shown["finish"], "length")
         self.assertEqual(shown["text"], first.rstrip())
-        # The stored record keeps the hanging tail for exact USB acks.
-        raw = (self.root / f"ai-answer-{ident}.json")
         # store writes a wrapper; just confirm get trim does not quarantine
         self.assertTrue(any(self.root.iterdir()))
         self.assertFalse(any(path.name.endswith(suffix) for path in self.root.iterdir()
