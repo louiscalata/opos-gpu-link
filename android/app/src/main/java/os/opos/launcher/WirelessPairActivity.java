@@ -98,12 +98,10 @@ public final class WirelessPairActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        if (!isChangingConfigurations()) {
-            if (choice != null) choice.complete(false);
-            if (client != null) client.cancelPairing(attempt);
-            if (dialog != null) dialog.dismiss();
-            finish();
-        }
+        if (choice != null) choice.complete(false);
+        if (client != null) client.cancelPairing(attempt);
+        if (dialog != null) dialog.dismiss();
+        if (!isChangingConfigurations()) finish();
         super.onStop();
     }
 
