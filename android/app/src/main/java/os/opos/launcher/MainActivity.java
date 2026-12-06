@@ -10446,6 +10446,7 @@ public final class MainActivity extends Activity {
         pendingRefreshQuestion = payload;
         if (dialog != null) dialog.dismiss();
         if (historyDialog != null) historyDialog.dismiss();
+        clearCompactValidationError();
         if (sendQuestion(payload, false)) return;
         pendingRefreshSourceId = "";
         pendingRefreshQuestion = "";
