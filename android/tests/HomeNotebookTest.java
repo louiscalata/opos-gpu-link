@@ -16,6 +16,7 @@ public final class HomeNotebookTest {
         fullStoreSendsWithoutNotebookContext();
         askTargeting();
         homeContextIsItsOwn();
+        deletedNotebookContextStaysEmpty();
         System.out.println("HomeNotebookTest: OK");
     }
 
@@ -179,15 +180,56 @@ public final class HomeNotebookTest {
         }
     }
 
+    private static void deletedNotebookContextStaysEmpty() {
+        HistoryStore.Store preferences = preferences();
+        NotebookStore notebooks = new NotebookStore(preferences);
+        NotebookMemory memory = new NotebookMemory(preferences);
+        NotebookCorrections corrections = new NotebookCorrections(preferences);
+        String defaultId = NotebookMigration.DEFAULT_NOTEBOOK_ID;
+        NotebookStore.Notebook defaultBook = new NotebookStore.Notebook(
+                defaultId, 10L, NotebookMigration.DEFAULT_NOTEBOOK_TITLE);
+        notebooks.upsert(defaultBook);
+        String homeId = HomeNotebook.ensure(notebooks, TITLE, 20L).id;
+        String question = "Where is the office?";
+
+        for (String id : List.of(defaultId, homeId)) {
+            memory.write(id, "The office is in Paris");
+            corrections.record(id, "Paris", "Lyon", 1);
+            corrections.record(id, "Paris", "Lyon", 2);
+            check(NotebookContext.forNotebook(memory, corrections, id, question).contains("Lyon"));
+        }
+
+        NotebookOwnedRecords.clear(memory, corrections, defaultId);
+        notebooks.deleteNotebook(defaultId);
+        notebooks.upsert(new NotebookStore.Notebook(defaultId, 30L, defaultBook.title));
+        check(NotebookContext.forNotebook(memory, corrections, homeId, question).contains("Lyon"));
+
+        NotebookOwnedRecords.clear(memory, corrections, homeId);
+        notebooks.deleteNotebook(homeId);
+        equal(homeId, HomeNotebook.ensure(notebooks, TITLE, 40L).id);
+
+        for (String id : List.of(defaultId, homeId)) {
+            equal("", memory.read(id));
+            equal(List.of(), corrections.list(id));
+            equal(question, NotebookContext.forNotebook(memory, corrections, id, question));
+            check(!AskPayload.fields(question, 1, "", memory, corrections, id)
+                    .containsKey("notebook_context"));
+        }
+    }
+
     private static NotebookStore store() {
+        return new NotebookStore(preferences());
+    }
+
+    private static HistoryStore.Store preferences() {
         Map<String, String> values = new HashMap<>();
-        return new NotebookStore(new HistoryStore.Store() {
+        return new HistoryStore.Store() {
             @Override public String get(String key) { return values.get(key); }
             @Override public void update(Map<String, String> writes, List<String> removals) {
                 for (String key : removals) values.remove(key);
                 values.putAll(writes);
             }
-        });
+        };
     }
 
     private static void check(boolean value) {

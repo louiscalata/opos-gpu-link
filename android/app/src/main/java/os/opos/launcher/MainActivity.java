@@ -3485,14 +3485,15 @@ public final class MainActivity extends Activity {
     private void confirmDeleteNotebook() {
         NotebookStore.Notebook active = activeNotebook();
         if (active == null) return;
-        int count = notebookStore.notes(activeNotebookId).size();
+        int count = notebookStore.notes(active.id).size();
         showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_delete_notebook)
                 .setMessage(getString(R.string.notes_delete_notebook_confirmation, count))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.notes_delete_action, (dialog, which) -> {
                     handler.removeCallbacks(noteSaveFlush);
                     noteSaveQueue.take();
-                    notebookStore.deleteNotebook(activeNotebookId);
+                    NotebookOwnedRecords.clear(notebookMemory, notebookCorrections, active.id);
+                    notebookStore.deleteNotebook(active.id);
                     activeNoteId = "";
                     List<NotebookStore.Notebook> remaining = notebookStore.notebooks();
                     if (remaining.isEmpty()) {

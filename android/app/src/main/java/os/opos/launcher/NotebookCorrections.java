@@ -9,7 +9,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** A bounded log of corrections that can be applied to notebook memory. */
 final class NotebookCorrections {
@@ -87,9 +89,12 @@ final class NotebookCorrections {
 
     static String improve(String memory, List<Entry> entries) {
         List<Entry> sorted = new ArrayList<>(entries);
+        sorted.removeIf(entry -> entry.count < PROMOTE_AT);
         sorted.sort(OLDEST_FIRST);
+        Map<String, Entry> newestBySource = new HashMap<>();
+        for (Entry entry : sorted) newestBySource.put(entry.wrong, entry);
         for (Entry entry : sorted) {
-            if (entry.count >= PROMOTE_AT) {
+            if (newestBySource.remove(entry.wrong, entry)) {
                 memory = NoteActions.correct(memory, entry.wrong, entry.right);
             }
         }
