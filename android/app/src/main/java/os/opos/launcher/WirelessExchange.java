@@ -26,7 +26,7 @@ final class WirelessExchange {
                 && approval.approve(WirelessPairing.code(invite, phonePin));
         boolean confirmed = allowed && invite.current(System.currentTimeMillis() / 1000);
         WirelessPairing.send(out, WirelessPairing.confirm(confirmed));
-        return confirmed;
+        return confirmed && WirelessPairing.SAVED.equals(WirelessRelay.next(in, out));
     }
 
     private static void proof(InputStream in, OutputStream out, WirelessRelay.Target target,

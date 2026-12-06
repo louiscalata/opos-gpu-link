@@ -22,6 +22,14 @@ final class ComputerLinkState {
         return wireless.healthy ? Transport.WIFI : null;
     }
 
+    SettingsPcState.Connection wirelessConnection(boolean reachable, boolean pairing) {
+        if (wifiSelected()) return SettingsPcState.Connection.CONNECTED;
+        if (!reachable) return SettingsPcState.Connection.UNKNOWN;
+        if (Boolean.FALSE.equals(cable)) return SettingsPcState.Connection.USB_DISCONNECTED;
+        if (pairing) return SettingsPcState.Connection.PAIRING;
+        return usbHealthy ? SettingsPcState.Connection.CONNECTED : SettingsPcState.Connection.DISCONNECTED;
+    }
+
     boolean retryAllowed() {
         return wireless.healthy || !Boolean.FALSE.equals(cable);
     }

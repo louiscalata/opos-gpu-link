@@ -6916,6 +6916,11 @@ public final class MainActivity extends Activity {
 
     private Connection pcConnection(JSONObject gpu) {
         ComputerLinkState transport = computerLink(gpu);
+        if (WirelessClient.get(this).enabled()) {
+            JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
+            return transport.wirelessConnection(reachable && gpu != null,
+                    link != null && link.optJSONObject("pending") != null);
+        }
         if (transport.wifiSelected()) return Connection.CONNECTED;
         return usbConnection(gpu);
     }

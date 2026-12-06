@@ -200,7 +200,9 @@ public final class WirelessClientProtocolTest {
 
     private static void pairingFrames() throws Exception {
         var invite = WirelessPairing.parse(QR.replace("e=200", "e=" + (System.currentTimeMillis() / 1000 + 120)), 0);
-        for (boolean allow : new boolean[] {true, false}) {
+        var previous = WirelessPairing.peer("192.168.1.9", "47867", invite.peer().fingerprint());
+        for (String response : new String[] {null, "", "OPOS-WL-REJECT 1\n", WirelessPairing.SAVED}) {
+            boolean allow = response != null;
             try (ServerSocket companion = listener(); ServerSocket local = listener(); Socket phone = connect(companion)) {
                 FutureTask<Void> backend = run(() -> {
                     for (String request : new String[] {
@@ -225,13 +227,18 @@ public final class WirelessClientProtocolTest {
                         }
                         WirelessPairing.send(accepted.getOutputStream(), WirelessPairing.CODE);
                         eq(WirelessPairing.confirm(allow), read(in, WirelessPairing.confirm(allow).length()));
+                        if (allow && !response.isEmpty()) WirelessPairing.send(accepted.getOutputStream(), response);
                     }
                 });
-                eq(allow, WirelessExchange.pair(phone, invite, new byte[32], () -> connect(local),
+                var saved = previous;
+                if (WirelessExchange.pair(phone, invite, new byte[32], () -> connect(local),
                         body -> body.length == 2, code -> {
-                    eq("358641", code);
-                    return allow;
-                }));
+                            eq("358641", code);
+                            return allow;
+                        })) {
+                    saved = invite.peer();
+                }
+                eq(WirelessPairing.SAVED.equals(response) ? invite.peer() : previous, saved);
                 peer.get(5, TimeUnit.SECONDS);
                 backend.get(5, TimeUnit.SECONDS);
             }

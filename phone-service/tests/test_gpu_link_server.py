@@ -762,35 +762,68 @@ class ListenerTests(unittest.TestCase):
         for extra in (b"Host: localhost\r\n", b" X-Folded: yes\r\n", b"X-A: a\x00b\r\n", b"X-A: a\tb\r\n"):
             self.assert_status(self.raw(b"GET /v1/hello HTTP/1.1\r\nHost: localhost\r\n" + extra + b"\r\n"), 400)
 
+    def wireless_status(self, state="ready", pane="gpu"):
+        body = proto.dumps(dict(state=state, lease=None, copied=None, total=None,
+                                gpu=None, tokens=None, tps=None, error=None))
+        path = "/v1/status" if pane == "gpu" else f"/v1/lanes/{pane}/status"
+        method, target, headers, body_bytes = self.pc.prepare("POST", path, body)
+        headers["X-Link-Relay"] = "wireless"
+        reply = self.pc.send(method, target, headers, body_bytes)
+        self.pc.verify(reply, target, bytes.fromhex(headers["X-Link-Nonce"]))
+        self.assertEqual(reply.status, 200)
+        return self.link.snapshot()["pc"]
+
     def test_wireless_status_does_not_count_as_usb_readiness(self):
         self.enrolled()
-        body = proto.dumps(dict(state="ready", lease=None, copied=None, total=None,
-                                gpu=None, tokens=None, tps=None, error=None))
-
-        def wireless_status():
-            method, target, headers, body_bytes = self.pc.prepare("POST", "/v1/status", body)
-            headers["X-Link-Relay"] = "wireless"
-            reply = self.pc.send(method, target, headers, body_bytes)
-            self.pc.verify(reply, target, bytes.fromhex(headers["X-Link-Nonce"]))
-            self.assertEqual(reply.status, 200)
-            return self.link.snapshot()["pc"]
-
-        wifi = wireless_status()
+        wifi = self.wireless_status()
         self.assertTrue(wifi["live"])
         self.assertEqual(wifi["state"], "ready")
         self.assertFalse(wifi["usb_ready"])
 
         self.assertEqual(self.pc.status("ready").status, 200)
-        self.assertTrue(wireless_status()["usb_ready"])
+        self.assertTrue(self.wireless_status()["usb_ready"])
         self.clock.advance(0.5)
-        self.assertTrue(wireless_status()["usb_ready"])
+        self.assertTrue(self.wireless_status()["usb_ready"])
         self.clock.advance(2)
-        self.assertFalse(wireless_status()["usb_ready"])
+        self.assertFalse(self.wireless_status()["usb_ready"])
 
         self.assertEqual(self.pc.status("ready").status, 200)
         self.assertTrue(self.link.snapshot()["pc"]["usb_ready"])
         self.assertEqual(self.pc.status("idle").status, 200)
-        self.assertFalse(wireless_status()["usb_ready"])
+        self.assertFalse(self.wireless_status()["usb_ready"])
+
+    def test_wireless_startup_preserves_active_usb_answer(self):
+        self.enrolled()
+        self.assertEqual(self.pc.status("ready").status, 200)
+        answer = self.answers.ask("gpu", "question")
+        lease = self.pc.data(self.pc.work())["lease"]
+        self.assertEqual(self.pc.text(lease, 0, "partial").status, 200)
+        self.clock.advance(2)
+        self.assertEqual(self.pc.status("busy", lease).status, 200)
+        self.assertTrue(self.link.snapshot()["pc"]["usb_ready"])
+
+        self.wireless_status("idle")
+        wifi = self.wireless_status()
+        self.assertTrue(wifi["usb_ready"])
+        self.assertEqual(wifi["state"], "busy")
+        active = self.answers.get(answer["id"])
+        self.assertEqual((active["state"], active["text"]), ("answering", "partial"))
+        self.assertEqual(self.pc.text(lease, len("partial"), " answer", True, "stop").status, 200)
+        self.assertEqual(self.answers.get(answer["id"])["text"], "partial answer")
+
+    def test_relayed_heartbeats_preserve_active_usb_lane_answer(self):
+        self.enrolled()
+        model = {"id": "vendor/model", "label": "Model", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        answer = self.answers.ask("g1", "lane question")
+        lease = self.pc.data(self.pc.lane_work("g1"))["lease"]
+        self.assertEqual(self.pc.text(lease, 0, "partial").status, 200)
+
+        self.wireless_status("idle", pane="g1")
+        self.wireless_status(pane="g1")
+        active = self.answers.get(answer["id"])
+        self.assertEqual((active["state"], active["text"]), ("answering", "partial"))
+        self.assertEqual(self.pc.text(lease, len("partial"), " answer", True, "stop").status, 200)
 
     def test_signed_status_text_errors_and_model_responses(self):
         self.enrolled()

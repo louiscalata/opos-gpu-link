@@ -26,6 +26,7 @@ CHALLENGE_BYTES = 16
 ENROL = b"OPOS-WL-ENROL 1 "
 CODE = b"OPOS-WL-CODE 1\n"
 CONFIRM_YES = b"OPOS-WL-CONFIRM 1 yes\n"
+SAVED = b"OPOS-WL-SAVED 1\n"
 CODE_DOMAIN = b"opos-gpulink-wireless-code-v1"
 
 
@@ -129,6 +130,7 @@ class PairingWindow:
                     return False
                 store.save(certificate, record)
                 self.saved = True
+            sock.sendall(SAVED)
             return True
         except ToolError:
             return False

@@ -477,18 +477,14 @@ class LinkService:
             )
         if kind == "enrol":
             return self._enrol(body)
-        if kind == "status":
+        if kind in ("status", "lane_status"):
             status = proto.parse_status(body)
-            if "lead_label" in status and version < proto.PROTO:
+            if "lead_label" in status and (kind == "lane_status" or version < proto.PROTO):
                 raise proto.ProtoError("request")
+            pane = "gpu" if kind == "status" else route[1]
             return self._record_status(
-                status, proto_version=version, relayed=headers.get("X-Link-Relay") is not None
+                status, pane, proto_version=version, relayed=headers.get("X-Link-Relay") is not None
             )
-        if kind == "lane_status":
-            status = proto.parse_status(body)
-            if "lead_label" in status:
-                raise proto.ProtoError("request")
-            return self._record_status(status, route[1], proto_version=version)
         if kind == "advertise":
             return self._advertise(proto.parse_advertise(body))
         if kind == "work":
@@ -763,6 +759,8 @@ class LinkService:
             return _error(400, "request")
         lease = self._get_lease(pane)
         live = lease if lease is None or not lease["failed"] else None
+        if relayed and status["lease"] is None and live is not None and not live["wireless"]:
+            return Reply(200, (), proto.status_reply(None, proto_version=proto_version))
         misses = 0
         if live is not None:
             if status["lease"] == live["id"]:
@@ -810,7 +808,9 @@ class LinkService:
         if pane == "gpu":
             # Relayed status still updates display state without changing USB readiness.
             if not relayed:
-                self._last_usb_ready = self._last_status if status["state"] == "ready" else None
+                usb_busy = (status["state"] == "busy" and live is not None
+                            and not live["wireless"] and status["lease"] == live["id"])
+                self._last_usb_ready = self._last_status if status["state"] == "ready" or usb_busy else None
             # A legacy (v1) companion never sends the field, so its omission clears an
             # obsolete label. A v2 companion omits it only on the first status after each
             # hello, before this reply confirms support, and sends it (or an explicit null)
@@ -929,6 +929,7 @@ class LinkService:
             "failed": False,
             "misses": 0,
             "model": model_id,
+            "wireless": waiting_only,
         })
         speed = self._speed if pane == "gpu" else self._extra_speeds.get(pane)
         if speed is None or speed["answer"] != answer["id"]:

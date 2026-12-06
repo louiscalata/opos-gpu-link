@@ -18,6 +18,7 @@ import javax.crypto.spec.SecretKeySpec;
 final class WirelessPairing {
     static final String SESSION = "OPOS-WL-SESSION 1\n";
     static final String CODE = "OPOS-WL-CODE 1\n";
+    static final String SAVED = "OPOS-WL-SAVED 1\n";
     private static final String CODE_DOMAIN = "opos-gpulink-wireless-code-v1";
     private static final Pattern LINK = Pattern.compile(
             "opos-gpulink://pair\\?v=1&h=([^&]+)&p=([^&]+)&fp=([^&]+)&c=([^&]+)&e=([^&]+)");

@@ -11,6 +11,7 @@ public final class ComputerLinkStateTest {
     public static void main(String[] args) throws Exception {
         WirelessLinkHealth health = new WirelessLinkHealth();
         checkUsbParity(health.snapshot());
+        checkIdleWifiDropWithCable();
 
         long first = health.connected();
         check(health.claimAnswer(first, "gpu", "answer-1"));
@@ -86,6 +87,20 @@ public final class ComputerLinkStateTest {
         check(PcPausePolicy.wifiPaused("gpu", "answering", "answer-1", afterNewClaim));
         check(!PcPausePolicy.paused("gpu", "answering", "answer-2", afterNewClaim));
         System.out.println("ComputerLinkStateTest: OK");
+    }
+
+    private static void checkIdleWifiDropWithCable() {
+        WirelessLinkHealth health = new WirelessLinkHealth();
+        long epoch = health.connected();
+        ComputerLinkState wifi = new ComputerLinkState(true, false, health.snapshot());
+        equal(SettingsPcState.Connection.CONNECTED, wifi.wirelessConnection(true, false));
+
+        health.disconnected(epoch);
+        ComputerLinkState dropped = new ComputerLinkState(true, false, health.snapshot());
+        equal(SettingsPcState.Connection.DISCONNECTED, dropped.wirelessConnection(true, false));
+
+        ComputerLinkState usb = new ComputerLinkState(true, true, health.snapshot());
+        equal(SettingsPcState.Connection.CONNECTED, usb.wirelessConnection(true, false));
     }
 
     private static void checkUsbAnswerKeepsItsTransport(WirelessLinkHealth.Snapshot wifi) {
