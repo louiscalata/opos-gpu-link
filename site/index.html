@@ -109,11 +109,11 @@
   <p>Final demo build <a href="https://github.com/louiscalata/opos-gpu-link/commit/68352ae2e746100deae17b6f1c99f3969927ad00"><code>68352ae</code></a> on Galaxy Z Flip6 main, connected to an M5 Pro MacBook.</p>
   <div class="speed-scroll" role="region" aria-label="Measured decode speeds" tabindex="0"><table class="speed-table">
     <caption>Decode speed in tokens per second (tok/s)</caption>
-    <thead><tr><th scope="col">Model / runs on</th><th scope="col">Cool</th><th scope="col">Hot</th></tr></thead>
+    <thead><tr><th scope="col">Model / runs on</th><th scope="col">Phone cool</th><th scope="col">Phone hot</th></tr></thead>
     <tbody>
-      <tr><th scope="row">NVIDIA Llama 3.1 Nemotron Nano 4B<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>81.20</td><td>81.88</td></tr>
-      <tr><th scope="row">Nemotron 3.5 Bolt<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>62.52</td><td>63.29</td></tr>
-      <tr><th scope="row">AceInstruct 1.5B<span class="sr-only">; runs on </span><small>On the phone</small></th><td>5.16</td><td>2.53</td></tr>
+      <tr><th scope="row">NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>81.20</td><td>81.88</td></tr>
+      <tr><th scope="row">NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context)<span class="sr-only">; runs on </span><small>MacBook GPU over USB-C</small></th><td>62.52</td><td>63.29</td></tr>
+      <tr><th scope="row">NVIDIA AceInstruct 1.5B<span class="sr-only">; runs on </span><small>the phone</small></th><td>5.16</td><td>2.53</td></tr>
     </tbody>
   </table></div>
   <p>Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’s cool decode rate was 12.12× the on-phone AceInstruct rate.</p>
