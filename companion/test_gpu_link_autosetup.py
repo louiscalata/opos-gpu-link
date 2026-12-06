@@ -1375,7 +1375,7 @@ class Pinning(unittest.TestCase):
         for name, pin in a.pins.LLAMA.items():
             self.assertRegex(pin["sha256"], sha, name)
             self.assertGreater(pin["size"], 1_000_000, name)
-        for os_name, pin in a.pins.PLATFORM_TOOLS.items():
+        for pin in a.pins.PLATFORM_TOOLS.values():
             self.assertRegex(pin["sha256"], sha)
             self.assertIn("r37.0.3", pin["url"])
         for row in a.pins.MODELS:
