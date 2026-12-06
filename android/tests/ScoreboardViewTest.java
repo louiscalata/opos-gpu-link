@@ -213,6 +213,20 @@ public final class ScoreboardViewTest {
                     + detailText(ledger, 0) + " / " + detailText(ledger, 1));
         }
 
+        checkRowDetails(ledger, width, height, "Queued", null, 0, "phone · Queued");
+        checkRowDetails(ledger, width, height, "Paused", null, 0, "phone · Paused");
+        checkRowDetails(ledger, width, height, "Loading model", null, 0,
+                "phone · Preparing model");
+        checkRowDetails(ledger, width, height, "Stopped", null, 0, "phone · Stopped");
+        checkRowDetails(ledger, width, height, "Queued", 3200L, 123,
+                "phone · Queued · 3.2 s · 123 words");
+        checkRowDetails(ledger, width, height, "Paused", 3200L, 123,
+                "phone · Paused · 3.2 s · 123 words");
+        checkRowDetails(ledger, width, height, "Loading model", 3200L, 123,
+                "phone · Preparing model · 3.2 s · 123 words");
+        checkRowDetails(ledger, width, height, "Stopped", 3200L, 123,
+                "phone · Stopped · 3.2 s · 123 words");
+
         ledger.setCompact(false);
         ledger.setRows(ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
                 lane("A", "Done", "gpu", 1000L, 4),
@@ -301,6 +315,18 @@ public final class ScoreboardViewTest {
         }
         ledger.onLayout(true, 0, 0, 360, 100);
         ledger.onDraw(new Canvas());
+        System.out.println("ScoreboardViewTest: OK");
+    }
+
+    private static void checkRowDetails(ScoreboardView view, int width, int height, String state,
+                                        Long elapsed, int words, String expected) throws Exception {
+        show(view, lane("Nemotron Mini 4B", state, "phone", elapsed, words));
+        view.onMeasure(width, height);
+        String actual = detailText(view, 0);
+        if (!expected.equals(actual)) {
+            throw new AssertionError("Wrong row metadata for " + state + ": expected "
+                    + expected + ", got " + actual);
+        }
     }
 
     private static void show(ScoreboardView view, NewspaperSummary.Lane... lanes) {
