@@ -535,7 +535,8 @@ public final class MainActivity extends Activity {
     private static final class PendingAsk {
         final JSONObject before;
         final JSONArray requested;
-        final String question, draft, requestEpoch, notebookId;
+        final String question, draft, requestEpoch;
+        String notebookId;
         final long startedAtMs, submittedAtWallMs, draftRevision;
         final boolean retrying;
         final AskRecoveryPolicy.Attempt attempt;
@@ -4290,6 +4291,13 @@ public final class MainActivity extends Activity {
                             notebookCorrections, active.id);
                     notebookStore.deleteNotebook(active.id);
                     if (active.id.equals(askNotebookId)) askNotebookId = "";
+                    if (pendingAsk != null && active.id.equals(pendingAsk.notebookId)) {
+                        pendingAsk.notebookId = "";
+                    }
+                    if (retainedUncertainAsk != null
+                            && active.id.equals(retainedUncertainAsk.notebookId)) {
+                        retainedUncertainAsk.notebookId = "";
+                    }
                     activeNoteId = "";
                     List<NotebookStore.Notebook> remaining = notebookStore.notebooks();
                     if (remaining.isEmpty()) {
