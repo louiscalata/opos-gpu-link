@@ -37,6 +37,7 @@ final class PlayTlsTransport {
     private boolean applicationData;
     private boolean recordReady;
     private boolean finished;
+    private volatile boolean bufferedInput;
 
     PlayTlsTransport(Socket socket, SSLEngine engine) {
         this.socket = socket;
@@ -59,6 +60,7 @@ final class PlayTlsTransport {
                 if (plaintext.position() != 0) throw new SSLException("Unexpected plaintext during TLS handshake");
             }
             plaintext.flip();
+            updateBufferedInput();
         } catch (IOException | RuntimeException failure) {
             close();
             throw failure;
@@ -82,12 +84,15 @@ final class PlayTlsTransport {
                     }
                 } finally {
                     plaintext.flip();
+                    updateBufferedInput();
                 }
             }
             applicationData = true;
             int count = Math.min(bytes.length, plaintext.remaining());
             synchronized (deliveryLock) {
+                if (socket.isClosed()) return -1;
                 plaintext.get(bytes, 0, count);
+                updateBufferedInput();
                 deliver.accept(count);
             }
             return count;
@@ -116,6 +121,7 @@ final class PlayTlsTransport {
                     return current != SSLEngineResult.HandshakeStatus.NEED_WRAP || wrap(EMPTY.duplicate(), current);
                 }
             case NEED_UNWRAP_AGAIN:
+                bufferedInput = true;
                 return unwrap(EMPTY.duplicate(), state);
             case NEED_UNWRAP:
             case NOT_HANDSHAKING:
@@ -231,6 +237,8 @@ final class PlayTlsTransport {
                 throw new EOFException("Truncated TLS record");
             }
             if (count == 0) throw new IOException("TLS socket read made no progress");
+            // Keep input pending across unwrap until the reader publishes the resulting plaintext state.
+            bufferedInput = true;
             if (!applicationData) {
                 preRequestBytes += count;
                 if (preRequestBytes > MAX_HANDSHAKE_BYTES) throw new SSLException("TLS pre-request byte limit exceeded");
@@ -245,6 +253,13 @@ final class PlayTlsTransport {
         recordReady = true;
         return true;
     }
+
+    private void updateBufferedInput() {
+        bufferedInput = plaintext.hasRemaining() || recordReady || incoming.position() != 0
+                || engine.getHandshakeStatus() == SSLEngineResult.HandshakeStatus.NEED_UNWRAP_AGAIN;
+    }
+
+    boolean hasBufferedInput() { return bufferedInput; }
 
     void close() {
         try { socket.close(); } catch (IOException ignored) { }

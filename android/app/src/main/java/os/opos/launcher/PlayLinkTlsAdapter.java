@@ -89,6 +89,7 @@ final class PlayLinkTlsAdapter implements PlayLinkListener.TlsPort, AutoCloseabl
             return peer() instanceof Inet6Address address ? address.getScopeId() : 0;
         }
         public InetSocketAddress local() { return (InetSocketAddress) socket.getLocalSocketAddress(); }
+        public boolean hasBufferedInput() { return transport.hasBufferedInput(); }
         public void close() {
             closed = true;
             handshake.countDown();

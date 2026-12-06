@@ -45,6 +45,7 @@ final class PlayLinkListener {
         InetAddress peer();
         int peerScope();
         InetSocketAddress local();
+        default boolean hasBufferedInput() { return false; }
         void close();
     }
     interface TlsPort {
@@ -279,6 +280,10 @@ final class PlayLinkListener {
         }
         if (connection.nextStep == null) {
             closeWindow();
+            return;
+        }
+        if (socket.hasBufferedInput()) {
+            close(socket);
             return;
         }
         connection.responseWritten = true;

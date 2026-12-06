@@ -10,6 +10,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLEngineResult;
+import javax.net.ssl.SSLException;
 
 public final class PlayLinkSocketRunnerTest {
     public static void main(String[] args) throws Exception {
@@ -35,6 +38,8 @@ public final class PlayLinkSocketRunnerTest {
         }
         checkHandshakeScheduling();
         checkQueuedRecordDuringResponse();
+        checkBufferedRequestAtCompletion(true);
+        checkBufferedRequestAtCompletion(false);
         checkQueueExpiry();
         checkPollRecoveryAndShutdown();
         checkStopRace();
@@ -90,15 +95,65 @@ public final class PlayLinkSocketRunnerTest {
             test.handshakes.jobs.remove().run();
             test.readers.jobs.remove().run();
             handler.join(PlayLinkListener.WRITE_MS);
-            check(!handler.isAlive() && socket.isClosed() && test.fixture.requests == 1
+            check(!handler.isAlive() && socket.isClosed() && !test.fixture.responseCompleted && test.fixture.requests == 1
                     && test.fixture.listener.activeCount() == 0,
                     "queued record closes the connection while the first response is blocked");
         }
     }
 
+    private static void checkBufferedRequestAtCompletion(boolean sameRecord) throws IOException {
+        try (var test = new Harness()) {
+            byte[] commit = PlayEnrolFrameTest.message("commit", new byte[] {'x'}, PlayEnrolFrameTest.SECRET);
+            byte[] reveal = PlayEnrolFrameTest.message("reveal", PlayEnrolFrameTest.SECRET, PlayEnrolFrameTest.SECRET);
+            byte[] request = enrolment(commit);
+            byte[] next = enrolment(reveal);
+            byte[] handshake = PlayTlsTransportTest.record(new byte[0]);
+            byte[] records;
+            if (sameRecord) {
+                int chunkBytes = 4096; // PlayLinkSocketRunner read buffer.
+                String header = "X-Pad: ";
+                String end = "\r\n";
+                String padding = header + "x".repeat(chunkBytes - request.length - header.length() - end.length()) + end;
+                request = enrolment(commit, padding);
+                check(request.length == chunkBytes, "commit ends at the delivery boundary");
+                records = PlayTlsTransportTest.record(PlayTlsTransportTest.join(request, next));
+            } else {
+                records = PlayTlsTransportTest.join(PlayTlsTransportTest.record(request),
+                        PlayTlsTransportTest.record(next));
+            }
+            var socket = new Client(PlayTlsTransportTest.join(handshake, records));
+            test.fixture.pairing = true;
+            test.fixture.listener.openWindow(PlayLinkListener.REVEAL_MS);
+            Runnable finishResponse = () -> {
+                check(!socket.isClosed(), "connection is open before response completion");
+                socket.runHandler.run();
+                check(test.fixture.responseCompleted && socket.isClosed()
+                        && test.fixture.listener.activeCount() == 0,
+                        "completed response closes the connection while the next request is buffered");
+            };
+            if (sameRecord) {
+                test.handlers.afterExecute = finishResponse;
+            } else {
+                socket.afterUnwrap = () -> {
+                    if (socket.source.available() == 0) finishResponse.run();
+                };
+            }
+            test.accept(socket);
+            test.handshakes.jobs.remove().run();
+            test.readers.jobs.remove().run();
+            check(test.fixture.responseCompleted && test.fixture.requests == 1 && test.handlers.jobs.isEmpty(),
+                    "the buffered request never reaches a handler");
+        }
+    }
+
     private static byte[] enrolment(byte[] body) {
+        return enrolment(body, "");
+    }
+
+    private static byte[] enrolment(byte[] body, String extraHeaders) {
         return PlayTlsTransportTest.join(("POST /v1/play/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/octet-stream\r\nContent-Length: " + body.length + "\r\n\r\n")
+                + "Content-Type: application/octet-stream\r\nContent-Length: " + body.length + "\r\n"
+                + extraHeaders + "\r\n")
                 .getBytes(StandardCharsets.US_ASCII), body);
     }
 
@@ -186,6 +241,7 @@ public final class PlayLinkSocketRunnerTest {
         int requests;
         boolean stopped;
         boolean pairing;
+        boolean responseCompleted;
         boolean interfacesUnavailable;
 
         Fixture(Server server, PlayLinkTlsAdapter tls) throws IOException {
@@ -197,7 +253,8 @@ public final class PlayLinkSocketRunnerTest {
                     check(PlayEnrolFrame.parse(body).step() == PlayEnrolFrame.Step.COMMIT, "unexpected pairing step");
                     try { writer.write(new byte[] {1}); }
                     catch (IOException expected) { return false; }
-                    throw new AssertionError("blocked response completed");
+                    responseCompleted = true;
+                    return true;
                 }
                 check(method.equals("GET") && target.equals("/v1/hello"), "unexpected request");
                 requests++;
@@ -251,6 +308,7 @@ public final class PlayLinkSocketRunnerTest {
         final ArrayDeque<Runnable> jobs = new ArrayDeque<>();
         Runnable poll;
         Runnable beforeSchedule = () -> { };
+        Runnable afterExecute = () -> { };
         Timer expiry;
 
         ManualExecutor() { super(0); }
@@ -258,6 +316,7 @@ public final class PlayLinkSocketRunnerTest {
         @Override public void execute(Runnable task) {
             rejectIfStopped();
             jobs.add(task);
+            afterExecute.run();
         }
 
         @Override public ScheduledFuture<?> schedule(Runnable task, long delay, TimeUnit unit) {
@@ -329,6 +388,13 @@ public final class PlayLinkSocketRunnerTest {
         final InetAddress peer = new InetSocketAddress("192.168.1.4", 0).getAddress();
         final InetSocketAddress local = new InetSocketAddress("192.168.1.2", 8767);
         final PlayTlsTransportTest.Engine engine = new PlayTlsTransportTest.Engine(1) {
+            @Override public SSLEngineResult unwrap(ByteBuffer source, ByteBuffer[] targets, int offset, int length)
+                    throws SSLException {
+                var result = super.unwrap(source, targets, offset, length);
+                if (result.bytesProduced() > 0) afterUnwrap.run();
+                return result;
+            }
+
             @Override public javax.net.ssl.SSLEngineResult wrap(java.nio.ByteBuffer[] sources, int offset,
                                                                int length, java.nio.ByteBuffer dest) {
                 int size = sources[offset].remaining();
@@ -341,6 +407,7 @@ public final class PlayLinkSocketRunnerTest {
         final ByteArrayInputStream source;
         Runnable runHandler = () -> { };
         Runnable beforeRead = () -> { };
+        Runnable afterUnwrap = () -> { };
         Runnable onClose = () -> { };
         OutputStream output = OutputStream.nullOutputStream();
         final InputStream input = new InputStream() {
