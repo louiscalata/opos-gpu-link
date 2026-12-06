@@ -15,6 +15,11 @@ final class RetryControls {
                 && (!PaneKeys.pc(pane) || !Boolean.FALSE.equals(cableConnected));
     }
 
+    static boolean transportEnabled(String pane, ComputerLinkState link, boolean laneReady,
+                                    boolean reachable, boolean acting, boolean quitting) {
+        return laneEnabled(pane, link.retryAllowed(), laneReady, reachable, acting, quitting);
+    }
+
     static void mirrorLaneRetry(Button inspector, Button lane, boolean offline) {
         boolean visible = lane != null && lane.getVisibility() == View.VISIBLE;
         inspector.setVisibility(visible ? View.VISIBLE : View.GONE);

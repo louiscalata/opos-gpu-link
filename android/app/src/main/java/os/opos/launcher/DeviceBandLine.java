@@ -19,6 +19,11 @@ final class DeviceBandLine extends LinearLayout {
 
     DeviceBandLine(Context context, String phone, String computer,
             DeviceLayoutPolicy.LinkState state, UiPalette palette, float fontScale) {
+        this(context, phone, computer, state, palette, fontScale, false);
+    }
+
+    DeviceBandLine(Context context, String phone, String computer,
+            DeviceLayoutPolicy.LinkState state, UiPalette palette, float fontScale, boolean wifi) {
         super(context);
         float density = getResources().getDisplayMetrics().density;
         gap = Math.round(Space.XS * density);
@@ -29,7 +34,7 @@ final class DeviceBandLine extends LinearLayout {
         this.computer = addLabel();
         status = addLabel();
         this.phone = addLabel();
-        update(phone, computer, state, palette, fontScale);
+        update(phone, computer, state, palette, fontScale, wifi);
     }
 
     private TextView addLabel() {
@@ -44,9 +49,15 @@ final class DeviceBandLine extends LinearLayout {
 
     void update(String phone, String computer, DeviceLayoutPolicy.LinkState state,
             UiPalette palette, float fontScale) {
+        update(phone, computer, state, palette, fontScale, false);
+    }
+
+    void update(String phone, String computer, DeviceLayoutPolicy.LinkState state,
+            UiPalette palette, float fontScale, boolean wifi) {
         int ink = DeviceBandLinePolicy.ruleColor(state, palette);
-        String link = getContext().getString(DeviceBandLinePolicy.statusLabel(state))
-                .replace('\n', ' ');
+        int label = wifi ? DeviceLayoutPolicy.linkLabel(state, true)
+                : DeviceBandLinePolicy.statusLabel(state);
+        String link = getContext().getString(label).replace('\n', ' ');
         int size = TypeConfig.body().size(fontScale >= 1.5f);
         updateLabel(this.computer, computer, size, ink);
         updateLabel(status, link, size, DeviceBandLinePolicy.statusColor(state, palette));

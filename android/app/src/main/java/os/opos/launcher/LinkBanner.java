@@ -22,6 +22,13 @@ final class LinkBanner {
         return Boolean.FALSE.equals(cableConnected) && computerWorkVisible;
     }
 
+    static ComputerLinkState.Transport pausedTransport(ComputerLinkState link,
+            boolean computerWorkVisible, boolean wifiPaused) {
+        if (wifiPaused) return ComputerLinkState.Transport.WIFI;
+        return showBanner(link.linkSignal(), computerWorkVisible)
+                ? ComputerLinkState.Transport.USB : null;
+    }
+
     static String title(String noun) {
         return "CABLE OUT · " + ComputerWords.title(noun) + " answer paused";
     }
